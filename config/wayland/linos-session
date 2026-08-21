@@ -1,0 +1,18 @@
+#!/bin/sh
+# LinOS Desktop Environment Session Starter
+# Initiates PipeWire, NetworkManager, Wayland Compositor, and LinOS Shell
+
+export XDG_CURRENT_DESKTOP=LinOS
+export XDG_SESSION_DESKTOP=LinOS
+export QT_QPA_PLATFORM=wayland;xcb
+export GDK_BACKEND=wayland,x11
+export MOZ_ENABLE_WAYLAND=1
+
+# Start PipeWire audio subsystem if not running
+systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
+
+# Start Wayland Layer Shell & LinOS Desktop Shell
+python3 /usr/lib/linos/src/linos_shell/main.py --no-browser &
+
+# Start Wayland Compositor (e.g. labwc / wayfire)
+exec labwc -s /usr/lib/linos/config/wayland/autostart

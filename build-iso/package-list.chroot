@@ -1,0 +1,72 @@
+# LinOS Debian Live ISO Package List
+# Base System & Linux Kernel
+linux-image-amd64
+linux-headers-amd64
+systemd
+systemd-sysv
+systemd-timesyncd
+udev
+dbus
+dbus-user-session
+sudo
+locales
+tzdata
+
+# Hardware Drivers & Firmware
+firmware-linux
+firmware-linux-nonfree
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-realtek
+mesa-va-drivers
+mesa-vulkan-drivers
+xwayland
+
+# Networking & Connectivity
+network-manager
+network-manager-gnome
+wpasupplicant
+bluez
+bluez-tools
+curl
+wget
+
+# Audio Subsystem (PipeWire)
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-utils
+pavucontrol
+
+# Power & Hardware Control
+upower
+brightnessctl
+power-profiles-daemon
+
+# Display Server & Compositor
+labwc
+wayfire
+seatd
+
+# Fonts & Theming
+fonts-inter
+fonts-dejavu
+fonts-noto-color-emoji
+papirus-icon-theme
+adwaita-icon-theme
+
+# Python Runtime for LinOS Shell
+python3
+python3-pip
+python3-psutil
+
+# Default Standard Utilities
+nautilus
+gnome-calculator
+gedit
+firefox-esr
+
+# Graphical Installer (Calamares)
+calamares
+calamares-settings-debian

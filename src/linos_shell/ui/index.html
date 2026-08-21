@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LinOS Desktop Environment</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body class="panel-mode-bottom top-panel-floating dock-floating dock-width-full dock-align-center">
+
+  <div id="desktop-viewport">
+    <!-- Dynamic Desktop Wallpaper -->
+    <div id="wallpaper-canvas"></div>
+
+    <!-- Desktop Shortcuts Grid / Icons -->
+    <div id="desktop-shortcuts-container"></div>
+
+    <!-- Desktop Marquee Selection Box -->
+    <div id="desktop-selection-box"></div>
+
+    <!-- ====================================================================
+         TOP PANEL (Active in 'Alt ve Üst Çubuk' Double Mode)
+         ==================================================================== -->
+    <header id="top-panel">
+      <!-- Left: Brand / App Launcher Trigger & Workspaces -->
+      <div class="panel-section">
+        <button class="brand-btn" id="btn-brand-launcher" title="Uygulama Menüsü (Super)">
+          <svg class="brand-icon" viewBox="0 0 24 24">
+            <path d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z" />
+          </svg>
+          <span>LinOS</span>
+        </button>
+
+        <div class="workspace-container">
+          <button class="ws-dot active" data-ws="1">1</button>
+          <button class="ws-dot" data-ws="2">2</button>
+          <button class="ws-dot" data-ws="3">3</button>
+          <button class="ws-dot" data-ws="4">4</button>
+        </div>
+      </div>
+
+      <!-- Center: Clock & Calendar -->
+      <div class="center-clock" id="panel-clock">
+        <span id="panel-clock-time">12:00</span>
+        <span style="opacity: 0.4;">|</span>
+        <span id="panel-clock-date" style="color: var(--text-secondary); font-size: 12px; font-weight: 500;">20
+          Ağu</span>
+      </div>
+
+      <!-- Right: System Status & Quick Controls -->
+      <div class="panel-section">
+        <div class="status-pill" id="btn-quick-settings" title="Hızlı Ayarlar & Kontrol Merkezi">
+          <div class="status-icon" id="pill-wifi-icon">📶</div>
+          <div class="status-icon" id="pill-vol-icon">🔊</div>
+          <div style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;">
+            <span id="pill-bat-icon">🔋</span>
+            <span id="pill-bat-text">%88</span>
+          </div>
+        </div>
+
+        <button class="notif-badge-icon" id="btn-notif-center" title="Bildirim Merkezi">
+          <span style="font-size: 14px;">🔔</span>
+          <div class="notif-dot" id="notif-badge-dot"></div>
+        </button>
+      </div>
+    </header>
+
+    <!-- ====================================================================
+         WINDOW MANAGER LAYER
+         ==================================================================== -->
+    <main id="windows-container"></main>
+
+    <!-- ====================================================================
+         BOTTOM UNIFIED DOCK & TASKBAR
+         ==================================================================== -->
+    <footer id="bottom-dock">
+      <!-- Left Section: LinOS Brand Trigger (Visible in Alt Çubuk Mode) -->
+      <div id="dock-left-section" style="display: flex;">
+        <button class="brand-btn" id="dock-brand-launcher" title="Uygulama Menüsü">
+          <svg class="brand-icon" viewBox="0 0 24 24">
+            <path d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z" />
+          </svg>
+          <span>LinOS</span>
+        </button>
+      </div>
+
+      <!-- Center Section: Pinned & Running Apps (Rendered Dynamically) -->
+      <div id="dock-apps-container"></div>
+
+      <!-- Right Section: Status Pill & Clock (Visible in Alt Çubuk Mode) -->
+      <div id="dock-right-section" style="display: flex;">
+        <div class="status-pill" id="dock-quick-settings" title="Hızlı Ayarlar & Kontrol Merkezi">
+          <div class="status-icon" id="dock-pill-wifi-icon">📶</div>
+          <div class="status-icon" id="dock-pill-vol-icon">🔊</div>
+          <div style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;">
+            <span id="dock-pill-bat-icon">🔋</span>
+            <span id="dock-pill-bat-text">%88</span>
+          </div>
+        </div>
+
+        <button class="notif-badge-icon" id="dock-notif-center" title="Bildirim Merkezi">
+          <span style="font-size: 13px;">🔔</span>
+        </button>
+
+        <div class="center-clock" id="dock-clock" style="padding: 4px 10px;">
+          <span id="dock-clock-time">12:00</span>
+          <span style="opacity: 0.4;">|</span>
+          <span id="dock-clock-date" style="color: var(--text-secondary); font-size: 11.5px; font-weight: 500;">20
+            Ağu</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- ====================================================================
+         DESKTOP CONTEXT MENU
+         ==================================================================== -->
+    <div id="desktop-context-menu" class="context-menu">
+      <div class="context-menu-item" onclick="linOS.createDesktopFolder(); linOS.closeContextMenu();">
+        <span>📁</span>
+        <span>Yeni Klasör</span>
+      </div>
+      <div class="context-menu-item" onclick="linOS.createDesktopDocument(); linOS.closeContextMenu();">
+        <span>📄</span>
+        <span>Yeni Metin Belgesi</span>
+      </div>
+      <div class="context-menu-separator"></div>
+      <div class="context-menu-item" onclick="linOS.openApp('store'); linOS.closeContextMenu();">
+        <span>🛍️</span>
+        <span>LinOS Mağaza</span>
+      </div>
+      <div class="context-menu-item" onclick="linOS.openApp('settings'); linOS.closeContextMenu();">
+        <span>⚙️</span>
+        <span>Masaüstü Ayarları</span>
+      </div>
+      <div class="context-menu-item" onclick="linOS.cycleWallpaper(); linOS.closeContextMenu();">
+        <span>🖼️</span>
+        <span>Sonraki Duvar Kağıdı</span>
+      </div>
+      <div class="context-menu-item" onclick="linOS.openApp('terminal'); linOS.closeContextMenu();">
+        <svg viewBox="0 0 48 48" width="16" height="16" fill="none"
+          style="display:inline-block; vertical-align:middle;">
+          <rect width="48" height="48" rx="8" fill="#2b3035" />
+          <path d="M18 14L28 24L18 34" stroke="#ffffff" stroke-width="5" stroke-linecap="round"
+            stroke-linejoin="round" />
+        </svg>
+        <span>Terminali Aç</span>
+      </div>
+      <div class="context-menu-item" onclick="linOS.openApp('files'); linOS.closeContextMenu();">
+        <span>📁</span>
+        <span>Dosya Yöneticisi</span>
+      </div>
+      <div class="context-menu-separator"></div>
+      <div class="context-menu-item" onclick="linOS.toggleTheme(); linOS.closeContextMenu();">
+        <span>🎨</span>
+        <span id="ctx-theme-text">Aydınlık Temaya Geç</span>
+      </div>
+      <div class="context-menu-item" onclick="linOS.togglePanelMode(); linOS.closeContextMenu();">
+        <span>🎛️</span>
+        <span id="ctx-panel-text">Panel Modunu Değiştir</span>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         APP / DOCK / SHORTCUT CONTEXT MENU
+         ==================================================================== -->
+    <div id="app-context-menu" class="context-menu"></div>
+
+    <!-- ====================================================================
+         APPLICATION LAUNCHER (Spotlight & Grid)
+         ==================================================================== -->
+    <div id="app-launcher">
+      <div class="launcher-search-box">
+        <span style="font-size: 15px; color: var(--text-muted);">🔍</span>
+        <input type="text" id="launcher-search-input" placeholder="Uygulama, ayar veya komut ara..." />
+      </div>
+
+      <div class="launcher-toolbar-row">
+        <button class="launcher-tool-btn" id="btn-launcher-fullscreen" title="Tam Ekran / Panel Modu">
+          <span class="tool-btn-icon" id="icon-launcher-fullscreen">⛶</span>
+          <span class="tool-btn-label" id="lbl-launcher-fullscreen">Tam Ekran</span>
+        </button>
+        <div class="launcher-actions-bar">
+          <button class="launcher-tool-btn" id="btn-launcher-sort" title="Baş Harflere Göre Grupla (A-Z)">
+            <span class="tool-btn-icon">🔤</span>
+            <span class="tool-btn-label" id="lbl-launcher-sort">A-Z Harfler</span>
+          </button>
+          <button class="launcher-tool-btn" id="btn-launcher-icon-size" title="Simge Boyutu">
+            <span class="tool-btn-icon">📐</span>
+            <span class="tool-btn-label" id="lbl-launcher-size">Orta</span>
+          </button>
+          <button class="launcher-tool-btn" id="btn-launcher-view-mode" title="Görünüm Modu (Izgara / Liste)">
+            <span class="tool-btn-icon" id="icon-launcher-view">⊞</span>
+            <span class="tool-btn-label" id="lbl-launcher-view">Izgara</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="launcher-app-grid" id="launcher-apps-grid">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <div class="launcher-footer">
+        <div class="user-profile-badge">
+          <div class="user-avatar">O</div>
+          <div style="display: flex; flex-direction: column;">
+            <span style="font-size: 13px; font-weight: 600; color: var(--text-main);">Onur</span>
+            <span style="font-size: 11px; color: var(--text-muted);">LinOS Administrator</span>
+          </div>
+        </div>
+
+        <div class="power-quick-actions">
+          <button class="power-btn" id="btn-power-dialog" title="Kapat / Kilitle / Yeniden Başlat">
+            <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
+              <path
+                d="M13 3h-2v10h2V3zm4.83 2.17l-1.42 1.42C17.99 7.86 19 9.81 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.19 1.01-4.14 2.58-5.42L6.17 5.17C4.23 6.82 3 9.26 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         QUICK SETTINGS / CONTROL CENTER
+         ==================================================================== -->
+    <div id="quick-settings-panel">
+      <div class="toggles-grid">
+        <div class="quick-toggle active" id="toggle-wifi">
+          <div class="toggle-icon">📶</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Wi-Fi</span>
+            <span class="toggle-sub" id="wifi-sub-text">LinOS-Secure-5G</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle active" id="toggle-bt">
+          <div class="toggle-icon">🦷</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Bluetooth</span>
+            <span class="toggle-sub" id="bt-sub-text">Açık (2 Cihaz)</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle" id="toggle-dnd">
+          <div class="toggle-icon">🌙</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Rahatsız Etme</span>
+            <span class="toggle-sub" id="dnd-sub-text">Kapalı</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle active" id="toggle-dark">
+          <div class="toggle-icon">🎨</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Karanlık Mod</span>
+            <span class="toggle-sub" id="dark-sub-text">Etkin</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sliders for Volume & Brightness -->
+      <div class="slider-group">
+        <div class="slider-row">
+          <span>🔊</span>
+          <input type="range" min="0" max="100" value="65" class="custom-slider" id="qs-vol-slider" />
+        </div>
+        <div class="slider-row">
+          <span>☀️</span>
+          <input type="range" min="10" max="100" value="80" class="custom-slider" id="qs-bright-slider" />
+        </div>
+      </div>
+    </div>
+
+    <!-- ====================================================================
+         NOTIFICATION CENTER
+         ==================================================================== -->
+    <div id="notification-center">
+      <div class="notif-header">
+        <span style="font-weight: 700; font-size: 14px; color: var(--text-main);">Bildirimler</span>
+        <button onclick="linOS.clearAllNotifications()"
+          style="background: none; border: none; color: var(--accent-primary); font-size: 11.5px; cursor: pointer; font-weight: 600;">Tümünü
+          Temizle</button>
+      </div>
+      <div class="notif-list" id="notif-list-container">
+        <!-- Rendered dynamically -->
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- OSD Overlay -->
+    <div id="osd-overlay">
+      <span id="osd-icon" style="font-size: 18px;">🔊</span>
+      <div class="osd-bar-container">
+        <div class="osd-bar-fill" id="osd-fill" style="width: 65%;"></div>
+      </div>
+      <span id="osd-text" style="font-size: 12px; font-weight: 600; color: var(--text-main);">Ses: %65</span>
+    </div>
+
+    <!-- ====================================================================
+         SESSION & LOCK SCREEN DIALOG
+         ==================================================================== -->
+    <div id="session-dialog">
+      <div class="session-user-circle">
+        <div class="session-avatar-large">O</div>
+        <div class="session-username">Onur</div>
+        <div style="font-size: 12.5px; color: var(--text-secondary);">LinOS Oturumu Kilitli</div>
+      </div>
+
+      <div class="session-password-box">
+        <input type="password" id="session-unlock-input" placeholder="Parola girin veya Enter'a basın..." />
+      </div>
+
+      <div class="session-power-buttons">
+        <div class="session-action-btn" id="action-suspend">
+          <span style="font-size: 20px;">💤</span>
+          <span style="font-size: 11.5px;">Askıya Al</span>
+        </div>
+        <div class="session-action-btn" id="action-reboot">
+          <span style="font-size: 20px;">🔄</span>
+          <span style="font-size: 11.5px;">Yeniden Başlat</span>
+        </div>
+        <div class="session-action-btn danger" id="action-shutdown">
+          <span style="font-size: 20px;">🛑</span>
+          <span style="font-size: 11.5px;">Kapat</span>
+        </div>
+      </div>
+
+      <button id="btn-dialog-cancel"
+        style="background: rgba(255,255,255,0.06); border: 1px solid var(--surface-border); border-radius: var(--radius-sm); padding: 5px 16px; color: var(--text-secondary); cursor: pointer; margin-top: 8px;">İptal</button>
+    </div>
+
+    <!-- ====================================================================
+         CONFIRMATION MODAL DIALOG (Delete Shortcuts etc.)
+         ==================================================================== -->
+    <div id="delete-confirm-dialog" class="confirm-modal-backdrop">
+      <div class="confirm-modal-card">
+        <div class="confirm-modal-header">
+          <div class="confirm-modal-icon-badge">🗑️</div>
+          <div class="confirm-modal-titles">
+            <div class="confirm-modal-title" id="delete-dialog-title">Kısayolu Sil</div>
+            <div class="confirm-modal-subtitle" id="delete-dialog-subtitle">Bu kısayolu masaüstünden kaldırmak
+              istediğinize emin misiniz?</div>
+          </div>
+        </div>
+        <div class="confirm-modal-items" id="delete-dialog-items-list">
+          <!-- Dynamically populated shortcut chips/badges -->
+        </div>
+        <div class="confirm-modal-footer">
+          <button class="confirm-btn-secondary" id="btn-delete-cancel">Vazgeç</button>
+          <button class="confirm-btn-danger" id="btn-delete-confirm">Kısayolu Sil</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="js/app.js"></script>
+</body>
+
+</html>

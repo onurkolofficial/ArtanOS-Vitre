@@ -1,0 +1,31 @@
+Source: linos-desktop
+Section: x11
+Priority: optional
+Maintainer: LinOS Core Team <dev@linos.org>
+Build-Depends: debhelper-compat (= 13), python3, dh-python
+Standards-Version: 4.6.2
+Homepage: https://github.com/linos-project
+
+Package: linos-desktop
+Architecture: all
+Depends: ${misc:Depends}, ${python3:Depends},
+ python3,
+ labwc | wayfire | sway,
+ pipewire,
+ pipewire-pulse,
+ wireplumber,
+ network-manager,
+ bluez,
+ upower,
+ brightnessctl,
+ fonts-inter | fonts-dejavu,
+ alsa-utils
+Recommends:
+ firefox-esr | chromium,
+ nautilus | thunar,
+ alacritty | foot | gnome-terminal
+Description: LinOS Custom Desktop Environment
+ A modern, modular, and lightweight Wayland-based desktop environment
+ specifically crafted for the Debian-based LinOS Linux distribution.
+ Includes modern status bar, app launcher, control center, dynamic wallpaper engine,
+ and notification daemon.

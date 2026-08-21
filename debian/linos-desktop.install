@@ -1,0 +1,5 @@
+src/ /usr/lib/linos/
+config/ /usr/lib/linos/
+wallpapers/ /usr/share/backgrounds/linos/
+config/xdg/linos-session.desktop /usr/share/wayland-sessions/
+config/wayland/linos-session /usr/bin/
