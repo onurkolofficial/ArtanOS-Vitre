@@ -1,0 +1,26 @@
+#!/bin/sh
+# LinOS Desktop - labwc autostart
+# Executed by labwc at session start: `labwc -s /usr/lib/linos/config/wayland/autostart`
+# The LinOS Shell HTTP server is already launched by the linos-session script.
+
+SHELL_URL="http://127.0.0.1:8080/src/linos_shell/ui/index.html"
+
+# Give the shell HTTP server a brief moment to come up
+sleep 1
+
+# Render the LinOS web shell fullscreen in the best available Wayland browser
+if command -v chromium >/dev/null 2>&1; then
+    chromium --ozone-platform=wayland --kiosk "$SHELL_URL" &
+elif command -v chromium-browser >/dev/null 2>&1; then
+    chromium-browser --ozone-platform=wayland --kiosk "$SHELL_URL" &
+elif command -v google-chrome >/dev/null 2>&1; then
+    google-chrome --ozone-platform=wayland --kiosk "$SHELL_URL" &
+elif command -v firefox >/dev/null 2>&1; then
+    MOZ_ENABLE_WAYLAND=1 firefox --kiosk "$SHELL_URL" &
+fi
+
+# Optional system tray / helper applets (started only when present)
+command -v nm-applet >/dev/null 2>&1 && nm-applet --indicator &
+command -v blueman-applet >/dev/null 2>&1 && blueman-applet &
+
+exit 0

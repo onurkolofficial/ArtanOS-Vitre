@@ -5,6 +5,59 @@
 const TERMINAL_SVG = `<svg viewBox="0 0 48 48" width="28" height="28" fill="none" style="display:inline-block;vertical-align:middle;"><rect width="48" height="48" rx="8" fill="#2b3035"/><rect x="1" y="1" width="46" height="46" rx="7" stroke="rgba(255,255,255,0.12)" stroke-width="1"/><path d="M18 14L28 24L18 34" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const TERMINAL_SVG_SMALL = `<svg viewBox="0 0 48 48" width="18" height="18" fill="none" style="display:inline-block;vertical-align:middle;"><rect width="48" height="48" rx="8" fill="#2b3035"/><path d="M18 14L28 24L18 34" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
+/* ==========================================================================
+   LinosAPI - Bridge to the Python backend services (/api)
+   Falls back silently to local mock state when the API is unreachable
+   (e.g. when the UI is served by the static preview server).
+   ========================================================================== */
+const LinosAPI = {
+  available: false,
+
+  async detect() {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      if (!res.ok) { this.available = false; return null; }
+      const data = await res.json();
+      this.available = !!data.ok;
+      return this.available ? data.state : null;
+    } catch (e) {
+      this.available = false;
+      return null;
+    }
+  },
+
+  async post(path, body = {}) {
+    if (!this.available) return null;
+    try {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        cache: 'no-store'
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && data.ok ? data.state : null;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  setVolume(value) { return this.post('/api/audio/volume', { value }); },
+  toggleMute() { return this.post('/api/audio/mute'); },
+  setBrightness(value) { return this.post('/api/brightness', { value }); },
+  toggleWifi() { return this.post('/api/network/wifi/toggle'); },
+  toggleBluetooth() { return this.post('/api/bluetooth/toggle'); },
+  toggleDnd() { return this.post('/api/notifications/dnd'); },
+  clearNotifications() { return this.post('/api/notifications/clear'); },
+  setWallpaper(name) { return this.post('/api/wallpaper/set', { name }); },
+  nextWallpaper() { return this.post('/api/wallpaper/next'); },
+  setBatteryProfile(profile) { return this.post('/api/battery/profile', { profile }); },
+  launchApp(app) { return this.post('/api/apps/launch', { app }); },
+  session(action) { return this.post('/api/session', { action }); },
+  setConfig(key, value) { return this.post('/api/config/set', { key, value }); }
+};
+
 class LinOSShell {
   constructor() {
     this.wallpapers = [
@@ -21,6 +74,14 @@ class LinOSShell {
     this.openWindows = [];
     this.activeWindowId = null;
     this.windowZIndex = 100;
+
+    // System-wide clipboard for copy/cut/paste
+    this.clipboard = {
+      items: [],       // Array of VFS item objects or desktop shortcut references
+      sourcePath: null, // Source directory path
+      mode: null,       // 'copy' or 'cut'
+      sourceType: null  // 'files' or 'desktop'
+    };
 
     // Persistent Window Sizes
     this.savedWindowSizes = {};
@@ -51,7 +112,7 @@ class LinOSShell {
     try {
       const savedShortcuts = JSON.parse(localStorage.getItem('linos_desktop_shortcuts'));
       if (Array.isArray(savedShortcuts) && savedShortcuts.length > 0) {
-        this.desktopShortcuts = savedShortcuts.map((s, idx) => ({
+        this.desktopShortcuts = savedShortcuts.map((s, idx) => Object.assign({}, s, {
           id: s.id,
           col: s.col !== undefined ? s.col : (s.x !== undefined ? Math.max(0, Math.floor(s.x / 86)) : 0),
           row: s.row !== undefined ? s.row : (s.y !== undefined ? Math.max(0, Math.floor(s.y / 96)) : idx)
@@ -109,6 +170,31 @@ class LinOSShell {
       appAlign: "center",  // "left" | "center" | "right"
       panelPos: "center",  // "left" | "center" | "right"
       dndEnabled: false,
+      language: 'tr_TR',
+      languageName: 'Türkçe (Türkiye)',
+      regionalFormat: 'tr_TR',
+      keyboardLayout: 'tr-q',
+      keyboardLayoutName: 'Türkçe Q (Standart)',
+      installedLanguages: [
+        { code: 'tr_TR', name: 'Türkçe (Türkiye)', native: 'Türkçe', flag: '🇹🇷', isDefault: true },
+        { code: 'en_US', name: 'English (United States)', native: 'English (US)', flag: '🇺🇸', isDefault: false },
+        { code: 'de_DE', name: 'Deutsch (Deutschland)', native: 'Deutsch', flag: '🇩🇪', isDefault: false },
+        { code: 'fr_FR', name: 'Français (France)', native: 'Français', flag: '🇫🇷', isDefault: false },
+        { code: 'az_AZ', name: 'Azerbaycan dili (Azərbaycan)', native: 'Azərbaycan', flag: '🇦🇿', isDefault: false }
+      ],
+      installedKeyboards: [
+        { id: 'tr-q', name: 'Türkçe Q (Standart)', code: 'TR', active: true },
+        { id: 'tr-f', name: 'Türkçe F (F Klavye)', code: 'TR-F', active: false },
+        { id: 'en-us', name: 'İngilizce (ABD / US)', code: 'EN', active: false },
+        { id: 'de-de', name: 'Almanca (QWERTZ)', code: 'DE', active: false }
+      ],
+      keyboardShortcut: 'super_space',
+      keyRepeatDelay: 350,
+      keyRepeatRate: 30,
+      cursorBlinkRate: 50,
+      numLockOnBoot: true,
+      spellCheck: true,
+      screenKeyboard: false,
       battery: 88,
       isCharging: false,
       notifications: [
@@ -192,6 +278,7 @@ class LinOSShell {
     this.setupWallpaper();
     this.setupClock();
     this.renderDock();
+    this.syncDesktopWithVFS();
     this.renderDesktopShortcuts();
     this.setupEventListeners();
     this.setupContextMenu();
@@ -202,6 +289,77 @@ class LinOSShell {
     this.renderNotifications();
     this.updateStatusPill();
     this.setupGlobalDragScroll();
+    this.setupDesktopUnfocus();
+    this.setupSystemTooltip();
+    this.initBackend();
+    this.handleAppQueryParam();
+  }
+
+  handleAppQueryParam() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const target = (params.get('app') || '').toLowerCase();
+      const valid = ['terminal', 'store', 'files', 'sysmon', 'settings'];
+      if (target && valid.includes(target)) {
+        setTimeout(() => this.openApp(target), 250);
+      }
+    } catch (e) {}
+  }
+
+  // =========================================================================
+  // Backend Bridge (Python services via /api)
+  // =========================================================================
+  async initBackend() {
+    const state = await LinosAPI.detect();
+    if (!state) return;
+    this.applyBackendState(state);
+    console.info('[LinOS] Python backend connected (/api).');
+    setInterval(async () => {
+      const fresh = await LinosAPI.detect();
+      if (fresh) this.applyBackendState(fresh, true);
+    }, 5000);
+  }
+
+  applyBackendState(state, isRefresh = false) {
+    try {
+      if (state.audio) {
+        this.state.volume = state.audio.volume;
+        this.state.isMuted = state.audio.muted;
+        const volSlider = document.getElementById('qs-vol-slider');
+        if (volSlider && document.activeElement !== volSlider) volSlider.value = state.audio.volume;
+      }
+      if (state.brightness) {
+        this.state.brightness = state.brightness.brightness;
+        const brightSlider = document.getElementById('qs-bright-slider');
+        if (brightSlider && document.activeElement !== brightSlider) brightSlider.value = state.brightness.brightness;
+      }
+      if (state.network) {
+        this.state.wifiEnabled = state.network.wifi_enabled;
+        if (state.network.ssid) this.state.wifiSsid = state.network.ssid;
+        const wifiToggle = document.getElementById('toggle-wifi');
+        if (wifiToggle) wifiToggle.classList.toggle('active', state.network.wifi_enabled);
+        const wifiSub = document.getElementById('wifi-sub-text');
+        if (wifiSub) wifiSub.textContent = state.network.wifi_enabled ? this.state.wifiSsid : 'Kapalı';
+      }
+      if (state.bluetooth) {
+        this.state.bluetoothEnabled = state.bluetooth.enabled;
+        const btToggle = document.getElementById('toggle-bt');
+        if (btToggle) btToggle.classList.toggle('active', state.bluetooth.enabled);
+        const btSub = document.getElementById('bt-sub-text');
+        if (btSub) btSub.textContent = state.bluetooth.enabled ? `Açık (${state.bluetooth.devices.length} Cihaz)` : 'Kapalı';
+      }
+      if (state.battery) {
+        this.state.battery = state.battery.percentage;
+        this.state.isCharging = state.battery.charging;
+      }
+      if (state.notifications) {
+        this.state.dndEnabled = state.notifications.dnd;
+      }
+      this.updateStatusPill();
+      if (!isRefresh) this.renderNotifications();
+    } catch (e) {
+      console.warn('[LinOS] applyBackendState error:', e);
+    }
   }
 
   // =========================================================================
@@ -384,12 +542,53 @@ class LinOSShell {
     this.showToast('Alt Panel Konumu', map[pos], '📍');
   }
 
-  createDesktopFolder() {
-    this.showToast("Yeni Klasör Oluşturuldu", "Masaüstüne 'Yeni Klasör' eklendi", "📁");
+  // =========================================================================
+  // Language & Keyboard Layout Management
+  // =========================================================================
+  setSystemLanguage(code) {
+    const lang = this.state.installedLanguages?.find(l => l.code === code);
+    if (lang) {
+      this.state.language = lang.code;
+      this.state.languageName = lang.name;
+      this.state.installedLanguages.forEach(l => l.isDefault = (l.code === code));
+      this.showToast('Sistem Dili Değiştirildi', `${lang.flag} ${lang.name} birincil görüntüleme dili olarak ayarlandı.`, '🌐');
+    }
   }
 
-  createDesktopDocument() {
-    this.showToast("Yeni Belge Oluşturuldu", "Masaüstüne 'Yeni Metin Belgesi.txt' eklendi", "📄");
+  setKeyboardLayout(id) {
+    const kb = this.state.installedKeyboards?.find(k => k.id === id);
+    if (kb) {
+      this.state.keyboardLayout = kb.id;
+      this.state.keyboardLayoutName = kb.name;
+      this.state.installedKeyboards.forEach(k => k.active = (k.id === id));
+      this.showToast('Klavye Düzeni', `${kb.name} (${kb.code}) aktif giriş yöntemi yapıldı.`, '⌨️');
+    }
+  }
+
+  cycleKeyboardLayout() {
+    if (!this.state.installedKeyboards || this.state.installedKeyboards.length <= 1) return;
+    const currentIdx = this.state.installedKeyboards.findIndex(k => k.id === this.state.keyboardLayout);
+    const nextIdx = (currentIdx + 1) % this.state.installedKeyboards.length;
+    const nextKb = this.state.installedKeyboards[nextIdx];
+    this.setKeyboardLayout(nextKb.id);
+  }
+
+  setRegionalFormat(code) {
+    this.state.regionalFormat = code;
+    this.showToast('Bölgesel Biçimler', `Biçimlendirme standartları güncellendi (${code}).`, '📅');
+  }
+
+  setKeyRepeatDelay(val) {
+    this.state.keyRepeatDelay = parseInt(val);
+  }
+
+  setKeyRepeatRate(val) {
+    this.state.keyRepeatRate = parseInt(val);
+  }
+
+  setKeyboardShortcut(shortcut) {
+    this.state.keyboardShortcut = shortcut;
+    this.showToast('Klavye Kısayolu', `Düzen değiştirme kısayolu güncellendi.`, '⌨️');
   }
 
   // =========================================================================
@@ -416,6 +615,7 @@ class LinOSShell {
       canvas.style.backgroundImage = `url('${this.getWallpaperUrl(filename)}')`;
     }
     this.showToast('Duvar Kağıdı Değiştirildi', filename, '🖼️');
+    LinosAPI.setWallpaper(filename);
     this.renderWallpaperSettings();
   }
 
@@ -536,8 +736,17 @@ class LinOSShell {
       }
 
       e.preventDefault();
+      this._lastDesktopContextMenuPos = { x: e.clientX, y: e.clientY };
       this.closeOtherPanels();
       this.closeAppContextMenu();
+      this.closeFilesContextMenu();
+
+      // Enable or disable paste button based on clipboard content
+      const pasteBtn = document.getElementById('ctx-desktop-paste');
+      if (pasteBtn) {
+        const hasClipboard = this.clipboard && this.clipboard.items && this.clipboard.items.length > 0;
+        pasteBtn.classList.toggle('disabled', !hasClipboard);
+      }
 
       const menuWidth = 220;
       contextMenu.style.visibility = 'hidden';
@@ -580,12 +789,17 @@ class LinOSShell {
       if (appContextMenu && !appContextMenu.contains(e.target)) {
         this.closeAppContextMenu();
       }
+      const filesCtx = document.getElementById('files-context-menu');
+      if (filesCtx && !filesCtx.contains(e.target)) {
+        this.closeFilesContextMenu();
+      }
     });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         this.closeContextMenu();
         this.closeAppContextMenu();
+        this.closeFilesContextMenu();
       }
     });
   }
@@ -598,6 +812,11 @@ class LinOSShell {
   closeAppContextMenu() {
     const appContextMenu = document.getElementById('app-context-menu');
     if (appContextMenu) appContextMenu.classList.remove('visible');
+  }
+
+  closeFilesContextMenu() {
+    const filesContextMenu = document.getElementById('files-context-menu');
+    if (filesContextMenu) filesContextMenu.classList.remove('visible');
   }
 
   // =========================================================================
@@ -884,6 +1103,7 @@ class LinOSShell {
         document.getElementById('wifi-sub-text').textContent = this.state.wifiEnabled ? this.state.wifiSsid : "Kapalı";
         this.showToast("Wi-Fi", this.state.wifiEnabled ? `Bağlandı: ${this.state.wifiSsid}` : "Wi-Fi kapatıldı", "📶");
         this.updateStatusPill();
+        LinosAPI.toggleWifi();
       });
     }
 
@@ -894,6 +1114,7 @@ class LinOSShell {
         toggleBt.classList.toggle('active', this.state.bluetoothEnabled);
         document.getElementById('bt-sub-text').textContent = this.state.bluetoothEnabled ? "Açık" : "Kapalı";
         this.showToast("Bluetooth", this.state.bluetoothEnabled ? "Bluetooth Açık" : "Bluetooth Kapalı", "🦷");
+        LinosAPI.toggleBluetooth();
       });
     }
 
@@ -904,6 +1125,7 @@ class LinOSShell {
         toggleDnd.classList.toggle('active', this.state.dndEnabled);
         document.getElementById('dnd-sub-text').textContent = this.state.dndEnabled ? "Etkin" : "Kapalı";
         this.showToast("Rahatsız Etme", this.state.dndEnabled ? "Bildirimler sessize alındı" : "Bildirimler aktif", "🌙");
+        LinosAPI.toggleDnd();
       });
     }
 
@@ -920,6 +1142,7 @@ class LinOSShell {
     this.state.isMuted = (val === 0);
     this.showOSD('volume', val, `Ses: %${val}`);
     this.updateStatusPill();
+    LinosAPI.setVolume(this.state.volume);
     if (this.settingsApp && this.settingsApp.currentTab === 'sound') {
       const slider = document.getElementById('setting-master-volume');
       const valLabel = document.getElementById('setting-master-volume-val');
@@ -932,6 +1155,7 @@ class LinOSShell {
     this.state.isMuted = !this.state.isMuted;
     this.showOSD('volume', this.state.isMuted ? 0 : this.state.volume, this.state.isMuted ? 'Sessiz' : `Ses: %${this.state.volume}`);
     this.updateStatusPill();
+    LinosAPI.toggleMute();
   }
 
   setSystemVolume(val) {
@@ -1110,6 +1334,7 @@ class LinOSShell {
   setBrightness(val) {
     this.state.brightness = val;
     this.showOSD('brightness', val, `Parlaklık: %${val}`);
+    LinosAPI.setBrightness(val);
   }
 
   showOSD(type, value, text) {
@@ -1570,8 +1795,8 @@ class LinOSShell {
     win.style.zIndex = this.windowZIndex;
 
     const saved = this.savedWindowSizes[winObj.appId];
-    const initialWidth = saved?.width || (winObj.appId === 'store' ? 840 : (winObj.appId === 'settings' ? 860 : 620));
-    const initialHeight = saved?.height || (winObj.appId === 'store' ? 560 : (winObj.appId === 'settings' ? 520 : 440));
+    const initialWidth = saved?.width || (winObj.appId === 'store' ? 840 : (winObj.appId === 'settings' ? 860 : (winObj.appId === 'files' ? 860 : 620)));
+    const initialHeight = saved?.height || (winObj.appId === 'store' ? 560 : (winObj.appId === 'settings' ? 520 : (winObj.appId === 'files' ? 540 : 440)));
 
     const offset = (this.openWindows.length * 24) % 120;
     const baseTop = (this.state.panelMode === 'double') ? 56 : 10;
@@ -1786,6 +2011,11 @@ class LinOSShell {
     }
   }
 
+  unfocusAllWindows() {
+    document.querySelectorAll('.linos-window').forEach(w => w.classList.remove('active'));
+    this.activeWindowId = null;
+  }
+
   closeWindow(winId) {
     const winObj = this.openWindows.find(w => w.id === winId);
     if (winObj && winObj.appId === 'settings') {
@@ -1942,39 +2172,376 @@ class LinOSShell {
     return { col: Math.max(0, Math.min(maxCols - 1, targetCol)), row: Math.max(0, Math.min(maxRows - 1, targetRow)) };
   }
 
-  setupDesktopDropZone() {
-    const viewport = document.getElementById('desktop-viewport');
-    if (!viewport) return;
+  syncDesktopWithVFS(sourceOfTruth = 'vfs') {
+    if (!this.filesApp || !this.filesApp.vfs) return;
+    if (!this.filesApp.vfs['/home/onur/Masaüstü']) {
+      this.filesApp.vfs['/home/onur/Masaüstü'] = {
+        name: 'Masaüstü',
+        icon: '📁',
+        isDir: true,
+        path: '/home/onur/Masaüstü',
+        date: '22 Ağu 2026 14:10',
+        items: []
+      };
+    }
+    const desktopFolder = this.filesApp.vfs['/home/onur/Masaüstü'];
+    if (!desktopFolder.items) desktopFolder.items = [];
 
-    viewport.addEventListener('dragenter', (e) => {
-      e.preventDefault();
-    });
+    const { maxRows, maxCols } = this.getDesktopGridMetrics();
+    const occupiedSet = new Set();
 
-    viewport.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'copy';
-    });
-
-    viewport.addEventListener('drop', (e) => {
-      e.preventDefault();
-      try {
-        const raw = e.dataTransfer.getData('text/plain');
-        if (!raw) return;
-        const data = JSON.parse(raw);
-        if (data && data.type === 'linos-app' && data.appId) {
-          const dropX = e.clientX - 40;
-          const dropY = e.clientY - 40;
-          const snap = this.snapToDesktopGrid(dropX, dropY);
-          this.addDesktopShortcut(data.appId, snap.col, snap.row);
-          const launcher = document.getElementById('app-launcher');
-          if (launcher) {
-            launcher.classList.remove('dragging-to-desktop');
-          }
-          this.closeLauncher();
+    if (sourceOfTruth === 'shortcuts') {
+      const newVfsItems = [];
+      this.desktopShortcuts.forEach(sc => {
+        const existingInVfs = desktopFolder.items.find(it => it.id === sc.id || it.path === sc.path || (sc.appId && it.appId === sc.appId) || it.name === sc.name);
+        if (existingInVfs) {
+          newVfsItems.push(existingInVfs);
+        } else if (sc.type === 'folder' || sc.isDir) {
+          newVfsItems.push({
+            id: sc.id,
+            name: sc.name,
+            isDir: true,
+            icon: '📁',
+            path: sc.path || `/home/onur/Masaüstü/${sc.name}`,
+            type: 'Klasör',
+            date: sc.date || 'Şimdi',
+            size: '--'
+          });
+        } else if (sc.type === 'file' || (!sc.appId && sc.name && sc.name.includes('.'))) {
+          newVfsItems.push({
+            id: sc.id,
+            name: sc.name,
+            isDir: false,
+            icon: '📄',
+            path: sc.path || `/home/onur/Masaüstü/${sc.name}`,
+            type: sc.fileType || 'Düz Metin Belgesi',
+            date: sc.date || 'Şimdi',
+            size: sc.size || '0 B',
+            bytes: sc.bytes || 0
+          });
+        } else {
+          const appId = sc.appId || (this.apps.some(a => a.id === sc.id) ? sc.id : null);
+          const app = appId ? (this.apps.find(a => a.id === appId) || { name: sc.name || appId, icon: '📦' }) : null;
+          const displayName = sc.name || (app ? app.name : sc.id);
+          newVfsItems.push({
+            id: sc.id,
+            appId: appId,
+            name: displayName,
+            isDir: false,
+            isAppShortcut: true,
+            icon: app && app.isSvg ? '📦' : (app ? app.icon : '📦'),
+            path: `/home/onur/Masaüstü/${displayName}`,
+            type: 'Uygulama Kısayolu',
+            date: 'Şimdi',
+            size: '1.2 KB'
+          });
         }
-      } catch (err) {
-        console.error('Desktop drop error:', err);
+      });
+      desktopFolder.items = newVfsItems;
+    } else {
+      // sourceOfTruth === 'vfs': VFS items is the single source of truth (e.g. after deletion in File Manager)
+      const newShortcuts = [];
+      desktopFolder.items.forEach(it => {
+        const existingSc = this.desktopShortcuts.find(sc => sc.id === it.id || sc.path === it.path || (it.appId && sc.appId === it.appId) || sc.name === it.name);
+        if (existingSc) {
+          occupiedSet.add(`${existingSc.col},${existingSc.row}`);
+          newShortcuts.push(Object.assign({}, existingSc, {
+            name: it.name,
+            path: it.path,
+            isDir: it.isDir,
+            type: it.isDir ? 'folder' : (it.appId ? 'app' : 'file')
+          }));
+        } else {
+          const freeSlot = this.findNearestFreeSlot(0, 0, occupiedSet, maxCols, maxRows);
+          occupiedSet.add(`${freeSlot.col},${freeSlot.row}`);
+          newShortcuts.push({
+            id: it.id || ('sc-' + Date.now() + '-' + Math.floor(Math.random() * 1000)),
+            name: it.name,
+            type: it.isDir ? 'folder' : (it.appId ? 'app' : 'file'),
+            appId: it.appId || null,
+            path: it.path,
+            isDir: it.isDir,
+            fileType: it.type,
+            size: it.size,
+            bytes: it.bytes,
+            date: it.date,
+            col: freeSlot.col,
+            row: freeSlot.row
+          });
+        }
+      });
+      this.desktopShortcuts = newShortcuts;
+    }
+
+    this.saveDesktopShortcuts();
+  }
+
+  createDesktopFolder() {
+    let baseName = 'Yeni Klasör';
+    let folderName = baseName;
+    let counter = 2;
+
+    const desktopFolder = this.filesApp?.vfs['/home/onur/Masaüstü'] || { items: [] };
+    const existingNames = new Set([
+      ...this.desktopShortcuts.map(s => s.name),
+      ...(desktopFolder.items || []).map(it => it.name)
+    ]);
+
+    while (existingNames.has(folderName)) {
+      folderName = `${baseName} (${counter})`;
+      counter++;
+    }
+
+    const { maxRows, maxCols } = this.getDesktopGridMetrics();
+    let col = 0, row = 0;
+
+    if (this._lastDesktopContextMenuPos) {
+      const snap = this.snapToDesktopGrid(this._lastDesktopContextMenuPos.x - 30, this._lastDesktopContextMenuPos.y - 30);
+      col = snap.col;
+      row = snap.row;
+    }
+
+    const occupiedSet = new Set();
+    this.desktopShortcuts.forEach(s => occupiedSet.add(`${s.col},${s.row}`));
+    const freeSlot = this.findNearestFreeSlot(col, row, occupiedSet, maxCols, maxRows);
+
+    const folderId = 'folder-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    const folderPath = `/home/onur/Masaüstü/${folderName}`;
+
+    // Add to VFS
+    if (this.filesApp && this.filesApp.vfs) {
+      if (!this.filesApp.vfs['/home/onur/Masaüstü']) {
+        this.filesApp.vfs['/home/onur/Masaüstü'] = { name: 'Masaüstü', icon: '📁', isDir: true, path: '/home/onur/Masaüstü', date: 'Şimdi', items: [] };
       }
+      this.filesApp.vfs['/home/onur/Masaüstü'].items.push({
+        id: folderId,
+        name: folderName,
+        isDir: true,
+        icon: '📁',
+        path: folderPath,
+        type: 'Klasör',
+        date: 'Şimdi',
+        size: '--'
+      });
+      this.filesApp.vfs[folderPath] = {
+        name: folderName,
+        icon: '📁',
+        isDir: true,
+        path: folderPath,
+        date: 'Şimdi',
+        items: []
+      };
+    }
+
+    // Add to desktop shortcuts
+    this.desktopShortcuts.push({
+      id: folderId,
+      name: folderName,
+      type: 'folder',
+      isDir: true,
+      path: folderPath,
+      col: freeSlot.col,
+      row: freeSlot.row
+    });
+
+    this.saveDesktopShortcuts();
+    this.renderDesktopShortcuts();
+    if (this.filesApp) {
+      this.filesApp.renderFullApp();
+    }
+    this.showToast('Klasör Oluşturuldu', `"${folderName}" masaüstünde oluşturuldu`, '📁');
+  }
+
+  createDesktopDocument() {
+    let baseName = 'Yeni Metin Belgesi.txt';
+    let docName = baseName;
+    let counter = 2;
+
+    const desktopFolder = this.filesApp?.vfs['/home/onur/Masaüstü'] || { items: [] };
+    const existingNames = new Set([
+      ...this.desktopShortcuts.map(s => s.name),
+      ...(desktopFolder.items || []).map(it => it.name)
+    ]);
+
+    while (existingNames.has(docName)) {
+      docName = `Yeni Metin Belgesi (${counter}).txt`;
+      counter++;
+    }
+
+    const { maxRows, maxCols } = this.getDesktopGridMetrics();
+    let col = 0, row = 0;
+
+    if (this._lastDesktopContextMenuPos) {
+      const snap = this.snapToDesktopGrid(this._lastDesktopContextMenuPos.x - 30, this._lastDesktopContextMenuPos.y - 30);
+      col = snap.col;
+      row = snap.row;
+    }
+
+    const occupiedSet = new Set();
+    this.desktopShortcuts.forEach(s => occupiedSet.add(`${s.col},${s.row}`));
+    const freeSlot = this.findNearestFreeSlot(col, row, occupiedSet, maxCols, maxRows);
+
+    const docId = 'doc-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    const docPath = `/home/onur/Masaüstü/${docName}`;
+
+    // Add to VFS
+    if (this.filesApp && this.filesApp.vfs) {
+      if (!this.filesApp.vfs['/home/onur/Masaüstü']) {
+        this.filesApp.vfs['/home/onur/Masaüstü'] = { name: 'Masaüstü', icon: '📁', isDir: true, path: '/home/onur/Masaüstü', date: 'Şimdi', items: [] };
+      }
+      this.filesApp.vfs['/home/onur/Masaüstü'].items.push({
+        id: docId,
+        name: docName,
+        isDir: false,
+        icon: '📄',
+        path: docPath,
+        type: 'Düz Metin Belgesi',
+        date: 'Şimdi',
+        size: '0 B',
+        bytes: 0
+      });
+    }
+
+    // Add to desktop shortcuts
+    this.desktopShortcuts.push({
+      id: docId,
+      name: docName,
+      type: 'file',
+      isDir: false,
+      path: docPath,
+      fileType: 'Düz Metin Belgesi',
+      col: freeSlot.col,
+      row: freeSlot.row
+    });
+
+    this.saveDesktopShortcuts();
+    this.renderDesktopShortcuts();
+    if (this.filesApp) {
+      this.filesApp.renderFullApp();
+    }
+    this.showToast('Belge Oluşturuldu', `"${docName}" masaüstünde oluşturuldu`, '📄');
+  }
+
+  setupDesktopDropZone() {
+    const targets = [
+      document.getElementById('desktop-viewport'),
+      document.getElementById('desktop-shortcuts-container')
+    ].filter(Boolean);
+
+    targets.forEach(el => {
+      el.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+      });
+
+      el.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      });
+
+      el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const dropX = e.clientX - 40;
+        const dropY = e.clientY - 40;
+        const snap = this.snapToDesktopGrid(dropX, dropY);
+
+        // Case 1: Dragged App from Launcher
+        try {
+          const raw = e.dataTransfer.getData('text/plain');
+          if (raw) {
+            const data = JSON.parse(raw);
+            if (data && data.type === 'linos-app' && data.appId) {
+              this.addDesktopShortcut(data.appId, snap.col, snap.row);
+              const launcher = document.getElementById('app-launcher');
+              if (launcher) {
+                launcher.classList.remove('dragging-to-desktop');
+              }
+              this.closeLauncher();
+              return;
+            }
+          }
+        } catch (err) {}
+
+        // Case 2: Dragged Files/Folders from File Manager (LinOSFiles)
+        let fileDragData = this.filesApp?._activeDragData;
+        if (!fileDragData) {
+          try {
+            const raw = e.dataTransfer.getData('application/json') || e.dataTransfer.getData('text/plain');
+            if (raw && (raw.startsWith('{') || raw.startsWith('['))) {
+              fileDragData = JSON.parse(raw);
+            }
+          } catch (err) {}
+        }
+
+        if (fileDragData && fileDragData.itemIds && fileDragData.sourcePath) {
+          const { sourcePath, itemIds } = fileDragData;
+          const targetPath = '/home/onur/Masaüstü';
+
+          if (sourcePath === targetPath) {
+            this.showToast('Masaüstü', 'Öğe zaten masaüstünde.', '🖥️');
+            return;
+          }
+
+          const sourceFolder = this.filesApp?.vfs[sourcePath];
+          if (!sourceFolder || !sourceFolder.items) return;
+
+          const itemsToMove = sourceFolder.items.filter(it => itemIds.includes(it.id));
+          if (itemsToMove.length === 0) return;
+
+          if (!this.filesApp.vfs[targetPath]) {
+            this.filesApp.vfs[targetPath] = { name: 'Masaüstü', icon: '📁', isDir: true, path: targetPath, date: 'Şimdi', items: [] };
+          }
+          const destFolder = this.filesApp.vfs[targetPath];
+          if (!destFolder.items) destFolder.items = [];
+
+          // Remove from source
+          sourceFolder.items = sourceFolder.items.filter(it => !itemIds.includes(it.id));
+
+          // Add to destination VFS & Desktop
+          const { maxRows, maxCols } = this.getDesktopGridMetrics();
+          const occupiedSet = new Set();
+          this.desktopShortcuts.forEach(s => occupiedSet.add(`${s.col},${s.row}`));
+
+          itemsToMove.forEach((it, idx) => {
+            it.path = targetPath + '/' + it.name;
+            const existingIdx = destFolder.items.findIndex(d => d.name === it.name);
+            if (existingIdx !== -1) {
+              it.name = `(Kopya) ${it.name}`;
+              it.path = targetPath + '/' + it.name;
+            }
+            destFolder.items.push(it);
+
+            const targetSlot = this.findNearestFreeSlot(snap.col + idx, snap.row, occupiedSet, maxCols, maxRows);
+            occupiedSet.add(`${targetSlot.col},${targetSlot.row}`);
+
+            this.desktopShortcuts.push({
+              id: it.id,
+              name: it.name,
+              type: it.isDir ? 'folder' : (it.appId ? 'app' : 'file'),
+              appId: it.appId || null,
+              path: it.path,
+              isDir: it.isDir,
+              fileType: it.type,
+              size: it.size,
+              bytes: it.bytes,
+              date: it.date,
+              col: targetSlot.col,
+              row: targetSlot.row
+            });
+          });
+
+          const activeTab = this.filesApp.getActiveTab();
+          if (activeTab) activeTab.selectedIds.clear();
+
+          this.saveDesktopShortcuts();
+          this.syncDesktopWithVFS('shortcuts');
+          this.renderDesktopShortcuts();
+          this.filesApp.renderFullApp();
+
+          const count = itemsToMove.length;
+          this.showToast('Masaüstüne Taşındı', `${count} öğe masaüstüne taşındı.`, '🖥️');
+        }
+      });
     });
   }
 
@@ -1985,25 +2552,38 @@ class LinOSShell {
     container.innerHTML = '';
 
     this.desktopShortcuts.forEach((item) => {
-      const appId = item.appId || item.id;
-      const app = this.apps.find(a => a.id === appId) || { name: item.name || appId, icon: '📦' };
-      const displayName = item.name || app.name;
+      const appId = item.appId || (this.apps.some(a => a.id === item.id) ? item.id : null);
+      const app = appId ? (this.apps.find(a => a.id === appId) || { name: item.name || appId, icon: '📦' }) : null;
+      const displayName = item.name || (app ? app.name : item.id);
 
       const pos = this.getGridSlotCoordinates(item.col, item.row);
       const shortcutEl = document.createElement('div');
       shortcutEl.className = 'desktop-shortcut-item';
       shortcutEl.dataset.shortcutId = item.id;
-      shortcutEl.dataset.appId = appId;
+      if (appId) shortcutEl.dataset.appId = appId;
+      if (item.path) shortcutEl.dataset.path = item.path;
+      if (item.isDir) shortcutEl.dataset.isdir = 'true';
       shortcutEl.style.left = `${pos.x}px`;
       shortcutEl.style.top = `${pos.y}px`;
 
-      const iconHtml = app.isSvg ? app.icon : `<span>${app.icon}</span>`;
+      let iconHtml = '';
+      if (item.type === 'folder' || item.isDir) {
+        iconHtml = this.filesApp ? this.filesApp._folderSvg(displayName) : `<span style="font-size:32px;">📁</span>`;
+      } else if (item.type === 'file' || (!appId && displayName.includes('.'))) {
+        const ext = '.' + (displayName.split('.').pop() || '').toLowerCase();
+        iconHtml = this.filesApp ? this.filesApp._fileSvg(displayName, ext) : `<span style="font-size:32px;">📄</span>`;
+      } else if (app) {
+        iconHtml = app.isSvg ? app.icon : `<span>${app.icon}</span>`;
+      } else {
+        iconHtml = `<span>📄</span>`;
+      }
+
       shortcutEl.innerHTML = `
         <div class="desktop-shortcut-icon">${iconHtml}</div>
         <div class="desktop-shortcut-name">${displayName}</div>
       `;
 
-      // Drag shortcut on desktop
+      // Mouse drag logic (moving around on desktop & dropping onto desktop folders)
       let isMoving = false;
       let dragStartX = 0;
       let dragStartY = 0;
@@ -2018,18 +2598,14 @@ class LinOSShell {
         const wasSelected = shortcutEl.classList.contains('selected');
 
         if (isCtrl) {
-          // CTRL toggle
           shortcutEl.classList.toggle('selected');
         } else {
-          // Normal click
           if (!wasSelected) {
             document.querySelectorAll('.desktop-shortcut-item').forEach(el => el.classList.remove('selected'));
             shortcutEl.classList.add('selected');
           }
-          // If already selected, keep selection during mousedown so multi-drag works
         }
 
-        // Collect all currently selected elements
         const selectedEls = Array.from(document.querySelectorAll('.desktop-shortcut-item.selected'));
         if (!selectedEls.includes(shortcutEl) && shortcutEl.classList.contains('selected')) {
           selectedEls.push(shortcutEl);
@@ -2074,16 +2650,37 @@ class LinOSShell {
             dItem.el.style.left = `${newLeft}px`;
             dItem.el.style.top = `${newTop}px`;
           });
+
+          // Check if hovering over another desktop folder
+          let hoveredFolderEl = null;
+          document.querySelectorAll('.desktop-shortcut-item').forEach(otherEl => {
+            if (dragItems.some(d => d.el === otherEl)) return;
+            const r = otherEl.getBoundingClientRect();
+            if (me.clientX >= r.left && me.clientX <= r.right && me.clientY >= r.top && me.clientY <= r.bottom) {
+              const otherScId = otherEl.dataset.shortcutId;
+              const otherObj = this.desktopShortcuts.find(s => s.id === otherScId);
+              if (otherObj && (otherObj.type === 'folder' || otherObj.isDir)) {
+                hoveredFolderEl = otherEl;
+              }
+            }
+          });
+
+          document.querySelectorAll('.desktop-shortcut-item.drag-target-folder').forEach(el => {
+            if (el !== hoveredFolderEl) el.classList.remove('drag-target-folder');
+          });
+          if (hoveredFolderEl) {
+            hoveredFolderEl.classList.add('drag-target-folder');
+          }
         };
 
-        const onMouseUp = () => {
+        const onMouseUp = (me) => {
           if (!isMoving) return;
           isMoving = false;
           document.removeEventListener('mousemove', onMouseMove);
           document.removeEventListener('mouseup', onMouseUp);
+          document.querySelectorAll('.desktop-shortcut-item.drag-target-folder').forEach(el => el.classList.remove('drag-target-folder'));
 
           if (!hasMoved) {
-            // Click without drag
             if (!isCtrl && wasSelected) {
               document.querySelectorAll('.desktop-shortcut-item').forEach(el => {
                 if (el !== shortcutEl) el.classList.remove('selected');
@@ -2093,14 +2690,72 @@ class LinOSShell {
             return;
           }
 
-          // Drag completed - calculate new positions & prevent overlaps
+          // Check if dropped onto a desktop folder!
+          let targetFolderEl = null;
+          document.querySelectorAll('.desktop-shortcut-item').forEach(otherEl => {
+            if (dragItems.some(d => d.el === otherEl)) return;
+            const r = otherEl.getBoundingClientRect();
+            if (me.clientX >= r.left && me.clientX <= r.right && me.clientY >= r.top && me.clientY <= r.bottom) {
+              const otherScId = otherEl.dataset.shortcutId;
+              const otherObj = this.desktopShortcuts.find(s => s.id === otherScId);
+              if (otherObj && (otherObj.type === 'folder' || otherObj.isDir)) {
+                targetFolderEl = otherEl;
+              }
+            }
+          });
+
+          if (targetFolderEl) {
+            const targetScId = targetFolderEl.dataset.shortcutId;
+            const targetFolderObj = this.desktopShortcuts.find(s => s.id === targetScId);
+            if (targetFolderObj) {
+              const targetFolderPath = targetFolderObj.path || `/home/onur/Masaüstü/${targetFolderObj.name}`;
+              const movingIds = dragItems.map(d => d.scId);
+              this.moveDesktopItemsToFolder(movingIds, targetFolderPath, targetFolderObj.name);
+              return;
+            }
+          }
+
+          // Check 2: Released over an open File Manager window!
+          const filesWin = document.getElementById('window-files');
+          if (filesWin && !filesWin.classList.contains('minimized') && filesWin.style.display !== 'none') {
+            const winRect = filesWin.getBoundingClientRect();
+            if (me.clientX >= winRect.left && me.clientX <= winRect.right && me.clientY >= winRect.top && me.clientY <= winRect.bottom) {
+              let targetFolderPath = null;
+              let targetFolderName = 'Klasör';
+
+              const elUnder = document.elementFromPoint(me.clientX, me.clientY);
+              const dirEl = elUnder ? elUnder.closest('[data-isdir="true"]') : null;
+              const sidebarEl = elUnder ? elUnder.closest('.files-sidebar-item[data-nav]') : null;
+
+              if (dirEl && dirEl.dataset.path) {
+                targetFolderPath = dirEl.dataset.path;
+                targetFolderName = dirEl.dataset.path.split('/').pop() || 'Klasör';
+              } else if (sidebarEl && sidebarEl.dataset.nav) {
+                targetFolderPath = sidebarEl.dataset.nav;
+                targetFolderName = this.filesApp ? this.filesApp.formatPathLabel(targetFolderPath) : 'Klasör';
+              } else if (this.filesApp) {
+                const activeTab = this.filesApp.getActiveTab();
+                if (activeTab && activeTab.currentPath) {
+                  targetFolderPath = activeTab.currentPath;
+                  targetFolderName = this.filesApp.formatPathLabel(targetFolderPath);
+                }
+              }
+
+              if (targetFolderPath && targetFolderPath !== '/home/onur/Masaüstü') {
+                const movingIds = dragItems.map(d => d.scId);
+                this.moveDesktopItemsToFolder(movingIds, targetFolderPath, targetFolderName);
+                return;
+              }
+            }
+          }
+
+          // Otherwise normal drag completed - calculate new positions & prevent overlaps
           const { maxRows, maxCols } = this.getDesktopGridMetrics();
           const anchorSnap = this.snapToDesktopGrid(shortcutEl.offsetLeft, shortcutEl.offsetTop);
           const anchorDItem = dragItems.find(d => d.el === shortcutEl) || dragItems[0];
           const deltaCol = anchorSnap.col - anchorDItem.initCol;
           const deltaRow = anchorSnap.row - anchorDItem.initRow;
 
-          // Set of occupied slots by unmoved shortcuts
           const occupiedSet = new Set();
           const movingScIds = new Set(dragItems.map(d => d.scId));
           this.desktopShortcuts.forEach(s => {
@@ -2109,7 +2764,6 @@ class LinOSShell {
             }
           });
 
-          // Sort dragItems so the anchor item is placed first
           const sortedItems = [...dragItems].sort((a, b) => (a.el === shortcutEl ? -1 : (b.el === shortcutEl ? 1 : 0)));
 
           sortedItems.forEach(dItem => {
@@ -2135,16 +2789,18 @@ class LinOSShell {
           });
 
           this.saveDesktopShortcuts();
+          this.syncDesktopWithVFS('shortcuts');
         };
 
         document.addEventListener('mousemove', onMouseMove);
         document.addEventListener('mouseup', onMouseUp);
       });
 
-      // Double click opens the app
+      // Double click opens the item
       shortcutEl.addEventListener('dblclick', (e) => {
         e.stopPropagation();
-        this.openApp(appId);
+        document.querySelectorAll('.desktop-shortcut-item').forEach(el => el.classList.remove('selected'));
+        this.openDesktopItem(item.id);
       });
 
       // Context menu
@@ -2156,6 +2812,116 @@ class LinOSShell {
 
       container.appendChild(shortcutEl);
     });
+  }
+
+  openDesktopItem(itemId) {
+    const item = this.desktopShortcuts.find(s => s.id === itemId || s.appId === itemId);
+    if (!item) {
+      if (this.apps.some(a => a.id === itemId)) this.openApp(itemId);
+      return;
+    }
+    if (item.type === 'folder' || item.isDir) {
+      this.openApp('files');
+      const targetPath = item.path || `/home/onur/Masaüstü/${item.name}`;
+      setTimeout(() => {
+        if (this.filesApp) {
+          this.filesApp.navigateTo(targetPath);
+        }
+      }, 80);
+    } else if (item.type === 'file' || (!item.appId && item.name && item.name.includes('.'))) {
+      this.showToast('Dosya Açıldı', `${item.name} açıldı`, '📄');
+    } else {
+      this.openApp(item.appId || item.id);
+    }
+  }
+
+  moveDesktopItemsToFolder(itemIds, targetFolderPath, targetFolderName) {
+    if (!this.filesApp || !this.filesApp.vfs) return;
+    if (!this.filesApp.vfs[targetFolderPath]) {
+      this.filesApp.vfs[targetFolderPath] = {
+        name: targetFolderName,
+        icon: '📁',
+        isDir: true,
+        path: targetFolderPath,
+        date: 'Şimdi',
+        items: []
+      };
+    }
+    const destFolder = this.filesApp.vfs[targetFolderPath];
+    if (!destFolder.items) destFolder.items = [];
+
+    const desktopFolder = this.filesApp.vfs['/home/onur/Masaüstü'];
+    const movingShortcuts = this.desktopShortcuts.filter(s => itemIds.includes(s.id));
+    if (movingShortcuts.length === 0) return;
+
+    movingShortcuts.forEach(sc => {
+      let itemToMove = desktopFolder ? desktopFolder.items.find(it => it.id === sc.id || it.path === sc.path || (sc.appId && it.appId === sc.appId) || it.name === sc.name) : null;
+
+      if (!itemToMove) {
+        if (sc.type === 'folder' || sc.isDir) {
+          itemToMove = {
+            id: sc.id,
+            name: sc.name,
+            isDir: true,
+            icon: '📁',
+            path: `${targetFolderPath}/${sc.name}`,
+            type: 'Klasör',
+            date: sc.date || 'Şimdi',
+            size: '--'
+          };
+        } else if (sc.type === 'file' || (!sc.appId && sc.name && sc.name.includes('.'))) {
+          itemToMove = {
+            id: sc.id,
+            name: sc.name,
+            isDir: false,
+            icon: '📄',
+            path: `${targetFolderPath}/${sc.name}`,
+            type: sc.fileType || 'Düz Metin Belgesi',
+            date: sc.date || 'Şimdi',
+            size: sc.size || '0 B',
+            bytes: sc.bytes || 0
+          };
+        } else {
+          const app = this.apps.find(a => a.id === sc.appId || a.id === sc.id) || { name: sc.name, icon: '📦' };
+          itemToMove = {
+            id: sc.id,
+            appId: sc.appId || sc.id,
+            name: sc.name || app.name,
+            isDir: false,
+            isAppShortcut: true,
+            icon: app && app.isSvg ? '📦' : (app ? app.icon : '📦'),
+            path: `${targetFolderPath}/${sc.name || app.name}`,
+            type: 'Uygulama Kısayolu',
+            date: 'Şimdi',
+            size: '1.2 KB'
+          };
+        }
+      } else {
+        itemToMove.path = `${targetFolderPath}/${itemToMove.name}`;
+      }
+
+      const existingIdx = destFolder.items.findIndex(d => d.name === itemToMove.name);
+      if (existingIdx !== -1) {
+        itemToMove.name = `(Kopya) ${itemToMove.name}`;
+        itemToMove.path = `${targetFolderPath}/${itemToMove.name}`;
+      }
+
+      destFolder.items.push(itemToMove);
+
+      if (desktopFolder) {
+        desktopFolder.items = desktopFolder.items.filter(it => it.id !== itemToMove.id && it.name !== itemToMove.name && (!sc.appId || it.appId !== sc.appId));
+      }
+    });
+
+    this.desktopShortcuts = this.desktopShortcuts.filter(s => !itemIds.includes(s.id));
+    this.saveDesktopShortcuts();
+    this.renderDesktopShortcuts();
+    if (this.filesApp) {
+      this.filesApp.renderFullApp();
+    }
+
+    const count = movingShortcuts.length;
+    this.showToast('Klasöre Taşındı', `${count} öğe "${targetFolderName}" klasörüne taşındı.`, '📁');
   }
 
   saveDesktopShortcuts() {
@@ -2194,12 +2960,17 @@ class LinOSShell {
       id: shortcutId,
       appId: appId,
       name: shortcutName,
+      type: 'app',
       col,
       row
     });
 
     this.saveDesktopShortcuts();
+    this.syncDesktopWithVFS('shortcuts');
     this.renderDesktopShortcuts();
+    if (this.filesApp) {
+      this.filesApp.renderFullApp();
+    }
     this.showToast('Masaüstü Kısayolu', `${shortcutName} masaüstüne eklendi`, '🖥️');
   }
 
@@ -2207,8 +2978,15 @@ class LinOSShell {
     const sc = this.desktopShortcuts.find(s => s.id === shortcutId || s.appId === shortcutId);
     const name = sc?.name || shortcutId;
     this.desktopShortcuts = this.desktopShortcuts.filter(s => s.id !== shortcutId && s.appId !== shortcutId);
+    if (this.filesApp && this.filesApp.vfs && this.filesApp.vfs['/home/onur/Masaüstü']) {
+      const desktopFolder = this.filesApp.vfs['/home/onur/Masaüstü'];
+      desktopFolder.items = (desktopFolder.items || []).filter(it => it.id !== shortcutId && it.appId !== shortcutId);
+    }
     this.saveDesktopShortcuts();
     this.renderDesktopShortcuts();
+    if (this.filesApp) {
+      this.filesApp.renderFullApp();
+    }
     this.showToast('Kısayol Kaldırıldı', `${name} masaüstünden silindi`, '🗑️');
   }
 
@@ -2476,26 +3254,56 @@ class LinOSShell {
         ` : ''}
       `;
     } else if (source === 'desktop') {
+      const targetItem = this.desktopShortcuts.find(s => s.id === shortcutId || s.appId === shortcutId) ||
+                         this.desktopShortcuts.find(s => s.id === appId || s.appId === appId);
+      const isFolder = targetItem && (targetItem.type === 'folder' || targetItem.isDir);
+      const isFile = targetItem && (targetItem.type === 'file' || (!targetItem.appId && targetItem.name && targetItem.name.includes('.')));
+      const isApp = targetItem && (targetItem.appId || this.apps.some(a => a.id === targetItem.id));
+
       const selectedItems = Array.from(document.querySelectorAll('.desktop-shortcut-item.selected'));
       const selectedScIds = selectedItems.map(el => el.dataset.shortcutId || el.dataset.appId).filter(Boolean);
       const isMulti = selectedScIds.length > 1 && (selectedScIds.includes(shortcutId) || selectedScIds.includes(appId));
       const targetIds = isMulti ? selectedScIds : (shortcutId ? [shortcutId] : [appId]);
       const targetIdsJson = JSON.stringify(targetIds).replace(/"/g, '&quot;');
-      const deleteLabel = isMulti ? `${selectedScIds.length} Kısayolu Sil` : 'Kısayolu Sil';
+      const deleteLabel = isMulti ? `${selectedScIds.length} Öğeyi Sil` : (isFolder ? 'Klasörü Sil' : (isFile ? 'Dosyayı Sil' : 'Kısayolu Sil'));
+
+      const openId = targetItem?.id || shortcutId || appId;
+      const hasClipboard = this.clipboard && this.clipboard.items && this.clipboard.items.length > 0;
 
       itemsHtml = `
-        <div class="context-menu-item" onclick="linOS.openApp('${appId}'); linOS.closeAppContextMenu();">
-          <span>🚀</span>
-          <span>Uygulamayı Aç</span>
+        <div class="context-menu-item" onclick="linOS.openDesktopItem('${openId}'); linOS.closeAppContextMenu();">
+          <span>${isFolder ? '📁' : (isFile ? '📄' : '🚀')}</span>
+          <span>${isFolder ? 'Klasörü Aç' : (isFile ? 'Dosyayı Aç' : 'Uygulamayı Aç')}</span>
         </div>
-        <div class="context-menu-item" onclick="linOS.${isPinned ? 'unpinAppFromDock' : 'pinAppToDock'}('${appId}'); linOS.closeAppContextMenu();">
-          <span>📌</span>
-          <span>${isPinned ? 'Alt Panelden Kaldır' : 'Alt Panele Sabitle'}</span>
+        ${isApp && appId ? `
+          <div class="context-menu-item" onclick="linOS.${isPinned ? 'unpinAppFromDock' : 'pinAppToDock'}('${appId}'); linOS.closeAppContextMenu();">
+            <span>📌</span>
+            <span>${isPinned ? 'Alt Panelden Kaldır' : 'Alt Panele Sabitle'}</span>
+          </div>
+        ` : ''}
+        <div class="context-menu-separator"></div>
+        <div class="context-menu-item" onclick="linOS.clipboardCopyDesktop(); linOS.closeAppContextMenu();">
+          <span>📋</span>
+          <span>Kopyala</span>
+          <span class="context-menu-shortcut">Ctrl+C</span>
         </div>
+        <div class="context-menu-item" onclick="linOS.clipboardCutDesktop(); linOS.closeAppContextMenu();">
+          <span>✂️</span>
+          <span>Kes</span>
+          <span class="context-menu-shortcut">Ctrl+X</span>
+        </div>
+        ${hasClipboard ? `
+        <div class="context-menu-item" onclick="linOS.clipboardPasteDesktop(); linOS.closeAppContextMenu();">
+          <span>📋</span>
+          <span>Yapıştır</span>
+          <span class="context-menu-shortcut">Ctrl+V</span>
+        </div>
+        ` : ''}
         <div class="context-menu-separator"></div>
         <div class="context-menu-item" style="color:var(--color-danger);" onclick="linOS.showDeleteConfirmModal(JSON.parse('${targetIdsJson}')); linOS.closeAppContextMenu();">
           <span>🗑️</span>
           <span>${deleteLabel}</span>
+          <span class="context-menu-shortcut">Del</span>
         </div>
       `;
     }
@@ -2616,14 +3424,17 @@ class LinOSShell {
 
     document.getElementById('action-shutdown')?.addEventListener('click', () => {
       alert("LinOS Kapatılıyor...");
+      LinosAPI.session('poweroff');
     });
     document.getElementById('action-reboot')?.addEventListener('click', () => {
       alert("LinOS Yeniden Başlatılıyor...");
+      LinosAPI.session('reboot');
     });
     document.getElementById('action-suspend')?.addEventListener('click', () => {
       dialog.classList.remove('open');
       this.updateWallpaperBlur();
       this.showToast("Güç", "Sistem Askıya Alındı", "💤");
+      LinosAPI.session('suspend');
     });
   }
 
@@ -2691,6 +3502,28 @@ class LinOSShell {
           e.preventDefault();
           const selectedScIds = selectedEls.map(el => el.dataset.shortcutId || el.dataset.appId).filter(Boolean);
           this.showDeleteConfirmModal(selectedScIds);
+          return;
+        }
+      }
+
+      // Desktop Ctrl+C (Kopyala), Ctrl+X (Kes), Ctrl+V (Yapıştır)
+      const isCtrl = e.ctrlKey || e.metaKey;
+      if (isCtrl && !e.altKey) {
+        const key = e.key.toLowerCase();
+        const filesWindowActive = this.filesApp && typeof this.filesApp.isFilesWindowActive === 'function' && this.filesApp.isFilesWindowActive();
+        const selectedEls = Array.from(document.querySelectorAll('.desktop-shortcut-item.selected'));
+
+        if (!filesWindowActive) {
+          if (key === 'c' && selectedEls.length > 0) {
+            e.preventDefault();
+            this.clipboardCopyDesktop();
+          } else if (key === 'x' && selectedEls.length > 0) {
+            e.preventDefault();
+            this.clipboardCutDesktop();
+          } else if (key === 'v') {
+            e.preventDefault();
+            this.clipboardPasteDesktop();
+          }
         }
       }
     });
@@ -2766,18 +3599,184 @@ class LinOSShell {
     const firstSc = this.desktopShortcuts.find(s => idsToDelete.has(s.id));
     const firstApp = firstSc ? this.apps.find(a => a.id === (firstSc.appId || firstSc.id)) : null;
 
+    if (this.filesApp && this.filesApp.vfs && this.filesApp.vfs['/home/onur/Masaüstü']) {
+      const desktopFolder = this.filesApp.vfs['/home/onur/Masaüstü'];
+      desktopFolder.items = (desktopFolder.items || []).filter(it => !idsToDelete.has(it.id) && !idsToDelete.has(it.appId));
+    }
+
     this.desktopShortcuts = this.desktopShortcuts.filter(s => !idsToDelete.has(s.id) && !idsToDelete.has(s.appId));
     this.saveDesktopShortcuts();
     this.renderDesktopShortcuts();
+    if (this.filesApp) {
+      this.filesApp.renderFullApp();
+    }
 
     if (count === 1) {
-      const appName = firstSc?.name || firstApp?.name || 'Kısayol';
-      this.showToast('Kısayol Kaldırıldı', `${appName} masaüstünden silindi`, '🗑️');
+      const appName = firstSc?.name || firstApp?.name || 'Öğe';
+      this.showToast('Masaüstünden Kaldırıldı', `${appName} masaüstünden silindi`, '🗑️');
     } else {
-      this.showToast('Kısayollar Kaldırıldı', `${count} adet kısayol masaüstünden silindi`, '🗑️');
+      this.showToast('Öğeler Kaldırıldı', `${count} adet öğe masaüstünden silindi`, '🗑️');
     }
 
     this.hideDeleteConfirmModal();
+  }
+
+  // =========================================================================
+  // System Clipboard: Copy, Cut, Paste
+  // =========================================================================
+
+  /**
+   * Copy selected desktop items to clipboard.
+   */
+  clipboardCopyDesktop() {
+    const selectedEls = Array.from(document.querySelectorAll('.desktop-shortcut-item.selected'));
+    if (selectedEls.length === 0) return;
+
+    const selectedIds = selectedEls.map(el => el.dataset.shortcutId || el.dataset.appId).filter(Boolean);
+    const items = selectedIds.map(id => {
+      const sc = this.desktopShortcuts.find(s => s.id === id);
+      return sc ? Object.assign({}, sc) : null;
+    }).filter(Boolean);
+
+    if (items.length === 0) return;
+
+    this.clipboard = {
+      items: items,
+      sourcePath: '/home/onur/Masaüstü',
+      mode: 'copy',
+      sourceType: 'desktop'
+    };
+
+    this.showToast('Kopyalandı', `${items.length} öğe panoya kopyalandı`, '📋');
+  }
+
+  /**
+   * Cut selected desktop items to clipboard.
+   */
+  clipboardCutDesktop() {
+    const selectedEls = Array.from(document.querySelectorAll('.desktop-shortcut-item.selected'));
+    if (selectedEls.length === 0) return;
+
+    const selectedIds = selectedEls.map(el => el.dataset.shortcutId || el.dataset.appId).filter(Boolean);
+    const items = selectedIds.map(id => {
+      const sc = this.desktopShortcuts.find(s => s.id === id);
+      return sc ? Object.assign({}, sc) : null;
+    }).filter(Boolean);
+
+    if (items.length === 0) return;
+
+    this.clipboard = {
+      items: items,
+      sourcePath: '/home/onur/Masaüstü',
+      mode: 'cut',
+      sourceType: 'desktop'
+    };
+
+    // Visually mark cut items with reduced opacity
+    selectedEls.forEach(el => el.classList.add('clipboard-cut'));
+
+    this.showToast('Kesildi', `${items.length} öğe kesilmek üzere panoya alındı`, '✂️');
+  }
+
+  /**
+   * Paste clipboard items to the desktop.
+   */
+  clipboardPasteDesktop() {
+    if (!this.clipboard.items || this.clipboard.items.length === 0) {
+      this.showToast('Pano Boş', 'Yapıştırılacak öğe yok.', 'ℹ️');
+      return;
+    }
+
+    const { items, mode, sourceType, sourcePath } = this.clipboard;
+    const { maxRows, maxCols } = this.getDesktopGridMetrics();
+    const occupiedSet = new Set();
+    this.desktopShortcuts.forEach(s => occupiedSet.add(`${s.col},${s.row}`));
+
+    if (sourceType === 'desktop') {
+      if (mode === 'cut') {
+        // Move items on desktop: remove from old positions and place at new free positions
+        const cutIds = new Set(items.map(it => it.id));
+        this.desktopShortcuts = this.desktopShortcuts.filter(s => !cutIds.has(s.id));
+        // Recalculate occupied
+        occupiedSet.clear();
+        this.desktopShortcuts.forEach(s => occupiedSet.add(`${s.col},${s.row}`));
+
+        items.forEach(it => {
+          const freeSlot = this.findNearestFreeSlot(0, 0, occupiedSet, maxCols, maxRows);
+          it.col = freeSlot.col;
+          it.row = freeSlot.row;
+          occupiedSet.add(`${freeSlot.col},${freeSlot.row}`);
+          this.desktopShortcuts.push(it);
+        });
+
+        // Clear clipboard after cut-paste
+        this.clipboard = { items: [], sourcePath: null, mode: null, sourceType: null };
+      } else {
+        // Copy: duplicate items with new IDs
+        items.forEach(it => {
+          const freeSlot = this.findNearestFreeSlot(0, 0, occupiedSet, maxCols, maxRows);
+          const newId = 'sc-' + (it.appId || it.id) + '-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+          const copyName = `${it.name} (Kopya)`;
+          this.desktopShortcuts.push({
+            ...it,
+            id: newId,
+            name: copyName,
+            col: freeSlot.col,
+            row: freeSlot.row
+          });
+          occupiedSet.add(`${freeSlot.col},${freeSlot.row}`);
+        });
+      }
+    } else if (sourceType === 'files') {
+      // Pasting from File Manager to Desktop
+      items.forEach(vfsItem => {
+        const freeSlot = this.findNearestFreeSlot(0, 0, occupiedSet, maxCols, maxRows);
+        const newId = 'sc-' + (vfsItem.id || vfsItem.name) + '-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+        this.desktopShortcuts.push({
+          id: newId,
+          name: vfsItem.name,
+          type: vfsItem.isDir ? 'folder' : 'file',
+          isDir: vfsItem.isDir,
+          icon: vfsItem.icon,
+          col: freeSlot.col,
+          row: freeSlot.row
+        });
+        occupiedSet.add(`${freeSlot.col},${freeSlot.row}`);
+      });
+
+      if (mode === 'cut' && sourcePath) {
+        // Remove items from source folder in VFS
+        const sourceFolder = this.filesApp?.vfs?.[sourcePath];
+        if (sourceFolder) {
+          const cutIds = new Set(items.map(it => it.id));
+          sourceFolder.items = (sourceFolder.items || []).filter(it => !cutIds.has(it.id));
+        }
+        this.clipboard = { items: [], sourcePath: null, mode: null, sourceType: null };
+      }
+    }
+
+    this.saveDesktopShortcuts();
+    this.syncDesktopWithVFS('shortcuts');
+    this.renderDesktopShortcuts();
+    if (this.filesApp) this.filesApp.renderFullApp();
+
+    // Remove any cut visual markers
+    document.querySelectorAll('.clipboard-cut').forEach(el => el.classList.remove('clipboard-cut'));
+
+    this.showToast('Yapıştırıldı', `${items.length} öğe masaüstüne yapıştırıldı`, '📋');
+  }
+
+  /**
+   * Check if desktop has focus (no window is focused).
+   */
+  isDesktopFocused() {
+    // Desktop is focused if no window is active or the activeWindowId doesn't match any visible window
+    if (!this.activeWindowId) return true;
+    const activeWin = this.openWindows.find(w => w.id === this.activeWindowId);
+    if (!activeWin) return true;
+    const winEl = document.getElementById(this.activeWindowId);
+    if (!winEl || winEl.style.display === 'none') return true;
+    return false;
   }
 
   // =========================================================================
@@ -2887,6 +3886,176 @@ class LinOSShell {
     };
 
     document.addEventListener('mouseup', handleMouseEnd);
+  }
+
+  // =========================================================================
+  // Desktop Click Unfocus Engine
+  // =========================================================================
+  setupDesktopUnfocus() {
+    document.addEventListener('mousedown', (e) => {
+      // If clicked inside an active window or resize handle, skip
+      if (e.target.closest('.linos-window') || e.target.closest('.win-resize-handle')) {
+        return;
+      }
+
+      // If clicked on top panel, bottom dock, or open system dialogs/menus, skip
+      if (
+        e.target.closest('#top-panel') ||
+        e.target.closest('#bottom-dock') ||
+        e.target.closest('#app-launcher') ||
+        e.target.closest('#quick-settings-panel') ||
+        e.target.closest('#notification-center') ||
+        e.target.closest('#app-context-menu') ||
+        e.target.closest('#session-dialog') ||
+        e.target.closest('#delete-confirm-dialog') ||
+        e.target.closest('#toast-container') ||
+        e.target.closest('#osd-overlay')
+      ) {
+        return;
+      }
+
+      // Clicking anywhere on desktop (wallpaper, desktop shortcuts container, shortcut items, selection box)
+      if (this.activeWindowId) {
+        this.unfocusAllWindows();
+      }
+    }, { capture: false });
+  }
+
+  // =========================================================================
+  // System-wide Glassmorphic Tooltip Engine
+  // =========================================================================
+  setupSystemTooltip() {
+    let tooltipEl = document.getElementById('linos-tooltip');
+    if (!tooltipEl) {
+      tooltipEl = document.createElement('div');
+      tooltipEl.id = 'linos-tooltip';
+      document.body.appendChild(tooltipEl);
+    }
+
+    let currentTarget = null;
+    let showTimeout = null;
+    let hideTimeout = null;
+    let isTooltipActive = false;
+
+    const findTooltipTarget = (node) => {
+      let cur = node;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (cur.hasAttribute && cur.hasAttribute('title') && cur.getAttribute('title').trim()) {
+          const rawTitle = cur.getAttribute('title').trim();
+          cur.dataset.linosTooltip = rawTitle;
+          cur.removeAttribute('title');
+          return cur;
+        }
+        if (cur.dataset && cur.dataset.linosTooltip) {
+          return cur;
+        }
+        if (cur.dataset && cur.dataset.tooltip) {
+          cur.dataset.linosTooltip = cur.dataset.tooltip;
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return null;
+    };
+
+    const formatTooltipText = (rawText) => {
+      // If text contains hotkey parenthesis like "(Alt + Sol)" or "(F5)" or "(Del)", format shortcut badge
+      const match = rawText.match(/^(.*?)(\s*\([A-Za-z0-9\s\+\-\/]+\))$/);
+      if (match) {
+        const titlePart = match[1];
+        const shortcutPart = match[2].trim().replace(/^\(/, '').replace(/\)$/, '');
+        return `${titlePart} <span class="tooltip-shortcut">${shortcutPart}</span>`;
+      }
+      return rawText;
+    };
+
+    const showTooltip = (targetEl) => {
+      const text = targetEl.dataset.linosTooltip;
+      if (!text) return;
+
+      tooltipEl.innerHTML = formatTooltipText(text);
+
+      const rect = targetEl.getBoundingClientRect();
+      const tooltipRect = tooltipEl.getBoundingClientRect();
+
+      // Determine above vs below position
+      let posX = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
+      let posY = rect.top - tooltipRect.height - 8;
+      let posClass = 'pos-top';
+
+      if (posY < 10) {
+        // Position below if not enough room on top
+        posY = rect.bottom + 8;
+        posClass = 'pos-bottom';
+      }
+
+      // Horizontal screen bounds clamping
+      const margin = 8;
+      const originalCenterX = rect.left + rect.width / 2;
+
+      if (posX < margin) {
+        posX = margin;
+      } else if (posX + tooltipRect.width > window.innerWidth - margin) {
+        posX = window.innerWidth - tooltipRect.width - margin;
+      }
+
+      // Calculate arrow offset relative to tooltip pill
+      const relativeArrowX = originalCenterX - posX;
+      const clampedArrowX = Math.max(10, Math.min(tooltipRect.width - 10, relativeArrowX));
+      const arrowLeft = `${clampedArrowX}px`;
+
+      tooltipEl.style.setProperty('--tooltip-arrow-left', arrowLeft);
+      tooltipEl.style.left = `${posX}px`;
+      tooltipEl.style.top = `${posY}px`;
+      tooltipEl.className = `${posClass} visible`;
+      isTooltipActive = true;
+    };
+
+    const hideTooltip = (instant = false) => {
+      clearTimeout(showTimeout);
+      clearTimeout(hideTimeout);
+      currentTarget = null;
+      if (instant) {
+        tooltipEl.classList.remove('visible');
+        isTooltipActive = false;
+      } else {
+        tooltipEl.classList.remove('visible');
+        hideTimeout = setTimeout(() => {
+          isTooltipActive = false;
+        }, 150);
+      }
+    };
+
+    document.addEventListener('mouseover', (e) => {
+      const target = findTooltipTarget(e.target);
+      if (!target) {
+        if (currentTarget) hideTooltip();
+        return;
+      }
+
+      if (target === currentTarget) return;
+
+      currentTarget = target;
+      clearTimeout(showTimeout);
+
+      // If a tooltip was already active recently, show immediately (0ms), otherwise sleek 180ms delay
+      const delay = isTooltipActive ? 0 : 180;
+      showTimeout = setTimeout(() => {
+        if (currentTarget === target) {
+          showTooltip(target);
+        }
+      }, delay);
+    }, { passive: true });
+
+    document.addEventListener('mouseout', (e) => {
+      if (currentTarget && !currentTarget.contains(e.relatedTarget)) {
+        hideTooltip();
+      }
+    }, { passive: true });
+
+    document.addEventListener('mousedown', () => hideTooltip(true), { passive: true });
+    window.addEventListener('scroll', () => hideTooltip(true), { passive: true, capture: true });
+    window.addEventListener('blur', () => hideTooltip(true));
   }
 }
 

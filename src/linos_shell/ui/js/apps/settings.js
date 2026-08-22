@@ -90,6 +90,7 @@ class LinOSSettings {
           <div class="settings-nav-item ${this.currentTab === 'desktop' ? 'active' : ''}" data-tab="desktop">🎛️ Masaüstü & Panel</div>
           <div class="settings-nav-item ${this.currentTab === 'display' ? 'active' : ''}" data-tab="display">🖥️ Ekran & Çözünürlük</div>
           <div class="settings-nav-item ${this.currentTab === 'sound' ? 'active' : ''}" data-tab="sound">🔊 Ses & PipeWire</div>
+          <div class="settings-nav-item ${this.currentTab === 'language' ? 'active' : ''}" data-tab="language">🌐 Dil ve Giriş</div>
           <div class="settings-nav-item ${this.currentTab === 'about' ? 'active' : ''}" data-tab="about">ℹ️ LinOS Hakkında</div>
         </div>
 
@@ -207,6 +208,13 @@ class LinOSSettings {
             <div>
               <div class="home-nav-title">Ses & PipeWire</div>
               <div class="home-nav-desc">Hoparlör, mikrofon ve ses cihazları</div>
+            </div>
+          </div>
+          <div class="home-nav-card" onclick="linOS.selectSettingsTab('language')">
+            <div class="home-nav-icon">🌐</div>
+            <div>
+              <div class="home-nav-title">Dil ve Giriş</div>
+              <div class="home-nav-desc">Sistem dili, Türkçe Q/F klavye ve yazım denetimi</div>
             </div>
           </div>
           <div class="home-nav-card" onclick="linOS.selectSettingsTab('about')">
@@ -815,31 +823,15 @@ class LinOSSettings {
       const currentDisp = this.displays.find(d => d.id === this.selectedDisplayId) || this.displays[0];
 
       content.innerHTML = `
-        <!-- Üst Başlık & Eylem Araç Çubuğu -->
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-          <div>
-            <div class="settings-section-title" style="margin:0;">Monitör Düzeni ve Yerleşimi</div>
-            <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">
-              Monitörlerin masaüstündeki gerçek yerleşimini değiştirmek için kutuları serbestçe sürükleyin.
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button class="settings-action-btn" id="btn-display-detect" title="Ekranların numaralarını masaüstünde gösterir">
-              🔍 Algıla
-            </button>
-            <button class="settings-action-btn" id="btn-display-align" title="Monitörleri otomatik yan yana yerleştirir">
-              ✨ Yan Yana Hizala
-            </button>
-            <button class="settings-action-btn" id="btn-display-toggle-3rd" title="3. Harici Monitörü Ekle veya Çıkar">
-              ${this.displays.length >= 3 ? '➖ 3. Ekranı Çıkar' : '➕ 3. Ekranı Ekle'}
-            </button>
-            <button class="settings-action-btn ${this.hasUnappliedDisplayChanges ? 'btn-primary' : ''}" id="btn-display-apply" style="${this.hasUnappliedDisplayChanges ? 'background:var(--accent-primary);color:#fff;border-color:var(--accent-primary);font-weight:700;' : 'opacity:0.85;'}">
-              ✓ Uygula
-            </button>
+        <!-- Üst Başlık -->
+        <div style="margin-bottom:8px;">
+          <div class="settings-section-title" style="margin:0;">Monitör Düzeni ve Yerleşimi</div>
+          <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">
+            Monitörlerin masaüstündeki gerçek yerleşimini değiştirmek için kutuları serbestçe sürükleyin.
           </div>
         </div>
 
-        <!-- Çoklu Monitör Düzenleme Alanı (Draggable Canvas - Matches User Screenshot) -->
+        <!-- Çoklu Monitör Düzenleme Alanı -->
         <div class="display-canvas-wrap">
           <div class="display-canvas" id="display-canvas-area">
             <div class="display-snap-guide display-snap-guide-x" id="snap-guide-x"></div>
@@ -857,6 +849,21 @@ class LinOSSettings {
                 <div class="display-block-res">${disp.resolution} @ ${disp.refreshRate}</div>
               </div>
             `).join('')}
+          </div>
+
+          <!-- Canvas Altı Eylem Araç Çubuğu: Algıla & Uygula -->
+          <div class="display-canvas-actions-bar">
+            <div class="display-canvas-tip">
+              <span>💡 İpucu: Monitörleri kenarlara yaklaştırarak manyetik olarak yapıştırabilirsiniz.</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button class="settings-action-btn" id="btn-display-detect" title="Ekranların numaralarını masaüstünde gösterir">
+                🔍 Algıla
+              </button>
+              <button class="settings-action-btn ${this.hasUnappliedDisplayChanges ? 'btn-primary' : ''}" id="btn-display-apply" style="${this.hasUnappliedDisplayChanges ? 'background:var(--accent-primary);color:#fff;border-color:var(--accent-primary);font-weight:700;' : 'opacity:0.85;'}">
+                ✓ Uygula
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1008,58 +1015,6 @@ class LinOSSettings {
       // Event Listener: Algıla
       content.querySelector('#btn-display-detect')?.addEventListener('click', () => {
         this.identifyDisplays();
-      });
-
-      // Event Listener: Yan Yana Hizala
-      content.querySelector('#btn-display-align')?.addEventListener('click', () => {
-        let currentX = 40;
-        this.displays.forEach((d) => {
-          d.x = currentX;
-          d.y = 55;
-          currentX += d.width + 16;
-        });
-        this.hasUnappliedDisplayChanges = true;
-        this.renderTab('display');
-        this.shell.showToast('Ekran Düzeni', 'Monitörler yan yana otomatik hizalandı.', '🖥️');
-      });
-
-      // Event Listener: 3. Ekran Ekle/Çıkar Simülatörü
-      content.querySelector('#btn-display-toggle-3rd')?.addEventListener('click', () => {
-        if (this.displays.length >= 3) {
-          this.displays.pop();
-          this.selectedDisplayId = this.displays[0].id;
-          this.shell.showToast('Ekran Kaldırıldı', '3. Harici Monitör bağlantısı kesildi.', '🖥️');
-        } else {
-          this.displays.push({
-            id: 'display-3',
-            port: 'DP-1',
-            name: 'Harici TV / Projeksiyon (4K)',
-            num: 3,
-            isPrimary: false,
-            x: 410,
-            y: 50,
-            width: 170,
-            height: 96,
-            resolution: '3840x2160',
-            refreshRate: '60 Hz',
-            scale: '%150',
-            orientation: 'landscape',
-            brightness: 90,
-            hdr: true,
-            nightLight: false,
-            colorProfile: 'DCI-P3 Geniş Gamut',
-            availableResolutions: [
-              { val: '3840x2160', label: '3840x2160 (4K UHD - Önerilen)' },
-              { val: '2560x1440', label: '2560x1440 (2K QHD)' },
-              { val: '1920x1080', label: '1920x1080 (16:9)' }
-            ],
-            availableRefreshRates: ['60 Hz', '50 Hz', '30 Hz'],
-            availableScales: ['%150 (Önerilen)', '%100', '%125', '%175', '%200']
-          });
-          this.shell.showToast('Yeni Ekran Bağlandı', 'DisplayPort-1 üzerinden 4K monitör algılandı.', '🖥️');
-        }
-        this.hasUnappliedDisplayChanges = true;
-        this.renderTab('display');
       });
 
       // Event Listener: Uygula
@@ -1600,6 +1555,448 @@ class LinOSSettings {
       // Setup VU Meter animation
       this.setupVuMeter(content);
 
+    } else if (tab === 'language') {
+      const currentLangCode = this.shell.state.language || 'tr_TR';
+      const currentLang = this.shell.state.installedLanguages?.find(l => l.code === currentLangCode) || {
+        code: 'tr_TR', name: 'Türkçe (Türkiye)', native: 'Türkçe', flag: '🇹🇷'
+      };
+      const regionalFormat = this.shell.state.regionalFormat || 'tr_TR';
+      const activeKbId = this.shell.state.keyboardLayout || 'tr-q';
+      const installedKeyboards = this.shell.state.installedKeyboards || [
+        { id: 'tr-q', name: 'Türkçe Q (Standart)', code: 'TR', active: true },
+        { id: 'tr-f', name: 'Türkçe F (F Klavye)', code: 'TR-F', active: false },
+        { id: 'en-us', name: 'İngilizce (ABD / US)', code: 'EN', active: false },
+        { id: 'de-de', name: 'Almanca (QWERTZ)', code: 'DE', active: false }
+      ];
+      const installedLanguages = this.shell.state.installedLanguages || [
+        { code: 'tr_TR', name: 'Türkçe (Türkiye)', native: 'Türkçe', flag: '🇹🇷', isDefault: true },
+        { code: 'en_US', name: 'English (United States)', native: 'English (US)', flag: '🇺🇸', isDefault: false },
+        { code: 'de_DE', name: 'Deutsch (Deutschland)', native: 'Deutsch', flag: '🇩🇪', isDefault: false },
+        { code: 'fr_FR', name: 'Français (France)', native: 'Français', flag: '🇫🇷', isDefault: false },
+        { code: 'az_AZ', name: 'Azerbaycan dili (Azərbaycan)', native: 'Azərbaycan', flag: '🇦🇿', isDefault: false }
+      ];
+      const keyRepeatDelay = this.shell.state.keyRepeatDelay || 350;
+      const keyRepeatRate = this.shell.state.keyRepeatRate || 30;
+      const cursorBlinkRate = this.shell.state.cursorBlinkRate || 50;
+      const numLockOnBoot = this.shell.state.numLockOnBoot !== false;
+      const spellCheck = this.shell.state.spellCheck !== false;
+      const screenKeyboard = this.shell.state.screenKeyboard === true;
+      const kbShortcut = this.shell.state.keyboardShortcut || 'super_space';
+
+      content.innerHTML = `
+        <!-- Durum Özeti Banner -->
+        <div class="settings-card" style="background:linear-gradient(135deg, rgba(59,130,246,0.14), rgba(16,185,129,0.06));border-color:rgba(59,130,246,0.3);padding:14px 16px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div style="font-size:28px;">${currentLang.flag}</div>
+              <div>
+                <div style="font-size:14px;font-weight:700;color:var(--text-main);display:flex;align-items:center;gap:8px;">
+                  <span>${currentLang.name}</span>
+                  <span class="settings-badge badge-connected">Aktif Sistem Dili</span>
+                </div>
+                <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">
+                  Aktif Klavye: <b>${this.shell.state.keyboardLayoutName || 'Türkçe Q (Standart)'}</b> • Bölgesel Biçim: <b>${regionalFormat}</b> (UTF-8)
+                </div>
+              </div>
+            </div>
+            <button class="settings-action-btn btn-primary" id="btn-apply-all-locales" style="background:var(--accent-primary);color:#fff;border-color:var(--accent-primary);font-weight:600;">
+              ✓ Debian Sistemine Eşitle
+            </button>
+          </div>
+        </div>
+
+        <!-- 1. BÖLÜM: Sistem Görüntüleme Dili -->
+        <div class="settings-section-title" style="margin-top:14px;">Sistem Görüntüleme Dili</div>
+        <div class="settings-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Birincil Görüntü Dili</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">LinOS masaüstü, pencereler ve sistem bildirimlerinin görüntüleneceği ana dil</div>
+            </div>
+            <select class="settings-select-dropdown" id="select-system-language">
+              ${installedLanguages.map(l => `
+                <option value="${l.code}" ${l.code === currentLangCode ? 'selected' : ''}>
+                  ${l.flag} ${l.name} (${l.code}.UTF-8)
+                </option>
+              `).join('')}
+            </select>
+          </div>
+
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;">
+            <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;">YÜKLÜ DİL PAKETLERİ</div>
+            <div class="settings-device-list">
+              ${installedLanguages.map(l => `
+                <div class="settings-device-item ${l.code === currentLangCode ? 'active-lang-item' : ''}" style="${l.code === currentLangCode ? 'background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.3);' : ''}">
+                  <div class="settings-device-info">
+                    <div class="settings-device-icon" style="font-size:20px;">${l.flag}</div>
+                    <div>
+                      <div class="settings-device-name">
+                        <span>${l.name}</span>
+                        ${l.code === currentLangCode ? '<span class="settings-badge badge-connected">Varsayılan</span>' : ''}
+                      </div>
+                      <div class="settings-device-sub">Yerel Adı: ${l.native} • Kod: ${l.code}.UTF-8 • Sözlük & Yazım Denetimi Hazır</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    ${l.code !== currentLangCode ? `
+                      <button class="settings-action-btn btn-set-default-lang" data-code="${l.code}">Varsayılan Yap</button>
+                    ` : `
+                      <span style="font-size:11px;color:var(--accent-primary);font-weight:700;padding:4px 8px;">✓ Birincil</span>
+                    `}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:6px;">
+              <div style="font-size:11px;color:var(--text-secondary);">
+                💡 Yeni dil paketleri LinOS APT depolarından otomatik olarak indirilir.
+              </div>
+              <button class="settings-action-btn" id="btn-add-new-language">
+                ➕ Yeni Dil Paketi Ekle
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. BÖLÜM: Bölgesel Biçimler & Standartlar -->
+        <div class="settings-section-title" style="margin-top:14px;">Bölgesel Standartlar ve Biçimler (Locale)</div>
+        <div class="settings-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Bölge Standartları</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Tarih, saat, sayılar ve para birimi gösterim kuralları</div>
+            </div>
+            <select class="settings-select-dropdown" id="select-regional-format">
+              <option value="tr_TR" ${regionalFormat === 'tr_TR' ? 'selected' : ''}>🇹🇷 Türkiye (tr_TR) - ₺ TRY, 24 Saat, GG.AA.YYYY</option>
+              <option value="en_US" ${regionalFormat === 'en_US' ? 'selected' : ''}>🇺🇸 Amerika Birleşik Devletleri (en_US) - $ USD, 12 Saat, MM/DD/YYYY</option>
+              <option value="de_DE" ${regionalFormat === 'de_DE' ? 'selected' : ''}>🇩🇪 Almanya (de_DE) - € EUR, 24 Saat, TT.MM.JJJJ</option>
+              <option value="en_GB" ${regionalFormat === 'en_GB' ? 'selected' : ''}>🇬🇧 Birleşik Krallık (en_GB) - £ GBP, 24 Saat, DD/MM/YYYY</option>
+            </select>
+          </div>
+
+          <!-- Canlı Biçim Önizleme Kartları -->
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+            <div style="background:rgba(255,255,255,0.02);border:1px solid var(--surface-border);border-radius:var(--radius-sm);padding:8px 10px;">
+              <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:700;">TARİH BİÇİMİ</div>
+              <div style="font-size:12px;font-weight:600;color:var(--text-main);margin-top:3px;">
+                ${regionalFormat === 'en_US' ? '08/22/2026' : '22.08.2026'}
+              </div>
+              <div style="font-size:10px;color:var(--text-secondary);margin-top:1px;">Cumartesi</div>
+            </div>
+
+            <div style="background:rgba(255,255,255,0.02);border:1px solid var(--surface-border);border-radius:var(--radius-sm);padding:8px 10px;">
+              <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:700;">SAAT BİÇİMİ</div>
+              <div style="font-size:12px;font-weight:600;color:var(--text-main);margin-top:3px;">
+                ${regionalFormat === 'en_US' ? '03:52:00 PM' : '15:52:00'}
+              </div>
+              <div style="font-size:10px;color:var(--text-secondary);margin-top:1px;">${regionalFormat === 'en_US' ? '12 Saat (AM/PM)' : '24 Saat'}</div>
+            </div>
+
+            <div style="background:rgba(255,255,255,0.02);border:1px solid var(--surface-border);border-radius:var(--radius-sm);padding:8px 10px;">
+              <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:700;">SAYILAR</div>
+              <div style="font-size:12px;font-weight:600;color:var(--text-main);margin-top:3px;">
+                ${regionalFormat === 'en_US' ? '1,234,567.89' : '1.234.567,89'}
+              </div>
+              <div style="font-size:10px;color:var(--text-secondary);margin-top:1px;">Binlik ve Ondalık</div>
+            </div>
+
+            <div style="background:rgba(255,255,255,0.02);border:1px solid var(--surface-border);border-radius:var(--radius-sm);padding:8px 10px;">
+              <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;font-weight:700;">PARA BİRİMİ</div>
+              <div style="font-size:12px;font-weight:600;color:var(--text-main);margin-top:3px;">
+                ${regionalFormat === 'en_US' ? '$ 1,250.00' : (regionalFormat === 'de_DE' ? '1.250,00 €' : '1.250,00 ₺')}
+              </div>
+              <div style="font-size:10px;color:var(--text-secondary);margin-top:1px;">
+                ${regionalFormat === 'en_US' ? 'USD ($)' : (regionalFormat === 'de_DE' ? 'EUR (€)' : 'TRY (₺)')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. BÖLÜM: Klavye Düzeni & Giriş Yöntemleri -->
+        <div class="settings-section-title" style="margin-top:14px;">Klavye Düzeni & Giriş Yöntemleri (xkb / Wayland)</div>
+        <div class="settings-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Etkin Klavye Düzeni</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Fiziksel klavyenizin harf yerleşim haritası</div>
+            </div>
+            <select class="settings-select-dropdown" id="select-active-keyboard">
+              ${installedKeyboards.map(kb => `
+                <option value="${kb.id}" ${kb.id === activeKbId ? 'selected' : ''}>
+                  ⌨️ ${kb.name} (${kb.code})
+                </option>
+              `).join('')}
+            </select>
+          </div>
+
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;">
+            <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;">GİRİŞ KAYNAKLARI LİSTESİ</div>
+            <div class="settings-device-list">
+              ${installedKeyboards.map(kb => `
+                <div class="settings-device-item ${kb.id === activeKbId ? 'active-kb-item' : ''}" style="${kb.id === activeKbId ? 'background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.3);' : ''}">
+                  <div class="settings-device-info">
+                    <div class="settings-device-icon" style="font-size:18px;">⌨️</div>
+                    <div>
+                      <div class="settings-device-name">
+                        <span>${kb.name}</span>
+                        ${kb.id === activeKbId ? '<span class="settings-badge badge-connected">Aktif Düzen</span>' : ''}
+                      </div>
+                      <div class="settings-device-sub">Düzen Kodu: <b>${kb.code}</b> • Model: Standart 105 Tuş (PC) • Wayland labwc</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    ${kb.id !== activeKbId ? `
+                      <button class="settings-action-btn btn-select-kb" data-id="${kb.id}">Kullan</button>
+                    ` : `
+                      <span style="font-size:11px;color:var(--accent-primary);font-weight:700;padding:4px 8px;">✓ Seçili</span>
+                    `}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Klavye Değiştirme Kısayolu -->
+            <div style="border-top:1px solid var(--surface-border);margin-top:12px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div style="font-weight:600;color:var(--text-main);">Klavye Düzeni Değiştirme Kısayolu</div>
+                <div style="font-size:11.5px;color:var(--text-secondary);">Diller ve klavye düzenleri arasında hızlı geçiş tuş kombinasyonu</div>
+              </div>
+              <select class="settings-select-dropdown" id="select-kb-shortcut">
+                <option value="super_space" ${kbShortcut === 'super_space' ? 'selected' : ''}>❖ Super + Boşluk (Önerilen)</option>
+                <option value="alt_shift" ${kbShortcut === 'alt_shift' ? 'selected' : ''}>Alt + Shift</option>
+                <option value="ctrl_shift" ${kbShortcut === 'ctrl_shift' ? 'selected' : ''}>Ctrl + Shift</option>
+                <option value="caps_lock" ${kbShortcut === 'caps_lock' ? 'selected' : ''}>Caps Lock</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. BÖLÜM: Etkileşimli Klavye Önizlemesi ve Canlı Yazı Test Alanı -->
+        <div class="settings-section-title" style="margin-top:14px;">
+          Canlı Klavye Önizlemesi ve Giriş Test Alanı (${installedKeyboards.find(k => k.id === activeKbId)?.name || 'Türkçe Q'})
+        </div>
+        <div class="settings-card" style="padding:14px;">
+          <!-- Görsel Klavye Şeması -->
+          <div class="kb-visual-container">
+            ${this.generateVisualKeyboardHtml(activeKbId)}
+          </div>
+
+          <!-- Canlı Yazı Test Alanı -->
+          <div style="margin-top:12px;display:flex;align-items:center;gap:10px;">
+            <div style="flex:1;position:relative;">
+              <input type="text" class="kb-test-input" id="kb-live-test-input" placeholder="⌨️ Klavye düzenini test etmek için buraya tıklayıp yazın (Tuşlar yukarıda parlayacaktır)..." />
+            </div>
+            <button class="settings-action-btn" id="btn-clear-kb-test" title="Test kutusunu temizle">
+              🗑️ Temizle
+            </button>
+          </div>
+        </div>
+
+        <!-- 5. BÖLÜM: Klavye Davranışı ve İleri Hız Ayarları -->
+        <div class="settings-section-title" style="margin-top:14px;">Klavye Davranışı ve Giriş Hızı</div>
+        <div class="settings-card">
+          <!-- Tuş Tekrarlama Gecikmesi -->
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 0;">
+            <div style="min-width:200px;">
+              <div style="font-weight:600;color:var(--text-main);">Tuş Tekrarlama Gecikmesi</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Bir tuşa basılı tutulduğunda tekrara başlama süresi</div>
+            </div>
+            <div class="sound-slider-group" style="max-width:300px;">
+              <span style="font-size:12px;color:var(--text-muted);">Kısa</span>
+              <input type="range" class="sound-range-slider" id="slider-repeat-delay" min="150" max="600" step="25" value="${keyRepeatDelay}">
+              <span style="font-size:12px;color:var(--text-muted);">Uzun</span>
+              <span class="sound-val-badge" id="val-repeat-delay">${keyRepeatDelay} ms</span>
+            </div>
+          </div>
+
+          <!-- Tuş Tekrarlama Hızı -->
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;">
+            <div style="min-width:200px;">
+              <div style="font-weight:600;color:var(--text-main);">Tuş Tekrarlama Hızı</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Basılı tutulan tuşun saniyedeki yazılma sıklığı</div>
+            </div>
+            <div class="sound-slider-group" style="max-width:300px;">
+              <span style="font-size:12px;color:var(--text-muted);">Yavaş</span>
+              <input type="range" class="sound-range-slider" id="slider-repeat-rate" min="10" max="60" step="5" value="${keyRepeatRate}">
+              <span style="font-size:12px;color:var(--text-muted);">Hızlı</span>
+              <span class="sound-val-badge" id="val-repeat-rate">${keyRepeatRate} /sn</span>
+            </div>
+          </div>
+
+          <!-- İmleç Yanıp Sönme Hızı -->
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;">
+            <div style="min-width:200px;">
+              <div style="font-weight:600;color:var(--text-main);">İmleç Yanıp Sönme Hızı</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Metin alanlarındaki dikey imlecin frekansı</div>
+            </div>
+            <div class="sound-slider-group" style="max-width:300px;">
+              <span style="font-size:12px;color:var(--text-muted);">Yavaş</span>
+              <input type="range" class="sound-range-slider" id="slider-cursor-blink" min="10" max="90" step="5" value="${cursorBlinkRate}">
+              <span style="font-size:12px;color:var(--text-muted);">Hızlı</span>
+              <span class="sound-val-badge" id="val-cursor-blink">%${cursorBlinkRate}</span>
+            </div>
+          </div>
+
+          <!-- Num Lock Açılışta Aktif -->
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;">
+            <div class="settings-row" id="row-toggle-numlock">
+              <div>
+                <div style="font-weight:600;color:var(--text-main);">Başlangıçta Num Lock Aktif</div>
+                <div style="font-size:11.5px;color:var(--text-secondary);">Sistem açıldığında sayısal tuş takımını otomatik etkinleştir</div>
+              </div>
+              <div class="settings-toggle-switch ${numLockOnBoot ? 'active' : ''}" id="setting-toggle-numlock">
+                <div class="settings-toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Yazım Denetimi & İmla -->
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;">
+            <div class="settings-row" id="row-toggle-spellcheck">
+              <div>
+                <div style="font-weight:600;color:var(--text-main);">Otomatik Yazım Denetimi (Hunspell Türkçe)</div>
+                <div style="font-size:11.5px;color:var(--text-secondary);">Hatalı yazılan sözcüklerin altını çiz ve düzeltme önerileri sun</div>
+              </div>
+              <div class="settings-toggle-switch ${spellCheck ? 'active' : ''}" id="setting-toggle-spellcheck">
+                <div class="settings-toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ekran Klavyesi (Erişilebilirlik) -->
+          <div style="border-top:1px solid var(--surface-border);margin-top:10px;padding-top:10px;">
+            <div class="settings-row" id="row-toggle-screen-kb">
+              <div>
+                <div style="font-weight:600;color:var(--text-main);">Sanal Ekran Klavyesi (On-Screen Keyboard)</div>
+                <div style="font-size:11.5px;color:var(--text-secondary);">Dokunmatik ekran veya fareyle yazım için sanal klavye göster</div>
+              </div>
+              <div class="settings-toggle-switch ${screenKeyboard ? 'active' : ''}" id="setting-toggle-screen-kb">
+                <div class="settings-toggle-thumb"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Event Listeners for Language Tab
+      // 1. Language Select
+      content.querySelector('#select-system-language')?.addEventListener('change', (e) => {
+        this.shell.setSystemLanguage(e.target.value);
+        this.renderTab('language');
+      });
+
+      // 2. Default Lang Buttons in list
+      content.querySelectorAll('.btn-set-default-lang').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const code = e.currentTarget.dataset.code;
+          this.shell.setSystemLanguage(code);
+          this.renderTab('language');
+        });
+      });
+
+      // 3. Add Language Button
+      content.querySelector('#btn-add-new-language')?.addEventListener('click', () => {
+        this.shell.showToast('Dil Paketi', 'Yeni dil paketleri listesi aranıyor (Debian APT)...', '🌐');
+        setTimeout(() => {
+          this.shell.showToast('Dil Paketleri', 'Sisteminiz güncel. Tüm popüler dil paketleri hazır.', '✅');
+        }, 1200);
+      });
+
+      // 4. Apply all locales
+      content.querySelector('#btn-apply-all-locales')?.addEventListener('click', () => {
+        this.shell.showToast('Debian update-locale', 'Sistem yereli tr_TR.UTF-8 olarak başarıyla güncellendi.', '✅');
+      });
+
+      // 5. Regional Format Change
+      content.querySelector('#select-regional-format')?.addEventListener('change', (e) => {
+        this.shell.setRegionalFormat(e.target.value);
+        this.renderTab('language');
+      });
+
+      // 6. Keyboard Layout Dropdown
+      content.querySelector('#select-active-keyboard')?.addEventListener('change', (e) => {
+        this.shell.setKeyboardLayout(e.target.value);
+        this.renderTab('language');
+      });
+
+      // 7. Select KB buttons in list
+      content.querySelectorAll('.btn-select-kb').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = e.currentTarget.dataset.id;
+          this.shell.setKeyboardLayout(id);
+          this.renderTab('language');
+        });
+      });
+
+      // 8. Keyboard Shortcut
+      content.querySelector('#select-kb-shortcut')?.addEventListener('change', (e) => {
+        this.shell.setKeyboardShortcut(e.target.value);
+      });
+
+      // 9. Clear live test
+      content.querySelector('#btn-clear-kb-test')?.addEventListener('click', () => {
+        const inp = content.querySelector('#kb-live-test-input');
+        if (inp) {
+          inp.value = '';
+          inp.focus();
+        }
+      });
+
+      // 10. Repeat delay slider
+      const delaySlider = content.querySelector('#slider-repeat-delay');
+      if (delaySlider) {
+        delaySlider.addEventListener('input', (e) => {
+          const val = parseInt(e.target.value);
+          this.shell.setKeyRepeatDelay(val);
+          const badge = content.querySelector('#val-repeat-delay');
+          if (badge) badge.textContent = `${val} ms`;
+        });
+      }
+
+      // 11. Repeat rate slider
+      const rateSlider = content.querySelector('#slider-repeat-rate');
+      if (rateSlider) {
+        rateSlider.addEventListener('input', (e) => {
+          const val = parseInt(e.target.value);
+          this.shell.setKeyRepeatRate(val);
+          const badge = content.querySelector('#val-repeat-rate');
+          if (badge) badge.textContent = `${val} /sn`;
+        });
+      }
+
+      // 12. Cursor blink slider
+      const blinkSlider = content.querySelector('#slider-cursor-blink');
+      if (blinkSlider) {
+        blinkSlider.addEventListener('input', (e) => {
+          this.shell.state.cursorBlinkRate = parseInt(e.target.value);
+          const badge = content.querySelector('#val-cursor-blink');
+          if (badge) badge.textContent = `%${e.target.value}`;
+        });
+      }
+
+      // 13. Toggles
+      content.querySelector('#row-toggle-numlock')?.addEventListener('click', () => {
+        this.shell.state.numLockOnBoot = !this.shell.state.numLockOnBoot;
+        this.renderTab('language');
+        this.shell.showToast('Num Lock', this.shell.state.numLockOnBoot ? 'Açılışta Num Lock aktif' : 'Açılışta Num Lock pasif', '🔢');
+      });
+
+      content.querySelector('#row-toggle-spellcheck')?.addEventListener('click', () => {
+        this.shell.state.spellCheck = !this.shell.state.spellCheck;
+        this.renderTab('language');
+        this.shell.showToast('Yazım Denetimi', this.shell.state.spellCheck ? 'Otomatik imla denetimi açık' : 'İmla denetimi kapatıldı', '✍️');
+      });
+
+      content.querySelector('#row-toggle-screen-kb')?.addEventListener('click', () => {
+        this.shell.state.screenKeyboard = !this.shell.state.screenKeyboard;
+        this.renderTab('language');
+        this.shell.showToast('Ekran Klavyesi', this.shell.state.screenKeyboard ? 'Sanal klavye aktif' : 'Sanal klavye kapatıldı', '⌨️');
+      });
+
+      // Setup Keyboard Visual Live Tester
+      this.setupKeyboardTestListeners(content);
+
     } else if (tab === 'about') {
       content.innerHTML = `
         <div class="settings-section-title">LinOS Linux Hakkında</div>
@@ -1867,6 +2264,11 @@ class LinOSSettings {
       { tab: 'sound', title: 'Sistem Sesleri ve Bildirim Efektleri', desc: 'Başlangıç sesi, bildirim tonu, tıklama ve hata seslerini yönetme' },
       { tab: 'sound', title: 'Giriş Aygıtı ve Mikrofon (VU-Meter)', desc: 'Mikrofon seviyesi, sessize alma ve canlı dB seviyesi göstergesi' },
       { tab: 'sound', title: 'PipeWire & Uzamsal Ses (Spatial Audio)', desc: '48kHz / 96kHz stüdyo örnekleme, düşük gecikme ve 3D surround' },
+      { tab: 'language', title: 'Sistem Görüntüleme Dili (Language)', desc: 'Türkçe, English, Deutsch ve dil paketi yapılandırması' },
+      { tab: 'language', title: 'Klavye Düzeni (Türkçe Q & F Klavye)', desc: 'Türkçe Q, Türkçe F, İngilizce (US) ve klavye kısayolu' },
+      { tab: 'language', title: 'Bölgesel Standartlar & Para Birimi (₺/$/€)', desc: 'Tarih, saat formatı, sayı biçimi ve para birimi' },
+      { tab: 'language', title: 'Tuş Tekrarlama ve İmleç Hızı', desc: 'Klavye yineleme gecikmesi, hızı ve Num Lock ayarları' },
+      { tab: 'language', title: 'Yazım Denetimi ve Ekran Klavyesi', desc: 'Otomatik imla düzeltme ve erişilebilirlik sanal klavyesi' },
       { tab: 'network', title: 'Wi-Fi & Kablosuz Ağlar', desc: 'Kablosuz ağ aç/kapat, kullanılabilir Wi-Fi ağları ve bağlantı' },
       { tab: 'network', title: 'Ethernet (Kablolu Bağlantı)', desc: 'Kablolu ağ hızı, IP ve MAC adresi' },
       { tab: 'network', title: 'Sanal Özel Ağ (VPN)', desc: 'WireGuard / OpenVPN profilleri ve güvenli bağlantı' },
@@ -1938,6 +2340,217 @@ class LinOSSettings {
         this.shell.setWallpaper(wp);
       });
       grid.appendChild(thumb);
+    });
+  }
+
+  generateVisualKeyboardHtml(layoutId) {
+    const layouts = {
+      'tr-q': [
+        [
+          { label: '"', code: 'Backquote' },
+          { label: '1', code: 'Digit1' }, { label: '2', code: 'Digit2' }, { label: '3', code: 'Digit3' },
+          { label: '4', code: 'Digit4' }, { label: '5', code: 'Digit5' }, { label: '6', code: 'Digit6' },
+          { label: '7', code: 'Digit7' }, { label: '8', code: 'Digit8' }, { label: '9', code: 'Digit9' },
+          { label: '0', code: 'Digit0' }, { label: '*', code: 'Minus' }, { label: '-', code: 'Equal' },
+          { label: '⌫', code: 'Backspace', class: 'wide-backspace' }
+        ],
+        [
+          { label: 'Tab ⇥', code: 'Tab', class: 'wide-tab' },
+          { label: 'Q', code: 'KeyQ' }, { label: 'W', code: 'KeyW' }, { label: 'E', code: 'KeyE' },
+          { label: 'R', code: 'KeyR' }, { label: 'T', code: 'KeyT' }, { label: 'Y', code: 'KeyY' },
+          { label: 'U', code: 'KeyU' }, { label: 'I', code: 'KeyI' }, { label: 'O', code: 'KeyO' },
+          { label: 'P', code: 'KeyP' }, { label: 'Ğ', code: 'BracketLeft' }, { label: 'Ü', code: 'BracketRight' },
+          { label: ',', code: 'Backslash' }
+        ],
+        [
+          { label: 'Caps ⇪', code: 'CapsLock', class: 'wide-caps' },
+          { label: 'A', code: 'KeyA' }, { label: 'S', code: 'KeyS' }, { label: 'D', code: 'KeyD' },
+          { label: 'F', code: 'KeyF' }, { label: 'G', code: 'KeyG' }, { label: 'H', code: 'KeyH' },
+          { label: 'J', code: 'KeyJ' }, { label: 'K', code: 'KeyK' }, { label: 'L', code: 'KeyL' },
+          { label: 'Ş', code: 'Semicolon' }, { label: 'İ', code: 'Quote' },
+          { label: '↵ Enter', code: 'Enter', class: 'wide-enter' }
+        ],
+        [
+          { label: 'Shift ⇧', code: 'ShiftLeft', class: 'wide-shift' },
+          { label: '<', code: 'IntlBackslash' }, { label: 'Z', code: 'KeyZ' }, { label: 'X', code: 'KeyX' },
+          { label: 'C', code: 'KeyC' }, { label: 'V', code: 'KeyV' }, { label: 'B', code: 'KeyB' },
+          { label: 'N', code: 'KeyN' }, { label: 'M', code: 'KeyM' }, { label: 'Ö', code: 'Comma' },
+          { label: 'Ç', code: 'Period' }, { label: '.', code: 'Slash' },
+          { label: 'Shift ⇧', code: 'ShiftRight', class: 'wide-shift' }
+        ],
+        [
+          { label: 'Ctrl', code: 'ControlLeft', class: 'mod-key' },
+          { label: '❖', code: 'MetaLeft', class: 'mod-key' },
+          { label: 'Alt', code: 'AltLeft', class: 'mod-key' },
+          { label: 'Boşluk (Space)', code: 'Space', class: 'space-key' },
+          { label: 'Alt Gr', code: 'AltRight', class: 'mod-key' },
+          { label: '❖', code: 'MetaRight', class: 'mod-key' },
+          { label: 'Ctrl', code: 'ControlRight', class: 'mod-key' }
+        ]
+      ],
+      'tr-f': [
+        [
+          { label: '+', code: 'Backquote' },
+          { label: '1', code: 'Digit1' }, { label: '2', code: 'Digit2' }, { label: '3', code: 'Digit3' },
+          { label: '4', code: 'Digit4' }, { label: '5', code: 'Digit5' }, { label: '6', code: 'Digit6' },
+          { label: '7', code: 'Digit7' }, { label: '8', code: 'Digit8' }, { label: '9', code: 'Digit9' },
+          { label: '0', code: 'Digit0' }, { label: '/', code: 'Minus' }, { label: '-', code: 'Equal' },
+          { label: '⌫', code: 'Backspace', class: 'wide-backspace' }
+        ],
+        [
+          { label: 'Tab ⇥', code: 'Tab', class: 'wide-tab' },
+          { label: 'F', code: 'KeyQ' }, { label: 'G', code: 'KeyW' }, { label: 'Ğ', code: 'KeyE' },
+          { label: 'I', code: 'KeyR' }, { label: 'O', code: 'KeyT' }, { label: 'D', code: 'KeyY' },
+          { label: 'R', code: 'KeyU' }, { label: 'N', code: 'KeyI' }, { label: 'H', code: 'KeyO' },
+          { label: 'P', code: 'KeyP' }, { label: 'Q', code: 'BracketLeft' }, { label: 'W', code: 'BracketRight' },
+          { label: ',', code: 'Backslash' }
+        ],
+        [
+          { label: 'Caps ⇪', code: 'CapsLock', class: 'wide-caps' },
+          { label: 'U', code: 'KeyA' }, { label: 'İ', code: 'KeyS' }, { label: 'E', code: 'KeyD' },
+          { label: 'A', code: 'KeyF' }, { label: 'Ü', code: 'KeyG' }, { label: 'T', code: 'KeyH' },
+          { label: 'K', code: 'KeyJ' }, { label: 'M', code: 'KeyK' }, { label: 'L', code: 'KeyL' },
+          { label: 'Y', code: 'Semicolon' }, { label: 'Ş', code: 'Quote' },
+          { label: '↵ Enter', code: 'Enter', class: 'wide-enter' }
+        ],
+        [
+          { label: 'Shift ⇧', code: 'ShiftLeft', class: 'wide-shift' },
+          { label: '<', code: 'IntlBackslash' }, { label: 'J', code: 'KeyZ' }, { label: 'Ö', code: 'KeyX' },
+          { label: 'V', code: 'KeyC' }, { label: 'C', code: 'KeyV' }, { label: 'Ç', code: 'KeyB' },
+          { label: 'Z', code: 'KeyN' }, { label: 'S', code: 'KeyM' }, { label: 'B', code: 'Comma' },
+          { label: '.', code: 'Period' }, { label: ':', code: 'Slash' },
+          { label: 'Shift ⇧', code: 'ShiftRight', class: 'wide-shift' }
+        ],
+        [
+          { label: 'Ctrl', code: 'ControlLeft', class: 'mod-key' },
+          { label: '❖', code: 'MetaLeft', class: 'mod-key' },
+          { label: 'Alt', code: 'AltLeft', class: 'mod-key' },
+          { label: 'Boşluk (Space)', code: 'Space', class: 'space-key' },
+          { label: 'Alt Gr', code: 'AltRight', class: 'mod-key' },
+          { label: '❖', code: 'MetaRight', class: 'mod-key' },
+          { label: 'Ctrl', code: 'ControlRight', class: 'mod-key' }
+        ]
+      ],
+      'en-us': [
+        [
+          { label: '`', code: 'Backquote' },
+          { label: '1', code: 'Digit1' }, { label: '2', code: 'Digit2' }, { label: '3', code: 'Digit3' },
+          { label: '4', code: 'Digit4' }, { label: '5', code: 'Digit5' }, { label: '6', code: 'Digit6' },
+          { label: '7', code: 'Digit7' }, { label: '8', code: 'Digit8' }, { label: '9', code: 'Digit9' },
+          { label: '0', code: 'Digit0' }, { label: '-', code: 'Minus' }, { label: '=', code: 'Equal' },
+          { label: '⌫', code: 'Backspace', class: 'wide-backspace' }
+        ],
+        [
+          { label: 'Tab ⇥', code: 'Tab', class: 'wide-tab' },
+          { label: 'Q', code: 'KeyQ' }, { label: 'W', code: 'KeyW' }, { label: 'E', code: 'KeyE' },
+          { label: 'R', code: 'KeyR' }, { label: 'T', code: 'KeyT' }, { label: 'Y', code: 'KeyY' },
+          { label: 'U', code: 'KeyU' }, { label: 'I', code: 'KeyI' }, { label: 'O', code: 'KeyO' },
+          { label: 'P', code: 'KeyP' }, { label: '[', code: 'BracketLeft' }, { label: ']', code: 'BracketRight' },
+          { label: '\\', code: 'Backslash' }
+        ],
+        [
+          { label: 'Caps ⇪', code: 'CapsLock', class: 'wide-caps' },
+          { label: 'A', code: 'KeyA' }, { label: 'S', code: 'KeyS' }, { label: 'D', code: 'KeyD' },
+          { label: 'F', code: 'KeyF' }, { label: 'G', code: 'KeyG' }, { label: 'H', code: 'KeyH' },
+          { label: 'J', code: 'KeyJ' }, { label: 'K', code: 'KeyK' }, { label: 'L', code: 'KeyL' },
+          { label: ';', code: 'Semicolon' }, { label: '\'', code: 'Quote' },
+          { label: '↵ Enter', code: 'Enter', class: 'wide-enter' }
+        ],
+        [
+          { label: 'Shift ⇧', code: 'ShiftLeft', class: 'wide-shift' },
+          { label: 'Z', code: 'KeyZ' }, { label: 'X', code: 'KeyX' }, { label: 'C', code: 'KeyC' },
+          { label: 'V', code: 'KeyV' }, { label: 'B', code: 'KeyB' }, { label: 'N', code: 'KeyN' },
+          { label: 'M', code: 'KeyM' }, { label: ',', code: 'Comma' }, { label: '.', code: 'Period' },
+          { label: '/', code: 'Slash' },
+          { label: 'Shift ⇧', code: 'ShiftRight', class: 'wide-shift' }
+        ],
+        [
+          { label: 'Ctrl', code: 'ControlLeft', class: 'mod-key' },
+          { label: '❖', code: 'MetaLeft', class: 'mod-key' },
+          { label: 'Alt', code: 'AltLeft', class: 'mod-key' },
+          { label: 'Space', code: 'Space', class: 'space-key' },
+          { label: 'Alt', code: 'AltRight', class: 'mod-key' },
+          { label: '❖', code: 'MetaRight', class: 'mod-key' },
+          { label: 'Ctrl', code: 'ControlRight', class: 'mod-key' }
+        ]
+      ],
+      'de-de': [
+        [
+          { label: '^', code: 'Backquote' },
+          { label: '1', code: 'Digit1' }, { label: '2', code: 'Digit2' }, { label: '3', code: 'Digit3' },
+          { label: '4', code: 'Digit4' }, { label: '5', code: 'Digit5' }, { label: '6', code: 'Digit6' },
+          { label: '7', code: 'Digit7' }, { label: '8', code: 'Digit8' }, { label: '9', code: 'Digit9' },
+          { label: '0', code: 'Digit0' }, { label: 'ß', code: 'Minus' }, { label: '´', code: 'Equal' },
+          { label: '⌫', code: 'Backspace', class: 'wide-backspace' }
+        ],
+        [
+          { label: 'Tab ⇥', code: 'Tab', class: 'wide-tab' },
+          { label: 'Q', code: 'KeyQ' }, { label: 'W', code: 'KeyW' }, { label: 'E', code: 'KeyE' },
+          { label: 'R', code: 'KeyR' }, { label: 'T', code: 'KeyT' }, { label: 'Z', code: 'KeyY' },
+          { label: 'U', code: 'KeyU' }, { label: 'I', code: 'KeyI' }, { label: 'O', code: 'KeyO' },
+          { label: 'P', code: 'KeyP' }, { label: 'Ü', code: 'BracketLeft' }, { label: '+', code: 'BracketRight' },
+          { label: '#', code: 'Backslash' }
+        ],
+        [
+          { label: 'Caps ⇪', code: 'CapsLock', class: 'wide-caps' },
+          { label: 'A', code: 'KeyA' }, { label: 'S', code: 'KeyS' }, { label: 'D', code: 'KeyD' },
+          { label: 'F', code: 'KeyF' }, { label: 'G', code: 'KeyG' }, { label: 'H', code: 'KeyH' },
+          { label: 'J', code: 'KeyJ' }, { label: 'K', code: 'KeyK' }, { label: 'L', code: 'KeyL' },
+          { label: 'Ö', code: 'Semicolon' }, { label: 'Ä', code: 'Quote' },
+          { label: '↵ Enter', code: 'Enter', class: 'wide-enter' }
+        ],
+        [
+          { label: 'Shift ⇧', code: 'ShiftLeft', class: 'wide-shift' },
+          { label: '<', code: 'IntlBackslash' }, { label: 'Y', code: 'KeyZ' }, { label: 'X', code: 'KeyX' },
+          { label: 'C', code: 'KeyC' }, { label: 'V', code: 'KeyV' }, { label: 'B', code: 'KeyB' },
+          { label: 'N', code: 'KeyN' }, { label: 'M', code: 'KeyM' }, { label: ',', code: 'Comma' },
+          { label: '.', code: 'Period' }, { label: '-', code: 'Slash' },
+          { label: 'Shift ⇧', code: 'ShiftRight', class: 'wide-shift' }
+        ],
+        [
+          { label: 'Ctrl', code: 'ControlLeft', class: 'mod-key' },
+          { label: '❖', code: 'MetaLeft', class: 'mod-key' },
+          { label: 'Alt', code: 'AltLeft', class: 'mod-key' },
+          { label: 'Leertaste', code: 'Space', class: 'space-key' },
+          { label: 'Alt Gr', code: 'AltRight', class: 'mod-key' },
+          { label: '❖', code: 'MetaRight', class: 'mod-key' },
+          { label: 'Ctrl', code: 'ControlRight', class: 'mod-key' }
+        ]
+      ]
+    };
+
+    const rows = layouts[layoutId] || layouts['tr-q'];
+    return `
+      <div class="visual-keyboard">
+        ${rows.map(row => `
+          <div class="visual-kb-row">
+            ${row.map(k => `
+              <div class="visual-kb-key ${k.class || ''}" data-code="${k.code}" data-char="${k.label}">
+                <span>${k.label}</span>
+              </div>
+            `).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  setupKeyboardTestListeners(content) {
+    const input = content.querySelector('#kb-live-test-input');
+    if (!input) return;
+
+    input.addEventListener('keydown', (e) => {
+      const keyEl = content.querySelector(`.visual-kb-key[data-code="${e.code}"]`);
+      if (keyEl) {
+        keyEl.classList.add('active-pressed');
+      }
+    });
+
+    input.addEventListener('keyup', (e) => {
+      const keyEl = content.querySelector(`.visual-kb-key[data-code="${e.code}"]`);
+      if (keyEl) {
+        keyEl.classList.remove('active-pressed');
+      }
     });
   }
 }

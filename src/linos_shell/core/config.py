@@ -47,7 +47,7 @@ class ConfigManager:
                 "accentGradientStart": "#2563eb",
                 "accentGradientEnd": "#4f46e5",
                 "backgroundColor": "#000000",
-                "surfaceColor": "rgba(18, 18, 18, 0.85)",
+                "surfaceColor": "rgba(18, 18, 18, 0.72)",
                 "surfaceBorder": "rgba(255, 255, 255, 0.12)",
                 "textColor": "#ffffff",
                 "textSecondary": "#a1a1aa",
@@ -56,18 +56,57 @@ class ConfigManager:
                 "borderRadius": 6
             },
             "panel": {
-                "visible": true,
-                "position": "top",
-                "height": 44,
-                "floating": True,
+                "mode": "bottom",
+                "height": 50,
+                "topFloating": True,
+                "dockWidth": "full",
+                "dockFloating": True,
+                "appAlign": "center",
+                "panelPos": "center",
                 "margin": 6,
-                "opacity": 0.9
+                "opacity": 0.9,
+                "showClock": True,
+                "clockFormat": "24h",
+                "showWorkspaces": True,
+                "showBattery": True,
+                "showNetwork": True,
+                "showVolume": True,
+                "showNotifications": True
+            },
+            "dock": {
+                "enabled": True,
+                "position": "bottom",
+                "size": 52,
+                "magnification": False,
+                "autoHide": False,
+                "pinnedApps": [
+                    "org.gnome.Nautilus.desktop",
+                    "linos-terminal.desktop",
+                    "linos-store.desktop",
+                    "linos-settings.desktop",
+                    "org.gnome.SystemMonitor.desktop",
+                    "firefox.desktop"
+                ]
             },
             "wallpaper": {
                 "current": "wallpaper_3.jpg",
                 "mode": "fill",
                 "slideshow": False,
-                "slideshowIntervalMinutes": 15
+                "slideshowIntervalMinutes": 15,
+                "blurOnWorkspaceOverview": True
+            },
+            "launcher": {
+                "style": "grid",
+                "columns": 4,
+                "recentAppsLimit": 8,
+                "hotkey": "Super"
+            },
+            "notifications": {
+                "enabled": True,
+                "soundEnabled": True,
+                "timeoutMs": 5000,
+                "position": "top-right",
+                "maxVisible": 4
             }
         }
 

@@ -760,6 +760,14 @@ body.light-theme .desktop-shortcut-item:hover {
   -webkit-backdrop-filter: blur(10px);
 }
 
+.desktop-shortcut-item.drag-target-folder {
+  background: rgba(59, 130, 246, 0.45) !important;
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 16px rgba(59, 130, 246, 0.7), inset 0 0 10px rgba(59, 130, 246, 0.4) !important;
+  transform: scale(1.1) !important;
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), background 0.15s ease !important;
+}
+
 #desktop-selection-box {
   position: absolute;
   border: 1px solid rgba(59, 130, 246, 0.9);
@@ -2143,10 +2151,35 @@ body.light-theme .window-body {
   color: #fff;
 }
 
+.context-menu-item:hover .context-menu-shortcut {
+  opacity: 0.85;
+  color: #fff;
+}
+
+.context-menu-item.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.context-menu-shortcut {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.55;
+  letter-spacing: 0.3px;
+}
+
 .context-menu-separator {
   height: 1px;
   background: var(--surface-border);
   margin: 4px 2px;
+}
+
+.clipboard-cut {
+  opacity: 0.42 !important;
+  filter: grayscale(25%);
+  transition: opacity 0.2s ease;
 }
 
 /* ==========================================================================
@@ -2461,5 +2494,112 @@ body.light-theme .win-terminal-settings {
 
 body.light-theme .win-terminal-settings:hover {
   background: rgba(0, 0, 0, 0.14);
+}
+
+/* ==========================================================================
+   System Tooltip Engine
+   ========================================================================== */
+#linos-tooltip {
+  position: fixed;
+  z-index: 99999;
+  pointer-events: none;
+  background: rgba(18, 18, 18, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  font-family: var(--font-family);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm, 4px);
+  box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px) scale(0.96);
+  transition: opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.14s cubic-bezier(0.16, 1, 0.3, 1),
+              visibility 0.14s ease;
+}
+
+body.light-theme #linos-tooltip {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  color: #0f172a;
+  box-shadow: 0 8px 24px -2px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+#linos-tooltip.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+#linos-tooltip.pos-top {
+  transform: translateY(4px) scale(0.96);
+}
+#linos-tooltip.pos-top.visible {
+  transform: translateY(0) scale(1);
+}
+
+#linos-tooltip.pos-bottom {
+  transform: translateY(-4px) scale(0.96);
+}
+#linos-tooltip.pos-bottom.visible {
+  transform: translateY(0) scale(1);
+}
+
+/* Tooltip Arrow */
+#linos-tooltip::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+body.light-theme #linos-tooltip::after {
+  border-color: rgba(0, 0, 0, 0.14);
+}
+
+#linos-tooltip.pos-top::after {
+  bottom: -4px;
+  left: var(--tooltip-arrow-left, 50%);
+  margin-left: -3px;
+  border-top: none;
+  border-left: none;
+}
+
+#linos-tooltip.pos-bottom::after {
+  top: -4px;
+  left: var(--tooltip-arrow-left, 50%);
+  margin-left: -3px;
+  border-bottom: none;
+  border-right: none;
+}
+
+/* Tooltip Shortcut Badge */
+.tooltip-shortcut {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 4px;
+  font-size: 10px;
+  font-family: var(--font-mono, monospace);
+  font-weight: 600;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+body.light-theme .tooltip-shortcut {
+  color: #475569;
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.1);
 }
 

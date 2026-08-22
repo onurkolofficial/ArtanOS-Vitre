@@ -135,6 +135,11 @@
         <span>📄</span>
         <span>Yeni Metin Belgesi</span>
       </div>
+      <div class="context-menu-item" id="ctx-desktop-paste" onclick="linOS.clipboardPasteDesktop(); linOS.closeContextMenu();">
+        <span>📋</span>
+        <span>Yapıştır</span>
+        <span class="context-menu-shortcut">Ctrl+V</span>
+      </div>
       <div class="context-menu-separator"></div>
       <div class="context-menu-item" onclick="linOS.openApp('store'); linOS.closeContextMenu();">
         <span>🛍️</span>
@@ -176,6 +181,11 @@
          APP / DOCK / SHORTCUT CONTEXT MENU
          ==================================================================== -->
     <div id="app-context-menu" class="context-menu"></div>
+
+    <!-- ====================================================================
+         FILES (FILE MANAGER) CONTEXT MENU
+         ==================================================================== -->
+    <div id="files-context-menu" class="context-menu"></div>
 
     <!-- ====================================================================
          APPLICATION LAUNCHER (Spotlight & Grid)
