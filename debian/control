@@ -10,6 +10,11 @@ Package: linos-desktop
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends},
  python3,
+ linos-terminal (= ${binary:Version}) | linos-terminal,
+ linos-settings (= ${binary:Version}) | linos-settings,
+ linos-store (= ${binary:Version}) | linos-store,
+ linos-files (= ${binary:Version}) | linos-files,
+ linos-sysmon (= ${binary:Version}) | linos-sysmon,
  labwc | wayfire | sway,
  pipewire,
  pipewire-pulse,
@@ -22,10 +27,47 @@ Depends: ${misc:Depends}, ${python3:Depends},
  alsa-utils
 Recommends:
  firefox-esr | chromium,
- nautilus | thunar,
- alacritty | foot | gnome-terminal
-Description: LinOS Custom Desktop Environment
+ nautilus | thunar
+Description: LinOS Custom Desktop Environment (Core & Shell)
  A modern, modular, and lightweight Wayland-based desktop environment
  specifically crafted for the Debian-based LinOS Linux distribution.
  Includes modern status bar, app launcher, control center, dynamic wallpaper engine,
  and notification daemon.
+
+Package: linos-terminal
+Architecture: all
+Section: utils
+Depends: ${misc:Depends}, python3
+Description: LinOS Modern Web Terminal
+ Standalone, fast, and feature-rich terminal emulator for LinOS.
+ Provides quick command execution, neofetch integration, and clipboard operations.
+
+Package: linos-settings
+Architecture: all
+Section: admin
+Depends: ${misc:Depends}, python3
+Description: LinOS System Control Center
+ Standalone system configuration and preference center for LinOS.
+ Manages desktop wallpapers, panel behaviors, display, sound, and themes.
+
+Package: linos-store
+Architecture: all
+Section: gnome
+Depends: ${misc:Depends}, python3
+Description: LinOS Software Center
+ Application discovery, package management, and software update manager
+ for Debian APT and Flatpak ecosystems.
+
+Package: linos-files
+Architecture: all
+Section: utils
+Depends: ${misc:Depends}, python3
+Description: LinOS File Manager
+ Intuitive file manager with fast directory navigation and desktop integration.
+
+Package: linos-sysmon
+Architecture: all
+Section: admin
+Depends: ${misc:Depends}, python3
+Description: LinOS System Resource Monitor
+ Real-time CPU, RAM, NVMe storage, and process resource utilization monitor.

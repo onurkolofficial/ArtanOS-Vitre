@@ -1,0 +1,398 @@
+/* ==========================================================================
+   LinOS Terminal Application Styles
+   ========================================================================== */
+
+.terminal-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--term-bg, rgba(14, 18, 26, 0.96));
+}
+
+.terminal-view {
+  background: transparent;
+  color: var(--term-fg, #38bdf8);
+  font-family: var(--term-font, 'JetBrains Mono', 'Fira Code', monospace);
+  font-size: var(--term-font-size, 13px);
+  padding: 14px 16px;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+  outline: none;
+}
+
+.term-line {
+  line-height: 1.5;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.term-prompt {
+  color: var(--term-prompt, #10b981);
+  font-weight: 600;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.term-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.term-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--term-fg, #ffffff);
+  font-family: inherit;
+  font-size: inherit;
+  flex: 1;
+  caret-color: var(--term-prompt, #38bdf8);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Terminal Settings Button on Window Titlebar */
+.win-terminal-settings {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 5px;
+  padding: 0;
+  transition: var(--transition-fade);
+}
+
+.win-terminal-settings:hover,
+.win-terminal-settings.active {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: var(--surface-border);
+  color: var(--text-main);
+  transform: scale(1.08);
+}
+
+body.light-theme .win-terminal-settings {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text-main);
+}
+
+body.light-theme .win-terminal-settings:hover,
+body.light-theme .win-terminal-settings.active {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+/* ==========================================================================
+   Terminal In-App Settings Drawer / Panel
+   ========================================================================== */
+.terminal-settings-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 320px;
+  max-width: 90%;
+  background: rgba(18, 22, 32, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-left: 1px solid var(--surface-border);
+  display: flex;
+  flex-direction: column;
+  z-index: 50;
+  transform: translateX(100%);
+  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.26s ease;
+  box-shadow: none;
+}
+
+.terminal-settings-drawer.open {
+  transform: translateX(0);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.6);
+}
+
+.term-settings-header {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--surface-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.term-settings-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.term-settings-close-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 15px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  transition: var(--transition-fade);
+}
+
+.term-settings-close-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-main);
+}
+
+.term-settings-body {
+  padding: 14px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.term-settings-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+/* Preset Themes Grid */
+.term-theme-presets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.term-theme-card {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--surface-border);
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: var(--transition-fade);
+}
+
+.term-theme-card:hover {
+  border-color: var(--accent-primary);
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateY(-1px);
+}
+
+.term-theme-card.active {
+  border-color: var(--accent-primary);
+  background: rgba(59, 130, 246, 0.14);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+
+.term-theme-card-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.term-theme-card-preview {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.term-theme-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* Font Size Stepper / Selector */
+.term-font-size-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
+.term-font-size-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid transparent;
+  color: var(--text-main);
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: var(--transition-fade);
+}
+
+.term-font-size-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.term-font-size-val {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+/* Font Size Preset Pills */
+.term-pills-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.term-pill-btn {
+  flex: 1;
+  padding: 5px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid var(--surface-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: center;
+  transition: var(--transition-fade);
+}
+
+.term-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+}
+
+.term-pill-btn.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #fff;
+}
+
+/* Custom Colors Row */
+.term-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+}
+
+.term-color-label {
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.term-color-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.term-color-input {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--surface-border);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+/* Select Dropdown */
+.term-select {
+  width: 100%;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+.term-select option {
+  background: #181c26;
+  color: #fff;
+}
+
+/* Footer Actions */
+.term-settings-footer {
+  padding: 10px 14px;
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid var(--surface-border);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.term-btn-reset {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: var(--transition-fade);
+}
+
+.term-btn-reset:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+}
+
+.term-btn-apply {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--accent-primary);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: #fff;
+  cursor: pointer;
+  transition: var(--transition-fade);
+}
+
+.term-btn-apply:hover {
+  filter: brightness(1.1);
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=LinOS Terminal
+Comment=Gelişmiş komut satırı ve sistem uçbirimi
+Exec=/usr/bin/linos-terminal
+Icon=utilities-terminal
+Terminal=false
+Type=Application
+Categories=System;TerminalEmulator;Utility;
+Keywords=terminal;shell;prompt;command;linos;
+StartupNotify=true

@@ -1,0 +1,103 @@
+/* ==========================================================================
+   LinOS Dosya Yöneticisi (Files) Layout & Components
+   ========================================================================== */
+.files-layout {
+  display: flex;
+  height: 100%;
+  background: var(--surface-solid);
+}
+
+body.light-theme .files-layout {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.files-sidebar {
+  width: 160px;
+  background: rgba(0, 0, 0, 0.14);
+  border-right: 1px solid var(--surface-border);
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+body.light-theme .files-sidebar {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.files-sidebar-title {
+  color: var(--accent-primary);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 4px 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.files-sidebar-item {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: var(--transition-fade);
+}
+
+.files-sidebar-item:hover {
+  background: var(--surface-glass-hover);
+  color: var(--text-main);
+}
+
+.files-sidebar-item.active {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.files-content {
+  flex: 1;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 12px;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.files-item-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid transparent;
+  text-align: center;
+  transition: var(--transition-fade);
+}
+
+.files-item-card:hover {
+  background: var(--surface-glass-hover);
+  border-color: var(--surface-border);
+  transform: translateY(-1px);
+}
+
+.files-item-icon {
+  font-size: 32px;
+}
+
+.files-item-name {
+  font-size: 11.5px;
+  color: var(--text-main);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=LinOS Sistem Monitörü
+Comment=CPU, RAM, depolama ve süreç izleme aracı
+Exec=/usr/bin/linos-sysmon
+Icon=utilities-system-monitor
+Terminal=false
+Type=Application
+Categories=System;Monitor;
+Keywords=system;monitor;cpu;ram;process;tasks;linos;
+StartupNotify=true

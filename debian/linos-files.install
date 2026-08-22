@@ -1,0 +1,2 @@
+config/bin/linos-files /usr/bin/
+config/xdg/applications/linos-files.desktop /usr/share/applications/

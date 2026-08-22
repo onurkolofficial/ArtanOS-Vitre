@@ -1,0 +1,20 @@
+{
+  "name": "linos-desktop",
+  "version": "1.0.0",
+  "description": "LinOS Desktop Environment UI and Shell",
+  "main": "src/linos_shell/ui/index.html",
+  "scripts": {
+    "start": "node scripts/preview.js",
+    "preview": "node scripts/preview.js"
+  },
+  "keywords": [
+    "linos",
+    "desktop",
+    "wayland",
+    "debian",
+    "linux",
+    "ui"
+  ],
+  "author": "Onur Kol",
+  "license": "GPL-3.0"
+}

@@ -1,0 +1,2 @@
+config/bin/linos-store /usr/bin/
+config/xdg/applications/linos-store.desktop /usr/share/applications/

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-LinOS Desktop Debian Package (.deb) Builder
-Builds compliant .deb binaries from debian/ specs and project sources.
+LinOS Multi-Package Debian (.deb) Builder
+Builds compliant .deb binaries for LinOS Desktop and all standalone modular applications.
 """
 
 import os
@@ -13,7 +13,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = PROJECT_ROOT / "dist"
-BUILD_DIR = PROJECT_ROOT / "build_deb_tmp"
+BUILD_ROOT = PROJECT_ROOT / "build_deb_tmp"
 
 
 def calculate_size_kb(directory: Path) -> int:
@@ -25,109 +25,35 @@ def calculate_size_kb(directory: Path) -> int:
     return max(1, total_bytes // 1024)
 
 
-def build_deb():
-    print("=" * 60)
-    print("  📦 LinOS Desktop Debian Paketi (.deb) Derleniyor")
-    print("=" * 60)
+def package_deb(build_dir: Path, output_deb_path: Path):
+    """Creates a Debian .deb archive from build directory containing control/ and data/."""
+    control_dir = build_dir / "control"
+    data_dir = build_dir / "data"
 
-    # Clean previous build directories
-    if BUILD_DIR.exists():
-        shutil.rmtree(BUILD_DIR)
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
-    BUILD_DIR.mkdir(parents=True, exist_ok=True)
-
-    data_dir = BUILD_DIR / "data"
-    control_dir = BUILD_DIR / "control"
-    data_dir.mkdir()
-    control_dir.mkdir()
-
-    # Define target install paths
-    usr_lib_linos = data_dir / "usr" / "lib" / "linos"
-    usr_share_bg = data_dir / "usr" / "share" / "backgrounds" / "linos"
-    usr_share_sessions = data_dir / "usr" / "share" / "wayland-sessions"
-    usr_bin = data_dir / "usr" / "bin"
-
-    usr_lib_linos.mkdir(parents=True, exist_ok=True)
-    usr_share_bg.mkdir(parents=True, exist_ok=True)
-    usr_share_sessions.mkdir(parents=True, exist_ok=True)
-    usr_bin.mkdir(parents=True, exist_ok=True)
-
-    print("[+] Kaynak dosyalar kopyalanıyor...")
-    # Copy src
-    shutil.copytree(PROJECT_ROOT / "src", usr_lib_linos / "src", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    # Copy config
-    shutil.copytree(PROJECT_ROOT / "config", usr_lib_linos / "config", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    # Copy wallpapers
-    shutil.copytree(PROJECT_ROOT / "wallpapers", usr_share_bg, dirs_exist_ok=True)
-    # Copy desktop session
-    shutil.copy(PROJECT_ROOT / "config" / "xdg" / "linos-session.desktop", usr_share_sessions / "linos-session.desktop")
-    # Copy session script
-    session_bin = usr_bin / "linos-session"
-    shutil.copy(PROJECT_ROOT / "config" / "wayland" / "linos-session", session_bin)
-    os.chmod(session_bin, 0o755)
-
-    # Calculate installed size
-    installed_size = calculate_size_kb(data_dir)
-
-    # Prepare debian control file
-    control_content = f"""Package: linos-desktop
-Version: 1.0.0-1
-Section: x11
-Priority: optional
-Architecture: all
-Depends: python3, labwc | wayfire | sway, pipewire, pipewire-pulse, wireplumber, network-manager, bluez, upower, brightnessctl, fonts-inter | fonts-dejavu, alsa-utils
-Recommends: firefox-esr | chromium, nautilus | thunar, alacritty | foot | gnome-terminal
-Installed-Size: {installed_size}
-Maintainer: LinOS Core Team <dev@linos.org>
-Homepage: https://github.com/linos-project
-Description: LinOS Custom Desktop Environment
- A modern, modular, and lightweight Wayland-based desktop environment
- specifically crafted for the Debian-based LinOS Linux distribution.
- Includes modern status bar, app launcher, control center, dynamic wallpaper engine,
- and notification daemon.
-"""
-    (control_dir / "control").write_text(control_content, encoding="utf-8")
-
-    # Post-install script
-    postinst_content = """#!/bin/sh
-set -e
-if [ "$1" = "configure" ]; then
-    echo "[LinOS] Desktop environment successfully registered."
-fi
-exit 0
-"""
-    postinst = control_dir / "postinst"
-    postinst.write_text(postinst_content, encoding="utf-8")
-    os.chmod(postinst, 0o755)
-
-    print("[+] Arşivler oluşturuluyor (control.tar.gz & data.tar.gz)...")
     # Create debian-binary
-    (BUILD_DIR / "debian-binary").write_text("2.0\n", encoding="utf-8")
+    (build_dir / "debian-binary").write_text("2.0\n", encoding="utf-8")
 
     # Create control.tar.gz
-    with tarfile.open(BUILD_DIR / "control.tar.gz", "w:gz") as tar:
+    with tarfile.open(build_dir / "control.tar.gz", "w:gz") as tar:
         for item in control_dir.iterdir():
             tar.add(item, arcname=item.name)
 
     # Create data.tar.gz
-    with tarfile.open(BUILD_DIR / "data.tar.gz", "w:gz") as tar:
+    with tarfile.open(build_dir / "data.tar.gz", "w:gz") as tar:
         for item in data_dir.iterdir():
             tar.add(item, arcname=item.name)
 
-    # Package into .deb using ar or python fallback
-    deb_filename = "linos-desktop_1.0.0-1_all.deb"
-    deb_path = DIST_DIR / deb_filename
-
+    # Package into .deb
     ar_bin = shutil.which("ar")
     if ar_bin:
-        cmd = [ar_bin, "rcs", str(deb_path), "debian-binary", "control.tar.gz", "data.tar.gz"]
-        subprocess.check_call(cmd, cwd=str(BUILD_DIR))
+        cmd = [ar_bin, "rcs", str(output_deb_path), "debian-binary", "control.tar.gz", "data.tar.gz"]
+        subprocess.check_call(cmd, cwd=str(build_dir))
     else:
-        # Simple ar archive creator in Python
-        with open(deb_path, "wb") as out_f:
+        # Fallback Python ar archiver
+        with open(output_deb_path, "wb") as out_f:
             out_f.write(b"!<arch>\n")
             for fname in ["debian-binary", "control.tar.gz", "data.tar.gz"]:
-                fpath = BUILD_DIR / fname
+                fpath = build_dir / fname
                 data = fpath.read_bytes()
                 header = f"{fname:<16}{int(fpath.stat().st_mtime):<12}0     0     100644  {len(data):<10}`\n".encode("ascii")
                 out_f.write(header)
@@ -135,15 +61,178 @@ exit 0
                 if len(data) % 2 != 0:
                     out_f.write(b"\n")
 
-    # Cleanup temporary build dir
-    shutil.rmtree(BUILD_DIR, ignore_errors=True)
 
-    size_mb = deb_path.stat().st_size / (1024 * 1024)
-    print("=" * 60)
-    print("  ✅ Başarılı! Debian paketi hazırlandı:")
-    print(f"  📁 {deb_path} ({size_mb:.2f} MB)")
-    print("=" * 60)
+def build_package(pkg_name: str, version: str, section: str, desc_summary: str, desc_body: str, depends: str, files_map: list):
+    pkg_build_dir = BUILD_ROOT / pkg_name
+    if pkg_build_dir.exists():
+        shutil.rmtree(pkg_build_dir)
+    
+    data_dir = pkg_build_dir / "data"
+    control_dir = pkg_build_dir / "control"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    control_dir.mkdir(parents=True, exist_ok=True)
+
+    # Copy files according to mapping: (source_rel_path, target_dest_dir, is_executable)
+    for src_rel, dest_rel, is_exec in files_map:
+        src_path = PROJECT_ROOT / src_rel
+        dest_dir = data_dir / dest_rel.lstrip("/")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+
+        if src_path.is_file():
+            target_file = dest_dir / src_path.name
+            shutil.copy2(src_path, target_file)
+            if is_exec:
+                os.chmod(target_file, 0o755)
+        elif src_path.is_dir():
+            shutil.copytree(src_path, dest_dir / src_path.name, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+    installed_size = calculate_size_kb(data_dir)
+
+    control_content = f"""Package: {pkg_name}
+Version: {version}
+Section: {section}
+Priority: optional
+Architecture: all
+Depends: {depends}
+Installed-Size: {installed_size}
+Maintainer: LinOS Core Team <dev@linos.org>
+Homepage: https://github.com/linos-project
+Description: {desc_summary}
+ {desc_body}
+"""
+    (control_dir / "control").write_text(control_content, encoding="utf-8")
+
+    # Post-install script
+    postinst_content = f"""#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    echo "[LinOS] {pkg_name} successfully configured."
+fi
+exit 0
+"""
+    postinst = control_dir / "postinst"
+    postinst.write_text(postinst_content, encoding="utf-8")
+    os.chmod(postinst, 0o755)
+
+    deb_filename = f"{pkg_name}_{version}_all.deb"
+    deb_path = DIST_DIR / deb_filename
+    package_deb(pkg_build_dir, deb_path)
+    size_kb = deb_path.stat().st_size / 1024
+    print(f"  • [OK] {pkg_name:<16} ➔ {deb_filename} ({size_kb:.1f} KB)")
+
+
+def build_all_deb():
+    print("=" * 65)
+    print("  📦 LinOS Çoklu Debian (.deb) Paket Derleyici Başlatıldı")
+    print("=" * 65)
+
+    if BUILD_ROOT.exists():
+        shutil.rmtree(BUILD_ROOT)
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+    BUILD_ROOT.mkdir(parents=True, exist_ok=True)
+
+    version = "1.0.0-1"
+
+    # 1. linos-desktop (Meta & Shell)
+    desktop_files = [
+        ("src", "usr/lib/linos", False),
+        ("config", "usr/lib/linos", False),
+        ("wallpapers", "usr/share/backgrounds/linos", False),
+        ("config/xdg/linos-session.desktop", "usr/share/wayland-sessions", False),
+        ("config/wayland/linos-session", "usr/bin", True)
+    ]
+    build_package(
+        pkg_name="linos-desktop",
+        version=version,
+        section="x11",
+        desc_summary="LinOS Custom Desktop Environment (Core & Shell)",
+        desc_body="A modern, modular, and lightweight Wayland-based desktop environment for LinOS.",
+        depends="python3, linos-terminal, linos-settings, linos-store, linos-files, linos-sysmon, labwc | wayfire | sway, pipewire, wireplumber, network-manager, bluez, upower, brightnessctl, fonts-inter | fonts-dejavu",
+        files_map=desktop_files
+    )
+
+    # 2. linos-terminal
+    terminal_files = [
+        ("config/bin/linos-terminal", "usr/bin", True),
+        ("config/xdg/applications/linos-terminal.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-terminal",
+        version=version,
+        section="utils",
+        desc_summary="LinOS Modern Web Terminal",
+        desc_body="Standalone, fast, and feature-rich terminal emulator for LinOS.",
+        depends="python3",
+        files_map=terminal_files
+    )
+
+    # 3. linos-settings
+    settings_files = [
+        ("config/bin/linos-settings", "usr/bin", True),
+        ("config/xdg/applications/linos-settings.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-settings",
+        version=version,
+        section="admin",
+        desc_summary="LinOS Control Center & Settings",
+        desc_body="Standalone system settings and preference configuration center for LinOS.",
+        depends="python3",
+        files_map=settings_files
+    )
+
+    # 4. linos-store
+    store_files = [
+        ("config/bin/linos-store", "usr/bin", True),
+        ("config/xdg/applications/linos-store.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-store",
+        version=version,
+        section="gnome",
+        desc_summary="LinOS Software Center",
+        desc_body="Application discovery, package management, and software update manager for LinOS.",
+        depends="python3",
+        files_map=store_files
+    )
+
+    # 5. linos-files
+    files_app_files = [
+        ("config/bin/linos-files", "usr/bin", True),
+        ("config/xdg/applications/linos-files.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-files",
+        version=version,
+        section="utils",
+        desc_summary="LinOS File Manager",
+        desc_body="Intuitive file manager with fast directory navigation and desktop integration.",
+        depends="python3",
+        files_map=files_app_files
+    )
+
+    # 6. linos-sysmon
+    sysmon_files = [
+        ("config/bin/linos-sysmon", "usr/bin", True),
+        ("config/xdg/applications/linos-sysmon.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-sysmon",
+        version=version,
+        section="admin",
+        desc_summary="LinOS System Resource Monitor",
+        desc_body="Real-time CPU, RAM, NVMe storage, and process resource utilization monitor.",
+        depends="python3",
+        files_map=sysmon_files
+    )
+
+    # Cleanup temporary build dir
+    shutil.rmtree(BUILD_ROOT, ignore_errors=True)
+
+    print("=" * 65)
+    print("  🎉 Tüm Debian (.deb) paketleri başarıyla dist/ klasörüne derlendi!")
+    print("=" * 65)
 
 
 if __name__ == "__main__":
-    build_deb()
+    build_all_deb()

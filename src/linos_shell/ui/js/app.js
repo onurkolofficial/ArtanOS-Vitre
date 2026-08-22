@@ -65,12 +65,43 @@ class LinOSShell {
     this.state = {
       volume: 65,
       isMuted: false,
+      balance: 50,
+      outputDevice: 'Realtek ALC294 High Definition Audio',
+      inputDevice: 'Dahili Mikrofon Dizisi (Realtek Audio)',
+      micVolume: 80,
+      micMuted: false,
+      systemVolume: 80,
+      systemSounds: {
+        startup: true,
+        notification: true,
+        click: true,
+        alert: true,
+        trash: true,
+        device: true
+      },
+      appVolumes: {
+        'browser': { volume: 85, muted: false, isPlaying: true },
+        'media': { volume: 90, muted: false, isPlaying: false },
+        'terminal': { volume: 60, muted: false, isPlaying: false },
+        'store': { volume: 75, muted: false, isPlaying: false },
+        'sysmon': { volume: 70, muted: false, isPlaying: false },
+        'files': { volume: 70, muted: false, isPlaying: false }
+      },
       brightness: 80,
       wifiEnabled: true,
       wifiSsid: "LinOS-Secure-5G",
+      ethernetConnected: true,
+      vpnEnabled: false,
+      vpnName: "LinOS WireGuard (Frankfurt)",
+      hotspotEnabled: false,
+      hotspotSsid: "LinOS-Hotspot-5G",
+      airplaneMode: false,
       bluetoothEnabled: true,
+      bluetoothHardware: true,
+      bluetoothScanning: false,
       darkMode: true,
       blurEnabled: true,
+      shadowsEnabled: true,
       panelMode: "bottom", // "bottom" (Alt Çubuk) or "double" (Alt ve Üst Çubuk)
       topFloating: true,   // true (Yüzen Üst Panel) or false (Üste Yapışık)
       dockWidth: "fit",   // "full" (Tam Genişlik) or "fit" (İçerik)
@@ -110,206 +141,17 @@ class LinOSShell {
       { id: 'calc', name: 'Hesap Makinesi', icon: '🧮', category: 'Yardımcı Programlar', desc: 'Matematiksel işlemler' }
     ];
 
-    // LinOS Store Catalog
-    this.storeCatalog = [
-      {
-        id: 'vscode',
-        name: 'Visual Studio Code',
-        icon: '💻',
-        developer: 'Microsoft & Community',
-        category: 'Geliştirme',
-        version: '1.92.0',
-        size: '98 MB',
-        source: 'Debian APT',
-        rating: '4.9',
-        downloads: '1.2M',
-        featured: true,
-        desc: 'Modern, zengin eklenti ekosistemine ve entegre Git desteğine sahip kod editörü.',
-        details: 'Visual Studio Code; JavaScript, TypeScript, Python, C++, Rust ve yüzlerce dil için akıllı kod tamamlama (IntelliSense), hata ayıklama ve Git entegrasyonu sunar.'
-      },
-      {
-        id: 'firefox',
-        name: 'Mozilla Firefox',
-        icon: '🦊',
-        developer: 'Mozilla Foundation',
-        category: 'İnternet',
-        version: '128.0.3esr',
-        size: '72 MB',
-        source: 'Debian APT',
-        rating: '4.8',
-        downloads: '2.5M',
-        featured: true,
-        desc: 'Gizlilik odaklı, hızlı ve açık kaynaklı web tarayıcısı.',
-        details: 'Gelişmiş izlenme koruması, WebExtensions desteği ve optimize edilmiş Gecko motoru ile yüksek performanslı internet deneyimi.'
-      },
-      {
-        id: 'gimp',
-        name: 'GIMP Image Editor',
-        icon: '🎨',
-        developer: 'The GIMP Team',
-        category: 'Grafik & Tasarım',
-        version: '2.10.38',
-        size: '145 MB',
-        source: 'LinOS Flatpak',
-        rating: '4.6',
-        downloads: '850K',
-        featured: true,
-        desc: 'Profesyonel düzeyde katmanlı görsel düzenleme ve dijital çizim yazılımı.',
-        details: 'GIMP; fotoğraf rötuşlama, görsel kompozisyonu ve grafik tasarım için zengin fırça ve filtre kütüphaneleri sunar.'
-      },
-      {
-        id: 'blender',
-        name: 'Blender 3D Suite',
-        icon: '🧊',
-        developer: 'Blender Foundation',
-        category: 'Grafik & Tasarım',
-        version: '4.2.0 LTS',
-        size: '310 MB',
-        source: 'Debian APT',
-        rating: '4.9',
-        downloads: '950K',
-        featured: true,
-        desc: '3D modelleme, animasyon, render ve VFX için eksiksiz açık kaynaklı paket.',
-        details: 'Cycles ve Eevee render motorları, heykel araçları ve tam video düzenleme özellikleri içerir.'
-      },
-      {
-        id: 'libreoffice',
-        name: 'LibreOffice Suite',
-        icon: '📄',
-        developer: 'The Document Foundation',
-        category: 'Ofis & Üretkenlik',
-        version: '24.2.5',
-        size: '220 MB',
-        source: 'Debian APT',
-        rating: '4.7',
-        downloads: '1.8M',
-        featured: false,
-        desc: 'Writer, Calc, Impress ve Draw içeren güçlü ofis yazılım paketi.',
-        details: 'Microsoft Office belgeleriyle tam uyumlu, açık standartlı ofis üretkenlik paketi.'
-      },
-      {
-        id: 'vlc',
-        name: 'VLC Media Player',
-        icon: '🎬',
-        developer: 'VideoLAN',
-        category: 'Medya & Ses',
-        version: '3.0.21',
-        size: '48 MB',
-        source: 'Debian APT',
-        rating: '4.9',
-        downloads: '3.1M',
-        featured: true,
-        desc: 'Tüm video ve ses codec formatlarını sorunsuz oynatan medya oynatıcı.',
-        details: 'Ekstra codec yüklemeye gerek duymadan MKV, MP4, FLAC, AVI gibi yüzlerce formatı anında çalıştırır.'
-      },
-      {
-        id: 'obs',
-        name: 'OBS Studio',
-        icon: '📹',
-        developer: 'OBS Project',
-        category: 'Medya & Ses',
-        version: '30.2.2',
-        size: '115 MB',
-        source: 'LinOS Flatpak',
-        rating: '4.8',
-        downloads: '720K',
-        featured: false,
-        desc: 'Canlı yayın ve yüksek kaliteli ekran kaydı için endüstri standardı araç.',
-        details: 'PipeWire ve Wayland ekran yakalama entegrasyonu ile Twitch, YouTube ve yerel kayıt desteği.'
-      },
-      {
-        id: 'discord',
-        name: 'Discord Desktop',
-        icon: '💬',
-        developer: 'Discord Inc.',
-        category: 'İnternet',
-        version: '0.0.60',
-        size: '88 MB',
-        source: 'LinOS Flatpak',
-        rating: '4.7',
-        downloads: '1.4M',
-        featured: false,
-        desc: 'Sesli, görüntülü ve yazılı topluluk iletişim platformu.',
-        details: 'Düşük gecikmeli sesli sohbet, ekran paylaşımı ve zengin sunucu yönetimi özellikleri.'
-      },
-      {
-        id: 'spotify',
-        name: 'Spotify Music',
-        icon: '🎵',
-        developer: 'Spotify AB',
-        category: 'Medya & Ses',
-        version: '1.2.40',
-        size: '120 MB',
-        source: 'LinOS Flatpak',
-        rating: '4.8',
-        downloads: '2.1M',
-        featured: false,
-        desc: 'Milyonlarca şarkı ve podcast içeren dijital müzik akış servisi.',
-        details: 'Kişiselleştirilmiş çalma listeleri, çevrimdışı dinleme ve yüksek kaliteli ses akışı.'
-      },
-      {
-        id: 'docker',
-        name: 'Docker Desktop / Engine',
-        icon: '🐳',
-        developer: 'Docker Inc.',
-        category: 'Geliştirme',
-        version: '27.1.1',
-        size: '180 MB',
-        source: 'Debian APT',
-        rating: '4.9',
-        downloads: '990K',
-        featured: false,
-        desc: 'Kapsayıcı (container) tabanlı uygulama geliştirme ve dağıtım platformu.',
-        details: 'Linux container motoru ile izole ve tekrarlanabilir geliştirme ortamları kurun.'
-      },
-      {
-        id: 'inkscape',
-        name: 'Inkscape Vector Editor',
-        icon: '✒️',
-        developer: 'Inkscape Community',
-        category: 'Grafik & Tasarım',
-        version: '1.3.2',
-        size: '95 MB',
-        source: 'Debian APT',
-        rating: '4.6',
-        downloads: '640K',
-        featured: false,
-        desc: 'Vektörel grafik ve SVG formatında illüstrasyon tasarım aracı.',
-        details: 'Logo tasarımı, ikon setleri ve teknik çizimler için gelişmiş Bezier eğrileri ve yol araçları.'
-      },
-      {
-        id: 'obsidian',
-        name: 'Obsidian Notes',
-        icon: '💎',
-        developer: 'Dynalist Inc.',
-        category: 'Ofis & Üretkenlik',
-        version: '1.6.7',
-        size: '84 MB',
-        source: 'LinOS Flatpak',
-        rating: '4.9',
-        downloads: '580K',
-        featured: false,
-        desc: 'Yerel Markdown dosyaları ve bilgi grafiği ile kişisel bilgi yönetimi.',
-        details: 'Bağlantılı not alma, çift yönlü linkler ve yerel veri gizliliği odaklı not defteri.'
-      }
-    ];
+    // Modular Sub-Application Engines
+    this.terminalApp = new LinOSTerminal(this);
+    this.storeApp = new LinOSStore(this);
+    this.settingsApp = new LinOSSettings(this);
+    this.filesApp = new LinOSFiles(this);
+    this.sysmonApp = new LinOSSysMon(this);
 
-    // Track Installed Store Apps
-    this.installedStoreApps = new Set(['firefox', 'vlc']);
-    try {
-      const savedInstalled = JSON.parse(localStorage.getItem('linos_installed_store_apps') || '["firefox","vlc"]');
-      this.installedStoreApps = new Set(savedInstalled);
-    } catch (e) {
-      this.installedStoreApps = new Set(['firefox', 'vlc']);
-    }
-
-    // Pending Updates
-    this.pendingUpdates = [
-      { id: 'linos-kernel', name: 'Linux Kernel 6.18.35-linos', current: '6.18.33', new: '6.18.35', size: '42 MB', type: 'Sistem Çekirdeği' },
-      { id: 'pipewire', name: 'PipeWire Audio Server', current: '1.0.3', new: '1.0.5', size: '8.4 MB', type: 'Ses Motoru' },
-      { id: 'mesa-drivers', name: 'Mesa 3D Vulkan Drivers', current: '24.0.2', new: '24.1.0', size: '28 MB', type: 'Grafik Sürücüsü' },
-      { id: 'firefox', name: 'Mozilla Firefox ESR', current: '128.0', new: '128.0.3', size: '14 MB', type: 'Uygulama Güncellemesi' }
-    ];
+    // Compatibility references
+    this.storeCatalog = this.storeApp.catalog;
+    this.installedStoreApps = this.storeApp.installedApps;
+    this.pendingUpdates = this.storeApp.pendingUpdates;
 
     this.currentStoreTab = 'discover';
     this.currentStoreCategory = null;
@@ -344,6 +186,7 @@ class LinOSShell {
   init() {
     this.applyTheme();
     this.applyBlur();
+    this.applyShadows();
     this.applyPanelMode();
     this.applyDockLayout();
     this.setupWallpaper();
@@ -394,6 +237,74 @@ class LinOSShell {
     this.state.blurEnabled = enabled;
     this.applyBlur();
     this.showToast('Efektler', enabled ? 'Bulanıklık & Cam Efekti Açık' : 'Düz/Mat Görünüm Aktif', '✨');
+  }
+
+  applyShadows() {
+    document.body.classList.toggle('no-shadows', !this.state.shadowsEnabled);
+  }
+
+  setShadowsEnabled(enabled) {
+    this.state.shadowsEnabled = enabled;
+    this.applyShadows();
+    this.showToast('Görsel Efektler', enabled ? 'Pencere & Sistem Gölgeleri Açık' : 'Gölgeler Devre Dışı', '🌑');
+  }
+
+  setWifiEnabled(enabled) {
+    this.state.wifiEnabled = enabled;
+    if (enabled && this.state.airplaneMode) {
+      this.state.airplaneMode = false;
+    }
+    const toggleWifi = document.getElementById('toggle-wifi');
+    if (toggleWifi) {
+      toggleWifi.classList.toggle('active', enabled);
+      const sub = document.getElementById('wifi-sub-text');
+      if (sub) sub.textContent = enabled ? this.state.wifiSsid : "Kapalı";
+    }
+    this.updateStatusPill();
+    this.showToast('Wi-Fi', enabled ? `Bağlandı: ${this.state.wifiSsid}` : 'Wi-Fi kapatıldı', '📶');
+  }
+
+  setBluetoothEnabled(enabled) {
+    this.state.bluetoothEnabled = enabled;
+    if (enabled && this.state.airplaneMode) {
+      this.state.airplaneMode = false;
+    }
+    const toggleBt = document.getElementById('toggle-bt');
+    if (toggleBt) {
+      toggleBt.classList.toggle('active', enabled);
+      const sub = document.getElementById('bt-sub-text');
+      if (sub) sub.textContent = enabled ? "Açık" : "Kapalı";
+    }
+    this.showToast('Bluetooth', enabled ? 'Bluetooth Açık' : 'Bluetooth Kapalı', 'ᛒ');
+  }
+
+  setAirplaneMode(enabled) {
+    this.state.airplaneMode = enabled;
+    if (enabled) {
+      this.state.wifiEnabled = false;
+      this.state.bluetoothEnabled = false;
+      const toggleWifi = document.getElementById('toggle-wifi');
+      if (toggleWifi) toggleWifi.classList.remove('active');
+      const toggleBt = document.getElementById('toggle-bt');
+      if (toggleBt) toggleBt.classList.remove('active');
+      this.updateStatusPill();
+      this.showToast('Uçak Modu', 'Uçak modu açıldı. Tüm kablosuz bağlantılar kapatıldı.', '✈️');
+    } else {
+      this.state.wifiEnabled = true;
+      this.state.bluetoothEnabled = true;
+      this.updateStatusPill();
+      this.showToast('Uçak Modu', 'Uçak modu kapatıldı. Kablosuz bağlantılar etkin.', '📶');
+    }
+  }
+
+  setVpnEnabled(enabled) {
+    this.state.vpnEnabled = enabled;
+    this.showToast('VPN Bağlantısı', enabled ? `Bağlandı: ${this.state.vpnName}` : 'VPN bağlantısı kesildi', '🛡️');
+  }
+
+  setHotspotEnabled(enabled) {
+    this.state.hotspotEnabled = enabled;
+    this.showToast('Mobil Etkin Nokta', enabled ? `Hotspot Aktif: ${this.state.hotspotSsid}` : 'Hotspot kapatıldı', '📡');
   }
 
   // =========================================================================
@@ -485,6 +396,9 @@ class LinOSShell {
   // Wallpaper Management
   // =========================================================================
   getWallpaperUrl(filename) {
+    if (window.location.protocol === 'file:') {
+      return `../../../wallpapers/${filename}`;
+    }
     return `/wallpapers/${filename}`;
   }
 
@@ -1002,10 +916,195 @@ class LinOSShell {
   }
 
   setVolume(val) {
-    this.state.volume = val;
+    this.state.volume = Math.max(0, Math.min(100, val));
     this.state.isMuted = (val === 0);
     this.showOSD('volume', val, `Ses: %${val}`);
     this.updateStatusPill();
+    if (this.settingsApp && this.settingsApp.currentTab === 'sound') {
+      const slider = document.getElementById('setting-master-volume');
+      const valLabel = document.getElementById('setting-master-volume-val');
+      if (slider) slider.value = this.state.volume;
+      if (valLabel) valLabel.textContent = `%${this.state.volume}`;
+    }
+  }
+
+  toggleMute() {
+    this.state.isMuted = !this.state.isMuted;
+    this.showOSD('volume', this.state.isMuted ? 0 : this.state.volume, this.state.isMuted ? 'Sessiz' : `Ses: %${this.state.volume}`);
+    this.updateStatusPill();
+  }
+
+  setSystemVolume(val) {
+    this.state.systemVolume = Math.max(0, Math.min(100, val));
+    if (this.settingsApp && this.settingsApp.currentTab === 'sound') {
+      const slider = document.getElementById('setting-system-volume');
+      const valLabel = document.getElementById('setting-system-volume-val');
+      if (slider) slider.value = this.state.systemVolume;
+      if (valLabel) valLabel.textContent = `%${this.state.systemVolume}`;
+    }
+  }
+
+  setMicVolume(val) {
+    this.state.micVolume = Math.max(0, Math.min(100, val));
+    if (this.settingsApp && this.settingsApp.currentTab === 'sound') {
+      const slider = document.getElementById('setting-mic-volume');
+      const valLabel = document.getElementById('setting-mic-volume-val');
+      if (slider) slider.value = this.state.micVolume;
+      if (valLabel) valLabel.textContent = `%${this.state.micVolume}`;
+    }
+  }
+
+  setAppVolume(appId, val) {
+    if (!this.state.appVolumes[appId]) {
+      this.state.appVolumes[appId] = { volume: 80, muted: false, isPlaying: false };
+    }
+    this.state.appVolumes[appId].volume = Math.max(0, Math.min(100, val));
+    if (val === 0) {
+      this.state.appVolumes[appId].muted = true;
+    }
+  }
+
+  toggleAppMute(appId) {
+    if (!this.state.appVolumes[appId]) {
+      this.state.appVolumes[appId] = { volume: 80, muted: false, isPlaying: false };
+    }
+    this.state.appVolumes[appId].muted = !this.state.appVolumes[appId].muted;
+  }
+
+  playSound(type) {
+    if (this.state.isMuted || this.state.volume === 0) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this._audioCtx) {
+        this._audioCtx = new AudioCtx();
+      }
+      if (this._audioCtx.state === 'suspended') {
+        this._audioCtx.resume();
+      }
+      const masterGain = this._audioCtx.createGain();
+      const masterVol = (this.state.volume / 100) * ((this.state.systemVolume || 80) / 100);
+      masterGain.gain.setValueAtTime(Math.max(0, Math.min(masterVol, 1)), this._audioCtx.currentTime);
+      masterGain.connect(this._audioCtx.destination);
+
+      const now = this._audioCtx.currentTime;
+
+      if (type === 'test' || type === 'chime') {
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const osc = this._audioCtx.createOscillator();
+          const gain = this._audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+          gain.gain.setValueAtTime(0, now + idx * 0.08);
+          gain.gain.linearRampToValueAtTime(0.2, now + idx * 0.08 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.45);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now + idx * 0.08);
+          osc.stop(now + idx * 0.08 + 0.5);
+        });
+      } else if (type === 'startup') {
+        [329.63, 440.00, 554.37, 659.25, 880.00].forEach((freq, idx) => {
+          const osc = this._audioCtx.createOscillator();
+          const gain = this._audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+          gain.gain.setValueAtTime(0, now + idx * 0.09);
+          gain.gain.linearRampToValueAtTime(0.18, now + idx * 0.09 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.6);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now + idx * 0.09);
+          osc.stop(now + idx * 0.09 + 0.65);
+        });
+      } else if (type === 'notification') {
+        [587.33, 880.00].forEach((freq, idx) => {
+          const osc = this._audioCtx.createOscillator();
+          const gain = this._audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+          gain.gain.setValueAtTime(0, now + idx * 0.07);
+          gain.gain.linearRampToValueAtTime(0.22, now + idx * 0.07 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.35);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now + idx * 0.07);
+          osc.stop(now + idx * 0.07 + 0.4);
+        });
+      } else if (type === 'click') {
+        const osc = this._audioCtx.createOscillator();
+        const gain = this._audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1200, now);
+        osc.frequency.exponentialRampToValueAtTime(600, now + 0.04);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.045);
+      } else if (type === 'alert') {
+        [440.00, 370.00].forEach((freq, idx) => {
+          const osc = this._audioCtx.createOscillator();
+          const gain = this._audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+          gain.gain.setValueAtTime(0.15, now + idx * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.2);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now + idx * 0.12);
+          osc.stop(now + idx * 0.12 + 0.22);
+        });
+      } else if (type === 'trash') {
+        const osc = this._audioCtx.createOscillator();
+        const gain = this._audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(80, now + 0.2);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain);
+        gain.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      } else if (type === 'device') {
+        [440.00, 554.37, 659.25].forEach((freq, idx) => {
+          const osc = this._audioCtx.createOscillator();
+          const gain = this._audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+          gain.gain.setValueAtTime(0.18, now + idx * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.18);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now + idx * 0.06);
+          osc.stop(now + idx * 0.06 + 0.2);
+        });
+      } else if (type.startsWith('app-')) {
+        const appId = type.replace('app-', '');
+        const appState = this.state.appVolumes[appId] || { volume: 80, muted: false };
+        if (appState.muted || appState.volume === 0) return;
+        const appGain = this._audioCtx.createGain();
+        const appVol = (appState.volume / 100) * (this.state.volume / 100);
+        appGain.gain.setValueAtTime(Math.max(0, Math.min(appVol, 1)), now);
+        appGain.connect(this._audioCtx.destination);
+
+        const osc = this._audioCtx.createOscillator();
+        const toneGain = this._audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.linearRampToValueAtTime(880, now + 0.15);
+        toneGain.gain.setValueAtTime(0.2, now);
+        toneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(toneGain);
+        toneGain.connect(appGain);
+        osc.start(now);
+        osc.stop(now + 0.36);
+      }
+    } catch (e) {
+      console.warn('Audio play error:', e);
+    }
   }
 
   setBrightness(val) {
@@ -1105,6 +1204,9 @@ class LinOSShell {
       <button class="toast-close-btn" title="Kapat">✕</button>
     `;
     container.appendChild(toast);
+    if (this.state.systemSounds && this.state.systemSounds.notification) {
+      this.playSound('notification');
+    }
 
     let isDismissed = false;
     let autoDismissTimer = null;
@@ -1468,8 +1570,8 @@ class LinOSShell {
     win.style.zIndex = this.windowZIndex;
 
     const saved = this.savedWindowSizes[winObj.appId];
-    const initialWidth = saved?.width || (winObj.appId === 'store' ? 820 : (winObj.appId === 'settings' ? 700 : 620));
-    const initialHeight = saved?.height || (winObj.appId === 'store' ? 540 : 430);
+    const initialWidth = saved?.width || (winObj.appId === 'store' ? 840 : (winObj.appId === 'settings' ? 860 : 620));
+    const initialHeight = saved?.height || (winObj.appId === 'store' ? 560 : (winObj.appId === 'settings' ? 520 : 440));
 
     const offset = (this.openWindows.length * 24) % 120;
     const baseTop = (this.state.panelMode === 'double') ? 56 : 10;
@@ -1485,6 +1587,9 @@ class LinOSShell {
           <span>${winObj.name}</span>
         </div>
         <div class="window-controls">
+          ${winObj.appId === 'terminal' ? `
+            <button class="win-terminal-settings" title="Terminal Ayarları">⚙️</button>
+          ` : ''}
           <button class="win-btn win-min" title="Küçült">
             <svg viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           </button>
@@ -1517,6 +1622,22 @@ class LinOSShell {
     this.renderAppContent(winObj.appId, `body-${winObj.id}`);
 
     // Window controls
+    const header = win.querySelector('.window-header');
+    if (header) {
+      header.addEventListener('dblclick', (e) => {
+        if (e.target.closest('.win-close') || e.target.closest('.win-min') || e.target.closest('.win-terminal-settings')) return;
+        this.toggleMaximizeWindow(winObj.id);
+      });
+    }
+
+    const termSettingsBtn = win.querySelector('.win-terminal-settings');
+    if (termSettingsBtn) {
+      termSettingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.terminalApp.toggleSettings(winObj.id);
+      });
+    }
+
     win.querySelector('.win-close').addEventListener('click', (e) => {
       e.stopPropagation();
       this.closeWindow(winObj.id);
@@ -1557,6 +1678,20 @@ class LinOSShell {
         if (!isDragging) return;
         const dx = moveEvent.clientX - startX;
         const dy = moveEvent.clientY - startY;
+
+        const wObj = this.openWindows.find(w => w.id === winEl.id);
+        if (wObj && wObj.isMaximized && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+          // Restore window when dragged from maximized state
+          this.toggleMaximizeWindow(winEl.id);
+          initialLeft = Math.max(0, moveEvent.clientX - (winEl.offsetWidth / 2));
+          initialTop = Math.max((this.state.panelMode === 'double' ? 56 : 10), moveEvent.clientY - 16);
+          startX = moveEvent.clientX;
+          startY = moveEvent.clientY;
+          winEl.style.left = `${initialLeft}px`;
+          winEl.style.top = `${initialTop}px`;
+          return;
+        }
+
         const minTop = (this.state.panelMode === 'double') ? 48 : 0;
         winEl.style.left = `${Math.max(0, initialLeft + dx)}px`;
         winEl.style.top = `${Math.max(minTop, initialTop + dy)}px`;
@@ -1685,12 +1820,19 @@ class LinOSShell {
     const wObj = this.openWindows.find(w => w.id === winId);
     if (!win || !wObj) return;
 
+    const maxBtn = win.querySelector('.win-max');
+
     if (wObj.isMaximized) {
-      win.style.top = wObj.prevTop;
-      win.style.left = wObj.prevLeft;
-      win.style.width = wObj.prevWidth;
-      win.style.height = wObj.prevHeight;
+      win.style.top = wObj.prevTop || '60px';
+      win.style.left = wObj.prevLeft || '80px';
+      win.style.width = wObj.prevWidth || '680px';
+      win.style.height = wObj.prevHeight || '480px';
+      win.classList.remove('maximized');
       wObj.isMaximized = false;
+      if (maxBtn) {
+        maxBtn.title = "Büyüt";
+        maxBtn.innerHTML = `<svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
+      }
     } else {
       wObj.prevTop = win.style.top;
       wObj.prevLeft = win.style.left;
@@ -1704,7 +1846,12 @@ class LinOSShell {
       win.style.left = '6px';
       win.style.width = 'calc(100vw - 12px)';
       win.style.height = winHeight;
+      win.classList.add('maximized');
       wObj.isMaximized = true;
+      if (maxBtn) {
+        maxBtn.title = "Geri Yükle";
+        maxBtn.innerHTML = `<svg viewBox="0 0 12 12"><path d="M4 2.5h5.5v5.5H4z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 4h5.5v5.5H2.5z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>`;
+      }
     }
   }
 
@@ -2403,15 +2550,15 @@ class LinOSShell {
     if (!container) return;
 
     if (appId === 'terminal') {
-      this.renderTerminal(container);
+      this.terminalApp.render(container);
     } else if (appId === 'store') {
-      this.renderStore(container);
+      this.storeApp.render(container);
     } else if (appId === 'settings') {
-      this.renderSettings(container);
+      this.settingsApp.render(container);
     } else if (appId === 'files') {
-      this.renderFiles(container);
+      this.filesApp.render(container);
     } else if (appId === 'sysmon') {
-      this.renderSysMon(container);
+      this.sysmonApp.render(container);
     } else {
       container.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;color:var(--text-secondary);">
@@ -2423,1163 +2570,15 @@ class LinOSShell {
     }
   }
 
-  // =========================================================================
-  // LinOS Mağaza (Software Center / App Store) Application Engine
-  // =========================================================================
-  renderStore(container) {
-    container.innerHTML = `
-      <div class="store-layout">
-        <div class="store-sidebar">
-          <div class="store-search-container">
-            <input type="text" class="store-search-input" id="store-search-input" placeholder="🔍 Uygulama ara..." value="${this.storeSearchQuery}" />
-          </div>
-          <div class="store-nav-item active" data-tab="discover">
-            <span>🏠 Keşfet</span>
-          </div>
-          <div class="store-nav-item" data-tab="categories">
-            <span>📦 Kategoriler</span>
-          </div>
-          <div class="store-nav-item" data-tab="installed">
-            <span>📥 Yüklü Uygulamalar</span>
-            <span class="store-badge-pill" id="store-installed-count">${this.installedStoreApps.size}</span>
-          </div>
-          <div class="store-nav-item" data-tab="updates">
-            <span>🔄 Güncellemeler</span>
-            <span class="store-badge-pill" id="store-updates-count" style="background:#ef4444;color:#fff;">${this.pendingUpdates.length}</span>
-          </div>
-        </div>
-        <div class="store-content" id="store-main-content">
-          <!-- Rendered dynamically -->
-        </div>
-      </div>
-    `;
-
-    const searchInput = container.querySelector('#store-search-input');
-    const tabs = container.querySelectorAll('.store-nav-item');
-
-    tabs.forEach(tab => {
-      tab.addEventListener('click', () => {
-        tabs.forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        this.currentStoreTab = tab.dataset.tab;
-        this.currentStoreAppId = null;
-        this.currentStoreCategory = null;
-        if (searchInput) searchInput.value = '';
-        this.storeSearchQuery = '';
-        this.renderStoreAppContent();
-      });
-    });
-
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        this.storeSearchQuery = e.target.value.trim();
-        if (this.storeSearchQuery) {
-          tabs.forEach(t => t.classList.remove('active'));
-          this.renderStoreSearchResults(this.storeSearchQuery);
-        } else {
-          this.selectStoreTab(this.currentStoreTab || 'discover');
-        }
-      });
-    }
-
-    this.renderStoreAppContent();
-  }
-
-  selectStoreTab(tabKey) {
-    this.currentStoreTab = tabKey;
-    this.currentStoreAppId = null;
-    const tabs = document.querySelectorAll('.store-nav-item');
-    tabs.forEach(t => {
-      t.classList.toggle('active', t.dataset.tab === tabKey);
-    });
-    this.renderStoreAppContent();
-  }
-
-  renderStoreAppContent() {
-    const content = document.getElementById('store-main-content');
-    if (!content) return;
-
-    if (this.currentStoreAppId) {
-      this.renderStoreAppDetail(this.currentStoreAppId);
-      return;
-    }
-
-    if (this.currentStoreTab === 'discover') {
-      const featured = this.storeCatalog.find(a => a.id === 'vscode') || this.storeCatalog[0];
-      const isFeaturedInstalled = this.installedStoreApps.has(featured.id);
-
-      content.innerHTML = `
-        <!-- Hero Banner: Featured App -->
-        <div class="store-hero-banner">
-          <div>
-            <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.2px;font-weight:700;opacity:0.92;display:flex;align-items:center;gap:6px;">⭐ EDİTÖRÜN SEÇİMİ</div>
-            <div class="store-hero-title">${featured.name}</div>
-            <div class="store-hero-sub">${featured.desc}</div>
-            <div class="store-hero-actions">
-              <button class="store-action-btn" style="background:#fff;color:#1e3a8a;font-weight:700;padding:8px 22px;font-size:12.5px;" onclick="linOS.handleStoreAction('${featured.id}')">
-                ${isFeaturedInstalled ? 'Aç' : 'Yükle (' + featured.size + ')'}
-              </button>
-              <button class="store-action-btn secondary" style="color:#fff;background:rgba(255,255,255,0.2);padding:8px 18px;font-size:12.5px;" onclick="linOS.openStoreAppDetail('${featured.id}')">
-                Ayrıntılar ➔
-              </button>
-            </div>
-          </div>
-          <div class="store-hero-icon-container">
-            ${featured.icon}
-          </div>
-        </div>
-
-        <!-- Trend Uygulamalar -->
-        <div class="store-section-header">
-          <div class="store-section-title">🔥 Trend Uygulamalar</div>
-          <span style="font-size:11.5px;color:var(--accent-primary);cursor:pointer;font-weight:600;" onclick="linOS.selectStoreTab('categories')">Tümünü Gör ➔</span>
-        </div>
-        <div class="store-apps-grid" id="store-discover-grid"></div>
-
-        <!-- Popüler Kategoriler -->
-        <div class="store-section-header" style="margin-top:8px;">
-          <div class="store-section-title">📂 Popüler Kategoriler</div>
-        </div>
-        <div class="store-categories-grid">
-          <div class="store-cat-card" onclick="linOS.openStoreCategory('Geliştirme')">
-            <div class="store-cat-icon">💻</div>
-            <div>
-              <div class="store-cat-title">Geliştirme</div>
-              <div class="store-cat-count">VS Code, Docker, PyCharm...</div>
-            </div>
-          </div>
-          <div class="store-cat-card" onclick="linOS.openStoreCategory('İnternet')">
-            <div class="store-cat-icon">🌐</div>
-            <div>
-              <div class="store-cat-title">İnternet & İletişim</div>
-              <div class="store-cat-count">Firefox, Discord, Telegram...</div>
-            </div>
-          </div>
-          <div class="store-cat-card" onclick="linOS.openStoreCategory('Grafik & Tasarım')">
-            <div class="store-cat-icon">🎨</div>
-            <div>
-              <div class="store-cat-title">Grafik & Tasarım</div>
-              <div class="store-cat-count">GIMP, Blender, Inkscape...</div>
-            </div>
-          </div>
-          <div class="store-cat-card" onclick="linOS.openStoreCategory('Ofis & Üretkenlik')">
-            <div class="store-cat-icon">📄</div>
-            <div>
-              <div class="store-cat-title">Ofis & Üretkenlik</div>
-              <div class="store-cat-count">LibreOffice, Obsidian...</div>
-            </div>
-          </div>
-          <div class="store-cat-card" onclick="linOS.openStoreCategory('Medya & Ses')">
-            <div class="store-cat-icon">🎬</div>
-            <div>
-              <div class="store-cat-title">Medya & Ses</div>
-              <div class="store-cat-count">VLC, OBS Studio, Spotify...</div>
-            </div>
-          </div>
-        </div>
-      `;
-
-      const grid = content.querySelector('#store-discover-grid');
-      const popularApps = this.storeCatalog.slice(1, 7);
-      popularApps.forEach(app => {
-        grid.appendChild(this.createStoreAppCardElement(app));
-      });
-    } else if (this.currentStoreTab === 'categories') {
-      const categoryDefs = [
-        { id: 'Tümü', label: 'Tümü', icon: '🌟', count: this.storeCatalog.length, desc: 'LinOS Mağaza kataloğundaki tüm uygulamaları keşfedin' },
-        { id: 'Geliştirme', label: 'Geliştirme', icon: '💻', count: this.storeCatalog.filter(a => a.category === 'Geliştirme').length, desc: 'Kod editörleri, IDE, konteyner ve geliştirici araçları' },
-        { id: 'İnternet', label: 'İnternet & İletişim', icon: '🌐', count: this.storeCatalog.filter(a => a.category === 'İnternet').length, desc: 'Web tarayıcıları, anlık mesajlaşma ve iletişim platformları' },
-        { id: 'Grafik & Tasarım', label: 'Grafik & Tasarım', icon: '🎨', count: this.storeCatalog.filter(a => a.category === 'Grafik & Tasarım').length, desc: 'Görsel düzenleme, 3D modelleme ve vektörel tasarım yazılımları' },
-        { id: 'Ofis & Üretkenlik', label: 'Ofis & Üretkenlik', icon: '📄', count: this.storeCatalog.filter(a => a.category === 'Ofis & Üretkenlik').length, desc: 'Belge düzenleme, hesap tablosu ve kişisel not alma araçları' },
-        { id: 'Medya & Ses', label: 'Medya & Ses', icon: '🎬', count: this.storeCatalog.filter(a => a.category === 'Medya & Ses').length, desc: 'Video, müzik oynatıcılar, yayın ve ses işleme araçları' }
-      ];
-
-      const activeCat = this.currentStoreCategory || 'Tümü';
-      const activeDef = categoryDefs.find(c => c.id === activeCat) || categoryDefs[0];
-      const filtered = this.storeCatalog.filter(a => activeCat === 'Tümü' || a.category === activeCat);
-
-      content.innerHTML = `
-        <div class="store-section-header">
-          <div class="store-section-title">Kategorilere Göre Keşfet</div>
-          <span style="font-size:11.5px;color:var(--text-secondary);">${filtered.length} uygulama listeleniyor</span>
-        </div>
-
-        <div class="store-category-bar" id="store-cat-chips"></div>
-
-        <div class="store-category-hero-card">
-          <div class="store-category-hero-icon">${activeDef.icon}</div>
-          <div>
-            <div class="store-category-hero-title">${activeDef.label}</div>
-            <div class="store-category-hero-desc">${activeDef.desc} • <b>${filtered.length} uygulama</b></div>
-          </div>
-        </div>
-
-        <div class="store-apps-grid" id="store-category-grid"></div>
-      `;
-
-      const chipContainer = content.querySelector('#store-cat-chips');
-      categoryDefs.forEach(cat => {
-        const chip = document.createElement('button');
-        chip.className = `store-cat-pill-btn ${cat.id === activeCat ? 'active' : ''}`;
-        chip.innerHTML = `
-          <span>${cat.icon}</span>
-          <span>${cat.label}</span>
-          <span class="store-cat-pill-count">${cat.count}</span>
-        `;
-        chip.addEventListener('click', () => {
-          this.currentStoreCategory = cat.id === 'Tümü' ? null : cat.id;
-          this.renderStoreAppContent();
-        });
-        chipContainer.appendChild(chip);
-      });
-
-      const grid = content.querySelector('#store-category-grid');
-      filtered.forEach(app => {
-        grid.appendChild(this.createStoreAppCardElement(app));
-      });
-    } else if (this.currentStoreTab === 'installed') {
-      const installedList = this.storeCatalog.filter(a => this.installedStoreApps.has(a.id));
-
-      content.innerHTML = `
-        <div class="store-section-header">
-          <div>
-            <div class="store-section-title">Yüklü Uygulamalar</div>
-            <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">Sisteminizde yüklü ve kullanıma hazır ${installedList.length} uygulama bulunuyor</div>
-          </div>
-        </div>
-        <div class="store-apps-grid" id="store-installed-grid" style="margin-top:6px;"></div>
-      `;
-
-      const grid = content.querySelector('#store-installed-grid');
-      if (installedList.length === 0) {
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);">Henüz harici uygulama yüklenmedi.</div>';
-      } else {
-        installedList.forEach(app => {
-          grid.appendChild(this.createStoreAppCardElement(app));
-        });
-      }
-    } else if (this.currentStoreTab === 'updates') {
-      content.innerHTML = `
-        <div class="store-updates-header">
-          <div>
-            <div style="font-size:15px;font-weight:700;color:var(--text-main);">Yazılım Güncellemeleri</div>
-            <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${this.pendingUpdates.length} adet sistem ve paket güncellemesi mevcut</div>
-          </div>
-          <button class="store-action-btn" id="btn-update-all" style="padding:8px 18px;font-size:12px;" onclick="linOS.updateAllStoreApps()" ${this.pendingUpdates.length === 0 ? 'disabled style="opacity:0.5;"' : ''}>
-            Tümünü Güncelle (92.4 MB)
-          </button>
-        </div>
-
-        <div id="store-update-progress-box" style="display:none;background:rgba(255,255,255,0.03);border:1px solid var(--surface-border);border-radius:var(--radius-sm);padding:12px;gap:8px;flex-direction:column;">
-          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
-            <span id="store-update-status-txt">Paketler indiriliyor ve yükleniyor...</span>
-            <span id="store-update-pct-txt">%0</span>
-          </div>
-          <div class="store-progress-track">
-            <div class="store-progress-fill" id="store-update-progress-bar" style="width:0%;"></div>
-          </div>
-        </div>
-
-        <div class="store-section-title" style="margin-top:8px;">Bekleyen Güncellemeler</div>
-        <div style="display:flex;flex-direction:column;gap:8px;" id="store-updates-list"></div>
-      `;
-
-      const list = content.querySelector('#store-updates-list');
-      if (this.pendingUpdates.length === 0) {
-        list.innerHTML = `
-          <div style="text-align:center;padding:40px;color:var(--color-success);font-weight:600;font-size:14px;background:rgba(255,255,255,0.02);border-radius:6px;border:1px solid var(--surface-border);">
-            ✅ Tüm sistem bileşenleri ve uygulamalar güncel!
-          </div>
-        `;
-      } else {
-        this.pendingUpdates.forEach(up => {
-          const card = document.createElement('div');
-          card.className = 'settings-card';
-          card.innerHTML = `
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <div style="display:flex;align-items:center;gap:12px;">
-                <div style="font-size:22px;">🔄</div>
-                <div>
-                  <div style="font-weight:600;color:var(--text-main);">${up.name}</div>
-                  <div style="font-size:11.5px;color:var(--text-secondary);">
-                    ${up.type} • Sürüm: ${up.current} ➔ <b style="color:var(--color-success);">${up.new}</b> (${up.size})
-                  </div>
-                </div>
-              </div>
-              <span class="store-badge-pill" style="background:rgba(37,99,235,0.2);color:#60a5fa;border:1px solid rgba(37,99,235,0.4);">Hazır</span>
-            </div>
-          `;
-          list.appendChild(card);
-        });
-      }
-    }
-  }
-
-  createStoreAppCardElement(app) {
-    const card = document.createElement('div');
-    card.className = 'store-card-item';
-    const isInstalled = this.installedStoreApps.has(app.id);
-
-    card.innerHTML = `
-      <div class="store-card-top" onclick="linOS.openStoreAppDetail('${app.id}')">
-        <div class="store-card-icon">${app.icon}</div>
-        <div class="store-card-meta">
-          <div class="store-card-title">${app.name}</div>
-          <div class="store-card-desc">${app.desc}</div>
-        </div>
-      </div>
-      <div class="store-card-footer">
-        <div class="store-card-tag">
-          <span>★ ${app.rating}</span>
-          <span>•</span>
-          <span>${app.source}</span>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <button class="store-action-btn ${isInstalled ? 'secondary' : ''}" onclick="linOS.handleStoreAction('${app.id}', event)">
-            ${isInstalled ? 'Aç' : 'Yükle'}
-          </button>
-          ${isInstalled ? `<button class="store-action-btn danger" title="Kaldır" onclick="linOS.uninstallStoreApp('${app.id}', event)">🗑️</button>` : ''}
-        </div>
-      </div>
-    `;
-    return card;
-  }
-
-  openStoreCategory(category) {
-    this.currentStoreTab = 'categories';
-    this.currentStoreCategory = category;
-    this.selectStoreTab('categories');
-  }
-
-  openStoreAppDetail(appId) {
-    this.currentStoreAppId = appId;
-    this.renderStoreAppContent();
-  }
-
-  renderStoreAppDetail(appId) {
-    const content = document.getElementById('store-main-content');
-    const app = this.storeCatalog.find(a => a.id === appId);
-    if (!content || !app) return;
-
-    const isInstalled = this.installedStoreApps.has(app.id);
-
-    content.innerHTML = `
-      <div class="store-detail-container">
-        <button class="store-action-btn secondary" style="align-self:flex-start;padding:5px 12px;" onclick="linOS.closeStoreAppDetail()">
-          ← Geri Dön
-        </button>
-
-        <div class="store-detail-header">
-          <div style="display:flex;align-items:center;gap:18px;">
-            <div style="font-size:52px;background:rgba(255,255,255,0.06);padding:10px;border-radius:8px;border:1px solid var(--surface-border);">
-              ${app.icon}
-            </div>
-            <div>
-              <div style="font-size:20px;font-weight:800;color:var(--text-main);">${app.name}</div>
-              <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">Geliştirici: <b>${app.developer}</b></div>
-              <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
-                <span class="store-badge-pill" style="background:rgba(37,99,235,0.2);color:#60a5fa;">${app.category}</span>
-                <span class="store-badge-pill" style="background:rgba(16,185,129,0.2);color:#34d399;">${app.source}</span>
-                <span style="font-size:11.5px;color:var(--text-muted);">★ ${app.rating} (${app.downloads} indirme)</span>
-              </div>
-            </div>
-          </div>
-
-          <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">
-            <div style="display:flex;gap:8px;">
-              <button class="store-action-btn ${isInstalled ? 'secondary' : ''}" style="padding:8px 24px;font-size:13px;" onclick="linOS.handleStoreAction('${app.id}')">
-                ${isInstalled ? '🚀 Uygulamayı Başlat' : '📥 Yükle (' + app.size + ')'}
-              </button>
-              ${isInstalled ? `<button class="store-action-btn danger" style="padding:8px 14px;" onclick="linOS.uninstallStoreApp('${app.id}')">Kaldır</button>` : ''}
-            </div>
-            <span style="font-size:11px;color:var(--text-muted);">Sürüm: ${app.version}</span>
-          </div>
-        </div>
-
-        <div class="store-section-title">Ekran Görüntüleri & Önizleme</div>
-        <div class="store-detail-preview">
-          <div class="store-preview-box">
-            <span style="font-size:32px;">🖼️</span>
-            <span>${app.name} Ana Çalışma Ekranı</span>
-          </div>
-          <div class="store-preview-box">
-            <span style="font-size:32px;">🎛️</span>
-            <span>Kullanıcı Arayüzü & Araç Çubuğu</span>
-          </div>
-        </div>
-
-        <div class="store-section-title" style="margin-top:8px;">Uygulama Hakkında</div>
-        <div class="settings-card" style="line-height:1.6;font-size:12.5px;color:var(--text-secondary);">
-          <p style="color:var(--text-main);font-weight:500;">${app.desc}</p>
-          <p style="margin-top:8px;">${app.details}</p>
-        </div>
-
-        <div class="store-section-title" style="margin-top:8px;">Teknik Bilgiler</div>
-        <div class="settings-card" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;text-align:center;">
-          <div style="padding:8px;background:rgba(255,255,255,0.02);border-radius:4px;">
-            <div style="font-size:10.5px;color:var(--text-muted);">SÜRÜM</div>
-            <div style="font-size:12px;font-weight:600;margin-top:2px;">${app.version}</div>
-          </div>
-          <div style="padding:8px;background:rgba(255,255,255,0.02);border-radius:4px;">
-            <div style="font-size:10.5px;color:var(--text-muted);">İNDİRME BOYUTU</div>
-            <div style="font-size:12px;font-weight:600;margin-top:2px;">${app.size}</div>
-          </div>
-          <div style="padding:8px;background:rgba(255,255,255,0.02);border-radius:4px;">
-            <div style="font-size:10.5px;color:var(--text-muted);">LİSANS</div>
-            <div style="font-size:12px;font-weight:600;margin-top:2px;">Açık Kaynak (GPL/MIT)</div>
-          </div>
-          <div style="padding:8px;background:rgba(255,255,255,0.02);border-radius:4px;">
-            <div style="font-size:10.5px;color:var(--text-muted);">PAKET DAĞITIMI</div>
-            <div style="font-size:12px;font-weight:600;margin-top:2px;">${app.source}</div>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  closeStoreAppDetail() {
-    this.currentStoreAppId = null;
-    this.renderStoreAppContent();
-  }
-
-  handleStoreAction(appId, event) {
-    if (event) event.stopPropagation();
-    if (this.installedStoreApps.has(appId)) {
-      this.launchStoreApp(appId);
-    } else {
-      this.installStoreApp(appId);
-    }
-  }
-
-  installStoreApp(appId) {
-    const app = this.storeCatalog.find(a => a.id === appId);
-    if (!app) return;
-
-    this.showToast('Yükleniyor...', `${app.name} indiriliyor ve kuruluyor`, '📥');
-
-    // Simulate install progress
-    setTimeout(() => {
-      this.installedStoreApps.add(appId);
-      try {
-        localStorage.setItem('linos_installed_store_apps', JSON.stringify(Array.from(this.installedStoreApps)));
-      } catch (e) { }
-
-      // Add to main launcher apps if not exists
-      if (!this.apps.some(a => a.id === app.id)) {
-        this.apps.push({
-          id: app.id,
-          name: app.name,
-          icon: app.icon,
-          category: app.category,
-          desc: app.desc
-        });
-      }
-
-      const badge = document.getElementById('store-installed-count');
-      if (badge) badge.textContent = this.installedStoreApps.size;
-
-      this.showToast('Yükleme Tamamlandı', `${app.name} başarıyla kuruldu ve başlatılmaya hazır!`, '✅');
-      this.renderStoreAppContent();
-      this.renderLauncherApps();
-    }, 900);
-  }
-
-  uninstallStoreApp(appId, event) {
-    if (event) event.stopPropagation();
-    const app = this.storeCatalog.find(a => a.id === appId);
-    if (!app) return;
-
-    this.installedStoreApps.delete(appId);
-    try {
-      localStorage.setItem('linos_installed_store_apps', JSON.stringify(Array.from(this.installedStoreApps)));
-    } catch (e) { }
-
-    const badge = document.getElementById('store-installed-count');
-    if (badge) badge.textContent = this.installedStoreApps.size;
-
-    this.showToast('Kaldırıldı', `${app.name} sistemden kaldırıldı`, '🗑️');
-    this.renderStoreAppContent();
-  }
-
-  launchStoreApp(appId) {
-    const app = this.storeCatalog.find(a => a.id === appId);
-    if (!app) return;
-
-    if (appId === 'firefox') {
-      this.openApp('browser');
-    } else {
-      this.showToast('Uygulama Başlatılıyor', `${app.name} açılıyor...`, app.icon);
-    }
-  }
-
-  updateAllStoreApps() {
-    const progressBox = document.getElementById('store-update-progress-box');
-    const progressBar = document.getElementById('store-update-progress-bar');
-    const statusTxt = document.getElementById('store-update-status-txt');
-    const pctTxt = document.getElementById('store-update-pct-txt');
-    const updateBtn = document.getElementById('btn-update-all');
-
-    if (progressBox) progressBox.style.display = 'flex';
-    if (updateBtn) updateBtn.disabled = true;
-
-    let progress = 0;
-    const interval = setInterval(() => {
-      progress += 10;
-      if (progressBar) progressBar.style.width = `${progress}%`;
-      if (pctTxt) pctTxt.textContent = `%${progress}`;
-
-      if (progress === 40 && statusTxt) {
-        statusTxt.textContent = 'Linux Kernel 6.18.35 yapılandırılıyor...';
-      } else if (progress === 80 && statusTxt) {
-        statusTxt.textContent = 'PipeWire ve Mesa sürücüleri güncelleniyor...';
-      }
-
-      if (progress >= 100) {
-        clearInterval(interval);
-        this.pendingUpdates = [];
-        const badge = document.getElementById('store-updates-count');
-        if (badge) {
-          badge.textContent = '0';
-          badge.style.background = '#10b981';
-        }
-        this.showToast('Sistem Güncel', 'Tüm güncellemeler başarıyla yüklendi!', '🚀');
-        setTimeout(() => {
-          this.renderStoreAppContent();
-        }, 500);
-      }
-    }, 200);
-  }
-
-  renderStoreSearchResults(query) {
-    const content = document.getElementById('store-main-content');
-    if (!content) return;
-
-    const q = query.toLowerCase();
-    const results = this.storeCatalog.filter(app =>
-      app.name.toLowerCase().includes(q) ||
-      app.desc.toLowerCase().includes(q) ||
-      app.category.toLowerCase().includes(q) ||
-      app.source.toLowerCase().includes(q)
-    );
-
-    content.innerHTML = `
-      <div class="store-section-title">Arama Sonuçları: "${query}" (${results.length} uygulama)</div>
-      <div class="store-apps-grid" id="store-search-grid" style="margin-top:6px;"></div>
-    `;
-
-    const grid = content.querySelector('#store-search-grid');
-    if (results.length === 0) {
-      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-muted);">Aramanızla eşleşen bir uygulama bulunamadı.</div>';
-      return;
-    }
-
-    results.forEach(app => {
-      grid.appendChild(this.createStoreAppCardElement(app));
-    });
-  }
-
-  // =========================================================================
-  // Settings App (Categorized: Panel Davranışı | Alt Panel | Üst Panel)
-  // =========================================================================
-  renderSettings(container) {
-    container.innerHTML = `
-      <div class="settings-layout">
-        <div class="settings-sidebar">
-          <div class="settings-search-container">
-            <input type="text" class="settings-search-input" id="settings-search-input" placeholder="🔍 Ayarlarda ara..." value="${this.settingsSearchQuery}" />
-          </div>
-          <div class="settings-nav-item active" data-tab="home">🏠 Giriş</div>
-          <div class="settings-nav-item" data-tab="appearance">🎨 Görünüm & Tema</div>
-          <div class="settings-nav-item" data-tab="desktop">🎛️ Masaüstü & Panel</div>
-          <div class="settings-nav-item" data-tab="display">🖥️ Ekran & Çözünürlük</div>
-          <div class="settings-nav-item" data-tab="sound">🔊 Ses & PipeWire</div>
-          <div class="settings-nav-item" data-tab="network">📶 Ağ Durumu</div>
-          <div class="settings-nav-item" data-tab="about">ℹ️ LinOS Hakkında</div>
-        </div>
-        <div class="settings-content" id="settings-tab-content">
-          <!-- Rendered dynamically -->
-        </div>
-      </div>
-    `;
-
-    const searchInput = container.querySelector('#settings-search-input');
-    const tabs = container.querySelectorAll('.settings-nav-item');
-
-    tabs.forEach(tab => {
-      tab.addEventListener('click', () => {
-        tabs.forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        this.currentSettingsTab = tab.dataset.tab;
-        if (searchInput) searchInput.value = '';
-        this.settingsSearchQuery = '';
-        this.renderSettingsTab(this.currentSettingsTab);
-      });
-    });
-
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        this.settingsSearchQuery = e.target.value.trim();
-        if (this.settingsSearchQuery) {
-          tabs.forEach(t => t.classList.remove('active'));
-          this.renderSettingsSearchResults(this.settingsSearchQuery);
-        } else {
-          this.selectSettingsTab(this.currentSettingsTab || 'home');
-        }
-      });
-    }
-
-    this.renderSettingsTab(this.currentSettingsTab || 'home');
-  }
-
-  selectSettingsTab(tabKey) {
-    this.currentSettingsTab = tabKey;
-    const tabs = document.querySelectorAll('.settings-nav-item');
-    tabs.forEach(t => {
-      t.classList.toggle('active', t.dataset.tab === tabKey);
-    });
-    this.renderSettingsTab(tabKey);
-  }
-
-  renderSettingsTab(tab) {
-    const content = document.getElementById('settings-tab-content');
-    if (!content) return;
-
-    if (tab === 'home') {
-      content.innerHTML = `
-        <div class="home-banner-card">
-          <div style="display:flex;align-items:center;gap:14px;">
-            <div style="font-size:36px;">🚀</div>
-            <div>
-              <div style="font-size:18px;font-weight:700;">LinOS Kontrol Merkezi</div>
-              <div style="font-size:12px;opacity:0.9;">Debian 12 tabanlı modern masaüstü yapılandırması</div>
-            </div>
-          </div>
-          <div style="text-align:right;">
-            <div style="font-size:13px;font-weight:600;">Onur-PC</div>
-            <div style="font-size:11px;opacity:0.85;">Kernel 6.18.33</div>
-          </div>
-        </div>
-
-        <div class="settings-section-title" style="margin-top:14px;">Ayar Kategorileri</div>
-        <div class="home-grid-nav">
-          <div class="home-nav-card" onclick="linOS.selectSettingsTab('appearance')">
-            <div class="home-nav-icon">🎨</div>
-            <div>
-              <div class="home-nav-title">Görünüm & Tema</div>
-              <div class="home-nav-desc">Duvar kağıdı, karanlık/aydınlık mod, blur efekti</div>
-            </div>
-          </div>
-          <div class="home-nav-card" onclick="linOS.selectSettingsTab('desktop')">
-            <div class="home-nav-icon">🎛️</div>
-            <div>
-              <div class="home-nav-title">Masaüstü & Panel</div>
-              <div class="home-nav-desc">Panel davranışı, alt panel ve üst panel ayarları</div>
-            </div>
-          </div>
-          <div class="home-nav-card" onclick="linOS.selectSettingsTab('display')">
-            <div class="home-nav-icon">🖥️</div>
-            <div>
-              <div class="home-nav-title">Ekran & Çözünürlük</div>
-              <div class="home-nav-desc">Çözünürlük, yenileme hızı ve ölçekleme</div>
-            </div>
-          </div>
-          <div class="home-nav-card" onclick="linOS.selectSettingsTab('sound')">
-            <div class="home-nav-icon">🔊</div>
-            <div>
-              <div class="home-nav-title">Ses & PipeWire</div>
-              <div class="home-nav-desc">Hoparlör, mikrofon ve ses cihazları</div>
-            </div>
-          </div>
-          <div class="home-nav-card" onclick="linOS.selectSettingsTab('network')">
-            <div class="home-nav-icon">📶</div>
-            <div>
-              <div class="home-nav-title">Ağ Durumu</div>
-              <div class="home-nav-desc">Wi-Fi, Ethernet, IP ve ağ adaptörü</div>
-            </div>
-          </div>
-          <div class="home-nav-card" onclick="linOS.selectSettingsTab('about')">
-            <div class="home-nav-icon">ℹ️</div>
-            <div>
-              <div class="home-nav-title">LinOS Hakkında</div>
-              <div class="home-nav-desc">Sistem bilgileri, sürüm ve lisans</div>
-            </div>
-          </div>
-        </div>
-      `;
-    } else if (tab === 'appearance') {
-      content.innerHTML = `
-        <div class="settings-section-title">Tema Modu</div>
-        <div class="settings-card">
-          <div class="settings-row" id="row-toggle-theme">
-            <div>
-              <div style="font-weight:600;color:var(--text-main);">Karanlık / Aydınlık Mod</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Siyah/koyu veya beyaz/açık renk teması</div>
-            </div>
-            <div class="settings-toggle-switch ${this.state.darkMode ? 'active' : ''}" id="setting-toggle-theme">
-              <div class="settings-toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-section-title" style="margin-top:12px;">Görsel Efektler</div>
-        <div class="settings-card">
-          <div class="settings-row" id="row-toggle-blur">
-            <div>
-              <div style="font-weight:600;color:var(--text-main);">Şeffaflık ve Bulanıklık (Blur Efekti)</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Pencere ve panellerde arka plan bulanıklaştırması</div>
-            </div>
-            <div class="settings-toggle-switch ${this.state.blurEnabled ? 'active' : ''}" id="setting-toggle-blur">
-              <div class="settings-toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-section-title" style="margin-top:12px;">Masaüstü Duvar Kağıdı</div>
-        <div class="wallpaper-grid" id="wallpaper-picker-grid"></div>
-      `;
-
-      content.querySelector('#row-toggle-theme')?.addEventListener('click', () => {
-        this.toggleTheme();
-        this.renderSettingsTab('appearance');
-      });
-
-      content.querySelector('#row-toggle-blur')?.addEventListener('click', () => {
-        this.setBlurEnabled(!this.state.blurEnabled);
-        this.renderSettingsTab('appearance');
-      });
-
-      this.renderWallpaperSettings();
-    } else if (tab === 'desktop') {
-      content.innerHTML = `
-        <!-- BÖLÜM 1: Panel Davranışı -->
-        <div class="settings-section-title">Panel Davranışı</div>
-        <div class="panel-mode-picker">
-          <div class="mode-option-card ${this.state.panelMode === 'bottom' ? 'selected' : ''}" id="mode-card-bottom">
-            <div class="mode-option-title">
-              <span>Alt Çubuk (Tek Panel)</span>
-              <span>${this.state.panelMode === 'bottom' ? '✓' : ''}</span>
-            </div>
-            <div class="mode-option-desc">
-              LinOS menü butonu solda, açık uygulamalar ortada, saat ve durum sağda yer alır.
-            </div>
-          </div>
-
-          <div class="mode-option-card ${this.state.panelMode === 'double' ? 'selected' : ''}" id="mode-card-double">
-            <div class="mode-option-title">
-              <span>Alt ve Üst Çubuk (Çift Panel)</span>
-              <span>${this.state.panelMode === 'double' ? '✓' : ''}</span>
-            </div>
-            <div class="mode-option-desc">
-              Üstte saat ve durum paneli, altta bağımsız uygulama dockbar'ı yer alır.
-            </div>
-          </div>
-        </div>
-
-        <!-- BÖLÜM 2: Alt Panel -->
-        <div class="settings-section-title" style="margin-top:16px;">Alt Panel</div>
-        
-        <div class="settings-card">
-          <div class="settings-row" style="cursor:default;">
-            <div>
-              <div style="font-weight:600;color:var(--text-main);">Alt Çubuk Boyutu</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Alt çubuğun ekran sonuna kadar veya içerik kadar geniş olması</div>
-            </div>
-            <div class="settings-btn-group">
-              <button class="settings-select-btn ${this.state.dockWidth === 'full' ? 'active' : ''}" id="btn-dock-full">Tam Genişlik</button>
-              <button class="settings-select-btn ${this.state.dockWidth === 'fit' ? 'active' : ''}" id="btn-dock-fit">İçerik</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-card" style="margin-top:8px;">
-          <div class="settings-row" id="row-toggle-dock-floating">
-            <div>
-              <div style="font-weight:600;color:var(--text-main);">Yüzen Alt Panel</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Devre dışı bırakıldığında alt panel ekranın alt ve yan kenarlarına yapışır</div>
-            </div>
-            <div class="settings-toggle-switch ${this.state.dockFloating ? 'active' : ''}" id="setting-toggle-dock-floating">
-              <div class="settings-toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-card" style="margin-top:8px; ${this.state.dockWidth !== 'full' ? 'opacity: 0.5;' : ''}">
-          <div class="settings-row" style="cursor:default;">
-            <div>
-              <div style="font-weight:600;color:var(--text-main);">Kısayol Konumları</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Alt panel tam genişlikteyken ortadaki kısayolların konumu</div>
-            </div>
-            <div class="settings-btn-group">
-              <button class="settings-select-btn ${this.state.appAlign === 'left' ? 'active' : ''}" id="btn-align-left" ${this.state.dockWidth !== 'full' ? 'disabled' : ''}>Sol</button>
-              <button class="settings-select-btn ${this.state.appAlign === 'center' ? 'active' : ''}" id="btn-align-center" ${this.state.dockWidth !== 'full' ? 'disabled' : ''}>Orta</button>
-              <button class="settings-select-btn ${this.state.appAlign === 'right' ? 'active' : ''}" id="btn-align-right" ${this.state.dockWidth !== 'full' ? 'disabled' : ''}>Sağ</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-card" style="margin-top:8px; ${this.state.dockWidth !== 'fit' ? 'opacity: 0.5;' : ''}">
-          <div class="settings-row" style="cursor:default;">
-            <div>
-              <div style="font-weight:600;color:var(--text-main);">Alt Panel Konumu</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Alt panel içerik genişliğindeyken panelin ekran üzerindeki yeri</div>
-            </div>
-            <div class="settings-btn-group">
-              <button class="settings-select-btn ${this.state.panelPos === 'left' ? 'active' : ''}" id="btn-pos-left" ${this.state.dockWidth !== 'fit' ? 'disabled' : ''}>Sol</button>
-              <button class="settings-select-btn ${this.state.panelPos === 'center' ? 'active' : ''}" id="btn-pos-center" ${this.state.dockWidth !== 'fit' ? 'disabled' : ''}>Orta</button>
-              <button class="settings-select-btn ${this.state.panelPos === 'right' ? 'active' : ''}" id="btn-pos-right" ${this.state.dockWidth !== 'fit' ? 'disabled' : ''}>Sağ</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- BÖLÜM 3: Üst Panel -->
-        <div class="settings-section-title" style="margin-top:16px;">Üst Panel</div>
-        <div class="settings-card" style="${this.state.panelMode !== 'double' ? 'opacity: 0.6;' : ''}">
-          <div class="settings-row" id="row-toggle-top-floating">
-            <div>
-              <div style="font-weight:600;color:var(--text-main);">Yüzen Üst Panel</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);">Devre dışı bırakıldığında üst panel ekranın üst ve yan kenarlarına tam yapışır</div>
-            </div>
-            <div class="settings-toggle-switch ${this.state.topFloating ? 'active' : ''}" id="setting-toggle-top-floating">
-              <div class="settings-toggle-thumb"></div>
-            </div>
-          </div>
-        </div>
-      `;
-
-      content.querySelector('#mode-card-bottom')?.addEventListener('click', () => {
-        this.setPanelMode('bottom');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#mode-card-double')?.addEventListener('click', () => {
-        this.setPanelMode('double');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-dock-full')?.addEventListener('click', () => {
-        this.setDockWidth('full');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-dock-fit')?.addEventListener('click', () => {
-        this.setDockWidth('fit');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#row-toggle-dock-floating')?.addEventListener('click', () => {
-        this.setDockFloating(!this.state.dockFloating);
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#row-toggle-top-floating')?.addEventListener('click', () => {
-        this.setTopFloating(!this.state.topFloating);
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-align-left')?.addEventListener('click', () => {
-        this.setAppAlign('left');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-align-center')?.addEventListener('click', () => {
-        this.setAppAlign('center');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-align-right')?.addEventListener('click', () => {
-        this.setAppAlign('right');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-pos-left')?.addEventListener('click', () => {
-        this.setPanelPos('left');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-pos-center')?.addEventListener('click', () => {
-        this.setPanelPos('center');
-        this.renderSettingsTab('desktop');
-      });
-
-      content.querySelector('#btn-pos-right')?.addEventListener('click', () => {
-        this.setPanelPos('right');
-        this.renderSettingsTab('desktop');
-      });
-    } else if (tab === 'display') {
-      content.innerHTML = `
-        <div class="settings-section-title">Ekran Yapılandırması</div>
-        <div class="settings-card">
-          <div><b>Ekran Çıkışı:</b> Wayland eDP-1 (1920x1080 @ 144Hz)</div>
-          <div><b>Ölçekleme:</b> %100 Standard</div>
-          <div><b>Pencere Boyutlandırma:</b> 4 köşe ve 4 kenardan serbestçe boyutlandırılabilir</div>
-        </div>
-      `;
-    } else if (tab === 'sound') {
-      content.innerHTML = `
-        <div class="settings-section-title">Ses Motoru (PipeWire / WirePlumber)</div>
-        <div class="settings-card">
-          <div><b>Varsayılan Çıkış:</b> Realtek ALC294 High Definition Audio</div>
-          <div><b>Örnekleme:</b> 48000 Hz / 24-bit PCM</div>
-        </div>
-      `;
-    } else if (tab === 'network') {
-      content.innerHTML = `
-        <div class="settings-section-title">Ağ Bilgisi</div>
-        <div class="settings-card">
-          <div><b>Bağlantı:</b> ${this.state.wifiSsid} (Wi-Fi 6)</div>
-          <div><b>IPv4:</b> 192.168.1.105</div>
-        </div>
-      `;
-    } else if (tab === 'about') {
-      content.innerHTML = `
-        <div class="settings-section-title">LinOS Linux Hakkında</div>
-        <div class="settings-card">
-          <div style="font-size:15px;font-weight:bold;color:var(--accent-primary);">LinOS Linux 1.0 LTS</div>
-          <div><b>Taban:</b> Debian 12 (Bookworm) / Debian 13 (Trixie)</div>
-          <div><b>Masaüstü:</b> LinOS Custom Shell (Wayland/Qt/Web)</div>
-          <div><b>Mağaza:</b> LinOS Software Center (APT + Flatpak)</div>
-          <div><b>Tasarım:</b> Monochrome Pure Dark/Light + Modular Dockbar + Context Menu</div>
-        </div>
-      `;
-    }
-  }
-
-  renderSettingsSearchResults(query) {
-    const content = document.getElementById('settings-tab-content');
-    if (!content) return;
-
-    const q = query.toLowerCase();
-    const searchableItems = [
-      { tab: 'appearance', title: 'Karanlık / Aydınlık Mod', desc: 'Siyah veya beyaz renk teması seçimi' },
-      { tab: 'appearance', title: 'Şeffaflık ve Bulanıklık (Blur)', desc: 'Pencere ve panellerde cam/blur efekti' },
-      { tab: 'appearance', title: 'Duvar Kağıdı Seçimi', desc: 'Masaüstü arka plan resmini değiştirme' },
-      { tab: 'desktop', title: 'Panel Modu (Panel Davranışı)', desc: 'Tek alt çubuk veya üst/alt çift çubuk seçimi' },
-      { tab: 'desktop', title: 'Alt Çubuk Boyutu', desc: 'Alt panel genişlik boyutu ayarı' },
-      { tab: 'desktop', title: 'Yüzen Alt Panel', desc: 'Alt panelin kenarlara yapışık veya yüzen olması' },
-      { tab: 'desktop', title: 'Yüzen Üst Panel', desc: 'Üst panelin kenarlara yapışık veya yüzen olması' },
-      { tab: 'desktop', title: 'Kısayol Konumları', desc: 'Uygulama simgelerinin sol/orta/sağ hizalaması' },
-      { tab: 'desktop', title: 'Alt Panel Konumu', desc: 'İçerik modunda panelin sol/orta/sağ konumu' },
-      { tab: 'display', title: 'Ekran Çözünürlüğü ve Ölçekleme', desc: '1920x1080 144Hz Wayland ekran ayarları' },
-      { tab: 'sound', title: 'Ses Cihazı ve PipeWire', desc: 'Hoparlör, mikrofon ve ses seviyesi' },
-      { tab: 'network', title: 'Wi-Fi ve Ağ Bağlantısı', desc: 'Kablosuz ağlar, IP adresi ve bağlantı durumu' },
-      { tab: 'about', title: 'Sistem Bilgileri ve Sürüm', desc: 'LinOS Linux 1.0 Debian sürüm detayları' }
-    ];
-
-    const results = searchableItems.filter(item =>
-      item.title.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q)
-    );
-
-    content.innerHTML = `
-      <div class="settings-section-title">Arama Sonuçları: "${query}"</div>
-    `;
-
-    if (results.length === 0) {
-      content.innerHTML += `
-        <div style="padding:30px;text-align:center;color:var(--text-muted);">
-          Aramanızla eşleşen bir ayar bulunamadı.
-        </div>
-      `;
-      return;
-    }
-
-    results.forEach(res => {
-      const card = document.createElement('div');
-      card.className = 'settings-card';
-      card.style.cursor = 'pointer';
-      card.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <div>
-            <div style="font-weight:600;color:var(--text-main);">${res.title}</div>
-            <div style="font-size:11.5px;color:var(--text-secondary);">${res.desc}</div>
-          </div>
-          <span style="font-size:12px;color:var(--accent-primary);font-weight:600;">Git ➔</span>
-        </div>
-      `;
-      card.addEventListener('click', () => {
-        const searchInput = document.getElementById('settings-search-input');
-        if (searchInput) searchInput.value = '';
-        this.settingsSearchQuery = '';
-        this.selectSettingsTab(res.tab);
-      });
-      content.appendChild(card);
-    });
-  }
-
-  renderWallpaperSettings() {
-    const grid = document.getElementById('wallpaper-picker-grid');
-    if (!grid) return;
-    grid.innerHTML = '';
-
-    this.wallpapers.forEach(wp => {
-      const thumb = document.createElement('div');
-      thumb.className = `wallpaper-thumb ${wp === this.currentWallpaper ? 'selected' : ''}`;
-      thumb.innerHTML = `<img src="${this.getWallpaperUrl(wp)}" alt="${wp}" />`;
-      thumb.addEventListener('click', () => {
-        this.setWallpaper(wp);
-      });
-      grid.appendChild(thumb);
-    });
-  }
-
-  renderTerminal(container) {
-    container.innerHTML = `
-      <div class="terminal-view">
-        <div class="term-line" style="color:var(--accent-primary);font-weight:bold;">
-          LinOS Linux 1.0 (Debian Tabanlı) - Kernel 6.18.33-linos
-        </div>
-        <div class="term-line" style="color:var(--text-secondary);">
-          Kullanılabilir komutlar için 'help', 'neofetch' veya 'store' yazabilirsiniz.
-        </div>
-        <div id="term-history" style="display:flex;flex-direction:column;gap:4px;"></div>
-        <div class="term-input-row">
-          <span class="term-prompt">user@linos:~$</span>
-          <input type="text" class="term-input" id="term-cmd-input" autofocus spellcheck="false" autocomplete="off" />
-        </div>
-      </div>
-    `;
-
-    const input = container.querySelector('#term-cmd-input');
-    const history = container.querySelector('#term-history');
-
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const cmd = input.value.trim();
-        input.value = '';
-        if (!cmd) return;
-
-        const cmdLine = document.createElement('div');
-        cmdLine.className = 'term-line';
-        cmdLine.innerHTML = `<span class="term-prompt">user@linos:~$</span> ${cmd}`;
-        history.appendChild(cmdLine);
-
-        const resLine = document.createElement('div');
-        resLine.className = 'term-line';
-
-        if (cmd === 'clear') {
-          history.innerHTML = '';
-          return;
-        } else if (cmd === 'help') {
-          resLine.innerHTML = `
-            Komutlar:<br>
-            • <b>store</b> : LinOS Mağaza uygulamasını açar<br>
-            • <b>neofetch</b> : Sistem bilgileri ve LinOS logo banneri<br>
-            • <b>uname -a</b> : Linux Kernel bilgisi<br>
-            • <b>apt update</b> : Paket listesini yeniler<br>
-            • <b>ls</b> : Dizin içeriği<br>
-            • <b>cat /etc/os-release</b> : Dağıtım ayrıntıları<br>
-            • <b>clear</b> : Ekranı temizler
-          `;
-        } else if (cmd === 'store') {
-          this.openApp('store');
-          resLine.textContent = "LinOS Mağaza açılıyor...";
-        } else if (cmd === 'apt update') {
-          resLine.innerHTML = "Hit:1 http://deb.debian.org/debian bookworm InRelease<br>Get:2 http://security.debian.org/debian-security bookworm-security InRelease<br>Fetched 280 kB in 1s. All packages are up to date.";
-        } else if (cmd === 'neofetch') {
-          resLine.innerHTML = `
-<pre style="color:var(--accent-primary);line-height:1.2;font-family:inherit;">
-       /\\         <b>user</b>@<b>linos</b>
-      /  \\        ----------
-     /\\   \\       <b>OS:</b> LinOS Linux 1.0 (Debian Based)
-    /      \\      <b>Host:</b> Custom Modular Desktop
-   /   ,,   \\     <b>Kernel:</b> 6.18.33-linos
-  /   |  |  -\\    <b>DE:</b> LinOS Custom Shell
- /_-''    ''-_\\   <b>Theme:</b> ${this.state.darkMode ? 'Pure Dark' : 'Pure Light'}
-                  <b>Panel Mode:</b> ${this.state.panelMode === 'bottom' ? 'Alt Çubuk' : 'Alt ve Üst Çubuk'}
-                  <b>Store Apps:</b> ${this.installedStoreApps.size} Installed
-                  <b>Wallpaper:</b> ${this.currentWallpaper}
-                  <b>Memory:</b> 1840MiB / 16384MiB
-</pre>
-          `;
-        } else if (cmd === 'uname -a') {
-          resLine.textContent = 'Linux linos 6.18.33-linos #1 SMP PREEMPT_DYNAMIC Debian x86_64 GNU/Linux';
-        } else if (cmd === 'ls') {
-          resLine.innerHTML = '<span style="color:#38bdf8;">Belgeler  İndirilenler  Masaüstü  Müzik  Resimler  Videolar  wallpapers</span>';
-        } else if (cmd === 'cat /etc/os-release') {
-          resLine.innerHTML = 'NAME="LinOS Linux"<br>VERSION="1.0 (Bookworm Base)"<br>ID=linos<br>ID_LIKE=debian<br>PRETTY_NAME="LinOS Linux 1.0 (Debian Based)"';
-        } else {
-          resLine.innerHTML = `<span style="color:var(--color-danger);">Komut bulunamadı: ${cmd}</span>. 'help' yazabilirsiniz.`;
-        }
-
-        history.appendChild(resLine);
-        container.scrollTop = container.scrollHeight;
-      }
-    });
-  }
-
-  renderFiles(container) {
-    container.innerHTML = `
-      <div style="display:flex;height:100%;background:var(--surface-solid);">
-        <div style="width:150px;background:rgba(0,0,0,0.12);border-right:1px solid var(--surface-border);padding:10px;display:flex;flex-direction:column;gap:4px;">
-          <div style="color:var(--accent-primary);font-weight:600;font-size:11px;">FAVORİLER</div>
-          <div style="padding:5px 8px;border-radius:var(--radius-sm);background:rgba(255,255,255,0.06);cursor:pointer;">🏠 Ana Dizin</div>
-          <div style="padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;">📁 Masaüstü</div>
-          <div style="padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;">📄 Belgeler</div>
-          <div style="padding:5px 8px;border-radius:var(--radius-sm);cursor:pointer;">📥 İndirilenler</div>
-        </div>
-        <div style="flex:1;padding:14px;display:grid;grid-template-columns:repeat(auto-fill, minmax(80px, 1fr));gap:10px;align-content:start;">
-          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:var(--radius-sm);cursor:pointer;background:rgba(255,255,255,0.02);">
-            <span style="font-size:28px;">📁</span>
-            <span style="font-size:11px;">wallpapers</span>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:var(--radius-sm);cursor:pointer;background:rgba(255,255,255,0.02);">
-            <span style="font-size:28px;">📁</span>
-            <span style="font-size:11px;">Projeler</span>
-          </div>
-          <div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:var(--radius-sm);cursor:pointer;background:rgba(255,255,255,0.02);">
-            <span style="font-size:28px;">📄</span>
-            <span style="font-size:11px;">notlar.txt</span>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  renderSysMon(container) {
-    container.innerHTML = `
-      <div style="padding:14px;height:100%;overflow-y:auto;display:flex;flex-direction:column;gap:12px;background:var(--surface-solid);">
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
-          <div class="settings-card">
-            <div style="font-size:10px;color:var(--text-muted);">CPU</div>
-            <div style="font-size:18px;font-weight:bold;color:var(--color-success);">%12</div>
-          </div>
-          <div class="settings-card">
-            <div style="font-size:10px;color:var(--text-muted);">RAM</div>
-            <div style="font-size:18px;font-weight:bold;color:var(--accent-primary);">1.8 / 16 GB</div>
-          </div>
-          <div class="settings-card">
-            <div style="font-size:10px;color:var(--text-muted);">NVMe DEPOLAMA</div>
-            <div style="font-size:18px;font-weight:bold;color:var(--color-warning);">45 / 512 GB</div>
-          </div>
-        </div>
-
-        <div style="font-size:12px;font-weight:600;color:var(--text-main);">Süreçler</div>
-        <table style="width:100%;border-collapse:collapse;font-size:11.5px;text-align:left;">
-          <thead>
-            <tr style="border-bottom:1px solid var(--surface-border);color:var(--text-muted);">
-              <th style="padding:4px;">PID</th>
-              <th style="padding:4px;">Uygulama</th>
-              <th style="padding:4px;">CPU</th>
-              <th style="padding:4px;">RAM</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr style="border-bottom:1px solid var(--surface-border);">
-              <td style="padding:4px;">1024</td>
-              <td style="padding:4px;font-weight:500;color:var(--accent-primary);">linos-shell</td>
-              <td style="padding:4px;">1.1%</td>
-              <td style="padding:4px;">78 MB</td>
-            </tr>
-            <tr style="border-bottom:1px solid var(--surface-border);">
-              <td style="padding:4px;">950</td>
-              <td style="padding:4px;">wayland-compositor</td>
-              <td style="padding:4px;">0.6%</td>
-              <td style="padding:4px;">40 MB</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
+  // Backward compatibility proxy methods
+  openStoreAppDetail(appId) { this.storeApp.openAppDetail(appId); }
+  selectStoreTab(tab) { this.storeApp.selectTab(tab); }
+  openStoreCategory(cat) { this.storeApp.openCategory(cat); }
+  handleStoreAction(appId, e) { this.storeApp.handleAction(appId); }
+  uninstallStoreApp(appId, e) { this.storeApp.uninstallApp(appId); }
+  updateAllStoreApps() { this.storeApp.updateAll(); }
+  closeStoreAppDetail() { this.storeApp.closeAppDetail(); }
+  selectSettingsTab(tab) { this.settingsApp.selectTab(tab); }
 
   // =========================================================================
   // Session & Lock Screen Dialog

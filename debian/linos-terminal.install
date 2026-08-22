@@ -1,0 +1,2 @@
+config/bin/linos-terminal /usr/bin/
+config/xdg/applications/linos-terminal.desktop /usr/share/applications/
