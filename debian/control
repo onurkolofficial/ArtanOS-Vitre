@@ -17,6 +17,8 @@ Depends: ${misc:Depends}, ${python3:Depends},
   linos-sysmon (= ${binary:Version}) | linos-sysmon,
   linos-calculator (= ${binary:Version}) | linos-calculator,
   linos-text-editor (= ${binary:Version}) | linos-text-editor,
+  linos-web-browser (= ${binary:Version}) | linos-web-browser,
+  linos-driver-manager (= ${binary:Version}) | linos-driver-manager,
   labwc | wayfire | sway,
  pipewire,
  pipewire-pulse,
@@ -86,4 +88,20 @@ Depends: ${misc:Depends}, python3
 Description: LinOS Text Editor
   Lightweight text and code editor with adjustable font, size, and line-number
   display, built for the LinOS desktop environment.
+
+Package: linos-web-browser
+Architecture: all
+Section: web
+Depends: ${misc:Depends}, python3
+Description: LinOS Web Browser
+  Tabbed web browser with an editable start-page shortcut grid, bookmarks,
+  history and a download manager, built for the LinOS desktop environment.
+
+Package: linos-driver-manager
+Architecture: all
+Section: admin
+Depends: ${misc:Depends}, python3
+Description: LinOS Driver Manager
+  Graphics driver management center for installing, removing and updating
+  NVIDIA, AMD and integrated/hybrid GPU drivers with PRIME profile support.
 

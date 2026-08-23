@@ -148,6 +148,8 @@ class AppsManager:
             {"id": "linos-files", "name": "Dosya Yöneticisi", "exec": "linos-files", "icon": "system-file-manager", "comment": "Dosya ve klasörleri görüntüle", "category_display": "Sistem Araçları"},
             {"id": "calc", "name": "Hesap Makinesi", "exec": "linos-calculator", "icon": "accessories-calculator", "comment": "Hızlı ve gelişmiş matematiksel hesaplamalar", "category_display": "Yardımcı Programlar"},
             {"id": "editor", "name": "Metin Düzenleyici", "exec": "linos-text-editor", "icon": "accessories-text-editor", "comment": "Kod ve metin düzenleme", "category_display": "Ofis & Belgeler"},
+            {"id": "web-browser", "name": "Web Tarayıcısı", "exec": "linos-web-browser", "icon": "text-html", "comment": "Sekmeli web tarayıcısı, yer işaretleri ve indirme yöneticisi", "category_display": "İnternet & Ağ"},
+            {"id": "driver-manager", "name": "Sürücü Yöneticisi", "exec": "linos-driver-manager", "icon": "jockey", "comment": "NVIDIA, AMD ve entegre grafik sürücü yönetimi", "category_display": "Sistem Araçları"},
             {"id": "vlc", "name": "Medya Oynatıcı", "exec": "vlc", "icon": "vlc", "comment": "Video ve ses dosyalarını oynat", "category_display": "Medya & Ses"},
             {"id": "code", "name": "Kod Editörü", "exec": "code", "icon": "code", "comment": "Kaynak kod ve proje geliştirme", "category_display": "Geliştirme"},
         ]

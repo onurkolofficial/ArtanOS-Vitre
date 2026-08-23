@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="css/apps/sysmon.css">
   <link rel="stylesheet" href="css/apps/calculator.css">
   <link rel="stylesheet" href="css/apps/texteditor.css">
+  <link rel="stylesheet" href="css/apps/webbrowser.css">
+  <link rel="stylesheet" href="css/apps/drivermanager.css">
 </head>
 
 <body class="panel-mode-bottom top-panel-floating dock-floating dock-width-full dock-align-center">
@@ -63,8 +65,14 @@
 
       <!-- Right: System Status & Quick Controls -->
       <div class="panel-section">
+        <button class="tray-toggle-btn" id="btn-tray-top" title="Sistem Tepsisi">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+        </button>
         <div class="status-pill" id="btn-quick-settings" title="Hızlı Ayarlar & Kontrol Merkezi">
-          <div class="status-icon" id="pill-wifi-icon">📶</div>
+          <div class="status-icon" id="pill-wifi-icon"></div>
+          <div class="status-icon" id="pill-bt-icon"></div>
+          <div class="status-icon" id="pill-hotspot-icon" style="display:none"></div>
+          <div class="status-icon" id="pill-airplane-icon" style="display:none"></div>
           <div class="status-icon" id="pill-vol-icon">🔊</div>
           <div style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;">
             <span id="pill-bat-icon">🔋</span>
@@ -102,9 +110,15 @@
       <div id="dock-apps-container"></div>
 
       <!-- Right Section: Status Pill & Clock (Visible in Alt Çubuk Mode) -->
-      <div id="dock-right-section" style="display: flex;">
+      <div id="dock-right-section" style="display: flex; align-items: center; gap: 8px;">
+        <button class="tray-toggle-btn" id="btn-tray-dock" title="Sistem Tepsisi">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+        </button>
         <div class="status-pill" id="dock-quick-settings" title="Hızlı Ayarlar & Kontrol Merkezi">
-          <div class="status-icon" id="dock-pill-wifi-icon">📶</div>
+          <div class="status-icon" id="dock-pill-wifi-icon"></div>
+          <div class="status-icon" id="dock-pill-bt-icon"></div>
+          <div class="status-icon" id="dock-pill-hotspot-icon" style="display:none"></div>
+          <div class="status-icon" id="dock-pill-airplane-icon" style="display:none"></div>
           <div class="status-icon" id="dock-pill-vol-icon">🔊</div>
           <div style="display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;">
             <span id="dock-pill-bat-icon">🔋</span>
@@ -249,7 +263,7 @@
     <div id="quick-settings-panel">
       <div class="toggles-grid">
         <div class="quick-toggle active" id="toggle-wifi">
-          <div class="toggle-icon">📶</div>
+          <div class="toggle-icon" id="qs-wifi-icon"></div>
           <div class="toggle-info">
             <span class="toggle-title">Wi-Fi</span>
             <span class="toggle-sub" id="wifi-sub-text">LinOS-Secure-5G</span>
@@ -257,18 +271,34 @@
         </div>
 
         <div class="quick-toggle active" id="toggle-bt">
-          <div class="toggle-icon">🦷</div>
+          <div class="toggle-icon" id="qs-bt-icon"></div>
           <div class="toggle-info">
             <span class="toggle-title">Bluetooth</span>
             <span class="toggle-sub" id="bt-sub-text">Açık (2 Cihaz)</span>
           </div>
         </div>
 
-        <div class="quick-toggle" id="toggle-dnd">
+        <div class="quick-toggle" id="toggle-airplane">
+          <div class="toggle-icon">✈️</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Uçak Modu</span>
+            <span class="toggle-sub" id="airplane-sub-text">Kapalı</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle" id="toggle-night">
           <div class="toggle-icon">🌙</div>
           <div class="toggle-info">
-            <span class="toggle-title">Rahatsız Etme</span>
-            <span class="toggle-sub" id="dnd-sub-text">Kapalı</span>
+            <span class="toggle-title">Gece Işığı</span>
+            <span class="toggle-sub" id="night-sub-text">Kapalı</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle" id="toggle-powersave">
+          <div class="toggle-icon">🌿</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Güç Tasarrufu</span>
+            <span class="toggle-sub" id="powersave-sub-text">Kapalı</span>
           </div>
         </div>
 
@@ -279,17 +309,51 @@
             <span class="toggle-sub" id="dark-sub-text">Etkin</span>
           </div>
         </div>
+
+        <div class="quick-toggle" id="toggle-hotspot">
+          <div class="toggle-icon" id="qs-hotspot-icon">📡</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Hotspot</span>
+            <span class="toggle-sub" id="hotspot-sub-text">Kapalı</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle" id="toggle-mirroring">
+          <div class="toggle-icon">🖥️</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Ekran Yansıtma</span>
+            <span class="toggle-sub" id="mirroring-sub-text">Kapalı</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle" id="toggle-recording">
+          <div class="toggle-icon">🔴</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Ekran Kaydı</span>
+            <span class="toggle-sub" id="recording-sub-text">Kapalı</span>
+          </div>
+        </div>
+
+        <div class="quick-toggle" id="toggle-screenshot">
+          <div class="toggle-icon">📸</div>
+          <div class="toggle-info">
+            <span class="toggle-title">Ekran Görüntüsü</span>
+            <span class="toggle-sub">Al</span>
+          </div>
+        </div>
       </div>
 
       <!-- Sliders for Volume & Brightness -->
       <div class="slider-group">
         <div class="slider-row">
-          <span>🔊</span>
+          <span id="qs-vol-icon" title="Sesi kapat/aç (tıkla)" style="cursor:pointer; display:flex; align-items:center; justify-content:center; width:18px; height:18px;">🔊</span>
           <input type="range" min="0" max="100" value="65" class="custom-slider" id="qs-vol-slider" />
+          <span class="slider-value" id="qs-vol-value">%65</span>
         </div>
         <div class="slider-row">
           <span>☀️</span>
           <input type="range" min="10" max="100" value="80" class="custom-slider" id="qs-bright-slider" />
+          <span class="slider-value" id="qs-bright-value">%80</span>
         </div>
       </div>
     </div>
@@ -307,6 +371,39 @@
       <div class="notif-list" id="notif-list-container">
         <!-- Rendered dynamically -->
       </div>
+    </div>
+
+    <!-- Calendar Panel -->
+    <div id="calendar-panel">
+      <div class="calendar-header">
+        <button id="cal-prev" class="cal-nav-btn" title="Önceki ay">‹</button>
+        <span id="cal-month-year"></span>
+        <button id="cal-next" class="cal-nav-btn" title="Sonraki ay">›</button>
+      </div>
+      <div class="calendar-weekdays">
+        <span>Pzt</span><span>Sal</span><span>Çar</span><span>Per</span><span>Cum</span><span>Cmt</span><span>Paz</span>
+      </div>
+      <div id="calendar-grid" class="calendar-grid"></div>
+      <div class="calendar-footer">
+        <span id="cal-today-label"></span>
+        <button id="cal-today-btn" class="settings-action-btn">Bugün</button>
+      </div>
+    </div>
+
+    <!-- System Tray Panels -->
+    <div id="tray-panel-top" class="tray-panel">
+      <div class="tray-panel-header">
+        <span>Sistem Tepsisi</span>
+        <span class="tray-panel-sub">Arka planda çalışanlar</span>
+      </div>
+      <div class="tray-panel-grid" id="tray-grid-top"></div>
+    </div>
+    <div id="tray-panel-dock" class="tray-panel">
+      <div class="tray-panel-header">
+        <span>Sistem Tepsisi</span>
+        <span class="tray-panel-sub">Arka planda çalışanlar</span>
+      </div>
+      <div class="tray-panel-grid" id="tray-grid-dock"></div>
     </div>
 
     <!-- Toast Container -->
@@ -387,6 +484,8 @@
   <script src="js/apps/sysmon.js"></script>
   <script src="js/apps/calculator.js"></script>
   <script src="js/apps/texteditor.js"></script>
+  <script src="js/apps/webbrowser.js"></script>
+  <script src="js/apps/drivermanager.js"></script>
 
   <!-- LinOS Shell Orchestration Engine -->
   <script src="js/app.js"></script>

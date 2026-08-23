@@ -92,14 +92,14 @@ class LinOSShell {
     }
 
     // Pinned Apps in Dock
-    this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'calculator', 'editor'];
+    this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'calculator', 'editor', 'browser', 'drivers'];
     try {
       const savedPinned = JSON.parse(localStorage.getItem('linos_pinned_apps'));
       if (Array.isArray(savedPinned) && savedPinned.length > 0) {
         this.pinnedApps = savedPinned;
       }
     } catch (e) {
-      this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'calculator', 'editor'];
+      this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'calculator', 'editor', 'browser', 'drivers'];
     }
 
     // Desktop Shortcuts (Grid column and row based)
@@ -121,6 +121,15 @@ class LinOSShell {
     } catch (e) {
       // defaults
     }
+
+    // Hızlı Ayarlar & Bildirimler panel ayarları
+    this.quickSettingsState = { fullPanel: false, columns: 2, notifFullPanel: false };
+    try {
+      const savedQS = JSON.parse(localStorage.getItem('linos_quicksettings_panel') || '{}');
+      if (typeof savedQS.fullPanel === 'boolean') this.quickSettingsState.fullPanel = savedQS.fullPanel;
+      if ([1, 2, 3].includes(savedQS.columns)) this.quickSettingsState.columns = savedQS.columns;
+      if (typeof savedQS.notifFullPanel === 'boolean') this.quickSettingsState.notifFullPanel = savedQS.notifFullPanel;
+    } catch (e) {}
 
     // System State
     this.state = {
@@ -151,6 +160,7 @@ class LinOSShell {
       brightness: 80,
       wifiEnabled: true,
       wifiSsid: "LinOS-Secure-5G",
+      wifiSignal: 88,
       ethernetConnected: true,
       vpnEnabled: false,
       vpnName: "LinOS WireGuard (Frankfurt)",
@@ -160,6 +170,10 @@ class LinOSShell {
       bluetoothEnabled: true,
       bluetoothHardware: true,
       bluetoothScanning: false,
+      nightLightEnabled: false,
+      powerSaverEnabled: false,
+      screenMirroringEnabled: false,
+      screenRecordingActive: false,
       darkMode: true,
       blurEnabled: true,
       shadowsEnabled: true,
@@ -169,6 +183,10 @@ class LinOSShell {
       dockFloating: true,  // true (Yüzen Alt Panel) or false (Alta Yapışık)
       appAlign: "center",  // "left" | "center" | "right"
       panelPos: "center",  // "left" | "center" | "right"
+      showPanelSeconds: false, // Panel saatinde saniyeyi göster (HH:MM:SS)
+      autoDateTime: true,
+      timeFormat: '24h', // '24h' | '12h'
+      dateFormat: 'DD.MM.YYYY', // 'DD.MM.YYYY' | 'MM/DD/YYYY' | 'YYYY-MM-DD' | 'DD Month YYYY'
       dndEnabled: false,
       language: 'tr_TR',
       languageName: 'Türkçe (Türkiye)',
@@ -197,6 +215,8 @@ class LinOSShell {
       screenKeyboard: false,
       battery: 88,
       isCharging: false,
+      powerProfile: 'balanced',
+      autoPowerSaver: false,
       notifications: [
         {
           id: 1,
@@ -214,6 +234,26 @@ class LinOSShell {
         }
       ]
     };
+    // Persisted power profile
+    try {
+      const savedProfile = localStorage.getItem('linos_power_profile');
+      if (savedProfile && ['power-saver', 'balanced', 'performance'].includes(savedProfile)) this.state.powerProfile = savedProfile;
+      const savedAuto = localStorage.getItem('linos_auto_power_saver');
+      if (savedAuto !== null) this.state.autoPowerSaver = savedAuto === 'true';
+    } catch (e) {}
+    // Panel saniye gösterimi kalıcı ayarı
+    try {
+      const savedSec = localStorage.getItem('linos_show_panel_seconds');
+      if (savedSec !== null) this.state.showPanelSeconds = savedSec === 'true';
+    } catch (e) {}
+    try {
+      const v = localStorage.getItem('linos_auto_datetime');
+      if (v !== null) this.state.autoDateTime = v === 'true';
+      const tf = localStorage.getItem('linos_time_format');
+      if (tf === '12h' || tf === '24h') this.state.timeFormat = tf;
+      const df = localStorage.getItem('linos_date_format');
+      if (['DD.MM.YYYY','MM/DD/YYYY','YYYY-MM-DD','DD Month YYYY'].includes(df)) this.state.dateFormat = df;
+    } catch (e) {}
 
     this.apps = [
       { id: 'store', name: 'LinOS Mağaza', icon: '🛍️', category: 'Sistem Araçları', desc: 'Uygulama merkezi ve paket yöneticisi' },
@@ -224,7 +264,20 @@ class LinOSShell {
       { id: 'browser', name: 'Web Tarayıcısı', icon: '🌐', category: 'İnternet & Ağ', desc: 'Hızlı ve güvenli web tarayıcısı' },
       { id: 'editor', name: 'Metin Düzenleyici', icon: '📝', category: 'Ofis & Belgeler', desc: 'Kod ve metin düzenleme' },
       { id: 'media', name: 'Medya Oynatıcı', icon: '🎵', category: 'Medya & Ses', desc: 'Müzik ve video oynatıcı' },
-      { id: 'calculator', name: 'Hesap Makinesi', icon: '🧮', category: 'Yardımcı Programlar', desc: 'Normal ve gelişmiş modlu hesap makinesi' }
+      { id: 'calculator', name: 'Hesap Makinesi', icon: '🧮', category: 'Yardımcı Programlar', desc: 'Normal ve gelişmiş modlu hesap makinesi' },
+      { id: 'drivers', name: 'Sürücü Yöneticisi', icon: '🎛️', category: 'Sistem Araçları', desc: 'NVIDIA, AMD ve entegre GPU sürücü yönetimi' }
+    ];
+
+    // System Tray - background & running apps
+    this.traySystemIcons = [
+      { id: 'tray-network', icon: '📶', name: 'Ağ', desc: 'İnternet & Ağ' },
+      { id: 'tray-bluetooth', icon: '🦷', name: 'Bluetooth', desc: 'Bluetooth' },
+      { id: 'tray-sound', icon: '🔊', name: 'Ses', desc: 'Ses Mikseri' },
+      { id: 'tray-power', icon: '🔋', name: 'Güç', desc: 'Pil & Güç' },
+      { id: 'tray-updates', icon: '⬆️', name: 'Güncellemeler', desc: '3 güncelleme', badge: '3' },
+      { id: 'tray-clipboard', icon: '📋', name: 'Pano', desc: 'Panodaki öğeler' },
+      { id: 'tray-night', icon: '🌙', name: 'Gece Işığı', desc: 'Göz koruması' },
+      { id: 'tray-screenshot', icon: '📸', name: 'Ekran Görüntüsü', desc: 'Ekran yakala' }
     ];
 
     // Modular Sub-Application Engines
@@ -235,6 +288,8 @@ class LinOSShell {
     this.sysmonApp = new LinOSSysMon(this);
     this.calculatorApp = new LinOSCalculator(this);
     this.editorApp = new LinOSTextEditor(this);
+    this.browserApp = new LinOSWebBrowser(this);
+    this.driverManagerApp = new LinOSDriverManager(this);
 
     // Compatibility references
     this.storeCatalog = this.storeApp.catalog;
@@ -277,12 +332,16 @@ class LinOSShell {
     this.applyShadows();
     this.applyPanelMode();
     this.applyDockLayout();
+    this.applyQuickSettingsPanelLayout();
+    this.updatePowerProfileEffects(false);
     this.setupWallpaper();
     this.setupClock();
     this.renderDock();
     this.syncDesktopWithVFS();
     this.renderDesktopShortcuts();
     this.setupEventListeners();
+    this.setupTray();
+    this.setupCalendar();
     this.setupContextMenu();
     this.setupDesktopSelection();
     this.setupDesktopDropZone();
@@ -294,6 +353,14 @@ class LinOSShell {
     this.setupDesktopUnfocus();
     this.setupSystemTooltip();
     this.initBackend();
+    // Wi-Fi sinyal simülasyonu — panelde çekim kalitesine göre ikon değişimi
+    setInterval(() => {
+      if (!this.state.wifiEnabled || this.state.airplaneMode) return;
+      const delta = (Math.random() - 0.5) * 8;
+      this.state.wifiSignal = Math.max(22, Math.min(98, Math.round(this.state.wifiSignal + delta)));
+      this.updateStatusPill();
+      this._updateQuickSettingsIcons();
+    }, 4200);
     this.handleAppQueryParam();
   }
 
@@ -301,7 +368,7 @@ class LinOSShell {
     try {
       const params = new URLSearchParams(window.location.search);
       const target = (params.get('app') || '').toLowerCase();
-      const valid = ['terminal', 'store', 'files', 'sysmon', 'settings', 'calculator', 'editor'];
+      const valid = ['terminal', 'store', 'files', 'sysmon', 'settings', 'calculator', 'editor', 'browser', 'drivers'];
       if (target && valid.includes(target)) {
         setTimeout(() => this.openApp(target), 250);
       }
@@ -338,10 +405,13 @@ class LinOSShell {
       if (state.network) {
         this.state.wifiEnabled = state.network.wifi_enabled;
         if (state.network.ssid) this.state.wifiSsid = state.network.ssid;
+        const sig = state.network.signal_strength ?? state.network.signal ?? state.network.signalStrength;
+        if (typeof sig === 'number') this.state.wifiSignal = Math.max(0, Math.min(100, sig));
         const wifiToggle = document.getElementById('toggle-wifi');
         if (wifiToggle) wifiToggle.classList.toggle('active', state.network.wifi_enabled);
         const wifiSub = document.getElementById('wifi-sub-text');
-        if (wifiSub) wifiSub.textContent = state.network.wifi_enabled ? this.state.wifiSsid : 'Kapalı';
+        if (wifiSub) wifiSub.textContent = state.network.wifi_enabled ? `${this.state.wifiSsid} • %${this.state.wifiSignal}` : 'Kapalı';
+        this._updateQuickSettingsIcons();
       }
       if (state.bluetooth) {
         this.state.bluetoothEnabled = state.bluetooth.enabled;
@@ -353,6 +423,10 @@ class LinOSShell {
       if (state.battery) {
         this.state.battery = state.battery.percentage;
         this.state.isCharging = state.battery.charging;
+        if (state.battery.profile) {
+          this.state.powerProfile = state.battery.profile;
+          this.updatePowerProfileEffects(false);
+        }
       }
       if (state.notifications) {
         this.state.dndEnabled = state.notifications.dnd;
@@ -420,7 +494,14 @@ class LinOSShell {
       const sub = document.getElementById('wifi-sub-text');
       if (sub) sub.textContent = enabled ? this.state.wifiSsid : "Kapalı";
     }
+    // Uçak modu senkronizasyonu ve ikon güncelleme
+    if (enabled && this.state.airplaneMode) {
+      this.state.airplaneMode = false;
+      const airEl = document.getElementById('toggle-airplane');
+      if (airEl) { airEl.classList.remove('active'); const as = document.getElementById('airplane-sub-text'); if (as) as.textContent = 'Kapalı'; }
+    }
     this.updateStatusPill();
+    this._updateQuickSettingsIcons();
     this.showToast('Wi-Fi', enabled ? `Bağlandı: ${this.state.wifiSsid}` : 'Wi-Fi kapatıldı', '📶');
   }
 
@@ -428,6 +509,8 @@ class LinOSShell {
     this.state.bluetoothEnabled = enabled;
     if (enabled && this.state.airplaneMode) {
       this.state.airplaneMode = false;
+      const airEl = document.getElementById('toggle-airplane');
+      if (airEl) { airEl.classList.remove('active'); const as = document.getElementById('airplane-sub-text'); if (as) as.textContent = 'Kapalı'; }
     }
     const toggleBt = document.getElementById('toggle-bt');
     if (toggleBt) {
@@ -435,7 +518,9 @@ class LinOSShell {
       const sub = document.getElementById('bt-sub-text');
       if (sub) sub.textContent = enabled ? "Açık" : "Kapalı";
     }
-    this.showToast('Bluetooth', enabled ? 'Bluetooth Açık' : 'Bluetooth Kapalı', 'ᛒ');
+    this.updateStatusPill();
+    this._updateQuickSettingsIcons();
+    this.showToast('Bluetooth', enabled ? 'Bluetooth Açık' : 'Bluetooth Kapalı', '🔷');
   }
 
   setAirplaneMode(enabled) {
@@ -443,16 +528,30 @@ class LinOSShell {
     if (enabled) {
       this.state.wifiEnabled = false;
       this.state.bluetoothEnabled = false;
+      this.state.hotspotEnabled = false;
       const toggleWifi = document.getElementById('toggle-wifi');
-      if (toggleWifi) toggleWifi.classList.remove('active');
+      if (toggleWifi) { toggleWifi.classList.remove('active'); const ws = document.getElementById('wifi-sub-text'); if (ws) ws.textContent = 'Kapalı'; }
       const toggleBt = document.getElementById('toggle-bt');
-      if (toggleBt) toggleBt.classList.remove('active');
-      this.updateStatusPill();
-      this.showToast('Uçak Modu', 'Uçak modu açıldı. Tüm kablosuz bağlantılar kapatıldı.', '✈️');
+      if (toggleBt) { toggleBt.classList.remove('active'); const bs = document.getElementById('bt-sub-text'); if (bs) bs.textContent = 'Kapalı'; }
+      const toggleHs = document.getElementById('toggle-hotspot');
+      if (toggleHs) { toggleHs.classList.remove('active'); const hs = document.getElementById('hotspot-sub-text'); if (hs) hs.textContent = 'Kapalı'; }
+      const airEl = document.getElementById('toggle-airplane');
+      if (airEl) { airEl.classList.add('active'); const as = document.getElementById('airplane-sub-text'); if (as) as.textContent = 'Etkin'; }
     } else {
       this.state.wifiEnabled = true;
       this.state.bluetoothEnabled = true;
-      this.updateStatusPill();
+      const toggleWifi = document.getElementById('toggle-wifi');
+      if (toggleWifi) { toggleWifi.classList.add('active'); const ws = document.getElementById('wifi-sub-text'); if (ws) ws.textContent = this.state.wifiSsid; }
+      const toggleBt = document.getElementById('toggle-bt');
+      if (toggleBt) { toggleBt.classList.add('active'); const bs = document.getElementById('bt-sub-text'); if (bs) bs.textContent = 'Açık'; }
+      const airEl = document.getElementById('toggle-airplane');
+      if (airEl) { airEl.classList.remove('active'); const as = document.getElementById('airplane-sub-text'); if (as) as.textContent = 'Kapalı'; }
+    }
+    this.updateStatusPill();
+    this._updateQuickSettingsIcons();
+    if (enabled) {
+      this.showToast('Uçak Modu', 'Uçak modu açıldı. Tüm kablosuz bağlantılar kapatıldı.', '✈️');
+    } else {
       this.showToast('Uçak Modu', 'Uçak modu kapatıldı. Kablosuz bağlantılar etkin.', '📶');
     }
   }
@@ -464,6 +563,14 @@ class LinOSShell {
 
   setHotspotEnabled(enabled) {
     this.state.hotspotEnabled = enabled;
+    const hsToggle = document.getElementById('toggle-hotspot');
+    if (hsToggle) {
+      hsToggle.classList.toggle('active', enabled);
+      const hsSub = document.getElementById('hotspot-sub-text');
+      if (hsSub) hsSub.textContent = enabled ? (this.state.hotspotSsid || 'Açık') : 'Kapalı';
+    }
+    this.updateStatusPill();
+    this._updateQuickSettingsIcons();
     this.showToast('Mobil Etkin Nokta', enabled ? `Hotspot Aktif: ${this.state.hotspotSsid}` : 'Hotspot kapatıldı', '📡');
   }
 
@@ -542,6 +649,81 @@ class LinOSShell {
     this.applyDockLayout();
     const map = { left: 'Sol Kenarda', center: 'Ortada', right: 'Sağ Kenarda' };
     this.showToast('Alt Panel Konumu', map[pos], '📍');
+  }
+
+  setShowPanelSeconds(enabled) {
+    this.state.showPanelSeconds = !!enabled;
+    try { localStorage.setItem('linos_show_panel_seconds', String(this.state.showPanelSeconds)); } catch (e) {}
+    // Anında saatleri güncelle
+    const now = new Date();
+    const hours = String(now.getHours()).padStart(2, '0');
+    const mins = String(now.getMinutes()).padStart(2, '0');
+    const secs = String(now.getSeconds()).padStart(2, '0');
+    const timeStr = this.state.showPanelSeconds ? `${hours}:${mins}:${secs}` : `${hours}:${mins}`;
+    const topClock = document.getElementById('panel-clock-time');
+    const dockClock = document.getElementById('dock-clock-time');
+    if (topClock) topClock.textContent = timeStr;
+    if (dockClock) dockClock.textContent = timeStr;
+    this.showToast('Panel Saati', enabled ? 'Saniye gösterimi açıldı (HH:MM:SS)' : 'Saniye gösterimi kapatıldı (HH:MM)', '🕒');
+  }
+
+  setAutoDateTime(enabled) {
+    this.state.autoDateTime = !!enabled;
+    try { localStorage.setItem('linos_auto_datetime', String(this.state.autoDateTime)); } catch (e) {}
+    this.showToast('Tarih & Saat', enabled ? 'Otomatik tarih ve saat açıldı' : 'Otomatik tarih ve saat kapatıldı', '🕒');
+  }
+
+  setTimeFormat(fmt) {
+    if (!['12h','24h'].includes(fmt)) return;
+    this.state.timeFormat = fmt;
+    try { localStorage.setItem('linos_time_format', fmt); } catch (e) {}
+    this.showToast('Saat Formatı', fmt === '24h' ? '24 saat formatı' : '12 saat formatı', '🕐');
+  }
+
+  setDateFormat(fmt) {
+    const allowed = ['DD.MM.YYYY','MM/DD/YYYY','YYYY-MM-DD','DD Month YYYY'];
+    if (!allowed.includes(fmt)) return;
+    this.state.dateFormat = fmt;
+    try { localStorage.setItem('linos_date_format', fmt); } catch (e) {}
+    this.showToast('Tarih Formatı', fmt, '📅');
+  }
+
+  applyQuickSettingsPanelLayout() {
+    document.body.classList.toggle('qs-panel-full', !!this.quickSettingsState.fullPanel);
+    document.body.classList.toggle('qs-panel-compact', !this.quickSettingsState.fullPanel);
+    document.body.classList.toggle('notif-panel-full', !!this.quickSettingsState.notifFullPanel);
+    document.body.classList.toggle('notif-panel-compact', !this.quickSettingsState.notifFullPanel);
+    document.body.classList.remove('qs-cols-1', 'qs-cols-2', 'qs-cols-3');
+    document.body.classList.add(`qs-cols-${this.quickSettingsState.columns}`);
+  }
+
+  saveQuickSettingsState() {
+    try {
+      localStorage.setItem('linos_quicksettings_panel', JSON.stringify(this.quickSettingsState));
+    } catch (e) {}
+  }
+
+  setQuickSettingsFullPanel(enabled) {
+    this.quickSettingsState.fullPanel = !!enabled;
+    this.saveQuickSettingsState();
+    this.applyQuickSettingsPanelLayout();
+    this.showToast('Hızlı Ayarlar', enabled ? 'Tam ekran panel aktif' : 'İçerik kadar panel aktif', '⚡');
+  }
+
+  setNotificationsFullPanel(enabled) {
+    this.quickSettingsState.notifFullPanel = !!enabled;
+    this.saveQuickSettingsState();
+    this.applyQuickSettingsPanelLayout();
+    this.showToast('Bildirimler', enabled ? 'Tam ekran panel aktif' : 'İçerik kadar panel aktif', '🔔');
+  }
+
+  setQuickSettingsColumns(cols) {
+    const c = parseInt(cols);
+    if (![1, 2, 3].includes(c)) return;
+    this.quickSettingsState.columns = c;
+    this.saveQuickSettingsState();
+    this.applyQuickSettingsPanelLayout();
+    this.showToast('Hızlı Ayarlar', `Buton sütun sayısı: ${c}`, '🔢');
   }
 
   // =========================================================================
@@ -643,7 +825,7 @@ class LinOSShell {
 
     viewport.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
-      if (e.target.closest('.linos-window') || e.target.closest('#top-panel') || e.target.closest('#bottom-dock') || e.target.closest('#app-launcher') || e.target.closest('#quick-settings-panel') || e.target.closest('#notification-center') || e.target.closest('#desktop-context-menu') || e.target.closest('#app-context-menu') || e.target.closest('.desktop-shortcut-item') || e.target.closest('#delete-confirm-dialog')) {
+      if (e.target.closest('.linos-window') || e.target.closest('#top-panel') || e.target.closest('#bottom-dock') || e.target.closest('#app-launcher') || e.target.closest('#quick-settings-panel') || e.target.closest('#notification-center') || e.target.closest('#calendar-panel') || e.target.closest('#tray-panel-top') || e.target.closest('#tray-panel-dock') || e.target.closest('#desktop-context-menu') || e.target.closest('#app-context-menu') || e.target.closest('.desktop-shortcut-item') || e.target.closest('#delete-confirm-dialog')) {
         return;
       }
 
@@ -827,13 +1009,29 @@ class LinOSShell {
   setupClock() {
     const updateTime = () => {
       const now = new Date();
-      const hours = String(now.getHours()).padStart(2, '0');
-      const mins = String(now.getMinutes()).padStart(2, '0');
       const dayNames = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
       const monthNames = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-
-      const timeStr = `${hours}:${mins}`;
-      const dateStr = `${now.getDate()} ${monthNames[now.getMonth()]} ${dayNames[now.getDay()]}`;
+      const monthLong = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+      let h = now.getHours();
+      let ampm = '';
+      if (this.state.timeFormat === '12h') {
+        ampm = h >= 12 ? ' ÖS' : ' ÖÖ';
+        h = h % 12 || 12;
+      }
+      const hours = String(h).padStart(2, '0');
+      const mins = String(now.getMinutes()).padStart(2, '0');
+      const secs = String(now.getSeconds()).padStart(2, '0');
+      const timeStr = this.state.timeFormat === '12h'
+        ? (this.state.showPanelSeconds ? `${hours}:${mins}:${secs}${ampm}` : `${hours}:${mins}${ampm}`)
+        : (this.state.showPanelSeconds ? `${hours}:${mins}:${secs}` : `${hours}:${mins}`);
+      let dateStr;
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      if (this.state.dateFormat === 'MM/DD/YYYY') dateStr = `${mm}/${dd}/${yyyy}`;
+      else if (this.state.dateFormat === 'YYYY-MM-DD') dateStr = `${yyyy}-${mm}-${dd}`;
+      else if (this.state.dateFormat === 'DD Month YYYY') dateStr = `${now.getDate()} ${monthLong[now.getMonth()]} ${yyyy}`;
+      else dateStr = `${dd}.${mm}.${yyyy}`;
 
       const topClock = document.getElementById('panel-clock-time');
       const topDate = document.getElementById('panel-clock-date');
@@ -948,22 +1146,440 @@ class LinOSShell {
     }
 
     const volSlider = document.getElementById('qs-vol-slider');
+    const volValue = document.getElementById('qs-vol-value');
     if (volSlider) {
+      if (volValue) volValue.textContent = `%${volSlider.value}`;
       volSlider.addEventListener('input', (e) => {
-        this.setVolume(parseInt(e.target.value));
+        const v = parseInt(e.target.value);
+        if (volValue) volValue.textContent = `%${v}`;
+        this.setVolume(v, false);
+      });
+    }
+    const qsVolIcon = document.getElementById('qs-vol-icon');
+    if (qsVolIcon) {
+      qsVolIcon.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggleMute(false);
       });
     }
 
     const brightSlider = document.getElementById('qs-bright-slider');
+    const brightValue = document.getElementById('qs-bright-value');
     if (brightSlider) {
+      if (brightValue) brightValue.textContent = `%${brightSlider.value}`;
       brightSlider.addEventListener('input', (e) => {
-        this.setBrightness(parseInt(e.target.value));
+        const v = parseInt(e.target.value);
+        if (brightValue) brightValue.textContent = `%${v}`;
+        this.setBrightness(v, false);
       });
     }
+
+    // Klavye üzerinden ses/parlaklık ayarı -> OSD göster
+    window.addEventListener('keydown', (e) => {
+      // Ses: F10 (mute), F11/F12 veya Ctrl+ArrowUp/Down
+      if (e.key === 'AudioVolumeUp' || (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'ArrowUp')) {
+        e.preventDefault();
+        this.adjustVolume(5, true);
+      } else if (e.key === 'AudioVolumeDown' || (e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'ArrowDown')) {
+        e.preventDefault();
+        this.adjustVolume(-5, true);
+      } else if (e.key === 'AudioVolumeMute' || e.key === 'F10') {
+        e.preventDefault();
+        this.toggleMute(true);
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        this.adjustBrightness(-5, true);
+      } else if (e.key === 'F3' || e.key === 'BrightnessUp') {
+        e.preventDefault();
+        this.adjustBrightness(5, true);
+      }
+    });
 
     this.setupQuickToggles();
     this.setupSessionDialog();
     this.setupDeleteConfirmDialog();
+  }
+
+  // =========================================================================
+  // System Tray (Arka planda çalışan & sistem tepsisi simgeleri)
+  // =========================================================================
+  setupTray() {
+    const btnTop = document.getElementById('btn-tray-top');
+    const btnDock = document.getElementById('btn-tray-dock');
+    if (btnTop) btnTop.addEventListener('click', (e) => { e.stopPropagation(); this.toggleTray('top'); });
+    if (btnDock) btnDock.addEventListener('click', (e) => { e.stopPropagation(); this.toggleTray('dock'); });
+
+    // Close on outside click
+    document.addEventListener('click', (e) => {
+      const topPanel = document.getElementById('tray-panel-top');
+      const dockPanel = document.getElementById('tray-panel-dock');
+      const isTopOpen = topPanel && topPanel.classList.contains('open');
+      const isDockOpen = dockPanel && dockPanel.classList.contains('open');
+      if (!isTopOpen && !isDockOpen) return;
+      const insideTop = topPanel && topPanel.contains(e.target);
+      const insideDock = dockPanel && dockPanel.contains(e.target);
+      const isTopBtn = btnTop && btnTop.contains(e.target);
+      const isDockBtn = btnDock && btnDock.contains(e.target);
+      if (!insideTop && !insideDock && !isTopBtn && !isDockBtn) {
+        this.closeTray();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.closeTray();
+    });
+    window.addEventListener('resize', () => {
+      const topPanel = document.getElementById('tray-panel-top');
+      const dockPanel = document.getElementById('tray-panel-dock');
+      if (topPanel && topPanel.classList.contains('open')) {
+        this.positionTrayPanel(topPanel, document.getElementById('btn-tray-top'), true);
+      }
+      if (dockPanel && dockPanel.classList.contains('open')) {
+        this.positionTrayPanel(dockPanel, document.getElementById('btn-tray-dock'), false);
+      }
+    });
+  }
+
+  toggleTray(where) {
+    const isTop = where === 'top';
+    const panel = document.getElementById(isTop ? 'tray-panel-top' : 'tray-panel-dock');
+    const otherPanel = document.getElementById(isTop ? 'tray-panel-dock' : 'tray-panel-top');
+    const btn = document.getElementById(isTop ? 'btn-tray-top' : 'btn-tray-dock');
+    const otherBtn = document.getElementById(isTop ? 'btn-tray-dock' : 'btn-tray-top');
+    if (!panel || !btn) return;
+    const willOpen = !panel.classList.contains('open');
+    // close other tray panel
+    if (otherPanel) otherPanel.classList.remove('open');
+    if (otherBtn) otherBtn.classList.remove('active');
+    // close global overlays (launcher, quick settings, notifications) but keep this tray
+    this.closeOtherPanels(panel);
+    if (willOpen) {
+      panel.classList.add('open');
+      btn.classList.add('active');
+      this.renderTrayPanels();
+      this.positionTrayPanel(panel, btn, isTop);
+    } else {
+      panel.classList.remove('open');
+      btn.classList.remove('active');
+    }
+    this.updateWallpaperBlur();
+  }
+
+  closeTray() {
+    const topPanel = document.getElementById('tray-panel-top');
+    const dockPanel = document.getElementById('tray-panel-dock');
+    const btnTop = document.getElementById('btn-tray-top');
+    const btnDock = document.getElementById('btn-tray-dock');
+    let hadOpen = false;
+    if (topPanel && topPanel.classList.contains('open')) { topPanel.classList.remove('open'); hadOpen = true; }
+    if (dockPanel && dockPanel.classList.contains('open')) { dockPanel.classList.remove('open'); hadOpen = true; }
+    if (btnTop) btnTop.classList.remove('active');
+    if (btnDock) btnDock.classList.remove('active');
+    if (hadOpen) this.updateWallpaperBlur();
+  }
+
+  positionTrayPanel(panel, btn, isTop) {
+    if (!panel || !btn) return;
+    const rect = btn.getBoundingClientRect();
+    const panelW = 300;
+    // Horizontal: center under button, clamp to 10px from viewport edge
+    let left = rect.left + rect.width / 2 - panelW / 2;
+    left = Math.max(10, Math.min(left, window.innerWidth - panelW - 10));
+    panel.style.left = left + 'px';
+    panel.style.right = 'auto';
+    if (isTop) {
+      // Top panel -> dropdown downwards
+      panel.style.top = (rect.bottom + 8) + 'px';
+      panel.style.bottom = 'auto';
+      panel.style.transformOrigin = 'top center';
+    } else {
+      // Bottom dock -> popup upwards
+      panel.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
+      panel.style.top = 'auto';
+      panel.style.transformOrigin = 'bottom center';
+    }
+  }
+
+  renderTrayPanels() {
+    const grids = ['tray-grid-top', 'tray-grid-dock'];
+    const runningIds = [...new Set(this.openWindows.map(w => w.appId))];
+    const runningApps = runningIds.map(id => this.apps.find(a => a.id === id)).filter(Boolean);
+
+    grids.forEach(gridId => {
+      const grid = document.getElementById(gridId);
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      if (runningApps.length > 0) {
+        const row = document.createElement('div');
+        row.className = 'tray-icon-row';
+        runningApps.forEach(app => {
+          const btn = document.createElement('button');
+          btn.className = 'tray-icon-btn';
+          btn.title = app.name + ' (Tıkla: odakla / gizle)';
+          const iconHtml = app.isSvg ? app.icon : `<span>${app.icon}</span>`;
+          btn.innerHTML = `${iconHtml}<span class="tray-icon-label">${app.name}</span>`;
+          const dot = document.createElement('span');
+          dot.style.cssText = 'position:absolute;bottom:6px;width:6px;height:6px;border-radius:50%;background:var(--accent-primary);';
+          btn.appendChild(dot);
+          btn.addEventListener('click', () => {
+            this.handleDockItemClick(app.id);
+            this.closeTray();
+          });
+          row.appendChild(btn);
+        });
+        grid.appendChild(row);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'tray-empty';
+        empty.textContent = 'Çalışan uygulama yok';
+        grid.appendChild(empty);
+      }
+    });
+  }
+
+  // =========================================================================
+  // Calendar Panel
+  // =========================================================================
+  setupCalendar() {
+    this._calDate = new Date();
+    this._calView = 'days';
+    const panel = document.getElementById('calendar-panel');
+    if (panel) {
+      panel.addEventListener('mousedown', (e) => e.stopPropagation());
+      panel.addEventListener('click', (e) => e.stopPropagation());
+    }
+    const clockTop = document.getElementById('panel-clock');
+    const clockDock = document.getElementById('dock-clock');
+    const toggle = (e, anchor) => { e.stopPropagation(); this.toggleCalendar(anchor); };
+    if (clockTop) clockTop.addEventListener('click', (e) => toggle(e, clockTop));
+    if (clockDock) clockDock.addEventListener('click', (e) => toggle(e, clockDock));
+    const prev = document.getElementById('cal-prev');
+    const next = document.getElementById('cal-next');
+    const todayBtn = document.getElementById('cal-today-btn');
+    const monthYearEl = document.getElementById('cal-month-year');
+    if (monthYearEl) {
+      monthYearEl.style.cursor = 'pointer';
+      monthYearEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this._calView === 'days') { this._calView = 'months'; this.renderCalendar(); }
+        else if (this._calView === 'months') { this._calView = 'years'; this.renderCalendar(); }
+        else if (this._calView === 'years') { this._calView = 'months'; this.renderCalendar(); }
+      });
+    }
+    const doPrev = () => {
+      if (this._calView === 'days') {
+        this._slideCalendar('right', () => { this._calDate.setMonth(this._calDate.getMonth() - 1); this.renderCalendar(); });
+      } else if (this._calView === 'months') {
+        this._calDate.setFullYear(this._calDate.getFullYear() - 1); this.renderCalendar();
+      } else if (this._calView === 'years') {
+        this._calDate.setFullYear(this._calDate.getFullYear() - 12); this.renderCalendar();
+      }
+    };
+    const doNext = () => {
+      if (this._calView === 'days') {
+        this._slideCalendar('left', () => { this._calDate.setMonth(this._calDate.getMonth() + 1); this.renderCalendar(); });
+      } else if (this._calView === 'months') {
+        this._calDate.setFullYear(this._calDate.getFullYear() + 1); this.renderCalendar();
+      } else if (this._calView === 'years') {
+        this._calDate.setFullYear(this._calDate.getFullYear() + 12); this.renderCalendar();
+      }
+    };
+    if (prev) prev.addEventListener('click', (e) => { e.stopPropagation(); doPrev(); });
+    if (next) next.addEventListener('click', (e) => { e.stopPropagation(); doNext(); });
+    if (todayBtn) todayBtn.addEventListener('click', (e) => { e.stopPropagation(); this._calDate = new Date(); this._calView = 'days'; this.renderCalendar(); this.positionCalendarPanel(panel, this._lastCalAnchor || clockTop || clockDock); });
+    document.addEventListener('click', (e) => {
+      const p = document.getElementById('calendar-panel');
+      if (!p || !p.classList.contains('open')) return;
+      if (p.contains(e.target)) return;
+      if (clockTop && clockTop.contains(e.target)) return;
+      if (clockDock && clockDock.contains(e.target)) return;
+      this.closeCalendar();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeCalendar(); });
+    window.addEventListener('resize', () => {
+      const p2 = document.getElementById('calendar-panel');
+      if (p2 && p2.classList.contains('open') && this._lastCalAnchor) this.positionCalendarPanel(p2, this._lastCalAnchor);
+    });
+  }
+
+  _slideCalendar(direction, callback) {
+    const grid = document.getElementById('calendar-grid');
+    if (!grid) { callback(); return; }
+    grid.classList.remove('slide-left', 'slide-right');
+    void grid.offsetWidth;
+    grid.classList.add(direction === 'left' ? 'slide-left' : 'slide-right');
+    setTimeout(() => {
+      grid.classList.remove('slide-left', 'slide-right');
+      callback();
+    }, 220);
+  }
+
+  toggleCalendar(anchor) {
+    const panel = document.getElementById('calendar-panel');
+    if (!panel) return;
+    const willOpen = !panel.classList.contains('open');
+    this.closeOtherPanels(panel);
+    if (willOpen) {
+      this._lastCalAnchor = anchor;
+      this._calView = 'days';
+      if (!this._calDate) this._calDate = new Date();
+      panel.classList.add('open');
+      anchor?.classList.add('active');
+      this.renderCalendar();
+      this.positionCalendarPanel(panel, anchor);
+    } else {
+      this.closeCalendar();
+      return;
+    }
+    this.updateWallpaperBlur();
+  }
+
+  closeCalendar() {
+    const panel = document.getElementById('calendar-panel');
+    const topClock = document.getElementById('panel-clock');
+    const dockClock = document.getElementById('dock-clock');
+    let had = false;
+    if (panel && panel.classList.contains('open')) { panel.classList.remove('open'); had = true; }
+    if (topClock) topClock.classList.remove('active');
+    if (dockClock) dockClock.classList.remove('active');
+    if (had) this.updateWallpaperBlur();
+  }
+
+  positionCalendarPanel(panel, anchor) {
+    if (!panel || !anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const w = 320;
+    let left = rect.left + rect.width / 2 - w / 2;
+    left = Math.max(10, Math.min(left, window.innerWidth - w - 10));
+    panel.style.left = left + 'px';
+    panel.style.right = 'auto';
+    const isTop = anchor.id === 'panel-clock';
+    if (isTop) {
+      panel.style.top = (rect.bottom + 8) + 'px';
+      panel.style.bottom = 'auto';
+      panel.style.transformOrigin = 'top center';
+    } else {
+      panel.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
+      panel.style.top = 'auto';
+      panel.style.transformOrigin = 'bottom center';
+    }
+  }
+
+  renderCalendar() {
+    const panel = document.getElementById('calendar-panel');
+    if (!panel) return;
+    const grid = document.getElementById('calendar-grid');
+    const label = document.getElementById('cal-month-year');
+    const todayLabel = document.getElementById('cal-today-label');
+    const weekdays = document.querySelector('.calendar-weekdays');
+    if (!grid || !label) return;
+    const now = new Date();
+    const view = this._calDate || now;
+    const viewMode = this._calView || 'days';
+    if (viewMode === 'months') {
+      const year = view.getFullYear();
+      label.textContent = `${year}`;
+      if (weekdays) weekdays.classList.add('hidden');
+      grid.className = 'calendar-grid months-view';
+      grid.innerHTML = '';
+      const monthNames = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+      const curMonth = view.getMonth();
+      const nowMonth = now.getMonth();
+      const nowYear = now.getFullYear();
+      monthNames.forEach((name, idx) => {
+        const el = document.createElement('div');
+        el.className = 'month-cell';
+        if (idx === nowMonth && year === nowYear) el.classList.add('today');
+        if (idx === curMonth) el.classList.add('selected');
+        el.textContent = name;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._calDate.setMonth(idx);
+          this._calView = 'days';
+          this.renderCalendar();
+        });
+        grid.appendChild(el);
+      });
+      if (todayLabel) todayLabel.textContent = `${String(now.getDate()).padStart(2,'0')}.${String(now.getMonth()+1).padStart(2,'0')}.${now.getFullYear()} • ${['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'][now.getDay()]}`;
+      return;
+    }
+    if (viewMode === 'years') {
+      const year = view.getFullYear();
+      const startYear = Math.floor(year / 12) * 12;
+      label.textContent = `${startYear} - ${startYear + 11}`;
+      if (weekdays) weekdays.classList.add('hidden');
+      grid.className = 'calendar-grid years-view';
+      grid.innerHTML = '';
+      const nowYear = now.getFullYear();
+      for (let y = startYear; y < startYear + 12; y++) {
+        const el = document.createElement('div');
+        el.className = 'year-cell';
+        if (y === nowYear) el.classList.add('today');
+        if (y === year) el.classList.add('selected');
+        el.textContent = y;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this._calDate.setFullYear(y);
+          this._calView = 'months';
+          this.renderCalendar();
+        });
+        grid.appendChild(el);
+      }
+      if (todayLabel) todayLabel.textContent = `${String(now.getDate()).padStart(2,'0')}.${String(now.getMonth()+1).padStart(2,'0')}.${now.getFullYear()} • ${['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'][now.getDay()]}`;
+      return;
+    }
+    // days view
+    const year = view.getFullYear();
+    const month = view.getMonth();
+    const monthLong = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][month];
+    label.textContent = `${monthLong} ${year}`;
+    if (weekdays) weekdays.classList.remove('hidden');
+    grid.className = 'calendar-grid';
+    if (todayLabel) todayLabel.textContent = `${String(now.getDate()).padStart(2,'0')}.${String(now.getMonth()+1).padStart(2,'0')}.${now.getFullYear()} • ${['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'][now.getDay()]}`;
+    let firstDay = new Date(year, month, 1).getDay();
+    firstDay = (firstDay + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const daysInPrev = new Date(year, month, 0).getDate();
+    grid.innerHTML = '';
+    for (let i = 0; i < firstDay; i++) {
+      const day = daysInPrev - firstDay + 1 + i;
+      const el = document.createElement('div');
+      el.className = 'calendar-day other-month';
+      el.textContent = day;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const targetMonth = new Date(year, month - 1, day);
+        this._calDate = targetMonth;
+        this.renderCalendar();
+      });
+      grid.appendChild(el);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const el = document.createElement('div');
+      el.className = 'calendar-day';
+      el.textContent = d;
+      if (d === now.getDate() && month === now.getMonth() && year === now.getFullYear()) el.classList.add('today');
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        grid.querySelectorAll('.calendar-day.selected').forEach(x => x.classList.remove('selected'));
+        el.classList.add('selected');
+      });
+      grid.appendChild(el);
+    }
+    const totalCells = firstDay + daysInMonth;
+    const remaining = (7 - (totalCells % 7)) % 7;
+    for (let i = 1; i <= remaining; i++) {
+      const el = document.createElement('div');
+      el.className = 'calendar-day other-month';
+      el.textContent = i;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const targetMonth = new Date(year, month + 1, i);
+        this._calDate = targetMonth;
+        this.renderCalendar();
+      });
+      grid.appendChild(el);
+    }
   }
 
   // =========================================================================
@@ -991,15 +1607,13 @@ class LinOSShell {
       launcher.style.setProperty('right', 'auto', 'important');
       launcher.style.transformOrigin = 'top left';
     } else {
-      const dockBrand = document.getElementById('dock-brand-launcher');
       const dock = document.getElementById('bottom-dock');
-      const trigger = dockBrand || dock;
-      const bottomGap = this.state.dockFloating ? '66px' : '58px';
+      const bottomGap = this.state.dockFloating ? '70px' : '62px';
       launcher.style.setProperty('top', 'auto', 'important');
       launcher.style.setProperty('bottom', bottomGap, 'important');
 
-      if (this.state.dockWidth === 'fit' && trigger) {
-        const rect = trigger.getBoundingClientRect();
+      if (this.state.dockWidth === 'fit' && dock) {
+        const rect = dock.getBoundingClientRect();
         let leftPos = rect.left;
         if (leftPos + 560 > window.innerWidth - 10) {
           leftPos = window.innerWidth - 560 - 10;
@@ -1071,6 +1685,9 @@ class LinOSShell {
       { el: document.getElementById('app-launcher'), btn: document.getElementById('btn-brand-launcher'), btn2: document.getElementById('dock-brand-launcher') },
       { el: document.getElementById('quick-settings-panel'), btn: document.getElementById('btn-quick-settings'), btn2: document.getElementById('dock-quick-settings') },
       { el: document.getElementById('notification-center'), btn: document.getElementById('btn-notif-center'), btn2: document.getElementById('dock-notif-center') },
+      { el: document.getElementById('calendar-panel'), btn: document.getElementById('panel-clock'), btn2: document.getElementById('dock-clock') },
+      { el: document.getElementById('tray-panel-top'), btn: document.getElementById('btn-tray-top') },
+      { el: document.getElementById('tray-panel-dock'), btn: document.getElementById('btn-tray-dock') },
       { el: document.getElementById('desktop-context-menu') },
       { el: document.getElementById('app-context-menu') }
     ];
@@ -1086,7 +1703,7 @@ class LinOSShell {
 
   updateWallpaperBlur() {
     if (!this.state.blurEnabled) return;
-    const hasOpenOverlay = document.querySelector('#app-launcher.open, #quick-settings-panel.open, #notification-center.open, #session-dialog.open');
+    const hasOpenOverlay = document.querySelector('#app-launcher.open, #quick-settings-panel.open, #notification-center.open, #calendar-panel.open, #tray-panel-top.open, #tray-panel-dock.open, #session-dialog.open');
     const canvas = document.getElementById('wallpaper-canvas');
     if (canvas) {
       canvas.classList.toggle('blurred', !!hasOpenOverlay);
@@ -1097,14 +1714,33 @@ class LinOSShell {
   // Quick Settings & Toggles
   // =========================================================================
   setupQuickToggles() {
+    const bindToggle = (id, stateKey, subId, onText, offText, icon, toastTitle) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle('active', !!this.state[stateKey]);
+      const sub = subId ? document.getElementById(subId) : null;
+      if (sub) sub.textContent = this.state[stateKey] ? onText : offText;
+      el.addEventListener('click', () => {
+        this.state[stateKey] = !this.state[stateKey];
+        el.classList.toggle('active', this.state[stateKey]);
+        if (sub) sub.textContent = this.state[stateKey] ? onText : offText;
+        this.showToast(toastTitle || el.querySelector('.toggle-title')?.textContent || 'Ayar', this.state[stateKey] ? onText : offText, icon);
+      });
+    };
+
     const toggleWifi = document.getElementById('toggle-wifi');
     if (toggleWifi) {
       toggleWifi.addEventListener('click', () => {
         this.state.wifiEnabled = !this.state.wifiEnabled;
+        // Uçak modu açıksa kapat
+        if (this.state.wifiEnabled) this.state.airplaneMode = false;
         toggleWifi.classList.toggle('active', this.state.wifiEnabled);
         document.getElementById('wifi-sub-text').textContent = this.state.wifiEnabled ? this.state.wifiSsid : "Kapalı";
+        const airEl = document.getElementById('toggle-airplane');
+        if (airEl) { airEl.classList.toggle('active', this.state.airplaneMode); const as = document.getElementById('airplane-sub-text'); if (as) as.textContent = this.state.airplaneMode ? 'Etkin' : 'Kapalı'; }
         this.showToast("Wi-Fi", this.state.wifiEnabled ? `Bağlandı: ${this.state.wifiSsid}` : "Wi-Fi kapatıldı", "📶");
         this.updateStatusPill();
+        this._updateQuickSettingsIcons();
         LinosAPI.toggleWifi();
       });
     }
@@ -1113,37 +1749,104 @@ class LinOSShell {
     if (toggleBt) {
       toggleBt.addEventListener('click', () => {
         this.state.bluetoothEnabled = !this.state.bluetoothEnabled;
+        if (this.state.bluetoothEnabled) this.state.airplaneMode = false;
         toggleBt.classList.toggle('active', this.state.bluetoothEnabled);
         document.getElementById('bt-sub-text').textContent = this.state.bluetoothEnabled ? "Açık" : "Kapalı";
-        this.showToast("Bluetooth", this.state.bluetoothEnabled ? "Bluetooth Açık" : "Bluetooth Kapalı", "🦷");
+        const airEl2 = document.getElementById('toggle-airplane');
+        if (airEl2) { airEl2.classList.toggle('active', this.state.airplaneMode); const as2 = document.getElementById('airplane-sub-text'); if (as2) as2.textContent = this.state.airplaneMode ? 'Etkin' : 'Kapalı'; }
+        this.showToast("Bluetooth", this.state.bluetoothEnabled ? "Bluetooth Açık" : "Bluetooth Kapalı", "🔷");
+        this.updateStatusPill();
+        this._updateQuickSettingsIcons();
         LinosAPI.toggleBluetooth();
       });
     }
 
-    const toggleDnd = document.getElementById('toggle-dnd');
-    if (toggleDnd) {
-      toggleDnd.addEventListener('click', () => {
-        this.state.dndEnabled = !this.state.dndEnabled;
-        toggleDnd.classList.toggle('active', this.state.dndEnabled);
-        document.getElementById('dnd-sub-text').textContent = this.state.dndEnabled ? "Etkin" : "Kapalı";
-        this.showToast("Rahatsız Etme", this.state.dndEnabled ? "Bildirimler sessize alındı" : "Bildirimler aktif", "🌙");
-        LinosAPI.toggleDnd();
-      });
-    }
+    // Uçak Modu
+    bindToggle('toggle-airplane', 'airplaneMode', 'airplane-sub-text', 'Etkin', 'Kapalı', '✈️', 'Uçak Modu');
+    const tAir = document.getElementById('toggle-airplane');
+    if (tAir) tAir.addEventListener('click', () => {
+      if (this.state.airplaneMode) {
+        this.state.wifiEnabled = false;
+        this.state.bluetoothEnabled = false;
+        this.state.hotspotEnabled = false;
+      } else {
+        this.state.wifiEnabled = true;
+        this.state.bluetoothEnabled = true;
+      }
+      // Wi-Fi / Bluetooth / Hotspot toggle görsellerini güncelle
+      const wEl = document.getElementById('toggle-wifi');
+      if (wEl) { wEl.classList.toggle('active', this.state.wifiEnabled); const ws = document.getElementById('wifi-sub-text'); if (ws) ws.textContent = this.state.wifiEnabled ? this.state.wifiSsid : 'Kapalı'; }
+      const bEl = document.getElementById('toggle-bt');
+      if (bEl) { bEl.classList.toggle('active', this.state.bluetoothEnabled); const bs = document.getElementById('bt-sub-text'); if (bs) bs.textContent = this.state.bluetoothEnabled ? 'Açık' : 'Kapalı'; }
+      const hEl = document.getElementById('toggle-hotspot');
+      if (hEl) { hEl.classList.toggle('active', this.state.hotspotEnabled); const hs = document.getElementById('hotspot-sub-text'); if (hs) hs.textContent = this.state.hotspotEnabled ? (this.state.hotspotSsid || 'Açık') : 'Kapalı'; }
+      this.updateStatusPill();
+      this._updateQuickSettingsIcons();
+      LinosAPI.toggleWifi(); // uçak modu backend'de wifi/bt'yi de kapatır
+    });
 
+    // Gece Işığı
+    bindToggle('toggle-night', 'nightLightEnabled', 'night-sub-text', 'Etkin', 'Kapalı', '🌙', 'Gece Işığı');
+
+    // Güç Tasarrufu
+    bindToggle('toggle-powersave', 'powerSaverEnabled', 'powersave-sub-text', 'Etkin', 'Kapalı', '🌿', 'Güç Tasarrufu');
+
+    // Karanlık Mod (mevcut)
     const toggleDark = document.getElementById('toggle-dark');
     if (toggleDark) {
-      toggleDark.addEventListener('click', () => {
-        this.toggleTheme();
+      toggleDark.addEventListener('click', () => { this.toggleTheme(); });
+    }
+
+    // Hotspot
+    bindToggle('toggle-hotspot', 'hotspotEnabled', 'hotspot-sub-text', this.state.hotspotSsid || 'Açık', 'Kapalı', '📡', 'Hotspot');
+    const tHot = document.getElementById('toggle-hotspot');
+    if (tHot) tHot.addEventListener('click', () => {
+      this.updateStatusPill();
+      this._updateQuickSettingsIcons();
+      this.showToast('Hotspot', this.state.hotspotEnabled ? `Hotspot Açık: ${this.state.hotspotSsid}` : 'Hotspot Kapalı', '📡');
+    });
+
+    // Ekran Yansıtma
+    bindToggle('toggle-mirroring', 'screenMirroringEnabled', 'mirroring-sub-text', 'Etkin', 'Kapalı', '🖥️', 'Ekran Yansıtma');
+
+    // Ekran Kaydı
+    const tRec = document.getElementById('toggle-recording');
+    if (tRec) {
+      tRec.classList.toggle('active', !!this.state.screenRecordingActive);
+      const rSub = document.getElementById('recording-sub-text');
+      if (rSub) rSub.textContent = this.state.screenRecordingActive ? 'Kaydediliyor' : 'Kapalı';
+      tRec.addEventListener('click', () => {
+        this.state.screenRecordingActive = !this.state.screenRecordingActive;
+        tRec.classList.toggle('active', this.state.screenRecordingActive);
+        if (rSub) rSub.textContent = this.state.screenRecordingActive ? 'Kaydediliyor' : 'Kapalı';
+        this.showToast('Ekran Kaydı', this.state.screenRecordingActive ? 'Ekran kaydı başlatıldı' : 'Ekran kaydı durduruldu', '🔴');
       });
     }
+
+    // Ekran Görüntüsü (anlık eylem)
+    const tShot = document.getElementById('toggle-screenshot');
+    if (tShot) {
+      tShot.addEventListener('click', () => {
+        tShot.classList.add('active');
+        setTimeout(() => tShot.classList.remove('active'), 600);
+        this.showToast('Ekran Görüntüsü', 'Ekran görüntüsü alındı', '📸');
+        if (this.state.systemSounds && this.state.systemSounds.notification) this.playSound('notification');
+      });
+    }
+
+    this._updateQuickSettingsIcons();
   }
 
-  setVolume(val) {
+  setVolume(val, showOSD = false) {
     this.state.volume = Math.max(0, Math.min(100, val));
     this.state.isMuted = (val === 0);
-    this.showOSD('volume', val, `Ses: %${val}`);
+    if (showOSD) this.showOSD('volume', val, `Ses: %${val}`);
     this.updateStatusPill();
+    // quick settings slider ve yüzde etiketini senkronize et
+    const qsVol = document.getElementById('qs-vol-slider');
+    const qsVolVal = document.getElementById('qs-vol-value');
+    if (qsVol && document.activeElement !== qsVol) qsVol.value = this.state.volume;
+    if (qsVolVal) qsVolVal.textContent = `%${this.state.volume}`;
     LinosAPI.setVolume(this.state.volume);
     if (this.settingsApp && this.settingsApp.currentTab === 'sound') {
       const slider = document.getElementById('setting-master-volume');
@@ -1153,9 +1856,13 @@ class LinOSShell {
     }
   }
 
-  toggleMute() {
+  adjustVolume(delta, showOSD = true) {
+    this.setVolume(this.state.volume + delta, showOSD);
+  }
+
+  toggleMute(showOSD = false) {
     this.state.isMuted = !this.state.isMuted;
-    this.showOSD('volume', this.state.isMuted ? 0 : this.state.volume, this.state.isMuted ? 'Sessiz' : `Ses: %${this.state.volume}`);
+    if (showOSD) this.showOSD('volume', this.state.isMuted ? 0 : this.state.volume, this.state.isMuted ? 'Sessiz' : `Ses: %${this.state.volume}`);
     this.updateStatusPill();
     LinosAPI.toggleMute();
   }
@@ -1333,10 +2040,46 @@ class LinOSShell {
     }
   }
 
-  setBrightness(val) {
-    this.state.brightness = val;
-    this.showOSD('brightness', val, `Parlaklık: %${val}`);
-    LinosAPI.setBrightness(val);
+  setBrightness(val, showOSD = false) {
+    this.state.brightness = Math.max(10, Math.min(100, val));
+    if (showOSD) this.showOSD('brightness', this.state.brightness, `Parlaklık: %${this.state.brightness}`);
+    const qsBright = document.getElementById('qs-bright-slider');
+    const qsBrightVal = document.getElementById('qs-bright-value');
+    if (qsBright && document.activeElement !== qsBright) qsBright.value = this.state.brightness;
+    if (qsBrightVal) qsBrightVal.textContent = `%${this.state.brightness}`;
+    LinosAPI.setBrightness(this.state.brightness);
+  }
+
+  adjustBrightness(delta, showOSD = true) {
+    this.setBrightness(this.state.brightness + delta, showOSD);
+  }
+
+  setPowerProfile(profile) {
+    const allowed = ['power-saver', 'balanced', 'performance'];
+    if (!allowed.includes(profile)) return;
+    this.state.powerProfile = profile;
+    try { localStorage.setItem('linos_power_profile', profile); } catch (e) {}
+    LinosAPI.setBatteryProfile(profile);
+    this.updatePowerProfileEffects(true);
+    const labels = { 'power-saver': 'Güç Tasarrufu', 'balanced': 'Dengeli', 'performance': 'Performans' };
+    this.showToast('Güç Modu', `${labels[profile]} modu etkin`, profile === 'power-saver' ? '🌿' : profile === 'performance' ? '🚀' : '⚖️');
+  }
+
+  updatePowerProfileEffects(showToast = false) {
+    const isSaver = this.state.powerProfile === 'power-saver';
+    if (isSaver) {
+      if (this.state.blurEnabled) {
+        this.state.blurEnabled = false;
+        this.applyBlur();
+      }
+      if (this.state.shadowsEnabled) {
+        this.state.shadowsEnabled = false;
+        this.applyShadows();
+      }
+      document.body.classList.add('power-saver-active');
+    } else {
+      document.body.classList.remove('power-saver-active');
+    }
   }
 
   showOSD(type, value, text) {
@@ -1349,7 +2092,14 @@ class LinOSShell {
 
     osdFill.style.width = `${value}%`;
     if (osdText) osdText.textContent = text;
-    if (osdIcon) osdIcon.textContent = type === 'volume' ? '🔊' : '☀️';
+    if (osdIcon) {
+      if (type === 'volume') {
+        const isMuted = this.state.isMuted || value === 0;
+        osdIcon.innerHTML = this._volumeIconSvg(value, isMuted, 18);
+      } else {
+        osdIcon.textContent = '☀️';
+      }
+    }
 
     osd.classList.add('visible');
     clearTimeout(this.osdTimer);
@@ -1358,24 +2108,120 @@ class LinOSShell {
     }, 1400);
   }
 
-  updateStatusPill() {
-    const volIcon = this.state.isMuted ? '🔇' : (this.state.volume > 50 ? '🔊' : '🔉');
-    const wifiIcon = this.state.wifiEnabled ? '📶' : '🚫';
-    const batText = `%${this.state.battery}`;
+  _wifiIconSvg(signal, enabled, size = 15) {
+    if (!enabled) {
+      return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none" opacity="0.35"/><path d="M8.5 14.8 A5 5 0 0 1 15.5 14.8" opacity="0.2"/><path d="M6 11.2 A8.5 8.5 0 0 1 18 11.2" opacity="0.2"/><path d="M3.5 7.5 A12.5 12.5 0 0 1 20.5 7.5" opacity="0.2"/><line x1="3" y1="21" x2="21" y2="3" stroke-width="1.6"/></svg>`;
+    }
+    const s = Math.max(0, Math.min(100, signal));
+    const op1 = s >= 20 ? 1 : 0.22;
+    const op2 = s >= 45 ? 1 : 0.22;
+    const op3 = s >= 70 ? 1 : 0.22;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/><path d="M8.5 14.8 A5 5 0 0 1 15.5 14.8" opacity="${op1}"/><path d="M6 11.2 A8.5 8.5 0 0 1 18 11.2" opacity="${op2}"/><path d="M3.5 7.5 A12.5 12.5 0 0 1 20.5 7.5" opacity="${op3}"/></svg>`;
+  }
 
-    const topVol = document.getElementById('pill-vol-icon');
+  _bluetoothIconSvg(enabled, size = 15) {
+    const op = enabled ? 1 : 0.28;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true" style="opacity:${op}"><path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 13.41V21h1l5.71-5.71-4.3-4.29 4.3-3.29zM13 5.83l2.88 2.88L13 11.59V5.83zm0 7.58l2.88 2.88L13 16.35v-5.76z"/></svg>`;
+  }
+
+  _ethernetIconSvg(enabled = true, size = 15) {
+    const op = enabled ? 1 : 0.28;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:${op}"><rect x="3" y="3" width="18" height="18" rx="2.8"/><path d="M8 7.5h8v4.5H8z"/><path d="M10 7.5v4.5M12 7.5v4.5M14 7.5v4.5"/><path d="M8 12v3.2l2 1.8h4l2-1.8V12"/></svg>`;
+  }
+
+  _airplaneIconSvg(size = 15) {
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.3 2 8h2l2-8 5 2.3z"/></svg>`;
+  }
+
+  _hotspotIconSvg(enabled = true, size = 14) {
+    const op = enabled ? 1 : 0.28;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:${op}"><circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none"/><path d="M8.8 10.6 A5 5 0 0 1 15.2 10.6"/><path d="M6.2 8 A8.5 8.5 0 0 1 17.8 8"/><path d="M3.6 4.6 A12.5 12.5 0 0 1 20.4 4.6"/><rect x="9.5" y="16.2" width="5" height="2.8" rx="0.7" fill="none"/></svg>`;
+  }
+
+  _volumeIconSvg(volume, isMuted, size = 15) {
+    if (isMuted || volume === 0) {
+      return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 5V5z" fill="currentColor" stroke="none" opacity="0.9"/><path d="M11 5L6 9H2v6h4l5 5V5z" fill="none" stroke="currentColor"/><line x1="3" y1="21" x2="21" y2="3" stroke-width="1.6"/></svg>`;
+    }
+    const v = Math.max(0, Math.min(100, volume));
+    const op1 = v >= 1 ? 1 : 0.2;
+    const op2 = v > 33 ? 1 : 0.2;
+    const op3 = v > 66 ? 1 : 0.2;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 5V5z" fill="currentColor" stroke="none"/><path d="M11 5L6 9H2v6h4l5 5V5z" fill="none" stroke="currentColor"/><path d="M14.5 9.2 A5 5 0 0 1 14.5 14.8" opacity="${op1}"/><path d="M16.5 7.5 A8 8 0 0 1 16.5 16.5" opacity="${op2}"/><path d="M18.5 5.5 A12 12 0 0 1 18.5 18.5" opacity="${op3}"/></svg>`;
+  }
+
+  _batteryIconSvg(percentage, isCharging, size = 14) {
+    const pct = Math.max(0, Math.min(100, percentage));
+    let color = 'currentColor';
+    if (pct <= 10) color = '#ef4444';
+    else if (pct <= 20) color = '#f59e0b';
+    else if (isCharging) color = '#10b981';
+    const fillW = Math.max(0, (pct / 100) * 11.2);
+    const chargingBolt = isCharging ? `<path d="M11.2 9.2l1.6 2.2-1.5 0.6 1.4 2.2-1.6-1.9 1.4-0.5-1.3-2.6z" fill="white" stroke="none"/>` : '';
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="16" height="10" rx="2" fill="none"/><rect x="18.6" y="9.5" width="1.9" height="5" rx="0.7" fill="${color}" stroke="none"/><rect x="4" y="9" width="${fillW.toFixed(1)}" height="6" rx="1" fill="${color}" stroke="none" opacity="0.95"/>${chargingBolt}</svg>`;
+  }
+
+  _updateQuickSettingsIcons() {
+    const wifiEl = document.getElementById('qs-wifi-icon');
+    if (wifiEl) wifiEl.innerHTML = this._wifiIconSvg(this.state.wifiSignal, this.state.wifiEnabled, 18);
+    const btEl = document.getElementById('qs-bt-icon');
+    if (btEl) btEl.innerHTML = this._bluetoothIconSvg(this.state.bluetoothEnabled, 16);
+    const hsEl = document.getElementById('qs-hotspot-icon');
+    if (hsEl) hsEl.innerHTML = this._hotspotIconSvg(this.state.hotspotEnabled, 16);
+  }
+
+  updateStatusPill() {
+    const batText = `%${this.state.battery}`;
+    const batIconSvg = this._batteryIconSvg(this.state.battery, this.state.isCharging, 16);
+    const isAirplane = !!this.state.airplaneMode;
+
+    // Ağ simgesi: uçak modunda gizli, değilse Wi-Fi / Ethernet seçimi
+    let netSvg = '';
+    if (this.state.wifiEnabled && !isAirplane) {
+      netSvg = this._wifiIconSvg(this.state.wifiSignal, true, 15);
+    } else if (this.state.ethernetConnected && !isAirplane) {
+      netSvg = this._ethernetIconSvg(true, 15);
+    } else if (!isAirplane) {
+      netSvg = this._wifiIconSvg(0, false, 15);
+    }
+    const btSvg = this._bluetoothIconSvg(this.state.bluetoothEnabled && !isAirplane, 14);
+    const hotspotSvg = this._hotspotIconSvg(true, 14);
+    const volSvg = this._volumeIconSvg(this.state.volume, this.state.isMuted, 14);
+    const airplaneSvg = this._airplaneIconSvg(14);
+    const showHotspot = !!this.state.hotspotEnabled && !isAirplane;
+
     const topWifi = document.getElementById('pill-wifi-icon');
+    const topBt = document.getElementById('pill-bt-icon');
+    const topHotspot = document.getElementById('pill-hotspot-icon');
+    const topAir = document.getElementById('pill-airplane-icon');
+    const topVol = document.getElementById('pill-vol-icon');
     const topBat = document.getElementById('pill-bat-text');
-    if (topVol) topVol.textContent = volIcon;
-    if (topWifi) topWifi.textContent = wifiIcon;
+    if (topWifi) { topWifi.innerHTML = netSvg; topWifi.style.display = isAirplane ? 'none' : 'flex'; }
+    if (topBt) { topBt.innerHTML = btSvg; topBt.style.display = isAirplane ? 'none' : 'flex'; }
+    if (topHotspot) { topHotspot.innerHTML = hotspotSvg; topHotspot.style.display = showHotspot ? 'flex' : 'none'; }
+    if (topAir) { topAir.innerHTML = airplaneSvg; topAir.style.display = isAirplane ? 'flex' : 'none'; }
+    const topBatIcon = document.getElementById('pill-bat-icon');
+    if (topBatIcon) { topBatIcon.innerHTML = batIconSvg; topBatIcon.style.display = 'flex'; }
+    if (topVol) topVol.innerHTML = volSvg;
     if (topBat) topBat.textContent = batText;
 
-    const dockVol = document.getElementById('dock-pill-vol-icon');
     const dockWifi = document.getElementById('dock-pill-wifi-icon');
+    const dockBt = document.getElementById('dock-pill-bt-icon');
+    const dockHotspot = document.getElementById('dock-pill-hotspot-icon');
+    const dockAir = document.getElementById('dock-pill-airplane-icon');
+    const dockVol = document.getElementById('dock-pill-vol-icon');
+    const dockBatIcon = document.getElementById('dock-pill-bat-icon');
     const dockBat = document.getElementById('dock-pill-bat-text');
-    if (dockVol) dockVol.textContent = volIcon;
-    if (dockWifi) dockWifi.textContent = wifiIcon;
+    if (dockWifi) { dockWifi.innerHTML = netSvg; dockWifi.style.display = isAirplane ? 'none' : 'flex'; }
+    if (dockBt) { dockBt.innerHTML = btSvg; dockBt.style.display = isAirplane ? 'none' : 'flex'; }
+    if (dockHotspot) { dockHotspot.innerHTML = hotspotSvg; dockHotspot.style.display = showHotspot ? 'flex' : 'none'; }
+    if (dockAir) { dockAir.innerHTML = airplaneSvg; dockAir.style.display = isAirplane ? 'flex' : 'none'; }
+    if (dockBatIcon) { dockBatIcon.innerHTML = batIconSvg; dockBatIcon.style.display = 'flex'; }
+    if (dockVol) dockVol.innerHTML = volSvg;
     if (dockBat) dockBat.textContent = batText;
+
+    // Hızlı ayarlar ses ikonunu da güncelle
+    const qsVolIcon = document.getElementById('qs-vol-icon');
+    if (qsVolIcon) qsVolIcon.innerHTML = this._volumeIconSvg(this.state.volume, this.state.isMuted, 16);
   }
 
   // =========================================================================
@@ -1797,8 +2643,8 @@ class LinOSShell {
     win.style.zIndex = this.windowZIndex;
 
     const saved = this.savedWindowSizes[winObj.appId];
-    const initialWidth = saved?.width || (winObj.appId === 'store' ? 840 : (winObj.appId === 'editor' ? 760 : (winObj.appId === 'calculator' ? 384 : (winObj.appId === 'settings' ? 860 : (winObj.appId === 'files' ? 860 : 620)))));
-    const initialHeight = saved?.height || (winObj.appId === 'store' ? 560 : (winObj.appId === 'editor' ? 540 : (winObj.appId === 'calculator' ? 600 : (winObj.appId === 'settings' ? 520 : (winObj.appId === 'files' ? 540 : 440)))));
+    const initialWidth = saved?.width || (winObj.appId === 'store' ? 840 : (winObj.appId === 'browser' ? 980 : (winObj.appId === 'drivers' ? 940 : (winObj.appId === 'editor' ? 760 : (winObj.appId === 'calculator' ? 384 : (winObj.appId === 'settings' ? 860 : (winObj.appId === 'files' ? 860 : 620)))))));
+    const initialHeight = saved?.height || (winObj.appId === 'store' ? 560 : (winObj.appId === 'browser' ? 640 : (winObj.appId === 'drivers' ? 600 : (winObj.appId === 'editor' ? 540 : (winObj.appId === 'calculator' ? 600 : (winObj.appId === 'settings' ? 520 : (winObj.appId === 'files' ? 540 : 440)))))));
 
     const offset = (this.openWindows.length * 24) % 120;
     const baseTop = (this.state.panelMode === 'double') ? 56 : 10;
@@ -2026,6 +2872,8 @@ class LinOSShell {
     } else if (winObj && winObj.appId === 'store') {
       this.currentStoreTab = 'discover';
       this.currentStoreAppId = null;
+    } else if (winObj && winObj.appId === 'browser' && this.browserApp) {
+      this.browserApp.destroy();
     }
 
     const win = document.getElementById(winId);
@@ -3093,6 +3941,12 @@ class LinOSShell {
 
       container.appendChild(dockItem);
     });
+    // Tray paneli açıksa içeriğini canlı güncelle
+    const trayTop = document.getElementById('tray-panel-top');
+    const trayDock = document.getElementById('tray-panel-dock');
+    if ((trayTop && trayTop.classList.contains('open')) || (trayDock && trayDock.classList.contains('open'))) {
+      this.renderTrayPanels();
+    }
   }
 
   handleDockItemClick(appId) {
@@ -3373,6 +4227,10 @@ class LinOSShell {
       this.calculatorApp.render(container);
     } else if (appId === 'editor') {
       this.editorApp.render(container);
+    } else if (appId === 'browser') {
+      this.browserApp.render(container);
+    } else if (appId === 'drivers') {
+      this.driverManagerApp.render(container);
     } else {
       container.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;color:var(--text-secondary);">

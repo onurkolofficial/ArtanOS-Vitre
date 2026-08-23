@@ -444,6 +444,13 @@ body.light-theme .settings-device-item:hover {
   border-radius: var(--radius-sm);
 }
 
+.settings-device-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex-shrink: 0;
+}
+
 body.light-theme .settings-device-icon {
   background: rgba(0, 0, 0, 0.04);
 }

@@ -76,6 +76,40 @@ class LinOSSettings {
     this.pipewireBuffer = '128 samples (2.6 ms)';
     this.spatialAudio = true;
     this.vuMeterActive = false;
+    this.batteryHistory = this._generateBatteryHistory();
+  }
+
+  _generateBatteryHistory() {
+    const base = this.shell ? this.shell.state.battery : 88;
+    const points = [];
+    let val = Math.min(100, Math.max(20, base + 10));
+    for (let i = 0; i < 24; i++) {
+      val += (Math.random() - 0.55) * 8;
+      if (val > 100) val = 100;
+      if (val < 15) val = 15 + Math.random() * 5;
+      // charging spikes every ~7 hours
+      if (i % 7 === 0 && i > 0) val = Math.min(100, val + 12 + Math.random() * 8);
+      points.push(Math.round(val));
+    }
+    // ensure last point matches current battery
+    points[points.length - 1] = base;
+    return points;
+  }
+
+  _wifiIconSvg(signal, enabled = true, size = 18) {
+    if (!enabled) {
+      return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none" opacity="0.35"/><path d="M8.5 14.8 A5 5 0 0 1 15.5 14.8" opacity="0.2"/><path d="M6 11.2 A8.5 8.5 0 0 1 18 11.2" opacity="0.2"/><path d="M3.5 7.5 A12.5 12.5 0 0 1 20.5 7.5" opacity="0.2"/><line x1="3" y1="21" x2="21" y2="3" stroke-width="1.6"/></svg>`;
+    }
+    const s = Math.max(0, Math.min(100, signal));
+    const op1 = s >= 20 ? 1 : 0.22;
+    const op2 = s >= 45 ? 1 : 0.22;
+    const op3 = s >= 70 ? 1 : 0.22;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/><path d="M8.5 14.8 A5 5 0 0 1 15.5 14.8" opacity="${op1}"/><path d="M6 11.2 A8.5 8.5 0 0 1 18 11.2" opacity="${op2}"/><path d="M3.5 7.5 A12.5 12.5 0 0 1 20.5 7.5" opacity="${op3}"/></svg>`;
+  }
+
+  _btIconSvg(enabled = true, size = 18) {
+    const op = enabled ? 1 : 0.28;
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" style="opacity:${op}"><path d="M17.71 7.71L12 2h-1v7.59L6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 11 13.41V21h1l5.71-5.71-4.3-4.29 4.3-3.29zM13 5.83l2.88 2.88L13 11.59V5.83zm0 7.58l2.88 2.88L13 16.35v-5.76z"/></svg>`;
   }
 
   render(container) {
@@ -84,13 +118,16 @@ class LinOSSettings {
         <!-- Left Sidebar Navigation -->
         <div class="settings-sidebar">
           <div class="settings-nav-item ${this.currentTab === 'home' ? 'active' : ''}" data-tab="home">🏠 Giriş</div>
-          <div class="settings-nav-item ${this.currentTab === 'network' ? 'active' : ''}" data-tab="network">📶 Ağ ve İnternet</div>
-          <div class="settings-nav-item ${this.currentTab === 'bluetooth' ? 'active' : ''}" data-tab="bluetooth">🔷 Bluetooth</div>
+          <div class="settings-nav-item ${this.currentTab === 'network' ? 'active' : ''}" data-tab="network"><span style="display:inline-flex; align-items:center;">${this._wifiIconSvg(this.shell.state.wifiSignal, this.shell.state.wifiEnabled, 16)}</span> Ağ ve İnternet</div>
+          <div class="settings-nav-item ${this.currentTab === 'bluetooth' ? 'active' : ''}" data-tab="bluetooth"><span style="display:inline-flex; align-items:center;">${this._btIconSvg(this.shell.state.bluetoothEnabled, 16)}</span> Bluetooth</div>
           <div class="settings-nav-item ${this.currentTab === 'appearance' ? 'active' : ''}" data-tab="appearance">🎨 Görünüm & Tema</div>
           <div class="settings-nav-item ${this.currentTab === 'desktop' ? 'active' : ''}" data-tab="desktop">🎛️ Masaüstü & Panel</div>
+          <div class="settings-nav-item ${this.currentTab === 'panels' ? 'active' : ''}" data-tab="panels">⚡ Hızlı Ayarlar & Bildirimler</div>
           <div class="settings-nav-item ${this.currentTab === 'display' ? 'active' : ''}" data-tab="display">🖥️ Ekran & Çözünürlük</div>
+          <div class="settings-nav-item ${this.currentTab === 'power' ? 'active' : ''}" data-tab="power">🔋 Güç Ayarları</div>
           <div class="settings-nav-item ${this.currentTab === 'sound' ? 'active' : ''}" data-tab="sound">🔊 Ses & PipeWire</div>
           <div class="settings-nav-item ${this.currentTab === 'language' ? 'active' : ''}" data-tab="language">🌐 Dil ve Giriş</div>
+          <div class="settings-nav-item ${this.currentTab === 'datetime' ? 'active' : ''}" data-tab="datetime">🕒 Tarih & Saat</div>
           <div class="settings-nav-item ${this.currentTab === 'about' ? 'active' : ''}" data-tab="about">ℹ️ LinOS Hakkında</div>
         </div>
 
@@ -169,14 +206,14 @@ class LinOSSettings {
         <div class="settings-section-title" style="margin-top:14px;">Ayar Kategorileri</div>
         <div class="home-grid-nav">
           <div class="home-nav-card" onclick="linOS.selectSettingsTab('network')">
-            <div class="home-nav-icon">📶</div>
+            <div class="home-nav-icon" style="display:flex; align-items:center; justify-content:center;">${this._wifiIconSvg(this.shell.state.wifiSignal, this.shell.state.wifiEnabled, 26)}</div>
             <div>
               <div class="home-nav-title">Ağ ve İnternet</div>
               <div class="home-nav-desc">Wi-Fi, Ethernet, VPN, Hotspot, Uçak Modu</div>
             </div>
           </div>
           <div class="home-nav-card" onclick="linOS.selectSettingsTab('bluetooth')">
-            <div class="home-nav-icon">🔷</div>
+            <div class="home-nav-icon" style="display:flex; align-items:center; justify-content:center;">${this._btIconSvg(this.shell.state.bluetoothEnabled, 26)}</div>
             <div>
               <div class="home-nav-title">Bluetooth</div>
               <div class="home-nav-desc">Donanım algılandı, cihaz eşleştirme ve ses</div>
@@ -196,11 +233,25 @@ class LinOSSettings {
               <div class="home-nav-desc">Panel davranışı, alt panel ve üst panel ayarları</div>
             </div>
           </div>
+          <div class="home-nav-card" onclick="linOS.selectSettingsTab('panels')">
+            <div class="home-nav-icon">⚡</div>
+            <div>
+              <div class="home-nav-title">Hızlı Ayarlar & Bildirimler</div>
+              <div class="home-nav-desc">Tam ekran panel ve buton sütun sayısı ayarları</div>
+            </div>
+          </div>
           <div class="home-nav-card" onclick="linOS.selectSettingsTab('display')">
             <div class="home-nav-icon">🖥️</div>
             <div>
               <div class="home-nav-title">Ekran & Çözünürlük</div>
               <div class="home-nav-desc">Çoklu monitör düzeni, çözünürlük ve Hz frekansı</div>
+            </div>
+          </div>
+          <div class="home-nav-card" onclick="linOS.selectSettingsTab('power')">
+            <div class="home-nav-icon">🔋</div>
+            <div>
+              <div class="home-nav-title">Güç Ayarları</div>
+              <div class="home-nav-desc">Batarya kullanımı ve güç modu yönetimi</div>
             </div>
           </div>
           <div class="home-nav-card" onclick="linOS.selectSettingsTab('sound')">
@@ -215,6 +266,13 @@ class LinOSSettings {
             <div>
               <div class="home-nav-title">Dil ve Giriş</div>
               <div class="home-nav-desc">Sistem dili, Türkçe Q/F klavye ve yazım denetimi</div>
+            </div>
+          </div>
+          <div class="home-nav-card" onclick="linOS.selectSettingsTab('datetime')">
+            <div class="home-nav-icon">🕒</div>
+            <div>
+              <div class="home-nav-title">Tarih & Saat</div>
+              <div class="home-nav-desc">Otomatik güncelleme, bölge ve tarih/saat formatları</div>
             </div>
           </div>
           <div class="home-nav-card" onclick="linOS.selectSettingsTab('about')">
@@ -237,7 +295,7 @@ class LinOSSettings {
         <div class="settings-card" style="background:linear-gradient(135deg, rgba(59,130,246,0.14), rgba(37,99,235,0.06));border-color:rgba(59,130,246,0.3);padding:14px 16px;">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <div style="display:flex;align-items:center;gap:12px;">
-              <div style="font-size:26px;">${isAirplaneOn ? '✈️' : (isWifiOn ? '📶' : '🚫')}</div>
+              <div style="font-size:26px;">${isAirplaneOn ? '✈️' : (isWifiOn ? this._wifiIconSvg(this.shell.state.wifiSignal, true, 26) : this._wifiIconSvg(0,false,26))}</div>
               <div>
                 <div style="font-size:14px;font-weight:700;color:var(--text-main);">
                   ${isAirplaneOn ? 'Uçak Modu Aktif' : (isWifiOn ? `Bağlı: ${this.shell.state.wifiSsid}` : 'İnternet Bağlantısı Yok')}
@@ -269,7 +327,7 @@ class LinOSSettings {
               <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;margin-bottom:6px;">BAĞLI AĞ</div>
               <div class="settings-device-item" style="background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.3);">
                 <div class="settings-device-info">
-                  <div class="settings-device-icon" style="color:var(--accent-primary);">📶</div>
+                  <div class="settings-device-icon" style="color:var(--accent-primary);">${this._wifiIconSvg(95, true, 18)}</div>
                   <div>
                     <div class="settings-device-name">
                       <span>${this.shell.state.wifiSsid}</span>
@@ -291,7 +349,7 @@ class LinOSSettings {
               <div class="settings-device-list">
                 <div class="settings-device-item">
                   <div class="settings-device-info">
-                    <div class="settings-device-icon">📶</div>
+                    <div class="settings-device-icon">${this._wifiIconSvg(80, true, 18)}</div>
                     <div>
                       <div class="settings-device-name">Ofis-Guest-5G</div>
                       <div class="settings-device-sub">Sinyal: %80 • WPA2 Korumalı</div>
@@ -302,7 +360,7 @@ class LinOSSettings {
 
                 <div class="settings-device-item">
                   <div class="settings-device-info">
-                    <div class="settings-device-icon">📶</div>
+                    <div class="settings-device-icon">${this._wifiIconSvg(65, true, 18)}</div>
                     <div>
                       <div class="settings-device-name">Fiber_Net_Home</div>
                       <div class="settings-device-sub">Sinyal: %65 • WPA3 Korumalı</div>
@@ -444,7 +502,7 @@ class LinOSSettings {
         <div class="settings-card" style="background:linear-gradient(135deg, rgba(37,99,235,0.12), rgba(99,102,241,0.06));border-color:rgba(59,130,246,0.3);padding:14px 16px;">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <div style="display:flex;align-items:center;gap:12px;">
-              <div style="font-size:26px;">🔷</div>
+              <div style="font-size:26px; display:flex; align-items:center; justify-content:center;">${this._btIconSvg(true, 26)}</div>
               <div>
                 <div style="font-size:14px;font-weight:700;color:var(--text-main);">
                   Intel Wireless Bluetooth 5.3
@@ -609,7 +667,8 @@ class LinOSSettings {
         </div>
 
         <div class="settings-section-title" style="margin-top:12px;">Görsel Efektler</div>
-        <div class="settings-card">
+        ${this.shell.state.powerProfile === 'power-saver' ? '<div style="padding:8px 10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.3); border-radius:6px; font-size:11.5px; color:#f59e0b; margin-bottom:8px;">⚠️ Güç Tasarrufu modunda şeffaflık ve gölge efektleri pil ömrü için kapalı ve değiştirilemez.</div>' : ''}
+        <div class="settings-card ${this.shell.state.powerProfile === 'power-saver' ? 'disabled' : ''}">
           <div class="settings-row" id="row-toggle-blur">
             <div>
               <div style="font-weight:600;color:var(--text-main);">Şeffaflık ve Bulanıklık (Blur Efekti)</div>
@@ -621,7 +680,7 @@ class LinOSSettings {
           </div>
         </div>
 
-        <div class="settings-card" style="margin-top:8px;">
+        <div class="settings-card ${this.shell.state.powerProfile === 'power-saver' ? 'disabled' : ''}" style="margin-top:8px;">
           <div class="settings-row" id="row-toggle-shadows">
             <div>
               <div style="font-weight:600;color:var(--text-main);">Gölgeler</div>
@@ -643,11 +702,13 @@ class LinOSSettings {
       });
 
       content.querySelector('#row-toggle-blur')?.addEventListener('click', () => {
+        if (this.shell.state.powerProfile === 'power-saver') return;
         this.shell.setBlurEnabled(!this.shell.state.blurEnabled);
         this.renderTab('appearance');
       });
 
       content.querySelector('#row-toggle-shadows')?.addEventListener('click', () => {
+        if (this.shell.state.powerProfile === 'power-saver') return;
         this.shell.setShadowsEnabled(!this.shell.state.shadowsEnabled);
         this.renderTab('appearance');
       });
@@ -679,6 +740,18 @@ class LinOSSettings {
             </div>
             <div class="mode-option-desc">
               Üstte saat ve durum paneli, altta bağımsız uygulama dockbar'ı yer alır.
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-card" style="margin-top:8px;">
+          <div class="settings-row" id="row-toggle-panel-seconds">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Panel saatinde saniyeyi göster</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Sistem saatinde saniyeyi gösterir.</div>
+            </div>
+            <div class="settings-toggle-switch ${this.shell.state.showPanelSeconds ? 'active' : ''}" id="setting-toggle-panel-seconds">
+              <div class="settings-toggle-thumb"></div>
             </div>
           </div>
         </div>
@@ -779,6 +852,11 @@ class LinOSSettings {
         this.renderTab('desktop');
       });
 
+      content.querySelector('#row-toggle-panel-seconds')?.addEventListener('click', () => {
+        this.shell.setShowPanelSeconds(!this.shell.state.showPanelSeconds);
+        this.renderTab('desktop');
+      });
+
       if (isDouble) {
         content.querySelector('#row-toggle-top-floating')?.addEventListener('click', () => {
           this.shell.setTopFloating(!this.shell.state.topFloating);
@@ -819,6 +897,72 @@ class LinOSSettings {
           this.renderTab('desktop');
         });
       }
+    } else if (tab === 'panels') {
+      const qsFull = !!this.shell.quickSettingsState.fullPanel;
+      const notifFull = !!this.shell.quickSettingsState.notifFullPanel;
+      const cols = this.shell.quickSettingsState.columns || 2;
+      content.innerHTML = `
+        <div class="settings-section-title">Bildirimler</div>
+        <div class="settings-card">
+          <div class="settings-row" id="row-toggle-notif-full">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Tam ekran panel</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Bildirim merkezi yüksekliğini tam ekran yapar, kapalı iken içerik kadar olur</div>
+            </div>
+            <div class="settings-toggle-switch ${notifFull ? 'active' : ''}" id="setting-toggle-notif-full">
+              <div class="settings-toggle-thumb"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-title" style="margin-top:16px;">Hızlı Ayarlar</div>
+        <div class="settings-card">
+          <div class="settings-row" id="row-toggle-qs-full">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Tam ekran panel</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Hızlı ayarlar panel yüksekliğini tam ekran yapar, kapalı iken içerik kadar olur</div>
+            </div>
+            <div class="settings-toggle-switch ${qsFull ? 'active' : ''}" id="setting-toggle-qs-full">
+              <div class="settings-toggle-thumb"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-card" style="margin-top:8px;">
+          <div class="settings-row" style="cursor:default;">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Buton sütun sayısı</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Hızlı ayarlar ızgarasında bir satırda kaç buton gösterileceği</div>
+            </div>
+            <div class="settings-btn-group">
+              <button class="settings-select-btn ${cols === 1 ? 'active' : ''}" id="btn-qs-col-1">1</button>
+              <button class="settings-select-btn ${cols === 2 ? 'active' : ''}" id="btn-qs-col-2">2</button>
+              <button class="settings-select-btn ${cols === 3 ? 'active' : ''}" id="btn-qs-col-3">3</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      content.querySelector('#row-toggle-notif-full')?.addEventListener('click', () => {
+        this.shell.setNotificationsFullPanel(!this.shell.quickSettingsState.notifFullPanel);
+        this.renderTab('panels');
+      });
+      content.querySelector('#row-toggle-qs-full')?.addEventListener('click', () => {
+        this.shell.setQuickSettingsFullPanel(!this.shell.quickSettingsState.fullPanel);
+        this.renderTab('panels');
+      });
+      content.querySelector('#btn-qs-col-1')?.addEventListener('click', () => {
+        this.shell.setQuickSettingsColumns(1);
+        this.renderTab('panels');
+      });
+      content.querySelector('#btn-qs-col-2')?.addEventListener('click', () => {
+        this.shell.setQuickSettingsColumns(2);
+        this.renderTab('panels');
+      });
+      content.querySelector('#btn-qs-col-3')?.addEventListener('click', () => {
+        this.shell.setQuickSettingsColumns(3);
+        this.renderTab('panels');
+      });
     } else if (tab === 'display') {
       const currentDisp = this.displays.find(d => d.id === this.selectedDisplayId) || this.displays[0];
 
@@ -1102,6 +1246,137 @@ class LinOSSettings {
       // Setup Drag & Drop with Magnetic Snapping
       this.setupDisplayArrangementDrag(content);
 
+    } else if (tab === 'power') {
+      const battery = this.shell.state.battery ?? 88;
+      const isCharging = !!this.shell.state.isCharging;
+      const profile = this.shell.state.powerProfile || 'balanced';
+      const history = this.batteryHistory || this._generateBatteryHistory();
+      // Build SVG points for 24h graph
+      const w = 240, h = 80, pad = 6;
+      const points = history.map((v, i) => {
+        const x = pad + (i / (history.length - 1)) * (w - pad * 2);
+        const y = h - pad - (v / 100) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const areaPoints = `${pad},${h - pad} ` + points + ` ${w - pad},${h - pad}`;
+      const labels = ['Ruh Hali: ' + (battery > 80 ? 'Mükemmel' : battery > 40 ? 'İyi' : 'Düşük'), isCharging ? 'Şarj Oluyor' : 'Pilde'];
+      content.innerHTML = `
+        <div class="settings-section-title">Batarya Kullanımı</div>
+        <div class="settings-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div style="width:48px;height:48px; border-radius:8px; background:linear-gradient(135deg, #10b981 0%, #059669 100%); display:flex; align-items:center; justify-content:center; font-size:22px; color:#fff;">🔋</div>
+              <div>
+                <div style="font-size:22px; font-weight:800; color:var(--text-main); line-height:1;">%${battery} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">${isCharging ? '⚡ Şarj Oluyor' : 'Pilde'}</span></div>
+                <div style="font-size:11px; color:var(--text-secondary); margin-top:2px;">${profile === 'power-saver' ? 'Güç Tasarrufu aktif' : profile === 'performance' ? 'Performans modu' : 'Dengeli mod'} • Sağlık: %96 • Döngü: 214</div>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:11px; color:var(--text-muted);">Tahmini Kalan</div>
+              <div style="font-size:13px; font-weight:700; color:var(--text-main);">${isCharging ? '1s 12dk (dolana kadar)' : '6s 24dk'}</div>
+            </div>
+          </div>
+
+          <div style="height:120px; background:rgba(0,0,0,0.22); border:1px solid var(--surface-border); border-radius:6px; padding:8px; margin-top:12px; position:relative; overflow:hidden;">
+            <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%; height:100%; display:block;">
+              <defs>
+                <linearGradient id="batGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.35"/>
+                  <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <!-- grid lines -->
+              <line x1="${pad}" y1="${h/2}" x2="${w-pad}" y2="${h/2}" stroke="rgba(255,255,255,0.06)" stroke-width="1" stroke-dasharray="3 3"/>
+              <line x1="${pad}" y1="${pad}" x2="${w-pad}" y2="${pad}" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+              <line x1="${pad}" y1="${h-pad}" x2="${w-pad}" y2="${h-pad}" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+              <polygon points="${areaPoints}" fill="url(#batGrad)"/>
+              <polyline points="${points}" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+              ${history.map((v,i) => {
+                const x = pad + (i / (history.length - 1)) * (w - pad * 2);
+                const y = h - pad - (v / 100) * (h - pad * 2);
+                const isLast = i === history.length -1;
+                return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${isLast ? 3 : 1.6}" fill="${isLast ? '#10b981' : '#60a5fa'}" stroke="#fff" stroke-width="${isLast?1:0.6}"/>`;
+              }).join('')}
+            </svg>
+            <div style="position:absolute; left:8px; top:6px; font-size:10px; color:var(--text-muted);">%100</div>
+            <div style="position:absolute; left:8px; top:50%; transform:translateY(-50%); font-size:10px; color:var(--text-muted);">%50</div>
+            <div style="position:absolute; left:8px; bottom:6px; font-size:10px; color:var(--text-muted);">%0</div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--text-muted); margin-top:4px;">
+            <span>24s önce</span><span>12s</span><span>Şimdi</span>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px;">
+            <div style="background:rgba(255,255,255,0.03); border:1px solid var(--surface-border); border-radius:6px; padding:10px; text-align:center;">
+              <div style="font-size:11px; color:var(--text-muted);">Günlük Tüketim</div>
+              <div style="font-size:12px; font-weight:700; color:var(--text-main); margin-top:2px;">1.2 kWh</div>
+              <div style="font-size:10px; color:#34d399;">↓ %8 dün</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); border:1px solid var(--surface-border); border-radius:6px; padding:10px; text-align:center;">
+              <div style="font-size:11px; color:var(--text-muted);">Ekran Süresi</div>
+              <div style="font-size:12px; font-weight:700; color:var(--text-main); margin-top:2px;">4s 18dk</div>
+              <div style="font-size:10px; color:var(--text-secondary);">bugün</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); border:1px solid var(--surface-border); border-radius:6px; padding:10px; text-align:center;">
+              <div style="font-size:11px; color:var(--text-muted);">En Yoğun Uygulama</div>
+              <div style="font-size:12px; font-weight:700; color:var(--text-main); margin-top:2px;">🌐 Tarayıcı %24</div>
+              <div style="font-size:10px; color:var(--text-secondary);">/ Firefox</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-title" style="margin-top:16px;">Güç Modu</div>
+        <div class="settings-card">
+          <div style="font-size:11.5px; color:var(--text-secondary); margin-bottom:10px;">Performans ile pil ömrü arasında dengeyi seçin. Güç tasarrufu modunda şeffaflık (blur) ve gölgeler enerji tasarrufu için kapatılır.</div>
+          <div class="panel-mode-picker" style="grid-template-columns:repeat(3,1fr);">
+            <div class="mode-option-card ${profile === 'power-saver' ? 'selected' : ''}" id="power-card-saver">
+              <div class="mode-option-title">🌿 Güç Tasarrufu</div>
+              <div class="mode-option-desc">Maksimum pil ömrü. CPU/GPU kısılır, arka plan kısıtlanır, şeffaflık ve gölgeler kapalı.</div>
+              ${profile === 'power-saver' ? '<div style="margin-top:6px; font-size:11px; color:#34d399; font-weight:600;">✓ Etkin</div>' : ''}
+            </div>
+            <div class="mode-option-card ${profile === 'balanced' ? 'selected' : ''}" id="power-card-balanced">
+              <div class="mode-option-title">⚖️ Dengeli</div>
+              <div class="mode-option-desc">Günlük kullanım için önerilen. Performans ve pil dengesi.</div>
+              ${profile === 'balanced' ? '<div style="margin-top:6px; font-size:11px; color:#34d399; font-weight:600;">✓ Etkin</div>' : ''}
+            </div>
+            <div class="mode-option-card ${profile === 'performance' ? 'selected' : ''}" id="power-card-performance">
+              <div class="mode-option-title">🚀 Performans</div>
+              <div class="mode-option-desc">Maksimum hız. Oyun ve render için, pil daha hızlı tükenir.</div>
+              ${profile === 'performance' ? '<div style="margin-top:6px; font-size:11px; color:#34d399; font-weight:600;">✓ Etkin</div>' : ''}
+            </div>
+          </div>
+          ${profile === 'power-saver' ? '<div style="margin-top:10px; padding:8px 10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.3); border-radius:6px; font-size:11.5px; color:#f59e0b;">⚠️ Güç tasarrufu aktifken şeffaflık (blur) ve gölge efektleri devre dışı bırakıldı.</div>' : ''}
+        </div>
+
+        <div class="settings-card" style="margin-top:10px; flex-direction:row; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="font-weight:600; color:var(--text-main);">Otomatik Güç Tasarrufu</div>
+            <div style="font-size:11.5px; color:var(--text-secondary);">Pil %20 altına düşünce otomatik geçiş</div>
+          </div>
+          <div class="settings-toggle-switch ${this.shell.state.autoPowerSaver ? 'active' : ''}" id="power-auto-toggle">
+            <div class="settings-toggle-thumb"></div>
+          </div>
+        </div>
+      `;
+
+      content.querySelector('#power-card-saver')?.addEventListener('click', () => {
+        this.shell.setPowerProfile('power-saver');
+        this.batteryHistory = this._generateBatteryHistory();
+        this.renderTab('power');
+      });
+      content.querySelector('#power-card-balanced')?.addEventListener('click', () => {
+        this.shell.setPowerProfile('balanced');
+        this.renderTab('power');
+      });
+      content.querySelector('#power-card-performance')?.addEventListener('click', () => {
+        this.shell.setPowerProfile('performance');
+        this.renderTab('power');
+      });
+      content.querySelector('#power-auto-toggle')?.parentElement?.addEventListener('click', () => {
+        this.shell.state.autoPowerSaver = !this.shell.state.autoPowerSaver;
+        try { localStorage.setItem('linos_auto_power_saver', String(this.shell.state.autoPowerSaver)); } catch(e){}
+        this.renderTab('power');
+      });
     } else if (tab === 'sound') {
       const isMuted = this.shell.state.isMuted;
       const masterVol = this.shell.state.volume;
@@ -1997,6 +2272,142 @@ class LinOSSettings {
       // Setup Keyboard Visual Live Tester
       this.setupKeyboardTestListeners(content);
 
+    } else if (tab === 'datetime') {
+      const autoOn = !!this.shell.state.autoDateTime;
+      const timeFmt = this.shell.state.timeFormat || '24h';
+      const dateFmt = this.shell.state.dateFormat || 'DD.MM.YYYY';
+      const region = this.shell.state.regionalFormat || 'tr_TR';
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2,'0');
+      const monthLong = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][now.getMonth()];
+      const previewTime = (() => {
+        let h = now.getHours();
+        let ampm = '';
+        if (timeFmt === '12h') { ampm = h >= 12 ? ' ÖS' : ' ÖÖ'; h = h % 12 || 12; }
+        const hh = String(h).padStart(2,'0');
+        const mm = pad(now.getMinutes());
+        const ss = pad(now.getSeconds());
+        return this.shell.state.showPanelSeconds ? `${hh}:${mm}:${ss}${ampm}` : `${hh}:${mm}${ampm}`;
+      })();
+      const previewDate = (() => {
+        const dd = pad(now.getDate());
+        const mm = pad(now.getMonth()+1);
+        const yyyy = now.getFullYear();
+        if (dateFmt === 'MM/DD/YYYY') return `${mm}/${dd}/${yyyy}`;
+        if (dateFmt === 'YYYY-MM-DD') return `${yyyy}-${mm}-${dd}`;
+        if (dateFmt === 'DD Month YYYY') return `${now.getDate()} ${monthLong} ${yyyy}`;
+        return `${dd}.${mm}.${yyyy}`;
+      })();
+      content.innerHTML = `
+        <div class="settings-section-title">Tarih ve Saat</div>
+        <div class="settings-card" style="background:linear-gradient(135deg, rgba(59,130,246,0.14), rgba(16,185,129,0.08)); border-color:rgba(59,130,246,0.3);">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div style="font-size:32px;">🕒</div>
+              <div>
+                <div style="font-size:18px; font-weight:800; color:var(--text-main);">${previewTime}</div>
+                <div style="font-size:12px; color:var(--text-secondary);">${previewDate} • ${region}</div>
+              </div>
+            </div>
+            <div style="text-align:right; font-size:11px; color:var(--text-muted);">${autoOn ? 'Otomatik (NTP) • Eşzamanlı' : 'Elle ayarlı'}</div>
+          </div>
+        </div>
+
+        <div class="settings-card" style="margin-top:10px;">
+          <div class="settings-row" id="row-toggle-auto-datetime">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Otomatik tarih ve saat</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Ağ üzerinden (NTP) otomatik güncelle, kapalı iken elle ayarlayabilirsiniz</div>
+            </div>
+            <div class="settings-toggle-switch ${autoOn ? 'active' : ''}" id="setting-toggle-auto-datetime">
+              <div class="settings-toggle-thumb"></div>
+            </div>
+          </div>
+          ${!autoOn ? `
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; padding-top:10px; border-top:1px solid var(--surface-border);">
+              <div>
+                <div style="font-size:11px; font-weight:600; color:var(--text-muted); margin-bottom:4px;">TARİH</div>
+                <input type="date" id="manual-date-input" value="${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}" style="width:100%; background:rgba(0,0,0,0.25); border:1px solid var(--surface-border); border-radius:6px; padding:7px 10px; color:var(--text-main); font-size:12px;" />
+              </div>
+              <div>
+                <div style="font-size:11px; font-weight:600; color:var(--text-muted); margin-bottom:4px;">SAAT</div>
+                <input type="time" id="manual-time-input" step="1" value="${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}" style="width:100%; background:rgba(0,0,0,0.25); border:1px solid var(--surface-border); border-radius:6px; padding:7px 10px; color:var(--text-main); font-size:12px;" />
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+              <button class="settings-action-btn" id="btn-apply-manual-datetime">Uygula</button>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="settings-section-title" style="margin-top:14px;">Bölgesel Ayarlar</div>
+        <div class="settings-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 0;">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Bölge</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Tarih, saat ve sayıların bölgesel gösterimi</div>
+            </div>
+            <select class="settings-select-dropdown" id="select-datetime-region">
+              <option value="tr_TR" ${region==='tr_TR'?'selected':''}>🇹🇷 Türkiye (tr_TR)</option>
+              <option value="en_US" ${region==='en_US'?'selected':''}>🇺🇸 Amerika (en_US)</option>
+              <option value="de_DE" ${region==='de_DE'?'selected':''}>🇩🇪 Almanya (de_DE)</option>
+              <option value="fr_FR" ${region==='fr_FR'?'selected':''}>🇫🇷 Fransa (fr_FR)</option>
+              <option value="az_AZ" ${region==='az_AZ'?'selected':''}>🇦🇿 Azerbaycan (az_AZ)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-section-title" style="margin-top:14px;">Biçimlendirme</div>
+        <div class="settings-card">
+          <div style="display:flex; align-items:center; justify-content:space-between; padding:4px 0;">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Tarih Formatı</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">Panel ve takvimde kullanılacak tarih biçimi</div>
+            </div>
+            <select class="settings-select-dropdown" id="select-date-format">
+              <option value="DD.MM.YYYY" ${dateFmt==='DD.MM.YYYY'?'selected':''}>GG.AA.YYYY — 20.08.2026</option>
+              <option value="MM/DD/YYYY" ${dateFmt==='MM/DD/YYYY'?'selected':''}>AA/GG/YYYY — 08/20/2026</option>
+              <option value="YYYY-MM-DD" ${dateFmt==='YYYY-MM-DD'?'selected':''}>YYYY-AA-GG — 2026-08-20</option>
+              <option value="DD Month YYYY" ${dateFmt==='DD Month YYYY'?'selected':''}>GG Ay YYYY — 20 Ağustos 2026</option>
+            </select>
+          </div>
+          <div style="border-top:1px solid var(--surface-border); margin-top:10px; padding-top:10px; display:flex; align-items:center; justify-content:space-between;">
+            <div>
+              <div style="font-weight:600;color:var(--text-main);">Saat Formatı</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);">12 saat (ÖÖ/ÖS) veya 24 saat</div>
+            </div>
+            <div class="settings-btn-group">
+              <button class="settings-select-btn ${timeFmt==='24h'?'active':''}" id="btn-time-24h">24 Saat</button>
+              <button class="settings-select-btn ${timeFmt==='12h'?'active':''}" id="btn-time-12h">12 Saat</button>
+            </div>
+          </div>
+        </div>
+      `;
+      content.querySelector('#row-toggle-auto-datetime')?.addEventListener('click', () => {
+        this.shell.setAutoDateTime(!this.shell.state.autoDateTime);
+        this.renderTab('datetime');
+      });
+      content.querySelector('#select-datetime-region')?.addEventListener('change', (e) => {
+        this.shell.setRegionalFormat(e.target.value);
+        this.renderTab('datetime');
+      });
+      content.querySelector('#select-date-format')?.addEventListener('change', (e) => {
+        this.shell.setDateFormat(e.target.value);
+        this.renderTab('datetime');
+      });
+      content.querySelector('#btn-time-24h')?.addEventListener('click', () => {
+        this.shell.setTimeFormat('24h');
+        this.renderTab('datetime');
+      });
+      content.querySelector('#btn-time-12h')?.addEventListener('click', () => {
+        this.shell.setTimeFormat('12h');
+        this.renderTab('datetime');
+      });
+      content.querySelector('#btn-apply-manual-datetime')?.addEventListener('click', () => {
+        const d = content.querySelector('#manual-date-input')?.value;
+        const t = content.querySelector('#manual-time-input')?.value;
+        this.shell.showToast('Tarih & Saat', d && t ? `${d} ${t} ayarlandı` : 'Tarih ve saat ayarlandı', '🕒');
+      });
     } else if (tab === 'about') {
       content.innerHTML = `
         <div class="settings-section-title">LinOS Linux Hakkında</div>
