@@ -226,6 +226,36 @@ def build_all_deb():
         files_map=sysmon_files
     )
 
+    # 7. linos-calculator
+    calculator_files = [
+        ("config/bin/linos-calculator", "usr/bin", True),
+        ("config/xdg/applications/linos-calculator.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-calculator",
+        version=version,
+        section="utils",
+        desc_summary="LinOS Calculator",
+        desc_body="Normal and advanced (scientific) calculator with a modern, theme-aware interface.",
+        depends="python3",
+        files_map=calculator_files
+    )
+
+    # 8. linos-text-editor
+    texteditor_files = [
+        ("config/bin/linos-text-editor", "usr/bin", True),
+        ("config/xdg/applications/linos-text-editor.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-text-editor",
+        version=version,
+        section="utils",
+        desc_summary="LinOS Text Editor",
+        desc_body="Lightweight text and code editor with adjustable font, size, and line numbers.",
+        depends="python3",
+        files_map=texteditor_files
+    )
+
     # Cleanup temporary build dir
     shutil.rmtree(BUILD_ROOT, ignore_errors=True)
 

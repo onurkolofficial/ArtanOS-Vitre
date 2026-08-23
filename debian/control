@@ -14,8 +14,10 @@ Depends: ${misc:Depends}, ${python3:Depends},
  linos-settings (= ${binary:Version}) | linos-settings,
  linos-store (= ${binary:Version}) | linos-store,
  linos-files (= ${binary:Version}) | linos-files,
- linos-sysmon (= ${binary:Version}) | linos-sysmon,
- labwc | wayfire | sway,
+  linos-sysmon (= ${binary:Version}) | linos-sysmon,
+  linos-calculator (= ${binary:Version}) | linos-calculator,
+  linos-text-editor (= ${binary:Version}) | linos-text-editor,
+  labwc | wayfire | sway,
  pipewire,
  pipewire-pulse,
  wireplumber,
@@ -24,10 +26,7 @@ Depends: ${misc:Depends}, ${python3:Depends},
  upower,
  brightnessctl,
  fonts-inter | fonts-dejavu,
- alsa-utils
-Recommends:
- firefox-esr | chromium,
- nautilus | thunar
+  alsa-utils
 Description: LinOS Custom Desktop Environment (Core & Shell)
  A modern, modular, and lightweight Wayland-based desktop environment
  specifically crafted for the Debian-based LinOS Linux distribution.
@@ -70,4 +69,21 @@ Architecture: all
 Section: admin
 Depends: ${misc:Depends}, python3
 Description: LinOS System Resource Monitor
- Real-time CPU, RAM, NVMe storage, and process resource utilization monitor.
+  Real-time CPU, RAM, NVMe storage, and process resource utilization monitor.
+
+Package: linos-calculator
+Architecture: all
+Section: utils
+Depends: ${misc:Depends}, python3
+Description: LinOS Calculator
+  Normal and advanced (scientific) calculator with a modern, theme-aware
+  interface built for the LinOS desktop environment.
+
+Package: linos-text-editor
+Architecture: all
+Section: utils
+Depends: ${misc:Depends}, python3
+Description: LinOS Text Editor
+  Lightweight text and code editor with adjustable font, size, and line-number
+  display, built for the LinOS desktop environment.
+

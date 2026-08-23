@@ -145,12 +145,11 @@ class AppsManager:
         return [
             {"id": "linos-settings", "name": "LinOS Ayarlar", "exec": "linos-settings", "icon": "preferences-system", "comment": "Sistem ve masaüstü tercihleri", "category_display": "Ayarlar & Yapılandırma"},
             {"id": "linos-terminal", "name": "LinOS Terminal", "exec": "x-terminal-emulator", "icon": "utilities-terminal", "comment": "Gelişmiş komut satırı arayüzü", "category_display": "Sistem Araçları"},
-            {"id": "linos-files", "name": "Dosya Yöneticisi", "exec": "nautilus", "icon": "system-file-manager", "comment": "Dosya ve klasörleri görüntüle", "category_display": "Sistem Araçları"},
-            {"id": "firefox", "name": "Web Tarayıcısı", "exec": "firefox", "icon": "firefox", "comment": "İnternette güvenle gezinin", "category_display": "İnternet & Ağ"},
+            {"id": "linos-files", "name": "Dosya Yöneticisi", "exec": "linos-files", "icon": "system-file-manager", "comment": "Dosya ve klasörleri görüntüle", "category_display": "Sistem Araçları"},
+            {"id": "calc", "name": "Hesap Makinesi", "exec": "linos-calculator", "icon": "accessories-calculator", "comment": "Hızlı ve gelişmiş matematiksel hesaplamalar", "category_display": "Yardımcı Programlar"},
+            {"id": "editor", "name": "Metin Düzenleyici", "exec": "linos-text-editor", "icon": "accessories-text-editor", "comment": "Kod ve metin düzenleme", "category_display": "Ofis & Belgeler"},
             {"id": "vlc", "name": "Medya Oynatıcı", "exec": "vlc", "icon": "vlc", "comment": "Video ve ses dosyalarını oynat", "category_display": "Medya & Ses"},
             {"id": "code", "name": "Kod Editörü", "exec": "code", "icon": "code", "comment": "Kaynak kod ve proje geliştirme", "category_display": "Geliştirme"},
-            {"id": "calc", "name": "Hesap Makinesi", "exec": "gnome-calculator", "icon": "accessories-calculator", "comment": "Hızlı matematiksel hesaplamalar", "category_display": "Yardımcı Programlar"},
-            {"id": "text-editor", "name": "Metin Düzenleyici", "exec": "gedit", "icon": "accessories-text-editor", "comment": "Belgeleri ve notları düzenle", "category_display": "Ofis & Belgeler"},
         ]
 
 

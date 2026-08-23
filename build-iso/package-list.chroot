@@ -62,10 +62,7 @@ python3-pip
 python3-psutil
 
 # Default Standard Utilities
-nautilus
-gnome-calculator
-gedit
-firefox-esr
+# (nautilus, gnome-calculator, gedit, firefox-esr removed - replaced by LinOS native apps)
 
 # Graphical Installer (Calamares)
 calamares

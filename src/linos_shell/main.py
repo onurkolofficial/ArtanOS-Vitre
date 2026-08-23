@@ -198,7 +198,7 @@ def run_server(port: int = 8080):
         httpd.serve_forever()
 
 
-VALID_APPS = {"terminal", "store", "files", "sysmon", "settings"}
+VALID_APPS = {"terminal", "store", "files", "sysmon", "settings", "calculator", "editor"}
 
 
 def main():

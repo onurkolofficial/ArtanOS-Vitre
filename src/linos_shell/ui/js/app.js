@@ -92,14 +92,14 @@ class LinOSShell {
     }
 
     // Pinned Apps in Dock
-    this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'browser'];
+    this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'calculator', 'editor'];
     try {
       const savedPinned = JSON.parse(localStorage.getItem('linos_pinned_apps'));
       if (Array.isArray(savedPinned) && savedPinned.length > 0) {
         this.pinnedApps = savedPinned;
       }
     } catch (e) {
-      this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'browser'];
+      this.pinnedApps = ['files', 'terminal', 'store', 'settings', 'sysmon', 'calculator', 'editor'];
     }
 
     // Desktop Shortcuts (Grid column and row based)
@@ -224,7 +224,7 @@ class LinOSShell {
       { id: 'browser', name: 'Web Tarayıcısı', icon: '🌐', category: 'İnternet & Ağ', desc: 'Hızlı ve güvenli web tarayıcısı' },
       { id: 'editor', name: 'Metin Düzenleyici', icon: '📝', category: 'Ofis & Belgeler', desc: 'Kod ve metin düzenleme' },
       { id: 'media', name: 'Medya Oynatıcı', icon: '🎵', category: 'Medya & Ses', desc: 'Müzik ve video oynatıcı' },
-      { id: 'calc', name: 'Hesap Makinesi', icon: '🧮', category: 'Yardımcı Programlar', desc: 'Matematiksel işlemler' }
+      { id: 'calculator', name: 'Hesap Makinesi', icon: '🧮', category: 'Yardımcı Programlar', desc: 'Normal ve gelişmiş modlu hesap makinesi' }
     ];
 
     // Modular Sub-Application Engines
@@ -233,6 +233,8 @@ class LinOSShell {
     this.settingsApp = new LinOSSettings(this);
     this.filesApp = new LinOSFiles(this);
     this.sysmonApp = new LinOSSysMon(this);
+    this.calculatorApp = new LinOSCalculator(this);
+    this.editorApp = new LinOSTextEditor(this);
 
     // Compatibility references
     this.storeCatalog = this.storeApp.catalog;
@@ -299,7 +301,7 @@ class LinOSShell {
     try {
       const params = new URLSearchParams(window.location.search);
       const target = (params.get('app') || '').toLowerCase();
-      const valid = ['terminal', 'store', 'files', 'sysmon', 'settings'];
+      const valid = ['terminal', 'store', 'files', 'sysmon', 'settings', 'calculator', 'editor'];
       if (target && valid.includes(target)) {
         setTimeout(() => this.openApp(target), 250);
       }
@@ -1795,8 +1797,8 @@ class LinOSShell {
     win.style.zIndex = this.windowZIndex;
 
     const saved = this.savedWindowSizes[winObj.appId];
-    const initialWidth = saved?.width || (winObj.appId === 'store' ? 840 : (winObj.appId === 'settings' ? 860 : (winObj.appId === 'files' ? 860 : 620)));
-    const initialHeight = saved?.height || (winObj.appId === 'store' ? 560 : (winObj.appId === 'settings' ? 520 : (winObj.appId === 'files' ? 540 : 440)));
+    const initialWidth = saved?.width || (winObj.appId === 'store' ? 840 : (winObj.appId === 'editor' ? 760 : (winObj.appId === 'calculator' ? 384 : (winObj.appId === 'settings' ? 860 : (winObj.appId === 'files' ? 860 : 620)))));
+    const initialHeight = saved?.height || (winObj.appId === 'store' ? 560 : (winObj.appId === 'editor' ? 540 : (winObj.appId === 'calculator' ? 600 : (winObj.appId === 'settings' ? 520 : (winObj.appId === 'files' ? 540 : 440)))));
 
     const offset = (this.openWindows.length * 24) % 120;
     const baseTop = (this.state.panelMode === 'double') ? 56 : 10;
@@ -3367,6 +3369,10 @@ class LinOSShell {
       this.filesApp.render(container);
     } else if (appId === 'sysmon') {
       this.sysmonApp.render(container);
+    } else if (appId === 'calculator') {
+      this.calculatorApp.render(container);
+    } else if (appId === 'editor') {
+      this.editorApp.render(container);
     } else {
       container.innerHTML = `
         <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;color:var(--text-secondary);">

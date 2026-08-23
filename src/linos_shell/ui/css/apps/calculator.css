@@ -1,0 +1,244 @@
+/* ==========================================================================
+   LinOS Hesap Makinesi (Calculator) Layout & Components
+   Tasarım sistemine uyumlu: koyu/cam yüzeyler, accent gradient, yuvarlak köşeler
+   ========================================================================== */
+.calc-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 14px;
+  gap: 12px;
+  background: rgba(14, 18, 24, 0.85);
+  overflow: hidden;
+}
+
+body.light-theme .calc-app {
+  background: rgba(255, 255, 255, 0.82);
+}
+
+/* ---- Mode switch ---- */
+.calc-mode-switch {
+  display: flex;
+  gap: 6px;
+  align-self: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-full);
+  padding: 3px;
+}
+
+body.light-theme .calc-mode-switch {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.calc-mode-switch button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 16px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.calc-mode-switch button.active {
+  background: var(--accent-gradient);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+}
+
+/* ---- Display ---- */
+.calc-display {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  min-height: 84px;
+  padding: 12px 16px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+body.light-theme .calc-display {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.calc-expr {
+  width: 100%;
+  text-align: right;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: ltr;
+}
+
+.calc-result {
+  width: 100%;
+  text-align: right;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: ltr;
+}
+
+.calc-result.calc-error {
+  font-size: 16px;
+  color: #ef4444;
+}
+
+/* ---- Keys ---- */
+.calc-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.calc-fn-grid,
+.calc-pad-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.calc-fn-grid {
+  flex: 0 0 auto;
+}
+
+.calc-pad-grid {
+  flex: 1 1 auto;
+}
+
+.calc-pad-grid .calc-key {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.calc-key {
+  border: 1px solid var(--surface-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  border-radius: var(--radius-sm);
+  padding: 12px 0;
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.05s ease, box-shadow 0.15s ease;
+  user-select: none;
+}
+
+body.light-theme .calc-key {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+.calc-key:hover {
+  background: var(--surface-glass-hover);
+}
+
+.calc-key:active {
+  transform: scale(0.96);
+}
+
+/* Number keys */
+.calc-num {
+  background: rgba(255, 255, 255, 0.06);
+  font-weight: 600;
+}
+
+body.light-theme .calc-num {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* Operators */
+.calc-op {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.4);
+  color: #93c5fd;
+  font-weight: 700;
+}
+
+body.light-theme .calc-op {
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--accent-primary);
+}
+
+.calc-op:hover {
+  background: rgba(59, 130, 246, 0.3);
+}
+
+/* Equals */
+.calc-eq {
+  background: var(--accent-gradient);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
+}
+
+.calc-eq:hover {
+  filter: brightness(1.08);
+  background: var(--accent-gradient);
+}
+
+/* Control (C, ⌫, ±) */
+.calc-ctrl {
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+}
+
+body.light-theme .calc-ctrl {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+/* Function keys */
+.calc-fn {
+  background: rgba(168, 85, 247, 0.14);
+  border-color: rgba(168, 85, 247, 0.35);
+  color: #d8b4fe;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body.light-theme .calc-fn {
+  background: rgba(168, 85, 247, 0.1);
+  color: #7c3aed;
+}
+
+.calc-fn:hover {
+  background: rgba(168, 85, 247, 0.26);
+}
+
+/* Constants & parentheses */
+.calc-const {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+body.light-theme .calc-const {
+  background: rgba(16, 185, 129, 0.1);
+  color: #047857;
+}
+
+.calc-paren {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-secondary);
+  font-weight: 700;
+}
