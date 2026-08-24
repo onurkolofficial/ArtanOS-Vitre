@@ -614,8 +614,19 @@ body.light-theme .status-pill {
    color: var(--text-main);
    transition: var(--transition-fade);
 }
-.notif-badge-icon svg, .tray-icon-btn svg { fill: var(--text-main); }
 
+.notif-badge-icon svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  stroke: currentColor;
+  fill: none;
+  flex-shrink: 0;
+}
+
+.tray-icon-btn svg {
+  fill: var(--text-main);
+}
 
 body.light-theme .notif-badge-icon {
   background: rgba(0, 0, 0, 0.05);
@@ -634,6 +645,7 @@ body.light-theme .notif-badge-icon {
   height: 7px;
   border-radius: 50%;
   background: var(--color-danger);
+  box-shadow: 0 0 0 1.5px var(--bg-color);
 }
 
 /* System Tray Toggle Button */
@@ -1820,18 +1832,31 @@ body.light-theme .quick-toggle {
   background: var(--surface-glass-hover);
   border-color: transparent !important;
 }
-.quick-toggle.active {
-   background: var(--accent-gradient);
+.quick-toggle.active,
+body.light-theme .quick-toggle.active {
+   background: var(--accent-gradient) !important;
    border-color: transparent !important;
-   color: #fff;
+   color: #fff !important;
+   box-shadow: 0 2px 10px var(--accent-glow);
 }
 
 .quick-toggle.active .toggle-title,
-.quick-toggle.active .toggle-sub {
+.quick-toggle.active .toggle-sub,
+body.light-theme .quick-toggle.active .toggle-title,
+body.light-theme .quick-toggle.active .toggle-sub {
    color: #fff !important;
 }
 
-.quick-toggle.active .toggle-icon svg { fill: var(--accent-primary); }
+.quick-toggle.active .toggle-icon,
+body.light-theme .quick-toggle.active .toggle-icon {
+   color: #fff !important;
+}
+
+.quick-toggle.active .toggle-icon svg,
+body.light-theme .quick-toggle.active .toggle-icon svg {
+   color: #fff !important;
+   fill: currentColor;
+}
 
 
 .toggle-icon {
@@ -1840,11 +1865,13 @@ body.light-theme .quick-toggle {
    display: flex;
    align-items: center;
    justify-content: center;
+   color: var(--text-main);
+   font-size: 14px;
 }
 .toggle-icon svg {
    width: 16px;
    height: 16px;
-   fill: var(--text-main);
+   display: block;
 }
 
 .toggle-info {

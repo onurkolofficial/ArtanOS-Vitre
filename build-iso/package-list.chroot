@@ -44,9 +44,9 @@ upower
 brightnessctl
 power-profiles-daemon
 
-# Display Server & Compositor
-labwc
+# Display Server & Wayland Compositor (Standard in Debian 12)
 wayfire
+sway
 seatd
 
 # Fonts & Theming
@@ -60,9 +60,6 @@ adwaita-icon-theme
 python3
 python3-pip
 python3-psutil
-
-# Default Standard Utilities
-# (nautilus, gnome-calculator, gedit, firefox-esr removed - replaced by LinOS native apps)
 
 # Graphical Installer (Calamares)
 calamares

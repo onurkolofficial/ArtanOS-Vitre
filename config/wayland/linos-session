@@ -11,8 +11,19 @@ export MOZ_ENABLE_WAYLAND=1
 # Start PipeWire audio subsystem if not running
 systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
 
-# Start Wayland Layer Shell & LinOS Desktop Shell
+# Start Wayland Layer Shell & LinOS Desktop Shell in background
 python3 /usr/lib/linos/src/linos_shell/main.py --no-browser &
 
-# Start Wayland Compositor (e.g. labwc / wayfire)
-exec labwc -s /usr/lib/linos/config/wayland/autostart
+# Start available Wayland Compositor (wayfire / labwc / sway / weston)
+if command -v wayfire >/dev/null 2>&1; then
+  exec wayfire
+elif command -v labwc >/dev/null 2>&1; then
+  exec labwc -s /usr/lib/linos/config/wayland/autostart
+elif command -v sway >/dev/null 2>&1; then
+  exec sway
+elif command -v weston >/dev/null 2>&1; then
+  exec weston
+else
+  echo "[LinOS] Hata: Desteklenen bir Wayland compositor bulunamadı (wayfire/labwc/sway)."
+  exit 1
+fi

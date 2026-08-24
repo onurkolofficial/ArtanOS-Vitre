@@ -11,6 +11,12 @@ import tarfile
 import subprocess
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = PROJECT_ROOT / "dist"
 BUILD_ROOT = PROJECT_ROOT / "build_deb_tmp"
@@ -25,41 +31,66 @@ def calculate_size_kb(directory: Path) -> int:
     return max(1, total_bytes // 1024)
 
 
+def set_tar_permissions(tarinfo):
+    """Normalize file permissions and ownership for Debian package compliance."""
+    tarinfo.uid = 0
+    tarinfo.gid = 0
+    tarinfo.uname = "root"
+    tarinfo.gname = "root"
+    if tarinfo.isdir():
+        tarinfo.mode = 0o755
+    elif (
+        tarinfo.name.endswith("postinst")
+        or "/bin/" in tarinfo.name
+        or tarinfo.name.startswith("usr/bin/")
+        or tarinfo.name.startswith("./usr/bin/")
+    ):
+        tarinfo.mode = 0o755
+    else:
+        tarinfo.mode = 0o644
+    return tarinfo
+
+
 def package_deb(build_dir: Path, output_deb_path: Path):
-    """Creates a Debian .deb archive from build directory containing control/ and data/."""
+    """Creates a Debian .deb archive purely in Python to ensure cross-platform compatibility on Linux, WSL, and Windows."""
     control_dir = build_dir / "control"
     data_dir = build_dir / "data"
 
-    # Create debian-binary
-    (build_dir / "debian-binary").write_text("2.0\n", encoding="utf-8")
+    # 1. Create debian-binary (4 bytes)
+    debian_binary_path = build_dir / "debian-binary"
+    debian_binary_path.write_text("2.0\n", encoding="utf-8")
 
-    # Create control.tar.gz
-    with tarfile.open(build_dir / "control.tar.gz", "w:gz") as tar:
-        for item in control_dir.iterdir():
-            tar.add(item, arcname=item.name)
+    # 2. Create control.tar.gz
+    control_tar_path = build_dir / "control.tar.gz"
+    with tarfile.open(control_tar_path, "w:gz") as tar:
+        for item in sorted(control_dir.iterdir()):
+            tar.add(item, arcname=item.name, filter=set_tar_permissions)
 
-    # Create data.tar.gz
-    with tarfile.open(build_dir / "data.tar.gz", "w:gz") as tar:
-        for item in data_dir.iterdir():
-            tar.add(item, arcname=item.name)
+    # 3. Create data.tar.gz
+    data_tar_path = build_dir / "data.tar.gz"
+    with tarfile.open(data_tar_path, "w:gz") as tar:
+        for item in sorted(data_dir.iterdir()):
+            tar.add(item, arcname=item.name, filter=set_tar_permissions)
 
-    # Package into .deb
-    ar_bin = shutil.which("ar")
-    if ar_bin:
-        cmd = [ar_bin, "rcs", str(output_deb_path), "debian-binary", "control.tar.gz", "data.tar.gz"]
-        subprocess.check_call(cmd, cwd=str(build_dir))
-    else:
-        # Fallback Python ar archiver
-        with open(output_deb_path, "wb") as out_f:
-            out_f.write(b"!<arch>\n")
-            for fname in ["debian-binary", "control.tar.gz", "data.tar.gz"]:
-                fpath = build_dir / fname
-                data = fpath.read_bytes()
-                header = f"{fname:<16}{int(fpath.stat().st_mtime):<12}0     0     100644  {len(data):<10}`\n".encode("ascii")
-                out_f.write(header)
-                out_f.write(data)
-                if len(data) % 2 != 0:
-                    out_f.write(b"\n")
+    # 4. Write Debian .deb (standard ar archive) in pure Python
+    # This avoids binutils 'ar' temporary file / locking permission errors on WSL DrvFs /mnt/c/ mounts
+    if output_deb_path.exists():
+        try:
+            output_deb_path.unlink()
+        except Exception:
+            pass
+
+    with open(output_deb_path, "wb") as out_f:
+        out_f.write(b"!<arch>\n")
+        for fname in ["debian-binary", "control.tar.gz", "data.tar.gz"]:
+            fpath = build_dir / fname
+            data = fpath.read_bytes()
+            mtime = int(fpath.stat().st_mtime)
+            header = f"{fname:<16}{mtime:<12}0     0     100644  {len(data):<10}`\n".encode("ascii")
+            out_f.write(header)
+            out_f.write(data)
+            if len(data) % 2 != 0:
+                out_f.write(b"\n")
 
 
 def build_package(pkg_name: str, version: str, section: str, desc_summary: str, desc_body: str, depends: str, files_map: list):
@@ -147,7 +178,7 @@ def build_all_deb():
         section="x11",
         desc_summary="LinOS Custom Desktop Environment (Core & Shell)",
         desc_body="A modern, modular, and lightweight Wayland-based desktop environment for LinOS.",
-        depends="python3, linos-terminal, linos-settings, linos-store, linos-files, linos-sysmon, labwc | wayfire | sway, pipewire, wireplumber, network-manager, bluez, upower, brightnessctl, fonts-inter | fonts-dejavu",
+        depends="python3, linos-terminal, linos-settings, linos-store, linos-files, linos-sysmon, linos-calculator, linos-text-editor, linos-web-browser, linos-driver-manager, labwc | wayfire | sway, pipewire, wireplumber, network-manager, bluez, upower, brightnessctl, fonts-inter | fonts-dejavu",
         files_map=desktop_files
     )
 
@@ -254,6 +285,36 @@ def build_all_deb():
         desc_body="Lightweight text and code editor with adjustable font, size, and line numbers.",
         depends="python3",
         files_map=texteditor_files
+    )
+
+    # 9. linos-web-browser
+    webbrowser_files = [
+        ("config/bin/linos-web-browser", "usr/bin", True),
+        ("config/xdg/applications/linos-web-browser.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-web-browser",
+        version=version,
+        section="web",
+        desc_summary="LinOS Web Browser",
+        desc_body="Tabbed web browser with editable start-page shortcut grid, bookmarks, history, and download manager.",
+        depends="python3",
+        files_map=webbrowser_files
+    )
+
+    # 10. linos-driver-manager
+    drivermanager_files = [
+        ("config/bin/linos-driver-manager", "usr/bin", True),
+        ("config/xdg/applications/linos-driver-manager.desktop", "usr/share/applications", False)
+    ]
+    build_package(
+        pkg_name="linos-driver-manager",
+        version=version,
+        section="admin",
+        desc_summary="LinOS Driver Manager",
+        desc_body="Graphics driver management center for installing, removing and updating GPU drivers.",
+        depends="python3",
+        files_map=drivermanager_files
     )
 
     # Cleanup temporary build dir

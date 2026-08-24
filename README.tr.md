@@ -67,15 +67,27 @@ LinOS_Linux/
 │   │       │       ├── store.css
 │   │       │       ├── settings.css
 │   │       │       ├── files.css
-│   │       │       └── sysmon.css
+│   │       │       ├── calculator.css
+│   │       │       ├── drivermanager.css
+│   │       │       ├── files.css
+│   │       │       ├── settings.css
+│   │       │       ├── store.css
+│   │       │       ├── sysmon.css
+│   │       │       ├── terminal.css
+│   │       │       ├── texteditor.css
+│   │       │       └── webbrowser.css
 │   │       └── js/
 │   │           ├── app.js        # LinOSShell orkestrasyon motoru
 │   │           └── apps/         # Modüler uygulama JavaScript'leri
-│   │               ├── terminal.js   # LinOSTerminal sınıfı
-│   │               ├── store.js      # LinOSStore sınıfı
-│   │               ├── settings.js   # LinOSSettings sınıfı
-│   │               ├── files.js      # LinOSFiles sınıfı
-│   │               └── sysmon.js     # LinOSSysMon sınıfı
+│   │               ├── calculator.js     # LinOSCalculator sınıfı
+│   │               ├── drivermanager.js  # LinOSDriverManager sınıfı
+│   │               ├── files.js          # LinOSFiles sınıfı
+│   │               ├── settings.js       # LinOSSettings sınıfı
+│   │               ├── store.js          # LinOSStore sınıfı
+│   │               ├── sysmon.js         # LinOSSysMon sınıfı
+│   │               ├── terminal.js       # LinOSTerminal sınıfı
+│   │               ├── texteditor.js     # LinOSTextEditor sınıfı
+│   │               └── webbrowser.js     # LinOSWebBrowser sınıfı
 │   └── linos_settings/           # Bağımsız ayarlar uygulaması
 │       └── main.py
 ├── config/                       # Yapılandırma dosyaları
@@ -85,16 +97,25 @@ LinOS_Linux/
 │   └── xdg/                     # XDG .desktop menü kayıtları
 ├── debian/                       # Debian paketleme tanımları
 │   ├── control                   # Çoklu paket tanımları
+│   ├── linos-calculator.install
 │   ├── linos-desktop.install
-│   ├── linos-terminal.install
+│   ├── linos-driver-manager.install
+│   ├── linos-files.install
 │   ├── linos-settings.install
 │   ├── linos-store.install
-│   ├── linos-files.install
-│   └── linos-sysmon.install
+│   ├── linos-sysmon.install
+│   ├── linos-terminal.install
+│   ├── linos-text-editor.install
+│   └── linos-web-browser.install
 ├── scripts/                      # Derleme ve yardımcı betikler
-│   └── build_deb.py              # Çoklu .deb paket derleyici
+│   ├── build_deb.py              # Çoklu .deb paket derleyici (10 paket)
+│   ├── build_test.py             # Paket derleme ve bütünlük doğrulama testi
+│   ├── run_qemu.sh               # QEMU Live ISO test başlatıcı (Linux/WSL2)
+│   ├── run_qemu.ps1              # QEMU Live ISO test başlatıcı (Windows)
+│   └── preview.js                # Yerel Node.js önizleme sunucusu
 ├── build-iso/                    # Live ISO oluşturma
 │   ├── build.sh                  # Debian Live ISO derleme betiği
+│   ├── run_qemu.sh               # QEMU test başlatıcı sarmalayıcısı
 │   └── package-list.chroot       # ISO paket listesi
 ├── wallpapers/                   # HD duvar kağıtları koleksiyonu
 ├── tests/                        # Birim testleri
@@ -122,7 +143,9 @@ LinOS_Linux/
 git clone https://github.com/onurkolofficial/LinOS_Linux.git
 cd LinOS_Linux
 
-# Masaüstü ortamını önizleme modunda başlatın
+# Masaüstü ortamını canlı önizleme modunda başlatın
+npm start
+# veya Python ile:
 python3 src/linos_shell/main.py --preview
 
 # Veya belirli bir port ile
@@ -131,22 +154,32 @@ python3 src/linos_shell/main.py --port 3000
 
 Tarayıcı otomatik olarak açılacak ve LinOS masaüstü ortamını göreceksiniz.
 
-### Debian Paketlerini Derleme
+### Debian Paketlerini Derleme ve Doğrulama
 
 ```bash
+# Tüm 10 paketi derleyin
 python3 scripts/build_deb.py
+
+# Derleme ve bütünlük testini çalıştırın
+python3 scripts/build_test.py
 ```
 
-Derlenmiş `.deb` paketleri `dist/` dizinine yazılır. Detaylı bilgi için [docs/BUILD.md](docs/BUILD.md) belgesine bakınız.
+Derlenmiş `.deb` paketleri `dist/` dizinine yazılır. Windows ve Linux derleme adımları için [docs/BUILD.md](docs/BUILD.md) belgesine bakınız.
 
-### Live ISO Oluşturma
+### Live ISO Oluşturma ve QEMU ile Test
 
 ```bash
+# 1. ISO'yu derleyin (WSL / Linux)
 cd build-iso
 sudo ./build.sh
+
+# 2. QEMU ile test edin (Linux/WSL2)
+./run_qemu.sh
+# veya Windows PowerShell üzerinden:
+.\scripts\run_qemu.ps1
 ```
 
-Oluşturulan ISO dosyası `build-iso/output/` dizininde yer alır.
+Oluşturulan ISO dosyası `build-iso/output/LinOS-1.0-amd64.iso` dizininde yer alır.
 
 ---
 
@@ -162,6 +195,10 @@ LinOS, modüler bir paket yapısına sahiptir. Her uygulama bağımsız olarak k
 | `linos-store` | Yazılım merkezi, paket yöneticisi ve güncelleme yöneticisi |
 | `linos-files` | Dosya yöneticisi |
 | `linos-sysmon` | Sistem kaynak ve süreç monitörü |
+| `linos-calculator` | Modern hesap makinesi |
+| `linos-text-editor` | Kod ve metin düzenleyici |
+| `linos-web-browser` | Hafif web tarayıcısı |
+| `linos-driver-manager` | Sürücü ve donanım yöneticisi |
 
 ```bash
 # Tüm LinOS paketlerini yükleyin

@@ -219,32 +219,40 @@ UI tests are currently performed manually. The following checklists should be us
 To verify the correctness of `.deb` package builds:
 
 ```bash
-# Build packages
+# Method 1: Automated build and integrity verification test (Recommended)
+python3 scripts/build_test.py
+
+# Method 2: Manual build
 python3 scripts/build_deb.py
 
-# Check that every package exists
+# Check that every package exists (Linux / WSL)
 ls -la dist/*.deb
 
-# Inspect package contents (on Linux)
-dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
-dpkg-deb -I dist/linos-terminal_1.0.0-1_all.deb
+# In Windows PowerShell:
+Get-ChildItem dist\*.deb
 
-# Read the control file
-dpkg-deb -f dist/linos-desktop_1.0.0-1_all.deb
+# Inspect package contents (on Linux / WSL)
+dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
+dpkg-deb -I dist/linos-web-browser_1.0.0-1_all.deb
+dpkg-deb -I dist/linos-driver-manager_1.0.0-1_all.deb
 ```
 
 ### Expected Package List
 
-After building, the `dist/` directory should contain 6 packages:
+After building, the `dist/` directory should contain 10 packages:
 
 | File | Expected |
 | :--- | :--- |
-| `linos-desktop_1.0.0-1_all.deb` | ✅ Largest package (source + wallpapers) |
+| `linos-desktop_1.0.0-1_all.deb` | ✅ Largest package (source + wallpapers + shell) |
 | `linos-terminal_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
 | `linos-settings_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
 | `linos-store_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
 | `linos-files_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
 | `linos-sysmon_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
+| `linos-calculator_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
+| `linos-text-editor_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
+| `linos-web-browser_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
+| `linos-driver-manager_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
 
 ---
 
@@ -311,5 +319,22 @@ if __name__ == "__main__":
 | Config load/save | `test_config.py` | JSON reading, writing, default values |
 | Event Bus pub/sub | `test_event_bus.py` | Subscribe, emit, multiple listeners |
 | Wallpaper service | `test_wallpaper.py` | File scanning, valid extension checks |
-| Package build | `test_build.py` | `build_deb.py` output file verification |
+| Package build | `build_test.py` | 10/10 Debian package integrity verification |
 | Apps Manager | `test_apps.py` | .desktop file indexing |
+| Live ISO Verification | `scripts/run_qemu.sh` | QEMU Live ISO boot & Calamares installer test |
+
+---
+
+## 🖥️ Live ISO Testing with QEMU
+
+Test the boot flow, Wayland compositor startup, and Calamares installer in QEMU:
+
+```bash
+# On Linux / WSL2:
+./scripts/run_qemu.sh          # Standard KVM-accelerated test
+./scripts/run_qemu.sh --disk   # With 20GB test disk for Calamares installation
+./scripts/run_qemu.sh --uefi   # UEFI boot mode test
+
+# On Windows (PowerShell):
+.\scripts\run_qemu.ps1 -CreateDisk
+```

@@ -1,0 +1,118 @@
+<#
+.SYNOPSIS
+    LinOS Linux - QEMU ISO Test Runner for Windows (PowerShell)
+.DESCRIPTION
+    Runs the compiled LinOS Live ISO in QEMU on Windows with WHPX / TCG acceleration,
+    VirtIO display, USB tablet mouse integration, audio, and network.
+#>
+
+param(
+    [string]$IsoPath = "",
+    [int]$RamMB = 4096,
+    [int]$Cores = 4,
+    [switch]$Uefi,
+    [switch]$CreateDisk
+)
+
+$ErrorActionPreference = "Stop"
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
+$ProjectRoot = Split-Path -Parent $ScriptDir
+
+# Locate ISO
+if (-not $IsoPath) {
+    $DefaultIso = Join-Path $ProjectRoot "build-iso\output\LinOS-1.0-amd64.iso"
+    if (Test-Path $DefaultIso) {
+        $IsoPath = $DefaultIso
+    } else {
+        $Found = Get-ChildItem (Join-Path $ProjectRoot "build-iso\output\*.iso") -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($Found) {
+            $IsoPath = $Found.FullName
+        } else {
+            $IsoPath = $DefaultIso
+        }
+    }
+}
+
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "  🖥️  LinOS QEMU Windows Test Başlatıcı" -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+
+# Locate QEMU executable
+$QemuExe = $null
+$QemuCandidates = @(
+    "qemu-system-x86_64.exe",
+    "C:\Program Files\qemu\qemu-system-x86_64.exe",
+    "C:\Program Files (x86)\qemu\qemu-system-x86_64.exe",
+    "$env:LOCALAPPDATA\Programs\qemu\qemu-system-x86_64.exe"
+)
+
+foreach ($c in $QemuCandidates) {
+    $cmd = Get-Command $c -ErrorAction SilentlyContinue
+    if ($cmd) {
+        $QemuExe = $cmd.Source
+        break
+    } elseif (Test-Path $c) {
+        $QemuExe = $c
+        break
+    }
+}
+
+if (-not $QemuExe) {
+    Write-Host "[-] Hata: qemu-system-x86_64.exe bulunamadı." -ForegroundColor Red
+    Write-Host "[+] QEMU'yu Windows'a yüklemek için:" -ForegroundColor Yellow
+    Write-Host "    winget install SoftwareFreedomConservancy.QEMU" -ForegroundColor White
+    Write-Host "    veya https://www.qemu.org/download/#windows adresinden indirin." -ForegroundColor White
+    exit 1
+}
+
+# Check if ISO exists
+if (-not (Test-Path $IsoPath)) {
+    Write-Host "[-] Hata: ISO dosyası bulunamadı: $IsoPath" -ForegroundColor Red
+    Write-Host "    Lütfen önce ISO dosyasını WSL veya Linux ortamında derleyin:" -ForegroundColor Yellow
+    Write-Host "    wsl -d Debian -e bash -c 'cd /mnt/c/Onur/_LinOS_Linux/build-iso && sudo ./build.sh'" -ForegroundColor White
+    exit 1
+}
+
+Write-Host "  📦 QEMU Yolu    : $QemuExe" -ForegroundColor Gray
+Write-Host "  💿 ISO Dosyası  : $IsoPath" -ForegroundColor Green
+Write-Host "  ⚡ Bellek (RAM) : $RamMB MB" -ForegroundColor Gray
+Write-Host "  🧠 CPU Çekirdek : $Cores Çekirdek" -ForegroundColor Gray
+
+# Acceleration args
+$QemuArgs = @(
+    "-accel", "whpx",
+    "-accel", "tcg",
+    "-m", "$RamMB",
+    "-smp", "$Cores",
+    "-cdrom", "`"$IsoPath`"",
+    "-boot", "d",
+    "-vga", "virtio",
+    "-device", "usb-ehci,id=ehci",
+    "-device", "usb-tablet",
+    "-nic", "user,model=virtio-net-pci",
+    "-audiodev", "dsound,id=snd0",
+    "-device", "intel-hda",
+    "-device", "hda-duplex,audiodev=snd0"
+)
+
+# Optional disk
+if ($CreateDisk) {
+    $DiskPath = Join-Path $ProjectRoot "build-iso\output\linos-test-disk.qcow2"
+    $QemuImg = Join-Path (Split-Path -Parent $QemuExe) "qemu-img.exe"
+    if (-not (Test-Path $DiskPath)) {
+        if (Test-Path $QemuImg) {
+            Write-Host "  💾 20GB Test Diski oluşturuluyor ($DiskPath)..." -ForegroundColor Yellow
+            & $QemuImg create -f qcow2 "$DiskPath" 20G | Out-Null
+        }
+    }
+    if (Test-Path $DiskPath) {
+        $QemuArgs += @("-drive", "file=`"$DiskPath`",format=qcow2,if=virtio")
+    }
+}
+
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host "  ▶️  QEMU Sanal Makinesi Başlatılıyor..." -ForegroundColor Cyan
+Write-Host "  💡 İpucu: Fareyi pencereden çıkarmak için Ctrl+Alt tuşlarına basabilirsiniz." -ForegroundColor Yellow
+Write-Host "============================================================" -ForegroundColor Cyan
+
+Start-Process -FilePath $QemuExe -ArgumentList ($QemuArgs -join " ") -NoNewWindow -Wait

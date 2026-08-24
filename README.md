@@ -67,15 +67,27 @@ LinOS_Linux/
 │   │       │       ├── store.css
 │   │       │       ├── settings.css
 │   │       │       ├── files.css
-│   │       │       └── sysmon.css
+│   │       │       ├── calculator.css
+│   │       │       ├── drivermanager.css
+│   │       │       ├── files.css
+│   │       │       ├── settings.css
+│   │       │       ├── store.css
+│   │       │       ├── sysmon.css
+│   │       │       ├── terminal.css
+│   │       │       ├── texteditor.css
+│   │       │       └── webbrowser.css
 │   │       └── js/
 │   │           ├── app.js        # LinOSShell orchestration engine
 │   │           └── apps/         # Modular application JavaScript
-│   │               ├── terminal.js   # LinOSTerminal class
-│   │               ├── store.js      # LinOSStore class
-│   │               ├── settings.js   # LinOSSettings class
-│   │               ├── files.js      # LinOSFiles class
-│   │               └── sysmon.js     # LinOSSysMon class
+│   │               ├── calculator.js     # LinOSCalculator class
+│   │               ├── drivermanager.js  # LinOSDriverManager class
+│   │               ├── files.js          # LinOSFiles class
+│   │               ├── settings.js       # LinOSSettings class
+│   │               ├── store.js          # LinOSStore class
+│   │               ├── sysmon.js         # LinOSSysMon class
+│   │               ├── terminal.js       # LinOSTerminal class
+│   │               ├── texteditor.js     # LinOSTextEditor class
+│   │               └── webbrowser.js     # LinOSWebBrowser class
 │   └── linos_settings/           # Standalone settings application
 │       └── main.py
 ├── config/                       # Configuration files
@@ -85,16 +97,25 @@ LinOS_Linux/
 │   └── xdg/                     # XDG .desktop menu entries
 ├── debian/                       # Debian packaging definitions
 │   ├── control                   # Multi-package definitions
+│   ├── linos-calculator.install
 │   ├── linos-desktop.install
-│   ├── linos-terminal.install
+│   ├── linos-driver-manager.install
+│   ├── linos-files.install
 │   ├── linos-settings.install
 │   ├── linos-store.install
-│   ├── linos-files.install
-│   └── linos-sysmon.install
+│   ├── linos-sysmon.install
+│   ├── linos-terminal.install
+│   ├── linos-text-editor.install
+│   └── linos-web-browser.install
 ├── scripts/                      # Build and helper scripts
-│   └── build_deb.py              # Multi-package .deb builder
+│   ├── build_deb.py              # Multi-package .deb builder (10 packages)
+│   ├── build_test.py             # Package build & integrity verification test
+│   ├── run_qemu.sh               # QEMU Live ISO test runner (Linux/WSL2)
+│   ├── run_qemu.ps1              # QEMU Live ISO test runner (Windows)
+│   └── preview.js                # Local Node.js preview server
 ├── build-iso/                    # Live ISO creation
 │   ├── build.sh                  # Debian Live ISO build script
+│   ├── run_qemu.sh               # QEMU test runner wrapper
 │   └── package-list.chroot       # ISO package list
 ├── wallpapers/                   # HD wallpaper collection
 ├── tests/                        # Unit tests
@@ -122,7 +143,9 @@ LinOS_Linux/
 git clone https://github.com/onurkolofficial/LinOS_Linux.git
 cd LinOS_Linux
 
-# Launch the desktop environment in preview mode
+# Launch desktop environment in preview mode
+npm start
+# or with Python:
 python3 src/linos_shell/main.py --preview
 
 # Or specify a custom port
@@ -131,22 +154,32 @@ python3 src/linos_shell/main.py --port 3000
 
 The browser will open automatically and display the LinOS desktop environment.
 
-### Building Debian Packages
+### Building and Verifying Debian Packages
 
 ```bash
+# Build all 10 packages
 python3 scripts/build_deb.py
+
+# Run build & package integrity test
+python3 scripts/build_test.py
 ```
 
-Compiled `.deb` packages are written to the `dist/` directory. See [docs/BUILD.md](docs/BUILD.md) for details.
+Compiled `.deb` packages are written to the `dist/` directory. See [docs/BUILD.md](docs/BUILD.md) for Windows and Linux build instructions.
 
-### Creating a Live ISO
+### Creating and Testing Live ISO with QEMU
 
 ```bash
+# 1. Build the ISO (WSL / Linux)
 cd build-iso
 sudo ./build.sh
+
+# 2. Test with QEMU (Linux/WSL2)
+./run_qemu.sh
+# or from Windows PowerShell:
+.\scripts\run_qemu.ps1
 ```
 
-The generated ISO file will be located in `build-iso/output/`.
+The generated ISO file will be located in `build-iso/output/LinOS-1.0-amd64.iso`.
 
 ---
 
@@ -162,6 +195,10 @@ LinOS follows a modular packaging architecture. Each application can be installe
 | `linos-store` | Software center, package manager, and update manager |
 | `linos-files` | File manager |
 | `linos-sysmon` | System resource and process monitor |
+| `linos-calculator` | Modern calculator application |
+| `linos-text-editor` | Code and text editor |
+| `linos-web-browser` | Lightweight web browser |
+| `linos-driver-manager` | Driver and hardware manager |
 
 ```bash
 # Install all LinOS components (meta package)

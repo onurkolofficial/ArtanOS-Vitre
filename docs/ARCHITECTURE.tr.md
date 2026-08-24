@@ -274,11 +274,15 @@ this.shell.renderLauncherApps();
 ```javascript
 renderAppContent(appId, containerId) {
     const container = document.getElementById(containerId);
-    if (appId === 'terminal')  this.terminalApp.render(container);
-    if (appId === 'store')     this.storeApp.render(container);
-    if (appId === 'settings')  this.settingsApp.render(container);
-    if (appId === 'files')     this.filesApp.render(container);
-    if (appId === 'sysmon')    this.sysmonApp.render(container);
+    if (appId === 'terminal')      this.terminalApp.render(container);
+    if (appId === 'store')         this.storeApp.render(container);
+    if (appId === 'settings')      this.settingsApp.render(container);
+    if (appId === 'files')         this.filesApp.render(container);
+    if (appId === 'sysmon')        this.sysmonApp.render(container);
+    if (appId === 'calculator')    this.calculatorApp.render(container);
+    if (appId === 'texteditor')    this.textEditorApp.render(container);
+    if (appId === 'webbrowser')    this.webBrowserApp.render(container);
+    if (appId === 'drivermanager') this.driverManagerApp.render(container);
 }
 ```
 
@@ -366,10 +370,14 @@ linos-desktop (Meta Paket)
 ├── Depends ──► linos-store
 ├── Depends ──► linos-files
 ├── Depends ──► linos-sysmon
+├── Depends ──► linos-calculator
+├── Depends ──► linos-text-editor
+├── Depends ──► linos-web-browser
+├── Depends ──► linos-driver-manager
 │
 ├── Depends ──► labwc | wayfire | sway
 ├── Depends ──► pipewire, wireplumber
-├── Depends ──► network-manager
+├── Depends ──► network-manager, bluez, upower
 └── Depends ──► fonts-inter | fonts-dejavu
 ```
 

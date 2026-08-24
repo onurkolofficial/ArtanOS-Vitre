@@ -2230,16 +2230,19 @@ class LinOSShell {
   renderNotifications() {
     const list = document.getElementById('notif-list-container');
     const countBadge = document.getElementById('notif-badge-dot');
+    const dockCountBadge = document.getElementById('dock-notif-badge-dot');
     if (!list) return;
 
     list.innerHTML = '';
     if (this.state.notifications.length === 0) {
       list.innerHTML = '<div style="color:var(--text-muted);text-align:center;padding:16px;">Yeni bildirim yok</div>';
       if (countBadge) countBadge.style.display = 'none';
+      if (dockCountBadge) dockCountBadge.style.display = 'none';
       return;
     }
 
     if (countBadge) countBadge.style.display = 'block';
+    if (dockCountBadge) dockCountBadge.style.display = 'block';
 
     this.state.notifications.forEach(n => {
       const card = document.createElement('div');

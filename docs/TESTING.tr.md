@@ -219,32 +219,40 @@ Arayüz testleri şu an manuel olarak gerçekleştirilmektedir. Aşağıdaki kon
 `.deb` paket derlemesinin doğruluğunu kontrol etmek için:
 
 ```bash
-# Paketleri derle
+# Yöntem 1: Otomatik derleme ve bütünlük testi (Önerilen)
+python3 scripts/build_test.py
+
+# Yöntem 2: Manuel derleme
 python3 scripts/build_deb.py
 
-# Her paketin var olduğunu kontrol et
+# Her paketin var olduğunu kontrol et (Linux / WSL)
 ls -la dist/*.deb
 
-# Paket içeriğini incele (Linux'ta)
-dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
-dpkg-deb -I dist/linos-terminal_1.0.0-1_all.deb
+# Windows PowerShell'de kontrol et:
+Get-ChildItem dist\*.deb
 
-# Kontrol dosyasını oku
-dpkg-deb -f dist/linos-desktop_1.0.0-1_all.deb
+# Paket içeriğini incele (Linux / WSL'de)
+dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
+dpkg-deb -I dist/linos-web-browser_1.0.0-1_all.deb
+dpkg-deb -I dist/linos-driver-manager_1.0.0-1_all.deb
 ```
 
 ### Beklenen Paket Listesi
 
-Derleme sonucunda `dist/` dizininde 6 paket bulunmalıdır:
+Derleme sonucunda `dist/` dizininde 10 paket bulunmalıdır:
 
 | Dosya | Beklenen |
 | :--- | :--- |
-| `linos-desktop_1.0.0-1_all.deb` | ✅ En büyük paket (kaynak + wallpaper) |
+| `linos-desktop_1.0.0-1_all.deb` | ✅ En büyük paket (kaynak + wallpaper + shell) |
 | `linos-terminal_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
 | `linos-settings_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
 | `linos-store_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
 | `linos-files_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
 | `linos-sysmon_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
+| `linos-calculator_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
+| `linos-text-editor_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
+| `linos-web-browser_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
+| `linos-driver-manager_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
 
 ---
 
@@ -311,5 +319,22 @@ if __name__ == "__main__":
 | Config yükleme/kaydetme | `test_config.py` | JSON okuma, yazma, varsayılan değerler |
 | Event Bus pub/sub | `test_event_bus.py` | Abone olma, yayınlama, çoklu dinleyici |
 | Wallpaper servisi | `test_wallpaper.py` | Dosya tarama, geçerli uzantı kontrolü |
-| Paket derleme | `test_build.py` | `build_deb.py` çıktı dosyası doğrulaması |
+| Paket derleme | `build_test.py` | 10/10 Debian paket bütünlük testi |
 | Apps Manager | `test_apps.py` | .desktop dosya indeksleme |
+| Canlı ISO Doğrulama | `scripts/run_qemu.sh` | QEMU ile Live ISO ve Calamares kurulum testi |
+
+---
+
+## 🖥️ QEMU ile Live ISO Testi
+
+Üretilen Live ISO imajının boot süreci, Wayland compositor başlangıcı ve Calamares grafik yükleyicisi QEMU ile test edilir:
+
+```bash
+# Linux / WSL2 üzerinden:
+./scripts/run_qemu.sh          # Standart KVM testi
+./scripts/run_qemu.sh --disk   # 20GB test diski ile Calamares kurulum testi
+./scripts/run_qemu.sh --uefi   # UEFI boot testi
+
+# Windows PowerShell üzerinden:
+.\scripts\run_qemu.ps1 -CreateDisk
+```
