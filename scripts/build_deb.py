@@ -33,14 +33,13 @@ except Exception:
     VERSION = "1.0.0"
 DEB_VERSION = f"{VERSION}-1"
 
-# Native (PySide6) desktop only. The previous web-based shell and the bundled
-# web applications have been removed; their sources live under .BackupWeb/.
 DESKTOP_DEPENDS = ", ".join(
     [
         "python3",
         "python3-pyside6.qtcore",
         "python3-pyside6.qtgui",
         "python3-pyside6.qtwidgets",
+        "python3-pyside6.qtsvg",
         "labwc | wayfire | sway",
         "pipewire", "wireplumber", "network-manager", "bluez",
         "upower", "brightnessctl", "fonts-inter | fonts-dejavu",

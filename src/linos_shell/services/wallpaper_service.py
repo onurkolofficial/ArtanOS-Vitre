@@ -13,8 +13,12 @@ logger = logging.getLogger("LinOS.Wallpaper")
 
 WALLPAPER_DIRS = [
     Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",
+    Path(__file__).resolve().parents[3] / "wallpapers" if len(Path(__file__).resolve().parents) > 3 else Path("/usr/share/backgrounds/linos"),
     Path("/usr/share/backgrounds/linos"),
+    Path("/usr/share/linos/wallpapers"),
+    Path("/usr/lib/linos/wallpapers"),
     Path.home() / "Pictures" / "Wallpapers",
+    Path.home() / ".local/share/wallpapers",
 ]
 
 

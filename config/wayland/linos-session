@@ -29,23 +29,33 @@ cleanup_clients() {
   pkill -x swaybg 2>/dev/null || true
 }
 
-if systemd-detect-virt -q 2>/dev/null; then
+# VM & Software rendering compatibility flags (VirtualBox / QEMU / VMware)
+export WLR_NO_HARDWARE_CURSORS=1
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export GDK_BACKEND="wayland,x11"
+export MOZ_ENABLE_WAYLAND=1
+
+if systemd-detect-virt -q 2>/dev/null || [ -e /dev/vboxguest ] || lspci 2>/dev/null | grep -qi 'virtualbox\|qemu\|vmware'; then
   export LIBGL_ALWAYS_SOFTWARE=1
   export MESA_GLSL_CACHE_DISABLE=1
+  export MESA_LOADER_DRIVER_OVERRIDE=zink
+  echo "[$(date)] Sanal makine (VM) ortamı algılandı, yazılımsal render aktif" >> "$LOG"
 fi
 
-CANDIDATES="wayfire sway labwc weston"
-command -v labwc >/dev/null 2>&1 && CANDIDATES="wayfire labwc sway weston"
-command -v sway  >/dev/null 2>&1 && CANDIDATES="wayfire sway labwc weston"
+CANDIDATES="labwc sway wayfire weston"
+command -v labwc >/dev/null 2>&1 && CANDIDATES="labwc sway wayfire weston"
+command -v sway  >/dev/null 2>&1 && CANDIDATES="labwc sway wayfire weston"
 
 for cand in $CANDIDATES; do
   command -v "$cand" >/dev/null 2>&1 || continue
   echo "[$(date)] $cand deneniyor..." >> "$LOG"
   rm -f "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null || true
   case "$cand" in
-    wayfire) wayfire -c "$CONFIG_DIR/wayfire.ini" >>"$LOG" 2>&1 & ;;
-    sway)    sway -c "$CONFIG_DIR/sway.conf" >>"$LOG" 2>&1 & ;;
     labwc)   labwc -s "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 & ;;
+    sway)    sway --unsupported-gpu -c "$CONFIG_DIR/sway.conf" >>"$LOG" 2>&1 & ;;
+    wayfire) wayfire -c "$CONFIG_DIR/wayfire.ini" >>"$LOG" 2>&1 & ;;
     weston)  weston --backend=drm-backend.so >>"$LOG" 2>&1 & ;;
   esac
   PID=$!

@@ -160,14 +160,15 @@ chmod 0440 /etc/sudoers.d/linos
 # (manuel test için: tty1'de `linos-session` komutu da aynı işi yapar)
 mkdir -p /home/linos
 cat > /home/linos/.bash_profile << 'PROFILE'
-# tty1 autologin sonrası masaüstünü başlat; 3 başarısız denemeden sonra kabuğa bırak (sonsuz döngüyü önle)
+# tty1 autologin sonrasi masaustunu baslat; donguye girmesini engelle
 if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
   _c=$(cat /tmp/.linos-session-crashes 2>/dev/null || echo 0)
   if [ "$_c" -ge 3 ]; then
-    echo "[LinOS] Compositor 3 kez çöktü, kabukta bırakılıyor. Elle başlatmak için: linos-session"
+    echo "[LinOS] Oturum baslatilamadi. Hata kaydi: cat /tmp/linos-session.log veya cat /tmp/linos.log"
+    echo "Elle baslatmak icin: /usr/bin/linos-session"
   else
     echo $((_c+1)) > /tmp/.linos-session-crashes
-    exec /usr/bin/linos-session
+    /usr/bin/linos-session
   fi
 fi
 PROFILE

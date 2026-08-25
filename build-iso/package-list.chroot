@@ -58,6 +58,7 @@ xvfb
 python3-pyside6.qtcore
 python3-pyside6.qtgui
 python3-pyside6.qtwidgets
+python3-pyside6.qtsvg
 
 # Fonts & Theming
 fonts-inter

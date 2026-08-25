@@ -1,0 +1,418 @@
+/* ==========================================================================
+   LinOS Desktop Environment - Native Qt6 Theme Stylesheet (style.css)
+   Aesthetics: Pure Dark / Light Monochrome Minimal, Subtle Radii, Crisp Windows
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Global Base & Typography
+   -------------------------------------------------------------------------- */
+QWidget {
+    color: var(--text-main);
+    font-family: var(--font-family);
+    font-size: 13px;
+}
+
+QToolTip {
+    background: var(--surface-solid);
+    color: var(--text-main);
+    border: 1px solid var(--surface-border-bright);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
+QMenu {
+    background: var(--surface-solid);
+    border: 1px solid var(--surface-border-bright);
+    border-radius: 6px;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 20px 6px 12px;
+    border-radius: 4px;
+    color: var(--text-main);
+}
+
+QMenu::item:selected {
+    background: var(--surface-hover);
+    color: var(--accent-primary);
+}
+
+QMenu::separator {
+    height: 1px;
+    background: var(--surface-border);
+    margin: 4px 6px;
+}
+
+QLineEdit {
+    background: var(--surface-hover);
+    border: 1px solid var(--surface-border);
+    border-radius: 4px;
+    padding: 8px 12px;
+    color: var(--text-main);
+}
+
+QLineEdit:focus {
+    border: 1px solid var(--accent-primary);
+}
+
+QSlider::groove:horizontal {
+    height: 4px;
+    background: var(--surface-active);
+    border-radius: 2px;
+}
+
+QSlider::sub-page:horizontal {
+    background: var(--accent-gradient);
+    border-radius: 2px;
+}
+
+QSlider::handle:horizontal {
+    background: #3b82f6;
+    border: 2px solid #ffffff;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    margin-bottom: -5px;
+    border-radius: 7px;
+}
+
+/* --------------------------------------------------------------------------
+   Top Floating Panel, Single Bottom Panel & Centered Dock
+   Background & frosted glass blur are painted dynamically via paintEvent
+   -------------------------------------------------------------------------- */
+QFrame#topPanel {
+    background: transparent;
+    border: none;
+}
+
+QFrame#singleBottomPanel {
+    background: transparent;
+    border: none;
+}
+
+QFrame#bottomDock {
+    background: transparent;
+    border: none;
+}
+
+/* Dock Application Icon Button (.dock-item) */
+QPushButton#dockAppBtn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+}
+
+QPushButton#dockAppBtn:hover {
+    background: var(--surface-hover);
+    border: 1px solid var(--surface-border);
+}
+
+QPushButton#dockAppBtn:pressed {
+    background: var(--surface-active);
+}
+
+/* --------------------------------------------------------------------------
+   LinOS Brand Button (.brand-btn)
+   -------------------------------------------------------------------------- */
+QPushButton#brandBtn {
+    background: var(--btn-bg);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 10px;
+    color: var(--text-main);
+    font-weight: 600;
+    font-size: 13px;
+    text-align: left;
+}
+
+QPushButton#brandBtn:hover {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    border: 1px solid transparent;
+}
+
+QPushButton#brandBtn:pressed {
+    background: var(--accent-primary);
+    color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   Workspace Capsule Bar (.workspace-container & .ws-dot)
+   -------------------------------------------------------------------------- */
+QFrame#workspaceBar {
+    background: var(--ws-bg);
+    border: 1px solid var(--surface-border);
+    border-radius: 4px;
+}
+
+QPushButton#wsBtn {
+    background: var(--ws-dot-bg);
+    color: var(--text-secondary);
+    border: none;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0px;
+}
+
+QPushButton#wsBtn:hover {
+    background: var(--surface-hover);
+    color: var(--text-main);
+}
+
+QPushButton#wsBtnActive {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 0px;
+}
+
+/* --------------------------------------------------------------------------
+   Center Clock (.center-clock)
+   -------------------------------------------------------------------------- */
+QPushButton#clockWidget {
+    background: var(--pill-bg);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 12px;
+    color: var(--text-main);
+    font-weight: 600;
+    font-size: 13px;
+}
+
+QPushButton#clockWidget:hover {
+    background: var(--surface-hover);
+}
+
+/* --------------------------------------------------------------------------
+   Status Pill (.status-pill)
+   -------------------------------------------------------------------------- */
+QFrame#statusPill {
+    background: var(--pill-bg);
+    border: 1px solid transparent;
+    border-radius: 4px;
+}
+
+QFrame#statusPill:hover {
+    background: var(--surface-hover);
+}
+
+QFrame#statusPill QLabel {
+    background: transparent;
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   System Tray & Notification Buttons
+   -------------------------------------------------------------------------- */
+QPushButton#trayBtn {
+    background: var(--btn-bg);
+    border: 1px solid transparent;
+    border-radius: 4px;
+}
+
+QPushButton#trayBtn:hover {
+    background: var(--surface-hover);
+}
+
+QPushButton#notifBtn {
+    background: var(--btn-bg);
+    border: 1px solid transparent;
+    border-radius: 4px;
+}
+
+QPushButton#notifBtn:hover {
+    background: var(--surface-hover);
+}
+
+QPushButton#powerBtn {
+    background: var(--btn-bg);
+    border: 1px solid transparent;
+    border-radius: 6px;
+}
+
+QPushButton#powerBtn:hover {
+    background: var(--surface-hover);
+}
+
+/* --------------------------------------------------------------------------
+   System Tray Flyout (#tray-panel)
+   -------------------------------------------------------------------------- */
+QFrame#trayPanel {
+    background: transparent;
+    border: none;
+}
+
+/* --------------------------------------------------------------------------
+   Quick Settings Flyout (#quick-settings-panel)
+   -------------------------------------------------------------------------- */
+QFrame#quickSettingsPanel {
+    background: transparent;
+    border: none;
+}
+
+QFrame#quickTile {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+}
+
+QFrame#quickTile:hover {
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+QFrame#quickTileActive {
+    background: var(--accent-gradient);
+    border: 1px solid transparent;
+    border-radius: 6px;
+}
+
+QFrame#quickTileActive QLabel {
+    color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   Calendar Flyout (#calendar-panel)
+   -------------------------------------------------------------------------- */
+QFrame#calendarPanel {
+    background: transparent;
+    border: none;
+}
+
+QPushButton#calNavBtn {
+    background: var(--btn-bg);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    color: var(--text-main);
+    font-weight: bold;
+    font-size: 14px;
+}
+
+QPushButton#calNavBtn:hover {
+    background: var(--surface-hover);
+}
+
+QPushButton#calDay {
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: var(--text-main);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+QPushButton#calDay:hover {
+    background: var(--surface-hover);
+}
+
+QPushButton#calDayOther {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+QPushButton#calDayActive {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+/* --------------------------------------------------------------------------
+   Notification Center Flyout (#notification-center)
+   -------------------------------------------------------------------------- */
+QFrame#notifCenterPanel {
+    background: transparent;
+    border: none;
+}
+
+QFrame#notifCardItem {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 8px;
+}
+
+QFrame#notifCardItem:hover {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* --------------------------------------------------------------------------
+   Desktop Shortcuts (.desktop-shortcut)
+   -------------------------------------------------------------------------- */
+QToolButton#desktopShortcut {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px;
+}
+
+QToolButton#desktopShortcut:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* --------------------------------------------------------------------------
+   Application Launcher Overlay (#app-launcher)
+   -------------------------------------------------------------------------- */
+QWidget#launcher {
+    background: rgba(0, 0, 0, 0.94);
+}
+
+QPushButton#launcherCatBtn {
+    background: var(--pill-bg);
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 4px 12px;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+QPushButton#launcherCatBtn:hover {
+    background: var(--surface-hover);
+    color: var(--text-main);
+}
+
+QToolButton#appCard {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 8px;
+    color: var(--text-main);
+}
+
+QToolButton#appCard:hover {
+    background: var(--surface-hover);
+    border: 1px solid var(--surface-border);
+}
+
+/* --------------------------------------------------------------------------
+   Notifications & OSD
+   -------------------------------------------------------------------------- */
+QFrame#notifCard {
+    background: var(--surface-solid);
+    border: 1px solid var(--surface-border-bright);
+    border-radius: 6px;
+    padding: 6px;
+}
+
+QWidget#osd {
+    background: var(--surface-solid);
+    border: 1px solid var(--surface-border-bright);
+    border-radius: 8px;
+}
