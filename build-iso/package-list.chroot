@@ -54,11 +54,10 @@ seatd
 # X11 yedeği (Wayland compositor çökerse masaüstü yine de açılır)
 xvfb
 
-# Kiosk tarayıcı: LinOS web masaüstünü render eder
-chromium
-
-# Web Runtime for LinOS Desktop Shell
-firefox-esr
+# Native shell runtime (PySide6 — Debian ships it split per Qt module)
+python3-pyside6.qtcore
+python3-pyside6.qtgui
+python3-pyside6.qtwidgets
 
 # Fonts & Theming
 fonts-inter

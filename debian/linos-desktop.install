@@ -3,3 +3,4 @@ config/ /usr/lib/linos/
 wallpapers/ /usr/share/backgrounds/linos/
 config/xdg/linos-session.desktop /usr/share/wayland-sessions/
 config/wayland/linos-session /usr/bin/
+config/wayland/autostart /usr/lib/linos/config/wayland/

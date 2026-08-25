@@ -10,16 +10,10 @@ Package: linos-desktop
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends},
  python3,
- linos-terminal (= ${binary:Version}) | linos-terminal,
- linos-settings (= ${binary:Version}) | linos-settings,
- linos-store (= ${binary:Version}) | linos-store,
- linos-files (= ${binary:Version}) | linos-files,
-  linos-sysmon (= ${binary:Version}) | linos-sysmon,
-  linos-calculator (= ${binary:Version}) | linos-calculator,
-  linos-text-editor (= ${binary:Version}) | linos-text-editor,
-  linos-web-browser (= ${binary:Version}) | linos-web-browser,
-  linos-driver-manager (= ${binary:Version}) | linos-driver-manager,
-  labwc | wayfire | sway,
+ python3-pyside6.qtcore,
+ python3-pyside6.qtgui,
+ python3-pyside6.qtwidgets,
+ labwc | wayfire | sway,
  pipewire,
  pipewire-pulse,
  wireplumber,
@@ -28,80 +22,10 @@ Depends: ${misc:Depends}, ${python3:Depends},
  upower,
  brightnessctl,
  fonts-inter | fonts-dejavu,
-  alsa-utils
-Description: LinOS Custom Desktop Environment (Core & Shell)
+ adwaita-icon-theme | papirus-icon-theme,
+ alsa-utils
+Description: LinOS Native Desktop Environment (PySide6 Shell)
  A modern, modular, and lightweight Wayland-based desktop environment
- specifically crafted for the Debian-based LinOS Linux distribution.
- Includes modern status bar, app launcher, control center, dynamic wallpaper engine,
- and notification daemon.
-
-Package: linos-terminal
-Architecture: all
-Section: utils
-Depends: ${misc:Depends}, python3
-Description: LinOS Modern Web Terminal
- Standalone, fast, and feature-rich terminal emulator for LinOS.
- Provides quick command execution, neofetch integration, and clipboard operations.
-
-Package: linos-settings
-Architecture: all
-Section: admin
-Depends: ${misc:Depends}, python3
-Description: LinOS System Control Center
- Standalone system configuration and preference center for LinOS.
- Manages desktop wallpapers, panel behaviors, display, sound, and themes.
-
-Package: linos-store
-Architecture: all
-Section: gnome
-Depends: ${misc:Depends}, python3
-Description: LinOS Software Center
- Application discovery, package management, and software update manager
- for Debian APT and Flatpak ecosystems.
-
-Package: linos-files
-Architecture: all
-Section: utils
-Depends: ${misc:Depends}, python3
-Description: LinOS File Manager
- Intuitive file manager with fast directory navigation and desktop integration.
-
-Package: linos-sysmon
-Architecture: all
-Section: admin
-Depends: ${misc:Depends}, python3
-Description: LinOS System Resource Monitor
-  Real-time CPU, RAM, NVMe storage, and process resource utilization monitor.
-
-Package: linos-calculator
-Architecture: all
-Section: utils
-Depends: ${misc:Depends}, python3
-Description: LinOS Calculator
-  Normal and advanced (scientific) calculator with a modern, theme-aware
-  interface built for the LinOS desktop environment.
-
-Package: linos-text-editor
-Architecture: all
-Section: utils
-Depends: ${misc:Depends}, python3
-Description: LinOS Text Editor
-  Lightweight text and code editor with adjustable font, size, and line-number
-  display, built for the LinOS desktop environment.
-
-Package: linos-web-browser
-Architecture: all
-Section: web
-Depends: ${misc:Depends}, python3
-Description: LinOS Web Browser
-  Tabbed web browser with an editable start-page shortcut grid, bookmarks,
-  history and a download manager, built for the LinOS desktop environment.
-
-Package: linos-driver-manager
-Architecture: all
-Section: admin
-Depends: ${misc:Depends}, python3
-Description: LinOS Driver Manager
-  Graphics driver management center for installing, removing and updating
-  NVIDIA, AMD and integrated/hybrid GPU drivers with PRIME profile support.
-
+ with a native PySide6 shell for the Debian-based LinOS Linux distribution.
+ Includes a status panel, dock, application launcher, dynamic wallpaper
+ engine, and a notification daemon.

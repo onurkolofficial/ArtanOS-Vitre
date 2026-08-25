@@ -1,9 +1,0 @@
-#!/bin/sh
-# LinOS Driver Manager Launcher
-if [ -f "/usr/lib/linos/src/linos_shell/main.py" ]; then
-    python3 /usr/lib/linos/src/linos_shell/main.py --app=drivers "$@"
-else
-    # Development fallback
-    SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-    python3 "$SCRIPT_DIR/src/linos_shell/main.py" --app=drivers "$@"
-fi

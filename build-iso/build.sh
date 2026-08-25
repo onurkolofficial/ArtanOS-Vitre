@@ -14,8 +14,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUTPUT_DIR="$SCRIPT_DIR/output"
 
-# Single source of truth: package.json version (e.g. "1.0.0" -> "1.0")
-PKG_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PROJECT_ROOT/package.json" | head -n 1)"
+# Single source of truth: config/linos-default-config.json version (e.g. "1.0.0" -> "1.0")
+PKG_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PROJECT_ROOT/config/linos-default-config.json" | head -n 1)"
 DISTRO_VERSION="${PKG_VERSION%.*}"
 DISTRO_VERSION="${DISTRO_VERSION:-1.0}"
 
@@ -134,6 +134,14 @@ fi
 
 if [ -d "$PROJECT_ROOT/config/xdg/applications" ]; then
   cp -r "$PROJECT_ROOT/config/xdg/applications"/*.desktop config/includes.chroot/usr/share/applications/
+fi
+
+# Chromium kiosk politikaları (translate kapatma, DevTools uyarısını engelle vs.)
+if [ -f "$PROJECT_ROOT/config/chromium/policies/managed/linos.json" ]; then
+  mkdir -p config/includes.chroot/etc/chromium/policies/managed
+  mkdir -p config/includes.chroot/etc/chromium-browser/policies/managed
+  cp "$PROJECT_ROOT/config/chromium/policies/managed/linos.json" config/includes.chroot/etc/chromium/policies/managed/linos.json
+  cp "$PROJECT_ROOT/config/chromium/policies/managed/linos.json" config/includes.chroot/etc/chromium-browser/policies/managed/linos.json
 fi
 
 # Create live user autologin hook

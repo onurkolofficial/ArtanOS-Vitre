@@ -13,6 +13,9 @@ import logging
 
 logger = logging.getLogger("LinOS.Apps")
 
+# Language-neutral sentinel for "show every category" (displayed translated).
+ALL = "all"
+
 APP_DIRS = [
     Path("/usr/share/applications"),
     Path("/usr/local/share/applications"),
@@ -34,9 +37,11 @@ CATEGORY_MAP = {
 
 
 class AppsManager:
+    ALL = "all"
+
     def __init__(self):
         self._apps: List[Dict[str, Any]] = []
-        self._categories: List[str] = ["Tümü"]
+        self._categories: List[str] = [ALL]
         self.rescan()
 
     @property
@@ -69,7 +74,7 @@ class AppsManager:
         cats = set()
         for app in self._apps:
             cats.add(app.get("category_display", "Yardımcı Programlar"))
-        self._categories = ["Tümü"] + sorted(list(cats))
+        self._categories = [ALL] + sorted(list(cats))
 
     def _parse_desktop_file(self, path: Path) -> Dict[str, Any]:
         cp = configparser.ConfigParser(interpolation=None, strict=False)
@@ -108,11 +113,11 @@ class AppsManager:
             "path": str(path)
         }
 
-    def search(self, query: str, category: str = "Tümü") -> List[Dict[str, Any]]:
+    def search(self, query: str, category: str = ALL) -> List[Dict[str, Any]]:
         q = query.strip().lower()
         results = []
         for app in self._apps:
-            if category != "Tümü" and app.get("category_display") != category:
+            if category != ALL and app.get("category_display") != category:
                 continue
             if not q:
                 results.append(app)

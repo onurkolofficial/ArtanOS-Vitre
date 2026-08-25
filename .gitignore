@@ -9,6 +9,9 @@ venv/
 dist/
 build_deb_tmp/
 
+# Backup
+.BackupWeb/
+
 # Live ISO build workspace
 build-iso/work/
 build-iso/output/

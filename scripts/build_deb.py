@@ -26,46 +26,36 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = PROJECT_ROOT / "dist"
 BUILD_ROOT = PROJECT_ROOT / "build_deb_tmp"
 
-with open(PROJECT_ROOT / "package.json", encoding="utf-8") as _f:
-    VERSION = json.load(_f)["version"]
+try:
+    with open(PROJECT_ROOT / "config" / "linos-default-config.json", encoding="utf-8") as _f:
+        VERSION = json.load(_f).get("version", "1.0.0")
+except Exception:
+    VERSION = "1.0.0"
 DEB_VERSION = f"{VERSION}-1"
 
-APP_NAMES = [
-    "terminal", "settings", "store", "files", "sysmon",
-    "calculator", "text-editor", "web-browser", "driver-manager",
-]
-
+# Native (PySide6) desktop only. The previous web-based shell and the bundled
+# web applications have been removed; their sources live under .BackupWeb/.
 DESKTOP_DEPENDS = ", ".join(
     [
         "python3",
-        *[f"linos-{app}" for app in APP_NAMES],
+        "python3-pyside6.qtcore",
+        "python3-pyside6.qtgui",
+        "python3-pyside6.qtwidgets",
         "labwc | wayfire | sway",
         "pipewire", "wireplumber", "network-manager", "bluez",
         "upower", "brightnessctl", "fonts-inter | fonts-dejavu",
+        "adwaita-icon-theme | papirus-icon-theme",
     ]
 )
-
-
-def _app_entry(name: str, section: str, summary: str, body: str):
-    return {
-        "name": f"linos-{name}",
-        "section": section,
-        "summary": summary,
-        "body": body,
-        "depends": "python3",
-        "files": [
-            (f"config/bin/linos-{name}", "usr/bin", True),
-            (f"config/xdg/applications/linos-{name}.desktop", "usr/share/applications", False),
-        ],
-    }
 
 
 PACKAGES = [
     {
         "name": "linos-desktop",
         "section": "x11",
-        "summary": "LinOS Custom Desktop Environment (Core & Shell)",
-        "body": "A modern, modular, and lightweight Wayland-based desktop environment for LinOS.",
+        "summary": "LinOS Native Desktop Environment (PySide6 Shell)",
+        "body": "A modern, modular, and lightweight Wayland-based desktop environment "
+                "with a native PySide6 shell for the Debian-based LinOS Linux distribution.",
         "depends": DESKTOP_DEPENDS,
         "files": [
             ("src", "usr/lib/linos", False),
@@ -73,26 +63,9 @@ PACKAGES = [
             ("wallpapers", "usr/share/backgrounds/linos", False),
             ("config/xdg/linos-session.desktop", "usr/share/wayland-sessions", False),
             ("config/wayland/linos-session", "usr/bin", True),
+            ("config/wayland/autostart", "usr/lib/linos/config/wayland", True),
         ],
     },
-    _app_entry("terminal", "utils", "LinOS Modern Web Terminal",
-               "Standalone, fast, and feature-rich terminal emulator for LinOS."),
-    _app_entry("settings", "admin", "LinOS Control Center & Settings",
-               "Standalone system settings and preference configuration center for LinOS."),
-    _app_entry("store", "gnome", "LinOS Software Center",
-               "Application discovery, package management, and software update manager for LinOS."),
-    _app_entry("files", "utils", "LinOS File Manager",
-               "Intuitive file manager with fast directory navigation and desktop integration."),
-    _app_entry("sysmon", "admin", "LinOS System Resource Monitor",
-               "Real-time CPU, RAM, NVMe storage, and process resource utilization monitor."),
-    _app_entry("calculator", "utils", "LinOS Calculator",
-               "Normal and advanced (scientific) calculator with a modern, theme-aware interface."),
-    _app_entry("text-editor", "utils", "LinOS Text Editor",
-               "Lightweight text and code editor with adjustable font, size, and line numbers."),
-    _app_entry("web-browser", "web", "LinOS Web Browser",
-               "Tabbed web browser with editable start-page shortcut grid, bookmarks, history, and download manager."),
-    _app_entry("driver-manager", "admin", "LinOS Driver Manager",
-               "Graphics driver management center for installing, removing and updating GPU drivers."),
 ]
 
 

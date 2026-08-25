@@ -12,7 +12,7 @@
 
 <br>
 
-*LinOS is a modular, lightweight desktop environment built on top of Debian GNU/Linux with a Wayland-native compositor, a modern web-based shell UI, PipeWire audio, and independently packaged applications.*
+*LinOS is a modular, lightweight desktop environment built on top of Debian GNU/Linux with a Wayland-native compositor, a modern PySide6 (Qt6) native shell, PipeWire audio, and a lightweight, modular system service layer.*
 
 [🇹🇷 Türkçe](README.tr.md)
 
@@ -143,16 +143,17 @@ LinOS_Linux/
 git clone https://github.com/onurkolofficial/LinOS_Linux.git
 cd LinOS_Linux
 
-# Launch desktop environment in preview mode
-npm start
-# or with Python:
-python3 src/linos_shell/main.py --preview
-
-# Or specify a custom port
-python3 src/linos_shell/main.py --port 3000
+# Launch the native (PySide6) desktop shell
+python3 src/linos_shell/main.py
 ```
 
-The browser will open automatically and display the LinOS desktop environment.
+On a Wayland session it opens fullscreen as the desktop shell; **Super** toggles the application launcher.
+
+The shell supports two panel layouts, selected via `panel.mode` in `config/linos-default-config.json`:
+- `"bottom"` — a single bottom bar (launcher + tray + clock + power) with the dock above it.
+- `"dual"` — a top bar (launcher, workspace dots, centered clock, status pill, notifications) plus a bottom bar (power), with the dock between them.
+
+The shell is fully internationalized (`src/linos_shell/i18n.py`). The active language is chosen by `locale` in the config (`"auto"` follows the system `LANG`/`LANGUAGE`, or a code such as `"tr"`, `"en"`, `"de"`, `"fr"`, `"es"`, `"it"`, `"pt"`, `"ru"`, `"nl"`, `"zh"`, `"ja"`, `"ar"`). All UI strings are translatable; right-to-left layouts (e.g. Arabic) are handled automatically. To add a language, append a translation table to `CATALOG` — missing keys fall back to English.
 
 ### Building and Verifying Debian Packages
 
@@ -191,16 +192,12 @@ LinOS follows a modular packaging architecture. Each application can be installe
 
 | Package | Description |
 | :--- | :--- |
-| `linos-desktop` | Core desktop shell, panels, dock, and Wayland session (meta package) |
-| `linos-terminal` | Integrated web terminal emulator |
-| `linos-settings` | System control center and settings application |
-| `linos-store` | Software center, package manager, and update manager |
-| `linos-files` | File manager |
-| `linos-sysmon` | System resource and process monitor |
-| `linos-calculator` | Modern calculator application |
-| `linos-text-editor` | Code and text editor |
-| `linos-web-browser` | Lightweight web browser |
-| `linos-driver-manager` | Driver and hardware manager |
+| `linos-desktop` | Core desktop shell (PySide6 native: panel, dock, launcher, wallpaper, notifications), system services, and Wayland session |
+
+> **Note:** The previous web-based shell and the bundled web applications
+> (terminal, settings, store, files, sysmon, calculator, text-editor,
+> web-browser, driver-manager) have been removed. Their sources are archived
+> under `.BackupWeb/` and can be restored if needed.
 
 ```bash
 # Install all LinOS components (meta package)
@@ -230,7 +227,7 @@ sudo dpkg -i dist/linos-terminal_1.0.0-1_all.deb
 | :--- | :--- |
 | **OS Base** | Debian 12 (Bookworm) / Debian 13 (Trixie) |
 | **Display Server** | Wayland (labwc / Wayfire compositor) |
-| **Desktop Shell** | HTML5 + CSS3 + JavaScript (custom modular architecture) |
+| **Desktop Shell** | PySide6 (Qt6) native widgets — panel, dock, launcher, notifications |
 | **System Services** | Python 3 (config, event bus, audio, network, battery…) |
 | **Audio Subsystem** | PipeWire + WirePlumber |
 | **Network Management** | NetworkManager + wpasupplicant |

@@ -1,12 +1,14 @@
 #!/bin/sh
-# LinOS Desktop Environment Session Starter - stabil VM/gerçek GPU desteği
+# LinOS Desktop Environment - Session Starter (Native / PySide6)
+# Boots a Wayland compositor and launches the PySide6 native shell.
+# The old Chromium kiosk + web HTTP server have been removed.
 export XDG_CURRENT_DESKTOP=LinOS
 export XDG_SESSION_DESKTOP=LinOS
 export QT_QPA_PLATFORM="wayland;xcb"
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export GDK_BACKEND=wayland,x11
 export MOZ_ENABLE_WAYLAND=1
 
-# logind/DBus "Broken pipe" ve seat çakışmasını önle
 if [ -z "$XDG_RUNTIME_DIR" ]; then
   export XDG_RUNTIME_DIR=/run/user/$(id -u)
 fi
@@ -15,47 +17,30 @@ chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
 CONFIG_DIR=/usr/lib/linos/config/wayland
 LOG=/tmp/linos-session.log
-echo "[$(date)] linos-session başladı" > "$LOG"
+echo "[$(date)] linos-session (native) başladı" > "$LOG"
 
 # PipeWire (best-effort)
 systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
 
-# Python shell sunucusu: web arayüzünü her zaman sunar (arka plan)
-python3 /usr/lib/linos/src/linos_shell/main.py --no-browser >>"$LOG" 2>&1 &
-SHELL_PID=$!
-
-# Bir compositor ölürse otostart + tarayıcıyı da temizle
 cleanup_clients() {
-  pkill -f "/usr/lib/linos/config/wayland/autostart" 2>/dev/null || true
+  pkill -f "linos_shell/main.py" 2>/dev/null || true
   pkill -f "linos_shell/ui/index.html" 2>/dev/null || true
   pkill -x chromium 2>/dev/null || true
-  pkill -x chromium-browser 2>/dev/null || true
-  pkill -x firefox-esr 2>/dev/null || true
-  pkill -x firefox 2>/dev/null || true
   pkill -x swaybg 2>/dev/null || true
-  pkill -x Xvfb 2>/dev/null || true
 }
 
-# VM mi? Yazılımsal render'a zorla (GPU sürücü çökmesünü önlemek için)
-# NOT: GALLIUM_DRIVER=llvmpipe burada ARTIF optimize edilmez; llvmpipe'in LLVM JIT'i
-# QEMU TCG altında "64-bit code requested on a subtarget that doesn't support it"
-# hatasıyla segfault edebilir. Chromium kendi yazılım render'ını (--disable-gpu)
-# kullanır, Xvfb ise softpipe kullanır; ikisi de sistem GL'ine dokunmaz.
 if systemd-detect-virt -q 2>/dev/null; then
   export LIBGL_ALWAYS_SOFTWARE=1
   export MESA_GLSL_CACHE_DISABLE=1
 fi
 
-# Compositor sırası: gerçek GPU için wayfire, ardından sway/labwc, VM yedeği weston.
-# Hiçbiri çalışmazsa betiğin sonundaki Xvfb (X11) yedeğine düşer.
 CANDIDATES="wayfire sway labwc weston"
-command -v sway >/dev/null 2>&1 && CANDIDATES="wayfire sway labwc weston"
 command -v labwc >/dev/null 2>&1 && CANDIDATES="wayfire labwc sway weston"
+command -v sway  >/dev/null 2>&1 && CANDIDATES="wayfire sway labwc weston"
 
 for cand in $CANDIDATES; do
   command -v "$cand" >/dev/null 2>&1 || continue
   echo "[$(date)] $cand deneniyor..." >> "$LOG"
-  # önceki soketi temizle
   rm -f "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null || true
   case "$cand" in
     wayfire) wayfire -c "$CONFIG_DIR/wayfire.ini" >>"$LOG" 2>&1 & ;;
@@ -64,56 +49,39 @@ for cand in $CANDIDATES; do
     weston)  weston --backend=drm-backend.so >>"$LOG" 2>&1 & ;;
   esac
   PID=$!
-  # soket oluşana kadar bekle (maks 15 sn), ara ölürse vazgeç
   OK=0
   for i in $(seq 1 15); do
     sleep 1
-    if ! kill -0 "$PID" 2>/dev/null; then
-      echo "[$(date)] $cand erken çıktı (çöktü)" >> "$LOG"
-      break
-    fi
-    if ls "$XDG_RUNTIME_DIR"/wayland-* >/dev/null 2>&1; then
-      OK=1
-      break
-    fi
+    if ! kill -0 "$PID" 2>/dev/null; then break; fi
+    if ls "$XDG_RUNTIME_DIR"/wayland-* >/dev/null 2>&1; then OK=1; break; fi
   done
   if [ "$OK" -eq 1 ] && kill -0 "$PID" 2>/dev/null; then
-    echo "[$(date)] $cand çalışıyor, WAYLAND_DISPLAY bekleniyor..." >> "$LOG"
     for f in "$XDG_RUNTIME_DIR"/wayland-*; do
       [ -S "$f" ] && export WAYLAND_DISPLAY=$(basename "$f") && break
     done
     echo "[$(date)] WAYLAND_DISPLAY=$WAYLAND_DISPLAY" >> "$LOG"
-    # labwc kendi autostart'ını yapar, diğerlerinde biz başlatıyoruz
     if [ "$cand" != "labwc" ]; then
       "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
     fi
-    # Compositor yaşadığı sürece bekle. Çökerse bir sonrakine geç (exit YAPMA).
     wait "$PID"
-    EC=$?
-    echo "[$(date)] $cand bitti exit=$EC" >> "$LOG"
     cleanup_clients
     continue
   else
-    echo "[$(date)] $cand soket oluşturamadı, sıradaki deneniyor" >> "$LOG"
     kill "$PID" 2>/dev/null || true
     wait "$PID" 2>/dev/null || true
     pkill -9 "$cand" 2>/dev/null || true
     sleep 1
-    continue
   fi
 done
 
-# ---- X11 / Xvfb yedeği: GPU olmadan her zaman çalışır ----
-echo "[$(date)] Wayland compositor bulunamadı, Xvfb yedeğine geçiliyor" >> "$LOG"
+# X11 / Xvfb fallback
 if command -v Xvfb >/dev/null 2>&1; then
   rm -f /tmp/.X11-unix/X0 2>/dev/null || true
-  rm -f /tmp/.X11-linos-lock 2>/dev/null || true
   Xvfb :0 -screen 0 1280x800x24 -nolisten tcp >>"$LOG" 2>&1 &
   XVFB_PID=$!
   for i in $(seq 1 15); do
     sleep 1
-    if [ -e /tmp/.X11-unix/X0 ]; then break; fi
-    if ! kill -0 "$XVFB_PID" 2>/dev/null; then break; fi
+    { [ -e /tmp/.X11-unix/X0 ] || ! kill -0 "$XVFB_PID" 2>/dev/null; } && break
   done
   if kill -0 "$XVFB_PID" 2>/dev/null; then
     export DISPLAY=:0
@@ -121,19 +89,12 @@ if command -v Xvfb >/dev/null 2>&1; then
     export MOZ_ENABLE_WAYLAND=0
     echo "[$(date)] Xvfb aktif DISPLAY=$DISPLAY" >> "$LOG"
     "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
-    # Xvfb yaşadığı sürece bekle
     wait "$XVFB_PID"
     cleanup_clients
-    kill "$SHELL_PID" 2>/dev/null || true
     exit 0
-  else
-    echo "[$(date)] Xvfb da başlatılamadı" >> "$LOG"
   fi
-else
-  echo "[$(date)] Xvfb kurulu değil (xvfb paketi eksik)" >> "$LOG"
 fi
 
-echo "[LinOS] Hata: hiçbir görüntü yolu başlatılamadı" >> "$LOG"
+echo "[LinOS] Hata: native oturum başlatılamadı" >> "$LOG"
 cleanup_clients
-kill "$SHELL_PID" 2>/dev/null || true
 exit 1
