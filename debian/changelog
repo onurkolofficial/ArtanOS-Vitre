@@ -1,4 +1,4 @@
-linos-desktop (1.0.0-1) bookworm; urgency=medium
+linos-desktop (1.0.0-1) trixie; urgency=medium
 
   * Initial release of LinOS Custom Desktop Environment.
   * Modular Shell, Wallpaper Engine, Control Center, and Wayland Layer Shell support.

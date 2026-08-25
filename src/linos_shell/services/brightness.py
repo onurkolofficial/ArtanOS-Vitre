@@ -24,8 +24,8 @@ class BrightnessService:
     def refresh(self) -> None:
         if self._has_brightnessctl:
             try:
-                out = subprocess.check_output(["brightnessctl", "get"], text=True).strip()
-                max_out = subprocess.check_output(["brightnessctl", "max"], text=True).strip()
+                out = subprocess.check_output(["brightnessctl", "get"], text=True, timeout=1.0).strip()
+                max_out = subprocess.check_output(["brightnessctl", "max"], text=True, timeout=1.0).strip()
                 if out.isdigit() and max_out.isdigit() and int(max_out) > 0:
                     self._brightness = int((int(out) / int(max_out)) * 100)
                     bus.emit("brightness_changed", {"brightness": self._brightness})
@@ -40,7 +40,7 @@ class BrightnessService:
         self._brightness = value
         if self._has_brightnessctl:
             try:
-                subprocess.run(["brightnessctl", "set", f"{value}%"], check=False)
+                subprocess.run(["brightnessctl", "set", f"{value}%"], check=False, timeout=1.0)
             except Exception as e:
                 logger.debug(f"brightnessctl set error: {e}")
 

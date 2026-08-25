@@ -91,13 +91,15 @@ LinOS uses a modular multi-binary package architecture. A single command builds 
 ### Build Command
 
 ```bash
-python3 scripts/build_deb.py
+python3 scripts/build_deb.py            # or: make deb / npm run build:deb
+python3 scripts/build_deb.py --list     # List packages defined in the manifest
+python3 scripts/build_deb.py --only linos-terminal linos-files
 ```
 
 To run the automated build and package verification test:
 
 ```bash
-python3 scripts/build_test.py
+python3 -m unittest tests.test_build -v   # or: make test-build / npm run test:build
 ```
 
 ### Output
@@ -126,7 +128,7 @@ LinOS packages can be built and tested directly on Windows using two convenient 
 
 ### Method A: Native Windows (Pure Python)
 
-The `scripts/build_deb.py` and `scripts/build_test.py` scripts are pure Python. Even when `ar` (binutils) is not installed on Windows, a built-in Python `ar` archiver is automatically utilized to generate valid `.deb` binary archives.
+The `scripts/build_deb.py` builder and `tests/test_build.py` verification suite are pure Python. Even when `ar` (binutils) is not installed on Windows, a built-in Python `ar` archiver is automatically utilized to generate valid `.deb` binary archives.
 
 1. **Open Terminal** (PowerShell or Windows Terminal):
    ```powershell
@@ -140,7 +142,7 @@ The `scripts/build_deb.py` and `scripts/build_test.py` scripts are pure Python. 
 
 3. **Run Build Integrity Verification:**
    ```powershell
-   python scripts/build_test.py
+   python -m unittest tests.test_build -v
    ```
 
 4. **Inspect Generated Packages:**
@@ -310,17 +312,19 @@ RAM=8192 CORES=6 ./scripts/run_qemu.sh
 
 ## Version Bumping
 
-To update the package version, change the `version` variable in `scripts/build_deb.py`:
+The single source of truth for the project version is the `version` field in `package.json`.
+Both `scripts/build_deb.py` (`.deb` packages as `x.y.z-1`) and `build-iso/build.sh`
+(ISO image name as `LinOS-x.y-amd64.iso`) read the version from there automatically:
 
-```python
-# Inside scripts/build_deb.py
-version = "1.0.0-1"   # ← New version number here
+```json
+// package.json
+{ "version": "1.0.0" }   // ← New version number here
 ```
 
 Update `debian/changelog` for new releases:
 
 ```
-linos-desktop (1.0.1-1) bookworm; urgency=medium
+linos-desktop (1.0.1-1) trixie; urgency=medium
 
   * Added linos-web-browser and linos-driver-manager packages.
   * Quick settings and notification icon styling updates.

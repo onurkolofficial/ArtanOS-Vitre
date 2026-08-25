@@ -35,7 +35,7 @@ class AudioService:
     def refresh(self) -> None:
         if self._has_wpctl:
             try:
-                out = subprocess.check_output(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], text=True)
+                out = subprocess.check_output(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], text=True, timeout=1.0)
                 # Output format: "Volume: 0.65 [MUTED]" or "Volume: 0.65"
                 parts = out.strip().split()
                 if len(parts) >= 2 and parts[0] == "Volume:":
@@ -48,8 +48,8 @@ class AudioService:
 
         if self._has_pamixer:
             try:
-                vol_out = subprocess.check_output(["pamixer", "--get-volume"], text=True).strip()
-                mute_out = subprocess.check_output(["pamixer", "--get-mute"], text=True).strip()
+                vol_out = subprocess.check_output(["pamixer", "--get-volume"], text=True, timeout=1.0).strip()
+                mute_out = subprocess.check_output(["pamixer", "--get-mute"], text=True, timeout=1.0).strip()
                 self._volume = int(vol_out)
                 self._muted = (mute_out.lower() == "true")
                 bus.emit("audio_changed", {"volume": self._volume, "muted": self._muted})
@@ -62,12 +62,12 @@ class AudioService:
         self._volume = value
         if self._has_wpctl:
             try:
-                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value / 100:.2f}"], check=False)
+                subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value / 100:.2f}"], check=False, timeout=1.0)
             except Exception as e:
                 logger.debug(f"Failed to set volume via wpctl: {e}")
         elif self._has_pamixer:
             try:
-                subprocess.run(["pamixer", "--set-volume", str(value)], check=False)
+                subprocess.run(["pamixer", "--set-volume", str(value)], check=False, timeout=1.0)
             except Exception as e:
                 logger.debug(f"Failed to set volume via pamixer: {e}")
 
@@ -78,12 +78,12 @@ class AudioService:
         self._muted = not self._muted
         if self._has_wpctl:
             try:
-                subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], check=False)
+                subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], check=False, timeout=1.0)
             except Exception as e:
                 logger.debug(f"Failed to toggle mute via wpctl: {e}")
         elif self._has_pamixer:
             try:
-                subprocess.run(["pamixer", "-t"], check=False)
+                subprocess.run(["pamixer", "-t"], check=False, timeout=1.0)
             except Exception as e:
                 logger.debug(f"Failed to toggle mute via pamixer: {e}")
 

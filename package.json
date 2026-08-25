@@ -5,7 +5,12 @@
   "main": "src/linos_shell/ui/index.html",
   "scripts": {
     "start": "node scripts/preview.js",
-    "preview": "node scripts/preview.js"
+    "preview": "node scripts/preview.js",
+    "build:deb": "python scripts/build_deb.py",
+    "test": "python -m unittest discover -s tests -v",
+    "test:services": "python -m unittest tests.test_services -v",
+    "test:build": "python -m unittest tests.test_build -v",
+    "qemu": "powershell -ExecutionPolicy Bypass -File scripts/run_qemu.ps1"
   },
   "keywords": [
     "linos",

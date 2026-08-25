@@ -337,7 +337,7 @@ class LinOSWebBrowser {
     });
 
     view.querySelector('.wb-notice-open').addEventListener('click', () => {
-      if (tab.url) window.open(tab.url, '_blank');
+      if (tab.url) this._openExternal(tab.url);
     });
     view.querySelector('.wb-notice-dismiss').addEventListener('click', () => {
       notice.style.display = 'none';
@@ -757,7 +757,7 @@ class LinOSWebBrowser {
       row.addEventListener('click', () => this.navigate(bm.url));
       const actions = row.querySelector('.wb-item-actions');
       const openExt = this._actionBtn('🗗', 'Sistem tarayıcısında aç');
-      openExt.addEventListener('click', (e) => { e.stopPropagation(); window.open(bm.url, '_blank'); });
+      openExt.addEventListener('click', (e) => { e.stopPropagation(); this._openExternal(bm.url); });
       const del = this._actionBtn('🗑', 'Sil');
       del.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -932,7 +932,7 @@ class LinOSWebBrowser {
       case 'savepage': this._savePage(); break;
       case 'openexternal': {
         const tab = this._activeTab();
-        if (tab && tab.url) window.open(tab.url, '_blank');
+        if (tab && tab.url) this._openExternal(tab.url);
         break;
       }
       case 'togglebmbar':
@@ -941,6 +941,17 @@ class LinOSWebBrowser {
         this._renderBookmarksBar();
         break;
     }
+  }
+
+  _openExternal(url) {
+    if (!url) return;
+    // Kiosk masaüstü tarayıcısı yerine ayrı bir gerçek tarayıcı açsın diye
+    // Python backend üzerinden sistem tarayıcısını başlat.
+    fetch('/api/open-external', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    }).catch(() => { window.open(url, '_blank'); });
   }
 
   // ---- Small UI helpers ----------------------------------------------------------

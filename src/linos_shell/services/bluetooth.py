@@ -30,9 +30,9 @@ class BluetoothService:
     def refresh(self) -> None:
         if self._has_bt:
             try:
-                out = subprocess.check_output(["bluetoothctl", "show"], text=True)
+                out = subprocess.check_output(["bluetoothctl", "show"], text=True, timeout=1.0)
                 self._enabled = "Powered: yes" in out
-                dev_out = subprocess.check_output(["bluetoothctl", "devices", "Connected"], text=True)
+                dev_out = subprocess.check_output(["bluetoothctl", "devices", "Connected"], text=True, timeout=1.0)
                 devs = []
                 for line in dev_out.splitlines():
                     parts = line.split(" ", 2)
@@ -56,7 +56,7 @@ class BluetoothService:
         if self._has_bt:
             cmd = "power on" if self._enabled else "power off"
             try:
-                subprocess.run(["bluetoothctl", cmd.split()[0], cmd.split()[1]], check=False)
+                subprocess.run(["bluetoothctl", cmd.split()[0], cmd.split()[1]], check=False, timeout=1.0)
             except Exception as e:
                 logger.debug(f"Failed to toggle bluetooth: {e}")
 

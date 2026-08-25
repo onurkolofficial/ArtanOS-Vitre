@@ -3,13 +3,16 @@
     LinOS Linux - QEMU ISO Test Runner for Windows (PowerShell)
 .DESCRIPTION
     Runs the compiled LinOS Live ISO in QEMU on Windows with WHPX / TCG acceleration,
-    VirtIO display, USB tablet mouse integration, audio, and network.
+    standard VGA display, USB tablet mouse integration, audio, and network.
 #>
 
 param(
     [string]$IsoPath = "",
     [int]$RamMB = 4096,
     [int]$Cores = 4,
+    # NOTE: Default is "virtio" (virtio-gpu-drm). "std" (bochs-drm) does not support
+    # DRM PRIME buffer importing, which causes wlroots (Wayfire / Sway) to fail.
+    [string]$Vga = "virtio",
     [switch]$Uefi,
     [switch]$CreateDisk
 )
@@ -18,9 +21,13 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $ProjectRoot = Split-Path -Parent $ScriptDir
 
-# Locate ISO
+# Single source of truth: package.json version (e.g. "1.0.0" -> "1.0")
+$PkgVersion = (Get-Content (Join-Path $ProjectRoot "package.json") -Raw | ConvertFrom-Json).version
+$DistroVersion = ($PkgVersion -split '\.')[0..1] -join '.'
+
+# Locate ISO (argument > versioned default name > first ISO in output/)
 if (-not $IsoPath) {
-    $DefaultIso = Join-Path $ProjectRoot "build-iso\output\LinOS-1.0-amd64.iso"
+    $DefaultIso = Join-Path $ProjectRoot "build-iso\output\LinOS-$DistroVersion-amd64.iso"
     if (Test-Path $DefaultIso) {
         $IsoPath = $DefaultIso
     } else {
@@ -82,11 +89,13 @@ Write-Host "  🧠 CPU Çekirdek : $Cores Çekirdek" -ForegroundColor Gray
 $QemuArgs = @(
     "-accel", "whpx",
     "-accel", "tcg",
+    # Somut bir CPU modeli: WHPX/TCG altında llvmpipe LLVM JIT çökmesini önler
+    "-cpu", "Skylake-Client",
     "-m", "$RamMB",
     "-smp", "$Cores",
     "-cdrom", "`"$IsoPath`"",
     "-boot", "d",
-    "-vga", "virtio",
+    "-vga", $Vga,
     "-device", "usb-ehci,id=ehci",
     "-device", "usb-tablet",
     "-nic", "user,model=virtio-net-pci",

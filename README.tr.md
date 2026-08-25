@@ -4,7 +4,7 @@
 
 **Debian Tabanlı Modern Masaüstü İşletim Sistemi**
 
-[![Debian](https://img.shields.io/badge/Taban-Debian%2012%20Bookworm-A81D33?logo=debian&logoColor=white)](#)
+[![Debian](https://img.shields.io/badge/Taban-Debian%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
 [![Wayland](https://img.shields.io/badge/Görüntü%20Sunucusu-Wayland-ffbc00?logo=wayland&logoColor=white)](#)
 [![Python](https://img.shields.io/badge/Backend-Python%203-3776AB?logo=python&logoColor=white)](#)
 [![License](https://img.shields.io/badge/Lisans-GPL--3.0-blue)](#lisans)
@@ -109,17 +109,17 @@ LinOS_Linux/
 │   └── linos-web-browser.install
 ├── scripts/                      # Derleme ve yardımcı betikler
 │   ├── build_deb.py              # Çoklu .deb paket derleyici (10 paket)
-│   ├── build_test.py             # Paket derleme ve bütünlük doğrulama testi
 │   ├── run_qemu.sh               # QEMU Live ISO test başlatıcı (Linux/WSL2)
 │   ├── run_qemu.ps1              # QEMU Live ISO test başlatıcı (Windows)
 │   └── preview.js                # Yerel Node.js önizleme sunucusu
 ├── build-iso/                    # Live ISO oluşturma
 │   ├── build.sh                  # Debian Live ISO derleme betiği
-│   ├── run_qemu.sh               # QEMU test başlatıcı sarmalayıcısı
 │   └── package-list.chroot       # ISO paket listesi
 ├── wallpapers/                   # HD duvar kağıtları koleksiyonu
 ├── tests/                        # Birim testleri
-│   └── test_services.py
+│   ├── test_services.py          # Shell servis testleri
+│   └── test_build.py             # Paket derleme ve bütünlük testleri
+├── Makefile                      # Birleşik görev çalıştırıcı (Linux/WSL)
 └── docs/                         # Proje dökümantasyonu
     ├── BUILD.md                  # Derleme ve paketleme rehberi
     ├── TESTING.md                # Test stratejisi ve rehberi
@@ -158,10 +158,10 @@ Tarayıcı otomatik olarak açılacak ve LinOS masaüstü ortamını göreceksin
 
 ```bash
 # Tüm 10 paketi derleyin
-python3 scripts/build_deb.py
+python3 scripts/build_deb.py        # veya: make deb / npm run build:deb
 
-# Derleme ve bütünlük testini çalıştırın
-python3 scripts/build_test.py
+# Tüm testleri çalıştırın (servisler + paket derleme bütünlüğü)
+python3 -m unittest discover -s tests -v   # veya: make test / npm test
 ```
 
 Derlenmiş `.deb` paketleri `dist/` dizinine yazılır. Windows ve Linux derleme adımları için [docs/BUILD.md](docs/BUILD.md) belgesine bakınız.
@@ -170,13 +170,15 @@ Derlenmiş `.deb` paketleri `dist/` dizinine yazılır. Windows ve Linux derleme
 
 ```bash
 # 1. ISO'yu derleyin (WSL / Linux)
-cd build-iso
-sudo ./build.sh
+make iso                 # veya: cd build-iso && sudo ./build.sh
 
 # 2. QEMU ile test edin (Linux/WSL2)
-./run_qemu.sh
-# veya Windows PowerShell üzerinden:
-.\scripts\run_qemu.ps1
+make qemu                # seçenekler: make qemu-uefi, make qemu-disk
+# veya doğrudan:
+./scripts/run_qemu.sh [--uefi] [--disk] [--ram 8192] [--cores 6]
+
+# Windows PowerShell üzerinden:
+.\scripts\run_qemu.ps1 [-Uefi] [-CreateDisk] [-RamMB 8192] [-Cores 6]
 ```
 
 Oluşturulan ISO dosyası `build-iso/output/LinOS-1.0-amd64.iso` dizininde yer alır.

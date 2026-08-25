@@ -2,7 +2,10 @@
 # ==============================================================================
 # LinOS Linux - QEMU Live ISO Test Runner
 # Launches the compiled LinOS Live ISO in QEMU with hardware acceleration,
-# Wayland-compatible VirtIO display, USB tablet cursor, audio, and network.
+# standard VGA display, USB tablet cursor, audio, and network.
+#
+# Usage:
+#   ./scripts/run_qemu.sh [ISO_PATH] [--uefi] [--disk] [--ram MB] [--cores N] [--vga TYPE]
 # ==============================================================================
 
 set -e
@@ -10,17 +13,52 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Default settings
 RAM="${RAM:-4096}"          # MB (default: 4GB)
 CORES="${CORES:-4}"         # CPU cores
+USE_UEFI="${USE_UEFI:-0}"
+CREATE_DISK="${CREATE_DISK:-0}"
+# NOTE: Default is "virtio" (virtio-gpu-drm). "std" (bochs-drm) does not support
+# DRM PRIME buffer importing, which causes wlroots (Wayfire / Sway) to fail.
+VGA="${VGA:-virtio}"
+ISO_PATH=""
+
+usage() {
+  cat <<USAGE
+LinOS QEMU Test Başlatıcı
+
+Kullanım: $0 [ISO_PATH] [seçenekler]
+
+Seçenekler:
+  --iso PATH     Çalıştırılacak ISO dosyası (öntanımlı: build-iso/output/*.iso)
+  --uefi         OVMF ile UEFI modunda başlat
+  --disk         Calamares kurulumu için 20G qcow2 test diski bağla
+  --ram MB       Bellek miktarı (öntanımlı: $RAM)
+  --cores N      CPU çekirdek sayısı (öntanımlı: $CORES)
+  --vga TYPE     QEMU VGA tipi: std | virtio | qxl (öntanımlı: $VGA)
+  -h, --help     Bu yardımı göster
+USAGE
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --iso)    ISO_PATH="$2"; shift 2 ;;
+    --uefi)   USE_UEFI=1; shift ;;
+    --disk)   CREATE_DISK=1; shift ;;
+    --ram)    RAM="$2"; shift 2 ;;
+    --cores)  CORES="$2"; shift 2 ;;
+    --vga)    VGA="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    -*)       echo "[-] Bilinmeyen seçenek: $1"; usage; exit 1 ;;
+    *)        ISO_PATH="$1"; shift ;;
+  esac
+done
+
 DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/LinOS-1.0-amd64.iso"
 DISK_IMAGE="$PROJECT_ROOT/build-iso/output/linos-test-disk.qcow2"
 DISK_SIZE="20G"
 
-# Resolve ISO path (argument or default)
-ISO_PATH="${1:-$DEFAULT_ISO}"
-
-# If default ISO not found, search in output directory
+# Resolve ISO path (argument > default name > first ISO in output/)
+ISO_PATH="${ISO_PATH:-$DEFAULT_ISO}"
 if [ ! -f "$ISO_PATH" ]; then
   FOUND_ISO=$(ls -1 "$PROJECT_ROOT/build-iso/output"/*.iso 2>/dev/null | head -n 1 || true)
   if [ -n "$FOUND_ISO" ] && [ -f "$FOUND_ISO" ]; then
@@ -46,7 +84,7 @@ fi
 if [ ! -f "$ISO_PATH" ]; then
   echo "[-] Hata: ISO dosyası bulunamadı: $ISO_PATH"
   echo "    Lütfen önce ISO dosyasını derleyin:"
-  echo "    cd build-iso && sudo ./build.sh"
+  echo "    cd build-iso && sudo ./build.sh   (veya: make iso)"
   exit 1
 fi
 
@@ -61,12 +99,15 @@ if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
   QEMU_ACCEL_OPTS+=("-enable-kvm" "-cpu" "host")
 else
   echo "  ⚠️  Donanım İvmelendirme : KVM Yok (TCG Yazılımsal Emülasyon)"
-  QEMU_ACCEL_OPTS+=("-cpu" "max")
+  # "max" yerine somut bir model kullan: TCG altında llvmpipe'in LLVM JIT'i
+  # "64-bit code requested on a subtarget that doesn't support it" ile segfault
+  # edebiliyor. Skylake-Client iyi bir 64-bit alt hedef sağlar.
+  QEMU_ACCEL_OPTS+=("-cpu" "Skylake-Client")
 fi
 
 # Detect UEFI firmware (OVMF)
 UEFI_OPTS=()
-if [ "$USE_UEFI" = "1" ] || [ "$1" = "--uefi" ] || [ "$2" = "--uefi" ]; then
+if [ "$USE_UEFI" = "1" ]; then
   OVMF_PATHS=(
     "/usr/share/OVMF/OVMF_CODE.fd"
     "/usr/share/edk2-ovmf/x64/OVMF_CODE.fd"
@@ -89,7 +130,7 @@ fi
 
 # Optional test disk for Calamares installation testing
 DISK_OPTS=()
-if [ "$CREATE_DISK" = "1" ] || [ "$1" = "--disk" ] || [ "$2" = "--disk" ]; then
+if [ "$CREATE_DISK" = "1" ]; then
   if [ ! -f "$DISK_IMAGE" ]; then
     echo "  💾 Sanal Disk    : ${DISK_SIZE} QCOW2 oluşturuluyor ($DISK_IMAGE)..."
     qemu-img create -f qcow2 "$DISK_IMAGE" "$DISK_SIZE" >/dev/null
@@ -109,6 +150,13 @@ else
   AUDIO_OPTS+=("-device" "intel-hda" "-device" "hda-duplex")
 fi
 
+# WSLg workaround: Weston shared-memory hatası yüzünden GTK GL "COPY MODE"a düşüp
+# ekran güncellemelerini bozuyor. WSL içindeyken GL'yi kapat (native Linux'ta dokunma).
+DISPLAY_OPTS=()
+if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+  DISPLAY_OPTS+=("-display" "gtk,gl=off")
+fi
+
 echo "============================================================"
 echo "  ▶️  QEMU Sanal Makinesi Başlatılıyor..."
 echo "  💡 İpucu: Fareyi pencereden çıkarmak için Ctrl+Alt tuşlarına basabilirsiniz."
@@ -116,6 +164,7 @@ echo "============================================================"
 
 # Execute QEMU
 qemu-system-x86_64 \
+  "${DISPLAY_OPTS[@]}" \
   "${QEMU_ACCEL_OPTS[@]}" \
   -m "$RAM" \
   -smp "$CORES" \
@@ -123,7 +172,7 @@ qemu-system-x86_64 \
   -cdrom "$ISO_PATH" \
   -boot d \
   "${DISK_OPTS[@]}" \
-  -vga virtio \
+  -vga "$VGA" \
   -device usb-ehci,id=ehci \
   -device usb-tablet \
   -nic user,model=virtio-net-pci \

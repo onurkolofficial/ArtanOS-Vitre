@@ -220,7 +220,7 @@ To verify the correctness of `.deb` package builds:
 
 ```bash
 # Method 1: Automated build and integrity verification test (Recommended)
-python3 scripts/build_test.py
+python3 -m unittest tests.test_build -v    # or: make test-build / npm run test:build
 
 # Method 2: Manual build
 python3 scripts/build_deb.py
@@ -319,7 +319,7 @@ if __name__ == "__main__":
 | Config load/save | `test_config.py` | JSON reading, writing, default values |
 | Event Bus pub/sub | `test_event_bus.py` | Subscribe, emit, multiple listeners |
 | Wallpaper service | `test_wallpaper.py` | File scanning, valid extension checks |
-| Package build | `build_test.py` | 10/10 Debian package integrity verification |
+| Package build | `tests/test_build.py` | 10/10 Debian package integrity verification |
 | Apps Manager | `test_apps.py` | .desktop file indexing |
 | Live ISO Verification | `scripts/run_qemu.sh` | QEMU Live ISO boot & Calamares installer test |
 

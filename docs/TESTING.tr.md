@@ -220,7 +220,7 @@ Arayüz testleri şu an manuel olarak gerçekleştirilmektedir. Aşağıdaki kon
 
 ```bash
 # Yöntem 1: Otomatik derleme ve bütünlük testi (Önerilen)
-python3 scripts/build_test.py
+python3 -m unittest tests.test_build -v    # veya: make test-build / npm run test:build
 
 # Yöntem 2: Manuel derleme
 python3 scripts/build_deb.py
@@ -319,7 +319,7 @@ if __name__ == "__main__":
 | Config yükleme/kaydetme | `test_config.py` | JSON okuma, yazma, varsayılan değerler |
 | Event Bus pub/sub | `test_event_bus.py` | Abone olma, yayınlama, çoklu dinleyici |
 | Wallpaper servisi | `test_wallpaper.py` | Dosya tarama, geçerli uzantı kontrolü |
-| Paket derleme | `build_test.py` | 10/10 Debian paket bütünlük testi |
+| Paket derleme | `tests/test_build.py` | 10/10 Debian paket bütünlük testi |
 | Apps Manager | `test_apps.py` | .desktop dosya indeksleme |
 | Canlı ISO Doğrulama | `scripts/run_qemu.sh` | QEMU ile Live ISO ve Calamares kurulum testi |
 

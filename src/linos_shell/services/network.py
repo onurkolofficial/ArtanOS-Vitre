@@ -52,7 +52,7 @@ class NetworkService:
         if self._has_nmcli:
             try:
                 # Check general connectivity
-                status_out = subprocess.check_output(["nmcli", "-t", "-f", "STATE,CONNECTIVITY,WIFI", "general", "status"], text=True).strip()
+                status_out = subprocess.check_output(["nmcli", "-t", "-f", "STATE,CONNECTIVITY,WIFI", "general", "status"], text=True, timeout=1.0).strip()
                 parts = status_out.split(":")
                 if len(parts) >= 3:
                     state, connectivity, wifi = parts[0], parts[1], parts[2]
@@ -60,7 +60,7 @@ class NetworkService:
                     self._wifi_enabled = wifi.lower() == "enabled"
 
                 # Check active connection details
-                active_out = subprocess.check_output(["nmcli", "-t", "-f", "TYPE,NAME,DEVICE", "connection", "show", "--active"], text=True).strip()
+                active_out = subprocess.check_output(["nmcli", "-t", "-f", "TYPE,NAME,DEVICE", "connection", "show", "--active"], text=True, timeout=1.0).strip()
                 for line in active_out.splitlines():
                     c_parts = line.split(":")
                     if len(c_parts) >= 2:
@@ -105,7 +105,7 @@ class NetworkService:
         if self._has_nmcli:
             state = "on" if self._wifi_enabled else "off"
             try:
-                subprocess.run(["nmcli", "radio", "wifi", state], check=False)
+                subprocess.run(["nmcli", "radio", "wifi", state], check=False, timeout=1.0)
             except Exception as e:
                 logger.debug(f"Failed to toggle wifi via nmcli: {e}")
 
@@ -120,7 +120,7 @@ class NetworkService:
     def scan_wifi(self) -> List[Dict[str, any]]:
         if self._has_nmcli:
             try:
-                out = subprocess.check_output(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list"], text=True)
+                out = subprocess.check_output(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list"], text=True, timeout=3.0)
                 nets = []
                 for line in out.splitlines():
                     p = line.split(":")

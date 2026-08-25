@@ -7,13 +7,17 @@
 set -e
 
 DISTRO_NAME="LinOS"
-DISTRO_VERSION="1.0"
-DEBIAN_CODENAME="bookworm"
+DEBIAN_CODENAME="trixie"
 ARCH="amd64"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUTPUT_DIR="$SCRIPT_DIR/output"
+
+# Single source of truth: package.json version (e.g. "1.0.0" -> "1.0")
+PKG_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PROJECT_ROOT/package.json" | head -n 1)"
+DISTRO_VERSION="${PKG_VERSION%.*}"
+DISTRO_VERSION="${DISTRO_VERSION:-1.0}"
 
 echo "============================================================"
 echo "  🚀 $DISTRO_NAME $DISTRO_VERSION Live ISO İnşa Süreci Başlatılıyor"
@@ -82,6 +86,7 @@ lb config \
   --mirror-binary "http://deb.debian.org/debian/" \
   --debootstrap-options "--include=apt,ca-certificates,gnupg,gpgv,debian-archive-keyring" \
   --keyring-packages "debian-archive-keyring" \
+  --bootappend-live "boot=live components quiet splash username=linos hostname=linos" \
   --apt-source-archives false \
   --bootloader "syslinux,grub-efi" \
   --iso-application "$DISTRO_NAME Linux" \
@@ -108,6 +113,18 @@ cp -r "$PROJECT_ROOT/wallpapers"/* config/includes.chroot/usr/share/backgrounds/
 cp "$PROJECT_ROOT/config/xdg/linos-session.desktop" config/includes.chroot/usr/share/wayland-sessions/
 cp "$PROJECT_ROOT/config/wayland/linos-session" config/includes.chroot/usr/bin/
 chmod +x config/includes.chroot/usr/bin/linos-session
+chmod +x config/includes.chroot/usr/lib/linos/config/wayland/autostart 2>/dev/null || true
+
+# Copy wayfire and sway configurations
+mkdir -p config/includes.chroot/etc/wayfire config/includes.chroot/etc/sway config/includes.chroot/etc/skel/.config/sway config/includes.chroot/etc/skel/.config/wayfire
+if [ -f "$PROJECT_ROOT/config/wayland/wayfire.ini" ]; then
+  cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/wayfire/wayfire.ini
+  cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/skel/.config/wayfire/wayfire.ini
+fi
+if [ -f "$PROJECT_ROOT/config/wayland/sway.conf" ]; then
+  cp "$PROJECT_ROOT/config/wayland/sway.conf" config/includes.chroot/etc/sway/config
+  cp "$PROJECT_ROOT/config/wayland/sway.conf" config/includes.chroot/etc/skel/.config/sway/config
+fi
 
 # Copy application launchers and desktop entries
 if [ -d "$PROJECT_ROOT/config/bin" ]; then
@@ -126,11 +143,28 @@ cat << 'EOF' > config/hooks/live/99-linos-setup.chroot
 set -e
 echo "LinOS chroot yapılandırılıyor..."
 if ! id -u linos >/dev/null 2>&1; then
-  useradd -m -s /bin/bash -G sudo,audio,video,plugdev,netdev -p "" linos
+  useradd -m -s /bin/bash -G sudo,audio,video,render,input,plugdev,netdev -p "" linos
 fi
 mkdir -p /etc/sudoers.d
 echo "linos ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/linos
 chmod 0440 /etc/sudoers.d/linos
+# Otomatik masaüstü başlatma: tty1'e autologin sonrası linos-session'ı çalıştır
+# (manuel test için: tty1'de `linos-session` komutu da aynı işi yapar)
+mkdir -p /home/linos
+cat > /home/linos/.bash_profile << 'PROFILE'
+# tty1 autologin sonrası masaüstünü başlat; 3 başarısız denemeden sonra kabuğa bırak (sonsuz döngüyü önle)
+if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+  _c=$(cat /tmp/.linos-session-crashes 2>/dev/null || echo 0)
+  if [ "$_c" -ge 3 ]; then
+    echo "[LinOS] Compositor 3 kez çöktü, kabukta bırakılıyor. Elle başlatmak için: linos-session"
+  else
+    echo $((_c+1)) > /tmp/.linos-session-crashes
+    exec /usr/bin/linos-session
+  fi
+fi
+PROFILE
+chown linos:linos /home/linos/.bash_profile
+chmod 644 /home/linos/.bash_profile
 EOF
 chmod +x config/hooks/live/99-linos-setup.chroot
 
@@ -141,14 +175,41 @@ lb build
 ISO_FILE=$(ls -1 live-image-*.iso 2>/dev/null | head -n 1)
 if [ -n "$ISO_FILE" ] && [ -f "$ISO_FILE" ]; then
   TARGET_ISO="$OUTPUT_DIR/${DISTRO_NAME}-${DISTRO_VERSION}-${ARCH}.iso"
-  mv "$ISO_FILE" "$TARGET_ISO"
-  echo "============================================================"
-  echo "  ✅ Başarılı! Boot edilebilir ISO hazırlandı:"
-  echo "  📁 $TARGET_ISO"
-  echo "============================================================"
-  # Optional cleanup of build workspace
-  echo "[+] Geçici çalışma alanı temizleniyor..."
-  cd "$SCRIPT_DIR" && rm -rf "$BUILD_DIR"
+  mkdir -p "$OUTPUT_DIR"
+
+  # NOT: ISO'yu Windows (DrvFS /mnt/c) bölümüne taşırken "Cannot allocate memory"
+  # hatası sık görülür. Bu yüzden mv -> cp -> dd sırasıyla deneriz; hepsi başarısız
+  # olursa ISO'yu Linux tarafında KORUYUP yolunu bildiririz (BUILD_DIR silinmez).
+  COPIED=0
+  if mv "$ISO_FILE" "$TARGET_ISO" 2>/dev/null; then
+    COPIED=1
+  elif cp "$ISO_FILE" "$TARGET_ISO" 2>/dev/null; then
+    COPIED=1
+  elif dd if="$ISO_FILE" of="$TARGET_ISO" bs=4M conv=fdatasync status=progress 2>/dev/null; then
+    COPIED=1
+  fi
+
+  if [ "$COPIED" -eq 1 ] && [ -s "$TARGET_ISO" ]; then
+    echo "============================================================"
+    echo "  ✅ Başarılı! Boot edilebilir ISO hazırlandı:"
+    echo "  📁 $TARGET_ISO"
+    echo "  📦 Boyut: $(du -h "$TARGET_ISO" | cut -f1)"
+    echo "============================================================"
+    # Geçici çalışma alanını temizle (ISO artık güvende)
+    echo "[+] Geçici çalışma alanı temizleniyor..."
+    cd "$SCRIPT_DIR" && rm -rf "$BUILD_DIR"
+    exit 0
+  else
+    echo "[-] Hata: ISO Windows bölümüne kopyalanamadı (WSL DrvFS 'Cannot allocate memory')."
+    echo "[+] ISO Linux tarafında korunuyor:"
+    echo "    $PWD/$ISO_FILE"
+    echo "[+] Öneri: WSL belleğini artırın (~/.wslconfig -> memory=8GB) ve şunu deneyin:"
+    echo "    cp '$PWD/$ISO_FILE' '/mnt/c/Onur/_LinOS_Linux/build-iso/output/'"
+    echo "[+] Veya QEMU'yu doğrudan WSL içinden çalıştırın:"
+    echo "    ./scripts/run_qemu.sh '$PWD/$ISO_FILE'"
+    # ISO'yu KAYBETMEMEK için BUILD_DIR silinmiyor.
+    exit 1
+  fi
 else
   echo "[-] Hata: ISO derleme çıktısı üretilemedi."
   exit 1

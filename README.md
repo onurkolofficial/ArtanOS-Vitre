@@ -4,7 +4,7 @@
 
 **Modern Desktop Operating System Built on Debian**
 
-[![Debian](https://img.shields.io/badge/Base-Debian%2012%20Bookworm-A81D33?logo=debian&logoColor=white)](#)
+[![Debian](https://img.shields.io/badge/Base-Debian%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
 [![Wayland](https://img.shields.io/badge/Display%20Server-Wayland-ffbc00?logo=wayland&logoColor=white)](#)
 [![Python](https://img.shields.io/badge/Backend-Python%203-3776AB?logo=python&logoColor=white)](#)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue)](#license)
@@ -109,17 +109,17 @@ LinOS_Linux/
 │   └── linos-web-browser.install
 ├── scripts/                      # Build and helper scripts
 │   ├── build_deb.py              # Multi-package .deb builder (10 packages)
-│   ├── build_test.py             # Package build & integrity verification test
 │   ├── run_qemu.sh               # QEMU Live ISO test runner (Linux/WSL2)
 │   ├── run_qemu.ps1              # QEMU Live ISO test runner (Windows)
 │   └── preview.js                # Local Node.js preview server
 ├── build-iso/                    # Live ISO creation
 │   ├── build.sh                  # Debian Live ISO build script
-│   ├── run_qemu.sh               # QEMU test runner wrapper
 │   └── package-list.chroot       # ISO package list
 ├── wallpapers/                   # HD wallpaper collection
 ├── tests/                        # Unit tests
-│   └── test_services.py
+│   ├── test_services.py          # Shell service tests
+│   └── test_build.py             # Package build & integrity tests
+├── Makefile                      # Unified task runner (Linux/WSL)
 └── docs/                         # Project documentation
     ├── BUILD.md                  # Build and packaging guide
     ├── TESTING.md                # Testing strategy and guide
@@ -158,10 +158,10 @@ The browser will open automatically and display the LinOS desktop environment.
 
 ```bash
 # Build all 10 packages
-python3 scripts/build_deb.py
+python3 scripts/build_deb.py        # or: make deb / npm run build:deb
 
-# Run build & package integrity test
-python3 scripts/build_test.py
+# Run all tests (services + package build integrity)
+python3 -m unittest discover -s tests -v   # or: make test / npm test
 ```
 
 Compiled `.deb` packages are written to the `dist/` directory. See [docs/BUILD.md](docs/BUILD.md) for Windows and Linux build instructions.
@@ -170,13 +170,15 @@ Compiled `.deb` packages are written to the `dist/` directory. See [docs/BUILD.m
 
 ```bash
 # 1. Build the ISO (WSL / Linux)
-cd build-iso
-sudo ./build.sh
+make iso                 # or: cd build-iso && sudo ./build.sh
 
 # 2. Test with QEMU (Linux/WSL2)
-./run_qemu.sh
-# or from Windows PowerShell:
-.\scripts\run_qemu.ps1
+make qemu                # options: make qemu-uefi, make qemu-disk
+# or directly:
+./scripts/run_qemu.sh [--uefi] [--disk] [--ram 8192] [--cores 6]
+
+# From Windows PowerShell:
+.\scripts\run_qemu.ps1 [-Uefi] [-CreateDisk] [-RamMB 8192] [-Cores 6]
 ```
 
 The generated ISO file will be located in `build-iso/output/LinOS-1.0-amd64.iso`.

@@ -91,13 +91,15 @@ LinOS modüler çoklu paket (multi-binary) mimarisine sahiptir. Tek bir komutla 
 ### Derleme Komutu
 
 ```bash
-python3 scripts/build_deb.py
+python3 scripts/build_deb.py            # veya: make deb / npm run build:deb
+python3 scripts/build_deb.py --list     # Manifestodaki paketleri listele
+python3 scripts/build_deb.py --only linos-terminal linos-files
 ```
 
 Paket derleme ve bütünlük doğrulama testini çalıştırmak için:
 
 ```bash
-python3 scripts/build_test.py
+python3 -m unittest tests.test_build -v   # veya: make test-build / npm run test:build
 ```
 
 ### Çıktı
@@ -126,7 +128,7 @@ LinOS paketlerini Windows işletim sisteminde derlemek ve test etmek için iki p
 
 ### Yöntem A: Doğrudan Windows (Yerel Python ile)
 
-`scripts/build_deb.py` ve `scripts/build_test.py` betikleri platformdan bağımsız (pure Python) olarak tasarlanmıştır. Sistemde `ar` ikili dosyası bulunmasa bile dahili Python arşivleyici devreye girerek geçerli `.deb` paketleri üretir.
+`scripts/build_deb.py` derleyicisi ve `tests/test_build.py` doğrulama testleri platformdan bağımsız (pure Python) olarak tasarlanmıştır. Sistemde `ar` ikili dosyası bulunmasa bile dahili Python arşivleyici devreye girerek geçerli `.deb` paketleri üretir.
 
 1. **Terminali Açın** (PowerShell veya Windows Terminal):
    ```powershell
@@ -140,7 +142,7 @@ LinOS paketlerini Windows işletim sisteminde derlemek ve test etmek için iki p
 
 3. **Derleme ve Bütünlük Testini Çalıştırın:**
    ```powershell
-   python scripts/build_test.py
+   python -m unittest tests.test_build -v
    ```
 
 4. **Çıktıları İnceleyin:**
@@ -310,17 +312,19 @@ RAM=8192 CORES=6 ./scripts/run_qemu.sh
 
 ## Sürüm Güncelleme
 
-Paket sürümünü güncellemek için `scripts/build_deb.py` dosyasındaki `version` değişkenini değiştirin:
+Proje sürümünün tek kaynağı `package.json` dosyasındaki `version` alanıdır.
+Hem `scripts/build_deb.py` (`.deb` paketleri `x.y.z-1` olarak) hem de `build-iso/build.sh`
+(ISO imaj adı `LinOS-x.y-amd64.iso` olarak) sürümü buradan otomatik okur:
 
-```python
-# scripts/build_deb.py içinde
-version = "1.0.0-1"   # ← Yeni sürüm numarası buraya
+```json
+// package.json
+{ "version": "1.0.0" }   // ← Yeni sürüm numarası buraya
 ```
 
 `debian/changelog` dosyasını da güncelleyin:
 
 ```
-linos-desktop (1.0.1-1) bookworm; urgency=medium
+linos-desktop (1.0.1-1) trixie; urgency=medium
 
   * linos-web-browser ve linos-driver-manager paketleri eklendi.
   * Hızlı ayarlar ve bildirim ikonu güncellemeleri.

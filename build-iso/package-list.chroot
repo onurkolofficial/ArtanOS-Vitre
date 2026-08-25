@@ -14,8 +14,6 @@ tzdata
 
 # Hardware Drivers & Firmware
 firmware-linux
-firmware-linux-nonfree
-firmware-misc-nonfree
 firmware-iwlwifi
 firmware-realtek
 mesa-va-drivers
@@ -44,10 +42,23 @@ upower
 brightnessctl
 power-profiles-daemon
 
-# Display Server & Wayland Compositor (Standard in Debian 12)
+# Display Server & Wayland Compositor (Standard in Debian 13)
+# wayfire/sway/labwc: gerçek GPU; weston: VM/bochs-drm yedeği
 wayfire
 sway
+swaybg
+labwc
+weston
 seatd
+
+# X11 yedeği (Wayland compositor çökerse masaüstü yine de açılır)
+xvfb
+
+# Kiosk tarayıcı: LinOS web masaüstünü render eder
+chromium
+
+# Web Runtime for LinOS Desktop Shell
+firefox-esr
 
 # Fonts & Theming
 fonts-inter

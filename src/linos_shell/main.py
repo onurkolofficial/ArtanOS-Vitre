@@ -11,7 +11,18 @@ import webbrowser
 import http.server
 import socketserver
 import threading
+import subprocess
+import shutil
 from pathlib import Path
+
+# Ensure UTF-8 output encoding
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 # Add project root to sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -180,6 +191,8 @@ class ShellHTTPHandler(http.server.SimpleHTTPRequestHandler):
             else:
                 self._send_json({"ok": False, "error": f"Unknown session action: {action}"}, status=400)
                 return
+        elif path == "/api/open-external":
+            open_in_system_browser(body.get("url", ""))
         else:
             self._send_json({"ok": False, "error": f"Unknown endpoint: {path}"}, status=404)
             return
@@ -193,12 +206,44 @@ class ThreadingShellServer(socketserver.ThreadingTCPServer):
 
 
 def run_server(port: int = 8080):
-    with ThreadingShellServer(("127.0.0.1", port), ShellHTTPHandler) as httpd:
-        print(f"[LinOS Shell] Masaüstü ortamı sunucusu http://127.0.0.1:{port}/src/linos_shell/ui/index.html adresinde aktif.")
-        httpd.serve_forever()
+    try:
+        with ThreadingShellServer(("127.0.0.1", port), ShellHTTPHandler) as httpd:
+            print(f"[LinOS Shell] Masaüstü ortamı sunucusu http://127.0.0.1:{port}/src/linos_shell/ui/index.html adresinde aktif.", flush=True)
+            httpd.serve_forever()
+    except Exception as e:
+        print(f"[LinOS Shell] Sunucu hatası: {e}", flush=True)
 
 
 VALID_APPS = {"terminal", "store", "files", "sysmon", "settings", "calculator", "editor", "browser", "drivers"}
+
+
+def open_in_system_browser(url: str):
+    """LinOS Web Tarayıcısı içindeki 'Sistem Tarayıcısında Aç' bağlantılarını
+    kiosk modundaki masaüstü tarayıcısından ayrı, normal (kiosk olmayan) bir
+    gerçek tarayıcı penceresinde açar. Böylece masaüstü kiosk'u korunur."""
+    if not url or not url.startswith(("http://", "https://", "mailto:")):
+        return
+    env = dict(os.environ)
+    cmd = None
+    for candidate in ("chromium", "chromium-browser"):
+        if shutil.which(candidate):
+            cmd = [
+                candidate,
+                "--user-data-dir=/tmp/linos-external-browser",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--new-window",
+                url,
+            ]
+            break
+    if cmd is None and shutil.which("xdg-open"):
+        cmd = ["xdg-open", url]
+    if cmd is None:
+        return
+    try:
+        subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
 
 
 def main():
@@ -210,22 +255,26 @@ def main():
                         help="Launch directly into a specific LinOS app: " + ", ".join(sorted(VALID_APPS)))
     args = parser.parse_args()
 
+    # Start HTTP server immediately so localhost is available in milliseconds
+    server_thread = threading.Thread(target=run_server, args=(args.port,), daemon=True)
+    server_thread.start()
+
     target_app = None
     if args.app:
         target_app = args.app.strip().lower()
         if target_app not in VALID_APPS:
-            print(f"[LinOS Shell] Bilinmeyen uygulama: '{args.app}'. Geçerli olanlar: {', '.join(sorted(VALID_APPS))}")
+            print(f"[LinOS Shell] Bilinmeyen uygulama: '{args.app}'. Geçerli olanlar: {', '.join(sorted(VALID_APPS))}", flush=True)
             target_app = None
 
-    print("=" * 60)
-    print("  🚀 LinOS Desktop Environment (Debian Tabanlı Özel Masaüstü)")
-    print("=" * 60)
-    print(f"• Duvar kağıtları havuzu: {len(wallpaper_service.wallpapers)} adet bulundu")
-    print(f"• Uygulama indeksi: {len(apps_manager.apps)} adet .desktop uygulaması hazır")
-    print(f"• Ses servisi: PipeWire/wpctl/pamixer aktif (Ses: %{audio_service.volume})")
-    print(f"• Ağ servisi: {network_service.ssid} (%{network_service.signal_strength})")
-    print(f"• Pil durumu: %{battery_service.percentage}")
-    print("=" * 60)
+    print("=" * 60, flush=True)
+    print("  🚀 LinOS Desktop Environment (Debian Tabanlı Özel Masaüstü)", flush=True)
+    print("=" * 60, flush=True)
+    print(f"• Duvar kağıtları havuzu: {len(wallpaper_service.wallpapers)} adet bulundu", flush=True)
+    print(f"• Uygulama indeksi: {len(apps_manager.apps)} adet .desktop uygulaması hazır", flush=True)
+    print(f"• Ses servisi: PipeWire/wpctl/pamixer aktif (Ses: %{audio_service.volume})", flush=True)
+    print(f"• Ağ servisi: {network_service.ssid} (%{network_service.signal_strength})", flush=True)
+    print(f"• Pil durumu: %{battery_service.percentage}", flush=True)
+    print("=" * 60, flush=True)
 
     # Start notification demonstration
     notification_service.notify(
@@ -235,21 +284,17 @@ def main():
         icon="system-run"
     )
 
-    # Start background server
-    server_thread = threading.Thread(target=run_server, args=(args.port,), daemon=True)
-    server_thread.start()
-
     url = f"http://127.0.0.1:{args.port}/src/linos_shell/ui/index.html"
     if target_app:
         url += f"?app={target_app}"
     if not args.no_browser:
-        print(f"[LinOS Shell] Tarayıcı veya Wayland kabuğu başlatılıyor: {url}")
+        print(f"[LinOS Shell] Tarayıcı veya Wayland kabuğu başlatılıyor: {url}", flush=True)
         webbrowser.open(url)
 
     try:
         server_thread.join()
     except KeyboardInterrupt:
-        print("\n[LinOS Shell] Masaüstü ortamı kapatıldı.")
+        print("\n[LinOS Shell] Masaüstü ortamı kapatıldı.", flush=True)
 
 
 if __name__ == "__main__":

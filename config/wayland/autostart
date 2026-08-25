@@ -1,26 +1,100 @@
 #!/bin/sh
-# LinOS Desktop - labwc autostart
-# Executed by labwc at session start: `labwc -s /usr/lib/linos/config/wayland/autostart`
-# The LinOS Shell HTTP server is already launched by the linos-session script.
+# LinOS Desktop Shell Autostart
+LOG=/tmp/linos-autostart.log
+
+# Prevent running multiple autostart instances simultaneously
+if [ -f /tmp/.linos-autostart.pid ] && kill -0 "$(cat /tmp/.linos-autostart.pid 2>/dev/null)" 2>/dev/null; then
+  echo "[$(date)] Autostart zaten aktif, çıkılıyor." >> "$LOG"
+  exit 0
+fi
+echo $$ > /tmp/.linos-autostart.pid
+
+echo "[$(date)] Autostart başladı, WAYLAND_DISPLAY=$WAYLAND_DISPLAY" >> "$LOG"
+
+# 1. Duvar kağıdını anında göster (siyah ekranı önle)
+WALLPAPER="/usr/share/backgrounds/linos/wallpaper_3.jpg"
+if [ ! -f "$WALLPAPER" ]; then
+  WALLPAPER=$(ls /usr/share/backgrounds/linos/*.jpg 2>/dev/null | head -n 1)
+fi
+
+if [ -n "$WALLPAPER" ] && command -v swaybg >/dev/null 2>&1; then
+  swaybg -i "$WALLPAPER" -m fill >> "$LOG" 2>&1 &
+fi
 
 SHELL_URL="http://127.0.0.1:8080/src/linos_shell/ui/index.html"
 
-# Give the shell HTTP server a brief moment to come up
-sleep 1
-
-# Render the LinOS web shell fullscreen in the best available Wayland browser
-if command -v chromium >/dev/null 2>&1; then
-    chromium --ozone-platform=wayland --kiosk "$SHELL_URL" &
-elif command -v chromium-browser >/dev/null 2>&1; then
-    chromium-browser --ozone-platform=wayland --kiosk "$SHELL_URL" &
-elif command -v google-chrome >/dev/null 2>&1; then
-    google-chrome --ozone-platform=wayland --kiosk "$SHELL_URL" &
-elif command -v firefox >/dev/null 2>&1; then
-    MOZ_ENABLE_WAYLAND=1 firefox --kiosk "$SHELL_URL" &
+# 2. Wayland ve HTTP sunucusunun hazır olmasını bekle
+echo "[$(date)] Wayland/HTTP bekleniyor... WAYLAND=$WAYLAND_DISPLAY" >> "$LOG"
+for i in $(seq 1 30); do
+  [ -n "$WAYLAND_DISPLAY" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ] && break
+  # linos-session export etmediyse soketi bul
+  for f in "$XDG_RUNTIME_DIR"/wayland-*; do [ -S "$f" ] && export WAYLAND_DISPLAY=$(basename "$f") && break 2; done
+  sleep 0.3
+done
+echo "[$(date)] Wayland hazır: $WAYLAND_DISPLAY" >> "$LOG"
+echo "[$(date)] HTTP sunucusu bekleniyor..." >> "$LOG"
+for i in $(seq 1 60); do
+  if curl -sf -m 2 http://127.0.0.1:8080/api/state >/dev/null 2>&1; then
+    echo "[$(date)] HTTP sunucusu aktif!" >> "$LOG"
+    break
+  fi
+  # Tarayıcı henüz başlamadı, sadece bekle — log spam'i azalt
+  [ $((i % 8)) -eq 0 ] && echo "[$(date)] HTTP bekleniyor... $i" >> "$LOG"
+  sleep 0.5
+done
+# Son kontrol: HTTP hala yoksa tarayıcı başlatma (beyaz ekranı önlemek için beklemeye devam)
+if ! curl -sf -m 2 http://127.0.0.1:8080/api/state >/dev/null 2>&1; then
+  echo "[$(date)] UYARI: HTTP hala hazır değil, tarayıcı yine de deneniyor" >> "$LOG"
 fi
 
-# Optional system tray / helper applets (started only when present)
-command -v nm-applet >/dev/null 2>&1 && nm-applet --indicator &
-command -v blueman-applet >/dev/null 2>&1 && blueman-applet &
+# 3. Kiosk modunda tam ekran tarayıcı başlat
+echo "[$(date)] Tarayıcı başlatılıyor: $SHELL_URL" >> "$LOG"
+
+# Tarayıcı platform bayrağı: Wayland varsa Wayland, yoksa X11 (Xvfb yedeği)
+if [ -n "$WAYLAND_DISPLAY" ] && [ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then
+  BROWSER_PLATFORM="wayland"
+else
+  BROWSER_PLATFORM="x11"
+  unset WAYLAND_DISPLAY
+  export MOZ_ENABLE_WAYLAND=0
+fi
+
+# --disable-gpu: chromium'u kendi yazılım kompozitörüne zorlar; böylece
+# çöken sistem GL sürücüsüne (llvmpipe/d3d12) hiç dokunmaz.
+# --disable-features=Translate: otomatik çeviri diyaloğunu kapatır.
+COMMON_FLAGS="--no-first-run --no-default-browser-check --disable-gpu --disable-dev-shm-usage --start-maximized --disable-features=Translate"
+if [ "$BROWSER_PLATFORM" = "wayland" ]; then
+  COMMON_FLAGS="$COMMON_FLAGS --ozone-platform=wayland"
+else
+  COMMON_FLAGS="$COMMON_FLAGS --ozone-platform=x11"
+fi
+
+# Chromium (en hızlı ve sorunsuz kiosk)
+if command -v chromium >/dev/null 2>&1; then
+  chromium $COMMON_FLAGS --kiosk "$SHELL_URL" >> "$LOG" 2>&1 &
+elif command -v chromium-browser >/dev/null 2>&1; then
+  chromium-browser $COMMON_FLAGS --kiosk "$SHELL_URL" >> "$LOG" 2>&1 &
+elif command -v firefox-esr >/dev/null 2>&1; then
+  FIREFOX_PROFILE="/tmp/linos-firefox-profile"
+  mkdir -p "$FIREFOX_PROFILE"
+  cat << 'PREF' > "$FIREFOX_PROFILE/user.js"
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("browser.rights.3.shown", true);
+user_pref("browser.translations.automaticallyPopup", false);
+user_pref("intl.accept_languages", "tr");
+PREF
+  firefox-esr --profile "$FIREFOX_PROFILE" --no-remote --kiosk "$SHELL_URL" >> "$LOG" 2>&1 &
+elif command -v firefox >/dev/null 2>&1; then
+  firefox --kiosk "$SHELL_URL" >> "$LOG" 2>&1 &
+fi
+
+# 4. Ağ ve Bluetooth applet'leri (varsa)
+command -v nm-applet >/dev/null 2>&1 && nm-applet --indicator >> "$LOG" 2>&1 &
+command -v blueman-applet >/dev/null 2>&1 && blueman-applet >> "$LOG" 2>&1 &
 
 exit 0
