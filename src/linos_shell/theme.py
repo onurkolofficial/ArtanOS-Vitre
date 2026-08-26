@@ -17,30 +17,31 @@ class Theme:
         
         # Color palettes matching Web style.css tokens
         if self.mode == "light":
-            self.bg = t.get("backgroundColor", "#f4f4f5")
-            self.surface = t.get("surfaceColor", "rgba(255, 255, 255, 0.78)")
+            self.bg = t.get("backgroundColorLight", "#f4f4f5")
+            # Artırılmış şeffaflık — sadece aydınlık tema (panel/menü daha şeffaf)
+            self.surface = t.get("surfaceColorLight", "rgba(255, 255, 255, 0.42)")
             self.surface_solid = "#ffffff"
-            self.surface_hover = "rgba(235, 235, 238, 0.9)"
-            self.surface_active = "#e4e4e7"
-            self.border = t.get("surfaceBorder", "rgba(0, 0, 0, 0.12)")
-            self.border_bright = "rgba(0, 0, 0, 0.20)"
-            self.text = t.get("textColor", "#09090b")
-            self.text_secondary = t.get("textSecondary", "#52525b")
+            self.surface_hover = "rgba(255, 255, 255, 0.58)"
+            self.surface_active = "rgba(235, 235, 238, 0.72)"
+            self.border = t.get("surfaceBorderLight", "rgba(0, 0, 0, 0.09)")
+            self.border_bright = "rgba(0, 0, 0, 0.14)"
+            self.text = t.get("textColorLight", "#09090b")
+            self.text_secondary = t.get("textSecondaryLight", "#52525b")
             self.text_muted = "#71717a"
-            self.ws_bg = "rgba(0, 0, 0, 0.05)"
-            self.ws_dot_bg = "rgba(0, 0, 0, 0.08)"
-            self.pill_bg = "rgba(0, 0, 0, 0.05)"
-            self.btn_bg = "rgba(0, 0, 0, 0.05)"
+            self.ws_bg = "rgba(255, 255, 255, 0.32)"
+            self.ws_dot_bg = "rgba(0, 0, 0, 0.04)"
+            self.pill_bg = "rgba(255, 255, 255, 0.34)"
+            self.btn_bg = "rgba(255, 255, 255, 0.34)"
         else:
-            self.bg = t.get("backgroundColor", "#000000")
-            self.surface = t.get("surfaceColor", "rgba(18, 18, 18, 0.72)")
+            self.bg = t.get("backgroundColorDark", t.get("backgroundColor", "#000000"))
+            self.surface = t.get("surfaceColorDark", t.get("surfaceColor", "rgba(18, 18, 18, 0.65)"))
             self.surface_solid = "#141414"
             self.surface_hover = "rgba(42, 42, 42, 0.85)"
             self.surface_active = "#262626"
-            self.border = t.get("surfaceBorder", "rgba(255, 255, 255, 0.12)")
+            self.border = t.get("surfaceBorderDark", t.get("surfaceBorder", "rgba(255, 255, 255, 0.12)"))
             self.border_bright = "rgba(255, 255, 255, 0.22)"
-            self.text = t.get("textColor", "#ffffff")
-            self.text_secondary = t.get("textSecondary", "#a1a1aa")
+            self.text = t.get("textColorDark", t.get("textColor", "#ffffff"))
+            self.text_secondary = t.get("textSecondaryDark", t.get("textSecondary", "#a1a1aa"))
             self.text_muted = "#71717a"
             self.ws_bg = "rgba(0, 0, 0, 0.20)"
             self.ws_dot_bg = "rgba(255, 255, 255, 0.10)"

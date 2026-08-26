@@ -9,11 +9,16 @@ Synchronized with screenshots and .BackupWeb/src/linos_shell/ui/index.html & css
 
 import sys
 import os
+import logging
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QWidget, QMenu
-from PySide6.QtCore import Qt, QSize, QPoint
-from PySide6.QtGui import QGuiApplication, QShortcut, QKeySequence, QPixmap, QImage, QAction
+logger = logging.getLogger("LinOS.Shell")
+
+from PySide6.QtWidgets import (
+    QApplication, QWidget, QGraphicsScene, QGraphicsPixmapItem, QGraphicsBlurEffect,
+)
+from PySide6.QtCore import Qt, QSize, QPoint, QRectF
+from PySide6.QtGui import QGuiApplication, QShortcut, QKeySequence, QPixmap, QImage, QAction, QPainter
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -23,10 +28,11 @@ from src.linos_shell.theme import Theme  # noqa: E402
 from src.linos_shell.bridge import ServiceBridge  # noqa: E402
 from src.linos_shell.i18n import _, set_language, is_rtl  # noqa: E402
 from src.linos_shell.widgets import (  # noqa: E402
-    WallpaperLayer, DesktopShortcutsLayer, Panel, Dock, Launcher,
+    WallpaperLayer, DesktopShortcutsLayer, Dock, Launcher, FullscreenBlurOverlay,
     NotificationStack, OSD, SystemTrayFlyout, QuickSettingsFlyout, CalendarFlyout,
     NotificationCenterFlyout,
 )
+from src.linos_shell.qlinos import QLinOSPanel, QLinOSMenu  # noqa: E402
 
 
 class Desktop(QWidget):
@@ -51,6 +57,9 @@ class Desktop(QWidget):
 
         # 3. Overlays & Flyouts
         self.launcher = Launcher(bridge, theme, self)
+        # Tam ekran bulanıklık overlay — takvim/hızlı ayarlar/tepsi/bildirimler için (paneller hariç)
+        self.blur_overlay = FullscreenBlurOverlay(theme, self)
+        self.blur_overlay.hide()
         self.notif_stack = NotificationStack(bridge, theme, self)
         self.osd = OSD(theme, self)
         self.tray_flyout = SystemTrayFlyout(bridge, theme, self)
@@ -72,13 +81,30 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Meta+Space"), self, self.toggle_launcher)
         QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: bridge.launch_app("linos-terminal"))
 
+        # 6b. Klavye ses/parlaklık kısayolları — sadece klavyede OSD gösterilir
+        for seq in ("VolumeUp", "VolumeDown", "VolumeMute", "MonBrightnessUp", "MonBrightnessDown", "BrightnessUp", "BrightnessDown"):
+            try:
+                QShortcut(QKeySequence(seq), self, getattr(self, f"_on_{seq.lower()}", lambda: None))
+            except Exception:
+                pass
+        # Fallback: Qt.Key_* ile de dene
+        try:
+            from PySide6.QtCore import Qt as _Qt
+            QShortcut(QKeySequence(_Qt.Key_VolumeUp), self, self._on_volumeup)
+            QShortcut(QKeySequence(_Qt.Key_VolumeDown), self, self._on_volumedown)
+            QShortcut(QKeySequence(_Qt.Key_VolumeMute), self, self._on_volumemute)
+            QShortcut(QKeySequence(_Qt.Key_MonBrightnessUp), self, self._on_monbrightnessup)
+            QShortcut(QKeySequence(_Qt.Key_MonBrightnessDown), self, self._on_monbrightnessdown)
+        except Exception:
+            pass
+
         self.resize(
             QGuiApplication.primaryScreen().size()
             if QGuiApplication.primaryScreen() else QApplication.primaryScreen().size()
         )
 
     def _build_panels(self):
-        panel_mode = self.theme.config.get("panel.mode", "bottom")
+        panel_mode = self.theme.config.get("panel.mode", "dual")
         dock_enabled = self.theme.config.get("dock.enabled", True)
 
         self.panels = []
@@ -88,7 +114,7 @@ class Desktop(QWidget):
 
         if panel_mode == "dual":
             # Dual mode: Floating Top bar + Centered floating dock at bottom
-            self.top_panel = Panel(self.bridge, self.theme, variant="top", parent=self)
+            self.top_panel = QLinOSPanel(self.bridge, self.theme, variant="top", parent=self)
             self.top_panel.open_launcher.connect(self.toggle_launcher)
             self.top_panel.toggle_tray.connect(self.toggle_tray)
             self.top_panel.toggle_quick_settings.connect(self.toggle_quick_settings)
@@ -99,7 +125,7 @@ class Desktop(QWidget):
                 self.dock = Dock(self.bridge, self.theme, parent=self)
         else:
             # Single bottom mode: Floating/centered bottom bar
-            self.bottom_panel = Panel(self.bridge, self.theme, variant="single_bottom", parent=self)
+            self.bottom_panel = QLinOSPanel(self.bridge, self.theme, variant="single_bottom", parent=self)
             self.bottom_panel.open_launcher.connect(self.toggle_launcher)
             self.bottom_panel.toggle_tray.connect(self.toggle_tray)
             self.bottom_panel.toggle_quick_settings.connect(self.toggle_quick_settings)
@@ -108,7 +134,7 @@ class Desktop(QWidget):
             self.panels.append(self.bottom_panel)
 
     def _update_blurred_backdrop(self):
-        """Generates a high-performance frosted glass blurred version of the current wallpaper."""
+        """Generates a real Gaussian-blurred (QGraphicsBlurEffect) frosted glass backdrop."""
         wp_path = getattr(self.wallpaper, "_path", "")
         if not wp_path or not Path(wp_path).exists():
             return
@@ -121,13 +147,41 @@ class Desktop(QWidget):
         crop_x = max(0, (scaled.width() - w) // 2)
         crop_y = max(0, (scaled.height() - h) // 2)
         scaled_cropped = scaled.copy(crop_x, crop_y, w, h)
-        img = scaled_cropped.toImage()
 
-        # Multi-pass downscale/upscale Gaussian box blur
-        s1 = img.scaled(QSize(max(1, w // 20), max(1, h // 20)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        s2 = s1.scaled(QSize(max(1, w // 8), max(1, h // 8)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        blurred = s2.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        self.blurred_wallpaper = QPixmap.fromImage(blurred)
+        # Downscale first: cheaper to blur and yields a stronger apparent frosted effect.
+        sw = max(1, w // 4)
+        sh = max(1, h // 4)
+        small = scaled_cropped.scaled(QSize(sw, sh), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+
+        blurred_small = None
+        try:
+            # Preferred: a true Gaussian blur via QGraphicsBlurEffect.
+            scene = QGraphicsScene()
+            item = QGraphicsPixmapItem(small)
+            blur = QGraphicsBlurEffect()
+            blur.setBlurRadius(30)
+            item.setGraphicsEffect(blur)
+            scene.addItem(item)
+
+            small_blurred = QPixmap(sw, sh)
+            small_blurred.fill(Qt.transparent)
+            painter = QPainter(small_blurred)
+            scene.render(painter, QRectF(0, 0, sw, sh), QRectF(0, 0, sw, sh))
+            painter.end()
+            blurred_small = small_blurred
+        except Exception as exc:
+            # Fallback: cheap multi-pass box blur (downscale/upscale) if the
+            # graphics-effect path is unavailable/crashes on this platform.
+            logger.warning("QGraphicsBlurEffect unavailable, using fallback blur: %s", exc)
+            s1 = small.scaled(QSize(max(1, sw // 5), max(1, sh // 5)),
+                               Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            s2 = s1.scaled(QSize(max(1, sw // 2), max(1, sh // 2)),
+                           Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            blurred_small = s2.scaled(QSize(sw, sh), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+
+        self.blurred_wallpaper = blurred_small.scaled(
+            QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+        )
 
         if self.top_panel:
             self.top_panel.update()
@@ -143,15 +197,146 @@ class Desktop(QWidget):
             self.calendar.update()
         if self.notif_center.isVisible():
             self.notif_center.update()
+        if hasattr(self, "launcher") and self.launcher.isVisible():
+            self.launcher.update()
+            if hasattr(self.launcher, "container") and self.launcher.container:
+                self.launcher.container.update()
+
+    def _sync_launcher_panels(self):
+        """Fullscreen launcher açıksa panelleri gizle, değilse göster (tam ekran kart)."""
+        launcher = getattr(self, "launcher", None)
+        is_fs_open = bool(launcher and launcher.isVisible() and getattr(launcher, "_fullscreen", False))
+        for p in getattr(self, "panels", []):
+            if p:
+                p.setVisible(not is_fs_open)
+        if getattr(self, "dock", None):
+            dock_enabled = self.theme.config.get("dock.enabled", True)
+            self.dock.setVisible(not is_fs_open and dock_enabled)
+        # Panel gizliyken layout'u güncelle
+        if is_fs_open:
+            # Launcher tam ekran — paneller yok, blur arkada
+            pass
+        else:
+            self._layout_floating_widgets()
+
+    def _update_background_blur(self):
+        """Flyout'lar (takvim/hızlı ayarlar/tepsi/bildirim) açıkken paneller hariç blur."""
+        launcher = getattr(self, "launcher", None)
+        # Launcher kendi blur'unu çiziyor — overlay'e gerek yok
+        if launcher and launcher.isVisible():
+            if hasattr(self, "blur_overlay"):
+                self.blur_overlay.hide()
+            return
+        any_flyout = any([
+            getattr(self, "tray_flyout", None) and self.tray_flyout.isVisible(),
+            getattr(self, "quick_settings", None) and self.quick_settings.isVisible(),
+            getattr(self, "calendar", None) and self.calendar.isVisible(),
+            getattr(self, "notif_center", None) and self.notif_center.isVisible(),
+        ])
+        if not hasattr(self, "blur_overlay"):
+            return
+        if any_flyout:
+            self.blur_overlay.setGeometry(self.rect())
+            self.blur_overlay.show()
+            # Katman: wallpaper < shortcuts < blur_overlay < notif_stack/osd < panels/dock < flyouts (flyout en üstte)
+            self.wallpaper.lower()
+            self.shortcuts.lower()
+            self.wallpaper.lower()
+            self.blur_overlay.raise_()
+            for w in (self.notif_stack, self.osd):
+                if w:
+                    w.raise_()
+            for p in getattr(self, "panels", []):
+                if p and p.isVisible():
+                    p.raise_()
+            if getattr(self, "dock", None) and self.dock.isVisible():
+                self.dock.raise_()
+            for w in (self.tray_flyout, self.quick_settings, self.calendar, self.notif_center):
+                if w and w.isVisible():
+                    w.raise_()
+            self.blur_overlay.update()
+        else:
+            self.blur_overlay.hide()
 
     def toggle_launcher(self):
         self._hide_flyouts()
         if self.launcher.isVisible():
             self.launcher.hide()
+            # Kapanınca panelleri geri göster
+            self._sync_launcher_panels()
         else:
             self.launcher.resize(self.size())
-            self.launcher.raise_()
             self.launcher.show()
+            self._sync_launcher_panels()
+            # Katman sırası: wallpaper < shortcuts < launcher < (paneller gizli ise yok) < flyouts
+            self.launcher.lower()
+            if hasattr(self, "wallpaper") and self.wallpaper:
+                self.wallpaper.lower()
+            if hasattr(self, "shortcuts") and self.shortcuts:
+                self.shortcuts.lower()
+                if hasattr(self, "wallpaper") and self.wallpaper:
+                    self.wallpaper.lower()
+            self.launcher.raise_()
+            # Fullscreen değilse panelleri üste al
+            if not getattr(self.launcher, "_fullscreen", False):
+                for p in getattr(self, "panels", []):
+                    if p:
+                        p.raise_()
+                if getattr(self, "dock", None) and self.dock.isVisible():
+                    self.dock.raise_()
+            for w in (getattr(self, "tray_flyout", None), getattr(self, "quick_settings", None),
+                      getattr(self, "calendar", None), getattr(self, "notif_center", None),
+                      getattr(self, "notif_stack", None), getattr(self, "osd", None)):
+                if w and w.isVisible():
+                    w.raise_()
+            # Fullscreen ise paneller zaten gizli, launcher en üstte kalsın
+            if getattr(self.launcher, "_fullscreen", False):
+                self.launcher.raise_()
+        self._update_background_blur()
+
+    # Klavye OSD handler'ları — sadece klavye için show_osd=True
+    def _on_volumeup(self):
+        cur = getattr(self.bridge, 'snapshot', lambda: {})().get('audio', {}).get('volume', 65) if hasattr(self.bridge, 'snapshot') else 65
+        # Fallback: direct service
+        try:
+            from src.linos_shell.services.audio import audio_service
+            cur = audio_service.volume
+        except Exception:
+            pass
+        self.bridge.set_volume(min(100, cur + 5), show_osd=True)
+
+    def _on_volumedown(self):
+        try:
+            from src.linos_shell.services.audio import audio_service
+            cur = audio_service.volume
+        except Exception:
+            cur = 65
+        self.bridge.set_volume(max(0, cur - 5), show_osd=True)
+
+    def _on_volumemute(self):
+        self.bridge.toggle_mute(show_osd=True)
+
+    def _on_monbrightnessup(self):
+        try:
+            from src.linos_shell.services.brightness import brightness_service
+            cur = brightness_service.brightness
+        except Exception:
+            cur = 75
+        self.bridge.set_brightness(min(100, cur + 5), show_osd=True)
+
+    def _on_monbrightnessdown(self):
+        try:
+            from src.linos_shell.services.brightness import brightness_service
+            cur = brightness_service.brightness
+        except Exception:
+            cur = 75
+        self.bridge.set_brightness(max(5, cur - 5), show_osd=True)
+
+    def _on_brightnessup(self):
+        self._on_monbrightnessup()
+
+    def _on_brightnessdown(self):
+        self._on_monbrightnessdown()
 
     def toggle_tray(self):
         if self.tray_flyout.isVisible():
@@ -172,6 +357,7 @@ class Desktop(QWidget):
             self.tray_flyout.show()
             self.tray_flyout.update()
             self._set_tray_icon_open(True)
+        self._update_background_blur()
 
     def toggle_quick_settings(self):
         if self.quick_settings.isVisible():
@@ -193,6 +379,7 @@ class Desktop(QWidget):
             self.quick_settings.raise_()
             self.quick_settings.show()
             self.quick_settings.update()
+        self._update_background_blur()
 
     def toggle_calendar(self):
         if self.calendar.isVisible():
@@ -211,6 +398,7 @@ class Desktop(QWidget):
             self.calendar.raise_()
             self.calendar.show()
             self.calendar.update()
+        self._update_background_blur()
 
     def toggle_notifications(self):
         if self.notif_center.isVisible():
@@ -229,6 +417,7 @@ class Desktop(QWidget):
             self.notif_center.raise_()
             self.notif_center.show()
             self.notif_center.update()
+        self._update_background_blur()
 
     def _set_tray_icon_open(self, is_open: bool):
         for p in self.panels:
@@ -241,6 +430,7 @@ class Desktop(QWidget):
         self.calendar.hide()
         self.notif_center.hide()
         self._set_tray_icon_open(False)
+        self._update_background_blur()
 
     def toggle_theme(self):
         new_mode = "light" if self.theme.mode == "dark" else "dark"
@@ -249,6 +439,17 @@ class Desktop(QWidget):
         self.theme.__init__(self.theme.config)
         self.theme.apply(QApplication.instance())
         self._update_blurred_backdrop()
+        for p in self.panels:
+            if hasattr(p, "update_theme"):
+                p.update_theme()
+        if hasattr(self.quick_settings, "update_theme"):
+            self.quick_settings.update_theme()
+        if self.tray_flyout:
+            self.tray_flyout.update()
+        if self.calendar:
+            self.calendar.update()
+        if self.notif_center:
+            self.notif_center.update()
         self.update()
 
     def toggle_panel_mode(self):
@@ -267,7 +468,7 @@ class Desktop(QWidget):
 
     def show_desktop_context_menu(self, global_pos: QPoint):
         self._hide_flyouts()
-        menu = QMenu(self)
+        menu = QLinOSMenu(theme=self.theme, parent=self)
 
         act_new_folder = menu.addAction(_("📁 New Folder"))
         act_new_folder.triggered.connect(self._create_desktop_folder)
@@ -306,7 +507,7 @@ class Desktop(QWidget):
 
     def show_session_menu(self, global_pos: QPoint):
         self._hide_flyouts()
-        menu = QMenu(self)
+        menu = QLinOSMenu(theme=self.theme, parent=self)
         for label, action in (
             (_("💤 Suspend"), "suspend"),
             (_("🔄 Restart"), "reboot"),
@@ -363,8 +564,11 @@ class Desktop(QWidget):
         self.wallpaper.lower()
         self.wallpaper._rescale()
         self.shortcuts.setGeometry(0, 0, self.width(), self.height())
+        if hasattr(self, "blur_overlay"):
+            self.blur_overlay.setGeometry(self.rect())
         self._update_blurred_backdrop()
         self._layout_floating_widgets()
+        self._update_background_blur()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -372,6 +576,9 @@ class Desktop(QWidget):
         self.wallpaper.lower()
         self.shortcuts.setGeometry(0, 0, self.width(), self.height())
         self.launcher.setGeometry(self.rect())
+        if hasattr(self, "blur_overlay"):
+            self.blur_overlay.setGeometry(self.rect())
+            self.blur_overlay.update()
         self._update_blurred_backdrop()
         self._layout_floating_widgets()
 

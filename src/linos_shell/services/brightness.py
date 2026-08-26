@@ -35,7 +35,7 @@ class BrightnessService:
 
         bus.emit("brightness_changed", {"brightness": self._brightness})
 
-    def set_brightness(self, value: int) -> None:
+    def set_brightness(self, value: int, show_osd: bool = True) -> None:
         value = max(5, min(100, value))
         self._brightness = value
         if self._has_brightnessctl:
@@ -45,7 +45,8 @@ class BrightnessService:
                 logger.debug(f"brightnessctl set error: {e}")
 
         bus.emit("brightness_changed", {"brightness": self._brightness})
-        bus.emit("osd_show", {"type": "brightness", "value": self._brightness})
+        if show_osd:
+            bus.emit("osd_show", {"type": "brightness", "value": self._brightness})
 
 
 brightness_service = BrightnessService()

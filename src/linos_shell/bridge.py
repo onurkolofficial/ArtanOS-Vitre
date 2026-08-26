@@ -39,14 +39,15 @@ class ServiceBridge(QObject):
         self._timer.start()
 
     # ---- public API used by widgets ----
-    def set_volume(self, value: int):
-        audio_service.set_volume(value)
+    def set_volume(self, value: int, show_osd: bool = False):
+        # Varsayılan False — sadece klavye kısayolları True ile çağırır, slider/panel tekerleği OSD göstermez
+        audio_service.set_volume(value, show_osd=show_osd)
 
-    def toggle_mute(self):
-        audio_service.toggle_mute()
+    def toggle_mute(self, show_osd: bool = False):
+        audio_service.toggle_mute(show_osd=show_osd)
 
-    def set_brightness(self, value: int):
-        brightness_service.set_brightness(value)
+    def set_brightness(self, value: int, show_osd: bool = False):
+        brightness_service.set_brightness(value, show_osd=show_osd)
 
     def toggle_wifi(self):
         network_service.toggle_wifi()

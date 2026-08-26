@@ -120,10 +120,10 @@ QPushButton#brandBtn {
     background: var(--btn-bg);
     border: 1px solid transparent;
     border-radius: 4px;
-    padding: 4px 10px;
+    padding: 2px 8px;
     color: var(--text-main);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 12.5px;
     text-align: left;
 }
 
@@ -179,30 +179,39 @@ QPushButton#clockWidget {
     background: var(--pill-bg);
     border: 1px solid transparent;
     border-radius: 4px;
-    padding: 4px 12px;
+    padding: 2px 10px;
     color: var(--text-main);
     font-weight: 600;
-    font-size: 13px;
+    font-size: 12.5px;
 }
 
 QPushButton#clockWidget:hover {
     background: var(--surface-hover);
 }
 
+QPushButton#clockWidget:pressed {
+    background: var(--surface-active);
+}
+
 /* --------------------------------------------------------------------------
    Status Pill (.status-pill)
    -------------------------------------------------------------------------- */
-QFrame#statusPill {
+QFrame#statusPill, QPushButton#statusPill {
     background: var(--pill-bg);
     border: 1px solid transparent;
     border-radius: 4px;
+    padding: 0px 8px;
 }
 
-QFrame#statusPill:hover {
+QFrame#statusPill:hover, QPushButton#statusPill:hover {
     background: var(--surface-hover);
 }
 
-QFrame#statusPill QLabel {
+QFrame#statusPill:pressed, QPushButton#statusPill:pressed {
+    background: var(--surface-active);
+}
+
+QFrame#statusPill QLabel, QPushButton#statusPill QLabel {
     background: transparent;
     color: var(--text-main);
     font-size: 12px;
@@ -222,6 +231,10 @@ QPushButton#trayBtn:hover {
     background: var(--surface-hover);
 }
 
+QPushButton#trayBtn:pressed {
+    background: var(--surface-active);
+}
+
 QPushButton#notifBtn {
     background: var(--btn-bg);
     border: 1px solid transparent;
@@ -232,6 +245,10 @@ QPushButton#notifBtn:hover {
     background: var(--surface-hover);
 }
 
+QPushButton#notifBtn:pressed {
+    background: var(--surface-active);
+}
+
 QPushButton#powerBtn {
     background: var(--btn-bg);
     border: 1px solid transparent;
@@ -240,6 +257,10 @@ QPushButton#powerBtn {
 
 QPushButton#powerBtn:hover {
     background: var(--surface-hover);
+}
+
+QPushButton#powerBtn:pressed {
+    background: var(--surface-active);
 }
 
 /* --------------------------------------------------------------------------
@@ -258,25 +279,55 @@ QFrame#quickSettingsPanel {
     border: none;
 }
 
-QFrame#quickTile {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+QFrame#quickTile, QPushButton#quickTile {
+    background: var(--btn-bg);
+    border: 1px solid var(--surface-border);
     border-radius: 6px;
+    padding: 0px;
+    text-align: left;
 }
 
-QFrame#quickTile:hover {
-    background: rgba(255, 255, 255, 0.10);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+QFrame#quickTile:hover, QPushButton#quickTile:hover {
+    background: var(--surface-hover);
+    border: 1px solid var(--surface-border-bright);
 }
 
-QFrame#quickTileActive {
+QFrame#quickTile:pressed, QPushButton#quickTile:pressed {
+    background: var(--surface-active);
+}
+
+QFrame#quickTileActive, QPushButton#quickTileActive {
     background: var(--accent-gradient);
     border: 1px solid transparent;
     border-radius: 6px;
+    padding: 0px;
+    text-align: left;
 }
 
-QFrame#quickTileActive QLabel {
+QFrame#quickTileActive:hover, QPushButton#quickTileActive:hover {
+    background: var(--accent-gradient);
+    border: 1px solid var(--surface-border-bright);
+}
+
+QFrame#quickTileActive:pressed, QPushButton#quickTileActive:pressed {
+    background: var(--accent-primary);
+}
+
+QFrame#quickTileActive QLabel, QPushButton#quickTileActive QLabel {
     color: #ffffff;
+}
+
+QFrame#quickTileActive QLabel#tileSub, QPushButton#quickTileActive QLabel#tileSub {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+QFrame#quickTile QLabel, QPushButton#quickTile QLabel {
+    background: transparent;
+    color: var(--text-main);
+}
+
+QFrame#quickTile QLabel#tileSub, QPushButton#quickTile QLabel#tileSub {
+    color: var(--text-secondary);
 }
 
 /* --------------------------------------------------------------------------
@@ -338,42 +389,91 @@ QFrame#notifCenterPanel {
 }
 
 QFrame#notifCardItem {
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--btn-bg);
+    border: 1px solid var(--surface-border);
     border-radius: 6px;
     padding: 8px;
 }
 
 QFrame#notifCardItem:hover {
-    background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--surface-hover);
+    border: 1px solid var(--surface-border-bright);
 }
 
 /* --------------------------------------------------------------------------
-   Desktop Shortcuts (.desktop-shortcut)
+   Desktop Shortcuts (.desktop-shortcut) — her iki temada beyaz, vurgulu
    -------------------------------------------------------------------------- */
 QToolButton#desktopShortcut {
-    background: transparent;
-    border: 1px solid transparent;
+    background: rgba(0, 0, 0, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
     color: #ffffff;
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 12.5px;
+    font-weight: 600;
     padding: 6px;
 }
 
 QToolButton#desktopShortcut:hover {
-    background: rgba(255, 255, 255, 0.15);
-    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(0, 0, 0, 0.32);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+QToolButton#desktopShortcut:pressed {
+    background: rgba(0, 0, 0, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
 }
 
 /* --------------------------------------------------------------------------
-   Application Launcher Overlay (#app-launcher)
+   Application Launcher Overlay — matches screenshots (search, controls, grid/list)
    -------------------------------------------------------------------------- */
 QWidget#launcher {
-    background: rgba(0, 0, 0, 0.94);
+    background: transparent;
 }
 
+QFrame#launcherContainer {
+    background: transparent;
+    border: none;
+}
+
+/* Search bar — rounded 8px, dark field */
+QLineEdit#launcherSearch {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    padding: 10px 14px 10px 36px;
+    color: var(--text-main);
+    font-size: 13px;
+}
+QLineEdit#launcherSearch:focus {
+    border: 1px solid var(--accent-primary);
+    background: rgba(255, 255, 255, 0.08);
+}
+QLineEdit#launcherSearch:hover {
+    border: 1px solid var(--surface-border-bright);
+}
+
+/* Control pill buttons — Tam Ekran / Küçük/Orta/Büyük / Izgara/Liste / A-Z — yüksek arttırıldı */
+QPushButton#launcherCtrlBtn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    min-height: 18px;
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+QPushButton#launcherCtrlBtn:hover {
+    background: var(--surface-hover);
+    border: 1px solid var(--surface-border-bright);
+}
+QPushButton#launcherCtrlBtn:pressed {
+    background: var(--surface-active);
+}
+
+/* Legacy cat buttons (kept for compat) */
 QPushButton#launcherCatBtn {
     background: var(--pill-bg);
     border: 1px solid transparent;
@@ -382,23 +482,63 @@ QPushButton#launcherCatBtn {
     color: var(--text-secondary);
     font-weight: 600;
 }
-
 QPushButton#launcherCatBtn:hover {
     background: var(--surface-hover);
     color: var(--text-main);
 }
 
-QToolButton#appCard {
+/* Grid cards */
+QToolButton#appGridCard {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 6px;
-    padding: 8px;
+    border-radius: 10px;
+    padding: 8px 6px 6px 6px;
     color: var(--text-main);
+    font-size: 12px;
+    font-weight: 500;
+}
+QToolButton#appGridCard:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--surface-border);
+}
+QToolButton#appGridCard:pressed {
+    background: var(--surface-active);
 }
 
-QToolButton#appCard:hover {
-    background: var(--surface-hover);
+/* List rows */
+QFrame#appListRow {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+}
+QFrame#appListRow:hover {
+    background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--surface-border);
+}
+
+/* Scroll area */
+QScrollArea#launcherScroll {
+    background: transparent;
+    border: none;
+}
+
+/* Footer */
+QFrame#launcherFooter {
+    background: transparent;
+    border-top: 1px solid var(--surface-border);
+}
+QPushButton#launcherPowerBtn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    padding: 2px;
+}
+QPushButton#launcherPowerBtn:hover {
+    background: var(--surface-hover);
+    border: 1px solid var(--surface-border-bright);
+}
+QPushButton#launcherPowerBtn:pressed {
+    background: var(--surface-active);
 }
 
 /* --------------------------------------------------------------------------

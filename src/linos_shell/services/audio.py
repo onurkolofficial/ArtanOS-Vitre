@@ -57,7 +57,7 @@ class AudioService:
             except Exception as e:
                 logger.debug(f"pamixer query error: {e}")
 
-    def set_volume(self, value: int) -> None:
+    def set_volume(self, value: int, show_osd: bool = True) -> None:
         value = max(0, min(150, value))
         self._volume = value
         if self._has_wpctl:
@@ -72,9 +72,10 @@ class AudioService:
                 logger.debug(f"Failed to set volume via pamixer: {e}")
 
         bus.emit("audio_changed", {"volume": self._volume, "muted": self._muted})
-        bus.emit("osd_show", {"type": "volume", "value": self._volume, "muted": self._muted})
+        if show_osd:
+            bus.emit("osd_show", {"type": "volume", "value": self._volume, "muted": self._muted})
 
-    def toggle_mute(self) -> None:
+    def toggle_mute(self, show_osd: bool = True) -> None:
         self._muted = not self._muted
         if self._has_wpctl:
             try:
@@ -88,7 +89,8 @@ class AudioService:
                 logger.debug(f"Failed to toggle mute via pamixer: {e}")
 
         bus.emit("audio_changed", {"volume": self._volume, "muted": self._muted})
-        bus.emit("osd_show", {"type": "volume", "value": self._volume, "muted": self._muted})
+        if show_osd:
+            bus.emit("osd_show", {"type": "volume", "value": self._volume, "muted": self._muted})
 
 
 audio_service = AudioService()

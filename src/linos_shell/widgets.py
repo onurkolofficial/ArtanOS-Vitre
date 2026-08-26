@@ -12,135 +12,53 @@ from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLineEdit, QMenu, QToolButton, QFrame, QSlider, QScrollArea, QApplication,
 )
-from PySide6.QtCore import Qt, QTimer, QSize, Signal, QDateTime, QDate, QRectF, QPoint, QPointF
+from PySide6.QtCore import Qt, QTimer, QSize, Signal, QDateTime, QDate, QRectF, QPoint, QPointF, QEvent
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont,
     QPen, QBrush, QAction,
 )
 
-# Optional QtSvg import with graceful fallback to pure QPainterPath vectors
-try:
-    from PySide6.QtSvg import QSvgRenderer
-    HAS_SVG = True
-except ImportError:
-    HAS_SVG = False
-
 from src.linos_shell.i18n import _
-
-
-# --------------------------------------------------------------------------- #
-# SVG & Vector Icon Helper
-# --------------------------------------------------------------------------- #
-class SvgIconHelper:
-    """Renders pixel-crisp vector icons dynamically styled with theme colors."""
-
-    SVGS = {
-        "linos": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
-        "chevron_up": '<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-        "chevron_down": '<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-        "bell": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>',
-        "wifi": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.55a11 11 0 0 1 14.08 0"></path><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M1.42 9a16 16 0 0 1 21.16 0"></path><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1" fill="{stroke}"></circle></svg>',
-        "wifi_off": '<svg viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M16.72 11.06A10.94 10.94 0 0 1 19.08 12.55M5 12.55a10.94 10.94 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.58 9M1.42 9a15.91 15.91 0 0 1 4.7-2.88M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1" fill="{stroke}"></circle></svg>',
-        "bluetooth": '<svg viewBox="0 0 24 24"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-        "volume_high": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
-        "volume_low": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
-        "volume_mute": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><line x1="23" y1="9" x2="17" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line><line x1="17" y1="9" x2="23" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line></svg>',
-        "battery": '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="16" height="12" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"></rect><line x1="21" y1="10" x2="21" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line></svg>',
-        "power": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"></line></svg>',
-    }
-
-    @classmethod
-    def pixmap(cls, name: str, color: str = "#ffffff", size: int = 16) -> QPixmap:
-        if HAS_SVG and name in cls.SVGS:
-            raw_svg = cls.SVGS[name]
-            svg_content = raw_svg.replace("{fill}", color).replace("{stroke}", color).encode("utf-8")
-            renderer = QSvgRenderer(svg_content)
-            pixmap = QPixmap(size, size)
-            pixmap.fill(Qt.transparent)
-            painter = QPainter(pixmap)
-            painter.setRenderHint(QPainter.Antialiasing)
-            renderer.render(painter)
-            painter.end()
-            return pixmap
-
-        # Pure QPainterPath vector fallback
-        pixmap = QPixmap(size, size)
-        pixmap.fill(Qt.transparent)
-        p = QPainter(pixmap)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        c = QColor(color)
-        scale = size / 24.0
-
-        if name == "linos":
-            path = QPainterPath()
-            path.moveTo(12 * scale, 2 * scale)
-            path.lineTo(2 * scale, 19.5 * scale)
-            path.lineTo(22 * scale, 19.5 * scale)
-            path.closeSubpath()
-            path.moveTo(12 * scale, 6 * scale)
-            path.lineTo(18.5 * scale, 17.5 * scale)
-            path.lineTo(5.5 * scale, 17.5 * scale)
-            path.closeSubpath()
-            path.setFillRule(Qt.OddEvenFill)
-            p.setBrush(QBrush(c))
-            p.setPen(Qt.NoPen)
-            p.drawPath(path)
-        elif name in ("chevron_up", "chevron_down"):
-            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            if name == "chevron_up":
-                p.drawLine(QPointF(4 * scale, 14 * scale), QPointF(12 * scale, 8 * scale))
-                p.drawLine(QPointF(12 * scale, 8 * scale), QPointF(20 * scale, 14 * scale))
-            else:
-                p.drawLine(QPointF(4 * scale, 10 * scale), QPointF(12 * scale, 16 * scale))
-                p.drawLine(QPointF(12 * scale, 16 * scale), QPointF(20 * scale, 10 * scale))
-        elif name == "bell":
-            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.setBrush(Qt.NoBrush)
-            p.drawArc(QRectF(6 * scale, 4 * scale, 12 * scale, 12 * scale), 0, 180 * 16)
-            p.drawLine(QPointF(4 * scale, 17 * scale), QPointF(20 * scale, 17 * scale))
-            p.drawLine(QPointF(10 * scale, 17 * scale), QPointF(10 * scale, 20 * scale))
-        elif name.startswith("volume"):
-            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            speaker = QPainterPath()
-            speaker.moveTo(10 * scale, 6 * scale)
-            speaker.lineTo(6 * scale, 9 * scale)
-            speaker.lineTo(3 * scale, 9 * scale)
-            speaker.lineTo(3 * scale, 15 * scale)
-            speaker.lineTo(6 * scale, 15 * scale)
-            speaker.lineTo(10 * scale, 18 * scale)
-            speaker.closeSubpath()
-            p.setBrush(QBrush(c))
-            p.drawPath(speaker)
-            if name == "volume_high":
-                p.setBrush(Qt.NoBrush)
-                p.drawArc(QRectF(8 * scale, 6 * scale, 10 * scale, 12 * scale), -45 * 16, 90 * 16)
-            elif name == "volume_mute":
-                p.drawLine(QPointF(14 * scale, 9 * scale), QPointF(20 * scale, 15 * scale))
-                p.drawLine(QPointF(20 * scale, 9 * scale), QPointF(14 * scale, 15 * scale))
-        elif name == "battery":
-            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.drawRoundedRect(QRectF(2 * scale, 6 * scale, 16 * scale, 12 * scale), 2 * scale, 2 * scale)
-            p.drawLine(QPointF(20 * scale, 10 * scale), QPointF(20 * scale, 14 * scale))
-        elif name == "power":
-            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.drawArc(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale), 45 * 16, 270 * 16)
-            p.drawLine(QPointF(12 * scale, 2 * scale), QPointF(12 * scale, 11 * scale))
-        else:
-            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.drawEllipse(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale))
-
-        p.end()
-        return pixmap
-
-    @classmethod
-    def icon(cls, name: str, color: str = "#ffffff", size: int = 16) -> QIcon:
-        return QIcon(cls.pixmap(name, color, size))
+from src.linos_shell.qlinos.svgicons import SvgIconHelper, HAS_SVG
+from src.linos_shell.qlinos.scroll import enable_drag_scroll
 
 
 # --------------------------------------------------------------------------- #
 # Frosted Glass Paint Utility
 # --------------------------------------------------------------------------- #
+def _rgba_to_qcolor(value: str, fallback: str = "#000000") -> QColor:
+    """Safely parse an rgba()/rgb()/hex color string into a QColor.
+
+    PySide6's QColor(string) is unreliable with rgba() floats (often yields an
+    invalid/opaque color), so we parse alpha explicitly to avoid flat fills.
+    """
+    if value is None:
+        return QColor(fallback)
+    s = str(value).strip()
+    if s.startswith("rgba("):
+        parts = s[5:-1].split(",")
+        if len(parts) == 4:
+            try:
+                r = int(float(parts[0]))
+                g = int(float(parts[1]))
+                b = int(float(parts[2]))
+                a = float(parts[3])
+                if a > 1.0:
+                    a = a / 255.0
+                return QColor(r, g, b, int(max(0.0, min(1.0, a)) * 255 + 0.5))
+            except (ValueError, TypeError):
+                pass
+    if s.startswith("rgb("):
+        parts = s[4:-1].split(",")
+        if len(parts) == 3:
+            try:
+                return QColor(int(float(parts[0])), int(float(parts[1])), int(float(parts[2])))
+            except (ValueError, TypeError):
+                pass
+    c = QColor(s)
+    return c if c.isValid() else QColor(fallback)
+
+
 def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0):
     """Paints real-time frosted glass backdrop blur slice + translucent tint + crisp 1px border."""
     painter.setRenderHint(QPainter.Antialiasing)
@@ -161,13 +79,13 @@ def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0)
 
     # 2. Paint semi-transparent glass surface tint
     theme = getattr(widget, "theme", None)
-    surf_color = theme.surface if theme else "rgba(18, 18, 18, 0.72)"
+    surf_color = theme.surface if theme else "rgba(18, 18, 18, 0.45)"
     border_color = theme.border if theme else "rgba(255, 255, 255, 0.12)"
-    painter.fillPath(path, QBrush(QColor(surf_color)))
+    painter.fillPath(path, QBrush(_rgba_to_qcolor(surf_color, "#121212")))
 
     # 3. Paint 1px highlight border
     painter.setClipping(False)
-    painter.setPen(QPen(QColor(border_color), 1.0))
+    painter.setPen(QPen(_rgba_to_qcolor(border_color, "#ffffff"), 1.0))
     painter.setBrush(Qt.NoBrush)
     painter.drawRoundedRect(QRectF(0.5, 0.5, widget.width() - 1, widget.height() - 1), radius, radius)
 
@@ -316,8 +234,6 @@ class WorkspaceBar(QFrame):
 # Center Clock Capsule
 # --------------------------------------------------------------------------- #
 class ClockWidget(QPushButton):
-    clicked = Signal()
-
     def __init__(self, theme, parent=None):
         super().__init__(parent)
         self.theme = theme
@@ -353,67 +269,103 @@ class StatusPill(QFrame):
         self.setToolTip(_("Quick Settings & Control Center"))
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 3, 8, 3)
+        layout.setContentsMargins(10, 2, 10, 2)
         layout.setSpacing(8)
+
+        self._wifi_on = True
+        self._bt_on = False
+        self._vol = 65
+        self._muted = False
+        self._bat_present = True
+        self._bat_pct = 88
+        self._bat_charging = False
 
         # Wi-Fi icon
         self.wifi_icon = QLabel()
-        self.wifi_icon.setPixmap(SvgIconHelper.pixmap("wifi", theme.text, 14))
+        self.wifi_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.wifi_icon)
 
         # Bluetooth icon
         self.bt_icon = QLabel()
-        self.bt_icon.setPixmap(SvgIconHelper.pixmap("bluetooth", theme.text, 14))
+        self.bt_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.bt_icon)
 
         # Volume icon
         self.vol_icon = QLabel()
-        self.vol_icon.setPixmap(SvgIconHelper.pixmap("volume_high", theme.text, 14))
+        self.vol_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.vol_icon)
 
         # Battery icon + percentage text
         self.bat_icon = QLabel()
-        self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", theme.text, 14))
+        self.bat_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.bat_icon)
 
         self.bat_label = QLabel("%88")
+        self.bat_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.bat_label)
 
-    def mousePressEvent(self, event):
+        self._refresh_icons()
+
+    def click(self):
         self.clicked.emit()
-        super().mousePressEvent(event)
 
-    def update_state(self, state: dict):
-        net = state.get("network", {})
-        wifi_on = net.get("wifi_enabled", True)
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            event.accept()
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if self.rect().contains(pos):
+                self.clicked.emit()
+        else:
+            super().mouseReleaseEvent(event)
+
+    def update_theme(self):
+        self._refresh_icons()
+        self.update()
+
+    def _refresh_icons(self):
+        wifi_color = self.theme.text if self._wifi_on else self.theme.text_secondary
         self.wifi_icon.setPixmap(
-            SvgIconHelper.pixmap("wifi" if wifi_on else "wifi_off",
-                                self.theme.text if wifi_on else self.theme.text_secondary, 14)
+            SvgIconHelper.pixmap("wifi" if self._wifi_on else "wifi_off", wifi_color, 14)
         )
-
-        bt = state.get("bluetooth", {})
-        bt_on = bt.get("enabled", False)
+        bt_color = self.theme.text if self._bt_on else self.theme.text_secondary
         self.bt_icon.setPixmap(
-            SvgIconHelper.pixmap("bluetooth", self.theme.text if bt_on else self.theme.text_secondary, 14)
+            SvgIconHelper.pixmap("bluetooth", bt_color, 14)
         )
-
-        aud = state.get("audio", {})
-        muted = aud.get("muted", False)
-        vol = aud.get("volume", 65)
-        if muted or vol == 0:
+        if self._muted or self._vol == 0:
             vol_name = "volume_mute"
-        elif vol < 40:
+        elif self._vol < 40:
             vol_name = "volume_low"
         else:
             vol_name = "volume_high"
         self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, self.theme.text, 14))
+        self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", self.theme.text, 14))
+
+    def update_state(self, state: dict):
+        net = state.get("network", {})
+        self._wifi_on = net.get("wifi_enabled", True)
+
+        bt = state.get("bluetooth", {})
+        self._bt_on = bt.get("enabled", False)
+
+        aud = state.get("audio", {})
+        self._muted = aud.get("muted", False)
+        self._vol = aud.get("volume", 65)
+
+        self._refresh_icons()
 
         bat = state.get("battery", {})
-        if bat.get("present", True):
-            pct = bat.get("percentage", 88)
-            charging = bat.get("charging", False)
-            ch_suffix = " ⚡" if charging else ""
-            self.bat_label.setText(f"%{pct}{ch_suffix}")
+        self._bat_present = bat.get("present", True)
+        if self._bat_present:
+            self._bat_pct = bat.get("percentage", 88)
+            self._bat_charging = bat.get("charging", False)
+            ch_suffix = " ⚡" if self._bat_charging else ""
+            self.bat_label.setText(f"%{self._bat_pct}{ch_suffix}")
             self.bat_label.show()
             self.bat_icon.show()
         else:
@@ -425,8 +377,6 @@ class StatusPill(QFrame):
 # Tray Toggle Button (Chevron with open/close state icon)
 # --------------------------------------------------------------------------- #
 class TrayToggleButton(QPushButton):
-    clicked = Signal()
-
     def __init__(self, theme, parent=None):
         super().__init__(parent)
         self.theme = theme
@@ -443,17 +393,11 @@ class TrayToggleButton(QPushButton):
         icon_name = "chevron_down" if is_open else "chevron_up"
         self.setIcon(SvgIconHelper.icon(icon_name, self.theme.text, 14))
 
-    def mousePressEvent(self, event):
-        self.clicked.emit()
-        super().mousePressEvent(event)
-
 
 # --------------------------------------------------------------------------- #
 # Notification Badge Button
 # --------------------------------------------------------------------------- #
 class NotifBadgeButton(QPushButton):
-    clicked = Signal()
-
     def __init__(self, theme, parent=None):
         super().__init__(parent)
         self.theme = theme
@@ -467,10 +411,6 @@ class NotifBadgeButton(QPushButton):
         if self._unread_count != count:
             self._unread_count = count
             self.update()
-
-    def mousePressEvent(self, event):
-        self.clicked.emit()
-        super().mousePressEvent(event)
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -564,19 +504,9 @@ class Dock(QFrame):
             layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
 
-        self.power_btn = QPushButton(self)
-        self.power_btn.setObjectName("powerBtn")
-        self.power_btn.setFixedSize(36, 36)
-        self.power_btn.setCursor(QCursor(Qt.PointingHandCursor))
-        self.power_btn.setToolTip(_("Power Options"))
-        self.power_btn.setIcon(SvgIconHelper.icon("power", theme.accent, 16))
-        self.power_btn.setIconSize(QSize(16, 16))
-        self.power_btn.clicked.connect(self._power_menu)
-        layout.addWidget(self.power_btn)
-
     def sizeHint(self):
-        count = len(self.app_buttons) + 1
-        w = 16 + (count * 42) + ((count - 1) * 6)
+        count = len(self.app_buttons)
+        w = 16 + (count * 42) + ((count - 1) * 6) if count else 120
         return QSize(max(w, 120), self.size_hint)
 
     def _all_apps(self):
@@ -692,15 +622,18 @@ class Panel(QFrame):
             self.clock.clicked.connect(self.toggle_calendar)
             layout.addWidget(self.clock)
 
-            self.power_btn = QPushButton()
-            self.power_btn.setObjectName("powerBtn")
-            self.power_btn.setFixedSize(28, 28)
-            self.power_btn.setCursor(QCursor(Qt.PointingHandCursor))
-            self.power_btn.setToolTip(_("Power Options"))
-            self.power_btn.setIcon(SvgIconHelper.icon("power", theme.accent, 16))
-            self.power_btn.setIconSize(QSize(16, 16))
-            self.power_btn.clicked.connect(self._power_menu)
-            layout.addWidget(self.power_btn)
+        # Normalize every panel control to a uniform height
+        if self.variant == "top":
+            inner_h = max(26, self.height_hint - 20)  # e.g. 50 -> 30, 44 -> 26
+            icon_h = inner_h
+        else:
+            inner_h = max(32, self.height_hint - 10)  # e.g. 52 -> 42
+            icon_h = inner_h
+        for w in (self.brand_btn, self.clock, self.status_pill, getattr(self, "workspaces", None)):
+            if w is not None:
+                w.setFixedHeight(inner_h)
+        for w in (self.tray_btn, self.notif_btn):
+            w.setFixedSize(icon_h, icon_h)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -739,8 +672,10 @@ class Panel(QFrame):
             matched_apps = apps_manager.apps
 
         self.app_buttons = {}
+        dock_icon_h = self.theme.dock_height - 6
         for app in matched_apps:
             btn = DockAppButton(app, self.theme, self)
+            btn.setFixedSize(dock_icon_h, dock_icon_h)
             btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
             self.dock_layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
@@ -749,6 +684,22 @@ class Panel(QFrame):
         desktop = self.window()
         if desktop and hasattr(desktop, "show_session_menu"):
             desktop.show_session_menu(self.power_btn.mapToGlobal(self.power_btn.rect().bottomRight()))
+
+    def update_theme(self):
+        if hasattr(self, "brand_btn") and self.brand_btn:
+            self.brand_btn.setIcon(SvgIconHelper.icon("linos", self.theme.text, 16))
+        if hasattr(self, "tray_btn") and self.tray_btn:
+            icon_name = "chevron_down" if getattr(self.tray_btn, "is_open", False) else "chevron_up"
+            self.tray_btn.setIcon(SvgIconHelper.icon(icon_name, self.theme.text, 14))
+        if hasattr(self, "status_pill") and self.status_pill:
+            self.status_pill.update_theme()
+        if hasattr(self, "notif_btn") and self.notif_btn:
+            self.notif_btn.update()
+        if hasattr(self, "workspaces") and self.workspaces:
+            self.workspaces._refresh()
+        if hasattr(self, "power_btn") and self.power_btn:
+            self.power_btn.setIcon(SvgIconHelper.icon("power", self.theme.accent, 16))
+        self.update()
 
     def update_state(self, state: dict):
         if hasattr(self, "status_pill"):
@@ -777,7 +728,7 @@ class SystemTrayFlyout(QFrame):
         self.theme = theme
         self.setObjectName("trayPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(300, 160)
+        self.setFixedSize(340, 190)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -786,7 +737,7 @@ class SystemTrayFlyout(QFrame):
 
         # Header
         lbl_title = QLabel(_("System Tray"))
-        lbl_title.setStyleSheet("font-weight: 700; font-size: 14px; color: #ffffff;")
+        lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
         root.addWidget(lbl_title)
 
         lbl_sub = QLabel(_("Running in background"))
@@ -804,6 +755,9 @@ class SystemTrayFlyout(QFrame):
         self.empty_lbl.setStyleSheet(f"color: {theme.text_muted}; font-size: 12.5px; padding: 16px;")
         root.addWidget(self.empty_lbl, 1)
 
+    def mousePressEvent(self, event):
+        event.accept()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
@@ -813,23 +767,26 @@ class SystemTrayFlyout(QFrame):
 # --------------------------------------------------------------------------- #
 # Quick Settings Tile Component (Icon + Title + Subtitle)
 # --------------------------------------------------------------------------- #
-class QuickTile(QFrame):
-    clicked = Signal()
-
-    def __init__(self, icon_str: str, title: str, subtitle: str, active: bool, theme, parent=None):
+class QuickTile(QPushButton):
+    def __init__(self, icon_name: str, title: str, subtitle: str, active: bool, theme, parent=None):
         super().__init__(parent)
         self.theme = theme
+        self.icon_name = icon_name
+        self.title = title
         self.active = active
-        self.setFixedSize(148, 52)
+        self.setFixedSize(148, 50)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self._apply_style()
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setContentsMargins(10, 4, 10, 4)
         layout.setSpacing(8)
 
-        self.icon_lbl = QLabel(icon_str)
-        self.icon_lbl.setStyleSheet("font-size: 18px; background: transparent;")
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(20, 20)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        self.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self._refresh_icon()
         layout.addWidget(self.icon_lbl)
 
         txt_box = QVBoxLayout()
@@ -837,29 +794,42 @@ class QuickTile(QFrame):
         txt_box.setAlignment(Qt.AlignVCenter)
 
         self.title_lbl = QLabel(title)
+        self.title_lbl.setObjectName("tileTitle")
         self.title_lbl.setStyleSheet("font-size: 12px; font-weight: 700; background: transparent;")
+        self.title_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         txt_box.addWidget(self.title_lbl)
 
         self.sub_lbl = QLabel(subtitle)
-        self.sub_lbl.setStyleSheet("font-size: 11px; color: rgba(255,255,255,0.7); background: transparent;")
+        self.sub_lbl.setObjectName("tileSub")
+        self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent;")
+        self.sub_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         txt_box.addWidget(self.sub_lbl)
 
         layout.addLayout(txt_box)
+
+    def _refresh_icon(self):
+        icon_color = "#ffffff" if self.active else self.theme.text
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.icon_name, icon_color, 18))
 
     def set_active(self, active: bool, subtitle: str = None):
         self.active = active
         if subtitle is not None:
             self.sub_lbl.setText(subtitle)
+        self._refresh_icon()
+        self._apply_style()
+
+    def update_theme(self):
+        self._refresh_icon()
         self._apply_style()
 
     def _apply_style(self):
         self.setObjectName("quickTileActive" if self.active else "quickTile")
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def mousePressEvent(self, event):
-        self.clicked.emit()
-        super().mousePressEvent(event)
+        # Repolish tile and its labels so descendant QSS (QFrame#quickTile QLabel) güncellenir
+        for w in (self, getattr(self, "title_lbl", None), getattr(self, "sub_lbl", None), getattr(self, "icon_lbl", None)):
+            if w is not None:
+                w.style().unpolish(w)
+                w.style().polish(w)
+        self.update()
 
 
 # --------------------------------------------------------------------------- #
@@ -872,7 +842,7 @@ class QuickSettingsFlyout(QFrame):
         self.theme = theme
         self.setObjectName("quickSettingsPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(336, 380)
+        self.setFixedSize(380, 460)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -884,50 +854,56 @@ class QuickSettingsFlyout(QFrame):
         grid.setSpacing(8)
         root.addLayout(grid)
 
-        self.tile_wifi = QuickTile("📶", _("Wi-Fi"), "LinOS-Secure-5G", True, theme, self)
+        self.tile_wifi = QuickTile("wifi", _("Wi-Fi"), "LinOS-Secure-5G", True, theme, self)
         self.tile_wifi.clicked.connect(self._toggle_wifi)
         grid.addWidget(self.tile_wifi, 0, 0)
 
-        self.tile_bt = QuickTile("ᛒ", _("Bluetooth"), _("On (2 Devices)"), True, theme, self)
+        self.tile_bt = QuickTile("bluetooth", _("Bluetooth"), _("On (2 Devices)"), True, theme, self)
         self.tile_bt.clicked.connect(self._toggle_bt)
         grid.addWidget(self.tile_bt, 0, 1)
 
-        self.tile_airplane = QuickTile("✈️", _("Airplane Mode"), _("Off"), False, theme, self)
+        self.tile_airplane = QuickTile("airplane", _("Airplane Mode"), _("Off"), False, theme, self)
         self.tile_airplane.clicked.connect(self._toggle_airplane)
         grid.addWidget(self.tile_airplane, 1, 0)
 
-        self.tile_night = QuickTile("🌙", _("Night Light"), _("Off"), False, theme, self)
+        self.tile_night = QuickTile("moon", _("Night Light"), _("Off"), False, theme, self)
         self.tile_night.clicked.connect(self._toggle_night)
         grid.addWidget(self.tile_night, 1, 1)
 
-        self.tile_power = QuickTile("🌿", _("Power Saver"), _("Off"), False, theme, self)
+        self.tile_power = QuickTile("leaf", _("Power Saver"), _("Off"), False, theme, self)
         self.tile_power.clicked.connect(self._toggle_power_saver)
         grid.addWidget(self.tile_power, 2, 0)
 
-        self.tile_dark = QuickTile("⚪", _("Dark Mode"), _("Dark"), True, theme, self)
+        self.tile_dark = QuickTile("dark_mode", _("Dark Mode"), _("Dark") if theme.mode == "dark" else _("Light"), theme.mode == "dark", theme, self)
         self.tile_dark.clicked.connect(self._toggle_dark_mode)
         grid.addWidget(self.tile_dark, 2, 1)
 
-        self.tile_hotspot = QuickTile("📡", _("Hotspot"), _("Off"), False, theme, self)
+        self.tile_hotspot = QuickTile("hotspot", _("Hotspot"), _("Off"), False, theme, self)
         self.tile_hotspot.clicked.connect(self._toggle_hotspot)
         grid.addWidget(self.tile_hotspot, 3, 0)
 
-        self.tile_mirror = QuickTile("🖥️", _("Screen Mirroring"), _("Off"), False, theme, self)
+        self.tile_mirror = QuickTile("screen_mirror", _("Screen Mirroring"), _("Off"), False, theme, self)
         self.tile_mirror.clicked.connect(self._toggle_mirror)
         grid.addWidget(self.tile_mirror, 3, 1)
 
-        self.tile_rec = QuickTile("🔴", _("Screen Recording"), _("Off"), False, theme, self)
+        self.tile_rec = QuickTile("record", _("Screen Recording"), _("Off"), False, theme, self)
         self.tile_rec.clicked.connect(self._toggle_rec)
         grid.addWidget(self.tile_rec, 4, 0)
 
-        self.tile_shot = QuickTile("📸", _("Screenshot"), _("Capture"), False, theme, self)
+        self.tile_shot = QuickTile("screenshot", _("Screenshot"), _("Capture"), False, theme, self)
         self.tile_shot.clicked.connect(self._take_screenshot)
         grid.addWidget(self.tile_shot, 4, 1)
 
-        # Volume Slider Row
+        # Volume & Brightness — aralarındaki boşluk azaltıldı (2px)
+        sliders_wrap = QVBoxLayout()
+        sliders_wrap.setSpacing(2)
+        sliders_wrap.setContentsMargins(0, 4, 0, 0)
+
         vol_box = QHBoxLayout()
-        self.vol_icon = QLabel("🔊")
-        self.vol_icon.setStyleSheet("font-size: 16px;")
+        vol_box.setSpacing(1)
+        self.vol_icon = QLabel()
+        self.vol_icon.setFixedSize(18, 18)
+        self.vol_icon.setPixmap(SvgIconHelper.pixmap("volume_high", theme.text, 16))
         self.vol_slider = QSlider(Qt.Horizontal)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(65)
@@ -937,12 +913,13 @@ class QuickSettingsFlyout(QFrame):
         vol_box.addWidget(self.vol_icon)
         vol_box.addWidget(self.vol_slider)
         vol_box.addWidget(self.vol_label)
-        root.addLayout(vol_box)
+        sliders_wrap.addLayout(vol_box)
 
-        # Brightness Slider Row
         bright_box = QHBoxLayout()
-        self.bright_icon = QLabel("☀️")
-        self.bright_icon.setStyleSheet("font-size: 16px;")
+        bright_box.setSpacing(1)
+        self.bright_icon = QLabel()
+        self.bright_icon.setFixedSize(18, 18)
+        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", theme.text, 16))
         self.bright_slider = QSlider(Qt.Horizontal)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(80)
@@ -952,7 +929,19 @@ class QuickSettingsFlyout(QFrame):
         bright_box.addWidget(self.bright_icon)
         bright_box.addWidget(self.bright_slider)
         bright_box.addWidget(self.bright_label)
-        root.addLayout(bright_box)
+        sliders_wrap.addLayout(bright_box)
+
+        root.addLayout(sliders_wrap)
+
+    def update_theme(self):
+        for tile in (self.tile_wifi, self.tile_bt, self.tile_airplane, self.tile_night,
+                     self.tile_power, self.tile_dark, self.tile_hotspot, self.tile_mirror,
+                     self.tile_rec, self.tile_shot):
+            tile.update_theme()
+        self.tile_dark.set_active(self.theme.mode == "dark", _("Dark") if self.theme.mode == "dark" else _("Light"))
+        self.vol_icon.setPixmap(SvgIconHelper.pixmap("volume_high", self.theme.text, 16))
+        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", self.theme.text, 16))
+        self.update()
 
     def _toggle_wifi(self):
         self.bridge.toggle_wifi()
@@ -1020,6 +1009,9 @@ class QuickSettingsFlyout(QFrame):
         self.bright_label.setText(f"%{bright}")
         self.bright_slider.blockSignals(False)
 
+    def mousePressEvent(self, event):
+        event.accept()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
@@ -1035,7 +1027,7 @@ class CalendarFlyout(QFrame):
         self.theme = theme
         self.setObjectName("calendarPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(300, 310)
+        self.setFixedSize(320, 340)
         self.hide()
 
         self.current_date = QDate.currentDate()
@@ -1143,6 +1135,9 @@ class CalendarFlyout(QFrame):
                     next_day += 1
                 self.grid.addWidget(btn, row, col)
 
+    def mousePressEvent(self, event):
+        event.accept()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
@@ -1184,7 +1179,7 @@ class NotifCardItem(QFrame):
 
         hdr_row = QHBoxLayout()
         lbl_title = QLabel(notif.get("summary", _("Notification")))
-        lbl_title.setStyleSheet("font-weight: 700; font-size: 12.5px; color: #ffffff;")
+        lbl_title.setStyleSheet(f"font-weight: 700; font-size: 12.5px; color: {self.theme.text};")
         hdr_row.addWidget(lbl_title)
         hdr_row.addStretch(1)
 
@@ -1218,7 +1213,7 @@ class NotificationCenterFlyout(QFrame):
         self.theme = theme
         self.setObjectName("notifCenterPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(360, 360)
+        self.setFixedSize(380, 400)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -1228,7 +1223,7 @@ class NotificationCenterFlyout(QFrame):
         # Header with Clear All button
         hdr = QHBoxLayout()
         lbl_title = QLabel(_("Notifications"))
-        lbl_title.setStyleSheet("font-weight: 700; font-size: 14px; color: #ffffff;")
+        lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
         hdr.addWidget(lbl_title)
         hdr.addStretch(1)
 
@@ -1256,11 +1251,20 @@ class NotificationCenterFlyout(QFrame):
         self.list_layout.setSpacing(8)
         self.list_layout.addStretch(1)
         self.scroll.setWidget(self.container)
-        root.addWidget(self.scroll, 1)
 
+        # Boş durum etiketi — panelin tam ortasında, taşma yok (wordWrap + Expanding)
         self._empty_label = QLabel(_("No new notifications"), alignment=Qt.AlignCenter)
-        self._empty_label.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; padding: 20px;")
-        self.list_layout.insertWidget(0, self._empty_label)
+        self._empty_label.setWordWrap(True)
+        self._empty_label.setAlignment(Qt.AlignCenter)
+        self._empty_label.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; padding: 32px 16px;")
+        from PySide6.QtWidgets import QSizePolicy
+        self._empty_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        root.addWidget(self._empty_label, 0, Qt.AlignCenter)
+        root.addWidget(self.scroll, 1)
+        # Başlangıçta boş — scroll gizli, etiket ortada (seed sonrası tersine dönecek)
+        self._empty_label.show()
+        self.scroll.hide()
+        enable_drag_scroll(self.scroll)
 
         # Populate default welcome notifications matching Screenshot 4
         self._seed_default_notifications()
@@ -1287,15 +1291,21 @@ class NotificationCenterFlyout(QFrame):
         self.bridge.clear_notifications()
         while self.list_layout.count() > 1:
             item = self.list_layout.takeAt(0)
-            if item.widget() and item.widget() != self._empty_label:
+            if item.widget():
                 item.widget().deleteLater()
         self._empty_label.show()
+        self.scroll.hide()
 
     def add_notification(self, notif: dict):
         self._empty_label.hide()
+        self.scroll.show()
         card = NotifCardItem(notif, self.theme, self)
         card.dismissed.connect(lambda: self._remove_card(card))
         self.list_layout.insertWidget(0, card)
+        try:
+            enable_drag_scroll(self.scroll)
+        except Exception:
+            pass
 
     def _remove_card(self, card):
         card.deleteLater()
@@ -1304,6 +1314,13 @@ class NotificationCenterFlyout(QFrame):
     def _check_empty(self):
         if self.list_layout.count() <= 1:
             self._empty_label.show()
+            self.scroll.hide()
+        else:
+            self._empty_label.hide()
+            self.scroll.show()
+
+    def mousePressEvent(self, event):
+        event.accept()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -1312,94 +1329,832 @@ class NotificationCenterFlyout(QFrame):
 
 
 # --------------------------------------------------------------------------- #
-# Launcher (application grid overlay)
+# Launcher — App Launcher (Grid / List) with Frosted Glass & Fullscreen
+# Matches reference screenshots: search, Tam Ekran/Panel Modu,
+# Büyük/Orta/Küçük, Izgara/Liste, A-Z Harfleri/Düz Sıralı, footer.
 # --------------------------------------------------------------------------- #
+class _AppGridCard(QToolButton):
+    def __init__(self, app: dict, icon_size: int, theme, parent=None):
+        super().__init__(parent)
+        self.app = app
+        self.theme = theme
+        self.setObjectName("appGridCard")
+        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        icon = QIcon.fromTheme(app.get("icon", ""))
+        if icon.isNull():
+            icon = QIcon.fromTheme("application-x-executable")
+        self.setIcon(icon)
+        self.setText(app.get("name", ""))
+        self.setToolTip(app.get("comment", ""))
+        self.setIconSize(QSize(icon_size, icon_size))
+        # Size variant is mapped from icon_size by caller
+        self._icon_sz = icon_size
+
+    def set_icon_size(self, s: int):
+        self.setIconSize(QSize(s, s))
+        self._icon_sz = s
+
+
+class _AppListRow(QFrame):
+    clicked = Signal(dict)
+
+    def __init__(self, app: dict, theme, icon_size: int = 32, parent=None):
+        super().__init__(parent)
+        self.app = app
+        self.theme = theme
+        self.setObjectName("appListRow")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setAttribute(Qt.WA_StyledBackground, True)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(10, 8, 10, 8)
+        lay.setSpacing(12)
+
+        # Icon — boyuta göre
+        icon_box = 36 if icon_size <= 32 else 42
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(icon_box, icon_box)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        qicon = QIcon.fromTheme(app.get("icon", ""))
+        if qicon.isNull():
+            qicon = QIcon.fromTheme("application-x-executable")
+        pm = qicon.pixmap(icon_size, icon_size)
+        icon_lbl.setPixmap(pm)
+        lay.addWidget(icon_lbl)
+
+        # Text column
+        txt = QVBoxLayout()
+        txt.setSpacing(2)
+        lbl_name = QLabel(app.get("name", ""))
+        lbl_name.setObjectName("appListName")
+        lbl_name.setStyleSheet(f"color: {theme.text}; font-weight: 700; font-size: 13px; background: transparent;")
+        txt.addWidget(lbl_name)
+        comment = app.get("comment", "")
+        lbl_comm = QLabel(comment if comment else app.get("category_display", ""))
+        lbl_comm.setObjectName("appListComment")
+        lbl_comm.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11.5px; background: transparent;")
+        lbl_comm.setWordWrap(False)
+        txt.addWidget(lbl_comm)
+        lay.addLayout(txt, 1)
+
+        # Category pill (right)
+        cat = app.get("category_display", "")
+        if cat:
+            pill = QLabel(cat)
+            pill.setObjectName("appListPill")
+            pill.setStyleSheet(
+                f"background: {theme.btn_bg}; border: 1px solid {theme.border}; "
+                f"border-radius: 6px; padding: 4px 10px; color: {theme.text_secondary}; font-size: 11px;"
+            )
+            pill.setAlignment(Qt.AlignCenter)
+            lay.addWidget(pill)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.clicked.emit(self.app)
+        super().mousePressEvent(e)
+
+
+class _LetterHeader(QWidget):
+    def __init__(self, letter: str, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(4, 8, 4, 2)
+        lay.setSpacing(8)
+        lbl = QLabel(letter)
+        # Aydınlık temada daha koyu mavi (okunabilirlik), karanlıkta canlı mavi
+        blue = "#1e40af" if getattr(theme, "mode", "dark") == "light" else "#3b82f6"
+        lbl.setStyleSheet(f"color: {blue}; font-weight: 800; font-size: 13px; background: transparent;")
+        lbl.setFixedWidth(18)
+        lbl.setAlignment(Qt.AlignCenter)
+        lay.addWidget(lbl)
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet(f"background: {theme.border};")
+        lay.addWidget(line, 1)
+
+
+class _LauncherContainer(QFrame):
+    """Frosted container — panel modunda 12px radius, fullscreen'da 0 radius (tam ekran kart)."""
+    def __init__(self, launcher, theme, parent=None):
+        super().__init__(parent)
+        self.launcher = launcher
+        self.theme = theme
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        # Fullscreen'da tam ekran kart: radius 0, panel modunda 12
+        radius = 0 if getattr(self.launcher, "_fullscreen", False) else 12
+        paint_frosted_glass(self, p, radius=radius)
+        p.end()
+
+
+class FullscreenBlurOverlay(QWidget):
+    """Tam ekran bulanık arkaplan — paneller hariç, launcher ve flyout'lar için.
+
+    Launcher'daki tam ekran blur ile aynı: Desktop.blurred_wallpaper + hafif tint.
+    Paneller bunun üstünde kaldığı için keskin görünür.
+    """
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("fullscreenBlurOverlay")
+        self.setAttribute(Qt.WA_TranslucentBackground, False)
+        # Tıklama flyout'u kapatmak için Desktop'a geçsin
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.hide()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        desktop = self.window()
+        if desktop is None:
+            desktop = self.parentWidget()
+        blurred = None
+        if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
+            blurred = getattr(desktop, "blurred_wallpaper", None)
+        if blurred is not None and not blurred.isNull() and blurred.width() > 0:
+            if blurred.size() != self.size():
+                scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                p.drawPixmap(0, 0, scaled)
+            else:
+                p.drawPixmap(0, 0, blurred)
+            p.fillRect(self.rect(), QColor(0, 0, 0, 70))
+        else:
+            p.fillRect(self.rect(), QColor(0, 0, 0, 160))
+        p.end()
+
+
 class Launcher(QWidget):
+    """Full application launcher overlay — Panel (frosted floating) / Fullscreen.
+
+    Config keys:
+      launcher.view        -> 'grid' | 'list'
+      launcher.iconSize    -> 'small' | 'medium' | 'large'
+      launcher.listGroup   -> 'alphabet' | 'flat'   (A-Z Harfleri / Düz Sıralı)
+      launcher.fullscreen  -> bool
+    """
+
+    # Map iconSize -> (icon_px, card_min_w, card_min_h, font_scale)
+    SIZE_MAP = {
+        "small":  (28,  96, 78, 11.5),
+        "medium": (40, 110, 96, 12.5),
+        "large":  (52, 126, 112, 13.0),
+    }
+    # Liste görünümü için boyut eşlemesi (ikon, satır yüksekliği)
+    LIST_SIZE_MAP = {
+        "small":  (24, 48),
+        "medium": (32, 56),
+        "large":  (40, 64),
+    }
+    SIZE_LABEL_TR = {"small": "Küçük", "medium": "Orta", "large": "Büyük"}
+    SIZE_ORDER = ["small", "medium", "large"]
+
     def __init__(self, bridge, theme, parent=None):
         super().__init__(parent)
         self.bridge = bridge
         self.theme = theme
         self.setObjectName("launcher")
         self.setVisible(False)
+        self.setAttribute(Qt.WA_StyledBackground, False)
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(40, 30, 40, 30)
-        root.setSpacing(16)
+        # State from config
+        self._view = self.theme.config.get("launcher.view", "grid")
+        if self._view not in ("grid", "list"):
+            # legacy 'style' mapping
+            legacy = self.theme.config.get("launcher.style", "grid")
+            self._view = "list" if legacy == "list" else "grid"
+        self._size_key = self.theme.config.get("launcher.iconSize", "large")
+        if self._size_key not in self.SIZE_MAP:
+            self._size_key = "large"
+        self._group = self.theme.config.get("launcher.listGroup", "alphabet")  # alphabet | flat
+        self._fullscreen = bool(self.theme.config.get("launcher.fullscreen", False))
+        self._category_filter = "all"
+        self._search_text = ""
 
+        # --- root overlay layout ---
+        self._root = QVBoxLayout(self)
+        self._root.setContentsMargins(0, 0, 0, 0)
+        self._root.setSpacing(0)
+
+        # Center wrapper that will be stretched / centered (panel mode: anchored to LinOS button)
+        self._center_wrap = QWidget(self)
+        self._center_wrap.setObjectName("launcherWrap")
+        self._center_wrap.setStyleSheet("background: transparent;")
+        self._wrap_lay = QVBoxLayout(self._center_wrap)
+        self._wrap_lay.setContentsMargins(0, 0, 0, 0)
+        self._wrap_lay.setAlignment(Qt.AlignCenter)
+        wrap_lay = self._wrap_lay
+
+        # Main frosted / solid panel container
+        self.container = _LauncherContainer(self, self.theme, self._center_wrap)
+        self.container.setObjectName("launcherContainer")
+        # shadow-like border will be painted in paintEvent of container
+        c_lay = QVBoxLayout(self.container)
+        c_lay.setContentsMargins(16, 14, 16, 12)
+        c_lay.setSpacing(10)
+        self._c_lay = c_lay
+
+        # ---- Search ----
+        search_row = QHBoxLayout()
+        search_row.setSpacing(0)
         self.search = QLineEdit()
         self.search.setObjectName("launcherSearch")
-        self.search.setPlaceholderText(_("Search applications…"))
-        self.search.textChanged.connect(self._filter)
-        self.search.setMinimumHeight(42)
-        root.addWidget(self.search)
+        self.search.setPlaceholderText("Uygulama, ayar veya komut ara...")
+        self.search.textChanged.connect(self._on_search)
+        self.search.returnPressed.connect(self._on_search_return)
+        self.search.setMinimumHeight(40)
+        self.search.setClearButtonEnabled(True)
+        # Leading magnifier icon (matches screenshot 🔍)
+        try:
+            act = self.search.addAction(QIcon.fromTheme("system-search"), QLineEdit.LeadingPosition)
+            if act.icon().isNull():
+                # fallback: use text emoji via placeholder styling is already padded
+                pass
+        except Exception:
+            pass
+        c_lay.addWidget(self.search)
 
-        self.cat_row = QHBoxLayout()
-        root.addLayout(self.cat_row)
-        self._cat_buttons = {}
+        # ---- Control bar ----
+        ctrl = QHBoxLayout()
+        ctrl.setSpacing(8)
+        ctrl.setContentsMargins(0, 2, 0, 2)
 
-        self.scroll_area = QWidget()
-        self.grid = QGridLayout(self.scroll_area)
-        self.grid.setSpacing(12)
-        root.addWidget(self.scroll_area, 1)
+        self.btn_fullscreen = QPushButton()
+        self.btn_fullscreen.setObjectName("launcherCtrlBtn")
+        self.btn_fullscreen.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_fullscreen.clicked.connect(self._toggle_fullscreen)
+        ctrl.addWidget(self.btn_fullscreen)
 
-        self._cards = []
-        self._build()
-        self.search.setFocus()
+        ctrl.addStretch(1)
 
-    def _build(self):
+        self.btn_sort = QPushButton()
+        self.btn_sort.setObjectName("launcherCtrlBtn")
+        self.btn_sort.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_sort.clicked.connect(self._toggle_sort)
+        ctrl.addWidget(self.btn_sort)
+
+        self.btn_size = QPushButton()
+        self.btn_size.setObjectName("launcherCtrlBtn")
+        self.btn_size.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_size.clicked.connect(self._cycle_size)
+        ctrl.addWidget(self.btn_size)
+
+        self.btn_view = QPushButton()
+        self.btn_view.setObjectName("launcherCtrlBtn")
+        self.btn_view.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_view.clicked.connect(self._toggle_view)
+        ctrl.addWidget(self.btn_view)
+
+        c_lay.addLayout(ctrl)
+
+        # ---- Scroll area (grid or list) ----
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("launcherScroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.scroll.setStyleSheet("QScrollArea { background: transparent; border: none; } "
+                                  "QScrollBar:vertical { background: transparent; width: 8px; margin: 4px 0; }"
+                                  "QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 30px; }"
+                                  "QScrollBar::handle:vertical:hover { background: rgba(255,255,255,0.28); }"
+                                  "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }")
+        self.scroll.setAlignment(Qt.AlignTop)
+
+        self.content = QWidget()
+        self.content.setObjectName("launcherContent")
+        self.content.setStyleSheet("background: transparent;")
+        self.scroll.setWidget(self.content)
+        enable_drag_scroll(self.scroll)
+
+        # We keep two layouts and swap
+        self._grid_layout = None
+        self._list_layout = None
+        self._current_cards = []  # references to widgets for cleanup
+
+        c_lay.addWidget(self.scroll, 1)
+
+        # ---- Footer (user + power) — büyütüldü
+        self.footer = QFrame()
+        self.footer.setObjectName("launcherFooter")
+        self.footer.setFixedHeight(56)
+        fl = QHBoxLayout(self.footer)
+        fl.setContentsMargins(4, 8, 4, 4)
+        fl.setSpacing(10)
+
+        # Avatar + names
+        self.avatar = QLabel("O")
+        self.avatar.setFixedSize(30, 30)
+        self.avatar.setAlignment(Qt.AlignCenter)
+        self.avatar.setStyleSheet("background: #3b3bff; color: white; font-weight: 800; font-size: 13px; border-radius: 6px;")
+        fl.addWidget(self.avatar)
+
+        name_col = QVBoxLayout()
+        name_col.setSpacing(1)
+        # Try to resolve real user name
+        try:
+            import getpass
+            _u = getpass.getuser()
+        except Exception:
+            _u = "Onur"
+        _display = _u.capitalize() if _u else "Onur"
+        self.lbl_user = QLabel(_display)
+        self.lbl_user.setStyleSheet(f"color: {self.theme.text}; font-weight: 700; font-size: 13px; background: transparent;")
+        name_col.addWidget(self.lbl_user)
+        self.lbl_role = QLabel("LinOS Administrator")
+        self.lbl_role.setStyleSheet(f"color: {self.theme.text_secondary}; font-size: 11px; background: transparent;")
+        name_col.addWidget(self.lbl_role)
+        fl.addLayout(name_col)
+        fl.addStretch(1)
+
+        self.power_btn = QPushButton()
+        self.power_btn.setObjectName("launcherPowerBtn")
+        self.power_btn.setFixedSize(38, 38)
+        self.power_btn.setCursor(QCursor(Qt.PointingHandCursor))
+        self.power_btn.setToolTip(_("Shut Down"))
+        self.power_btn.setIcon(SvgIconHelper.icon("power", self.theme.text_secondary, 15))
+        self.power_btn.setIconSize(QSize(15, 15))
+        self.power_btn.clicked.connect(self._power_menu)
+        fl.addWidget(self.power_btn)
+
+        # Divider line above footer is drawn via stylesheet border-top
+        c_lay.addWidget(self.footer)
+
+        # Assemble wrap — stretch 0 so fixed size + layout alignment can anchor
+        wrap_lay.addWidget(self.container, 0)
+        self._wrap_lay = wrap_lay
+        self._root.addWidget(self._center_wrap, 1)
+
+        # Initial sync
+        self._sync_controls()
+        self._apply_mode_geometry()
+        self._rebuild()
+
+    # -- helpers --
+    def _icon_px(self) -> int:
+        return self.SIZE_MAP[self._size_key][0]
+
+    def _sync_controls(self):
+        # Fullscreen button
+        if self._fullscreen:
+            # In fullscreen, button shows "Panel Modu" to go back
+            self.btn_fullscreen.setText("  ◫  Panel Modu")
+        else:
+            self.btn_fullscreen.setText("  ⛶  Tam Ekran")
+        # Size button — cycles Küçük/Orta/Büyük
+        label = self.SIZE_LABEL_TR.get(self._size_key, "Orta")
+        # Use a small triangle glyph to match screenshot
+        self.btn_size.setText(f"  ◢  {label}")
+        # View toggle button
+        if self._view == "grid":
+            self.btn_view.setText("  ⊞  Izgara")
+        else:
+            self.btn_view.setText("  ☰  Liste")
+        # Sort button only visible in Liste mode
+        if self._view == "list":
+            self.btn_sort.show()
+            if self._group == "alphabet":
+                self.btn_sort.setText("  🔤  A-Z Harfleri")
+            else:
+                self.btn_sort.setText("  ≡  Düz Sıralı")
+        else:
+            self.btn_sort.hide()
+        # Refresh styles
+        for b in (self.btn_fullscreen, self.btn_sort, self.btn_size, self.btn_view):
+            b.style().unpolish(b)
+            b.style().polish(b)
+
+    def _apply_mode_geometry(self):
+        # Adjust container sizing & overlay background hint
+        # Called on resize and mode toggle. Actual geometry set via showEvent/resizeEvent.
+        self.update()
+
+    # -- signal handlers --
+    def _toggle_fullscreen(self):
+        self._fullscreen = not self._fullscreen
+        self.theme.config.set("launcher.fullscreen", self._fullscreen)
+        self._sync_controls()
+        # Konum ve boyut anında güncellensin — resize beklenmeden
+        if self.isVisible() and self.parentWidget():
+            self.setGeometry(self.parentWidget().rect())
+        self._update_container_geometry()
+        self._rebuild()
+        self.update()
+        if hasattr(self, "container") and self.container:
+            self.container.update()
+        # Tam ekranda paneller gizlenir (yükseklik en yukarıdan en aşağıya)
+        desktop = self.window()
+        if desktop is None:
+            desktop = self.parentWidget()
+        if desktop and hasattr(desktop, "_sync_launcher_panels"):
+            desktop._sync_launcher_panels()
+            # Tam ekranda launcher en üstte olmalı (paneller gizli)
+            if self._fullscreen and self.isVisible():
+                self.raise_()
+            elif not self._fullscreen and self.isVisible():
+                # Panel moduna dönerken launcher paneller altında kalsın
+                self.lower()
+                if hasattr(desktop, "wallpaper") and desktop.wallpaper:
+                    desktop.wallpaper.lower()
+                if hasattr(desktop, "shortcuts") and desktop.shortcuts:
+                    desktop.shortcuts.lower()
+                    desktop.wallpaper.lower()
+                self.raise_()
+                for p in getattr(desktop, "panels", []):
+                    if p:
+                        p.raise_()
+                if getattr(desktop, "dock", None) and desktop.dock.isVisible():
+                    desktop.dock.raise_()
+
+    def _cycle_size(self):
+        idx = self.SIZE_ORDER.index(self._size_key)
+        self._size_key = self.SIZE_ORDER[(idx + 1) % len(self.SIZE_ORDER)]
+        self.theme.config.set("launcher.iconSize", self._size_key)
+        self._sync_controls()
+        self._rebuild()
+
+    def _toggle_view(self):
+        self._view = "list" if self._view == "grid" else "grid"
+        self.theme.config.set("launcher.view", self._view)
+        self._sync_controls()
+        self._rebuild()
+
+    def _toggle_sort(self):
+        self._group = "flat" if self._group == "alphabet" else "alphabet"
+        self.theme.config.set("launcher.listGroup", self._group)
+        self._sync_controls()
+        self._rebuild()
+
+    def _on_search(self, text: str):
+        self._search_text = text or ""
+        self._rebuild()
+
+    def _on_search_return(self):
+        # Launch first visible result on Enter
+        if self._current_cards:
+            first = self._current_cards[0]
+            if isinstance(first, _AppGridCard):
+                self._launch(first.app.get("exec", ""))
+            elif isinstance(first, _AppListRow):
+                self._launch(first.app.get("exec", ""))
+
+    def _power_menu(self):
+        desktop = self.window()
+        if desktop and hasattr(desktop, "show_session_menu"):
+            desktop.show_session_menu(self.power_btn.mapToGlobal(QPoint(0, self.power_btn.height())))
+
+    # -- population --
+    def _filtered_apps(self):
         from src.linos_shell.services.apps_manager import apps_manager
-        cats = apps_manager.categories
-        for c in cats:
-            label = _("All") if c == apps_manager.ALL else c
-            b = QPushButton(label)
-            b.setObjectName("launcherCatBtn")
-            b.clicked.connect(lambda _=False, cat=c: self._filter(self.search.text(), cat))
-            self._cat_buttons[c] = b
-            self.cat_row.addWidget(b)
-        self._populate(apps_manager.apps)
+        # Use search + optional category filter (currently always all; could extend)
+        apps = apps_manager.search(self._search_text, self._category_filter if hasattr(self, '_category_filter') else apps_manager.ALL)
+        return apps
 
-    def _populate(self, apps):
-        for card in self._cards:
-            card.setParent(None)
-        self._cards.clear()
-        cols = 6
+    def _clear_content(self):
+        # Remove all children from content — PySide6 safe variant (no sip)
+        old = self.content.layout()
+        if old is not None:
+            while old.count():
+                item = old.takeAt(0)
+                w = item.widget()
+                if w is not None:
+                    w.deleteLater()
+                else:
+                    sub = item.layout()
+                    if sub is not None:
+                        while sub.count():
+                            si = sub.takeAt(0)
+                            sw = si.widget()
+                            if sw is not None:
+                                sw.deleteLater()
+                        # sub will be deleted with w==None path
+            # Detach layout without sip: reparent to a temporary widget then delete
+            tmp = QWidget()
+            tmp.setLayout(old)
+            tmp.deleteLater()
+        else:
+            for ch in list(self.content.findChildren(QWidget)):
+                if ch.parent() is self.content:
+                    ch.deleteLater()
+        self._current_cards.clear()
+        self._grid_layout = None
+        self._list_layout = None
+
+    def _rebuild(self):
+        apps = self._filtered_apps()
+        self._clear_content()
+
+        if self._view == "grid":
+            self._build_grid(apps)
+        else:
+            if self._group == "alphabet":
+                self._build_list_grouped(apps)
+            else:
+                self._build_list_flat(apps)
+
+        # After rebuild, sync scrollbar visibility and ensure container updates
+        self.content.update()
+        self.scroll.update()
+        # Yeni kartlar için sürükle-kaydır filtresini tazele
+        try:
+            enable_drag_scroll(self.scroll)
+        except Exception:
+            pass
+
+    def _build_grid(self, apps):
+        from PySide6.QtWidgets import QGridLayout as _GL
+        lay = _GL(self.content)
+        lay.setContentsMargins(8, 6, 8, 6)
+        lay.setSpacing(14)
+        lay.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
+        self._grid_layout = lay
+
+        icon_px = self._icon_px()
+        # columns depend on fullscreen: 6 vs 4, but responsive fallback
+        cols = 6 if self._fullscreen else 4
+        # Dynamically shrink cols if container too narrow (e.g., small window)
+        try:
+            cw = max(360, self.container.width() - 40)
+            card_w = self.SIZE_MAP[self._size_key][1] + 18
+            max_cols = max(2, cw // card_w)
+            cols = min(cols, max_cols)
+        except Exception:
+            pass
+
         for i, app in enumerate(apps):
-            card = QToolButton()
-            card.setObjectName("appCard")
-            card.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-            icon = QIcon.fromTheme(app.get("icon", ""))
-            if icon.isNull():
-                icon = QIcon.fromTheme("application-x-executable")
-            card.setIcon(icon)
-            card.setText(app.get("name", ""))
-            card.setToolTip(app.get("comment", ""))
-            card.setIconSize(QSize(48, 48))
-            card.setCursor(QCursor(Qt.PointingHandCursor))
-            card.setMinimumSize(110, 100)
+            card = _AppGridCard(app, icon_px, self.theme, self.content)
+            # Map size -> min card size
+            _, cw, ch, _ = self.SIZE_MAP[self._size_key]
+            card.setMinimumSize(cw, ch)
+            card.setMaximumSize(cw + 12, ch + 8)
             card.clicked.connect(lambda _=False, e=app.get("exec", ""): self._launch(e))
-            self.grid.addWidget(card, i // cols, i % cols)
-            self._cards.append(card)
+            lay.addWidget(card, i // cols, i % cols, Qt.AlignHCenter | Qt.AlignTop)
+            self._current_cards.append(card)
 
-    def _filter(self, text, category=None):
-        from src.linos_shell.services.apps_manager import apps_manager
-        results = apps_manager.search(text or "", category or apps_manager.ALL)
-        self._populate(results)
+        # Izgara ortalansın — sağda boşluk kalmaması için kolonlar eşit esnesin, grid blok merkezde
+        for c in range(cols):
+            lay.setColumnStretch(c, 1)
+        for c in range(cols, 8):
+            lay.setColumnStretch(c, 0)
+        lay.setRowStretch((len(apps) // cols) + 1, 1)
+
+        if not apps:
+            empty = QLabel("Sonuç bulunamadı", alignment=Qt.AlignCenter)
+            empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
+            lay.addWidget(empty, 0, 0, 1, cols)
+
+    def _build_list_flat(self, apps):
+        lay = QVBoxLayout(self.content)
+        lay.setContentsMargins(2, 4, 6, 4)
+        lay.setSpacing(2)
+        lay.setAlignment(Qt.AlignTop)
+        self._list_layout = lay
+
+        icon_px, row_h = self.LIST_SIZE_MAP.get(self._size_key, (32, 56))
+        for app in apps:
+            row = _AppListRow(app, self.theme, icon_px, self.content)
+            row.clicked.connect(lambda a, e=app.get("exec",""): self._launch(e))
+            row.setFixedHeight(row_h)
+            lay.addWidget(row)
+            self._current_cards.append(row)
+
+        if not apps:
+            empty = QLabel("Sonuç bulunamadı", alignment=Qt.AlignCenter)
+            empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
+            lay.addWidget(empty)
+        lay.addStretch(1)
+
+    def _build_list_grouped(self, apps):
+        lay = QVBoxLayout(self.content)
+        lay.setContentsMargins(2, 4, 6, 4)
+        lay.setSpacing(0)
+        lay.setAlignment(Qt.AlignTop)
+        self._list_layout = lay
+
+        # Group by first letter (Turkish-aware upper)
+        from collections import OrderedDict
+        groups = OrderedDict()
+        for app in sorted(apps, key=lambda a: a.get("name","").lower()):
+            name = app.get("name", "").strip()
+            letter = (name[0].upper() if name else "#")
+            # Normalize Turkish chars: keep as-is but upper already
+            if letter not in groups:
+                groups[letter] = []
+            groups[letter].append(app)
+
+        # Sort letters A-Z then others
+        icon_px, row_h = self.LIST_SIZE_MAP.get(self._size_key, (32, 56))
+        for letter in sorted(groups.keys()):
+            hdr = _LetterHeader(letter, self.theme, self.content)
+            lay.addWidget(hdr)
+            for app in groups[letter]:
+                row = _AppListRow(app, self.theme, icon_px, self.content)
+                row.clicked.connect(lambda a, e=app.get("exec",""): self._launch(e))
+                row.setFixedHeight(row_h)
+                lay.addWidget(row)
+                self._current_cards.append(row)
+
+        if not groups:
+            empty = QLabel("Sonuç bulunamadı", alignment=Qt.AlignCenter)
+            empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
+            lay.addWidget(empty)
+        lay.addStretch(1)
 
     def _launch(self, exec_cmd):
         self.bridge.launch_app(exec_cmd)
         self.hide()
 
+    # -- events --
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
             self.hide()
         else:
             super().keyPressEvent(event)
 
+    def mousePressEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        # Panel modunda: container dışındaki karartılmış/blur alana tıklayınca kapanır
+        if not self._fullscreen:
+            wrap_geo = self._center_wrap.geometry()
+            abs_rect = self.container.geometry().translated(wrap_geo.topLeft())
+            if not abs_rect.contains(pos):
+                self.hide()
+                event.accept()
+                return
+        else:
+            # Tam ekran: boş alana tıklayınca kapanır (BackupWeb: launcher, grid, toolbar, footer boşlukları)
+            clicked = self.childAt(pos)
+            is_interactive = False
+            # Yürüyerek interaktif ancestor var mı kontrol et
+            cur = clicked
+            while cur is not None and cur is not self:
+                if isinstance(cur, (_AppGridCard, _AppListRow, _LetterHeader)):
+                    is_interactive = True
+                    break
+                if isinstance(cur, (QPushButton, QLineEdit)):
+                    is_interactive = True
+                    break
+                # QScrollBar etkileşimli
+                from PySide6.QtWidgets import QScrollBar
+                if isinstance(cur, QScrollBar):
+                    is_interactive = True
+                    break
+                # Footer'daki kullanıcı rozeti tıklandığında kapanmasın
+                if cur is getattr(self, "avatar", None) or cur is getattr(self, "lbl_user", None) or cur is getattr(self, "lbl_role", None):
+                    is_interactive = True
+                    break
+                cur = cur.parent() if hasattr(cur, "parent") else None
+            # Ek kontrol: avatar/label gibi QLabel'lar footer içindeyse interaktif say
+            if not is_interactive and clicked is not None:
+                # Scroll viewport, container, content gibi arka planlar boş alan
+                if clicked in (self, self._center_wrap, self.container, self.scroll, self.content, self.scroll.viewport()):
+                    is_interactive = False
+                # Toolbar/footer arka planı da boş alan — ama butonları hariç (yukarıda yakalandı)
+                # Eğer en derindeki widget bir layout background ise (QWidget/QFrame) ve QPushButton değilse boştur
+                if not is_interactive and isinstance(clicked, (QWidget, QFrame)) and not isinstance(clicked, (QPushButton, QLineEdit, QLabel)):
+                    # İçeriği kontrol et: eğer tıklanan alan grid/list değilse kapat
+                    pass
+            if not is_interactive:
+                # Boş alan: launcher kendisi, container arka planı, scroll boşluğu, toolbar/footer boşluğu
+                # Sadece interaktif değilse kapat
+                # Ayırt etmek için: eğer clicked None ise de boştur
+                # Ayrıca grid/list dışında kalan container boşluğu
+                self.hide()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        # Kapanınca panelleri geri göster (tam ekrandan çıkışta) — init sırasında değil
+        desktop = self.window()
+        if desktop is None:
+            desktop = self.parentWidget()
+        if desktop and hasattr(desktop, "_sync_launcher_panels"):
+            # Launcher henüz Desktop'a atanmadıysa (init aşaması) sync yapma
+            if getattr(desktop, "launcher", None) is not self:
+                return
+            try:
+                desktop._sync_launcher_panels()
+                if hasattr(desktop, "_update_background_blur"):
+                    desktop._update_background_blur()
+            except Exception:
+                pass
+
     def showEvent(self, event):
+        self._search_text = ""
         self.search.clear()
-        self._filter("")
+        # ensure filtered rebuild reflects cleared search
+        self._rebuild()
         self.search.setFocus()
+        # Ensure geometry covers parent
+        if self.parentWidget():
+            self.setGeometry(self.parentWidget().rect())
+        self._update_container_geometry()
         super().showEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_container_geometry()
+        # Rebuild grid column count on width change
+        if self._view == "grid" and self.isVisible():
+            # debounce: just rebuild grid if width changed significantly
+            self._rebuild()
+
+    def _update_container_geometry(self):
+        # Size & anchor: fullscreen = centered; panel mode = LinOS butonuna göre (üst: sol üst, alt: sol alt)
+        if self.width() <= 0 or self.height() <= 0:
+            return
+        avail_w = self.width()
+        avail_h = self.height()
+        wrap = getattr(self, "_wrap_lay", None) or self._center_wrap.layout()
+        if self._fullscreen:
+            # Tam ekran: arkaplan kartı tam ekran — paneller gizli, yükseklik en yukarıdan en aşağıya
+            self.container.setMinimumSize(avail_w, avail_h)
+            self.container.setMaximumSize(avail_w, avail_h)
+            wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+            wrap.setContentsMargins(0, 0, 0, 0)
+            # BackupWeb fullscreen padding: 20px 10% 60px — yatay %8-10, dikey 20/24
+            side_pad = max(16, int(avail_w * 0.10))
+            if hasattr(self, "_c_lay") and self._c_lay:
+                self._c_lay.setContentsMargins(side_pad, 20, side_pad, 24)
+        else:
+            dlg_w = min(860, avail_w - 24)
+            dlg_h = min(560, avail_h - 24)
+            self.container.setMinimumSize(dlg_w, dlg_h)
+            self.container.setMaximumSize(dlg_w, dlg_h)
+            if hasattr(self, "_c_lay") and self._c_lay:
+                self._c_lay.setContentsMargins(16, 14, 16, 12)
+            # Panel modunda LinOS butonuna göre konumlandır
+            desktop = self.parentWidget()
+            anchored = False
+            try:
+                if desktop is not None and hasattr(desktop, "top_panel") and hasattr(desktop, "bottom_panel"):
+                    tp = getattr(desktop, "top_panel", None)
+                    bp = getattr(desktop, "bottom_panel", None)
+                    # Üst panel öncelikli — geometrisi varsa sol üst'e ankor
+                    if tp is not None and tp.geometry().width() > 0 and tp.geometry().height() > 0:
+                        y = tp.geometry().bottom() + 8
+                        x = tp.geometry().left() + 8  # sol üst
+                        y = max(8, min(y, avail_h - dlg_h - 8))
+                        x = max(8, min(x, avail_w - dlg_w - 8))
+                        wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+                        wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
+                        anchored = True
+                    elif bp is not None and bp.geometry().width() > 0 and bp.geometry().height() > 0:
+                        y = bp.geometry().top() - dlg_h - 8
+                        y = max(8, min(y, avail_h - dlg_h - 8))
+                        x = bp.geometry().left() + 8  # sol alt (panel başlangıcı)
+                        x = max(8, min(x, avail_w - dlg_w - 8))
+                        wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+                        wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
+                        anchored = True
+            except Exception:
+                anchored = False
+            if not anchored:
+                wrap.setAlignment(Qt.AlignCenter)
+                wrap.setContentsMargins(12, 12, 12, 12)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        # Tam ekran bulanıklık: duvar kağıdının blur'lanmış hali (paneller hariç görsel)
+        # Desktop.blurred_wallpaper panellerin kullandığı aynı pixmap — doğrudan çiz
+        desktop = self.window()
+        if desktop is None:
+            desktop = self.parentWidget()
+        blurred = None
+        if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
+            blurred = getattr(desktop, "blurred_wallpaper", None)
+        if blurred is not None and not blurred.isNull() and blurred.width() > 0:
+            # Launcher tüm ekranı kaplıyor; blurred zaten Desktop boyutunda
+            if blurred.size() != self.size():
+                scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                p.drawPixmap(0, 0, scaled)
+            else:
+                p.drawPixmap(0, 0, blurred)
+            # Hafif karartma/tint — blur'u öne çıkarırken okunabilirliği artırır
+            # Panel surface ile aynı tint mantığı, ama daha şeffaf (full-screen veil)
+            p.fillRect(self.rect(), QColor(0, 0, 0, 70))
+        else:
+            # Fallback: blur yoksa koyu yarı şeffaf
+            p.fillRect(self.rect(), QColor(0, 0, 0, 160))
+        p.end()
+
+# Container frosted glass paint hook — monkey-patched onto instance
+# We override Launcher.container paintEvent dynamically by installing an event filter?
+# Simpler: subclass QFrame for container with custom paint. For minimal diff we install
+# a paintEvent override via instance attribute using a small helper class.
+# To keep single-file edit minimal, we instead draw container's frosted glass here
+# after children via overlay? Instead we give container a custom paint via subclass above.
+# So we define _LauncherContainer class and swap:
+# (Handled by wrapping paint in Launcher.paintEvent drawing container area with blur slice)
+
 
 
 # --------------------------------------------------------------------------- #
@@ -1457,31 +2212,112 @@ class NotificationStack(QWidget):
 
 
 # --------------------------------------------------------------------------- #
-# OSD (On-Screen Display for Volume / Brightness)
+# OSD (On-Screen Display for Volume / Brightness) — sadece klavye tetikler
 # --------------------------------------------------------------------------- #
-class OSD(QWidget):
+class OSD(QFrame):
     def __init__(self, theme, parent=None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("osd")
-        self.setFixedSize(220, 70)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setFixedSize(360, 84)
+        self.hide()
 
-        layout = QVBoxLayout(self)
-        self.label = QLabel("", alignment=Qt.AlignCenter)
-        self.label.setStyleSheet("font-size: 14px; font-weight: bold;")
-        layout.addWidget(self.label)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 14, 16, 14)
+        root.setSpacing(8)
+
+        # Üst satır: ikon + başlık + yüzde
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(24, 24)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        top.addWidget(self.icon_lbl)
+
+        self.title_lbl = QLabel("", alignment=Qt.AlignLeft | Qt.AlignVCenter)
+        self.title_lbl.setStyleSheet("font-size: 13px; font-weight: 700; background: transparent;")
+        top.addWidget(self.title_lbl)
+
+        top.addStretch(1)
+
+        self.percent_lbl = QLabel("", alignment=Qt.AlignRight | Qt.AlignVCenter)
+        self.percent_lbl.setStyleSheet("font-size: 13px; font-weight: 700; background: transparent; min-width: 44px;")
+        top.addWidget(self.percent_lbl)
+        root.addLayout(top)
+
+        # Alt: progress bar (frosted slider görünümü)
+        self.bar = QSlider(Qt.Horizontal)
+        self.bar.setRange(0, 100)
+        self.bar.setEnabled(False)  # sadece gösterim, sürüklenmez
+        self.bar.setFixedHeight(10)
+        # QSlider handle gizli, sadece groove + sub-page görünecek
+        self.bar.setStyleSheet("""
+            QSlider::groove:horizontal {
+                height: 6px;
+                background: rgba(255,255,255,0.18);
+                border-radius: 3px;
+            }
+            QSlider::sub-page:horizontal {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2563eb, stop:1 #4f46e5);
+                border-radius: 3px;
+            }
+            QSlider::add-page:horizontal {
+                background: rgba(255,255,255,0.18);
+                border-radius: 3px;
+            }
+            QSlider::handle:horizontal {
+                width: 0px;
+                height: 0px;
+                margin: -4px 0;
+                background: transparent;
+                border: none;
+            }
+        """)
+        root.addWidget(self.bar)
+
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self.hide)
-        self.hide()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
+        painter.end()
 
     def show_osd(self, data: dict):
-        if data.get("type") == "volume":
-            muted = data.get("muted")
-            self.label.setText(
-                _("Volume muted") if muted else _("Volume: {v}", v=data.get("value"))
-            )
+        typ = data.get("type")
+        val = int(data.get("value", 0))
+        muted = data.get("muted", False)
+        # Klavyeden gelen OSD — slider/panel tekerleği artık tetiklemiyor (show_osd=False)
+        if typ == "volume":
+            if muted or val == 0:
+                icon_name = "volume_mute"
+                self.title_lbl.setText(_("Volume muted"))
+                self.percent_lbl.setText(_("Muted"))
+            elif val < 40:
+                icon_name = "volume_low"
+                self.title_lbl.setText(_("Volume"))
+                self.percent_lbl.setText(f"%{val}")
+            else:
+                icon_name = "volume_high"
+                self.title_lbl.setText(_("Volume"))
+                self.percent_lbl.setText(f"%{val}")
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, self.theme.text, 22))
+            self.bar.setValue(0 if muted else val)
         else:
-            self.label.setText(_("Brightness: {v}", v=data.get("value")))
-        self._hide_timer.start(1000)
+            # brightness
+            self.title_lbl.setText(_("Brightness"))
+            self.percent_lbl.setText(f"%{val}")
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("sun", self.theme.text, 22))
+            self.bar.setValue(val)
+
+        # Tema rengine göre ikon/text güncelle
+        self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {self.theme.text}; background: transparent;")
+        self.percent_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {self.theme.text}; background: transparent; min-width: 44px;")
+
+        self._hide_timer.stop()
+        self._hide_timer.start(1800)
         self.show()
+        self.raise_()
+        self.update()

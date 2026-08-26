@@ -10,6 +10,7 @@ dist/
 build_deb_tmp/
 
 # Backup
+backup/
 .BackupWeb/
 
 # Live ISO build workspace

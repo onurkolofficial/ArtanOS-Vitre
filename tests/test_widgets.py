@@ -23,9 +23,12 @@ from src.linos_shell.widgets import (
     TrayToggleButton,
     NotifBadgeButton,
     DockAppButton,
+    QuickTile,
     Panel,
     Dock,
 )
+from src.linos_shell.qlinos import QLinOSPanel
+from PySide6.QtCore import Qt
 
 
 class TestNativeWidgets(unittest.TestCase):
@@ -65,6 +68,54 @@ class TestNativeWidgets(unittest.TestCase):
             "battery": {"percentage": 88, "charging": True, "present": True},
         })
         self.assertIn("88", pill.bat_label.text())
+        self.assertTrue(pill.wifi_icon.testAttribute(Qt.WA_TransparentForMouseEvents))
+        self.assertTrue(pill.bat_label.testAttribute(Qt.WA_TransparentForMouseEvents))
+
+        clicked = []
+        pill.clicked.connect(lambda: clicked.append(True))
+        pill.click()
+        self.assertEqual(len(clicked), 1)
+
+    def test_quick_tile(self):
+        tile = QuickTile("wifi", "Wi-Fi", "Connected", True, self.theme)
+        self.assertTrue(tile.active)
+        self.assertEqual(tile.objectName(), "quickTileActive")
+        self.assertFalse(tile.icon_lbl.pixmap().isNull())
+        self.assertTrue(tile.icon_lbl.testAttribute(Qt.WA_TransparentForMouseEvents))
+        self.assertTrue(tile.title_lbl.testAttribute(Qt.WA_TransparentForMouseEvents))
+
+        tile.set_active(False, "Off")
+        self.assertFalse(tile.active)
+        self.assertEqual(tile.objectName(), "quickTile")
+
+        clicked = []
+        tile.clicked.connect(lambda: clicked.append(True))
+        tile.click()
+        self.assertEqual(len(clicked), 1)
+
+    def test_theme_modes(self):
+        config.set("theme.mode", "light")
+        light_theme = Theme(config)
+        self.assertEqual(light_theme.text, "#09090b")
+        self.assertEqual(light_theme.bg, "#f4f4f5")
+        self.assertIn("#09090b", light_theme.stylesheet())
+
+        config.set("theme.mode", "dark")
+        dark_theme = Theme(config)
+        self.assertEqual(dark_theme.text, "#ffffff")
+        self.assertEqual(dark_theme.bg, "#000000")
+        self.assertIn("#ffffff", dark_theme.stylesheet())
+
+    def test_panel_and_status_pill_update_theme(self):
+        pill = StatusPill(self.theme, self.bridge)
+        pill.update_theme()
+        self.assertFalse(pill.wifi_icon.pixmap().isNull())
+
+        top_panel = Panel(self.bridge, self.theme, variant="top")
+        top_panel.update_theme()
+
+        qlinos_top = QLinOSPanel(self.bridge, self.theme, variant="top")
+        qlinos_top.update_theme()
 
     def test_notif_badge_button(self):
         notif = NotifBadgeButton(self.theme)
@@ -81,6 +132,11 @@ class TestNativeWidgets(unittest.TestCase):
     def test_panels(self):
         top_panel = Panel(self.bridge, self.theme, variant="top")
         self.assertEqual(top_panel.height_hint, self.theme.panel_height)
+        self.assertEqual(top_panel.brand_btn.height(), max(26, self.theme.panel_height - 20))
+
+        qlinos_top = QLinOSPanel(self.bridge, self.theme, variant="top")
+        self.assertEqual(qlinos_top.height_hint, self.theme.panel_height)
+        self.assertEqual(qlinos_top.brand_btn.height(), max(26, self.theme.panel_height - 20))
 
         single_bottom = Panel(self.bridge, self.theme, variant="single_bottom")
         self.assertEqual(single_bottom.height_hint, self.theme.dock_height)

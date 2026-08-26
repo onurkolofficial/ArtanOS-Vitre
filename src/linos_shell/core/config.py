@@ -47,7 +47,6 @@ class ConfigManager:
                 "accentGradientStart": "#2563eb",
                 "accentGradientEnd": "#4f46e5",
                 "backgroundColor": "#000000",
-                "surfaceColor": "rgba(18, 18, 18, 0.72)",
                 "surfaceBorder": "rgba(255, 255, 255, 0.12)",
                 "textColor": "#ffffff",
                 "textSecondary": "#a1a1aa",
@@ -56,7 +55,7 @@ class ConfigManager:
                 "borderRadius": 6
             },
             "panel": {
-                "mode": "bottom",
+                "mode": "dual",
                 "height": 50,
                 "topFloating": True,
                 "dockWidth": "full",
@@ -97,6 +96,10 @@ class ConfigManager:
             },
             "launcher": {
                 "style": "grid",
+                "view": "grid",
+                "iconSize": "large",
+                "listGroup": "alphabet",
+                "fullscreen": False,
                 "columns": 4,
                 "recentAppsLimit": 8,
                 "hotkey": "Super"
