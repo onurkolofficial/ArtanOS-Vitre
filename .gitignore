@@ -8,6 +8,7 @@ venv/
 # Build output
 dist/
 build_deb_tmp/
+build/deb/
 
 # Backup
 backup/
