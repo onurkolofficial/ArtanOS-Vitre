@@ -4,8 +4,9 @@ QLinOSWindow tabanlı, ortada konumlanır, frosted.
 """
 
 from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QPoint
 from .base import QLinOSWindow
+from .animation import WidgetAnimator
 
 
 class QLinOSAlert(QLinOSWindow):
@@ -16,6 +17,7 @@ class QLinOSAlert(QLinOSWindow):
         super().__init__(theme=theme, parent=parent)
         self.setObjectName("linosAlert")
         self.setFixedSize(380, 160)
+        self.animator = WidgetAnimator(self)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -45,18 +47,23 @@ class QLinOSAlert(QLinOSWindow):
         root.addLayout(btn_row)
 
     def _on_accept(self):
-        self.hide()
-        self.accepted.emit()
+        self.animator.animate_hide(duration=140, callback=lambda: self.accepted.emit())
 
     def _on_reject(self):
-        self.hide()
-        self.rejected.emit()
+        self.animator.animate_hide(duration=140, callback=lambda: self.rejected.emit())
 
-    def show_centered(self):
+    def show_centered(self, animated: bool = True):
         desktop = self.window()
+        x, y = 100, 100
         if desktop:
             x = (desktop.width() - self.width()) // 2
             y = (desktop.height() - self.height()) // 2
+        if animated:
+            start_pos = QPoint(x, y - 14)
+            end_pos = QPoint(x, y)
+            self.animator.animate_show(start_pos, end_pos, duration=200)
+        else:
             self.move(x, y)
-        self.raise_()
-        self.show()
+            self.raise_()
+            self.show()
+

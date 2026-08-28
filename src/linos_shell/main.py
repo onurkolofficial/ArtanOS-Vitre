@@ -9,6 +9,7 @@ Synchronized with screenshots and .BackupWeb/src/linos_shell/ui/index.html & css
 
 import sys
 import os
+import json
 import logging
 from pathlib import Path
 
@@ -16,8 +17,9 @@ logger = logging.getLogger("LinOS.Shell")
 
 from PySide6.QtWidgets import (
     QApplication, QWidget, QGraphicsScene, QGraphicsPixmapItem, QGraphicsBlurEffect,
+    QRubberBand,
 )
-from PySide6.QtCore import Qt, QSize, QPoint, QRectF
+from PySide6.QtCore import Qt, QSize, QPoint, QRectF, QRect
 from PySide6.QtGui import QGuiApplication, QShortcut, QKeySequence, QPixmap, QImage, QAction, QPainter
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -42,6 +44,15 @@ class Desktop(QWidget):
         self.theme = theme
         self.setWindowFlags(Qt.FramelessWindowHint)
         self.setObjectName("desktop")
+        self.setAcceptDrops(True)
+
+        self.rubber_band = QRubberBand(QRubberBand.Rectangle, self)
+        self._apply_rubber_band_style()
+        self.rubber_band.hide()
+        self.rubber_band_origin = QPoint()
+        self._marquee_active = False
+        self._marquee_initial_selected = set()
+        self.press_over_button = False
 
         self.blurred_wallpaper = None
 
@@ -220,25 +231,23 @@ class Desktop(QWidget):
             self._layout_floating_widgets()
 
     def _update_background_blur(self):
-        """Flyout'lar (takvim/hızlı ayarlar/tepsi/bildirim) açıkken paneller hariç blur."""
+        """Flyout'lar (takvim/hızlı ayarlar/tepsi/bildirim) açıkken paneller hariç yumuşak blur."""
         launcher = getattr(self, "launcher", None)
-        # Launcher kendi blur'unu çiziyor — overlay'e gerek yok
-        if launcher and launcher.isVisible():
+        if launcher and launcher.isVisible() and not getattr(launcher, "_is_closing", False):
             if hasattr(self, "blur_overlay"):
                 self.blur_overlay.hide()
             return
         any_flyout = any([
-            getattr(self, "tray_flyout", None) and self.tray_flyout.isVisible(),
-            getattr(self, "quick_settings", None) and self.quick_settings.isVisible(),
-            getattr(self, "calendar", None) and self.calendar.isVisible(),
-            getattr(self, "notif_center", None) and self.notif_center.isVisible(),
+            getattr(self, "tray_flyout", None) and self.tray_flyout.isVisible() and not getattr(self.tray_flyout.animator, "is_closing", False),
+            getattr(self, "quick_settings", None) and self.quick_settings.isVisible() and not getattr(self.quick_settings.animator, "is_closing", False),
+            getattr(self, "calendar", None) and self.calendar.isVisible() and not getattr(self.calendar.animator, "is_closing", False),
+            getattr(self, "notif_center", None) and self.notif_center.isVisible() and not getattr(self.notif_center.animator, "is_closing", False),
         ])
         if not hasattr(self, "blur_overlay"):
             return
         if any_flyout:
             self.blur_overlay.setGeometry(self.rect())
-            self.blur_overlay.show()
-            # Katman: wallpaper < shortcuts < blur_overlay < notif_stack/osd < panels/dock < flyouts (flyout en üstte)
+            self.blur_overlay.fade_in(200)
             self.wallpaper.lower()
             self.shortcuts.lower()
             self.wallpaper.lower()
@@ -254,21 +263,17 @@ class Desktop(QWidget):
             for w in (self.tray_flyout, self.quick_settings, self.calendar, self.notif_center):
                 if w and w.isVisible():
                     w.raise_()
-            self.blur_overlay.update()
         else:
-            self.blur_overlay.hide()
+            self.blur_overlay.fade_out(160)
 
     def toggle_launcher(self):
         self._hide_flyouts()
-        if self.launcher.isVisible():
-            self.launcher.hide()
-            # Kapanınca panelleri geri göster
-            self._sync_launcher_panels()
+        if self.launcher.isVisible() and not getattr(self.launcher, "_is_closing", False):
+            self.launcher.animate_close()
         else:
             self.launcher.resize(self.size())
-            self.launcher.show()
             self._sync_launcher_panels()
-            # Katman sırası: wallpaper < shortcuts < launcher < (paneller gizli ise yok) < flyouts
+            self.launcher.animate_open()
             self.launcher.lower()
             if hasattr(self, "wallpaper") and self.wallpaper:
                 self.wallpaper.lower()
@@ -277,7 +282,6 @@ class Desktop(QWidget):
                 if hasattr(self, "wallpaper") and self.wallpaper:
                     self.wallpaper.lower()
             self.launcher.raise_()
-            # Fullscreen değilse panelleri üste al
             if not getattr(self.launcher, "_fullscreen", False):
                 for p in getattr(self, "panels", []):
                     if p:
@@ -289,7 +293,6 @@ class Desktop(QWidget):
                       getattr(self, "notif_stack", None), getattr(self, "osd", None)):
                 if w and w.isVisible():
                     w.raise_()
-            # Fullscreen ise paneller zaten gizli, launcher en üstte kalsın
             if getattr(self.launcher, "_fullscreen", False):
                 self.launcher.raise_()
         self._update_background_blur()
@@ -297,7 +300,6 @@ class Desktop(QWidget):
     # Klavye OSD handler'ları — sadece klavye için show_osd=True
     def _on_volumeup(self):
         cur = getattr(self.bridge, 'snapshot', lambda: {})().get('audio', {}).get('volume', 65) if hasattr(self.bridge, 'snapshot') else 65
-        # Fallback: direct service
         try:
             from src.linos_shell.services.audio import audio_service
             cur = audio_service.volume
@@ -339,11 +341,12 @@ class Desktop(QWidget):
         self._on_monbrightnessdown()
 
     def toggle_tray(self):
-        if self.tray_flyout.isVisible():
-            self.tray_flyout.hide()
+        if self.tray_flyout.isVisible() and not getattr(self.tray_flyout.animator, "is_closing", False):
+            slide = -12 if self.top_panel else 12
+            self.tray_flyout.animate_hide(end_pos=QPoint(self.tray_flyout.x(), self.tray_flyout.y() + slide))
             self._set_tray_icon_open(False)
         else:
-            self._hide_flyouts()
+            self._hide_flyouts(except_flyout=self.tray_flyout)
             target = self.top_panel if self.top_panel else self.bottom_panel
             if target and hasattr(target, "tray_btn"):
                 pos = target.tray_btn.mapTo(self, QPoint(0, 0))
@@ -352,18 +355,17 @@ class Desktop(QWidget):
             else:
                 x = self.width() - self.tray_flyout.width() - 12
                 y = 60
-            self.tray_flyout.move(x, y)
-            self.tray_flyout.raise_()
-            self.tray_flyout.show()
-            self.tray_flyout.update()
+            start_y = y - 12 if self.top_panel else y + 12
+            self.tray_flyout.animate_show(QPoint(x, start_y), QPoint(x, y))
             self._set_tray_icon_open(True)
         self._update_background_blur()
 
     def toggle_quick_settings(self):
-        if self.quick_settings.isVisible():
-            self.quick_settings.hide()
+        if self.quick_settings.isVisible() and not getattr(self.quick_settings.animator, "is_closing", False):
+            slide = -12 if self.top_panel else 12
+            self.quick_settings.animate_hide(end_pos=QPoint(self.quick_settings.x(), self.quick_settings.y() + slide))
         else:
-            self._hide_flyouts()
+            self._hide_flyouts(except_flyout=self.quick_settings)
             if self.top_panel:
                 pos = self.top_panel.status_pill.mapTo(self, QPoint(0, 0))
                 x = min(self.width() - self.quick_settings.width() - 8, max(8, pos.x() - 120))
@@ -375,17 +377,16 @@ class Desktop(QWidget):
             else:
                 x = self.width() - self.quick_settings.width() - 12
                 y = 60
-            self.quick_settings.move(x, y)
-            self.quick_settings.raise_()
-            self.quick_settings.show()
-            self.quick_settings.update()
+            start_y = y - 12 if self.top_panel else y + 12
+            self.quick_settings.animate_show(QPoint(x, start_y), QPoint(x, y))
         self._update_background_blur()
 
     def toggle_calendar(self):
-        if self.calendar.isVisible():
-            self.calendar.hide()
+        if self.calendar.isVisible() and not getattr(self.calendar.animator, "is_closing", False):
+            slide = -12 if self.top_panel else 12
+            self.calendar.animate_hide(end_pos=QPoint(self.calendar.x(), self.calendar.y() + slide))
         else:
-            self._hide_flyouts()
+            self._hide_flyouts(except_flyout=self.calendar)
             target = self.top_panel if self.top_panel else self.bottom_panel
             if target and hasattr(target, "clock"):
                 pos = target.clock.mapTo(self, QPoint(0, 0))
@@ -394,17 +395,16 @@ class Desktop(QWidget):
             else:
                 x = (self.width() - self.calendar.width()) // 2
                 y = 60
-            self.calendar.move(x, y)
-            self.calendar.raise_()
-            self.calendar.show()
-            self.calendar.update()
+            start_y = y - 12 if self.top_panel else y + 12
+            self.calendar.animate_show(QPoint(x, start_y), QPoint(x, y))
         self._update_background_blur()
 
     def toggle_notifications(self):
-        if self.notif_center.isVisible():
-            self.notif_center.hide()
+        if self.notif_center.isVisible() and not getattr(self.notif_center.animator, "is_closing", False):
+            slide = -12 if self.top_panel else 12
+            self.notif_center.animate_hide(end_pos=QPoint(self.notif_center.x(), self.notif_center.y() + slide))
         else:
-            self._hide_flyouts()
+            self._hide_flyouts(except_flyout=self.notif_center)
             target = self.top_panel if self.top_panel else self.bottom_panel
             if target and hasattr(target, "notif_btn"):
                 pos = target.notif_btn.mapTo(self, QPoint(0, 0))
@@ -413,10 +413,8 @@ class Desktop(QWidget):
             else:
                 x = self.width() - self.notif_center.width() - 12
                 y = 60
-            self.notif_center.move(x, y)
-            self.notif_center.raise_()
-            self.notif_center.show()
-            self.notif_center.update()
+            start_y = y - 12 if self.top_panel else y + 12
+            self.notif_center.animate_show(QPoint(x, start_y), QPoint(x, y))
         self._update_background_blur()
 
     def _set_tray_icon_open(self, is_open: bool):
@@ -424,13 +422,32 @@ class Desktop(QWidget):
             if hasattr(p, "tray_btn"):
                 p.tray_btn.set_open(is_open)
 
-    def _hide_flyouts(self):
-        self.tray_flyout.hide()
-        self.quick_settings.hide()
-        self.calendar.hide()
-        self.notif_center.hide()
-        self._set_tray_icon_open(False)
+    def _hide_flyouts(self, except_flyout=None, animated=True):
+        flyouts = [
+            getattr(self, "tray_flyout", None),
+            getattr(self, "quick_settings", None),
+            getattr(self, "calendar", None),
+            getattr(self, "notif_center", None),
+        ]
+        slide = -12 if getattr(self, "top_panel", None) else 12
+        for f in flyouts:
+            if f is not None and f != except_flyout and f.isVisible():
+                if animated and hasattr(f, "animate_hide"):
+                    f.animate_hide(end_pos=QPoint(f.x(), f.y() + slide))
+                else:
+                    f.hide()
+        if except_flyout != getattr(self, "tray_flyout", None):
+            self._set_tray_icon_open(False)
         self._update_background_blur()
+
+    def _apply_rubber_band_style(self):
+        self.rubber_band.setStyleSheet("""
+            QRubberBand {
+                border: 1.5px solid rgba(0, 120, 215, 0.85);
+                background-color: rgba(0, 120, 215, 0.22);
+                border-radius: 3px;
+            }
+        """)
 
     def toggle_theme(self):
         new_mode = "light" if self.theme.mode == "dark" else "dark"
@@ -438,6 +455,9 @@ class Desktop(QWidget):
         self.theme.config.set("theme.mode", new_mode)
         self.theme.__init__(self.theme.config)
         self.theme.apply(QApplication.instance())
+        self._apply_rubber_band_style()
+        if hasattr(self.shortcuts, "update_theme"):
+            self.shortcuts.update_theme()
         self._update_blurred_backdrop()
         for p in self.panels:
             if hasattr(p, "update_theme"):
@@ -453,70 +473,74 @@ class Desktop(QWidget):
         self.update()
 
     def toggle_panel_mode(self):
-        cur_mode = self.theme.config.get("panel.mode", "bottom")
-        new_mode = "dual" if cur_mode == "bottom" else "bottom"
+        cur_mode = self.theme.config.get("panel.mode", "dual")
+        new_mode = "bottom" if cur_mode == "dual" else "dual"
         self.theme.config.set("panel.mode", new_mode)
         if self.top_panel:
             self.top_panel.deleteLater()
+            self.top_panel = None
         if self.bottom_panel:
             self.bottom_panel.deleteLater()
+            self.bottom_panel = None
         if self.dock:
             self.dock.deleteLater()
+            self.dock = None
         self._build_panels()
         self._layout_floating_widgets()
+        for p in self.panels:
+            if p:
+                p.show()
+                p.raise_()
+        if self.dock:
+            self.dock.show()
+            self.dock.raise_()
+        if hasattr(self.bridge, "snapshot"):
+            try:
+                snap = self.bridge.snapshot() if callable(self.bridge.snapshot) else getattr(self.bridge, "snapshot", {})
+                if snap:
+                    self.on_snapshot(snap)
+            except Exception:
+                pass
+        if hasattr(self, "launcher") and self.launcher:
+            self.launcher._update_container_geometry()
         self._update_blurred_backdrop()
+        self._update_background_blur()
 
     def show_desktop_context_menu(self, global_pos: QPoint):
         self._hide_flyouts()
         menu = QLinOSMenu(theme=self.theme, parent=self)
 
-        act_new_folder = menu.addAction(_("📁 New Folder"))
-        act_new_folder.triggered.connect(self._create_desktop_folder)
-
-        act_new_doc = menu.addAction(_("📄 New Text Document"))
-        act_new_doc.triggered.connect(self._create_desktop_doc)
+        menu.add_action(_("New Folder"), self._create_desktop_folder, icon_name="folder_plus")
+        menu.add_action(_("New Text Document"), self._create_desktop_doc, icon_name="file_plus")
 
         menu.addSeparator()
 
-        act_store = menu.addAction(_("🛍️ LinOS Store"))
-        act_store.triggered.connect(lambda: self.bridge.launch_app("linos-store"))
-
-        act_settings = menu.addAction(_("⚙️ Desktop Settings"))
-        act_settings.triggered.connect(lambda: self.bridge.launch_app("linos-settings"))
-
-        act_next_wp = menu.addAction(_("🖼️ Next Wallpaper"))
-        act_next_wp.triggered.connect(self.bridge.next_wallpaper)
-
-        act_term = menu.addAction(_("💻 Open Terminal"))
-        act_term.triggered.connect(lambda: self.bridge.launch_app("linos-terminal"))
-
-        act_files = menu.addAction(_("📁 File Manager"))
-        act_files.triggered.connect(lambda: self.bridge.launch_app("linos-files"))
+        menu.add_action(_("LinOS Store"), lambda: self.bridge.launch_app("linos-store"), icon_name="store")
+        menu.add_action(_("Desktop Settings"), lambda: self.bridge.launch_app("linos-settings"), icon_name="settings")
+        menu.add_action(_("Next Wallpaper"), self.bridge.next_wallpaper, icon_name="image")
+        menu.add_action(_("Open Terminal"), lambda: self.bridge.launch_app("linos-terminal"), icon_name="terminal")
+        menu.add_action(_("File Manager"), lambda: self.bridge.launch_app("linos-files"), icon_name="folder")
 
         menu.addSeparator()
 
-        theme_label = _("🎨 Switch to Light Theme") if self.theme.mode == "dark" else _("🎨 Switch to Dark Theme")
-        act_theme = menu.addAction(theme_label)
-        act_theme.triggered.connect(self.toggle_theme)
+        theme_label = _("Switch to Light Theme") if self.theme.mode == "dark" else _("Switch to Dark Theme")
+        theme_icon = "sun" if self.theme.mode == "dark" else "moon"
+        menu.add_action(theme_label, self.toggle_theme, icon_name=theme_icon)
 
-        panel_label = _("🎛️ Switch to Single Bottom Bar") if self.theme.config.get("panel.mode", "bottom") == "dual" else _("🎛️ Switch to Dual Bars")
-        act_panel = menu.addAction(panel_label)
-        act_panel.triggered.connect(self.toggle_panel_mode)
+        panel_label = _("Switch to Single Bottom Bar") if self.theme.config.get("panel.mode", "dual") == "dual" else _("Switch to Dual Bars")
+        menu.add_action(panel_label, self.toggle_panel_mode, icon_name="layout")
 
         menu.exec(global_pos)
 
     def show_session_menu(self, global_pos: QPoint):
         self._hide_flyouts()
         menu = QLinOSMenu(theme=self.theme, parent=self)
-        for label, action in (
-            (_("💤 Suspend"), "suspend"),
-            (_("🔄 Restart"), "reboot"),
-            (_("🛑 Shut Down"), "poweroff"),
-            (_("🔒 Lock"), "lock"),
-            (_("🚪 Log Out"), "logout"),
-        ):
-            act = menu.addAction(label)
-            act.triggered.connect(lambda _=False, a=action: self.bridge.power_action(a))
+        menu.add_action(_("Suspend"), lambda: self.bridge.power_action("suspend"), icon_name="moon")
+        menu.add_action(_("Restart"), lambda: self.bridge.power_action("reboot"), icon_name="refresh")
+        menu.add_action(_("Shut Down"), lambda: self.bridge.power_action("poweroff"), icon_name="power")
+        menu.addSeparator()
+        menu.add_action(_("Lock Screen"), lambda: self.bridge.power_action("lock"), icon_name="lock")
+        menu.add_action(_("Log Out"), lambda: self.bridge.power_action("logout"), icon_name="log_out")
         menu.exec(global_pos)
 
     def _create_desktop_folder(self):
@@ -583,8 +607,132 @@ class Desktop(QWidget):
         self._layout_floating_widgets()
 
     def mousePressEvent(self, event):
+        if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
+            self._marquee_active = False
+            super().mousePressEvent(event)
+            return
+
         self._hide_flyouts()
-        super().mousePressEvent(event)
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        if event.button() == Qt.LeftButton:
+            # Check if click is over a shortcut button
+            over_button = False
+            for btn in self.shortcuts.buttons:
+                btn_rect = QRect(self.shortcuts.mapTo(self, btn.pos()), btn.size())
+                if btn_rect.contains(pos):
+                    over_button = True
+                    break
+            self.press_over_button = over_button
+            if not over_button:
+                self._marquee_active = True
+                is_ctrl = bool(event.modifiers() & Qt.ControlModifier)
+                if not is_ctrl:
+                    self.shortcuts.clear_selection()
+                    self._marquee_initial_selected = set()
+                else:
+                    self._marquee_initial_selected = set(self.shortcuts.selected_buttons())
+
+                self.rubber_band_origin = pos
+                self.rubber_band.setGeometry(QRect(self.rubber_band_origin, QSize()))
+                event.accept()
+            else:
+                self._marquee_active = False
+                event.ignore()
+        else:
+            self._marquee_active = False
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
+            self._marquee_active = False
+            super().mouseMoveEvent(event)
+            return
+
+        if not getattr(self, "_marquee_active", False) or self.press_over_button:
+            event.ignore()
+            return
+        if event.buttons() & Qt.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            rect = QRect(self.rubber_band_origin, pos).normalized()
+            self.rubber_band.setGeometry(rect)
+            if not self.rubber_band.isVisible():
+                if (pos - self.rubber_band_origin).manhattanLength() >= QApplication.startDragDistance():
+                    self.rubber_band.show()
+
+            if self.rubber_band.isVisible():
+                is_ctrl = bool(event.modifiers() & Qt.ControlModifier)
+                for btn in self.shortcuts.buttons:
+                    btn_rect = QRect(self.shortcuts.mapTo(self, btn.pos()), btn.size())
+                    in_rect = rect.intersects(btn_rect)
+                    if is_ctrl:
+                        if in_rect:
+                            if btn in self._marquee_initial_selected:
+                                self.shortcuts.deselect_button(btn)
+                            else:
+                                self.shortcuts.select_button(btn)
+                        else:
+                            if btn in self._marquee_initial_selected:
+                                self.shortcuts.select_button(btn)
+                            else:
+                                self.shortcuts.deselect_button(btn)
+                    else:
+                        if in_rect:
+                            self.shortcuts.select_button(btn)
+                        else:
+                            self.shortcuts.deselect_button(btn)
+            event.accept()
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
+            self._marquee_active = False
+            super().mouseReleaseEvent(event)
+            return
+
+        self._marquee_active = False
+        if event.button() == Qt.LeftButton:
+            if self.rubber_band.isVisible():
+                self.rubber_band.hide()
+                self.press_over_button = False
+                self._marquee_initial_selected = set()
+                event.accept()
+                return
+            self.press_over_button = False
+            self._marquee_initial_selected = set()
+        super().mouseReleaseEvent(event)
+
+    def contextMenuEvent(self, event):
+        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        self.show_desktop_context_menu(gpos)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            if app_info:
+                pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                gpos = self.mapToGlobal(pos)
+                layer_pos = self.shortcuts.mapFromGlobal(gpos)
+                self.shortcuts.add_shortcut_at(app_info, layer_pos)
+                event.acceptProposedAction()
+                return
+        super().dropEvent(event)
 
     def _layout_floating_widgets(self):
         # 1. Floating Top Navigation Panel (top: 6px, left: 8px, right: 8px)
@@ -594,6 +742,7 @@ class Desktop(QWidget):
             panel_w = self.width() - (2 * side_m)
             panel_h = self.theme.panel_height
             self.top_panel.setGeometry(side_m, top_m, panel_w, panel_h)
+            self.top_panel.show()
             self.top_panel.raise_()
 
         # 2. Notification stack: top-right, strictly below the top panel
@@ -611,6 +760,7 @@ class Desktop(QWidget):
             dock_x = (self.width() - dock_w) // 2
             dock_y = self.height() - dock_h - 10
             self.dock.setGeometry(dock_x, dock_y, dock_w, dock_h)
+            self.dock.show()
             self.dock.raise_()
 
         # 4. Single Bottom Panel (if bottom mode active)
@@ -620,6 +770,7 @@ class Desktop(QWidget):
             panel_w = self.width() - (2 * side_m)
             panel_h = self.theme.dock_height
             self.bottom_panel.setGeometry(side_m, self.height() - panel_h - bot_m, panel_w, panel_h)
+            self.bottom_panel.show()
             self.bottom_panel.raise_()
 
         # 5. OSD: center-bottom, above the dock / bottom panel

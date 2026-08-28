@@ -14,6 +14,7 @@ from .menu import QLinOSMenu
 from .alert import QLinOSAlert
 from .notification import QLinOSNotification
 from .dropdown import QLinOSDropDown
+from .animation import WidgetAnimator
 from .svgicons import SvgIconHelper, HAS_SVG
 from .scroll import enable_drag_scroll, DragScrollFilter
 
@@ -25,6 +26,7 @@ __all__ = [
     "QLinOSAlert",
     "QLinOSNotification",
     "QLinOSDropDown",
+    "WidgetAnimator",
     "SvgIconHelper",
     "HAS_SVG",
     "enable_drag_scroll",

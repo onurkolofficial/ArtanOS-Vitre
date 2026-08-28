@@ -7,20 +7,26 @@ and Desktop Shortcuts Layer.
 Synchronized with screenshots and .BackupWeb/src/linos_shell/ui/index.html & css/style.css.
 """
 
+import json
 from pathlib import Path
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLineEdit, QMenu, QToolButton, QFrame, QSlider, QScrollArea, QApplication,
+    QGraphicsOpacityEffect,
 )
-from PySide6.QtCore import Qt, QTimer, QSize, Signal, QDateTime, QDate, QRectF, QPoint, QPointF, QEvent
+from PySide6.QtCore import (
+    Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QPointF,
+    QEvent, QMimeData, Property, QEasingCurve, QPropertyAnimation,
+)
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont,
-    QPen, QBrush, QAction,
+    QPen, QBrush, QAction, QDrag,
 )
 
 from src.linos_shell.i18n import _
 from src.linos_shell.qlinos.svgicons import SvgIconHelper, HAS_SVG
 from src.linos_shell.qlinos.scroll import enable_drag_scroll
+from src.linos_shell.qlinos.animation import WidgetAnimator
 
 
 # --------------------------------------------------------------------------- #
@@ -126,27 +132,187 @@ class WallpaperLayer(QLabel):
 
     def contextMenuEvent(self, event):
         desktop = self.window()
+        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         if desktop and hasattr(desktop, "show_desktop_context_menu"):
-            desktop.show_desktop_context_menu(event.globalPos())
+            desktop.show_desktop_context_menu(gpos)
         else:
             super().contextMenuEvent(event)
+
+
+# --------------------------------------------------------------------------- #
+# Desktop Shortcut Item (Movable, Selectable, Double-Click Launchable)
+# --------------------------------------------------------------------------- #
+class DesktopShortcutItem(QToolButton):
+    def __init__(self, name: str, icon_name: str, exec_cmd: str, bridge, theme, layer, parent=None):
+        super().__init__(parent or layer)
+        self.exec_cmd = exec_cmd
+        self.bridge = bridge
+        self.theme = theme
+        self.layer = layer
+
+        self.setObjectName("desktopShortcut")
+        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self.setText(name)
+
+        icon = QIcon.fromTheme(icon_name)
+        if icon.isNull():
+            icon = QIcon.fromTheme("application-x-executable")
+        self.setIcon(icon)
+        self.setIconSize(QSize(44, 44))
+        self.setFixedSize(88, 82)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+
+        self._drag_start_global_pos = None
+        self._is_dragging = False
+        self._ctrl_at_press = False
+        self._was_selected_at_press = False
+        self._initial_positions = {}
+
+        self.update_theme()
+
+    def update_theme(self):
+        accent = self.theme.accent
+        accent_trans = self.theme.translucent(accent, 0.25)
+        accent_hover = self.theme.translucent(accent, 0.12)
+        text_color = "#ffffff"
+        self.setStyleSheet(f"""
+            QToolButton#desktopShortcut {{
+                color: {text_color};
+                background-color: transparent;
+                border: 1.5px solid transparent;
+                border-radius: 8px;
+                font-size: 12px;
+                font-weight: 600;
+                padding: 4px;
+            }}
+            QToolButton#desktopShortcut:hover {{
+                background-color: {accent_hover};
+                border: 1.5px solid {self.theme.translucent(accent, 0.35)};
+                color: {text_color};
+            }}
+            QToolButton#desktopShortcut[selected="true"] {{
+                border: 1.5px solid {accent};
+                background-color: {accent_trans};
+                color: {text_color};
+            }}
+            QToolButton#desktopShortcut[selected="true"]:hover {{
+                background-color: {self.theme.translucent(accent, 0.35)};
+                color: {text_color};
+            }}
+        """)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._drag_start_global_pos = event.globalPosition().toPoint()
+            self._is_dragging = False
+            self._ctrl_at_press = bool(event.modifiers() & Qt.ControlModifier)
+            self._was_selected_at_press = self.property("selected") is True
+
+            if not self._ctrl_at_press:
+                if not self._was_selected_at_press:
+                    self.layer.clear_selection()
+                    self.layer.select_button(self)
+
+            selected_btns = self.layer.selected_buttons()
+            if self not in selected_btns:
+                selected_btns.append(self)
+            self._initial_positions = {b: b.pos() for b in selected_btns}
+
+            event.accept()
+            return
+        elif event.button() == Qt.RightButton:
+            if not (self.property("selected") is True) and not (event.modifiers() & Qt.ControlModifier):
+                self.layer.clear_selection()
+                self.layer.select_button(self)
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.LeftButton) and self._drag_start_global_pos is not None:
+            cur_global = event.globalPosition().toPoint()
+            delta = cur_global - self._drag_start_global_pos
+            if not self._is_dragging:
+                if delta.manhattanLength() >= QApplication.startDragDistance():
+                    self._is_dragging = True
+
+            if self._is_dragging:
+                for btn, init_pos in self._initial_positions.items():
+                    new_x = max(8, min(self.layer.width() - btn.width() - 8, init_pos.x() + delta.x()))
+                    new_y = max(8, min(self.layer.height() - btn.height() - 8, init_pos.y() + delta.y()))
+                    btn.move(new_x, new_y)
+                event.accept()
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            if self._is_dragging:
+                self._is_dragging = False
+                self._drag_start_global_pos = None
+                moved_buttons = list(self._initial_positions.keys())
+                self._initial_positions = {}
+                self.layer.snap_buttons_to_grid(moved_buttons)
+                event.accept()
+                return
+
+            self._drag_start_global_pos = None
+            self._initial_positions = {}
+
+            if self._ctrl_at_press:
+                self.layer.toggle_button(self)
+            else:
+                if self._was_selected_at_press:
+                    self.layer.clear_selection()
+                    self.layer.select_button(self)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.bridge.launch_app(self.exec_cmd)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def contextMenuEvent(self, event):
+        from src.linos_shell.qlinos import QLinOSMenu
+        menu = QLinOSMenu(theme=self.theme, parent=self)
+
+        menu.add_action(_("Open"), lambda: self.bridge.launch_app(self.exec_cmd), icon_name="play")
+        menu.addSeparator()
+        menu.add_action(_("Remove Shortcut"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
+
+        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        menu.exec(gpos)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self.bridge.launch_app(self.exec_cmd)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 # --------------------------------------------------------------------------- #
 # Desktop Shortcuts Layer
 # --------------------------------------------------------------------------- #
 class DesktopShortcutsLayer(QWidget):
+    GRID_START_X = 16
+    GRID_START_Y = 60
+    GRID_CELL_W = 96
+    GRID_CELL_H = 92
+
     def __init__(self, bridge, theme, parent=None):
         super().__init__(parent)
         self.bridge = bridge
         self.theme = theme
         self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
-        self.setStyleSheet("background: transparent;")
-
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(16, 60, 16, 70)
-        self.layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        self.layout.setSpacing(12)
+        self.setAcceptDrops(True)
+        self.buttons = []
+        self._initial_placed = False
 
         shortcuts = [
             {"name": _("LinOS Store"), "icon": "system-software-install", "exec": "linos-store"},
@@ -156,19 +322,194 @@ class DesktopShortcutsLayer(QWidget):
         ]
 
         for sc in shortcuts:
-            btn = QToolButton(self)
-            btn.setObjectName("desktopShortcut")
-            btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-            btn.setText(sc["name"])
-            icon = QIcon.fromTheme(sc["icon"])
-            if icon.isNull():
-                icon = QIcon.fromTheme("application-x-executable")
-            btn.setIcon(icon)
-            btn.setIconSize(QSize(44, 44))
-            btn.setFixedSize(86, 80)
-            btn.setCursor(QCursor(Qt.PointingHandCursor))
-            btn.clicked.connect(lambda _=False, e=sc["exec"]: self.bridge.launch_app(e))
-            self.layout.addWidget(btn)
+            btn = DesktopShortcutItem(
+                name=sc["name"],
+                icon_name=sc["icon"],
+                exec_cmd=sc["exec"],
+                bridge=self.bridge,
+                theme=self.theme,
+                layer=self,
+                parent=self,
+            )
+            self.buttons.append(btn)
+
+    def arrange_default_grid(self):
+        max_h = max(200, self.height() - 80)
+        max_rows = max(1, (max_h - self.GRID_START_Y) // self.GRID_CELL_H)
+
+        cur_col = 0
+        cur_row = 0
+
+        for btn in self.buttons:
+            if cur_row >= max_rows and cur_row > 0:
+                cur_row = 0
+                cur_col += 1
+            target_x = self.GRID_START_X + cur_col * self.GRID_CELL_W
+            target_y = self.GRID_START_Y + cur_row * self.GRID_CELL_H
+            btn.move(target_x, target_y)
+            cur_row += 1
+        self._initial_placed = True
+
+    def snap_buttons_to_grid(self, moved_buttons=None):
+        if not moved_buttons:
+            moved_buttons = self.buttons
+
+        max_w = max(100, self.width())
+        max_h = max(100, self.height())
+        max_cols = max(1, (max_w - self.GRID_START_X - 88) // self.GRID_CELL_W + 1)
+        max_rows = max(1, (max_h - self.GRID_START_Y - 82) // self.GRID_CELL_H + 1)
+
+        occupied = {}
+        for btn in self.buttons:
+            if btn not in moved_buttons:
+                col = max(0, round((btn.x() - self.GRID_START_X) / self.GRID_CELL_W))
+                row = max(0, round((btn.y() - self.GRID_START_Y) / self.GRID_CELL_H))
+                occupied[(col, row)] = btn
+
+        for btn in moved_buttons:
+            ideal_col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / self.GRID_CELL_W)))
+            ideal_row = max(0, min(max_rows - 1, round((btn.y() - self.GRID_START_Y) / self.GRID_CELL_H)))
+
+            if (ideal_col, ideal_row) not in occupied:
+                occupied[(ideal_col, ideal_row)] = btn
+                target_x = self.GRID_START_X + ideal_col * self.GRID_CELL_W
+                target_y = self.GRID_START_Y + ideal_row * self.GRID_CELL_H
+                btn.move(target_x, target_y)
+            else:
+                best_cell = None
+                min_dist = float("inf")
+                for c in range(max_cols):
+                    for r in range(max_rows):
+                        if (c, r) not in occupied:
+                            dist = (c - ideal_col) ** 2 + (r - ideal_row) ** 2
+                            if dist < min_dist:
+                                min_dist = dist
+                                best_cell = (c, r)
+                if best_cell:
+                    occupied[best_cell] = btn
+                    target_x = self.GRID_START_X + best_cell[0] * self.GRID_CELL_W
+                    target_y = self.GRID_START_Y + best_cell[1] * self.GRID_CELL_H
+                    btn.move(target_x, target_y)
+                else:
+                    target_x = self.GRID_START_X + ideal_col * self.GRID_CELL_W
+                    target_y = self.GRID_START_Y + ideal_row * self.GRID_CELL_H
+                    btn.move(target_x, target_y)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not self._initial_placed and self.width() > 100 and self.height() > 100:
+            self.arrange_default_grid()
+        elif self.width() > 100 and self.height() > 100:
+            self.snap_buttons_to_grid(self.buttons)
+
+    def selected_buttons(self):
+        return [b for b in self.buttons if b.property("selected") is True]
+
+    def clear_selection(self):
+        for btn in self.buttons:
+            if btn.property("selected"):
+                btn.setProperty("selected", False)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+                btn.update()
+
+    def select_button(self, btn):
+        if not btn.property("selected"):
+            btn.setProperty("selected", True)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.update()
+
+    def deselect_button(self, btn):
+        if btn.property("selected"):
+            btn.setProperty("selected", False)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.update()
+
+    def toggle_button(self, btn):
+        if btn.property("selected"):
+            self.deselect_button(btn)
+        else:
+            self.select_button(btn)
+
+    def is_button_selected(self, btn):
+        return btn.property("selected") is True
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            if app_info:
+                pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                self.add_shortcut_at(app_info, pos)
+                event.acceptProposedAction()
+                return
+        super().dropEvent(event)
+
+    def add_shortcut_at(self, app_info: dict, drop_pos: QPoint):
+        base_name = app_info.get("name", "App")
+        icon = app_info.get("icon", "application-x-executable")
+        exec_cmd = app_info.get("exec", "")
+        if not exec_cmd:
+            return
+
+        existing_names = {btn.text() for btn in self.buttons}
+        final_name = base_name
+        if final_name in existing_names:
+            idx = 1
+            while f"{base_name} ({idx})" in existing_names:
+                idx += 1
+            final_name = f"{base_name} ({idx})"
+
+        btn = DesktopShortcutItem(
+            name=final_name,
+            icon_name=icon,
+            exec_cmd=exec_cmd,
+            bridge=self.bridge,
+            theme=self.theme,
+            layer=self,
+            parent=self,
+        )
+        btn.move(drop_pos.x() - 44, drop_pos.y() - 41)
+        btn.show()
+        self.buttons.append(btn)
+        self.snap_buttons_to_grid([btn])
+        self.clear_selection()
+        self.select_button(btn)
+
+        if self.bridge and hasattr(self.bridge, "show_notification"):
+            self.bridge.show_notification({
+                "app_name": "LinOS",
+                "summary": _("Shortcut Created"),
+                "body": final_name,
+                "timeout_ms": 2500,
+            })
+
+    def remove_shortcut(self, btn):
+        if btn in self.buttons:
+            self.buttons.remove(btn)
+            btn.deleteLater()
+            self.update()
+
+    def update_theme(self):
+        for btn in self.buttons:
+            btn.update_theme()
 
 
 # --------------------------------------------------------------------------- #
@@ -215,8 +556,8 @@ class WorkspaceBar(QFrame):
     def set_workspace(self, idx: int):
         if self._active_ws != idx:
             self._active_ws = idx
-            self._refresh()
             self.workspace_changed.emit(idx)
+            self._refresh()
 
     def _refresh(self):
         for i, btn in enumerate(self.buttons):
@@ -432,6 +773,55 @@ class NotifBadgeButton(QPushButton):
         painter.end()
 
 
+def create_app_drag_pixmap(app: dict, theme) -> tuple[QPixmap, QPoint]:
+    """Render a premium semi-transparent floating shortcut preview for dragging to desktop."""
+    w, h = 88, 82
+    pix = QPixmap(w, h)
+    pix.fill(Qt.transparent)
+
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    painter.setRenderHint(QPainter.TextAntialiasing)
+
+    # 1. Background card with rounded corners & accent border
+    bg_rect = QRectF(2, 2, w - 4, h - 4)
+    path = QPainterPath()
+    path.addRoundedRect(bg_rect, 10, 10)
+
+    # Fill & Border
+    accent = theme.accent if theme else "#0078d7"
+    painter.fillPath(path, QBrush(QColor(18, 22, 30, 220)))
+    border_pen = QPen(QColor(accent), 1.5)
+    painter.strokePath(path, border_pen)
+
+    # 2. Draw Icon
+    icon_name = app.get("icon", "")
+    qicon = QIcon.fromTheme(icon_name)
+    if qicon.isNull():
+        qicon = QIcon.fromTheme("application-x-executable")
+    icon_size = 40
+    pm = qicon.pixmap(icon_size, icon_size)
+    ix = (w - icon_size) // 2
+    iy = 8
+    painter.drawPixmap(ix, iy, pm)
+
+    # 3. Draw App Name
+    font = QFont("Inter", 9)
+    font.setBold(True)
+    painter.setFont(font)
+    painter.setPen(QColor(255, 255, 255, 240))
+
+    name = app.get("name", "App")
+    fm = painter.fontMetrics()
+    elided = fm.elidedText(name, Qt.ElideRight, w - 12)
+    text_rect = QRect(6, 52, w - 12, 24)
+    painter.drawText(text_rect, Qt.AlignHCenter | Qt.AlignTop, elided)
+
+    painter.end()
+    return pix, QPoint(w // 2, h // 2)
+
+
 # --------------------------------------------------------------------------- #
 # Dock App Icon Button (42x42px with active running indicator dot)
 # --------------------------------------------------------------------------- #
@@ -450,11 +840,46 @@ class DockAppButton(QPushButton):
         self.qicon = QIcon.fromTheme(icon_name)
         if self.qicon.isNull():
             self.qicon = QIcon.fromTheme("application-x-executable")
+        self._drag_start_pos = None
 
     def set_running(self, is_running: bool):
         if self.running != is_running:
             self.running = is_running
             self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_pos", None) is not None:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if (pos - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
+                drag = QDrag(self)
+                mime = QMimeData()
+                data = json.dumps({
+                    "id": self.app.get("id", ""),
+                    "name": self.app.get("name", ""),
+                    "icon": self.app.get("icon", ""),
+                    "exec": self.app.get("exec", ""),
+                })
+                mime.setData("application/x-linos-shortcut", data.encode("utf-8"))
+                mime.setText(self.app.get("name", ""))
+                drag.setMimeData(mime)
+                pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
+                drag.setPixmap(pix)
+                drag.setHotSpot(hotspot)
+                self.setDown(False)
+
+                drag.exec(Qt.CopyAction | Qt.MoveAction)
+                self._drag_start_pos = None
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_start_pos = None
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, event):
         super().paintEvent(event)
@@ -490,19 +915,98 @@ class Dock(QFrame):
         self.theme = theme
         self.setObjectName("bottomDock")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAcceptDrops(True)
         self.size_hint = theme.dock_height
         self.setFixedHeight(self.size_hint)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
-        layout.setSpacing(6)
+        self.dock_layout = QHBoxLayout(self)
+        self.dock_layout.setContentsMargins(8, 4, 8, 4)
+        self.dock_layout.setSpacing(6)
 
         self.app_buttons = {}
         for app in self._all_apps():
             btn = DockAppButton(app, theme, self)
             btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
-            layout.addWidget(btn)
+            self.dock_layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            app_id = app_info.get("id", "")
+            if app_id:
+                self.reorder_app_button(app_id, pos.x())
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            app_id = app_info.get("id", "")
+            if app_id:
+                self.reorder_app_button(app_id, pos.x())
+                self._save_dock_order()
+            event.acceptProposedAction()
+            return
+        super().dropEvent(event)
+
+    def reorder_app_button(self, app_id: str, drop_x: int):
+        dragged_btn = self.app_buttons.get(app_id)
+        if not dragged_btn:
+            return
+
+        lay = self.dock_layout
+        count = lay.count()
+        if count <= 1:
+            return
+
+        target_idx = 0
+        for i in range(count):
+            item = lay.itemAt(i)
+            w = item.widget() if item else None
+            if w and w is not dragged_btn:
+                btn_center = w.x() + w.width() // 2
+                if drop_x > btn_center:
+                    target_idx = i + 1
+                else:
+                    target_idx = i
+                    break
+
+        target_idx = max(0, min(count - 1, target_idx))
+        current_idx = lay.indexOf(dragged_btn)
+        if current_idx != -1 and current_idx != target_idx:
+            lay.removeWidget(dragged_btn)
+            lay.insertWidget(target_idx, dragged_btn)
+
+    def _save_dock_order(self):
+        lay = self.dock_layout
+        new_pinned = []
+        for i in range(lay.count()):
+            item = lay.itemAt(i)
+            w = item.widget() if item else None
+            if isinstance(w, DockAppButton) and hasattr(w, "app"):
+                app_id = w.app.get("id", "")
+                if app_id:
+                    new_pinned.append(app_id)
+        if hasattr(self.theme, "config"):
+            self.theme.config.set("dock.pinnedApps", new_pinned)
 
     def sizeHint(self):
         count = len(self.app_buttons)
@@ -729,6 +1233,7 @@ class SystemTrayFlyout(QFrame):
         self.setObjectName("trayPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(340, 190)
+        self.animator = WidgetAnimator(self)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -754,6 +1259,12 @@ class SystemTrayFlyout(QFrame):
         self.empty_lbl = QLabel(_("No running applications"), alignment=Qt.AlignCenter)
         self.empty_lbl.setStyleSheet(f"color: {theme.text_muted}; font-size: 12.5px; padding: 16px;")
         root.addWidget(self.empty_lbl, 1)
+
+    def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
+        self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
+
+    def animate_hide(self, end_pos: QPoint = None, duration: int = 160, callback=None):
+        self.animator.animate_hide(end_pos=end_pos, duration=duration, callback=callback)
 
     def mousePressEvent(self, event):
         event.accept()
@@ -843,6 +1354,7 @@ class QuickSettingsFlyout(QFrame):
         self.setObjectName("quickSettingsPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(380, 460)
+        self.animator = WidgetAnimator(self)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -1009,6 +1521,12 @@ class QuickSettingsFlyout(QFrame):
         self.bright_label.setText(f"%{bright}")
         self.bright_slider.blockSignals(False)
 
+    def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
+        self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
+
+    def animate_hide(self, end_pos: QPoint = None, duration: int = 160, callback=None):
+        self.animator.animate_hide(end_pos=end_pos, duration=duration, callback=callback)
+
     def mousePressEvent(self, event):
         event.accept()
 
@@ -1028,6 +1546,7 @@ class CalendarFlyout(QFrame):
         self.setObjectName("calendarPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(320, 340)
+        self.animator = WidgetAnimator(self)
         self.hide()
 
         self.current_date = QDate.currentDate()
@@ -1135,6 +1654,12 @@ class CalendarFlyout(QFrame):
                     next_day += 1
                 self.grid.addWidget(btn, row, col)
 
+    def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
+        self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
+
+    def animate_hide(self, end_pos: QPoint = None, duration: int = 160, callback=None):
+        self.animator.animate_hide(end_pos=end_pos, duration=duration, callback=callback)
+
     def mousePressEvent(self, event):
         event.accept()
 
@@ -1214,6 +1739,7 @@ class NotificationCenterFlyout(QFrame):
         self.setObjectName("notifCenterPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(380, 400)
+        self.animator = WidgetAnimator(self)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -1319,6 +1845,12 @@ class NotificationCenterFlyout(QFrame):
             self._empty_label.hide()
             self.scroll.show()
 
+    def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
+        self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
+
+    def animate_hide(self, end_pos: QPoint = None, duration: int = 160, callback=None):
+        self.animator.animate_hide(end_pos=end_pos, duration=duration, callback=callback)
+
     def mousePressEvent(self, event):
         event.accept()
 
@@ -1348,12 +1880,50 @@ class _AppGridCard(QToolButton):
         self.setText(app.get("name", ""))
         self.setToolTip(app.get("comment", ""))
         self.setIconSize(QSize(icon_size, icon_size))
-        # Size variant is mapped from icon_size by caller
         self._icon_sz = icon_size
+        self._drag_start_pos = None
 
     def set_icon_size(self, s: int):
         self.setIconSize(QSize(s, s))
         self._icon_sz = s
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_pos", None) is not None:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if (pos - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
+                desktop = self.window()
+                drag = QDrag(desktop if desktop else self)
+                mime = QMimeData()
+                data = json.dumps({
+                    "id": self.app.get("id", ""),
+                    "name": self.app.get("name", ""),
+                    "icon": self.app.get("icon", ""),
+                    "exec": self.app.get("exec", ""),
+                })
+                mime.setData("application/x-linos-shortcut", data.encode("utf-8"))
+                mime.setText(self.app.get("name", ""))
+                drag.setMimeData(mime)
+                pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
+                drag.setPixmap(pix)
+                drag.setHotSpot(hotspot)
+                self.setDown(False)
+
+                if desktop and hasattr(desktop, "launcher") and desktop.launcher:
+                    desktop.launcher.hide()
+
+                drag.exec(Qt.CopyAction)
+                self._drag_start_pos = None
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_start_pos = None
+        super().mouseReleaseEvent(event)
 
 
 class _AppListRow(QFrame):
@@ -1412,8 +1982,42 @@ class _AppListRow(QFrame):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
-            self.clicked.emit(self.app)
+            self._drag_start_pos = e.position().toPoint() if hasattr(e, "position") else e.pos()
         super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_pos", None) is not None:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if (pos - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
+                desktop = self.window()
+                drag = QDrag(desktop if desktop else self)
+                mime = QMimeData()
+                data = json.dumps({
+                    "id": self.app.get("id", ""),
+                    "name": self.app.get("name", ""),
+                    "icon": self.app.get("icon", ""),
+                    "exec": self.app.get("exec", ""),
+                })
+                mime.setData("application/x-linos-shortcut", data.encode("utf-8"))
+                mime.setText(self.app.get("name", ""))
+                drag.setMimeData(mime)
+                pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
+                drag.setPixmap(pix)
+                drag.setHotSpot(hotspot)
+
+                if desktop and hasattr(desktop, "launcher") and desktop.launcher:
+                    desktop.launcher.hide()
+
+                drag.exec(Qt.CopyAction)
+                self._drag_start_pos = None
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and getattr(self, "_drag_start_pos", None) is not None:
+            self.clicked.emit(self.app)
+        self._drag_start_pos = None
+        super().mouseReleaseEvent(e)
 
 
 class _LetterHeader(QWidget):
@@ -1443,10 +2047,26 @@ class _LauncherContainer(QFrame):
         self.launcher = launcher
         self.theme = theme
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.animator = WidgetAnimator(self)
+
+    def mousePressEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        gpos = self.mapToGlobal(pos)
+        if getattr(self.launcher, "_fullscreen", False):
+            if hasattr(self.launcher, "_is_empty_space_click") and self.launcher._is_empty_space_click(gpos):
+                self.launcher.animate_close()
+                event.accept()
+                return
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        event.accept()
 
     def paintEvent(self, event):
         p = QPainter(self)
-        # Fullscreen'da tam ekran kart: radius 0, panel modunda 12
         radius = 0 if getattr(self.launcher, "_fullscreen", False) else 12
         paint_frosted_glass(self, p, radius=radius)
         p.end()
@@ -1462,15 +2082,65 @@ class FullscreenBlurOverlay(QWidget):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("fullscreenBlurOverlay")
-        self.setAttribute(Qt.WA_TranslucentBackground, False)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         # Tıklama flyout'u kapatmak için Desktop'a geçsin
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self._blur_opacity = 0.0
+        self._anim = None
         self.hide()
 
+    def get_blur_opacity(self) -> float:
+        return self._blur_opacity
+
+    def set_blur_opacity(self, val: float):
+        self._blur_opacity = max(0.0, min(1.0, float(val)))
+        self.update()
+
+    blur_opacity = Property(float, get_blur_opacity, set_blur_opacity)
+
+    def fade_in(self, duration: int = 200):
+        if self._anim:
+            self._anim.stop()
+        if not self.isVisible():
+            self._blur_opacity = 0.0
+            self.show()
+        self._anim = QPropertyAnimation(self, b"blur_opacity", self)
+        self._anim.setDuration(duration)
+        self._anim.setStartValue(self._blur_opacity)
+        self._anim.setEndValue(1.0)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.start()
+
+    def fade_out(self, duration: int = 160, callback=None):
+        if not self.isVisible() and self._blur_opacity <= 0.0:
+            if callback:
+                callback()
+            return
+        if self._anim:
+            self._anim.stop()
+        self._anim = QPropertyAnimation(self, b"blur_opacity", self)
+        self._anim.setDuration(duration)
+        self._anim.setStartValue(self._blur_opacity)
+        self._anim.setEndValue(0.0)
+        self._anim.setEasingCurve(QEasingCurve.Type.InCubic)
+
+        def _on_finish():
+            self.hide()
+            self._blur_opacity = 0.0
+            if callback:
+                callback()
+
+        self._anim.finished.connect(_on_finish)
+        self._anim.start()
+
     def paintEvent(self, event):
+        if self._blur_opacity <= 0.001:
+            return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.setOpacity(self._blur_opacity)
+
         desktop = self.window()
         if desktop is None:
             desktop = self.parentWidget()
@@ -1535,6 +2205,11 @@ class Launcher(QWidget):
         self._fullscreen = bool(self.theme.config.get("launcher.fullscreen", False))
         self._category_filter = "all"
         self._search_text = ""
+        self._blur_opacity = 0.0
+        self._blur_anim = None
+        self._is_closing = False
+        self._anchored_top = True
+        self._target_container_pos = QPoint(16, 54)
 
         # --- root overlay layout ---
         self._root = QVBoxLayout(self)
@@ -1964,78 +2639,145 @@ class Launcher(QWidget):
             lay.addWidget(empty)
         lay.addStretch(1)
 
+    def get_blur_opacity(self) -> float:
+        return self._blur_opacity
+
+    def set_blur_opacity(self, val: float):
+        self._blur_opacity = max(0.0, min(1.0, float(val)))
+        self.update()
+
+    blur_opacity = Property(float, get_blur_opacity, set_blur_opacity)
+
     def _launch(self, exec_cmd):
         self.bridge.launch_app(exec_cmd)
-        self.hide()
+        self.animate_close()
+
+    def animate_open(self):
+        self._is_closing = False
+        if self._blur_anim:
+            self._blur_anim.stop()
+        self._search_text = ""
+        self.search.clear()
+        self._rebuild()
+        self.search.setFocus()
+        if self.parentWidget():
+            self.setGeometry(self.parentWidget().rect())
+        self._update_container_geometry()
+        self.show()
+        self.raise_()
+
+        # 1. Animate blur overlay
+        self._blur_anim = QPropertyAnimation(self, b"blur_opacity", self)
+        self._blur_anim.setDuration(220)
+        self._blur_anim.setStartValue(self._blur_opacity)
+        self._blur_anim.setEndValue(1.0)
+        self._blur_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._blur_anim.start()
+
+        # 2. Animate container card
+        target_pos = getattr(self, "_target_container_pos", self.container.pos())
+        slide_offset = -14 if getattr(self, "_anchored_top", True) else 14
+        start_pos = QPoint(target_pos.x(), target_pos.y() + slide_offset)
+        self.container.animator.animate_show(start_pos, target_pos, duration=220, easing=QEasingCurve.Type.OutCubic)
+
+    def animate_close(self, callback=None):
+        if not self.isVisible() or self._is_closing:
+            if callback:
+                callback()
+            return
+        self._is_closing = True
+        if self._blur_anim:
+            self._blur_anim.stop()
+
+        # 1. Animate blur overlay
+        self._blur_anim = QPropertyAnimation(self, b"blur_opacity", self)
+        self._blur_anim.setDuration(160)
+        self._blur_anim.setStartValue(self._blur_opacity)
+        self._blur_anim.setEndValue(0.0)
+        self._blur_anim.setEasingCurve(QEasingCurve.Type.InCubic)
+
+        # 2. Animate container card
+        current_pos = self.container.pos()
+        slide_offset = -12 if getattr(self, "_anchored_top", True) else 12
+        end_pos = QPoint(current_pos.x(), current_pos.y() + slide_offset)
+        self.container.animator.animate_hide(end_pos=end_pos, duration=160, easing=QEasingCurve.Type.InCubic)
+
+        def _on_finish():
+            self.hide()
+            self._is_closing = False
+            self._blur_opacity = 0.0
+            desktop = self.window() or self.parentWidget()
+            if desktop and hasattr(desktop, "_sync_launcher_panels"):
+                try:
+                    desktop._sync_launcher_panels()
+                    if hasattr(desktop, "_update_background_blur"):
+                        desktop._update_background_blur()
+                except Exception:
+                    pass
+            if callback:
+                callback()
+
+        self._blur_anim.finished.connect(_on_finish)
+        self._blur_anim.start()
+
+    def _is_empty_space_click(self, global_pos: QPoint) -> bool:
+        """Checks whether a click at global_pos landed on an empty area of the launcher."""
+        local_pos = self.mapFromGlobal(global_pos)
+        if not self.rect().contains(local_pos):
+            return True
+        clicked = self.childAt(local_pos)
+        if clicked is None:
+            return True
+
+        cur = clicked
+        while cur is not None and cur is not self:
+            if isinstance(cur, (_AppGridCard, _AppListRow, _LetterHeader)):
+                return False
+            if isinstance(cur, (QPushButton, QToolButton, QLineEdit)):
+                return False
+            from PySide6.QtWidgets import QScrollBar
+            if isinstance(cur, QScrollBar):
+                return False
+            if cur is getattr(self, "avatar", None) or cur is getattr(self, "lbl_user", None) or cur is getattr(self, "lbl_role", None):
+                return False
+            cur = cur.parent() if hasattr(cur, "parent") else None
+
+        return True
 
     # -- events --
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
-            self.hide()
+            self.animate_close()
         else:
             super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-        # Panel modunda: container dışındaki karartılmış/blur alana tıklayınca kapanır
+        gpos = self.mapToGlobal(pos)
         if not self._fullscreen:
             wrap_geo = self._center_wrap.geometry()
             abs_rect = self.container.geometry().translated(wrap_geo.topLeft())
             if not abs_rect.contains(pos):
-                self.hide()
+                self.animate_close()
                 event.accept()
                 return
         else:
-            # Tam ekran: boş alana tıklayınca kapanır (BackupWeb: launcher, grid, toolbar, footer boşlukları)
-            clicked = self.childAt(pos)
-            is_interactive = False
-            # Yürüyerek interaktif ancestor var mı kontrol et
-            cur = clicked
-            while cur is not None and cur is not self:
-                if isinstance(cur, (_AppGridCard, _AppListRow, _LetterHeader)):
-                    is_interactive = True
-                    break
-                if isinstance(cur, (QPushButton, QLineEdit)):
-                    is_interactive = True
-                    break
-                # QScrollBar etkileşimli
-                from PySide6.QtWidgets import QScrollBar
-                if isinstance(cur, QScrollBar):
-                    is_interactive = True
-                    break
-                # Footer'daki kullanıcı rozeti tıklandığında kapanmasın
-                if cur is getattr(self, "avatar", None) or cur is getattr(self, "lbl_user", None) or cur is getattr(self, "lbl_role", None):
-                    is_interactive = True
-                    break
-                cur = cur.parent() if hasattr(cur, "parent") else None
-            # Ek kontrol: avatar/label gibi QLabel'lar footer içindeyse interaktif say
-            if not is_interactive and clicked is not None:
-                # Scroll viewport, container, content gibi arka planlar boş alan
-                if clicked in (self, self._center_wrap, self.container, self.scroll, self.content, self.scroll.viewport()):
-                    is_interactive = False
-                # Toolbar/footer arka planı da boş alan — ama butonları hariç (yukarıda yakalandı)
-                # Eğer en derindeki widget bir layout background ise (QWidget/QFrame) ve QPushButton değilse boştur
-                if not is_interactive and isinstance(clicked, (QWidget, QFrame)) and not isinstance(clicked, (QPushButton, QLineEdit, QLabel)):
-                    # İçeriği kontrol et: eğer tıklanan alan grid/list değilse kapat
-                    pass
-            if not is_interactive:
-                # Boş alan: launcher kendisi, container arka planı, scroll boşluğu, toolbar/footer boşluğu
-                # Sadece interaktif değilse kapat
-                # Ayırt etmek için: eğer clicked None ise de boştur
-                # Ayrıca grid/list dışında kalan container boşluğu
-                self.hide()
+            if self._is_empty_space_click(gpos):
+                self.animate_close()
                 event.accept()
                 return
         super().mousePressEvent(event)
 
+    def mouseMoveEvent(self, event):
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        event.accept()
+
     def hideEvent(self, event):
         super().hideEvent(event)
-        # Kapanınca panelleri geri göster (tam ekrandan çıkışta) — init sırasında değil
-        desktop = self.window()
-        if desktop is None:
-            desktop = self.parentWidget()
+        desktop = self.window() or self.parentWidget()
         if desktop and hasattr(desktop, "_sync_launcher_panels"):
-            # Launcher henüz Desktop'a atanmadıysa (init aşaması) sync yapma
             if getattr(desktop, "launcher", None) is not self:
                 return
             try:
@@ -2048,10 +2790,8 @@ class Launcher(QWidget):
     def showEvent(self, event):
         self._search_text = ""
         self.search.clear()
-        # ensure filtered rebuild reflects cleared search
         self._rebuild()
         self.search.setFocus()
-        # Ensure geometry covers parent
         if self.parentWidget():
             self.setGeometry(self.parentWidget().rect())
         self._update_container_geometry()
@@ -2060,89 +2800,93 @@ class Launcher(QWidget):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._update_container_geometry()
-        # Rebuild grid column count on width change
         if self._view == "grid" and self.isVisible():
-            # debounce: just rebuild grid if width changed significantly
             self._rebuild()
 
     def _update_container_geometry(self):
-        # Size & anchor: fullscreen = centered; panel mode = LinOS butonuna göre (üst: sol üst, alt: sol alt)
         if self.width() <= 0 or self.height() <= 0:
             return
         avail_w = self.width()
         avail_h = self.height()
         wrap = getattr(self, "_wrap_lay", None) or self._center_wrap.layout()
         if self._fullscreen:
-            # Tam ekran: arkaplan kartı tam ekran — paneller gizli, yükseklik en yukarıdan en aşağıya
             self.container.setMinimumSize(avail_w, avail_h)
             self.container.setMaximumSize(avail_w, avail_h)
             wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
             wrap.setContentsMargins(0, 0, 0, 0)
-            # BackupWeb fullscreen padding: 20px 10% 60px — yatay %8-10, dikey 20/24
+            self._target_container_pos = QPoint(0, 0)
+            self._anchored_top = True
             side_pad = max(16, int(avail_w * 0.10))
             if hasattr(self, "_c_lay") and self._c_lay:
                 self._c_lay.setContentsMargins(side_pad, 20, side_pad, 24)
         else:
-            dlg_w = min(860, avail_w - 24)
-            dlg_h = min(560, avail_h - 24)
-            self.container.setMinimumSize(dlg_w, dlg_h)
-            self.container.setMaximumSize(dlg_w, dlg_h)
             if hasattr(self, "_c_lay") and self._c_lay:
                 self._c_lay.setContentsMargins(16, 14, 16, 12)
-            # Panel modunda LinOS butonuna göre konumlandır
-            desktop = self.parentWidget()
-            anchored = False
-            try:
-                if desktop is not None and hasattr(desktop, "top_panel") and hasattr(desktop, "bottom_panel"):
-                    tp = getattr(desktop, "top_panel", None)
-                    bp = getattr(desktop, "bottom_panel", None)
-                    # Üst panel öncelikli — geometrisi varsa sol üst'e ankor
-                    if tp is not None and tp.geometry().width() > 0 and tp.geometry().height() > 0:
-                        y = tp.geometry().bottom() + 8
-                        x = tp.geometry().left() + 8  # sol üst
-                        y = max(8, min(y, avail_h - dlg_h - 8))
-                        x = max(8, min(x, avail_w - dlg_w - 8))
-                        wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-                        wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
-                        anchored = True
-                    elif bp is not None and bp.geometry().width() > 0 and bp.geometry().height() > 0:
-                        y = bp.geometry().top() - dlg_h - 8
-                        y = max(8, min(y, avail_h - dlg_h - 8))
-                        x = bp.geometry().left() + 8  # sol alt (panel başlangıcı)
-                        x = max(8, min(x, avail_w - dlg_w - 8))
-                        wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-                        wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
-                        anchored = True
-            except Exception:
-                anchored = False
-            if not anchored:
-                wrap.setAlignment(Qt.AlignCenter)
-                wrap.setContentsMargins(12, 12, 12, 12)
+            desktop = self.window() or self.parentWidget()
+            panel_mode = "dual"
+            if desktop is not None and hasattr(desktop, "theme") and hasattr(desktop.theme, "config"):
+                panel_mode = desktop.theme.config.get("panel.mode", "dual")
+            elif hasattr(self, "theme") and hasattr(self.theme, "config"):
+                panel_mode = self.theme.config.get("panel.mode", "dual")
+
+            if panel_mode == "dual":
+                # Dual Mode: Her zaman üst panelin altına konumlan
+                tp = getattr(desktop, "top_panel", None) if desktop else None
+                top_y = (tp.geometry().bottom() + 8) if (tp is not None and tp.geometry().height() > 0) else (self.theme.panel_height + 14)
+                left_x = (tp.geometry().left() + 8) if (tp is not None and tp.geometry().width() > 0) else 16
+
+                dlg_w = min(840, avail_w - 32)
+                dlg_h = min(540, avail_h - top_y - 24)
+                self.container.setMinimumSize(dlg_w, dlg_h)
+                self.container.setMaximumSize(dlg_w, dlg_h)
+
+                x = max(8, min(left_x, avail_w - dlg_w - 8))
+                y = max(8, min(top_y, avail_h - dlg_h - 8))
+
+                wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+                wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
+                self._target_container_pos = QPoint(x, y)
+                self._anchored_top = True
+            else:
+                # Single Bottom Mode: Her zaman alt panelin üstüne temiz boşlukla konumlan
+                bp = getattr(desktop, "bottom_panel", None) if desktop else None
+                bot_panel_h = (bp.geometry().height()) if (bp is not None and bp.geometry().height() > 0) else self.theme.dock_height
+                bot_y_offset = bot_panel_h + 16
+                left_x = (bp.geometry().left() + 8) if (bp is not None and bp.geometry().width() > 0) else 16
+
+                dlg_w = min(840, avail_w - 32)
+                dlg_h = min(540, avail_h - bot_y_offset - 24)
+                self.container.setMinimumSize(dlg_w, dlg_h)
+                self.container.setMaximumSize(dlg_w, dlg_h)
+
+                x = max(8, min(left_x, avail_w - dlg_w - 8))
+                y = avail_h - bot_y_offset - dlg_h
+                y = max(8, min(y, avail_h - dlg_h - bot_y_offset))
+
+                wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+                wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
+                self._target_container_pos = QPoint(x, y)
+                self._anchored_top = False
 
     def paintEvent(self, event):
+        if self._blur_opacity <= 0.001:
+            return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        # Tam ekran bulanıklık: duvar kağıdının blur'lanmış hali (paneller hariç görsel)
-        # Desktop.blurred_wallpaper panellerin kullandığı aynı pixmap — doğrudan çiz
-        desktop = self.window()
-        if desktop is None:
-            desktop = self.parentWidget()
+        p.setOpacity(self._blur_opacity)
+        desktop = self.window() or self.parentWidget()
         blurred = None
         if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
             blurred = getattr(desktop, "blurred_wallpaper", None)
         if blurred is not None and not blurred.isNull() and blurred.width() > 0:
-            # Launcher tüm ekranı kaplıyor; blurred zaten Desktop boyutunda
             if blurred.size() != self.size():
                 scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
                 p.drawPixmap(0, 0, scaled)
             else:
                 p.drawPixmap(0, 0, blurred)
-            # Hafif karartma/tint — blur'u öne çıkarırken okunabilirliği artırır
-            # Panel surface ile aynı tint mantığı, ama daha şeffaf (full-screen veil)
             p.fillRect(self.rect(), QColor(0, 0, 0, 70))
         else:
-            # Fallback: blur yoksa koyu yarı şeffaf
             p.fillRect(self.rect(), QColor(0, 0, 0, 160))
         p.end()
 
@@ -2221,6 +2965,7 @@ class OSD(QFrame):
         self.setObjectName("osd")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedSize(360, 84)
+        self.animator = WidgetAnimator(self)
         self.hide()
 
         root = QVBoxLayout(self)
@@ -2278,7 +3023,11 @@ class OSD(QFrame):
 
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
-        self._hide_timer.timeout.connect(self.hide)
+        self._hide_timer.timeout.connect(self._hide_animated)
+
+    def _hide_animated(self):
+        end_pos = QPoint(self.x(), self.y() + 8)
+        self.animator.animate_hide(end_pos=end_pos, duration=160)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -2316,8 +3065,18 @@ class OSD(QFrame):
         self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {self.theme.text}; background: transparent;")
         self.percent_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {self.theme.text}; background: transparent; min-width: 44px;")
 
+        desktop = self.window() or self.parentWidget()
+        x = (desktop.width() - self.width()) // 2 if desktop else 100
+        y = (desktop.height() - self.height() - 96) if desktop else 100
+        start_pos = QPoint(x, y + 14)
+        end_pos = QPoint(x, y)
+
         self._hide_timer.stop()
         self._hide_timer.start(1800)
-        self.show()
-        self.raise_()
-        self.update()
+
+        if not self.isVisible() or self.animator.is_closing:
+            self.animator.animate_show(start_pos, end_pos, duration=180)
+        else:
+            self.move(end_pos)
+            self.raise_()
+            self.update()

@@ -145,6 +145,179 @@ class TestNativeWidgets(unittest.TestCase):
         self.assertEqual(dock.size_hint, self.theme.dock_height)
         self.assertGreater(dock.sizeHint().width(), 50)
 
+    def test_desktop_toggle_panel_mode(self):
+        from src.linos_shell.main import Desktop
+        desktop = Desktop(self.bridge, self.theme)
+        desktop.resize(1024, 768)
+        desktop.show()
+
+        # Initial mode is dual
+        self.assertIsNotNone(desktop.top_panel)
+        self.assertTrue(desktop.top_panel.isVisible())
+        self.assertIsNotNone(desktop.dock)
+        self.assertTrue(desktop.dock.isVisible())
+        self.assertIsNone(desktop.bottom_panel)
+
+        # Switch to single bottom bar
+        desktop.toggle_panel_mode()
+        self.assertIsNone(desktop.top_panel)
+        self.assertIsNone(desktop.dock)
+        self.assertIsNotNone(desktop.bottom_panel)
+        self.assertTrue(desktop.bottom_panel.isVisible())
+
+        # Switch back to dual
+        desktop.toggle_panel_mode()
+        self.assertIsNotNone(desktop.top_panel)
+        self.assertTrue(desktop.top_panel.isVisible())
+        self.assertIsNotNone(desktop.dock)
+        self.assertTrue(desktop.dock.isVisible())
+        self.assertIsNone(desktop.bottom_panel)
+
+        desktop.close()
+
+    def test_widget_animator(self):
+        from PySide6.QtWidgets import QWidget
+        from src.linos_shell.qlinos import WidgetAnimator
+        from PySide6.QtCore import QPoint
+
+        w = QWidget()
+        w.resize(100, 100)
+        animator = WidgetAnimator(w)
+        self.assertIsNotNone(animator.opacity_effect)
+
+        animator.animate_show(QPoint(10, 0), QPoint(10, 20), duration=20)
+        self.assertTrue(animator.is_opening)
+        self.assertTrue(w.isVisible())
+        animator.stop()
+        self.assertFalse(animator.is_animating)
+
+        animator.animate_hide(end_pos=QPoint(10, 0), duration=20)
+        self.assertTrue(animator.is_closing)
+        animator.stop()
+
+    def test_fullscreen_blur_overlay_animations(self):
+        from src.linos_shell.widgets import FullscreenBlurOverlay
+        overlay = FullscreenBlurOverlay(self.theme)
+        self.assertEqual(overlay.blur_opacity, 0.0)
+
+        overlay.set_blur_opacity(0.75)
+        self.assertAlmostEqual(overlay.blur_opacity, 0.75, places=2)
+
+        overlay.fade_in(duration=20)
+        self.assertTrue(overlay.isVisible())
+
+        overlay.fade_out(duration=20)
+
+    def test_flyout_animations(self):
+        from src.linos_shell.widgets import (
+            SystemTrayFlyout, QuickSettingsFlyout, CalendarFlyout, NotificationCenterFlyout,
+        )
+        from PySide6.QtCore import QPoint
+
+        tray = SystemTrayFlyout(self.bridge, self.theme)
+        self.assertIsNotNone(tray.animator)
+        tray.animate_show(QPoint(50, 40), QPoint(50, 60), duration=20)
+        self.assertTrue(tray.isVisible())
+        tray.animate_hide(end_pos=QPoint(50, 40), duration=20)
+
+        qs = QuickSettingsFlyout(self.bridge, self.theme)
+        self.assertIsNotNone(qs.animator)
+        qs.animate_show(QPoint(100, 40), QPoint(100, 60), duration=20)
+        self.assertTrue(qs.isVisible())
+        qs.animate_hide(end_pos=QPoint(100, 40), duration=20)
+
+        cal = CalendarFlyout(self.theme)
+        self.assertIsNotNone(cal.animator)
+        cal.animate_show(QPoint(200, 40), QPoint(200, 60), duration=20)
+        self.assertTrue(cal.isVisible())
+        cal.animate_hide(end_pos=QPoint(200, 40), duration=20)
+
+        notif = NotificationCenterFlyout(self.bridge, self.theme)
+        self.assertIsNotNone(notif.animator)
+        notif.animate_show(QPoint(300, 40), QPoint(300, 60), duration=20)
+        self.assertTrue(notif.isVisible())
+        notif.animate_hide(end_pos=QPoint(300, 40), duration=20)
+
+    def test_desktop_shortcut_color(self):
+        from src.linos_shell.widgets import DesktopShortcutItem, DesktopShortcutsLayer
+        layer = DesktopShortcutsLayer(self.bridge, self.theme)
+        item = DesktopShortcutItem("Terminal", "utilities-terminal", "linos-terminal", self.bridge, self.theme, layer)
+        self.assertIn("color: #ffffff", item.styleSheet())
+
+        # Switch to light theme
+        config.set("theme.mode", "light")
+        light_theme = Theme(config)
+        item.theme = light_theme
+        item.update_theme()
+        self.assertIn("color: #ffffff", item.styleSheet())
+
+        # Restore dark theme
+        config.set("theme.mode", "dark")
+
+    def test_launcher_animations(self):
+        from src.linos_shell.widgets import Launcher
+        from src.linos_shell.main import Desktop
+        from PySide6.QtCore import QPoint
+        desktop = Desktop(self.bridge, self.theme)
+        desktop.resize(1024, 768)
+        desktop.show()
+
+        launcher = desktop.launcher
+        self.assertEqual(launcher.blur_opacity, 0.0)
+
+        # Empty click vs button click test in fullscreen
+        launcher._fullscreen = True
+        self.assertTrue(launcher._is_empty_space_click(QPoint(400, 300)))
+        self.assertFalse(launcher._is_empty_space_click(QPoint(10, 10)))
+
+        # Panel mode (Dual): should be anchored to top
+        launcher._fullscreen = False
+        launcher._update_container_geometry()
+        self.assertTrue(launcher._anchored_top)
+
+        # Switch to Single Bottom Mode: should be anchored to bottom
+        desktop.toggle_panel_mode()
+        launcher._update_container_geometry()
+        self.assertFalse(launcher._anchored_top)
+
+        # Switch back to Dual Mode: should be anchored to top
+        desktop.toggle_panel_mode()
+        launcher._update_container_geometry()
+        self.assertTrue(launcher._anchored_top)
+
+        launcher.animate_open()
+        self.assertTrue(launcher.isVisible())
+
+        launcher.animate_close()
+        desktop.close()
+
+    def test_osd_animations(self):
+        from src.linos_shell.widgets import OSD
+        osd = OSD(self.theme)
+        self.assertIsNotNone(osd.animator)
+        osd.show_osd({"type": "volume", "value": 70, "muted": False})
+        self.assertTrue(osd.isVisible())
+
+    def test_qlinos_alert_and_popup_animations(self):
+        from src.linos_shell.qlinos import QLinOSAlert, QLinOSPopup, QLinOSMenu
+        popup = QLinOSPopup(self.theme, 200, 200)
+        self.assertIsNotNone(popup.animator)
+        popup.animate_show_at(20, 20, duration=20)
+        self.assertTrue(popup.isVisible())
+        popup.animate_hide_at(duration=20)
+
+        alert = QLinOSAlert(self.theme, title="Test", message="Mesaj")
+        self.assertIsNotNone(alert.animator)
+        alert.show_centered(animated=True)
+        self.assertTrue(alert.isVisible())
+        alert._on_accept()
+
+        menu = QLinOSMenu(self.theme)
+        menu.add_action("Test")
+        self.assertIsNotNone(menu._opacity_effect)
+        submenu = menu.addMenu("Alt Menü")
+        self.assertIsInstance(submenu, QLinOSMenu)
+
 
 if __name__ == "__main__":
     unittest.main()

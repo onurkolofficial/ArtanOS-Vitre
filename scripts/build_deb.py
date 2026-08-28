@@ -1,36 +1,30 @@
 #!/usr/bin/env python3
 """
-LinOS Multi-Package Debian (.deb) Builder
-Builds compliant .deb binaries for LinOS Desktop and all standalone modular applications.
+LinOS Debian Multi-Package (.deb) Generator
+Cross-platform builder for generating compliant Debian (.deb) packages
+using pure Python ar/tar/gzip implementation.
 
-Usage:
-    python3 scripts/build_deb.py            # Build all packages into dist/
-    python3 scripts/build_deb.py --only linos-terminal linos-files
-    python3 scripts/build_deb.py --list     # List available packages
+Outputs packages to the dist/ directory.
 """
 
-import json
 import os
-import shutil
 import sys
+import shutil
 import tarfile
 from pathlib import Path
 
+# Force UTF-8 on Windows CLI
 if hasattr(sys.stdout, "reconfigure"):
     try:
-        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+BUILD_ROOT = PROJECT_ROOT / "build" / "deb"
 DIST_DIR = PROJECT_ROOT / "dist"
-BUILD_ROOT = PROJECT_ROOT / "build_deb_tmp"
 
-try:
-    with open(PROJECT_ROOT / "config" / "linos-default-config.json", encoding="utf-8") as _f:
-        VERSION = json.load(_f).get("version", "1.0.0")
-except Exception:
-    VERSION = "1.0.0"
+VERSION = "1.0.0"
 DEB_VERSION = f"{VERSION}-1"
 
 DESKTOP_DEPENDS = ", ".join(
@@ -40,9 +34,16 @@ DESKTOP_DEPENDS = ", ".join(
         "python3-pyside6.qtgui",
         "python3-pyside6.qtwidgets",
         "python3-pyside6.qtsvg",
-        "labwc | wayfire | sway",
-        "pipewire", "wireplumber", "network-manager", "bluez",
-        "upower", "brightnessctl", "fonts-inter | fonts-dejavu",
+        "python3-psutil",
+        "labwc",
+        "swaybg | wbg",
+        "pipewire",
+        "wireplumber",
+        "network-manager",
+        "bluez",
+        "upower",
+        "brightnessctl",
+        "fonts-inter | fonts-dejavu",
         "adwaita-icon-theme | papirus-icon-theme",
     ]
 )
@@ -61,8 +62,26 @@ PACKAGES = [
             ("config", "usr/lib/linos", False),
             ("wallpapers", "usr/share/backgrounds/linos", False),
             ("config/xdg/linos-session.desktop", "usr/share/wayland-sessions", False),
+            ("config/xdg/linos-settings.desktop", "usr/share/applications", False),
             ("config/wayland/linos-session", "usr/bin", True),
+            ("config/bin/linos-settings", "usr/bin", True),
             ("config/wayland/autostart", "usr/lib/linos/config/wayland", True),
+        ],
+    },
+    {
+        "name": "linos-settings",
+        "section": "utils",
+        "summary": "LinOS Native Control Center & Settings Application",
+        "body": "Comprehensive native PySide6 system control center for LinOS. "
+                "Provides hardware configuration, network, audio, multi-monitor display, "
+                "theming, keyboard layouts, power profiles, and system preferences.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, python3-psutil",
+        "files": [
+            ("src", "usr/lib/linos", False),
+            ("config", "usr/lib/linos", False),
+            ("wallpapers", "usr/share/backgrounds/linos", False),
+            ("config/xdg/linos-settings.desktop", "usr/share/applications", False),
+            ("config/bin/linos-settings", "usr/bin", True),
         ],
     },
 ]
@@ -82,6 +101,7 @@ def set_tar_permissions(tarinfo):
     tarinfo.gid = 0
     tarinfo.uname = "root"
     tarinfo.gname = "root"
+    tarinfo.pax_headers = {}  # Clear PAX extended headers to prevent tar header 120 warning
     if tarinfo.isdir():
         tarinfo.mode = 0o755
     elif (
@@ -89,6 +109,7 @@ def set_tar_permissions(tarinfo):
         or "/bin/" in tarinfo.name
         or tarinfo.name.startswith("usr/bin/")
         or tarinfo.name.startswith("./usr/bin/")
+        or tarinfo.name.endswith(".sh")
     ):
         tarinfo.mode = 0o755
     else:
@@ -96,20 +117,44 @@ def set_tar_permissions(tarinfo):
     return tarinfo
 
 
+def normalize_file_crlf(file_path: Path):
+    """Ensure all scripts and config files use Unix LF line endings."""
+    try:
+        if file_path.is_file():
+            content = file_path.read_bytes()
+            if b"\r\n" in content:
+                ext = file_path.suffix.lower()
+                name = file_path.name.lower()
+                if ext in (".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".txt", ".conf") or name in ("control", "postinst", "linos-settings", "linos-session", "autostart"):
+                    file_path.write_bytes(content.replace(b"\r\n", b"\n"))
+    except Exception:
+        pass
+
+
 def package_deb(build_dir: Path, output_deb_path: Path):
-    """Creates a Debian .deb archive purely in Python to ensure cross-platform compatibility on Linux, WSL, and Windows."""
+    """Creates a standard compliant Debian .deb archive in pure Python."""
     control_dir = build_dir / "control"
     data_dir = build_dir / "data"
 
-    (build_dir / "debian-binary").write_text("2.0\n", encoding="utf-8")
+    # Debian binary format version MUST be strictly 2.0 with a single Unix LF newline (no CRLF).
+    (build_dir / "debian-binary").write_bytes(b"2.0\n")
 
+    # Normalize line endings in control and data directories
+    for root, _, files in os.walk(control_dir):
+        for f in files:
+            normalize_file_crlf(Path(root) / f)
+    for root, _, files in os.walk(data_dir):
+        for f in files:
+            normalize_file_crlf(Path(root) / f)
+
+    # Build control.tar.gz and data.tar.gz in strict GNU tar format (prevents PAX type 120 warnings)
     for part, source_dir in (("control", control_dir), ("data", data_dir)):
-        with tarfile.open(build_dir / f"{part}.tar.gz", "w:gz") as tar:
+        tar_path = build_dir / f"{part}.tar.gz"
+        with tarfile.open(tar_path, "w:gz", format=tarfile.GNU_FORMAT) as tar:
             for item in sorted(source_dir.iterdir()):
                 tar.add(item, arcname=item.name, filter=set_tar_permissions)
 
-    # Write Debian .deb (standard ar archive) in pure Python.
-    # This avoids binutils 'ar' temporary file / locking permission errors on WSL DrvFs /mnt/c/ mounts.
+    # Write Debian .deb (standard ar archive)
     if output_deb_path.exists():
         try:
             output_deb_path.unlink()
@@ -122,6 +167,7 @@ def package_deb(build_dir: Path, output_deb_path: Path):
             fpath = build_dir / fname
             data = fpath.read_bytes()
             mtime = int(fpath.stat().st_mtime)
+            # ar header format: filename(16), mtime(12), uid(6), gid(6), mode(8), size(10), trailer(2)
             header = f"{fname:<16}{mtime:<12}0     0     100644  {len(data):<10}`\n".encode("ascii")
             out_f.write(header)
             out_f.write(data)
@@ -148,11 +194,15 @@ def build_package(pkg: dict, version: str = DEB_VERSION):
         if src_path.is_file():
             target_file = dest_dir / src_path.name
             shutil.copy2(src_path, target_file)
+            normalize_file_crlf(target_file)
             if is_exec:
                 os.chmod(target_file, 0o755)
         elif src_path.is_dir():
             shutil.copytree(src_path, dest_dir / src_path.name, dirs_exist_ok=True,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            for root, _, files in os.walk(dest_dir / src_path.name):
+                for f in files:
+                    normalize_file_crlf(Path(root) / f)
         else:
             raise FileNotFoundError(f"[{pkg_name}] Kaynak bulunamadı: {src_rel}")
 
@@ -169,8 +219,8 @@ Maintainer: LinOS Core Team <dev@linos.org>
 Homepage: https://github.com/linos-project
 Description: {pkg['summary']}
  {pkg['body']}
-"""
-    (control_dir / "control").write_text(control_content, encoding="utf-8")
+""".replace("\r\n", "\n")
+    (control_dir / "control").write_bytes(control_content.encode("utf-8"))
 
     postinst_content = f"""#!/bin/sh
 set -e
@@ -178,9 +228,9 @@ if [ "$1" = "configure" ]; then
     echo "[LinOS] {pkg_name} successfully configured."
 fi
 exit 0
-"""
+""".replace("\r\n", "\n")
     postinst = control_dir / "postinst"
-    postinst.write_text(postinst_content, encoding="utf-8")
+    postinst.write_bytes(postinst_content.encode("utf-8"))
     os.chmod(postinst, 0o755)
 
     deb_filename = f"{pkg_name}_{version}_all.deb"
@@ -204,30 +254,20 @@ def build_all_deb(only: list = None):
     if BUILD_ROOT.exists():
         shutil.rmtree(BUILD_ROOT)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
-    BUILD_ROOT.mkdir(parents=True, exist_ok=True)
 
-    try:
-        for pkg in selected:
-            build_package(pkg)
-    finally:
-        shutil.rmtree(BUILD_ROOT, ignore_errors=True)
+    built = []
+    for pkg in selected:
+        built.append(build_package(pkg, DEB_VERSION))
 
     print("=" * 65)
-    print(f"  {len(selected)} Debian (.deb) paketi başarıyla dist/ klasörüne derlendi!")
+    print(f"  {len(built)} Debian (.deb) paketi başarıyla dist/ klasörüne derlendi!")
     print("=" * 65)
-
-
-def main(argv):
-    if "--list" in argv:
-        for pkg in PACKAGES:
-            print(pkg["name"])
-        return 0
-    only = None
-    if "--only" in argv:
-        only = argv[argv.index("--only") + 1:]
-    build_all_deb(only=only)
-    return 0
+    return built
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    import argparse
+    parser = argparse.ArgumentParser(description="LinOS Debian (.deb) Paket Derleyici")
+    parser.add_argument("--only", nargs="+", help="Sadece belirtilen paketleri derle")
+    args = parser.parse_args()
+    build_all_deb(args.only)

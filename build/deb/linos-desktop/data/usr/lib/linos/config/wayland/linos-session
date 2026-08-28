@@ -1,0 +1,110 @@
+#!/bin/sh
+# LinOS Desktop Environment - Session Starter (Native / PySide6)
+# Boots a Wayland compositor and launches the PySide6 native shell.
+# The old Chromium kiosk + web HTTP server have been removed.
+export XDG_CURRENT_DESKTOP=LinOS
+export XDG_SESSION_DESKTOP=LinOS
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export GDK_BACKEND=wayland,x11
+export MOZ_ENABLE_WAYLAND=1
+
+if [ -z "$XDG_RUNTIME_DIR" ]; then
+  export XDG_RUNTIME_DIR=/run/user/$(id -u)
+fi
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+
+CONFIG_DIR=/usr/lib/linos/config/wayland
+LOG=/tmp/linos-session.log
+echo "[$(date)] linos-session (native) başladı" > "$LOG"
+
+# PipeWire (best-effort)
+systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
+
+cleanup_clients() {
+  pkill -f "linos_shell/main.py" 2>/dev/null || true
+  pkill -f "linos_shell/ui/index.html" 2>/dev/null || true
+  pkill -x chromium 2>/dev/null || true
+  pkill -x swaybg 2>/dev/null || true
+}
+
+# VM & Software rendering compatibility flags (VirtualBox / QEMU / VMware)
+export WLR_NO_HARDWARE_CURSORS=1
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export GDK_BACKEND="wayland,x11"
+export MOZ_ENABLE_WAYLAND=1
+
+if systemd-detect-virt -q 2>/dev/null || [ -e /dev/vboxguest ] || lspci 2>/dev/null | grep -qi 'virtualbox\|qemu\|vmware'; then
+  export LIBGL_ALWAYS_SOFTWARE=1
+  export MESA_GLSL_CACHE_DISABLE=1
+  export MESA_LOADER_DRIVER_OVERRIDE=zink
+  echo "[$(date)] Sanal makine (VM) ortamı algılandı, yazılımsal render aktif" >> "$LOG"
+fi
+
+CANDIDATES="labwc sway wayfire weston"
+command -v labwc >/dev/null 2>&1 && CANDIDATES="labwc sway wayfire weston"
+command -v sway  >/dev/null 2>&1 && CANDIDATES="labwc sway wayfire weston"
+
+for cand in $CANDIDATES; do
+  command -v "$cand" >/dev/null 2>&1 || continue
+  echo "[$(date)] $cand deneniyor..." >> "$LOG"
+  rm -f "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null || true
+  case "$cand" in
+    labwc)   labwc -s "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 & ;;
+    sway)    sway --unsupported-gpu -c "$CONFIG_DIR/sway.conf" >>"$LOG" 2>&1 & ;;
+    wayfire) wayfire -c "$CONFIG_DIR/wayfire.ini" >>"$LOG" 2>&1 & ;;
+    weston)  weston --backend=drm-backend.so >>"$LOG" 2>&1 & ;;
+  esac
+  PID=$!
+  OK=0
+  for i in $(seq 1 15); do
+    sleep 1
+    if ! kill -0 "$PID" 2>/dev/null; then break; fi
+    if ls "$XDG_RUNTIME_DIR"/wayland-* >/dev/null 2>&1; then OK=1; break; fi
+  done
+  if [ "$OK" -eq 1 ] && kill -0 "$PID" 2>/dev/null; then
+    for f in "$XDG_RUNTIME_DIR"/wayland-*; do
+      [ -S "$f" ] && export WAYLAND_DISPLAY=$(basename "$f") && break
+    done
+    echo "[$(date)] WAYLAND_DISPLAY=$WAYLAND_DISPLAY" >> "$LOG"
+    if [ "$cand" != "labwc" ]; then
+      "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
+    fi
+    wait "$PID"
+    cleanup_clients
+    continue
+  else
+    kill "$PID" 2>/dev/null || true
+    wait "$PID" 2>/dev/null || true
+    pkill -9 "$cand" 2>/dev/null || true
+    sleep 1
+  fi
+done
+
+# X11 / Xvfb fallback
+if command -v Xvfb >/dev/null 2>&1; then
+  rm -f /tmp/.X11-unix/X0 2>/dev/null || true
+  Xvfb :0 -screen 0 1280x800x24 -nolisten tcp >>"$LOG" 2>&1 &
+  XVFB_PID=$!
+  for i in $(seq 1 15); do
+    sleep 1
+    { [ -e /tmp/.X11-unix/X0 ] || ! kill -0 "$XVFB_PID" 2>/dev/null; } && break
+  done
+  if kill -0 "$XVFB_PID" 2>/dev/null; then
+    export DISPLAY=:0
+    unset WAYLAND_DISPLAY
+    export MOZ_ENABLE_WAYLAND=0
+    echo "[$(date)] Xvfb aktif DISPLAY=$DISPLAY" >> "$LOG"
+    "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
+    wait "$XVFB_PID"
+    cleanup_clients
+    exit 0
+  fi
+fi
+
+echo "[LinOS] Hata: native oturum başlatılamadı" >> "$LOG"
+cleanup_clients
+exit 1

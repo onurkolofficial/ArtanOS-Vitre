@@ -8,7 +8,10 @@ QScroller kullanır, yoksa manuel fallback ile çalışır.
 
 from PySide6.QtCore import QObject, QPoint, QEvent, Qt, QTimer
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QScrollArea, QScroller, QScrollerProperties
+from PySide6.QtWidgets import (
+    QScrollArea, QScroller, QScrollerProperties, QWidget,
+    QPushButton, QToolButton, QLineEdit,
+)
 
 
 class DragScrollFilter(QObject):
@@ -48,6 +51,11 @@ class DragScrollFilter(QObject):
                     pass
 
     def _is_in_viewport_tree(self, obj) -> bool:
+        if obj is None:
+            return False
+        # Do not intercept app items or interactive buttons so they can drag & click
+        if hasattr(obj, "app") or isinstance(obj, (QPushButton, QToolButton, QLineEdit)):
+            return False
         try:
             vp = self._area.viewport()
         except RuntimeError:
@@ -55,7 +63,13 @@ class DragScrollFilter(QObject):
         if obj is vp:
             return True
         try:
-            if vp and vp.isAncestorOf(obj):
+            if vp and isinstance(obj, QWidget) and vp.isAncestorOf(obj):
+                # If this child or any of its ancestors is an app item, ignore
+                cur = obj
+                while cur is not None and cur is not vp:
+                    if hasattr(cur, "app") or isinstance(cur, (QPushButton, QToolButton, QLineEdit)):
+                        return False
+                    cur = cur.parent() if hasattr(cur, "parent") else None
                 return True
         except RuntimeError:
             pass
@@ -66,7 +80,12 @@ class DragScrollFilter(QObject):
         if obj is w:
             return True
         try:
-            if w and w.isAncestorOf(obj):
+            if w and isinstance(obj, QWidget) and w.isAncestorOf(obj):
+                cur = obj
+                while cur is not None and cur is not w:
+                    if hasattr(cur, "app") or isinstance(cur, (QPushButton, QToolButton, QLineEdit)):
+                        return False
+                    cur = cur.parent() if hasattr(cur, "parent") else None
                 return True
         except RuntimeError:
             pass
@@ -127,6 +146,20 @@ class DragScrollFilter(QObject):
                     self._area.viewport().unsetCursor()
                 except RuntimeError:
                     pass
+
+                # If inside Fullscreen Launcher and user clicked on empty scroll space without dragging:
+                gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                delta_len = (gp - self._start_global).manhattanLength()
+                if not was_dragging and delta_len < 6:
+                    cur = self._area.parentWidget()
+                    while cur is not None:
+                        if hasattr(cur, "_fullscreen") and hasattr(cur, "_is_empty_space_click") and getattr(cur, "_fullscreen", False):
+                            if cur._is_empty_space_click(gp):
+                                cur.animate_close()
+                                return True
+                            break
+                        cur = cur.parentWidget()
+
                 return False
         except RuntimeError:
             # ScrollArea zaten silinmiş

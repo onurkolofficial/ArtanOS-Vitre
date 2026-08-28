@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=LinOS Desktop
+Comment=Modern, modüler ve hafif Debian tabanlı LinOS Masaüstü Ortamı
+Exec=/usr/bin/linos-session
+Type=Application
+DesktopNames=LinOS
+Keywords=wayland;desktop;session;linos;

@@ -9,6 +9,96 @@ from PySide6.QtGui import QCursor
 from .base import QLinOSWindow
 
 
+class DockContainer(QWidget):
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setAcceptDrops(True)
+        self.app_buttons = {}
+        self.dock_layout = QHBoxLayout(self)
+        self.dock_layout.setContentsMargins(0, 0, 0, 0)
+        self.dock_layout.setSpacing(6)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            try:
+                import json
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            app_id = app_info.get("id", "")
+            if app_id:
+                self.reorder_app_button(app_id, pos.x())
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            try:
+                import json
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            app_id = app_info.get("id", "")
+            if app_id:
+                self.reorder_app_button(app_id, pos.x())
+                self._save_dock_order()
+            event.acceptProposedAction()
+            return
+        super().dropEvent(event)
+
+    def reorder_app_button(self, app_id: str, drop_x: int):
+        dragged_btn = self.app_buttons.get(app_id)
+        if not dragged_btn:
+            return
+        lay = self.dock_layout
+        count = lay.count()
+        if count <= 1:
+            return
+
+        target_idx = 0
+        for i in range(count):
+            item = lay.itemAt(i)
+            w = item.widget() if item else None
+            if w and w is not dragged_btn:
+                btn_center = w.x() + w.width() // 2
+                if drop_x > btn_center:
+                    target_idx = i + 1
+                else:
+                    target_idx = i
+                    break
+
+        target_idx = max(0, min(count - 1, target_idx))
+        current_idx = lay.indexOf(dragged_btn)
+        if current_idx != -1 and current_idx != target_idx:
+            lay.removeWidget(dragged_btn)
+            lay.insertWidget(target_idx, dragged_btn)
+
+    def _save_dock_order(self):
+        lay = self.dock_layout
+        new_pinned = []
+        for i in range(lay.count()):
+            item = lay.itemAt(i)
+            w = item.widget() if item else None
+            if hasattr(w, "app"):
+                app_id = w.app.get("id", "")
+                if app_id:
+                    new_pinned.append(app_id)
+        if hasattr(self.theme, "config"):
+            self.theme.config.set("dock.pinnedApps", new_pinned)
+
+
 class QLinOSPanel(QLinOSWindow):
     """Üst/alt panel. variant='top' | 'single_bottom'."""
 
@@ -58,10 +148,8 @@ class QLinOSPanel(QLinOSWindow):
             self.clock.clicked.connect(self.toggle_calendar)
             layout.addWidget(self.clock)
         else:
-            self.dock_container = QWidget(self)
-            self.dock_layout = QHBoxLayout(self.dock_container)
-            self.dock_layout.setContentsMargins(0, 0, 0, 0)
-            self.dock_layout.setSpacing(6)
+            self.dock_container = DockContainer(theme, self)
+            self.dock_layout = self.dock_container.dock_layout
             self._build_dock_apps(theme, bridge)
             layout.addWidget(self.dock_container)
 
@@ -121,7 +209,7 @@ class QLinOSPanel(QLinOSWindow):
                             break
         if not matched:
             matched = apps_manager.apps
-        self.app_buttons = {}
+        self.app_buttons = self.dock_container.app_buttons
         dock_h = theme.dock_height - 6 if theme else 46
         for app in matched:
             btn = DockAppButton(app, theme, self)
