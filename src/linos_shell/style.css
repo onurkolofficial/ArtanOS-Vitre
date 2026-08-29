@@ -566,3 +566,74 @@ QWidget#osd {
     border: 1px solid var(--surface-border-bright);
     border-radius: 8px;
 }
+
+/* --------------------------------------------------------------------------
+   Global Modern Slim Pill Scrollbar (Frosted Glass & Theme Aware)
+   -------------------------------------------------------------------------- */
+QScrollBar:vertical {
+    background: transparent;
+    width: 8px;
+    margin: 4px 2px 4px 0px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical {
+    background: rgba(255, 255, 255, 0.20);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    min-height: 28px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: rgba(56, 189, 248, 0.55);
+    border: 1px solid rgba(56, 189, 248, 0.80);
+}
+
+QScrollBar::handle:vertical:pressed {
+    background: rgba(56, 189, 248, 0.85);
+    border: 1px solid #38bdf8;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+    background: transparent;
+    border: none;
+}
+
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: transparent;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 8px;
+    margin: 0px 4px 2px 4px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal {
+    background: rgba(255, 255, 255, 0.20);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+    min-width: 28px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: rgba(56, 189, 248, 0.55);
+    border: 1px solid rgba(56, 189, 248, 0.80);
+}
+
+QScrollBar::handle:horizontal:pressed {
+    background: rgba(56, 189, 248, 0.85);
+    border: 1px solid #38bdf8;
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+    background: transparent;
+    border: none;
+}
+
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: transparent;
+}

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<labwc_config>
+  <core>
+    <gap>4</gap>
+  </core>
+
+  <windowRules>
+    <windowRule identifier="linos" serverDecoration="no" />
+    <windowRule identifier="linos-desktop" serverDecoration="no" skipTaskbar="yes" layer="bottom" />
+    <windowRule identifier="linos-shell" serverDecoration="no" skipTaskbar="yes" layer="bottom" />
+    <windowRule identifier="desktop" serverDecoration="no" skipTaskbar="yes" layer="bottom" />
+    <windowRule identifier="linos-terminal" serverDecoration="no" />
+    <windowRule identifier="linos-settings" serverDecoration="no" />
+  </windowRules>
+
+  <keyboard>
+    <default />
+    <!-- Super / Windows key triggers launcher -->
+    <keybind key="W-space">
+      <action name="Execute" command="python3 /usr/lib/linos/src/linos_shell/main.py" />
+    </keybind>
+    <!-- Terminal shortcut Ctrl+Alt+T -->
+    <keybind key="C-A-t">
+      <action name="Execute" command="linos-terminal" />
+    </keybind>
+    <!-- Settings shortcut Super+I -->
+    <keybind key="W-i">
+      <action name="Execute" command="linos-settings" />
+    </keybind>
+  </keyboard>
+
+  <mouse>
+    <default />
+  </mouse>
+</labwc_config>

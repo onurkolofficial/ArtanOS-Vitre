@@ -29,48 +29,37 @@ class HomeView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
 
-        # 1. System Banner Card
-        stats = system_info_service.get_stats()
+        # 1. System Banner Card — Mavi, temiz karşılama kartı (ek kartlar kaldırıldı)
         banner = QFrame()
         banner.setStyleSheet("""
             QFrame {
-                background: rgba(255, 255, 255, 0.04);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 10px;
-                padding: 16px 18px;
+                background: rgba(37, 99, 235, 0.20);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 12px;
             }
         """)
         b_layout = QHBoxLayout(banner)
-        b_layout.setContentsMargins(16, 16, 16, 16)
+        b_layout.setContentsMargins(18, 18, 18, 18)
         b_layout.setSpacing(16)
 
         from src.linos_shell.qlinos.svgicons import SvgIconHelper
         logo_lbl = QLabel()
-        logo_lbl.setPixmap(SvgIconHelper.pixmap("linos", "#ffffff", 36))
+        logo_lbl.setFixedSize(48, 48)
+        logo_lbl.setStyleSheet("""
+            QLabel {
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 10px;
+            }
+        """)
         logo_lbl.setAlignment(Qt.AlignCenter)
+        logo_lbl.setPixmap(SvgIconHelper.pixmap("linos", "#ffffff", 26))
         b_layout.addWidget(logo_lbl, 0, Qt.AlignVCenter)
 
-        info_left = QVBoxLayout()
-        info_left.setSpacing(3)
         title_lbl = QLabel(f"LinOS {_('Control Center')}")
-        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff;")
-        sub_lbl = QLabel("Debian 12 - PySide6 Wayland Native Shell")
-        sub_lbl.setStyleSheet("font-size: 12px; color: #94a3b8;")
-        info_left.addWidget(title_lbl)
-        info_left.addWidget(sub_lbl)
-        b_layout.addLayout(info_left, 1)
-
-        info_right = QVBoxLayout()
-        info_right.setSpacing(2)
-        host_lbl = QLabel(stats.get("hostname", "Onur-PC"))
-        host_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #ffffff;")
-        host_lbl.setAlignment(Qt.AlignRight)
-        kernel_lbl = QLabel(f"Kernel {stats.get('kernel', '6.18.33-linos')}")
-        kernel_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
-        kernel_lbl.setAlignment(Qt.AlignRight)
-        info_right.addWidget(host_lbl)
-        info_right.addWidget(kernel_lbl)
-        b_layout.addLayout(info_right, 0)
+        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
+        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        b_layout.addStretch(1)
 
         layout.addWidget(banner)
 

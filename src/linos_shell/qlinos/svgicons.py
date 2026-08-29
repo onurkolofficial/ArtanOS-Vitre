@@ -1,10 +1,12 @@
 """
-QLinOS SvgIconHelper — pixel-crisp vector icons
-
-Provides dynamic theme-colored SVGs and QPainter fallbacks.
+QLinOS SvgIconHelper & Universal Icon Engine
+Pixel-crisp vector icons, rich Emoji rendering, and image/pixmap loading.
 """
 
-from PySide6.QtGui import QPixmap, QIcon, QPainter, QPainterPath, QColor, QPen, QBrush
+import os
+from pathlib import Path
+from typing import Union
+from PySide6.QtGui import QPixmap, QIcon, QPainter, QPainterPath, QColor, QPen, QBrush, QFont
 from PySide6.QtCore import Qt, QPointF, QRectF
 
 try:
@@ -15,7 +17,10 @@ except ImportError:
 
 
 class SvgIconHelper:
-    """Renders pixel-crisp vector icons dynamically styled with theme colors."""
+    """
+    Universal icon provider for LinOS.
+    Renders pixel-crisp vector SVGs, high-resolution emojis, and image files.
+    """
 
     SVGS = {
         "linos": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
@@ -63,13 +68,170 @@ class SvgIconHelper:
         "refresh": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>',
         "window_minimize": '<svg viewBox="0 0 24 24"><line x1="5" y1="14" x2="19" y2="14" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/></svg>',
         "window_maximize": '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "window_restore": '<svg viewBox="0 0 24 24"><rect width="10" height="10" x="9" y="5" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 9v10a1.5 1.5 0 0 0 1.5 1.5H15"/></svg>',
         "window_close": '<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        
+        # New SVGs for Terminal & Universal controls
+        "split_horizontal": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="3" x2="12" y2="21" stroke="{stroke}" stroke-width="2"/></svg>',
+        "split_vertical": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="3" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2"/></svg>',
+        "plus": '<svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
+        "copy": '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "paste": '<svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><rect x="8" y="2" width="8" height="4" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "zap": '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "font": '<svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="4" x2="12" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="20" x2="15" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "keyboard": '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="6" y1="8" x2="6.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="8" x2="10.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="8" x2="14.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="18" y1="8" x2="18.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="12" x2="6.01" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="18" y1="12" x2="18.01" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="16" x2="14" y2="16" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "check": '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "app": '<svg viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="14" y="3" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="14" y="14" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="3" y="14" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "package": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="22.08" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    }
+
+    # Common aliases & Standard XDG Desktop icon mappings
+    ALIASES = {
+        "quick_cmd": "zap",
+        "bolt": "zap",
+        "lightning": "zap",
+        "magnifier": "search",
+        "gear": "settings",
+        "close_btn": "window_close",
+        "min": "window_minimize",
+        "max": "window_maximize",
+        "restore": "window_restore",
+        "add": "plus",
+        "system-software-install": "store",
+        "software-store": "store",
+        "org.gnome.Software": "store",
+        "package-x-generic": "package",
+        "system-file-manager": "folder",
+        "inode-directory": "folder",
+        "org.gnome.Nautilus": "folder",
+        "nautilus": "folder",
+        "thunar": "folder",
+        "dolphin": "folder",
+        "utilities-terminal": "terminal",
+        "org.gnome.Terminal": "terminal",
+        "xterm": "terminal",
+        "konsole": "terminal",
+        "preferences-system": "settings",
+        "systemsettings": "settings",
+        "org.gnome.Settings": "settings",
+        "gnome-control-center": "settings",
+        "system-search": "search",
+        "web-browser": "network",
+        "internet-web-browser": "network",
+        "firefox": "network",
+        "google-chrome": "network",
+        "chromium": "network",
+        "text-editor": "file_plus",
+        "accessories-text-editor": "file_plus",
+        "gedit": "file_plus",
+        "kate": "file_plus",
+        "multimedia-audio-player": "volume_high",
+        "audio-player": "volume_high",
+        "music": "volume_high",
+        "image-viewer": "image",
+        "eog": "image",
+        "gwenview": "image",
+        "system-help": "info",
+        "help-browser": "info",
+        "system-lock-screen": "lock",
+        "system-log-out": "log_out",
+        "system-reboot": "refresh",
+        "system-shutdown": "power",
+        "application-x-executable": "app",
+        "application-default-icon": "app",
+        "linos-settings": "settings",
+        "linos-terminal": "terminal",
+        "linos-store": "store",
+        "linos-files": "folder",
     }
 
     @classmethod
-    def pixmap(cls, name: str, color: str = "#ffffff", size: int = 16) -> QPixmap:
-        if HAS_SVG and name in cls.SVGS:
-            raw_svg = cls.SVGS[name]
+    def _is_emoji(cls, s: str) -> bool:
+        """Heuristic to detect if a string is an emoji or single Unicode symbol."""
+        if not s or not isinstance(s, str):
+            return False
+        # If it's a known SVG name or alias, it's not an emoji
+        clean_key = s.lower().strip()
+        if clean_key in cls.SVGS or clean_key in cls.ALIASES:
+            return False
+        # Check character code ranges (Emojis, Dingbats, Geometric Shapes, Symbols)
+        for ch in s:
+            code = ord(ch)
+            if (
+                0x1F000 <= code <= 0x1FFFF or  # Supplemental Symbols and Pictographs
+                0x2600 <= code <= 0x27BF or    # Miscellaneous Symbols & Dingbats
+                0x2300 <= code <= 0x23FF or    # Miscellaneous Technical
+                0x2B50 <= code <= 0x2BFF or    # Misc symbols
+                0x200D == code or              # Zero width joiner
+                0xFE0E <= code <= 0xFE0F or    # Variation selector
+                0x25A0 <= code <= 0x25FF       # Geometric shapes (□, ◫, etc.)
+            ):
+                return True
+        return False
+
+    @classmethod
+    def pixmap(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16) -> QPixmap:
+        """
+        Universal pixmap resolver.
+        Accepts:
+          - SVG icon name (e.g. 'terminal', 'settings', 'search')
+          - Emoji text (e.g. '💻', '⚙️', '🔍', '⚡')
+          - File path (e.g. '/path/to/icon.png', '.svg', '.webp')
+          - Raw SVG string (starts with '<svg')
+          - QIcon or QPixmap object
+        """
+        if isinstance(name_or_source, QPixmap):
+            if name_or_source.isNull():
+                return cls._create_fallback_pixmap(size, color)
+            return name_or_source.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+        if isinstance(name_or_source, QIcon):
+            return name_or_source.pixmap(size, size)
+
+        if not isinstance(name_or_source, str) or not name_or_source.strip():
+            return cls._create_fallback_pixmap(size, color)
+
+        source = name_or_source.strip()
+
+        # 1. Raw SVG string passed directly
+        if source.startswith("<svg") and HAS_SVG:
+            svg_content = source.replace("{fill}", color).replace("{stroke}", color).encode("utf-8")
+            renderer = QSvgRenderer(svg_content)
+            pixmap = QPixmap(size, size)
+            pixmap.fill(Qt.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.Antialiasing)
+            renderer.render(painter)
+            painter.end()
+            return pixmap
+
+        # 2. Check File Path (png, svg, jpg, ico, webp, bmp)
+        is_file_like = (
+            source.startswith("/") or source.startswith("./") or source.startswith("../")
+            or (len(source) > 2 and source[1] == ":" and source[2] in ("\\", "/"))
+            or source.lower().endswith((".png", ".svg", ".jpg", ".jpeg", ".ico", ".webp", ".bmp"))
+        )
+        if is_file_like:
+            p = Path(source)
+            if p.exists() and p.is_file():
+                if source.lower().endswith(".svg") and HAS_SVG:
+                    renderer = QSvgRenderer(str(p))
+                    pixmap = QPixmap(size, size)
+                    pixmap.fill(Qt.transparent)
+                    painter = QPainter(pixmap)
+                    painter.setRenderHint(QPainter.Antialiasing)
+                    renderer.render(painter)
+                    painter.end()
+                    return pixmap
+                else:
+                    pm = QPixmap(str(p))
+                    if not pm.isNull():
+                        return pm.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+        # 3. Known SVG Icon Name or Alias
+        norm_name = cls.ALIASES.get(source.lower(), source.lower())
+        if HAS_SVG and norm_name in cls.SVGS:
+            raw_svg = cls.SVGS[norm_name]
             svg_content = raw_svg.replace("{fill}", color).replace("{stroke}", color).encode("utf-8")
             renderer = QSvgRenderer(svg_content)
             pixmap = QPixmap(size, size)
@@ -80,7 +242,50 @@ class SvgIconHelper:
             painter.end()
             return pixmap
 
-        # Pure QPainterPath vector fallback
+        # 4. Emoji or Unicode Symbol Rendering
+        if cls._is_emoji(source) or (len(source) <= 4 and not source.isalnum()):
+            return cls._render_emoji(source, size, color)
+
+        # 5. XDG System Icon Theme Lookup
+        if QIcon.hasThemeIcon(source):
+            ic = QIcon.fromTheme(source)
+            pm = ic.pixmap(size, size)
+            if not pm.isNull():
+                return pm
+
+        # 6. Fallback Vector Drawing
+        return cls._draw_vector_fallback(norm_name, size, color)
+
+    @classmethod
+    def icon(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16) -> QIcon:
+        """Returns a QIcon wrapping the resolved pixmap."""
+        return QIcon(cls.pixmap(name_or_source, color, size))
+
+    @classmethod
+    def _render_emoji(cls, emoji_text: str, size: int, color: str = "#ffffff") -> QPixmap:
+        """Renders emoji / Unicode characters into a sharp QPixmap."""
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.transparent)
+        p = QPainter(pixmap)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.TextAntialiasing, True)
+
+        font = QFont()
+        font.setFamilies([
+            "Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji",
+            "Twitter Color Emoji", "Segoe UI Symbol", "Inter", "sans-serif"
+        ])
+        # Use 75% of container size to prevent clipping
+        font.setPixelSize(max(8, int(size * 0.75)))
+        p.setFont(font)
+        p.setPen(QColor(color))
+        p.drawText(QRectF(0, 0, size, size), Qt.AlignCenter, emoji_text)
+        p.end()
+        return pixmap
+
+    @classmethod
+    def _draw_vector_fallback(cls, name: str, size: int, color: str) -> QPixmap:
+        """Pure QPainterPath vector fallback when SVG is unavailable."""
         pixmap = QPixmap(size, size)
         pixmap.fill(Qt.transparent)
         p = QPainter(pixmap)
@@ -108,34 +313,66 @@ class SvgIconHelper:
             p.drawLine(QPointF(3 * scale, 9 * scale), QPointF(12 * scale, 2 * scale))
             p.drawLine(QPointF(12 * scale, 2 * scale), QPointF(21 * scale, 9 * scale))
             p.drawRect(QRectF(5 * scale, 9 * scale), 14 * scale, 13 * scale)
-        elif name in ("chevron_up", "chevron_down"):
+        elif name == "terminal":
             p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            if name == "chevron_up":
-                p.drawLine(QPointF(4 * scale, 14 * scale), QPointF(12 * scale, 8 * scale))
-                p.drawLine(QPointF(12 * scale, 8 * scale), QPointF(20 * scale, 14 * scale))
-            else:
-                p.drawLine(QPointF(4 * scale, 10 * scale), QPointF(12 * scale, 16 * scale))
-                p.drawLine(QPointF(12 * scale, 16 * scale), QPointF(20 * scale, 10 * scale))
-        elif name == "window_close":
+            p.drawPolyline([QPointF(4 * scale, 17 * scale), QPointF(10 * scale, 11 * scale), QPointF(4 * scale, 5 * scale)])
+            p.drawLine(QPointF(12 * scale, 19 * scale), QPointF(20 * scale, 19 * scale))
+        elif name == "settings":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawEllipse(QRectF(9 * scale, 9 * scale), 6 * scale, 6 * scale)
+        elif name in ("window_close", "close"):
             p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawLine(QPointF(6 * scale, 6 * scale), QPointF(18 * scale, 18 * scale))
             p.drawLine(QPointF(18 * scale, 6 * scale), QPointF(6 * scale, 18 * scale))
-        elif name == "window_minimize":
+        elif name in ("window_minimize", "min"):
             p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawLine(QPointF(5 * scale, 14 * scale), QPointF(19 * scale, 14 * scale))
-        elif name == "window_maximize":
+        elif name in ("window_maximize", "max"):
             p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawRoundedRect(QRectF(5 * scale, 5 * scale, 14 * scale, 14 * scale), 2 * scale, 2 * scale)
+        elif name in ("window_restore", "restore"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(9 * scale, 5 * scale, 10 * scale, 10 * scale), 1.5 * scale, 1.5 * scale)
+            p.drawPolyline([QPointF(5 * scale, 9 * scale), QPointF(5 * scale, 19 * scale), QPointF(15 * scale, 19 * scale)])
+        elif name in ("plus", "add"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(12 * scale, 5 * scale), QPointF(12 * scale, 19 * scale))
+            p.drawLine(QPointF(5 * scale, 12 * scale), QPointF(19 * scale, 12 * scale))
+        elif name == "split_horizontal":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(3 * scale, 3 * scale, 18 * scale, 18 * scale), 2 * scale, 2 * scale)
+            p.drawLine(QPointF(12 * scale, 3 * scale), QPointF(12 * scale, 21 * scale))
+        elif name == "split_vertical":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(3 * scale, 3 * scale, 18 * scale, 18 * scale), 2 * scale, 2 * scale)
+            p.drawLine(QPointF(3 * scale, 12 * scale), QPointF(21 * scale, 12 * scale))
         else:
-            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.drawEllipse(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale))
+            # Universal modern squircle app tile with subtle gradient
+            from PySide6.QtGui import QLinearGradient
+            grad = QLinearGradient(0, 0, size, size)
+            grad.setColorAt(0.0, QColor(56, 189, 248))
+            grad.setColorAt(1.0, QColor(37, 99, 235))
+            p.setBrush(QBrush(grad))
+            p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+            rect = QRectF(1 * scale, 1 * scale, 22 * scale, 22 * scale)
+            r = 5.0 * scale
+            p.drawRoundedRect(rect, r, r)
+
+            char = (name[:1].upper() if name and name.isalnum() else "★")
+            font = QFont("Inter, Ubuntu, sans-serif", max(7, int(11 * scale)), QFont.Bold)
+            p.setFont(font)
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(rect, Qt.AlignCenter, char)
 
         p.end()
         return pixmap
 
     @classmethod
-    def icon(cls, name: str, color: str = "#ffffff", size: int = 16) -> QIcon:
-        return QIcon(cls.pixmap(name, color, size))
+    def _create_fallback_pixmap(cls, size: int, color: str) -> QPixmap:
+        return cls._draw_vector_fallback("app", size, color)
 
 
-__all__ = ["SvgIconHelper", "HAS_SVG"]
+# Unified alias for global usage
+IconHelper = SvgIconHelper
+
+__all__ = ["SvgIconHelper", "IconHelper", "HAS_SVG"]

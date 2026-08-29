@@ -2,7 +2,8 @@
 LinOS Settings - Quick Settings & Notifications View (Hızlı Ayarlar & Bildirimler)
 """
 
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
+from PySide6.QtCore import Qt
 from src.linos_settings.widgets.cards import SettingCard, SettingRow
 from src.linos_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
 from src.linos_shell.core.config import config
@@ -24,6 +25,38 @@ class PanelsView(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
+
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        banner = QFrame()
+        banner.setStyleSheet("""
+            QFrame {
+                background: rgba(37, 99, 235, 0.20);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 12px;
+            }
+        """)
+        b_layout = QHBoxLayout(banner)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(48, 48)
+        icon_lbl.setStyleSheet("""
+            QLabel {
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 10px;
+            }
+        """)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        icon_lbl.setPixmap(SvgIconHelper.pixmap("sliders", "#ffffff", 26))
+        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
+        title_lbl = QLabel(_("Quick Settings & Notifications"))
+        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
+        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        b_layout.addStretch(1)
+        layout.addWidget(banner)
 
         notif_full = bool(config.get("notifications.fullscreen", False))
         qs_full = bool(config.get("quickSettings.fullscreen", False))

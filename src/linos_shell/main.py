@@ -12,6 +12,7 @@ import os
 import json
 import logging
 from pathlib import Path
+from typing import Any, Optional, List, Dict, Union, Tuple
 
 logger = logging.getLogger("LinOS.Shell")
 
@@ -34,6 +35,8 @@ from src.linos_shell.widgets import (  # noqa: E402
     NotificationStack, OSD, SystemTrayFlyout, QuickSettingsFlyout, CalendarFlyout,
     NotificationCenterFlyout,
 )
+from src.linos_shell.core.blur import SharedBlurProvider  # noqa: E402
+from src.linos_shell.window_manager import LinOSWindowManager, LinOSWindowContainer, WindowState  # noqa: E402
 from src.linos_shell.qlinos import QLinOSPanel, QLinOSMenu  # noqa: E402
 
 
@@ -42,7 +45,11 @@ class Desktop(QWidget):
         super().__init__()
         self.bridge = bridge
         self.theme = theme
-        self.setWindowFlags(Qt.FramelessWindowHint)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnBottomHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDesktop, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setObjectName("desktop")
         self.setAcceptDrops(True)
 
@@ -81,16 +88,27 @@ class Desktop(QWidget):
         # 4. Floating panel(s) & Dock
         self._build_panels()
 
+        # 4b. In-Process LinOS Window Manager
+        self.window_manager = LinOSWindowManager(self)
+        self.window_manager.window_opened.connect(lambda aid, c: self._update_dock_indicators())
+        self.window_manager.window_closed.connect(lambda aid: self._update_dock_indicators())
+
+        # Override bridge.launch_app with smart in-process launcher
+        self._orig_bridge_launch = self.bridge.launch_app
+        self.bridge.launch_app = self._smart_launch_app
+
         # 5. Signal connections
         bridge.snapshot_ready.connect(self.on_snapshot)
         bridge.notification_popup.connect(self.notif_stack.add)
         bridge.notification_popup.connect(self.notif_center.add_notification)
         bridge.osd_show.connect(self.osd.show_osd)
+        config.subscribe(self._on_config_changed)
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
         QShortcut(QKeySequence("Meta+Space"), self, self.toggle_launcher)
-        QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: bridge.launch_app("linos-terminal"))
+        QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: self.bridge.launch_app("linos-terminal"))
+        QShortcut(QKeySequence("Meta+I"), self, lambda: self.open_embedded_app("linos-settings"))
 
         # 6b. Klavye ses/parlaklık kısayolları — sadece klavyede OSD gösterilir
         for seq in ("VolumeUp", "VolumeDown", "VolumeMute", "MonBrightnessUp", "MonBrightnessDown", "BrightnessUp", "BrightnessDown"):
@@ -109,10 +127,11 @@ class Desktop(QWidget):
         except Exception:
             pass
 
-        self.resize(
-            QGuiApplication.primaryScreen().size()
-            if QGuiApplication.primaryScreen() else QApplication.primaryScreen().size()
-        )
+        screen = QGuiApplication.primaryScreen() or QApplication.primaryScreen()
+        if screen and screen.geometry().width() > 0 and screen.geometry().height() > 0:
+            self.resize(screen.size())
+        else:
+            self.resize(1280, 800)
 
     def _build_panels(self):
         panel_mode = self.theme.config.get("panel.mode", "dual")
@@ -143,6 +162,69 @@ class Desktop(QWidget):
             self.bottom_panel.toggle_calendar.connect(self.toggle_calendar)
             self.bottom_panel.toggle_notifications.connect(self.toggle_notifications)
             self.panels.append(self.bottom_panel)
+
+    def _rebuild_panels(self):
+        """Rebuilds panels upon panel mode change without restarting."""
+        if self.top_panel:
+            self.top_panel.deleteLater()
+            self.top_panel = None
+        if self.bottom_panel:
+            self.bottom_panel.deleteLater()
+            self.bottom_panel = None
+        if self.dock:
+            self.dock.deleteLater()
+            self.dock = None
+        self._build_panels()
+        self._layout_floating_widgets()
+        for p in self.panels:
+            if p:
+                p.show()
+                p.raise_()
+        if self.dock:
+            self.dock.show()
+            self.dock.raise_()
+        if hasattr(self.bridge, "snapshot"):
+            try:
+                snap = self.bridge.snapshot() if callable(self.bridge.snapshot) else getattr(self.bridge, "snapshot", {})
+                if snap:
+                    self.on_snapshot(snap)
+            except Exception:
+                pass
+        self._update_blurred_backdrop()
+
+    def _on_config_changed(self, key_path: str, value: Any):
+        """Live reaction to any config modification (from Ayarlar or external)."""
+        if key_path.startswith("theme."):
+            self.theme.__init__(self.theme.config)
+            self.theme.apply(QApplication.instance())
+            self._apply_rubber_band_style()
+            if hasattr(self.shortcuts, "update_theme"):
+                self.shortcuts.update_theme()
+            for p in self.panels:
+                if hasattr(p, "update_theme"):
+                    p.update_theme()
+            if hasattr(self.quick_settings, "update_theme"):
+                self.quick_settings.update_theme()
+            if hasattr(self, "window_manager") and self.window_manager:
+                self.window_manager.update_theme(self.theme)
+            self._update_blurred_backdrop()
+            self.update()
+        elif key_path == "panel.mode":
+            self._rebuild_panels()
+        elif key_path in ("panel.dockWidth", "panel.dockFloating", "panel.topFloating", "panel.appAlign", "panel.panelPos", "panel.height", "dock.size", "dock.enabled"):
+            self._layout_floating_widgets()
+            self._update_blurred_backdrop()
+        elif key_path == "panel.showSeconds":
+            if self.top_panel and hasattr(self.top_panel, "clock"):
+                self.top_panel.clock._tick()
+            if self.bottom_panel and hasattr(self.bottom_panel, "clock"):
+                self.bottom_panel.clock._tick()
+        elif key_path == "wallpaper.current":
+            wp = str(value) if value else config.get("wallpaper.current", "")
+            if wp:
+                self.wallpaper.set_wallpaper(wp)
+                self._update_blurred_backdrop()
+
 
     def _update_blurred_backdrop(self):
         """Generates a real Gaussian-blurred (QGraphicsBlurEffect) frosted glass backdrop."""
@@ -193,6 +275,18 @@ class Desktop(QWidget):
         self.blurred_wallpaper = blurred_small.scaled(
             QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation
         )
+
+        try:
+            if hasattr(self, "blurred_wallpaper") and self.blurred_wallpaper and not self.blurred_wallpaper.isNull():
+                SharedBlurProvider._cached_pixmap = self.blurred_wallpaper
+            if hasattr(self.wallpaper, "_pixmap") and not self.wallpaper._pixmap.isNull():
+                SharedBlurProvider.save_blurred_wallpaper(self.wallpaper._pixmap)
+        except Exception:
+            pass
+
+        if hasattr(self, "window_manager") and self.window_manager:
+            for win in self.window_manager.windows.values():
+                win.update()
 
         if self.top_panel:
             self.top_panel.update()
@@ -470,6 +564,8 @@ class Desktop(QWidget):
             self.calendar.update()
         if self.notif_center:
             self.notif_center.update()
+        if hasattr(self, "window_manager") and self.window_manager:
+            self.window_manager.update_theme(self.theme)
         self.update()
 
     def toggle_panel_mode(self):
@@ -508,6 +604,8 @@ class Desktop(QWidget):
 
     def show_desktop_context_menu(self, global_pos: QPoint):
         self._hide_flyouts()
+        if hasattr(self, "window_manager") and self.window_manager:
+            self.window_manager.clear_active_focus()
         menu = QLinOSMenu(theme=self.theme, parent=self)
 
         menu.add_action(_("New Folder"), self._create_desktop_folder, icon_name="folder_plus")
@@ -542,6 +640,75 @@ class Desktop(QWidget):
         menu.add_action(_("Lock Screen"), lambda: self.bridge.power_action("lock"), icon_name="lock")
         menu.add_action(_("Log Out"), lambda: self.bridge.power_action("logout"), icon_name="log_out")
         menu.exec(global_pos)
+
+    def _smart_launch_app(self, app_id_or_exec: str) -> bool:
+        """Routes native LinOS apps into the in-process shell window host."""
+        if self.open_embedded_app(app_id_or_exec):
+            return True
+        return self._orig_bridge_launch(app_id_or_exec)
+
+    def open_embedded_app(self, app_id_or_exec: str) -> bool:
+        """Opens or focuses native in-process embedded applications."""
+        clean_id = (app_id_or_exec or "").strip().lower()
+        if "settings" in clean_id or "preferences" in clean_id:
+            from src.linos_settings.window import create_settings_widget
+            self.window_manager.open_app(
+                app_id="linos-settings",
+                title=f"{_('LinOS Settings')} - {_('Control Center')}",
+                content_factory=lambda: create_settings_widget(start_tab="home"),
+                icon_name="settings",
+                initial_size=QSize(1000, 680)
+            )
+            return True
+        elif "terminal" in clean_id:
+            from src.linos_terminal.window import create_terminal_widget
+            self.window_manager.open_app(
+                app_id="linos-terminal",
+                title=_("Terminal"),
+                content_factory=lambda: create_terminal_widget(),
+                icon_name="terminal",
+                initial_size=QSize(860, 540)
+            )
+            return True
+        return False
+
+    def toggle_embedded_app(self, app_id: str) -> bool:
+        """Toggles minimize / restore / open for dock items."""
+        clean_id = (app_id or "").strip().lower()
+        if "settings" in clean_id or "preferences" in clean_id:
+            from src.linos_settings.window import create_settings_widget
+            self.window_manager.toggle_app(
+                app_id="linos-settings",
+                title=f"{_('LinOS Settings')} - {_('Control Center')}",
+                content_factory=lambda: create_settings_widget(start_tab="home"),
+                icon_name="settings",
+                initial_size=QSize(1000, 680)
+            )
+            return True
+        elif "terminal" in clean_id:
+            from src.linos_terminal.window import create_terminal_widget
+            self.window_manager.toggle_app(
+                app_id="linos-terminal",
+                title=_("Terminal"),
+                content_factory=lambda: create_terminal_widget(),
+                icon_name="terminal",
+                initial_size=QSize(860, 540)
+            )
+            return True
+        return False
+
+    def _update_dock_indicators(self):
+        """Updates active running dots on Dock and Panel items."""
+        open_ids = self.window_manager.get_open_app_ids() if hasattr(self, "window_manager") else []
+        if self.dock and hasattr(self.dock, "app_buttons"):
+            for app_id, btn in self.dock.app_buttons.items():
+                is_running = any(app_id in oid or oid in app_id for oid in open_ids)
+                btn.set_running(is_running)
+        for p in getattr(self, "panels", []):
+            if hasattr(p, "app_buttons") and p.app_buttons:
+                for app_id, btn in p.app_buttons.items():
+                    is_running = any(app_id in oid or oid in app_id for oid in open_ids)
+                    btn.set_running(is_running)
 
     def _create_desktop_folder(self):
         desktop_dir = Path.home() / "Desktop"
@@ -584,6 +751,7 @@ class Desktop(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self.lower()
         self.wallpaper.setGeometry(0, 0, self.width(), self.height())
         self.wallpaper.lower()
         self.wallpaper._rescale()
@@ -606,13 +774,43 @@ class Desktop(QWidget):
         self._update_blurred_backdrop()
         self._layout_floating_widgets()
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        self.lower()
+
+    def nativeEvent(self, event_type, message):
+        """Prevents desktop window from stealing global top-level focus/activation when clicked."""
+        if sys.platform == "win32" and event_type == b"windows_generic_MSG":
+            try:
+                import ctypes
+                from ctypes import wintypes
+                class MSG(ctypes.Structure):
+                    _fields_ = [
+                        ("hwnd", wintypes.HWND),
+                        ("message", wintypes.UINT),
+                        ("wParam", wintypes.WPARAM),
+                        ("lParam", wintypes.LPARAM),
+                        ("time", wintypes.DWORD),
+                        ("pt", wintypes.POINT),
+                    ]
+                msg = MSG.from_address(int(message))
+                # WM_MOUSEACTIVATE = 0x0021 -> MA_NOACTIVATE = 3
+                if msg.message == 0x0021:
+                    return True, 3
+            except Exception:
+                pass
+        return super().nativeEvent(event_type, message)
+
     def mousePressEvent(self, event):
+        self.lower()
         if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self._marquee_active = False
             super().mousePressEvent(event)
             return
 
         self._hide_flyouts()
+        if hasattr(self, "window_manager") and self.window_manager:
+            self.window_manager.clear_active_focus()
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         if event.button() == Qt.LeftButton:
             # Check if click is over a shortcut button
@@ -735,10 +933,15 @@ class Desktop(QWidget):
         super().dropEvent(event)
 
     def _layout_floating_widgets(self):
-        # 1. Floating Top Navigation Panel (top: 6px, left: 8px, right: 8px)
+        top_floating = bool(self.theme.config.get("panel.topFloating", True))
+        dock_floating = bool(self.theme.config.get("panel.dockFloating", True))
+        dock_width = self.theme.config.get("panel.dockWidth", "full")
+        panel_pos = self.theme.config.get("panel.panelPos", "center")
+
+        # 1. Floating Top Navigation Panel
         if self.top_panel:
-            top_m = 6
-            side_m = 8
+            top_m = 6 if top_floating else 0
+            side_m = 8 if top_floating else 0
             panel_w = self.width() - (2 * side_m)
             panel_h = self.theme.panel_height
             self.top_panel.setGeometry(side_m, top_m, panel_w, panel_h)
@@ -753,23 +956,48 @@ class Desktop(QWidget):
         )
         self.notif_stack.raise_()
 
-        # 3. Centered Floating Dock (bottom: 10px)
+        # 3. Dock (Dual Mode)
         if self.dock:
-            dock_w = self.dock.sizeHint().width()
             dock_h = self.theme.dock_height
-            dock_x = (self.width() - dock_w) // 2
-            dock_y = self.height() - dock_h - 10
+            bot_m = 10 if dock_floating else 0
+            side_m = 8 if dock_floating else 0
+
+            if dock_width == "full":
+                dock_w = self.width() - (2 * side_m)
+                dock_x = side_m
+            else:
+                dock_w = self.dock.sizeHint().width()
+                if panel_pos == "left":
+                    dock_x = side_m + 8
+                elif panel_pos == "right":
+                    dock_x = self.width() - dock_w - side_m - 8
+                else:
+                    dock_x = (self.width() - dock_w) // 2
+
+            dock_y = self.height() - dock_h - bot_m
             self.dock.setGeometry(dock_x, dock_y, dock_w, dock_h)
             self.dock.show()
             self.dock.raise_()
 
         # 4. Single Bottom Panel (if bottom mode active)
         if self.bottom_panel:
-            bot_m = 6
-            side_m = 8
-            panel_w = self.width() - (2 * side_m)
             panel_h = self.theme.dock_height
-            self.bottom_panel.setGeometry(side_m, self.height() - panel_h - bot_m, panel_w, panel_h)
+            bot_m = 6 if dock_floating else 0
+            side_m = 8 if dock_floating else 0
+
+            if dock_width == "fit":
+                panel_w = min(self.width() - (2 * side_m), 760)
+                if panel_pos == "left":
+                    panel_x = side_m + 8
+                elif panel_pos == "right":
+                    panel_x = self.width() - panel_w - side_m - 8
+                else:
+                    panel_x = (self.width() - panel_w) // 2
+            else:
+                panel_w = self.width() - (2 * side_m)
+                panel_x = side_m
+
+            self.bottom_panel.setGeometry(panel_x, self.height() - panel_h - bot_m, panel_w, panel_h)
             self.bottom_panel.show()
             self.bottom_panel.raise_()
 

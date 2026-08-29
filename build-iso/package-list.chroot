@@ -1,4 +1,4 @@
-# LinOS Debian Live ISO Package List
+# LinOS Debian Live ISO Package List (Debian 13 Trixie / Testing)
 # Base System & Linux Kernel
 linux-image-amd64
 linux-headers-amd64
@@ -12,13 +12,21 @@ sudo
 locales
 tzdata
 
-# Hardware Drivers & Firmware
+# Hardware Drivers, OpenGL Mesa (llvmpipe/swrast), DRM & Firmware
 firmware-linux
 firmware-iwlwifi
 firmware-realtek
 mesa-va-drivers
 mesa-vulkan-drivers
+libgl1-mesa-dri
+libglx-mesa0
+libegl-mesa0
+libgbm1
+mesa-utils
+xserver-xorg-video-all
+xserver-xorg-core
 xwayland
+spice-vdagent
 
 # Networking & Connectivity
 network-manager
@@ -43,13 +51,13 @@ brightnessctl
 power-profiles-daemon
 
 # Display Server & Wayland Compositor (Standard in Debian 13)
-# wayfire/sway/labwc: gerçek GPU; weston: VM/bochs-drm yedeği
 wayfire
 sway
 swaybg
 labwc
 weston
 seatd
+picom
 
 # X11 yedeği (Wayland compositor çökerse masaüstü yine de açılır)
 xvfb

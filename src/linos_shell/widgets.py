@@ -154,9 +154,7 @@ class DesktopShortcutItem(QToolButton):
         self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         self.setText(name)
 
-        icon = QIcon.fromTheme(icon_name)
-        if icon.isNull():
-            icon = QIcon.fromTheme("application-x-executable")
+        icon = SvgIconHelper.icon(icon_name, "#38bdf8", 44)
         self.setIcon(icon)
         self.setIconSize(QSize(44, 44))
         self.setFixedSize(88, 82)
@@ -205,6 +203,9 @@ class DesktopShortcutItem(QToolButton):
         self.update()
 
     def mousePressEvent(self, event):
+        desktop = self.window()
+        if desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
+            desktop.window_manager.clear_active_focus()
         if event.button() == Qt.LeftButton:
             self._drag_start_global_pos = event.globalPosition().toPoint()
             self._is_dragging = False
@@ -315,10 +316,10 @@ class DesktopShortcutsLayer(QWidget):
         self._initial_placed = False
 
         shortcuts = [
-            {"name": _("LinOS Store"), "icon": "system-software-install", "exec": "linos-store"},
-            {"name": _("Files"), "icon": "system-file-manager", "exec": "linos-files"},
-            {"name": _("Terminal"), "icon": "utilities-terminal", "exec": "linos-terminal"},
-            {"name": _("Settings"), "icon": "preferences-system", "exec": "linos-settings"},
+            {"name": _("LinOS Store"), "icon": "store", "exec": "linos-store"},
+            {"name": _("Files"), "icon": "folder", "exec": "linos-files"},
+            {"name": _("Terminal"), "icon": "terminal", "exec": "linos-terminal"},
+            {"name": _("Settings"), "icon": "settings", "exec": "linos-settings"},
         ]
 
         for sc in shortcuts:
@@ -590,8 +591,16 @@ class ClockWidget(QPushButton):
 
     def _tick(self):
         now = QDateTime.currentDateTime()
-        time_str = now.toString("HH:mm")
+        show_sec = bool(self.theme.config.get("panel.showSeconds", False)) if hasattr(self.theme, "config") else False
+        clock_fmt = self.theme.config.get("panel.clockFormat", "24h") if hasattr(self.theme, "config") else "24h"
+        
+        if clock_fmt == "12h":
+            time_format = "hh:mm:ss AP" if show_sec else "hh:mm AP"
+        else:
+            time_format = "HH:mm:ss" if show_sec else "HH:mm"
+
         date_str = now.toString("dd.MM.yyyy")
+        time_str = now.toString(time_format)
         self.setText(f"{time_str}  |  {date_str}")
 
 
@@ -836,10 +845,8 @@ class DockAppButton(QPushButton):
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setToolTip(app.get("name", ""))
 
-        icon_name = app.get("icon", "")
-        self.qicon = QIcon.fromTheme(icon_name)
-        if self.qicon.isNull():
-            self.qicon = QIcon.fromTheme("application-x-executable")
+        icon_name = app.get("icon", "") or app.get("exec", "") or app.get("name", "")
+        self.qicon = SvgIconHelper.icon(icon_name, "#38bdf8", 28)
         self._drag_start_pos = None
 
     def set_running(self, is_running: bool):
@@ -887,7 +894,7 @@ class DockAppButton(QPushButton):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
-        icon_size = 26
+        icon_size = 28
         pixmap = self.qicon.pixmap(icon_size, icon_size)
         x = (self.width() - icon_size) // 2
         y = (self.height() - icon_size) // 2 - (2 if self.running else 0)
@@ -1873,10 +1880,9 @@ class _AppGridCard(QToolButton):
         self.setObjectName("appGridCard")
         self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         self.setCursor(QCursor(Qt.PointingHandCursor))
-        icon = QIcon.fromTheme(app.get("icon", ""))
-        if icon.isNull():
-            icon = QIcon.fromTheme("application-x-executable")
-        self.setIcon(icon)
+        
+        icon_src = app.get("icon", "") or app.get("exec", "") or app.get("name", "")
+        self.setIcon(SvgIconHelper.icon(icon_src, "#38bdf8", icon_size))
         self.setText(app.get("name", ""))
         self.setToolTip(app.get("comment", ""))
         self.setIconSize(QSize(icon_size, icon_size))
@@ -1886,6 +1892,8 @@ class _AppGridCard(QToolButton):
     def set_icon_size(self, s: int):
         self.setIconSize(QSize(s, s))
         self._icon_sz = s
+        icon_src = self.app.get("icon", "") or self.app.get("exec", "") or self.app.get("name", "")
+        self.setIcon(SvgIconHelper.icon(icon_src, "#38bdf8", s))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -1946,10 +1954,8 @@ class _AppListRow(QFrame):
         icon_lbl = QLabel()
         icon_lbl.setFixedSize(icon_box, icon_box)
         icon_lbl.setAlignment(Qt.AlignCenter)
-        qicon = QIcon.fromTheme(app.get("icon", ""))
-        if qicon.isNull():
-            qicon = QIcon.fromTheme("application-x-executable")
-        pm = qicon.pixmap(icon_size, icon_size)
+        icon_src = app.get("icon", "") or app.get("exec", "") or app.get("name", "")
+        pm = SvgIconHelper.pixmap(icon_src, "#38bdf8", icon_size)
         icon_lbl.setPixmap(pm)
         lay.addWidget(icon_lbl)
 

@@ -96,6 +96,38 @@ class AppearanceView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        banner = QFrame()
+        banner.setStyleSheet("""
+            QFrame {
+                background: rgba(37, 99, 235, 0.20);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 12px;
+            }
+        """)
+        b_layout = QHBoxLayout(banner)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(48, 48)
+        icon_lbl.setStyleSheet("""
+            QLabel {
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 10px;
+            }
+        """)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        icon_lbl.setPixmap(SvgIconHelper.pixmap("palette", "#ffffff", 26))
+        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
+        title_lbl = QLabel(_("Appearance & Theme"))
+        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
+        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        b_layout.addStretch(1)
+        layout.addWidget(banner)
+
         # 1. Theme Mode
         sec_theme = QLabel("Tema Modu")
         sec_theme.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff;")
@@ -122,13 +154,13 @@ class AppearanceView(QWidget):
                     background: rgba(245, 158, 11, 0.12);
                     border: 1px solid rgba(245, 158, 11, 0.3);
                     border-radius: 6px;
-                    padding: 6px 10px;
+                    padding: 8px 14px;
                 }
             """)
             w_layout = QHBoxLayout(warn)
             w_layout.setContentsMargins(8, 6, 8, 6)
             w_lbl = QLabel("⚠️ Güç Tasarrufu modunda şeffaflık ve gölge efektleri pil ömrü için kapalıdır.")
-            w_lbl.setStyleSheet("font-size: 11.5px; color: #fbbf24;")
+            w_lbl.setStyleSheet("font-size: 12.5px; color: #fbbf24;")
             w_layout.addWidget(w_lbl)
             layout.addWidget(warn)
 
@@ -156,15 +188,18 @@ class AppearanceView(QWidget):
         sec_wp_row.addWidget(sec_wp)
         sec_wp_row.addStretch(1)
 
-        btn_browse = QPushButton("+ Özel Resim Seç...")
+        btn_browse = QPushButton("  Özel Resim Seç...")
+        btn_browse.setIcon(SvgIconHelper.icon("image", "#ffffff", 14))
+        btn_browse.setIconSize(QSize(14, 14))
         btn_browse.setStyleSheet("""
             QPushButton {
                 background: rgba(255, 255, 255, 0.06);
                 border: 1px solid rgba(255, 255, 255, 0.12);
                 color: #ffffff;
-                padding: 4px 10px;
-                border-radius: 4px;
-                font-size: 11px;
+                min-height: 32px;
+                padding: 8px 14px;
+                border-radius: 6px;
+                font-size: 12.5px;
             }
             QPushButton:hover {
                 background: #3b82f6;

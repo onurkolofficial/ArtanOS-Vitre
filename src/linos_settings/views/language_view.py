@@ -6,7 +6,7 @@ Provides dynamic language switching, regional standard previews, and interactive
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QComboBox, QLineEdit, QSlider, QGridLayout
 )
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QSize
 from src.linos_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.linos_settings.widgets.switches import ToggleSwitch
 from src.linos_settings.widgets.visual_keyboard import VisualKeyboardWidget
@@ -51,45 +51,36 @@ class LanguageView(QWidget):
         flag, lang_title, lang_loc = lang_meta.get(curr_lang, ("🌐", curr_lang.upper(), f"{curr_lang}.UTF-8"))
 
         # 1. Status Banner
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
         banner = QFrame()
         banner.setStyleSheet("""
             QFrame {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(59, 130, 246, 0.18), stop:1 rgba(16, 185, 129, 0.08));
-                border: 1px solid rgba(59, 130, 246, 0.35);
-                border-radius: 8px;
-                padding: 12px 16px;
+                background: rgba(37, 99, 235, 0.20);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 12px;
             }
         """)
         b_layout = QHBoxLayout(banner)
-        b_layout.setContentsMargins(12, 12, 12, 12)
-        b_layout.setSpacing(12)
-
-        flag_lbl = QLabel(flag)
-        flag_lbl.setStyleSheet("font-size: 28px;")
-        b_layout.addWidget(flag_lbl)
-
-        info_layout = QVBoxLayout()
-        info_layout.setSpacing(2)
-        title_row = QHBoxLayout()
-        title_lbl = QLabel(lang_title)
-        title_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #ffffff;")
-        badge = StatusBadge(_("Primary"), "success")
-        title_row.addWidget(title_lbl)
-        title_row.addWidget(badge)
-        title_row.addStretch(1)
-        info_layout.addLayout(title_row)
-
-        kb_name = "Türkçe Q (Standart)" if self.active_kb_id == "tr-q" else ("Türkçe F (F Klavye)" if self.active_kb_id == "tr-f" else "English (US)")
-        sub_lbl = QLabel(f"{_('Keyboard Layout')}: <b>{kb_name}</b> • {_('Regional Formats')}: <b>{lang_loc}</b>")
-        sub_lbl.setStyleSheet("font-size: 11.5px; color: #94a3b8;")
-        info_layout.addWidget(sub_lbl)
-        b_layout.addLayout(info_layout, 1)
-
-        btn_sync = QPushButton("✓ " + _("Apply"))
-        btn_sync.setStyleSheet("background: #3b82f6; border: 1px solid #2563eb; color: #ffffff; padding: 5px 12px; border-radius: 4px; font-size: 11px; font-weight: 600;")
-        btn_sync.setCursor(Qt.PointingHandCursor)
-        btn_sync.clicked.connect(lambda: self._switch_language(curr_lang))
-        b_layout.addWidget(btn_sync)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(48, 48)
+        icon_lbl.setStyleSheet("""
+            QLabel {
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 10px;
+            }
+        """)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        icon_lbl.setPixmap(SvgIconHelper.pixmap("language", "#ffffff", 26))
+        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
+        title_lbl = QLabel(_("Language & Input"))
+        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
+        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        b_layout.addStretch(1)
         layout.addWidget(banner)
 
         # 2. System Language Section
@@ -99,7 +90,48 @@ class LanguageView(QWidget):
 
         card_lang = SettingCard()
         combo_lang = QComboBox()
-        combo_lang.setStyleSheet("background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 4px 8px; color: #ffffff; font-size: 12px; min-width: 220px;")
+        combo_lang.setStyleSheet("""
+            QComboBox {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                padding: 9px 14px;
+                color: #ffffff;
+                font-size: 12.5px;
+                min-height: 22px;
+                min-width: 220px;
+            }
+            QComboBox:hover {
+                border-color: rgba(59, 130, 246, 0.40);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 30px;
+            }
+            QComboBox::down-arrow {
+                width: 12px;
+                height: 12px;
+            }
+            QComboBox QAbstractItemView {
+                background: rgba(24, 24, 28, 0.96);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                selection-background-color: #3b82f6;
+                selection-color: #ffffff;
+                color: #e2e8f0;
+                padding: 4px;
+                border-radius: 6px;
+            }
+            QComboBox QAbstractItemView::item {
+                min-height: 28px;
+                padding: 6px 10px;
+                border-radius: 4px;
+            }
+            QComboBox QAbstractItemView::item:selected {
+                background: #3b82f6;
+                color: #ffffff;
+            }
+        """)
         combo_lang.addItem("🇹🇷 Türkçe (Türkiye) (tr_TR.UTF-8)", "tr")
         combo_lang.addItem("🇺🇸 English (United States) (en_US.UTF-8)", "en")
         combo_lang.addItem("🇩🇪 Deutsch (Deutschland) (de_DE.UTF-8)", "de")
@@ -120,7 +152,7 @@ class LanguageView(QWidget):
 
         # Installed language packages list
         lbl_pkgs = QLabel(_("Regional Formats").upper())
-        lbl_pkgs.setStyleSheet("font-size: 10.5px; font-weight: 700; color: #71717a; letter-spacing: 0.5px;")
+        lbl_pkgs.setStyleSheet("font-size: 12px; font-weight: 700; color: #71717a; letter-spacing: 0.5px;")
         card_lang.add_widget(lbl_pkgs)
 
         langs = [
@@ -135,7 +167,7 @@ class LanguageView(QWidget):
             l_frame = QFrame()
             bg_col = "rgba(59, 130, 246, 0.1)" if is_def else "rgba(255, 255, 255, 0.02)"
             brd_col = "rgba(59, 130, 246, 0.35)" if is_def else "rgba(255, 255, 255, 0.08)"
-            l_frame.setStyleSheet(f"background: {bg_col}; border: 1px solid {brd_col}; border-radius: 6px; padding: 6px 10px;")
+            l_frame.setStyleSheet(f"background: {bg_col}; border: 1px solid {brd_col}; border-radius: 6px; padding: 8px 14px;")
             lf_l = QHBoxLayout(l_frame)
             lf_l.setContentsMargins(6, 4, 6, 4)
             lf_l.addWidget(QLabel(l_flag))
@@ -152,19 +184,21 @@ class LanguageView(QWidget):
             li.addLayout(t_row)
 
             s_l = QLabel(f"Locale: {l_info}")
-            s_l.setStyleSheet("font-size: 11px; color: #94a3b8;")
+            s_l.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
             li.addWidget(s_l)
             lf_l.addLayout(li, 1)
 
             if not is_def:
                 btn_def = QPushButton(_("Set as Default"))
-                btn_def.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 3px 8px; border-radius: 4px; font-size: 11px;")
+                btn_def.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 6px 12px; border-radius: 6px; font-size: 12px; min-height: 20px;")
                 btn_def.setCursor(Qt.PointingHandCursor)
+                btn_def.setIcon(SvgIconHelper.icon("check", "#ffffff", 14))
+                btn_def.setIconSize(QSize(14, 14))
                 btn_def.clicked.connect(lambda checked=False, c=l_code: self._switch_language(c))
                 lf_l.addWidget(btn_def)
             else:
                 lbl_pr = QLabel("✓ " + _("Primary"))
-                lbl_pr.setStyleSheet("font-size: 11px; color: #3b82f6; font-weight: 700; padding: 4px 8px;")
+                lbl_pr.setStyleSheet("font-size: 12.5px; color: #3b82f6; font-weight: 700; padding: 8px 14px;")
                 lf_l.addWidget(lbl_pr)
 
             card_lang.add_widget(l_frame)
@@ -178,7 +212,48 @@ class LanguageView(QWidget):
 
         card_reg = SettingCard()
         combo_reg = QComboBox()
-        combo_reg.setStyleSheet("background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 4px 8px; color: #ffffff; font-size: 12px; min-width: 240px;")
+        combo_reg.setStyleSheet("""
+            QComboBox {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                padding: 9px 14px;
+                color: #ffffff;
+                font-size: 12.5px;
+                min-height: 22px;
+                min-width: 240px;
+            }
+            QComboBox:hover {
+                border-color: rgba(59, 130, 246, 0.40);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 30px;
+            }
+            QComboBox::down-arrow {
+                width: 12px;
+                height: 12px;
+            }
+            QComboBox QAbstractItemView {
+                background: rgba(24, 24, 28, 0.96);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                selection-background-color: #3b82f6;
+                selection-color: #ffffff;
+                color: #e2e8f0;
+                padding: 4px;
+                border-radius: 6px;
+            }
+            QComboBox QAbstractItemView::item {
+                min-height: 28px;
+                padding: 6px 10px;
+                border-radius: 4px;
+            }
+            QComboBox QAbstractItemView::item:selected {
+                background: #3b82f6;
+                color: #ffffff;
+            }
+        """)
         combo_reg.addItem("🇹🇷 Türkiye (tr_TR) - ₺ TRY, 24 Saat, GG.AA.YYYY", "tr_TR")
         combo_reg.addItem("🇺🇸 Amerika (en_US) - $ USD, 12 Saat, MM/DD/YYYY", "en_US")
         combo_reg.addItem("🇩🇪 Deutschland (de_DE) - € EUR, 24 Saat, TT.MM.JJJJ", "de_DE")
@@ -226,7 +301,48 @@ class LanguageView(QWidget):
 
         card_kb = SettingCard()
         combo_kb = QComboBox()
-        combo_kb.setStyleSheet("background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 4px 8px; color: #ffffff; font-size: 12px; min-width: 220px;")
+        combo_kb.setStyleSheet("""
+            QComboBox {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                padding: 9px 14px;
+                color: #ffffff;
+                font-size: 12.5px;
+                min-height: 22px;
+                min-width: 220px;
+            }
+            QComboBox:hover {
+                border-color: rgba(59, 130, 246, 0.40);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 30px;
+            }
+            QComboBox::down-arrow {
+                width: 12px;
+                height: 12px;
+            }
+            QComboBox QAbstractItemView {
+                background: rgba(24, 24, 28, 0.96);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                selection-background-color: #3b82f6;
+                selection-color: #ffffff;
+                color: #e2e8f0;
+                padding: 4px;
+                border-radius: 6px;
+            }
+            QComboBox QAbstractItemView::item {
+                min-height: 28px;
+                padding: 6px 10px;
+                border-radius: 4px;
+            }
+            QComboBox QAbstractItemView::item:selected {
+                background: #3b82f6;
+                color: #ffffff;
+            }
+        """)
         combo_kb.addItem("⌨️ Türkçe Q (Standart) (TR)", "tr-q")
         combo_kb.addItem("⌨️ Türkçe F (F Klavye) (TR-F)", "tr-f")
         combo_kb.addItem("⌨️ English (US) (EN)", "en-us")
@@ -239,7 +355,7 @@ class LanguageView(QWidget):
 
         # Visual Keyboard Diagram
         lbl_vkb = QLabel(f"{_('Test')} ({'Türkçe Q' if self.active_kb_id == 'tr-q' else ('Türkçe F' if self.active_kb_id == 'tr-f' else 'English US')})")
-        lbl_vkb.setStyleSheet("font-size: 11.5px; font-weight: 600; color: #60a5fa;")
+        lbl_vkb.setStyleSheet("font-size: 12.5px; font-weight: 600; color: #60a5fa;")
         card_kb.add_widget(lbl_vkb)
 
         self.vkb = VisualKeyboardWidget(self.active_kb_id)
@@ -267,7 +383,7 @@ class LanguageView(QWidget):
 
         btn_clear = QPushButton(" " + _("Clear"))
         btn_clear.setIcon(SvgIconHelper.icon("trash", "#94a3b8", 14))
-        btn_clear.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 6px 14px; border-radius: 6px; font-size: 11.5px;")
+        btn_clear.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 6px 12px; border-radius: 6px; font-size: 12px; min-height: 20px;")
         btn_clear.setCursor(Qt.PointingHandCursor)
         btn_clear.clicked.connect(lambda: (self.input_test.clear(), self.input_test.setFocus()))
         test_row.addWidget(btn_clear)

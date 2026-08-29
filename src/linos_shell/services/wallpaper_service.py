@@ -39,11 +39,28 @@ class WallpaperService:
 
     def rescan(self) -> None:
         found = []
+        seen_paths = set()
+        seen_dirs = set()
         for w_dir in WALLPAPER_DIRS:
             if not w_dir.exists():
                 continue
+            try:
+                dir_key = str(w_dir.resolve()).lower()
+            except Exception:
+                dir_key = str(w_dir).lower()
+            if dir_key in seen_dirs:
+                continue
+            seen_dirs.add(dir_key)
             for ext in ["*.jpg", "*.jpeg", "*.png", "*.webp"]:
                 for file_path in w_dir.glob(ext):
+                    try:
+                        real_path = file_path.resolve()
+                        key = str(real_path).lower()
+                    except Exception:
+                        key = str(file_path).lower()
+                    if key in seen_paths:
+                        continue
+                    seen_paths.add(key)
                     found.append({
                         "name": file_path.name,
                         "path": str(file_path.resolve()),
@@ -74,10 +91,21 @@ class WallpaperService:
 
         if target_path:
             self._current_wallpaper = target_path
-            config.set("wallpaper.current", Path(target_path).name)
+            is_standard = False
+            for d in WALLPAPER_DIRS:
+                if d.exists():
+                    try:
+                        if Path(target_path).parent.resolve() == d.resolve():
+                            is_standard = True
+                            break
+                    except Exception:
+                        pass
+            stored_val = Path(target_path).name if is_standard else target_path
+            config.set("wallpaper.current", stored_val)
             bus.emit("wallpaper_changed", {"path": self._current_wallpaper, "uri": Path(target_path).as_uri()})
             return True
         return False
+
 
     def next_wallpaper(self) -> None:
         if not self._wallpapers:

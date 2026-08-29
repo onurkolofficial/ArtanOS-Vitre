@@ -115,8 +115,14 @@ cp "$PROJECT_ROOT/config/wayland/linos-session" config/includes.chroot/usr/bin/
 chmod +x config/includes.chroot/usr/bin/linos-session
 chmod +x config/includes.chroot/usr/lib/linos/config/wayland/autostart 2>/dev/null || true
 
-# Copy wayfire and sway configurations
-mkdir -p config/includes.chroot/etc/wayfire config/includes.chroot/etc/sway config/includes.chroot/etc/skel/.config/sway config/includes.chroot/etc/skel/.config/wayfire
+# Copy labwc, wayfire and sway configurations
+mkdir -p config/includes.chroot/etc/xdg/labwc config/includes.chroot/etc/skel/.config/labwc config/includes.chroot/etc/wayfire config/includes.chroot/etc/sway config/includes.chroot/etc/skel/.config/sway config/includes.chroot/etc/skel/.config/wayfire
+if [ -d "$PROJECT_ROOT/config/wayland/labwc" ]; then
+  cp -r "$PROJECT_ROOT/config/wayland/labwc"/* config/includes.chroot/etc/xdg/labwc/
+  cp -r "$PROJECT_ROOT/config/wayland/labwc"/* config/includes.chroot/etc/skel/.config/labwc/
+  chmod +x config/includes.chroot/etc/xdg/labwc/autostart 2>/dev/null || true
+  chmod +x config/includes.chroot/etc/skel/.config/labwc/autostart 2>/dev/null || true
+fi
 if [ -f "$PROJECT_ROOT/config/wayland/wayfire.ini" ]; then
   cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/wayfire/wayfire.ini
   cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/skel/.config/wayfire/wayfire.ini

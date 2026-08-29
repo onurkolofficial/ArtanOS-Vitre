@@ -114,6 +114,69 @@ class TestLinOSSettings(unittest.TestCase):
         vkb.highlight_char("A")
         self.assertIn("A", vkb._highlighted_keys)
 
+    def test_window_dimensions(self):
+        self.assertGreaterEqual(self.window.width(), 840)
+        self.assertGreaterEqual(self.window.height(), 520)
+        self.assertGreaterEqual(self.window.minimumWidth(), 400)
+        self.assertGreaterEqual(self.window.minimumHeight(), 300)
+        sidebar = self.window.findChild(object, "settingsSidebar")
+        if sidebar:
+            self.assertEqual(sidebar.width(), 255)
+
+    def test_window_toggle_maximize(self):
+        # Initial state: not custom maximized
+        self.assertFalse(self.window._is_custom_maximized)
+        init_geo = self.window.geometry()
+
+        # Toggle maximize
+        self.window.toggle_maximize()
+        self.assertTrue(self.window._is_custom_maximized)
+
+        # Toggle restore
+        self.window.toggle_maximize()
+        self.assertFalse(self.window._is_custom_maximized)
+
+    def test_calculate_maximized_geometry_panel_modes(self):
+        # 1. Dual mode (top panel reservation y=50)
+        config.set("panel.mode", "dual")
+        config.set("dock.enabled", True)
+        rect_dual = self.window._calculate_maximized_geometry()
+        self.assertEqual(rect_dual.y(), 50)
+
+        # 2. Single bottom mode (expands all the way to top y=6)
+        config.set("panel.mode", "single")
+        rect_single = self.window._calculate_maximized_geometry()
+        self.assertEqual(rect_single.y(), 6)
+
+        # 3. Bottom alias mode (expands all the way to top y=6)
+        config.set("panel.mode", "bottom")
+        rect_bottom = self.window._calculate_maximized_geometry()
+        self.assertEqual(rect_bottom.y(), 6)
+
+        # 4. Top mode (y=50)
+        config.set("panel.mode", "top")
+        rect_top = self.window._calculate_maximized_geometry()
+        self.assertEqual(rect_top.y(), 50)
+
+        # Restore dual mode
+        config.set("panel.mode", "dual")
+
+    def test_apply_blur_setting(self):
+        self.window.apply_blur_setting(False)
+        self.assertFalse(self.window._blur_enabled)
+        self.window.apply_blur_setting(True)
+        self.assertTrue(self.window._blur_enabled)
+
+    def test_window_restore_icon(self):
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        pm = SvgIconHelper.pixmap("window_restore", "#ffffff", 16)
+        self.assertFalse(pm.isNull())
+        self.assertEqual(pm.width(), 16)
+        self.assertEqual(pm.height(), 16)
+
+        icon = SvgIconHelper.icon("window_restore", "#60a5fa", 12)
+        self.assertFalse(icon.isNull())
+
     def test_all_views_instantiation(self):
         views = [
             HomeView(), NetworkView(), BluetoothView(), AppearanceView(),

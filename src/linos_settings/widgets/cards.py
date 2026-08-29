@@ -43,11 +43,15 @@ class SettingCard(QFrame):
 class SettingRow(QWidget):
     """
     Interactive row with title, description, and an action control on the right.
+    Tüm satır tıklanabilir — Switch ise satıra tıklamak toggle yapar.
     """
     clicked = Signal()
 
     def __init__(self, title: str, description: str = "", control: QWidget = None, parent=None):
         super().__init__(parent)
+        self._control = control
+        # Satırın tamamı tıklanabilir
+        self.setCursor(Qt.PointingHandCursor)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 4)
         layout.setSpacing(12)
@@ -70,10 +74,23 @@ class SettingRow(QWidget):
         layout.addLayout(text_layout, 1)
 
         if control:
+            # Kontrolün kendisi de tıklanabilir olmalı ama satır da toggle etmeli
             layout.addWidget(control, 0, Qt.AlignRight | Qt.AlignVCenter)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
+            # Eğer kontrol ToggleSwitch ise satıra tıklamak doğrudan toggle yapar
+            if self._control is not None:
+                # Dinamik import döngüsünü önlemek için duck typing
+                if hasattr(self._control, "toggle") and hasattr(self._control, "isChecked"):
+                    try:
+                        if self._control.isEnabled():
+                            self._control.toggle()
+                            event.accept()
+                            self.clicked.emit()
+                            return
+                    except Exception:
+                        pass
             self.clicked.emit()
         super().mousePressEvent(event)
 

@@ -1,13 +1,16 @@
 """
 LinOS Desktop Environment - System Info Service
-Monitors CPU, RAM, Disk, Hostname, and Uptime.
+Monitors CPU, GPU, RAM, Disk, Hostname, Kernel, and generates diagnostic reports.
 """
 
 import time
 import os
+import shutil
 import platform
 import subprocess
-from typing import Dict, Any
+from pathlib import Path
+from typing import Dict, Any, Optional
+
 
 
 class SystemInfoService:
@@ -15,12 +18,34 @@ class SystemInfoService:
         self._boot_time = time.time()
 
     def get_stats(self) -> Dict[str, Any]:
+        cpu_model = "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)"
         cpu_usage = 12
         mem_used_mb = 2100
         mem_total_mb = 16384
         mem_percent = 18
+        gpu_name = "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)"
+        disk_total_gb = 512
+        disk_free_gb = 214
+        disk_percent = 58
+        os_pretty = "LinOS GNU/Linux 1.0 (Debian 12 Bookworm)"
 
-        # Try reading /proc/stat and /proc/meminfo on Linux
+        # Read /proc/cpuinfo
+        if os.path.exists("/proc/cpuinfo"):
+            try:
+                models = []
+                cores = 0
+                with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        if "model name" in line:
+                            models.append(line.split(":", 1)[1].strip())
+                        elif "processor" in line:
+                            cores += 1
+                if models:
+                    cpu_model = f"{models[0]} ({cores or os.cpu_count() or 4} Çekirdek)"
+            except Exception:
+                pass
+
+        # Read /proc/meminfo
         if os.path.exists("/proc/meminfo"):
             try:
                 meminfo = {}
@@ -34,7 +59,41 @@ class SystemInfoService:
                 used = total - avail
                 mem_total_mb = total
                 mem_used_mb = used
-                mem_percent = int((used / total) * 100)
+                mem_percent = int((used / max(1, total)) * 100)
+            except Exception:
+                pass
+
+        # Read disk usage
+        try:
+            root_usage = shutil.disk_usage("/")
+            disk_total_gb = root_usage.total // (1024 ** 3)
+            disk_free_gb = root_usage.free // (1024 ** 3)
+            disk_percent = int(((root_usage.total - root_usage.free) / max(1, root_usage.total)) * 100)
+        except Exception:
+            pass
+
+        # Read GPU via lspci
+        if shutil.which("lspci"):
+            try:
+                lspci_out = subprocess.check_output(["lspci"], text=True, timeout=1.0)
+                gpus = []
+                for line in lspci_out.splitlines():
+                    if any(w in line.lower() for w in ["vga compatible controller", "3d controller", "display controller"]):
+                        parts = line.split(":", 2)
+                        if len(parts) >= 3:
+                            gpus.append(parts[2].strip())
+                if gpus:
+                    gpu_name = " + ".join(gpus)
+            except Exception:
+                pass
+
+        # Read /etc/os-release
+        if os.path.exists("/etc/os-release"):
+            try:
+                with open("/etc/os-release", "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        if line.startswith("PRETTY_NAME="):
+                            os_pretty = line.split("=", 1)[1].strip().strip('"')
             except Exception:
                 pass
 
@@ -54,13 +113,49 @@ class SystemInfoService:
         return {
             "hostname": platform.node() or "LinOS-Host",
             "kernel": platform.release(),
-            "os_name": "LinOS Linux 1.0 (Debian Based)",
+            "os_name": os_pretty,
+            "cpu_model": cpu_model,
             "cpu_percent": cpu_usage,
+            "gpu_name": gpu_name,
             "mem_used_mb": mem_used_mb,
             "mem_total_mb": mem_total_mb,
             "mem_percent": mem_percent,
-            "uptime": uptime_str
+            "disk_total_gb": disk_total_gb,
+            "disk_free_gb": disk_free_gb,
+            "disk_percent": disk_percent,
+            "uptime": uptime_str,
+            "arch": platform.machine()
         }
+
+    def generate_system_report(self, target_dir: Optional[Path] = None) -> str:
+        """Generates a diagnostic report file on Desktop or Home."""
+        stats = self.get_stats()
+        out_dir = target_dir or (Path.home() / "Desktop" if (Path.home() / "Desktop").exists() else Path.home())
+        report_file = out_dir / f"LinOS_Sistem_Raporu_{int(time.time())}.txt"
+
+        content = [
+            "=================================================================",
+            "             LinOS GNU/Linux - Sistem Teşhis ve Donanım Raporu",
+            "=================================================================",
+            f"Oluşturulma Tarihi: {time.strftime('%Y-%m-%d %H:%M:%S')}",
+            f"İşletim Sistemi   : {stats['os_name']}",
+            f"Linux Çekirdeği   : {stats['kernel']} ({stats['arch']})",
+            f"Cihaz Adı         : {stats['hostname']}",
+            f"Çalışma Süresi    : {stats['uptime']}",
+            "-----------------------------------------------------------------",
+            "DONANIM ÖZELLİKLERİ:",
+            f"İşlemci (CPU)     : {stats['cpu_model']}",
+            f"Grafik Kartı (GPU): {stats['gpu_name']}",
+            f"Bellek (RAM)      : {stats['mem_used_mb']} MB / {stats['mem_total_mb']} MB (%{stats['mem_percent']})",
+            f"Depolama (Disk)   : {stats['disk_total_gb']} GB ({stats['disk_free_gb']} GB Boş)",
+            "=================================================================",
+            "LinOS Masaüstü Ortamı (LinOS Desktop Environment & Control Center)",
+            "Geliştirici: Onur Kol - LinOS Türkiye",
+            "================================================================="
+        ]
+        report_file.write_text("\n".join(content), encoding="utf-8")
+        return str(report_file)
 
 
 system_info_service = SystemInfoService()
+

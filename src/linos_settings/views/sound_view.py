@@ -5,7 +5,7 @@ LinOS Settings - Sound & PipeWire View (Ses & PipeWire)
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QSlider, QComboBox
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QSize
 from src.linos_settings.widgets.cards import SettingCard, SettingRow
 from src.linos_settings.widgets.switches import ToggleSwitch
 from src.linos_settings.widgets.vu_meter import LiveVuMeter
@@ -31,9 +31,40 @@ class SoundView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        banner = QFrame()
+        banner.setStyleSheet("""
+            QFrame {
+                background: rgba(37, 99, 235, 0.20);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 12px;
+            }
+        """)
+        b_layout = QHBoxLayout(banner)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(48, 48)
+        icon_lbl.setStyleSheet("""
+            QLabel {
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 10px;
+            }
+        """)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        icon_lbl.setPixmap(SvgIconHelper.pixmap("volume_high", "#ffffff", 26))
+        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
+        title_lbl = QLabel(_("Sound & PipeWire"))
+        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
+        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        b_layout.addStretch(1)
+        layout.addWidget(banner)
+
         vol = audio_service.volume
         is_muted = audio_service.is_muted
-
         # 1. Output Section
         sec_out = QLabel(_("Output Device") + " & " + _("Master Volume"))
         sec_out.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff;")
@@ -43,10 +74,52 @@ class SoundView(QWidget):
 
         # Output Device
         combo_out = QComboBox()
-        combo_out.setStyleSheet("background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 4px 8px; color: #ffffff; font-size: 12px; min-width: 240px;")
-        combo_out.addItem("🔊 Hoparlör (Realtek ALC294 HD Audio)", "speakers")
-        combo_out.addItem("🎧 Kulaklık (Bluetooth / Analog)", "headphones")
-        combo_out.addItem("🖥️ HDMI / DisplayPort Audio", "hdmi")
+        combo_out.setStyleSheet("""
+            QComboBox {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                padding: 9px 14px;
+                color: #ffffff;
+                font-size: 12.5px;
+                min-height: 22px;
+                min-width: 240px;
+            }
+            QComboBox:hover {
+                border-color: rgba(59, 130, 246, 0.40);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 30px;
+            }
+            QComboBox::down-arrow {
+                width: 12px;
+                height: 12px;
+            }
+            QComboBox QAbstractItemView {
+                background: rgba(24, 24, 28, 0.96);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                selection-background-color: #3b82f6;
+                selection-color: #ffffff;
+                color: #e2e8f0;
+                padding: 4px;
+                border-radius: 6px;
+            }
+            QComboBox QAbstractItemView::item {
+                min-height: 28px;
+                padding: 8px 14px;
+                border-radius: 4px;
+            }
+            QComboBox QAbstractItemView::item:selected {
+                background: #3b82f6;
+                color: #ffffff;
+            }
+        """)
+        sinks = audio_service.get_sinks()
+        for s in sinks:
+            combo_out.addItem(s.get("label", s.get("name")), s.get("id"))
+        combo_out.currentIndexChanged.connect(lambda idx: audio_service.set_default_sink(combo_out.itemData(idx)))
         row_out = SettingRow(_("Output Device"), _("Sound & PipeWire"), combo_out)
         card_out.add_widget(row_out)
         card_out.add_separator()
@@ -57,20 +130,22 @@ class SoundView(QWidget):
         vol_info.setSpacing(2)
         v_title = QLabel(_("Master Volume"))
         v_title.setStyleSheet("font-size: 13px; font-weight: 600; color: #ffffff;")
-        v_desc = QLabel(_("Sound & PipeWire"))
-        v_desc.setStyleSheet("font-size: 11.5px; color: #94a3b8;")
+        v_desc = QLabel("Ana hoparlör / kulaklık ses seviyesi")
+        v_desc.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
         vol_info.addWidget(v_title)
         vol_info.addWidget(v_desc)
         vol_header.addLayout(vol_info, 1)
 
         btn_mute = QPushButton(_("Unmute") if is_muted else _("Mute"))
-        btn_mute.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 4px 10px; border-radius: 4px; font-size: 11px;")
+        btn_mute.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 8px 14px; border-radius: 4px; font-size: 12.5px;")
         btn_mute.setCursor(Qt.PointingHandCursor)
+        btn_mute.setIcon(SvgIconHelper.icon("volume_mute", "#ffffff", 14))
+        btn_mute.setIconSize(QSize(14, 14))
         btn_mute.clicked.connect(self._on_toggle_mute)
         vol_header.addWidget(btn_mute)
 
         btn_test = QPushButton("▶ " + _("Test"))
-        btn_test.setStyleSheet("background: #3b82f6; border: 1px solid #2563eb; color: #ffffff; padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 600;")
+        btn_test.setStyleSheet("background: #3b82f6; border: 1px solid #2563eb; color: #ffffff; padding: 8px 14px; border-radius: 4px; font-size: 12.5px; font-weight: 600;")
         btn_test.setCursor(Qt.PointingHandCursor)
         btn_test.clicked.connect(self._on_test_sound)
         vol_header.addWidget(btn_test)
@@ -103,13 +178,13 @@ class SoundView(QWidget):
         slider_bal.setValue(50)
         bal_box.addWidget(slider_bal, 1)
         bal_box.addWidget(QLabel("R"))
-        row_bal = SettingRow("Balance", "L / R", self._wrap_layout(bal_box))
+        row_bal = SettingRow("Denge (Balance)", "Sol / Sağ Hoparlör dengesi", self._wrap_layout(bal_box))
         card_out.add_widget(row_bal)
 
         layout.addWidget(card_out)
 
         # 2. Input / Microphone Section
-        sec_in = QLabel(_("Input Device"))
+        sec_in = QLabel("Giriş Aygıtı (Mikrofon)")
         sec_in.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 4px;")
         layout.addWidget(sec_in)
 
@@ -117,12 +192,88 @@ class SoundView(QWidget):
 
         # Input device
         combo_in = QComboBox()
-        combo_in.setStyleSheet("background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 4px; padding: 4px 8px; color: #ffffff; font-size: 12px; min-width: 240px;")
-        combo_in.addItem("🎙️ Dahili Mikrofon Dizisi (HD Audio)", "internal")
-        combo_in.addItem("🎧 Headset Mikrofon", "bt-mic")
-        combo_in.addItem("🎤 USB Studio Microphone", "usb-mic")
-        row_in = SettingRow(_("Input Device"), "PipeWire Audio Capture", combo_in)
+        combo_in.setStyleSheet("""
+            QComboBox {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                padding: 9px 14px;
+                color: #ffffff;
+                font-size: 12.5px;
+                min-height: 22px;
+                min-width: 240px;
+            }
+            QComboBox:hover {
+                border-color: rgba(59, 130, 246, 0.40);
+                background: rgba(255, 255, 255, 0.08);
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 30px;
+            }
+            QComboBox::down-arrow {
+                width: 12px;
+                height: 12px;
+            }
+            QComboBox QAbstractItemView {
+                background: rgba(24, 24, 28, 0.96);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                selection-background-color: #3b82f6;
+                selection-color: #ffffff;
+                color: #e2e8f0;
+                padding: 4px;
+                border-radius: 6px;
+            }
+            QComboBox QAbstractItemView::item {
+                min-height: 28px;
+                padding: 8px 14px;
+                border-radius: 4px;
+            }
+            QComboBox QAbstractItemView::item:selected {
+                background: #3b82f6;
+                color: #ffffff;
+            }
+        """)
+        sources = audio_service.get_sources()
+        for src in sources:
+            combo_in.addItem(src.get("label", src.get("name")), src.get("id"))
+        row_in = SettingRow(_("Input Device"), "Ses kaydı ve mikrofon seçimi", combo_in)
         card_in.add_widget(row_in)
+        card_in.add_separator()
+
+        # Input volume
+        in_vol = audio_service.input_volume
+        is_in_muted = audio_service.is_input_muted
+        in_header = QHBoxLayout()
+        in_info = QVBoxLayout()
+        in_info.setSpacing(2)
+        in_title = QLabel("Mikrofon Ses Seviyesi")
+        in_title.setStyleSheet("font-size: 13px; font-weight: 600; color: #ffffff;")
+        in_desc = QLabel("Giriş duyarlılığı ve mikrofon kazancı")
+        in_desc.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
+        in_info.addWidget(in_title)
+        in_info.addWidget(in_desc)
+        in_header.addLayout(in_info, 1)
+
+        btn_in_mute = QPushButton("Sesi Aç" if is_in_muted else "Sessize Al")
+        btn_in_mute.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 8px 14px; border-radius: 4px; font-size: 12.5px;")
+        btn_in_mute.setCursor(Qt.PointingHandCursor)
+        btn_in_mute.clicked.connect(self._on_toggle_input_mute)
+        in_header.addWidget(btn_in_mute)
+        card_in.add_widget(self._wrap_layout(in_header))
+
+        in_slider_box = QHBoxLayout()
+        in_slider_box.setSpacing(10)
+        in_slider_box.addWidget(QLabel("🎤"))
+        self.slider_in = QSlider(Qt.Horizontal)
+        self.slider_in.setRange(0, 100)
+        self.slider_in.setValue(0 if is_in_muted else in_vol)
+        self.slider_in.valueChanged.connect(self._on_slider_input_changed)
+        in_slider_box.addWidget(self.slider_in, 1)
+        self.lbl_in_val = QLabel(f"%{0 if is_in_muted else in_vol}")
+        self.lbl_in_val.setStyleSheet("font-size: 12px; font-weight: bold; color: #ffffff; min-width: 38px;")
+        in_slider_box.addWidget(self.lbl_in_val)
+        card_in.add_widget(self._wrap_layout(in_slider_box))
         card_in.add_separator()
 
         # Mic Slider & Test
@@ -132,13 +283,13 @@ class SoundView(QWidget):
         m_title = QLabel(_("Microphone Input Level"))
         m_title.setStyleSheet("font-size: 13px; font-weight: 600; color: #ffffff;")
         m_desc = QLabel(_("Input Device"))
-        m_desc.setStyleSheet("font-size: 11.5px; color: #94a3b8;")
+        m_desc.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
         mic_info.addWidget(m_title)
         mic_info.addWidget(m_desc)
         mic_header.addLayout(mic_info, 1)
 
         btn_test_mic = QPushButton("🎙️ " + _("Test"))
-        btn_test_mic.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 4px 10px; border-radius: 4px; font-size: 11px;")
+        btn_test_mic.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 8px 14px; border-radius: 4px; font-size: 12.5px;")
         btn_test_mic.setCursor(Qt.PointingHandCursor)
         btn_test_mic.clicked.connect(self._on_test_mic)
         mic_header.addWidget(btn_test_mic)
@@ -161,9 +312,9 @@ class SoundView(QWidget):
         # Live VU-Meter
         vu_header = QHBoxLayout()
         vu_title = QLabel("VU-Meter (Peak Level):")
-        vu_title.setStyleSheet("font-size: 11.5px; font-weight: 600; color: #94a3b8;")
+        vu_title.setStyleSheet("font-size: 12.5px; font-weight: 600; color: #94a3b8;")
         vu_db = QLabel("-48 dB ... 0 dB (Peak)")
-        vu_db.setStyleSheet("font-size: 10.5px; color: #71717a;")
+        vu_db.setStyleSheet("font-size: 12px; color: #71717a;")
         vu_header.addWidget(vu_title)
         vu_header.addStretch(1)
         vu_header.addWidget(vu_db)
@@ -200,7 +351,7 @@ class SoundView(QWidget):
             s_row.addLayout(s_info, 1)
 
             btn_s_test = QPushButton("▶ " + _("Test"))
-            btn_s_test.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 2px 8px; border-radius: 4px; font-size: 10.5px;")
+            btn_s_test.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; min-height: 28px; padding: 6px 12px; border-radius: 6px; font-size: 12px;")
             btn_s_test.setCursor(Qt.PointingHandCursor)
             s_row.addWidget(btn_s_test)
 
@@ -245,7 +396,7 @@ class SoundView(QWidget):
             at_lbl = QLabel(app.get("name", "App"))
             at_lbl.setStyleSheet("font-size: 12.5px; font-weight: 600; color: #ffffff;")
             as_lbl = QLabel(app.get("comment", ""))
-            as_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
+            as_lbl.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
             ainfo.addWidget(at_lbl)
             ainfo.addWidget(as_lbl)
             top_row.addLayout(ainfo, 1)
@@ -264,13 +415,27 @@ class SoundView(QWidget):
             app_slider.setRange(0, 100)
             app_slider.setValue(80 - idx * 10)
             val_lbl = QLabel(f"%{80 - idx * 10}")
-            val_lbl.setStyleSheet("font-size: 11.5px; font-weight: bold; color: #ffffff; min-width: 38px;")
+            val_lbl.setStyleSheet("font-size: 12.5px; font-weight: bold; color: #ffffff; min-width: 38px;")
             app_slider.valueChanged.connect(lambda v, l=val_lbl: l.setText(f"%{v}"))
             sl_row.addWidget(app_slider, 1)
             sl_row.addWidget(val_lbl)
 
             btn_amute = QPushButton(_("Mute"))
-            btn_amute.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 3px 8px; border-radius: 4px; font-size: 11px;")
+            btn_amute.setIcon(SvgIconHelper.icon("volume_mute", "#ffffff", 14))
+            btn_amute.setIconSize(QSize(14, 14))
+            btn_amute.setCursor(Qt.PointingHandCursor)
+            btn_amute.setStyleSheet("""
+                QPushButton {
+                    background: rgba(255, 255, 255, 0.06);
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    color: #ffffff;
+                    padding: 6px 12px;
+                    border-radius: 6px;
+                    font-size: 12px;
+                    min-height: 20px;
+                }
+                QPushButton:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.20); }
+            """)
             sl_row.addWidget(btn_amute)
             af_l.addLayout(sl_row)
 
@@ -294,13 +459,15 @@ class SoundView(QWidget):
         # Restart PipeWire
         pw_status_row = QHBoxLayout()
         lbl_pws = QLabel("PipeWire: <b style='color:#34d399;'>● pipewire.service (Active / Running)</b>")
-        lbl_pws.setStyleSheet("font-size: 11.5px; color: #94a3b8;")
+        lbl_pws.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
         pw_status_row.addWidget(lbl_pws)
         pw_status_row.addStretch(1)
 
         btn_restart_pw = QPushButton("🔄 " + _("Restart PipeWire"))
-        btn_restart_pw.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 4px 10px; border-radius: 4px; font-size: 11px;")
+        btn_restart_pw.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 8px 14px; border-radius: 4px; font-size: 12.5px;")
         btn_restart_pw.setCursor(Qt.PointingHandCursor)
+        btn_restart_pw.setIcon(SvgIconHelper.icon("refresh", "#ffffff", 14))
+        btn_restart_pw.setIconSize(QSize(14, 14))
         pw_status_row.addWidget(btn_restart_pw)
         card_pw.add_widget(self._wrap_layout(pw_status_row))
 
@@ -320,8 +487,16 @@ class SoundView(QWidget):
         audio_service.toggle_mute(show_osd=False)
         self._init_ui()
 
+    def _on_slider_input_changed(self, val: int):
+        audio_service.set_input_volume(val)
+        self.lbl_in_val.setText(f"%{val}")
+
+    def _on_toggle_input_mute(self):
+        audio_service.toggle_input_mute()
+        self._init_ui()
+
     def _on_test_sound(self):
-        pass
+        audio_service.test_sound()
 
     def _on_test_mic(self):
         self.vu_meter.start_test_animation(2500)

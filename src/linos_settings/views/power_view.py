@@ -43,7 +43,7 @@ class PowerModeCard(QFrame):
         layout.addLayout(title_row)
 
         desc_lbl = QLabel(description)
-        desc_lbl.setStyleSheet("font-size: 11px; color: #a1a1aa;")
+        desc_lbl.setStyleSheet("font-size: 12.5px; color: #a1a1aa;")
         desc_lbl.setWordWrap(True)
         layout.addWidget(desc_lbl)
 
@@ -95,6 +95,38 @@ class PowerView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        banner = QFrame()
+        banner.setStyleSheet("""
+            QFrame {
+                background: rgba(37, 99, 235, 0.20);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 12px;
+            }
+        """)
+        b_layout = QHBoxLayout(banner)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(48, 48)
+        icon_lbl.setStyleSheet("""
+            QLabel {
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 10px;
+            }
+        """)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        icon_lbl.setPixmap(SvgIconHelper.pixmap("battery", "#ffffff", 26))
+        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
+        title_lbl = QLabel(_("Power Settings"))
+        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
+        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        b_layout.addStretch(1)
+        layout.addWidget(banner)
+
         battery_pct = battery_service.percentage
         is_charging = battery_service.is_charging
         current_profile = battery_service.power_profile
@@ -128,15 +160,15 @@ class PowerView(QWidget):
         pct_row.addStretch(1)
         bat_info.addLayout(pct_row)
 
-        sub_info = QLabel(f"{'Güç Tasarrufu aktif' if current_profile == 'power-saver' else 'Dengeli mod'} • Sağlık: %96 • Döngü: 214")
-        sub_info.setStyleSheet("font-size: 11px; color: #94a3b8;")
+        sub_info = QLabel(f"{'Güç Tasarrufu aktif' if current_profile == 'power-saver' else ('Performans modu' if current_profile == 'performance' else 'Dengeli mod')} • Sağlık: %{battery_service.health_percent} • Döngü: {battery_service.cycle_count}")
+        sub_info.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
         bat_info.addWidget(sub_info)
         bat_header.addLayout(bat_info, 1)
 
         time_box = QVBoxLayout()
         time_box.setSpacing(1)
         lbl_rem = QLabel("Tahmini Kalan")
-        lbl_rem.setStyleSheet("font-size: 11px; color: #71717a;")
+        lbl_rem.setStyleSheet("font-size: 12.5px; color: #71717a;")
         lbl_rem.setAlignment(Qt.AlignRight)
         lbl_time = QLabel("1s 12dk" if is_charging else "6s 24dk")
         lbl_time.setStyleSheet("font-size: 14px; font-weight: 700; color: #ffffff;")

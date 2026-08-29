@@ -200,7 +200,7 @@ class AppsManager:
             {
                 "id": "linos-terminal",
                 "name": _("Terminal"),
-                "exec": "x-terminal-emulator",
+                "exec": "linos-terminal",
                 "icon": "utilities-terminal",
                 "comment": _("Command line terminal emulator"),
                 "category_key": "System",
@@ -251,12 +251,21 @@ class AppsManager:
         if not target_exec:
             return False
 
-        # Smart fallback for internal linos-settings app
+        # Smart fallback for internal LinOS apps
         if target_exec == "linos-settings" or app_id_or_exec == "linos-settings":
             settings_script = PROJECT_ROOT / "src" / "linos_settings" / "main.py"
             if settings_script.exists():
                 try:
                     subprocess.Popen([sys.executable, str(settings_script)], start_new_session=True)
+                    return True
+                except Exception as e:
+                    logger.debug(f"Direct script launch failed, trying target_exec: {e}")
+
+        if target_exec == "linos-terminal" or app_id_or_exec == "linos-terminal":
+            terminal_script = PROJECT_ROOT / "src" / "linos_terminal" / "main.py"
+            if terminal_script.exists():
+                try:
+                    subprocess.Popen([sys.executable, str(terminal_script)], start_new_session=True)
                     return True
                 except Exception as e:
                     logger.debug(f"Direct script launch failed, trying target_exec: {e}")

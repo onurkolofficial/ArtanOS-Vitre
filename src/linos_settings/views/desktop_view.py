@@ -41,7 +41,7 @@ class PanelModeCard(QFrame):
         layout.addLayout(title_row)
 
         desc_lbl = QLabel(description)
-        desc_lbl.setStyleSheet("font-size: 11px; color: #a1a1aa;")
+        desc_lbl.setStyleSheet("font-size: 12.5px; color: #a1a1aa;")
         desc_lbl.setWordWrap(True)
         layout.addWidget(desc_lbl)
 
@@ -55,19 +55,19 @@ class PanelModeCard(QFrame):
                 QFrame {
                     background: rgba(59, 130, 246, 0.14);
                     border: 1.5px solid #3b82f6;
-                    border-radius: 6px;
+                    border-radius: 8px;
                 }
             """)
         else:
             self.setStyleSheet("""
                 QFrame {
-                    background: rgba(255, 255, 255, 0.02);
-                    border: 1px solid rgba(255, 255, 255, 0.1);
-                    border-radius: 6px;
+                    background: rgba(255, 255, 255, 0.03);
+                    border: 1px solid transparent;
+                    border-radius: 8px;
                 }
                 QFrame:hover {
-                    border: 1px solid #3b82f6;
-                    background: rgba(255, 255, 255, 0.04);
+                    border: 1px solid rgba(59, 130, 246, 0.35);
+                    background: rgba(255, 255, 255, 0.05);
                 }
             """)
 
@@ -92,6 +92,38 @@ class DesktopView(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
+
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        # 1. Blue Header Banner — temiz, ek kartlar olmadan
+        banner = QFrame()
+        banner.setStyleSheet("""
+            QFrame {
+                background: rgba(37, 99, 235, 0.20);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 12px;
+            }
+        """)
+        b_layout = QHBoxLayout(banner)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(48, 48)
+        icon_lbl.setStyleSheet("""
+            QLabel {
+                background: rgba(255, 255, 255, 0.10);
+                border: none;
+                border-radius: 10px;
+            }
+        """)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        icon_lbl.setPixmap(SvgIconHelper.pixmap("layout", "#ffffff", 26))
+        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
+        title_lbl = QLabel(_("Desktop & Panel"))
+        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
+        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        b_layout.addStretch(1)
+        layout.addWidget(banner)
 
         panel_mode = config.get("panel.mode", "dual")
         is_double = (panel_mode in ("dual", "double"))

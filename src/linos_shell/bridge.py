@@ -138,6 +138,7 @@ class ServiceBridge(QObject):
 
     def poll(self):
         try:
+            config.check_for_external_changes()
             audio_service.refresh()
             network_service.refresh()
             battery_service.refresh()

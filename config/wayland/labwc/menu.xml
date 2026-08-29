@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_menu>
+  <menu id="root-menu" label="LinOS">
+    <item label="LinOS Terminal">
+      <action name="Execute" command="linos-terminal" />
+    </item>
+    <item label="LinOS Ayarlar">
+      <action name="Execute" command="linos-settings" />
+    </item>
+    <separator />
+    <item label="Masaüstünü Yeniden Başlat">
+      <action name="Execute" command="/usr/lib/linos/config/wayland/autostart" />
+    </item>
+    <separator />
+    <item label="Oturumu Yeniden Yapılandır">
+      <action name="Reconfigure" />
+    </item>
+    <item label="Oturumu Kapat">
+      <action name="Exit" />
+    </item>
+  </menu>
+</openbox_menu>

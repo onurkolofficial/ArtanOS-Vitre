@@ -1,0 +1,3 @@
+#!/bin/sh
+# Labwc native autostart hook
+/usr/lib/linos/config/wayland/autostart

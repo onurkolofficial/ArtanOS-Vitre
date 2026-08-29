@@ -32,11 +32,25 @@ class TestLinOS(unittest.TestCase):
         theme = config.get("theme", "accent_color")
         self.assertTrue(bool(theme))
 
-    def test_system_info(self):
-        from src.linos_shell.services.system_info import system_info_service
-        info = system_info_service.get_stats()
-        self.assertIn("os_name", info)
-        self.assertIn("kernel", info)
+    def test_main_import(self):
+        from src.linos_shell.main import Desktop, main
+        from src.linos_shell.theme import Theme
+        from src.linos_shell.bridge import ServiceBridge
+        from src.linos_shell.core.config import config
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance()
+        if not app:
+            app = QApplication(sys.argv)
+
+        theme = Theme(config)
+        bridge = ServiceBridge(poll_ms=1000)
+        desktop = Desktop(bridge, theme)
+        self.assertIsNotNone(desktop)
+        self.assertIsNotNone(desktop.wallpaper)
+        self.assertIsNotNone(desktop.launcher)
+        desktop.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,7 +35,8 @@ DESKTOP_DEPENDS = ", ".join(
         "python3-pyside6.qtwidgets",
         "python3-pyside6.qtsvg",
         "python3-psutil",
-        "labwc",
+        "labwc | wayfire | sway",
+        "picom | compton",
         "swaybg | wbg",
         "pipewire",
         "wireplumber",
@@ -63,9 +64,14 @@ PACKAGES = [
             ("wallpapers", "usr/share/backgrounds/linos", False),
             ("config/xdg/linos-session.desktop", "usr/share/wayland-sessions", False),
             ("config/xdg/linos-settings.desktop", "usr/share/applications", False),
+            ("config/xdg/linos-terminal.desktop", "usr/share/applications", False),
+            ("config/picom.conf", "etc/xdg", False),
+            ("config/wayland/labwc", "etc/xdg", False),
             ("config/wayland/linos-session", "usr/bin", True),
             ("config/bin/linos-settings", "usr/bin", True),
+            ("config/bin/linos-terminal", "usr/bin", True),
             ("config/wayland/autostart", "usr/lib/linos/config/wayland", True),
+            ("config/wayland/labwc/autostart", "etc/xdg/labwc", True),
         ],
     },
     {
@@ -82,6 +88,22 @@ PACKAGES = [
             ("wallpapers", "usr/share/backgrounds/linos", False),
             ("config/xdg/linos-settings.desktop", "usr/share/applications", False),
             ("config/bin/linos-settings", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "linos-terminal",
+        "section": "utils",
+        "summary": "LinOS Native Terminal Emulator",
+        "body": "Modern, fast, tabbed PySide6 terminal emulator for LinOS. "
+                "Provides tabs, split panes, ANSI TrueColor palettes, customizable font sizes, "
+                "acrylic frosted glass themes, search, and integrated shortcuts.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
+        "files": [
+            ("src", "usr/lib/linos", False),
+            ("config", "usr/lib/linos", False),
+            ("wallpapers", "usr/share/backgrounds/linos", False),
+            ("config/xdg/linos-terminal.desktop", "usr/share/applications", False),
+            ("config/bin/linos-terminal", "usr/bin", True),
         ],
     },
 ]
@@ -125,7 +147,7 @@ def normalize_file_crlf(file_path: Path):
             if b"\r\n" in content:
                 ext = file_path.suffix.lower()
                 name = file_path.name.lower()
-                if ext in (".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".txt", ".conf") or name in ("control", "postinst", "linos-settings", "linos-session", "autostart"):
+                if ext in (".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".txt", ".conf") or name in ("control", "postinst", "linos-settings", "linos-terminal", "linos-session", "autostart"):
                     file_path.write_bytes(content.replace(b"\r\n", b"\n"))
     except Exception:
         pass

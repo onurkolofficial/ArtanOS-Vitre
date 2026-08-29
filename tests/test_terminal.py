@@ -1,0 +1,225 @@
+"""
+LinOS Terminal - Comprehensive Unit Test Suite
+Tests configuration, themes, PTY sessions, VT100 parser, tab view, settings dialog, and main window.
+"""
+
+import sys
+import unittest
+from pathlib import Path
+
+# Add project root to sys.path
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon
+
+from src.linos_terminal.config import TerminalConfig, terminal_config, DEFAULT_CONFIG
+from src.linos_terminal.themes import BUILTIN_THEMES, ThemeResolver
+from src.linos_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
+from src.linos_terminal.terminal_widget import TerminalWidget, TerminalSearchBar
+from src.linos_terminal.tab_bar import LinOSTabBar, TabItemWidget
+from src.linos_terminal.tab_view import LinOSTabView, TerminalPaneContainer
+from src.linos_terminal.settings_dialog import TerminalSettingsDialog
+from src.linos_terminal.window import TerminalWindow
+
+
+class TestLinOSTerminal(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance()
+        if not cls.app:
+            cls.app = QApplication(sys.argv)
+
+    def test_terminal_config(self):
+        """Tests configuration loading, setting, and subscriber notification."""
+        cfg = TerminalConfig()
+        initial_font_size = cfg.font_size
+        
+        # Test property access
+        self.assertIsInstance(cfg.font_family, str)
+        self.assertIsInstance(cfg.font_size, int)
+        self.assertIsInstance(cfg.theme_name, str)
+        self.assertIsInstance(cfg.opacity, float)
+        self.assertIsInstance(cfg.cursor_shape, str)
+
+        # Test subscriber notification
+        notified = []
+        def on_change(k, v):
+            notified.append((k, v))
+
+        cfg.subscribe(on_change)
+        cfg.set("font_size", 18, auto_save=False)
+        self.assertEqual(cfg.font_size, 18)
+        self.assertIn(("font_size", 18), notified)
+
+        # Test shell & dir resolution
+        shell = cfg.get_resolved_shell()
+        self.assertTrue(len(shell) > 0)
+        wdir = cfg.get_resolved_working_dir()
+        self.assertTrue(len(wdir) > 0)
+
+        # Reset to initial
+        cfg.set("font_size", initial_font_size, auto_save=False)
+
+    def test_themes_and_resolver(self):
+        """Tests built-in themes, ANSI 16 palette generation, and TrueColor parsing."""
+        self.assertIn("linos-dark", BUILTIN_THEMES)
+        self.assertIn("linos-cyberpunk", BUILTIN_THEMES)
+        self.assertIn("dracula", BUILTIN_THEMES)
+        self.assertIn("nord", BUILTIN_THEMES)
+        self.assertIn("monokai", BUILTIN_THEMES)
+        self.assertIn("matrix-green", BUILTIN_THEMES)
+
+        theme = ThemeResolver.get_theme("linos-dark")
+        self.assertEqual(theme["id"], "linos-dark")
+
+        ansi_colors = ThemeResolver.get_ansi_colors(theme)
+        self.assertEqual(len(ansi_colors), 16)
+        for col in ansi_colors:
+            self.assertIsInstance(col, QColor)
+            self.assertTrue(col.isValid())
+
+        pal = ThemeResolver.get_palette_qcolors(theme)
+        self.assertIn("background", pal)
+        self.assertIn("foreground", pal)
+        self.assertIn("cursor", pal)
+        self.assertIn("selection", pal)
+
+    def test_terminal_buffer_and_vt_parser(self):
+        """Tests ANSI parser, cursor positioning, SGR formatting, and buffer scrolling."""
+        buf = TerminalBuffer(cols=80, rows=24)
+        parser = VtParser(buf)
+        
+        bell_called = [False]
+        buf.on_bell = lambda: bell_called.__setitem__(0, True)
+
+        title_called = []
+        buf.on_title_changed = lambda t: title_called.append(t)
+
+        # 1. Plain text feed
+        parser.feed_text("Hello LinOS Terminal!\r\n")
+        self.assertIn("Hello LinOS Terminal!", buf.get_full_plain_text())
+
+        # 2. ANSI Bold & Color SGR
+        # \x1b[1;32m -> Bold Green
+        parser.feed_text("\x1b[1;32mSUCCESS\x1b[0m\r\n")
+        full_text = buf.get_full_plain_text()
+        self.assertIn("SUCCESS", full_text)
+
+        # 3. 24-bit TrueColor RGB
+        # \x1b[38;2;56;189;248m -> LinOS Cyan
+        parser.feed_text("\x1b[38;2;56;189;248mCYAN_TEXT\x1b[0m\r\n")
+        self.assertIn("CYAN_TEXT", buf.get_full_plain_text())
+
+        # 4. Cursor movement & Clear Screen
+        parser.feed_text("\x1b[2J")  # Clear screen
+        self.assertEqual(buf.cursor_x, 0)
+        self.assertEqual(buf.cursor_y, 0)
+
+        # 5. Bell character
+        parser.feed_text("\a")
+        self.assertTrue(bell_called[0])
+
+        # 6. OSC Title sequence
+        parser.feed_text("\x1b]0;LinOS Workspace\x07")
+        self.assertIn("LinOS Workspace", title_called)
+
+    def test_tab_bar_and_tab_view(self):
+        """Tests LinOSTabBar and LinOSTabView creation, switching, and splitting."""
+        tab_view = LinOSTabView()
+        
+        # Create tabs
+        t1 = tab_view.create_tab(title="Tab 1")
+        t2 = tab_view.create_tab(title="Tab 2")
+        self.assertEqual(tab_view.tab_bar.get_tab_count(), 2)
+
+        # Switch tab
+        tab_view.switch_to_tab(t1)
+        self.assertEqual(tab_view.tab_bar.active_tab_id, t1)
+
+        # Next / Prev tab
+        tab_view.switch_next_tab()
+        self.assertEqual(tab_view.tab_bar.active_tab_id, t2)
+        tab_view.switch_prev_tab()
+        self.assertEqual(tab_view.tab_bar.active_tab_id, t1)
+
+        # Split active tab
+        tab_view.split_active(Qt.Orientation.Horizontal)
+        container = tab_view.tab_containers[t1]
+        self.assertEqual(len(container.terminals), 2)
+
+        # Close tab
+        tab_view.close_tab(t2)
+        self.assertEqual(tab_view.tab_bar.get_tab_count(), 1)
+
+    def test_settings_dialog(self):
+        """Tests TerminalSettingsDialog instantiation and controls."""
+        dlg = TerminalSettingsDialog()
+        self.assertEqual(dlg.tabs.count(), 4)
+        
+        # Verify Typography controls
+        self.assertGreater(dlg.size_spin.value(), 0)
+        dlg.size_spin.setValue(16)
+        self.assertEqual(terminal_config.font_size, 16)
+
+        # Verify Theme cards
+        self.assertIn("linos-dark", dlg.theme_cards)
+        self.assertIn("linos-cyberpunk", dlg.theme_cards)
+
+        # Verify Opacity slider
+        dlg.opacity_slider.setValue(90)
+        self.assertEqual(terminal_config.opacity, 0.90)
+
+    def test_multimodal_icon_helper(self):
+        """Tests IconHelper with SVG names, Emojis, and vector fallbacks."""
+        from src.linos_terminal.icon_helper import IconHelper
+
+        # 1. Standard SVGs
+        pm_term = IconHelper.pixmap("terminal", "#38bdf8", 16)
+        self.assertFalse(pm_term.isNull())
+        self.assertEqual(pm_term.width(), 16)
+
+        pm_settings = IconHelper.pixmap("settings", "#ffffff", 24)
+        self.assertFalse(pm_settings.isNull())
+
+        # 2. Emoji rendering
+        pm_emoji = IconHelper.pixmap("💻", "#38bdf8", 20)
+        self.assertFalse(pm_emoji.isNull())
+        self.assertEqual(pm_emoji.width(), 20)
+
+        pm_gear = IconHelper.pixmap("⚙️", "#e2e8f0", 18)
+        self.assertFalse(pm_gear.isNull())
+
+        # 3. QIcon wrappers
+        ic = IconHelper.icon("terminal")
+        self.assertIsInstance(ic, QIcon)
+        self.assertFalse(ic.isNull())
+
+    def test_terminal_window_creation(self):
+        """Tests TerminalWindow instantiation, header buttons, and shortcuts."""
+        win = TerminalWindow()
+        self.assertIsNotNone(win.titlebar)
+        self.assertIsNotNone(win.tab_view)
+        self.assertIsNotNone(win.settings_btn)
+        self.assertIsNotNone(win.split_h_btn)
+        self.assertIsNotNone(win.split_v_btn)
+        self.assertIsNotNone(win.search_btn)
+        self.assertIsNotNone(win.quick_cmd_btn)
+
+        # Verify buttons have icons
+        self.assertFalse(win.settings_btn.icon().isNull())
+        self.assertFalse(win.split_h_btn.icon().isNull())
+        self.assertFalse(win.split_v_btn.icon().isNull())
+        self.assertFalse(win.search_btn.icon().isNull())
+        self.assertFalse(win.quick_cmd_btn.icon().isNull())
+
+        # Verify initial tab exists
+        self.assertGreaterEqual(win.tab_view.tab_bar.get_tab_count(), 1)
+        win.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

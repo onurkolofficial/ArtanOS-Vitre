@@ -112,23 +112,24 @@ class SegmentedButtonGroup(QWidget):
         self._buttons = {}
 
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(2, 2, 2, 2)
+        self._layout.setContentsMargins(3, 3, 3, 3)
         self._layout.setSpacing(4)
 
         self.setStyleSheet("""
             QWidget {
                 background: rgba(0, 0, 0, 0.25);
                 border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 6px;
+                border-radius: 8px;
             }
             QPushButton {
                 background: transparent;
                 border: none;
-                border-radius: 4px;
-                padding: 5px 12px;
-                font-size: 11.5px;
+                border-radius: 6px;
+                padding: 9px 16px;
+                font-size: 12.5px;
                 font-weight: 500;
                 color: #a1a1aa;
+                min-height: 20px;
             }
             QPushButton:hover {
                 color: #ffffff;

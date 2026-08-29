@@ -1,13 +1,41 @@
 #!/bin/sh
-# LinOS Native Shell - autostart (runs inside the Wayland compositor session)
-# Launches the PySide6 desktop shell. The web-app HTTP server is started
-# separately by linos-session so the bundled web apps keep working.
-export QT_QPA_PLATFORM="wayland;xcb"
+# LinOS Native Shell - Autostart Script
+# Runs inside the active Wayland compositor (labwc / wayfire / sway / weston) or X11 session.
+
 export XDG_CURRENT_DESKTOP=LinOS
+export XDG_SESSION_DESKTOP=LinOS
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+export PYTHONPATH="/usr/lib/linos:$PYTHONPATH"
+
+if [ -n "$WAYLAND_DISPLAY" ]; then
+  export QT_QPA_PLATFORM="wayland;xcb"
+else
+  export QT_QPA_PLATFORM="xcb"
+fi
 
 LOG=/tmp/linos.log
-echo "[$(date)] native autostart" >> "$LOG"
+echo "[$(date)] native autostart başladı (WAYLAND_DISPLAY=$WAYLAND_DISPLAY, DISPLAY=$DISPLAY)" > "$LOG"
 
+# 1. Background Wallpaper Immediate Fallback (swaybg)
+if command -v swaybg >/dev/null 2>&1; then
+  for wp in /usr/share/backgrounds/linos/wallpaper_1.jpg \
+            /usr/share/backgrounds/linos/wallpaper_2.jpg \
+            /usr/share/backgrounds/linos/*.jpg; do
+    if [ -f "$wp" ]; then
+      echo "[$(date)] swaybg başlatılıyor: $wp" >> "$LOG"
+      swaybg -i "$wp" -m fill >>"$LOG" 2>&1 &
+      break
+    fi
+  done
+fi
+
+# 2. Kill any stale shell instances before launch
+pkill -f "linos_shell/main.py" 2>/dev/null || true
+sleep 0.3
+
+# 3. Launch LinOS Native Desktop Shell
+echo "[$(date)] linos-shell python başlatılıyor..." >> "$LOG"
 python3 /usr/lib/linos/src/linos_shell/main.py >>"$LOG" 2>&1 &
-echo $! > /tmp/linos-shell.pid
+SHELL_PID=$!
+echo "$SHELL_PID" > /tmp/linos-shell.pid
+echo "[$(date)] linos-shell PID: $SHELL_PID" >> "$LOG"

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=LinOS Terminal
+Name[tr]=LinOS Terminal
+Name[en]=LinOS Terminal
+Comment=Modern ve sekmeli LinOS terminal emülatörü
+Comment[tr]=Modern ve sekmeli LinOS terminal emülatörü
+Comment[en]=Modern and tabbed LinOS terminal emulator
+Exec=linos-terminal
+Icon=utilities-terminal
+Categories=System;TerminalEmulator;Utility;
+Keywords=Terminal;Console;Shell;Bash;Zsh;Command;Prompt;Komut;Kabuk;
+StartupNotify=true
+Terminal=false

@@ -30,6 +30,8 @@ class ConfigManager:
         self._initialized = True
         self._config: Dict[str, Any] = {}
         self._observers: List[Callable[[str, Any], None]] = []
+        self._last_mtime: float = 0.0
+        self._watcher = None
         self.load()
 
     def get_default_config(self) -> Dict[str, Any]:
@@ -66,6 +68,7 @@ class ConfigManager:
                 "opacity": 0.9,
                 "showClock": True,
                 "clockFormat": "24h",
+                "showSeconds": False,
                 "showWorkspaces": True,
                 "showBattery": True,
                 "showNetwork": True,
@@ -109,7 +112,12 @@ class ConfigManager:
                 "soundEnabled": True,
                 "timeoutMs": 5000,
                 "position": "top-right",
-                "maxVisible": 4
+                "maxVisible": 4,
+                "fullscreen": False
+            },
+            "quickSettings": {
+                "fullscreen": False,
+                "columns": 2
             }
         }
 
@@ -117,6 +125,7 @@ class ConfigManager:
         defaults = self.get_default_config()
         if USER_CONFIG_FILE.exists():
             try:
+                self._last_mtime = USER_CONFIG_FILE.stat().st_mtime
                 with open(USER_CONFIG_FILE, "r", encoding="utf-8") as f:
                     user_data = json.load(f)
                 self._config = self._deep_merge(defaults, user_data)
@@ -126,11 +135,39 @@ class ConfigManager:
         else:
             self._config = copy.deepcopy(defaults)
 
+    def check_for_external_changes(self) -> bool:
+        """Checks if config file was modified externally on disk, reloads and notifies observers."""
+        if not USER_CONFIG_FILE.exists():
+            return False
+        try:
+            mtime = USER_CONFIG_FILE.stat().st_mtime
+            if mtime > self._last_mtime:
+                old_config = copy.deepcopy(self._config)
+                self.load()
+                self._notify_diff(old_config, self._config)
+                return True
+        except Exception as e:
+            print(f"[Config] Error checking file mtime: {e}")
+        return False
+
+    def _notify_diff(self, old_dict: dict, new_dict: dict, prefix: str = ""):
+        all_keys = set(old_dict.keys()) | set(new_dict.keys())
+        for k in all_keys:
+            key_path = f"{prefix}.{k}" if prefix else k
+            old_val = old_dict.get(k)
+            new_val = new_dict.get(k)
+            if isinstance(old_val, dict) and isinstance(new_val, dict):
+                self._notify_diff(old_val, new_val, key_path)
+            elif old_val != new_val:
+                self._notify(key_path, new_val)
+
     def save(self) -> bool:
         try:
             USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
             with open(USER_CONFIG_FILE, "w", encoding="utf-8") as f:
                 json.dump(self._config, f, indent=2, ensure_ascii=False)
+            if USER_CONFIG_FILE.exists():
+                self._last_mtime = USER_CONFIG_FILE.stat().st_mtime
             return True
         except Exception as e:
             print(f"[Config] Failed to save config: {e}")
@@ -167,11 +204,11 @@ class ConfigManager:
             self._observers.remove(callback)
 
     def _notify(self, key_path: str, value: Any) -> None:
-        for obs in self._observers:
+        for obs in list(self._observers):
             try:
                 obs(key_path, value)
             except Exception as e:
-                print(f"[Config] Observer error: {e}")
+                print(f"[Config] Observer error for '{key_path}': {e}")
 
     def _deep_merge(self, base: dict, override: dict) -> dict:
         result = copy.deepcopy(base)
@@ -184,3 +221,4 @@ class ConfigManager:
 
 
 config = ConfigManager()
+
