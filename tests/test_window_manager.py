@@ -166,9 +166,10 @@ class TestLinOSWindowManager(unittest.TestCase):
         self.assertEqual(win.titlebar.theme.mode, "light")
 
     def test_open_settings_and_terminal_embedded(self):
-        """Tests opening real LinOS Settings and Terminal widgets in the embedded window host."""
+        """Tests opening real LinOS Settings, Terminal, and Files widgets in the embedded window host."""
         from src.linos_settings.window import create_settings_widget
         from src.linos_terminal.window import create_terminal_widget
+        from src.linos_files.window import create_files_widget
 
         # Open Settings
         settings_win = self.wm.open_app(
@@ -189,6 +190,27 @@ class TestLinOSWindowManager(unittest.TestCase):
         )
         self.assertIsNotNone(terminal_win)
         self.assertTrue(self.wm.is_app_open("linos-terminal"))
+
+        # Open Files
+        files_win = self.wm.open_app(
+            app_id="linos-files",
+            title="Files",
+            content_factory=lambda: create_files_widget(),
+            icon_name="folder"
+        )
+        self.assertIsNotNone(files_win)
+        self.assertTrue(self.wm.is_app_open("linos-files"))
+
+        # Open Store
+        from src.linos_store.window import create_store_widget
+        store_win = self.wm.open_app(
+            app_id="linos-store",
+            title="LinOS Store",
+            content_factory=lambda: create_store_widget(),
+            icon_name="store"
+        )
+        self.assertIsNotNone(store_win)
+        self.assertTrue(self.wm.is_app_open("linos-store"))
 
 
 if __name__ == "__main__":

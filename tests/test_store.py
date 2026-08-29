@@ -1,0 +1,149 @@
+"""
+LinOS Store - Unit Tests
+"""
+
+import sys
+import unittest
+from pathlib import Path
+
+# Ensure project root is in sys.path
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from PySide6.QtWidgets import QApplication
+
+from src.linos_store.models import (
+    StoreCatalog, StoreCategory, AppItem
+)
+from src.linos_store.backend import PackageManagerService
+from src.linos_store.sidebar import StoreSidebar
+from src.linos_store.toolbar import StoreToolbar
+from src.linos_store.views.cards import AppGridCard, AppListRow, HeroBannerCard
+from src.linos_store.views.discover_view import DiscoverView
+from src.linos_store.views.category_view import CategoryView
+from src.linos_store.views.installed_view import InstalledView
+from src.linos_store.views.updates_view import UpdatesView
+from src.linos_store.views.detail_view import AppDetailView
+from src.linos_store.window import StoreContentWidget, LinOSStoreWindow, create_store_widget
+
+
+class TestLinOSStore(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication(sys.argv)
+
+    def setUp(self):
+        self.catalog = StoreCatalog()
+        self.backend = PackageManagerService(self.catalog)
+
+    def test_catalog_query_and_search(self):
+        """Tests catalog retrieval, category grouping, and search indices."""
+        all_apps = self.catalog.get_all_apps()
+        self.assertGreater(len(all_apps), 5)
+
+        # Category filter
+        dev_apps = self.catalog.get_by_category(StoreCategory.DEVELOPMENT)
+        self.assertTrue(any(a.id == "code" for a in dev_apps))
+
+        # Featured and Trending
+        featured = self.catalog.get_featured_apps()
+        self.assertTrue(len(featured) > 0)
+
+        # Search
+        results = self.catalog.search_apps("blender")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].id, "blender")
+
+        results_code = self.catalog.search_apps("code")
+        self.assertTrue(any(a.id == "code" for a in results_code))
+
+    def test_package_manager_service(self):
+        """Tests asynchronous installation, update, and removal execution."""
+        import time
+        app = self.catalog.get_app("blender")
+        self.assertIsNotNone(app)
+        self.assertFalse(app.is_installed)
+
+        # Install
+        ok = self.backend.install_app("blender")
+        self.assertTrue(ok)
+
+        # Wait for simulated thread to complete with event loop processing
+        start_t = time.time()
+        while self.backend.is_busy("blender") and (time.time() - start_t < 3.0):
+            self.app.processEvents()
+            time.sleep(0.02)
+        self.app.processEvents()
+
+        self.assertTrue(app.is_installed)
+
+        # Uninstall
+        ok = self.backend.uninstall_app("blender")
+        self.assertTrue(ok)
+        start_t = time.time()
+        while self.backend.is_busy("blender") and (time.time() - start_t < 3.0):
+            self.app.processEvents()
+            time.sleep(0.02)
+        self.app.processEvents()
+
+        self.assertFalse(app.is_installed)
+
+    def test_store_views_instantiation(self):
+        """Tests view components, detail page, and cards."""
+        sidebar = StoreSidebar(self.catalog)
+        self.assertIsNotNone(sidebar)
+
+        toolbar = StoreToolbar()
+        self.assertIsNotNone(toolbar)
+
+        discover = DiscoverView(self.catalog)
+        self.assertIsNotNone(discover)
+
+        cat_view = CategoryView()
+        cat_view.set_apps(self.catalog.get_all_apps())
+        self.assertIsNotNone(cat_view)
+
+        inst_view = InstalledView(self.catalog)
+        self.assertIsNotNone(inst_view)
+
+        upd_view = UpdatesView(self.catalog)
+        self.assertIsNotNone(upd_view)
+
+        detail_view = AppDetailView()
+        app = self.catalog.get_app("code")
+        detail_view.set_app(app)
+        self.assertEqual(detail_view._app, app)
+
+    def test_embedded_store_widget_and_window(self):
+        """Tests embedded StoreContentWidget and standalone LinOSStoreWindow."""
+        widget = create_store_widget(start_category=StoreCategory.DEVELOPMENT)
+        self.assertIsInstance(widget, StoreContentWidget)
+        self.assertEqual(widget.sidebar._current_category, StoreCategory.DEVELOPMENT)
+
+        # Navigate to detail
+        app = widget.catalog.get_app("code")
+        widget._navigate_to_detail(app)
+        self.assertEqual(widget.stack.currentIndex(), 4)
+        self.assertTrue(widget._history_index > 0)
+
+        # Go back
+        widget.go_back()
+        self.assertEqual(widget.stack.currentIndex(), 1)
+
+        # Live theme adaptability
+        class MockTheme:
+            mode = "light"
+            accent = "#0284c7"
+            text = "#0f172a"
+        
+        widget.update_theme(MockTheme())
+
+        # Standalone window
+        win = LinOSStoreWindow(start_app_id="blender")
+        self.assertIsNotNone(win)
+        self.assertTrue("LinOS" in win.windowTitle())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,62 @@
+# ===========================================================================
+# LinOS Modern Frosted Acrylic Glass GRUB2 Boot Theme
+# ===========================================================================
+
+# Canvas Settings
+desktop-image: "background.png"
+desktop-color: "#0f172a"
+title-text: ""
+
+# ---------------------------------------------------------------------------
+# Elevated Frosted Glass Boot Menu Card
+# ---------------------------------------------------------------------------
++ boot_menu {
+    left = 50%-270
+    top = 50%-130
+    width = 540
+    height = 260
+    menu_pixmap_style = "box_*.png"
+
+    # Items layout & typography
+    item_height = 46
+    item_padding = 10
+    item_spacing = 6
+    icon_width = 22
+    icon_height = 22
+
+    item_font = "DejaVu Sans Regular 14"
+    item_color = "#cbd5e1"
+
+    # Translucent glass highlight pill
+    selected_item_font = "DejaVu Sans Regular 14"
+    selected_item_color = "#ffffff"
+    selected_item_pixmap_style = "select_*.png"
+}
+
+# ---------------------------------------------------------------------------
+# Timeout Notification & Progress
+# ---------------------------------------------------------------------------
++ label {
+    top = 85%
+    left = 50%-250
+    width = 500
+    height = 20
+    align = "center"
+    color = "#94a3b8"
+    font = "DejaVu Sans Regular 11"
+    text = "@TIMEOUT_NOTIFICATION_LONG@"
+}
+
+# ---------------------------------------------------------------------------
+# Bottom Action Hint
+# ---------------------------------------------------------------------------
++ label {
+    top = 92%
+    left = 50%-300
+    width = 600
+    height = 20
+    align = "center"
+    color = "#86efac"
+    font = "DejaVu Sans Regular 11"
+    text = "Use ↑ and ↓ keys to change selection, Enter to confirm"
+}

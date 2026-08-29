@@ -670,6 +670,26 @@ class Desktop(QWidget):
                 initial_size=QSize(860, 540)
             )
             return True
+        elif "files" in clean_id or "nautilus" in clean_id or "thunar" in clean_id or "file-manager" in clean_id:
+            from src.linos_files.window import create_files_widget
+            self.window_manager.open_app(
+                app_id="linos-files",
+                title=_("Files"),
+                content_factory=lambda: create_files_widget(),
+                icon_name="folder",
+                initial_size=QSize(960, 600)
+            )
+            return True
+        elif "store" in clean_id or "software" in clean_id:
+            from src.linos_store.window import create_store_widget
+            self.window_manager.open_app(
+                app_id="linos-store",
+                title=_("LinOS Store"),
+                content_factory=lambda: create_store_widget(),
+                icon_name="store",
+                initial_size=QSize(1040, 680)
+            )
+            return True
         return False
 
     def toggle_embedded_app(self, app_id: str) -> bool:
@@ -693,6 +713,26 @@ class Desktop(QWidget):
                 content_factory=lambda: create_terminal_widget(),
                 icon_name="terminal",
                 initial_size=QSize(860, 540)
+            )
+            return True
+        elif "files" in clean_id or "nautilus" in clean_id or "thunar" in clean_id or "file-manager" in clean_id:
+            from src.linos_files.window import create_files_widget
+            self.window_manager.toggle_app(
+                app_id="linos-files",
+                title=_("Files"),
+                content_factory=lambda: create_files_widget(),
+                icon_name="folder",
+                initial_size=QSize(960, 600)
+            )
+            return True
+        elif "store" in clean_id or "software" in clean_id:
+            from src.linos_store.window import create_store_widget
+            self.window_manager.toggle_app(
+                app_id="linos-store",
+                title=_("LinOS Store"),
+                content_factory=lambda: create_store_widget(),
+                icon_name="store",
+                initial_size=QSize(1040, 680)
             )
             return True
         return False
@@ -808,10 +848,43 @@ class Desktop(QWidget):
             super().mousePressEvent(event)
             return
 
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+
+        # 1. Guard against clicks over Panels
+        for p in getattr(self, "panels", []):
+            if p and p.isVisible() and p.geometry().contains(pos):
+                self._marquee_active = False
+                event.accept()
+                return
+
+        # 2. Guard against clicks over Dock
+        if getattr(self, "dock", None) and self.dock.isVisible() and self.dock.geometry().contains(pos):
+            self._marquee_active = False
+            event.accept()
+            return
+
+        # 3. Guard against clicks over Flyouts
+        for f in (getattr(self, "tray_flyout", None), getattr(self, "quick_settings", None),
+                  getattr(self, "calendar", None), getattr(self, "notif_center", None)):
+            if f and f.isVisible() and f.geometry().contains(pos):
+                self._marquee_active = False
+                event.accept()
+                return
+
+        # 4. Guard against clicks over Window Containers (Activate window instead)
+        if hasattr(self, "window_manager") and self.window_manager:
+            for win in self.window_manager.windows.values():
+                if win.isVisible() and win.geometry().contains(pos):
+                    self._marquee_active = False
+                    win.activate()
+                    event.accept()
+                    return
+
+        # 5. Empty Desktop click: hide flyouts and clear window focus
         self._hide_flyouts()
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.clear_active_focus()
-        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+
         if event.button() == Qt.LeftButton:
             # Check if click is over a shortcut button
             over_button = False

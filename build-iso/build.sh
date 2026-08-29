@@ -99,12 +99,21 @@ lb config \
 mkdir -p config/package-lists
 cp "$SCRIPT_DIR/package-list.chroot" config/package-lists/linos.list.chroot
 
+# Copy Custom LinOS Bootloaders (ISOLINUX, SYSLINUX, GRUB-EFI with wallpaper_3 & LinOS branding)
+echo "[+] LinOS Özel Başlatıcı (ISOLINUX / GRUB) Yapılandırması ekleniyor..."
+mkdir -p config/bootloaders
+if [ -d "$PROJECT_ROOT/config/bootloaders" ]; then
+  cp -r "$PROJECT_ROOT/config/bootloaders"/* config/bootloaders/ 2>/dev/null || true
+fi
+
 # Copy LinOS Desktop Environment and modular apps into chroot overlay
 mkdir -p config/includes.chroot/usr/lib/linos
 mkdir -p config/includes.chroot/usr/share/backgrounds/linos
 mkdir -p config/includes.chroot/usr/share/wayland-sessions
 mkdir -p config/includes.chroot/usr/share/applications
 mkdir -p config/includes.chroot/usr/bin
+mkdir -p config/includes.chroot/etc
+mkdir -p config/includes.chroot/usr/lib
 
 echo "[+] LinOS Masaüstü Ortamı, Modüler Uygulamalar ve Duvar Kağıtları ekleniyor..."
 cp -r "$PROJECT_ROOT/src" config/includes.chroot/usr/lib/linos/
@@ -114,6 +123,17 @@ cp "$PROJECT_ROOT/config/xdg/linos-session.desktop" config/includes.chroot/usr/s
 cp "$PROJECT_ROOT/config/wayland/linos-session" config/includes.chroot/usr/bin/
 chmod +x config/includes.chroot/usr/bin/linos-session
 chmod +x config/includes.chroot/usr/lib/linos/config/wayland/autostart 2>/dev/null || true
+
+# Copy System Identification & Distro Branding (LinOS Linux 1.0)
+if [ -d "$PROJECT_ROOT/config/system" ]; then
+  echo "[+] LinOS Sistem Kimliği (/etc/os-release, /etc/issue, hostname) ekleniyor..."
+  cp "$PROJECT_ROOT/config/system/os-release" config/includes.chroot/usr/lib/os-release 2>/dev/null || true
+  cp "$PROJECT_ROOT/config/system/os-release" config/includes.chroot/etc/os-release 2>/dev/null || true
+  cp "$PROJECT_ROOT/config/system/lsb-release" config/includes.chroot/etc/lsb-release 2>/dev/null || true
+  cp "$PROJECT_ROOT/config/system/issue" config/includes.chroot/etc/issue 2>/dev/null || true
+  cp "$PROJECT_ROOT/config/system/issue.net" config/includes.chroot/etc/issue.net 2>/dev/null || true
+  cp "$PROJECT_ROOT/config/system/hostname" config/includes.chroot/etc/hostname 2>/dev/null || true
+fi
 
 # Copy labwc, wayfire and sway configurations
 mkdir -p config/includes.chroot/etc/xdg/labwc config/includes.chroot/etc/skel/.config/labwc config/includes.chroot/etc/wayfire config/includes.chroot/etc/sway config/includes.chroot/etc/skel/.config/sway config/includes.chroot/etc/skel/.config/wayfire
@@ -138,8 +158,17 @@ if [ -d "$PROJECT_ROOT/config/bin" ]; then
   chmod +x config/includes.chroot/usr/bin/*
 fi
 
-if [ -d "$PROJECT_ROOT/config/xdg/applications" ]; then
-  cp -r "$PROJECT_ROOT/config/xdg/applications"/*.desktop config/includes.chroot/usr/share/applications/
+if [ -d "$PROJECT_ROOT/config/xdg" ]; then
+  cp -r "$PROJECT_ROOT/config/xdg"/*.desktop config/includes.chroot/usr/share/applications/ 2>/dev/null || true
+fi
+
+# Copy LinOS GRUB Boot Theme
+echo "[+] LinOS GRUB Başlatıcı Teması ekleniyor..."
+mkdir -p config/includes.chroot/boot/grub/themes/linos config/includes.chroot/usr/share/grub/themes/linos config/includes.chroot/etc/default/grub.d
+if [ -d "$PROJECT_ROOT/config/grub/themes/linos" ]; then
+  cp -r "$PROJECT_ROOT/config/grub/themes/linos"/* config/includes.chroot/boot/grub/themes/linos/
+  cp -r "$PROJECT_ROOT/config/grub/themes/linos"/* config/includes.chroot/usr/share/grub/themes/linos/
+  cp "$PROJECT_ROOT/config/grub/linos-theme.cfg" config/includes.chroot/etc/default/grub.d/linos-theme.cfg
 fi
 
 # Chromium kiosk politikaları (translate kapatma, DevTools uyarısını engelle vs.)
@@ -156,6 +185,18 @@ cat << 'EOF' > config/hooks/live/99-linos-setup.chroot
 #!/bin/sh
 set -e
 echo "LinOS chroot yapılandırılıyor..."
+
+# Sistem İsmi ve Hostname Yapılandırması
+echo "linos" > /etc/hostname
+if ! grep -q "127.0.1.1 linos" /etc/hosts 2>/dev/null; then
+  echo "127.0.1.1 linos" >> /etc/hosts
+fi
+
+# /etc/os-release güvenceye al
+if [ -f /usr/lib/os-release ]; then
+  cp /usr/lib/os-release /etc/os-release 2>/dev/null || true
+fi
+
 if ! id -u linos >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G sudo,audio,video,render,input,plugdev,netdev -p "" linos
 fi

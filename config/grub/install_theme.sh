@@ -1,0 +1,26 @@
+#!/bin/bash
+# LinOS GRUB Theme Installer Script
+set -e
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "[-] This script must be run as root (sudo ./install_theme.sh)"
+    exit 1
+fi
+
+echo "[+] Installing LinOS GRUB theme..."
+THEME_DIR="/boot/grub/themes/linos"
+mkdir -p "$THEME_DIR"
+cp -r "$(dirname "$0")/themes/linos"/* "$THEME_DIR/"
+
+mkdir -p /etc/default/grub.d
+cp "$(dirname "$0")/linos-theme.cfg" /etc/default/grub.d/linos-theme.cfg
+
+if command -v update-grub >/dev/null 2>&1; then
+    echo "[+] Updating GRUB bootloader configuration..."
+    update-grub
+elif command -v grub-mkconfig >/dev/null 2>&1; then
+    echo "[+] Updating GRUB bootloader configuration via grub-mkconfig..."
+    grub-mkconfig -o /boot/grub/grub.cfg
+fi
+
+echo "[OK] LinOS GRUB theme installed successfully!"

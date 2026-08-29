@@ -1,0 +1,299 @@
+"""
+LinOS Files - File System Model & Services
+High-performance file listing, MIME mapping, sorting, filtering, and watcher.
+"""
+
+import os
+import sys
+import stat
+import mimetypes
+from pathlib import Path
+from datetime import datetime
+from enum import Enum
+from typing import List, Optional, Dict, Any
+
+from PySide6.QtCore import QObject, Signal, QFileSystemWatcher, QTimer
+
+from src.linos_shell.i18n import _
+
+
+class SortField(Enum):
+    NAME = "name"
+    SIZE = "size"
+    DATE = "date"
+    TYPE = "type"
+
+
+class SortOrder(Enum):
+    ASCENDING = "asc"
+    DESCENDING = "desc"
+
+
+class ViewMode(Enum):
+    GRID = "grid"
+    LIST = "list"
+
+
+class FileInfo:
+    """Represents a single file or directory item with rich metadata."""
+    def __init__(self, path: Path):
+        self.path = path
+        self.name = path.name or str(path)
+        self.is_dir = False
+        self.is_symlink = False
+        self.is_hidden = self.name.startswith(".")
+        self.size_bytes = 0
+        self.size_str = "—"
+        self.modified_time: Optional[datetime] = None
+        self.modified_str = "—"
+        self.file_type = _("File")
+        self.icon_name = "file_plus"
+        self.permissions = "—"
+        self.mime_type = "application/octet-stream"
+
+        self._load_metadata()
+
+    def _load_metadata(self):
+        try:
+            st = self.path.lstat()
+            self.is_symlink = stat.S_ISLNK(st.st_mode)
+            
+            # Resolve target if symlink to check is_dir
+            try:
+                target_stat = self.path.stat()
+                self.is_dir = stat.S_ISDIR(target_stat.st_mode)
+                self.size_bytes = target_stat.st_size if not self.is_dir else 0
+                self.modified_time = datetime.fromtimestamp(target_stat.st_mtime)
+            except Exception:
+                self.is_dir = stat.S_ISDIR(st.st_mode)
+                self.size_bytes = st.st_size if not self.is_dir else 0
+                self.modified_time = datetime.fromtimestamp(st.st_mtime)
+
+            if self.modified_time:
+                self.modified_str = self.modified_time.strftime("%d.%m.%Y %H:%M")
+
+            if self.is_dir:
+                self.size_str = "—"
+                self.file_type = _("Folder")
+                self.icon_name = "folder"
+            else:
+                self.size_str = self._format_size(self.size_bytes)
+                self._resolve_type_and_icon()
+
+            # Permissions string
+            self.permissions = stat.filemode(st.st_mode)
+        except Exception:
+            # Inaccessible / special file
+            self.file_type = _("Special File")
+            self.icon_name = "file_plus"
+
+    def _format_size(self, b: int) -> str:
+        if b < 1024:
+            return f"{b} B"
+        elif b < 1024 * 1024:
+            return f"{b / 1024:.1f} KB"
+        elif b < 1024 * 1024 * 1024:
+            return f"{b / (1024 * 1024):.1f} MB"
+        else:
+            return f"{b / (1024 * 1024 * 1024):.2f} GB"
+
+    def _resolve_type_and_icon(self):
+        ext = self.path.suffix.lower()
+        mime, _ = mimetypes.guess_type(str(self.path))
+        self.mime_type = mime or "application/octet-stream"
+
+        if ext in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif", ".ico"):
+            self.file_type = _("Image")
+            self.icon_name = "image"
+        elif ext in (".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv"):
+            self.file_type = _("Video")
+            self.icon_name = "video"
+        elif ext in (".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"):
+            self.file_type = _("Audio")
+            self.icon_name = "volume_high"
+        elif ext in (".zip", ".tar", ".gz", ".xz", ".bz2", ".7z", ".rar", ".deb", ".rpm"):
+            self.file_type = _("Archive")
+            self.icon_name = "package"
+        elif ext in (".py", ".sh", ".bash", ".js", ".ts", ".html", ".css", ".json", ".c", ".cpp", ".h", ".rs", ".go"):
+            self.file_type = _("Source Code")
+            self.icon_name = "file_plus"
+        elif ext in (".txt", ".md", ".log", ".csv", ".ini", ".conf", ".yaml", ".yml"):
+            self.file_type = _("Text Document")
+            self.icon_name = "file_plus"
+        elif ext in (".pdf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ppt", ".pptx"):
+            self.file_type = _("Document")
+            self.icon_name = "file_plus"
+        elif ext in (".desktop", ".bin", ".run") or (self.permissions and "x" in self.permissions):
+            self.file_type = _("Executable")
+            self.icon_name = "zap"
+        else:
+            self.file_type = _("File")
+            self.icon_name = "file_plus"
+
+
+class FileSystemService(QObject):
+    """
+    Core filesystem navigation, indexing, and watcher service.
+    """
+    directory_changed = Signal(Path)
+    files_updated = Signal(list)  # List[FileInfo]
+    history_changed = Signal(bool, bool)  # (can_back, can_forward)
+    error_occurred = Signal(str)
+
+    def __init__(self, initial_path: Optional[Path] = None, parent=None):
+        super().__init__(parent)
+        self.current_path = (initial_path or Path.home()).resolve()
+        self.history: List[Path] = [self.current_path]
+        self.history_index: int = 0
+        
+        self.show_hidden: bool = False
+        self.search_query: str = ""
+        self.sort_field: SortField = SortField.NAME
+        self.sort_order: SortOrder = SortOrder.ASCENDING
+        self.folders_first: bool = True
+        self.view_mode: ViewMode = ViewMode.GRID
+
+        # File watcher
+        self.watcher = QFileSystemWatcher(self)
+        self.watcher.directoryChanged.connect(self._on_dir_changed_externally)
+
+        self._cached_files: List[FileInfo] = []
+
+    def set_path(self, path: Path, add_to_history: bool = True) -> bool:
+        """Navigates to a specific directory path."""
+        try:
+            target = path.resolve()
+            if not target.exists() or not target.is_dir():
+                self.error_occurred.emit(_("Directory does not exist or is inaccessible."))
+                return False
+
+            self.current_path = target
+
+            if add_to_history:
+                # Truncate forward history
+                self.history = self.history[:self.history_index + 1]
+                self.history.append(target)
+                self.history_index = len(self.history) - 1
+
+            self._update_watcher()
+            self._update_history_state()
+            self.directory_changed.emit(self.current_path)
+            self.refresh()
+            return True
+        except Exception as e:
+            self.error_occurred.emit(str(e))
+            return False
+
+    def go_back(self) -> bool:
+        if self.can_go_back():
+            self.history_index -= 1
+            target = self.history[self.history_index]
+            return self.set_path(target, add_to_history=False)
+        return False
+
+    def go_forward(self) -> bool:
+        if self.can_go_forward():
+            self.history_index += 1
+            target = self.history[self.history_index]
+            return self.set_path(target, add_to_history=False)
+        return False
+
+    def go_up(self) -> bool:
+        parent = self.current_path.parent
+        if parent != self.current_path:
+            return self.set_path(parent)
+        return False
+
+    def can_go_back(self) -> bool:
+        return self.history_index > 0
+
+    def can_go_forward(self) -> bool:
+        return self.history_index < len(self.history) - 1
+
+    def _update_history_state(self):
+        self.history_changed.emit(self.can_go_back(), self.can_go_forward())
+
+    def _update_watcher(self):
+        # Remove old directories and watch current
+        watched = self.watcher.directories()
+        if watched:
+            self.watcher.removePaths(watched)
+        if self.current_path.exists():
+            self.watcher.addPath(str(self.current_path))
+
+    def _on_dir_changed_externally(self, path: str):
+        if Path(path) == self.current_path:
+            self.refresh()
+
+    def refresh(self):
+        """Scans current directory, applies filters and sorts."""
+        try:
+            raw_items: List[FileInfo] = []
+            with os.scandir(self.current_path) as it:
+                for entry in it:
+                    p = Path(entry.path)
+                    raw_items.append(FileInfo(p))
+
+            self._cached_files = raw_items
+            filtered = self._apply_filters_and_sort(raw_items)
+            self.files_updated.emit(filtered)
+        except Exception as e:
+            self.error_occurred.emit(f"{_('Error reading directory')}: {e}")
+            self.files_updated.emit([])
+
+    def set_search_query(self, query: str):
+        self.search_query = query.strip().lower()
+        filtered = self._apply_filters_and_sort(self._cached_files)
+        self.files_updated.emit(filtered)
+
+    def set_show_hidden(self, show: bool):
+        if self.show_hidden != show:
+            self.show_hidden = show
+            filtered = self._apply_filters_and_sort(self._cached_files)
+            self.files_updated.emit(filtered)
+
+    def set_sorting(self, field: SortField, order: SortOrder):
+        self.sort_field = field
+        self.sort_order = order
+        filtered = self._apply_filters_and_sort(self._cached_files)
+        self.files_updated.emit(filtered)
+
+    def set_view_mode(self, mode: ViewMode):
+        self.view_mode = mode
+
+    def _apply_filters_and_sort(self, items: List[FileInfo]) -> List[FileInfo]:
+        res = []
+        for item in items:
+            # Hidden filter
+            if not self.show_hidden and item.is_hidden:
+                continue
+            # Search query filter
+            if self.search_query and self.search_query not in item.name.lower():
+                continue
+            res.append(item)
+
+        # Sort key helper
+        def sort_key(item: FileInfo):
+            if self.sort_field == SortField.NAME:
+                val = item.name.lower()
+            elif self.sort_field == SortField.SIZE:
+                val = item.size_bytes
+            elif self.sort_field == SortField.DATE:
+                val = item.modified_time.timestamp() if item.modified_time else 0
+            elif self.sort_field == SortField.TYPE:
+                val = (item.file_type.lower(), item.name.lower())
+            else:
+                val = item.name.lower()
+            return val
+
+        reverse = (self.sort_order == SortOrder.DESCENDING)
+
+        if self.folders_first:
+            folders = [i for i in res if i.is_dir]
+            files = [i for i in res if not i.is_dir]
+            folders.sort(key=sort_key, reverse=reverse)
+            files.sort(key=sort_key, reverse=reverse)
+            return folders + files
+        else:
+            res.sort(key=sort_key, reverse=reverse)
+            return res

@@ -1228,6 +1228,15 @@ class Panel(QFrame):
         self._vol = new
         self.bridge.set_volume(new)
 
+    def mousePressEvent(self, event):
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        event.accept()
+
 
 # --------------------------------------------------------------------------- #
 # System Tray Flyout (#tray-panel-top)

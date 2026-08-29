@@ -370,6 +370,25 @@ class LinOSWindowContainer(QWidget):
         self.content_layout.setSpacing(0)
 
         self.root_layout.addWidget(self.content_area, 1)
+        self._install_focus_filter_recursive(self.titlebar)
+
+    def _install_focus_filter_recursive(self, widget: Optional[QWidget]):
+        if not widget:
+            return
+        widget.installEventFilter(self)
+        for child in widget.findChildren(QWidget):
+            child.installEventFilter(self)
+
+    def childEvent(self, event):
+        super().childEvent(event)
+        if event.type() == QEvent.Type.ChildAdded and event.child().isWidgetType():
+            self._install_focus_filter_recursive(event.child())
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
+            if not getattr(self, "_is_active", False):
+                self.activate()
+        return super().eventFilter(watched, event)
 
     def set_content_widget(self, widget: QWidget):
         """Attaches application content widget inside the container."""
@@ -380,6 +399,7 @@ class LinOSWindowContainer(QWidget):
         widget.setParent(self.content_area)
         self._content_widget = widget
         self.content_layout.addWidget(widget, 1)
+        self._install_focus_filter_recursive(widget)
         if hasattr(widget, "update_theme") and self.theme:
             try:
                 widget.update_theme(self.theme)
@@ -512,17 +532,15 @@ class LinOSWindowContainer(QWidget):
     # 8-Direction Window Resizing
     # --------------------------------------------------------------------------- #
     def mousePressEvent(self, event: QMouseEvent):
+        self.activate()
         if event.button() == Qt.MouseButton.LeftButton:
-            self.activate()
             pos = event.pos()
             edge = self._get_resize_edge(pos)
             if edge != 0 and self.window_state != WindowState.MAXIMIZED:
                 self._resizing = True
                 self._resize_edge = edge
                 self._drag_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-                event.accept()
-                return
-        super().mousePressEvent(event)
+        event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent):
         pos = event.pos()
@@ -539,7 +557,7 @@ class LinOSWindowContainer(QWidget):
         self._resizing = False
         self._drag_pos = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
-        super().mouseReleaseEvent(event)
+        event.accept()
 
     def _get_resize_edge(self, pos: QPoint) -> int:
         if self.window_state == WindowState.MAXIMIZED:
