@@ -61,7 +61,7 @@ def main():
     parser.add_argument(
         "-v", "--version",
         action="version",
-        version="LinOS Settings 1.0.0 (Karakurt)"
+        version="LinOS Settings 1.0.0.202609 (Karakurt)"
     )
 
     args = parser.parse_args()

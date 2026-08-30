@@ -14,10 +14,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUTPUT_DIR="$SCRIPT_DIR/output"
 
-# Single source of truth: config/linos-default-config.json version (e.g. "1.0.0" -> "1.0")
-PKG_VERSION="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PROJECT_ROOT/config/linos-default-config.json" | head -n 1)"
-DISTRO_VERSION="${PKG_VERSION%.*}"
-DISTRO_VERSION="${DISTRO_VERSION:-1.0}"
+DISTRO_VERSION="${DISTRO_VERSION:-1.0.0.202609}"
 
 echo "============================================================"
 echo "  🚀 $DISTRO_NAME $DISTRO_VERSION Live ISO İnşa Süreci Başlatılıyor"
@@ -88,7 +85,7 @@ lb config \
   --keyring-packages "debian-archive-keyring" \
   --bootappend-live "boot=live components quiet splash username=linos hostname=linos" \
   --apt-source-archives false \
-  --bootloader "syslinux,grub-efi" \
+  --bootloader "grub-pc,grub-efi" \
   --iso-application "$DISTRO_NAME Linux" \
   --iso-publisher "$DISTRO_NAME Team" \
   --iso-volume "$DISTRO_NAME-$DISTRO_VERSION-$ARCH" \
@@ -99,12 +96,40 @@ lb config \
 mkdir -p config/package-lists
 cp "$SCRIPT_DIR/package-list.chroot" config/package-lists/linos.list.chroot
 
-# Copy Custom LinOS Bootloaders (ISOLINUX, SYSLINUX, GRUB-EFI with wallpaper_3 & LinOS branding)
-echo "[+] LinOS Özel Başlatıcı (ISOLINUX / GRUB) Yapılandırması ekleniyor..."
+# Copy Custom LinOS Bootloaders (Unified GRUB-PC & GRUB-EFI with wallpaper_3 & LinOS branding)
+echo "[+] LinOS Özel GRUB2 Başlatıcı Yapılandırması ekleniyor..."
 mkdir -p config/bootloaders
 if [ -d "$PROJECT_ROOT/config/bootloaders" ]; then
   cp -r "$PROJECT_ROOT/config/bootloaders"/* config/bootloaders/ 2>/dev/null || true
 fi
+
+# Copy GRUB themes and configs into binary and chroot overlays
+mkdir -p config/includes.binary/boot/grub/themes/linos
+mkdir -p config/includes.binary/boot/grub/fonts
+mkdir -p config/includes.chroot/boot/grub/themes/linos
+mkdir -p config/includes.chroot/boot/grub/fonts
+
+if [ -d "$PROJECT_ROOT/config/grub/themes/linos" ]; then
+  cp -r "$PROJECT_ROOT/config/grub/themes/linos"/* config/includes.binary/boot/grub/themes/linos/ 2>/dev/null || true
+  cp -r "$PROJECT_ROOT/config/grub/themes/linos"/* config/includes.chroot/boot/grub/themes/linos/ 2>/dev/null || true
+fi
+
+if [ -f "$PROJECT_ROOT/config/bootloaders/grub-pc/grub.cfg" ]; then
+  cp "$PROJECT_ROOT/config/bootloaders/grub-pc/grub.cfg" config/includes.binary/boot/grub/grub.cfg 2>/dev/null || true
+  cp "$PROJECT_ROOT/config/bootloaders/grub-pc/grub.cfg" config/includes.binary/boot/grub/config.cfg 2>/dev/null || true
+  cp "$PROJECT_ROOT/config/bootloaders/grub-pc/grub.cfg" config/includes.binary/boot/grub/live.cfg 2>/dev/null || true
+fi
+
+# Copy unicode.pf2 from build host if available
+for font_loc in /usr/share/grub/unicode.pf2 /boot/grub/fonts/unicode.pf2 /usr/share/grub2/unicode.pf2; do
+  if [ -f "$font_loc" ]; then
+    cp "$font_loc" config/includes.binary/boot/grub/fonts/ 2>/dev/null || true
+    cp "$font_loc" config/includes.binary/boot/grub/themes/linos/ 2>/dev/null || true
+    cp "$font_loc" config/includes.chroot/boot/grub/fonts/ 2>/dev/null || true
+    cp "$font_loc" config/includes.chroot/boot/grub/themes/linos/ 2>/dev/null || true
+    break
+  fi
+done
 
 # Copy LinOS Desktop Environment and modular apps into chroot overlay
 mkdir -p config/includes.chroot/usr/lib/linos

@@ -26,9 +26,8 @@ Bu belge, LinOS masaüstü ortamının Debian `.deb` paketlerinin derlenmesi, Wi
 | Bileşen | Minimum Sürüm |
 | :--- | :--- |
 | Python | 3.10+ |
-| Node.js (isteğe bağlı) | 18+ (npm start canlı önizleme sunucusu için) |
-| Web Tarayıcısı | Firefox 115+ / Chromium 120+ / Edge |
-| İşletim Sistemi | Herhangi (Windows / Linux / macOS) |
+| PySide6 | 6.4+ (Qt6) |
+| İşletim Sistemi | Herhangi (Linux, Windows, macOS) |
 
 ### Debian Paketi Derleme
 
@@ -42,7 +41,7 @@ Bu belge, LinOS masaüstü ortamının Debian `.deb` paketlerinin derlenmesi, Wi
 
 | Bileşen | Açıklama |
 | :--- | :--- |
-| İşletim Sistemi | Debian 12+ veya Ubuntu 22.04+ (veya Windows üzerinde WSL2) |
+| İşletim Sistemi | Debian 12+ (veya Windows üzerinde WSL2) |
 | `live-build` | `sudo apt install live-build` |
 | `debootstrap` | `sudo apt install debootstrap` |
 | `xorriso` | `sudo apt install xorriso` |
@@ -53,47 +52,50 @@ Bu belge, LinOS masaüstü ortamının Debian `.deb` paketlerinin derlenmesi, Wi
 
 ## Geliştirme Ortamında Çalıştırma & Önizleme
 
-LinOS masaüstü ortamı geliştirme sırasında herhangi bir tarayıcıda önizlenebilir:
-
-### Yöntem 1: Node.js Önizleme Sunucusu (Önerilen)
+LinOS yerel PySide6 masaüstü ortamını test etmek için:
 
 ```bash
-# Bağımlılık gerektirmeden dahili script ile başlatır
-npm start
-# veya
-node scripts/preview.js
-```
-
-### Yöntem 2: Python Backend ile Başlatma
-
-```bash
-# Varsayılan ayarlarla başlat (port 8080, tarayıcı otomatik açılır)
+# Masaüstü kabuğunu başlatın
+make preview
+# veya doğrudan:
 python3 src/linos_shell/main.py
 
-# Belirli bir port ile başlat
-python3 src/linos_shell/main.py --port 3000
-
-# Tarayıcı otomatik açılmasın (sadece sunucu çalışsın)
-python3 src/linos_shell/main.py --no-browser
-
-# Önizleme modunda başlat
-python3 src/linos_shell/main.py --preview
+# Tekil uygulamaları bağımsız çalıştırma:
+python3 src/linos_settings/main.py  # Ayarlar
+python3 src/linos_terminal/main.py  # Terminal
+python3 src/linos_files/main.py     # Dosya Yöneticisi
+python3 src/linos_store/main.py     # Yazılım Mağazası
 ```
-
-Tarayıcıda `http://127.0.0.1:8080/src/linos_shell/ui/index.html` adresinden arayüze erişilebilir.
 
 ---
 
 ## Debian Paketleri Derleme
 
-LinOS modüler çoklu paket (multi-binary) mimarisine sahiptir. Tek bir komutla 10 bağımsız `.deb` paketi derlenir.
+LinOS modüler çoklu paket mimarisine sahiptir. Tek bir komutla 5 bağımsız `.deb` paketi derlenir.
 
 ### Derleme Komutu
 
 ```bash
-python3 scripts/build_deb.py            # veya: make deb / npm run build:deb
-python3 scripts/build_deb.py --list     # Manifestodaki paketleri listele
+python3 scripts/build_deb.py            # veya: make deb
+python3 scripts/build_deb.py --list     # Paketleri listele
 python3 scripts/build_deb.py --only linos-terminal linos-files
+```
+
+Derlenen paketler `dist/` klasörüne kaydedilir:
+* `linos-desktop_1.0.0.202609-1_all.deb`
+* `linos-settings_1.0.0.202609-1_all.deb`
+* `linos-terminal_1.0.0.202609-1_all.deb`
+* `linos-files_1.0.0.202609-1_all.deb`
+* `linos-store_1.0.0.202609-1_all.deb`
+
+---
+
+## GRUB2 Teması ve Başlatıcı Üretimi
+
+GRUB2 açılış teması, canlı ISO başlatıcıları ve sistem kimlik dosyalarını tek komutla üretmek için:
+
+```bash
+python3 scripts/generate_grub_theme.py
 ```
 
 Paket derleme ve bütünlük doğrulama testini çalıştırmak için:

@@ -23,36 +23,36 @@ Bu belge, LinOS masaüstü ortamının genel mimarisini, katman yapısını, mod
 
 ## Genel Bakış
 
-LinOS, Debian GNU/Linux üzerine inşa edilmiş, Wayland-native bir masaüstü ortamıdır. Mimari olarak iki ana katmandan oluşur:
+LinOS, Debian GNU/Linux üzerine inşa edilmiş, yerel PySide6 (Qt6) tabanlı, donanım hızlandırmalı modern bir masaüstü ortamıdır. Mimari olarak doğrudan yerel pencere yönetimi ve sistem servisleriyle entegre çalışır:
 
-1. **Python Backend** — Sistem servisleri, yapılandırma yönetimi ve HTTP sunucu
-2. **Web Frontend** — HTML/CSS/JS tabanlı modüler masaüstü kabuğu
-
-Backend, sistem donanımıyla (ses, ağ, pil, ekran) iletişimi sağlar; Frontend ise kullanıcı arayüzünü, pencere yönetimini ve uygulama deneyimini sunar.
+1. **Donanım & Sistem Servis Katmanı** — PipeWire, NetworkManager, UPower, BlueZ ve D-Bus servisleri
+2. **Yerel Masaüstü Kabuğu (`linos-shell`)** — PySide6 tabanlı panel, dock, başlatıcı ve akrilik cam bileşenleri
+3. **Entegre Pencere Yöneticisi (`LinOSWindowManager`)** — Kabuk içine gömülü, başlık çubukları, gölgeler, Z-Order odaklanma ve pencereleri yöneten orkestrasyon motoru
+4. **Yerel Modüler Uygulamalar** — Bağımsız olarak çalışan LinOS Ayarlar, LinOS Terminal, LinOS Dosyalar ve LinOS Mağaza uygulamaları
+5. **Birleşik GRUB2 Açılış Katmanı** — 9-slice akrilik cam kartlar, dairesel rozet ikonlar ve yüksekliği artırılmış seçim hapı ile açılış yönetimi
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │                     Kullanıcı                            │
 ├──────────────────────────────────────────────────────────┤
-│              Web Frontend (HTML/CSS/JS)                  │
+│             Yerel PySide6 Masaüstü Ortamı                │
 │  ┌──────────────────────────────────────────────────┐    │
-│  │ LinOSShell (app.js) — Orkestrasyon Motoru        │    │
-│  │  ├── LinOSTerminal (terminal.js)                 │    │
-│  │  ├── LinOSStore (store.js)                       │    │
-│  │  ├── LinOSSettings (settings.js)                 │    │
-│  │  ├── LinOSFiles (files.js)                       │    │
-│  │  └── LinOSSysMon (sysmon.js)                     │    │
+│  │ LinOSWindowManager (window_manager.py)           │    │
+│  │  ├── LinOSSettings (linos_settings/)             │    │
+│  │  ├── LinOSTerminal (linos_terminal/)             │    │
+│  │  ├── LinOSFiles (linos_files/)                   │    │
+│  │  └── LinOSStore (linos_store/)                   │    │
+│  │  └── LinOSShell Widgets (widgets.py, theme.py)   │    │
 │  └──────────────────────────────────────────────────┘    │
 ├──────────────────────────────────────────────────────────┤
-│              Python Backend (HTTP Server)                │
+│              Çekirdek Servisler & D-Bus                  │
 │  ┌──────────────────────────────────────────────────┐    │
-│  │ main.py — HTTP Sunucu + Servis Başlatıcı         │    │
-│  │  ├── core/config.py — Yapılandırma Yöneticisi    │    │
-│  │  ├── core/event_bus.py — Olay Yolu               │    │
-│  │  └── services/ — Sistem Servisleri               │    │
+│  │ core/config.py — JSON Yapılandırma Yöneticisi    │    │
+│  │ core/event_bus.py — Olay Dağıtım Yolu (Pub/Sub)  │    │
+│  │ services/ — Audio, Network, Battery, Power…      │    │
 │  └──────────────────────────────────────────────────┘    │
 ├──────────────────────────────────────────────────────────┤
-│            Wayland Compositor (labwc / Wayfire)          │
+│            Wayland Compositor (labwc / Wayfire) / X11    │
 ├──────────────────────────────────────────────────────────┤
 │            Linux Kernel + PipeWire + NetworkManager      │
 └──────────────────────────────────────────────────────────┘
@@ -74,21 +74,21 @@ Backend, sistem donanımıyla (ses, ağ, pil, ekran) iletişimi sağlar; Fronten
 | **brightnessctl** | Ekran parlaklığı kontrolü |
 | **BlueZ** | Bluetooth cihaz yönetimi |
 
-### Katman 2: Wayland Compositor
+### Katman 2: Görüntü Sunucusu & Compositor
 
 | Bileşen | Sorumluluk |
 | :--- | :--- |
-| **labwc** (birincil) | Pencere yerleşimi, pencere dekorasyonları |
-| **Wayfire** (alternatif) | Efektli compositor, animasyonlar |
-| **XWayland** | X11 uygulamaları için geriye uyumluluk |
+| **labwc** (birincil) | Hafif Wayland pencere sunucusu |
+| **Wayfire** (alternatif) | Animasyonlu Wayland compositor |
+| **XWayland / X11** | Geriye dönük uyumluluk ve yerel X11 desteği |
 
-### Katman 3: Python Backend
+### Katman 3: Çekirdek Servisler ve IPC
 
-Sistem servislerini başlatan, yapılandırmaları yöneten ve Web UI'a HTTP üzerinden hizmet eden katman.
+Python tabanlı, D-Bus ve alt süreçler üzerinden donanım durumunu dinleyen ve `EventBus` üzerinden UI bileşenlerine ileten servis katmanı.
 
-### Katman 4: Web Frontend
+### Katman 4: Masaüstü Kabuğu ve Entegre Pencere Yöneticisi
 
-Tarayıcı/WebView içinde çalışan, masaüstü arayüzünü oluşturan katman. Tüm pencere yönetimi, dock, panel, uygulama başlatıcı ve dahili uygulamalar bu katmanda yaşar.
+`src/linos_shell/` altında yer alan, donanım hızlandırmalı yerel Qt6 bileşenleri. Dahili `LinOSWindowManager` sayesinde kullanıcı ister masaüstü içinde gömülü pencerelerle çalışır, ister bağımsız XDG uygulamalarını açar.
 
 ---
 

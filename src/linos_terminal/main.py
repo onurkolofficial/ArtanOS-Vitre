@@ -52,7 +52,7 @@ def main():
     parser.add_argument(
         "-v", "--version",
         action="version",
-        version="LinOS Terminal 1.0.0 (Karakurt)"
+        version="LinOS Terminal 1.0.0.202609 (Karakurt)"
     )
 
     args, extra_args = parser.parse_known_args()

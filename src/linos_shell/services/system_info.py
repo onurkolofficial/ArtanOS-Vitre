@@ -27,7 +27,7 @@ class SystemInfoService:
         disk_total_gb = 512
         disk_free_gb = 214
         disk_percent = 58
-        os_pretty = "LinOS GNU/Linux 1.0 (Debian 12 Bookworm)"
+        os_pretty = "LinOS Linux 1.0.0.202609 (amd64)"
 
         # Read /proc/cpuinfo
         if os.path.exists("/proc/cpuinfo"):

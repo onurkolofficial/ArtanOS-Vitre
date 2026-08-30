@@ -84,19 +84,37 @@ HTML dosyasını doğrudan herhangi bir modern tarayıcıda açabilirsiniz:
 
 ```bash
 # Proje kök dizininden
-python3 -m pytest tests/ -v
-
+make test
 # Veya doğrudan unittest ile
 python3 -m unittest discover -s tests -v
 ```
 
-### Tek Bir Test Dosyası
+### Tekil Test Modüllerini Çalıştırma
 
 ```bash
-python3 -m unittest tests.test_services -v
+python3 -m unittest tests.test_grub -v                    # GRUB teması & Başlatıcılar
+python3 -m unittest tests.test_store -v                   # LinOS Mağaza
+python3 -m unittest tests.test_files -v                   # LinOS Dosyalar
+python3 -m unittest tests.test_window_manager -v          # Pencere Yöneticisi
+python3 -m unittest tests.test_terminal -v                # LinOS Terminal
+python3 -m unittest tests.test_services_and_settings -v  # Donanım Servisleri
+python3 -m unittest tests.test_services -v               # Çekirdek Servisler
+python3 -m unittest tests.test_build -v                  # Debian Paket Bütünlüğü
 ```
 
-### Beklenen Çıktı
+### Test Kapsamı (46 Birim Testi)
+
+| Test Modülü | Test Sayısı | Açıklama |
+| :--- | :---: | :--- |
+| `test_grub` | 6 | GRUB2 teması, 9-slice akrilik varlıklar, birleşik başlatıcılar, `/etc/os-release` |
+| `test_store` | 4 | Mağaza kataloğu, kategoriler, arama motoru, detay sayfası, paket yöneticisi |
+| `test_files` | 6 | Dosya işlemleri (kopyala/yapıştır), kenar çubuğu, kırıntı çubuğu, arama/sıralama |
+| `test_window_manager` | 8 | Gömülü pencere yöneticisi, odaklanma, Z-Order, minimize/maximize, dock önizleme |
+| `test_terminal` | 7 | ANSI VT100 ayrıştırıcı, çoklu sekmeler, bölünmüş pencereler, 8 renk teması |
+| `test_services_and_settings` | 8 | Ses, pil, bluetooth, parlaklık, ağ, duvar kağıdı, sistem bilgisi |
+| `test_services` | 4 | Yapılandırma yükleyici, modül içe aktarmaları, ana kabuk girişi |
+| `test_build` | 3 | 5 Debian paketinin bütünlüğü, kaynak dosyaları ve kontrol dosyaları |
+| **Toplam** | **46** | **Tüm testler %100 başarıyla tamamlanmaktadır** |
 
 ```
 test_config_load (tests.test_services.TestLinOS) ... ok

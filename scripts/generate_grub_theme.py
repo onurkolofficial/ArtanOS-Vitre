@@ -111,14 +111,29 @@ def generate_logo(output_path: Path):
 
 
 def generate_icon(icon_name: str, color_hex: str, output_path: Path):
-    """Generates standard 32x32 icon for GRUB boot menu entries."""
-    img = QImage(32, 32, QImage.Format_ARGB32_Premultiplied)
+    """
+    Generates circular badge icon for GRUB boot menu entries (Fedora / Deepin style).
+    Renders a soft translucent circular disc with crisp vector icon inside.
+    """
+    size = 36
+    img = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
 
     painter = QPainter(img)
     painter.setRenderHint(QPainter.Antialiasing)
-    pix = SvgIconHelper.pixmap(icon_name, color_hex, 26)
-    painter.drawPixmap(3, 3, pix)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+
+    # 1. Draw translucent circular disc
+    circle_rect = QRectF(1.0, 1.0, size - 2.0, size - 2.0)
+    painter.setBrush(QBrush(QColor(255, 255, 255, 45)))
+    painter.setPen(QPen(QColor(255, 255, 255, 75), 1.2))
+    painter.drawEllipse(circle_rect)
+
+    # 2. Draw icon centered inside circle
+    icon_size = 20
+    pix = SvgIconHelper.pixmap(icon_name, color_hex, icon_size)
+    offset = (size - icon_size) // 2
+    painter.drawPixmap(offset, offset, pix)
     painter.end()
     img.save(str(output_path))
 
@@ -143,23 +158,23 @@ def build_grub_theme():
             wp_img.save(str(dest_wp_png), "PNG")
         print(f"[OK] Background image generated from wallpaper_3.jpg -> {dest_wp_jpg.name}")
 
-    # 2. Elevated Selection Pill 9-Slice (Translucent frosted glass highlight pill)
-    sel_bg = QColor(255, 255, 255, 48)         # rgba(255, 255, 255, 0.19)
-    sel_border = QColor(255, 255, 255, 75)     # rgba(255, 255, 255, 0.29)
-    generate_9slice_box("select", theme_dir, sel_bg, sel_border, corner_radius=10, border_width=1)
+    # 2. Modern Selection Pill 9-Slice (Tall/wide translucent frosted glass pill with 16px rounded corners)
+    sel_bg = QColor(255, 255, 255, 58)         # rgba(255, 255, 255, 0.23) - slightly more visible frosted glass
+    sel_border = QColor(255, 255, 255, 90)     # rgba(255, 255, 255, 0.35) - crisper edge
+    generate_9slice_box("select", theme_dir, sel_bg, sel_border, corner_radius=16, border_width=1)
     print("[OK] Selection 9-slice glass highlight generated (select_*.png)")
 
-    # 3. Elevated Container Menu Box 9-Slice (Frosted translucent dark card with large 18px corners)
-    box_bg = QColor(15, 23, 42, 115)          # rgba(15, 23, 42, 0.45)
-    box_border = QColor(255, 255, 255, 42)    # rgba(255, 255, 255, 0.16)
-    generate_9slice_box("box", theme_dir, box_bg, box_border, corner_radius=18, border_width=1)
+    # 3. Elevated Container Menu Box 9-Slice (Frosted translucent card with 20px corners)
+    box_bg = QColor(15, 23, 42, 125)          # rgba(15, 23, 42, 0.49)
+    box_border = QColor(255, 255, 255, 45)    # rgba(255, 255, 255, 0.18)
+    generate_9slice_box("box", theme_dir, box_bg, box_border, corner_radius=20, border_width=1)
     print("[OK] Elevated Menu Box container 9-slice generated (box_*.png)")
 
     # 4. Branding Logo
     generate_logo(theme_dir / "logo.png")
     print("[OK] Branding logo generated (logo.png)")
 
-    # 5. Icons for GRUB Menu Items (Monochromatic crisp white / light cyan)
+    # 5. Icons for GRUB Menu Items (Crisp white circular badge icons)
     icons_map = {
         "linos.png": ("linos", "#ffffff"),
         "debian.png": ("linos", "#ffffff"),
@@ -172,9 +187,9 @@ def build_grub_theme():
     }
     for fname, (iname, icol) in icons_map.items():
         generate_icon(iname, icol, icons_dir / fname)
-    print("[OK] Boot menu icons generated in icons/")
+    print("[OK] Circular boot menu icons generated in icons/")
 
-    # 6. Generate theme.txt matching the reference image layout
+    # 6. Generate theme.txt matching the reference image layout (Spacious, elevated, centered)
     theme_txt_content = """# ===========================================================================
 # LinOS Modern Frosted Acrylic Glass GRUB2 Boot Theme
 # ===========================================================================
@@ -185,27 +200,27 @@ desktop-color: "#0f172a"
 title-text: ""
 
 # ---------------------------------------------------------------------------
-# Elevated Frosted Glass Boot Menu Card
+# Elevated Frosted Glass Boot Menu Card (Deepin / Fedora Style)
 # ---------------------------------------------------------------------------
 + boot_menu {
-    left = 50%-270
-    top = 50%-130
-    width = 540
-    height = 260
+    left = 50%-340
+    top = 50%-200
+    width = 680
+    height = 400
     menu_pixmap_style = "box_*.png"
 
-    # Items layout & typography
-    item_height = 46
-    item_padding = 10
-    item_spacing = 6
-    icon_width = 22
-    icon_height = 22
+    # Modern spacious layout - extra breathing room between options
+    item_height = 64
+    item_padding = 22
+    item_spacing = 18
+    icon_width = 32
+    icon_height = 32
 
-    item_font = "DejaVu Sans Regular 14"
+    item_font = "Unifont Regular 16"
     item_color = "#cbd5e1"
 
-    # Translucent glass highlight pill
-    selected_item_font = "DejaVu Sans Regular 14"
+    # Modern translucent glass pill - wide/tall, rounded corners
+    selected_item_font = "Unifont Regular 16"
     selected_item_color = "#ffffff"
     selected_item_pixmap_style = "select_*.png"
 }
@@ -214,13 +229,13 @@ title-text: ""
 # Timeout Notification & Progress
 # ---------------------------------------------------------------------------
 + label {
-    top = 85%
+    top = 86%
     left = 50%-250
     width = 500
     height = 20
     align = "center"
     color = "#94a3b8"
-    font = "DejaVu Sans Regular 11"
+    font = "Unifont Regular 16"
     text = "@TIMEOUT_NOTIFICATION_LONG@"
 }
 
@@ -234,7 +249,7 @@ title-text: ""
     height = 20
     align = "center"
     color = "#86efac"
-    font = "DejaVu Sans Regular 11"
+    font = "Unifont Regular 16"
     text = "Use \u2191 and \u2193 keys to change selection, Enter to confirm"
 }
 """
@@ -284,6 +299,105 @@ echo "[OK] LinOS GRUB theme installed successfully!"
     install_sh_path = PROJECT_ROOT / "config" / "grub" / "install_theme.sh"
     install_sh_path.write_text(install_sh, encoding="utf-8")
     print(f"[OK] install_theme.sh generated at {install_sh_path}")
+
+    # 9. Generate Live ISO Unified GRUB2 Bootloaders (grub-efi & grub-pc)
+    bootloaders_dir = PROJECT_ROOT / "config" / "bootloaders"
+    grub_live_cfg = """# LinOS Unified GRUB2 Bootloader Configuration
+set default="0"
+set timeout=5
+
+# 1. Video & Graphics Modules
+insmod all_video
+insmod gfxterm
+insmod png
+insmod jpeg
+insmod font
+insmod gfxmenu
+
+# 2. Font Loading
+if [ -f /boot/grub/fonts/unicode.pf2 ]; then
+    loadfont /boot/grub/fonts/unicode.pf2
+elif [ -f /boot/grub/themes/linos/unicode.pf2 ]; then
+    loadfont /boot/grub/themes/linos/unicode.pf2
+elif [ -f /boot/grub/themes/linos/dejavu_14.pf2 ]; then
+    loadfont /boot/grub/themes/linos/dejavu_14.pf2
+fi
+
+# 3. Graphical Output & Resolution
+set gfxmode=auto,1024x768,800x600
+set gfxpayload=keep
+terminal_output gfxterm
+
+# 4. LinOS Frosted Acrylic Glass Theme
+set theme=/boot/grub/themes/linos/theme.txt
+export theme
+
+# 5. Boot Menu Entries
+menuentry "LinOS 1.0.0.202609 Live (amd64)" --class linos --class gnu-linux --class os {
+    linux /live/vmlinuz boot=live components quiet splash username=linos hostname=linos
+    initrd /live/initrd.img
+}
+
+menuentry "LinOS 1.0.0.202609 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
+    linux /live/vmlinuz boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=linos hostname=linos
+    initrd /live/initrd.img
+}
+
+menuentry "Memory Test (Memtest86+)" --class uefi --class os {
+    linux16 /live/memtest
+}
+"""
+    for target in ["grub-efi", "grub-pc"]:
+        g_dir = bootloaders_dir / target
+        g_dir.mkdir(parents=True, exist_ok=True)
+        (g_dir / "grub.cfg").write_text(grub_live_cfg, encoding="utf-8")
+        (g_dir / "config.cfg").write_text(grub_live_cfg, encoding="utf-8")
+        (g_dir / "live.cfg").write_text(grub_live_cfg, encoding="utf-8")
+        (g_dir / "live.cfg.in").write_text(grub_live_cfg, encoding="utf-8")
+        (g_dir / "menu.cfg").write_text(grub_live_cfg, encoding="utf-8")
+
+    # Clean legacy isolinux and syslinux directories if present
+    for legacy in ["isolinux", "syslinux"]:
+        leg_dir = bootloaders_dir / legacy
+        if leg_dir.exists():
+            shutil.rmtree(leg_dir, ignore_errors=True)
+
+    print("[OK] Unified GRUB-EFI and GRUB-PC live bootloader configs generated")
+
+    # 10. Generate System Identification Files (/etc/os-release, /etc/issue, etc.)
+    system_dir = PROJECT_ROOT / "config" / "system"
+    system_dir.mkdir(parents=True, exist_ok=True)
+
+    os_release = """NAME="LinOS"
+PRETTY_NAME="LinOS Linux 1.0.0.202609 (amd64)"
+ID=linos
+ID_LIKE=debian
+VERSION_ID="1.0.0.202609"
+VERSION="1.0.0.202609"
+VERSION_CODENAME="rolling"
+HOME_URL="https://github.com/onurkolofficial/LinOS_Linux"
+SUPPORT_URL="https://github.com/onurkolofficial/LinOS_Linux"
+BUG_REPORT_URL="https://github.com/onurkolofficial/LinOS_Linux/issues"
+LOGO="linos"
+"""
+    (system_dir / "os-release").write_text(os_release, encoding="utf-8")
+
+    lsb_release = """DISTRIB_ID=LinOS
+DISTRIB_RELEASE=1.0.0.202609
+DISTRIB_CODENAME=rolling
+DISTRIB_DESCRIPTION="LinOS Linux 1.0.0.202609 (amd64)"
+"""
+    (system_dir / "lsb-release").write_text(lsb_release, encoding="utf-8")
+
+    issue = "LinOS Linux 1.0.0.202609 \\n \\l\n\n"
+    (system_dir / "issue").write_text(issue, encoding="utf-8")
+    (system_dir / "issue.net").write_text(issue, encoding="utf-8")
+    (system_dir / "hostname").write_text("linos\n", encoding="utf-8")
+    print("[OK] System identification files (os-release, lsb-release, issue, hostname) generated")
+
+    print("============================================================")
+    print("  [OK] LinOS GRUB2 Theme, Bootloaders, and System IDs Generated Successfully!")
+    print("============================================================")
 
 
 if __name__ == "__main__":

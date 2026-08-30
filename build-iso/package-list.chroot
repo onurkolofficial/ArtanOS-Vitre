@@ -83,3 +83,10 @@ python3-psutil
 # Graphical Installer (Calamares)
 calamares
 calamares-settings-debian
+
+# GRUB2 Bootloader & Fonts
+grub-common
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
+grub-theme-starfield

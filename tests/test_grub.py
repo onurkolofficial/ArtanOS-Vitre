@@ -75,22 +75,17 @@ class TestLinOSGrubTheme(unittest.TestCase):
         sh_content = sh.read_text(encoding="utf-8")
         self.assertIn("update-grub", sh_content)
 
-    def test_isolinux_and_syslinux_bootloader(self):
-        """Tests ISOLINUX / SYSLINUX splash, configuration, and LinOS branding."""
-        iso_dir = PROJECT_ROOT / "config" / "bootloaders" / "isolinux"
-        self.assertTrue(iso_dir.exists())
+    def test_live_grub_bootloaders(self):
+        """Tests unified GRUB-EFI and GRUB-PC configurations and live boot entries."""
+        bootloaders_dir = PROJECT_ROOT / "config" / "bootloaders"
+        for target in ["grub-efi", "grub-pc"]:
+            g_dir = bootloaders_dir / target
+            self.assertTrue(g_dir.exists(), f"Missing bootloader directory: {target}")
 
-        splash = iso_dir / "splash.png"
-        self.assertTrue(splash.exists())
-        self.assertGreater(splash.stat().st_size, 50000)
-
-        menu_cfg = (iso_dir / "menu.cfg").read_text(encoding="utf-8")
-        self.assertIn("LinOS 1.0 Live", menu_cfg)
-        self.assertIn("LinOS 1.0 Live (amd64)", menu_cfg)
-
-        stdmenu_cfg = (iso_dir / "stdmenu.cfg").read_text(encoding="utf-8")
-        self.assertIn("splash.png", stdmenu_cfg)
-        self.assertIn("#38bdf8", stdmenu_cfg)
+            grub_cfg = (g_dir / "grub.cfg").read_text(encoding="utf-8")
+            self.assertIn("LinOS 1.0.0.202609 Live", grub_cfg)
+            self.assertIn("LinOS 1.0.0.202609 Live (amd64)", grub_cfg)
+            self.assertIn("/boot/grub/themes/linos/theme.txt", grub_cfg)
 
     def test_system_identification_files(self):
         """Tests /etc/os-release, lsb-release, issue, and hostname."""
@@ -99,12 +94,12 @@ class TestLinOSGrubTheme(unittest.TestCase):
 
         os_rel = (sys_dir / "os-release").read_text(encoding="utf-8")
         self.assertIn('NAME="LinOS"', os_rel)
-        self.assertIn('PRETTY_NAME="LinOS Linux 1.0 (amd64)"', os_rel)
+        self.assertIn('PRETTY_NAME="LinOS Linux 1.0.0.202609 (amd64)"', os_rel)
         self.assertIn('ID=linos', os_rel)
 
         lsb_rel = (sys_dir / "lsb-release").read_text(encoding="utf-8")
         self.assertIn('DISTRIB_ID=LinOS', lsb_rel)
-        self.assertIn('DISTRIB_RELEASE=1.0', lsb_rel)
+        self.assertIn('DISTRIB_RELEASE=1.0.0.202609', lsb_rel)
 
         hostname = (sys_dir / "hostname").read_text(encoding="utf-8")
         self.assertIn("linos", hostname)

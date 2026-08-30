@@ -2,17 +2,17 @@
 
 # 🔺 LinOS Linux
 
-**Debian Tabanlı Modern Masaüstü İşletim Sistemi**
+**Debian Tabanlı Modern & Akrilik Masaüstü İşletim Sistemi**
 
-[![Debian](https://img.shields.io/badge/Taban-Debian%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
-[![Wayland](https://img.shields.io/badge/Görüntü%20Sunucusu-Wayland-ffbc00?logo=wayland&logoColor=white)](#)
-[![Python](https://img.shields.io/badge/Backend-Python%203-3776AB?logo=python&logoColor=white)](#)
+[![Debian](https://img.shields.io/badge/Taban-Debian%2012%20Bookworm%20%2F%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
+[![Display](https://img.shields.io/badge/Görüntü%20Sunucusu-Wayland%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](#)
+[![Python](https://img.shields.io/badge/Arayüz%20ve%20Servisler-PySide6%20%2F%20Qt6-3776AB?logo=python&logoColor=white)](#)
 [![License](https://img.shields.io/badge/Lisans-GPL--3.0-blue)](#lisans)
-[![Version](https://img.shields.io/badge/Sürüm-1.0.0-brightgreen)](#)
+[![Version](https://img.shields.io/badge/Sürüm-1.0.0.202609-brightgreen)](#)
 
 <br>
 
-*LinOS, Debian GNU/Linux üzerine inşa edilmiş, Wayland protokolü tabanlı, modüler ve hafif bir masaüstü ortamıdır. Kullanıcı dostu modern arayüzü, bağımsız uygulama paketleri ve PipeWire ses altyapısı ile eksiksiz bir masaüstü deneyimi sunar.*
+*LinOS, Debian GNU/Linux üzerine inşa edilmiş, yerel PySide6/Qt6 mimarisine sahip, akrilik cam estetiği ve donanım hızlandırmalı Wayland/X11 pencereleri ile donatılmış yeni nesil bir masaüstü ortamıdır.*
 
 [🇬🇧 English](README.md)
 
@@ -20,110 +20,58 @@
 
 ---
 
-## ✨ Özellikler
+## ✨ Öne Çıkan Özellikler
 
-- 🖥️ **Wayland-Native Masaüstü** — labwc / Wayfire compositor üzerinde çalışan özel kabuk
-- 🎨 **Karanlık & Aydınlık Tema** — Anlık geçişli saf koyu ve saf açık tema desteği
-- 🔲 **Modüler Panel Sistemi** — Tek alt çubuk veya üst-alt çift çubuk yapılandırması
-- 📦 **LinOS Mağaza** — APT ve Flatpak tabanlı uygulama keşif ve güncelleme merkezi
-- ⚙️ **Kontrol Merkezi** — Duvar kağıdı, panel, ekran, ses ve ağ ayarları tek yerden
-- 💻 **Web Terminal** — Entegre terminal emülatörü, komut geçmişi ve pano desteği
-- 📁 **Dosya Yöneticisi** — Hızlı dizin navigasyonu ve masaüstü kısayol entegrasyonu
-- 📊 **Sistem Monitörü** — Gerçek zamanlı CPU, RAM, NVMe ve süreç izleme
-- 🔊 **PipeWire Ses** — Düşük gecikmeli, modern ses alt sistemi
-- 🌐 **NetworkManager** — Wi-Fi, Ethernet ve Bluetooth bağlantı yönetimi
-- 🖼️ **Dinamik Duvar Kağıdı** — 7 adet önceden yüklenmiş HD duvar kağıdı
+- 🖥️ **Yerel PySide6 Masaüstü Kabuğu** — Donanım hızlandırmalı, akrilik buzlu cam estetiğine sahip hafif ve akıcı masaüstü ortamı (`linos-shell`).
+- 🪟 **Entegre Pencere Yöneticisi (`LinOSWindowManager`)** — Kabuk içine gömülü, dinamik Z-Order odaklanma, çift/tek panel desteği ve pürüzsüz pencere animasyonları.
+- 🎨 **Dinamik Karanlık & Aydınlık Tema** — Canlı renk tokenleri ile tek tıkla anında temasal geçiş.
+- 🛍️ **LinOS Mağaza (`linos-store`)** — Keşfet vitrini, 7 kategori, arama, uygulama detay sayfası ve asenkron APT işlem kuyruğu.
+- 📁 **LinOS Dosyalar (`linos-files`)** — Hızlı dizin tarayıcı, Yerler kenar çubuğu, kırıntı (breadcrumb) çubuğu, ızgara/liste görünümleri ve MIME entegrasyonu.
+- 💻 **LinOS Terminal (`linos-terminal`)** — ANSI VT100 ayrıştırıcı, çoklu sekmeler, bölünmüş pencereler ve 8 dahili renk teması.
+- ⚙️ **LinOS Ayarlar (`linos-settings`)** — 11 kategorili sistem kontrol merkezi (Duvar kağıdı, ekran çözünürlüğü, ses, ağ, bluetooth, güç, dil vb.).
+- 🚀 **Fedora / Deepin Tarzı Birleşik GRUB2 Teması** — 9-slice akrilik cam kart, dairesel rozet ikonlar ve yüksekliği artırılmış seçim hapı ile hem BIOS hem UEFI açılışı.
+- 🔊 **Modern Donanım Servisleri** — PipeWire ses kontrolü, NetworkManager, UPower pil durumu, BlueZ ve D-Bus entegrasyonları.
 
 ---
 
-## 📁 Proje Yapısı
+## 📁 Proje Dizin Yapısı
 
 ```
 LinOS_Linux/
-├── src/                          # Kaynak kod
-│   ├── linos_shell/              # Ana masaüstü kabuğu
-│   │   ├── main.py               # Uygulama başlatıcı ve HTTP sunucu
-│   │   ├── core/                 # Çekirdek modüller
-│   │   │   ├── config.py         # Yapılandırma yöneticisi
-│   │   │   └── event_bus.py      # Olay yolu (pub/sub)
-│   │   ├── services/             # Sistem servisleri (Python)
-│   │   │   ├── audio.py          # PipeWire ses kontrolü
-│   │   │   ├── network.py        # Ağ bağlantı yöneticisi
-│   │   │   ├── battery.py        # Pil durumu izleme
-│   │   │   ├── bluetooth.py      # Bluetooth cihaz yönetimi
-│   │   │   ├── brightness.py     # Ekran parlaklığı
-│   │   │   ├── notifications.py  # Bildirim sistemi
-│   │   │   ├── apps_manager.py   # .desktop uygulama indeksleyici
-│   │   │   ├── wallpaper_service.py  # Duvar kağıdı servisi
-│   │   │   ├── package_manager.py    # APT paket yöneticisi
-│   │   │   ├── system_info.py    # Sistem bilgisi
-│   │   │   └── session.py        # Oturum yönetimi
-│   │   └── ui/                   # Kullanıcı arayüzü (Web)
-│   │       ├── index.html        # Ana HTML iskeleti
-│   │       ├── css/
-│   │       │   ├── style.css     # Çekirdek masaüstü stilleri
-│   │       │   └── apps/         # Modüler uygulama stilleri
-│   │       │       ├── terminal.css
-│   │       │       ├── store.css
-│   │       │       ├── settings.css
-│   │       │       ├── files.css
-│   │       │       ├── calculator.css
-│   │       │       ├── drivermanager.css
-│   │       │       ├── files.css
-│   │       │       ├── settings.css
-│   │       │       ├── store.css
-│   │       │       ├── sysmon.css
-│   │       │       ├── terminal.css
-│   │       │       ├── texteditor.css
-│   │       │       └── webbrowser.css
-│   │       └── js/
-│   │           ├── app.js        # LinOSShell orkestrasyon motoru
-│   │           └── apps/         # Modüler uygulama JavaScript'leri
-│   │               ├── calculator.js     # LinOSCalculator sınıfı
-│   │               ├── drivermanager.js  # LinOSDriverManager sınıfı
-│   │               ├── files.js          # LinOSFiles sınıfı
-│   │               ├── settings.js       # LinOSSettings sınıfı
-│   │               ├── store.js          # LinOSStore sınıfı
-│   │               ├── sysmon.js         # LinOSSysMon sınıfı
-│   │               ├── terminal.js       # LinOSTerminal sınıfı
-│   │               ├── texteditor.js     # LinOSTextEditor sınıfı
-│   │               └── webbrowser.js     # LinOSWebBrowser sınıfı
-│   └── linos_settings/           # Bağımsız ayarlar uygulaması
-│       └── main.py
-├── config/                       # Yapılandırma dosyaları
-│   ├── linos-default-config.json # Varsayılan masaüstü ayarları
-│   ├── bin/                      # Uygulama çalıştırıcı komutları
-│   ├── wayland/                  # Wayland oturum başlatıcı
-│   └── xdg/                     # XDG .desktop menü kayıtları
-├── debian/                       # Debian paketleme tanımları
-│   ├── control                   # Çoklu paket tanımları
-│   ├── linos-calculator.install
-│   ├── linos-desktop.install
-│   ├── linos-driver-manager.install
-│   ├── linos-files.install
-│   ├── linos-settings.install
-│   ├── linos-store.install
-│   ├── linos-sysmon.install
-│   ├── linos-terminal.install
-│   ├── linos-text-editor.install
-│   └── linos-web-browser.install
-├── scripts/                      # Derleme ve yardımcı betikler
-│   ├── build_deb.py              # Çoklu .deb paket derleyici (10 paket)
+├── src/                          # Kaynak kodlar (Yerel PySide6 / Python 3)
+│   ├── linos_shell/              # Ana masaüstü kabuğu ve pencere yöneticisi
+│   │   ├── main.py               # Kabuk başlatıcı ve pencere orkestrasyonu
+│   │   ├── widgets.py            # Panel, dock, bildirim merkezi, sistem tepsisi
+│   │   ├── bridge.py             # D-Bus / Servis iletişim köprüsü
+│   │   ├── theme.py              # Akrilik cam ve tema token yöneticisi
+│   │   ├── core/                 # Çekirdek servisler ve pencere yöneticisi
+│   │   │   ├── window_manager.py # LinOSWindowManager (pencere yönetimi)
+│   │   │   ├── config.py         # JSON yapılandırma yöneticisi
+│   │   │   └── event_bus.py      # Olay dağıtım yolu (EventBus)
+│   │   └── services/             # Sistem donanım servisleri (Audio, Network, Power…)
+│   ├── linos_settings/           # Sistem Ayarları ve Kontrol Merkezi
+│   ├── linos_terminal/           # Tabbed / Multi-Pane Terminal Emülatörü
+│   ├── linos_files/              # Dosya Yöneticisi
+│   └── linos_store/              # Yazılım Mağazası ve Paket Yöneticisi
+├── config/                       # Yapılandırma ve masaüstü şablonları
+│   ├── grub/                     # GRUB2 teması ve kurulum betikleri
+│   ├── bootloaders/              # Live ISO GRUB2 yapılandırmaları (grub-efi & grub-pc)
+│   ├── system/                   # /etc/os-release, lsb-release, issue, hostname
+│   ├── bin/                      # Komut satırı başlatıcıları
+│   ├── wayland/                  # labwc / Wayfire oturum başlatıcıları
+│   └── xdg/                      # XDG .desktop menü kayıtları
+├── scripts/                      # Derleme ve otomasyon betikleri
+│   ├── build_deb.py              # 5 modüler Debian (.deb) paket derleyicisi
+│   ├── generate_grub_theme.py    # GRUB teması, bootloader ve sistem kimliği üreticisi
 │   ├── run_qemu.sh               # QEMU Live ISO test başlatıcı (Linux/WSL2)
-│   ├── run_qemu.ps1              # QEMU Live ISO test başlatıcı (Windows)
-│   └── preview.js                # Yerel Node.js önizleme sunucusu
-├── build-iso/                    # Live ISO oluşturma
-│   ├── build.sh                  # Debian Live ISO derleme betiği
-│   └── package-list.chroot       # ISO paket listesi
-├── wallpapers/                   # HD duvar kağıtları koleksiyonu
-├── tests/                        # Birim testleri
-│   ├── test_services.py          # Shell servis testleri
-│   └── test_build.py             # Paket derleme ve bütünlük testleri
-├── Makefile                      # Birleşik görev çalıştırıcı (Linux/WSL)
-└── docs/                         # Proje dökümantasyonu
-    ├── BUILD.md                  # Derleme ve paketleme rehberi
-    ├── TESTING.md                # Test stratejisi ve rehberi
-    └── ARCHITECTURE.md           # Mimari tasarım belgesi
+│   └── run_qemu.ps1              # QEMU Live ISO test başlatıcı (Windows)
+├── build-iso/                    # Boot edilebilir Debian Live ISO inşa ortamı
+│   ├── build.sh                  # Live ISO derleme betiği (--bootloader "grub-pc,grub-efi")
+│   └── package-list.chroot       # ISO taban paket listesi
+├── wallpapers/                   # Dahili yüksek çözünürlüklü duvar kağıtları
+├── tests/                        # Kapsamlı birim test paketi (46 test)
+├── Makefile                      # Görev çalıştırıcı
+└── docs/                         # Detaylı proje dökümantasyonu
 ```
 
 ---
@@ -133,81 +81,58 @@ LinOS_Linux/
 ### Gereksinimler
 
 - Python 3.10+
-- Modern bir web tarayıcısı (geliştirme/önizleme için)
-- Debian 12+ (gerçek masaüstü kurulumu için)
+- PySide6 (Qt 6.4+)
+- Debian 12 (Bookworm) / Debian 13 (Trixie) (gerçek kurulum için)
 
-### Geliştirme Ortamında Çalıştırma
+### Geliştirme Ortamında Masaüstünü Başlatma
 
 ```bash
 # Depoyu klonlayın
 git clone https://github.com/onurkolofficial/LinOS_Linux.git
 cd LinOS_Linux
 
-# Masaüstü ortamını canlı önizleme modunda başlatın
-npm start
-# veya Python ile:
-python3 src/linos_shell/main.py --preview
-
-# Veya belirli bir port ile
-python3 src/linos_shell/main.py --port 3000
+# Masaüstü kabuğunu önizleme modunda çalıştırın
+make preview
+# veya:
+python3 src/linos_shell/main.py
 ```
 
-Tarayıcı otomatik olarak açılacak ve LinOS masaüstü ortamını göreceksiniz.
-
-### Debian Paketlerini Derleme ve Doğrulama
+### Debian (.deb) Paketlerini Derleme
 
 ```bash
-# Tüm 10 paketi derleyin
-python3 scripts/build_deb.py        # veya: make deb / npm run build:deb
-
-# Tüm testleri çalıştırın (servisler + paket derleme bütünlüğü)
-python3 -m unittest discover -s tests -v   # veya: make test / npm test
+# 5 modüler paketi derleyin:
+make deb
+# veya:
+python3 scripts/build_deb.py
 ```
 
-Derlenmiş `.deb` paketleri `dist/` dizinine yazılır. Windows ve Linux derleme adımları için [docs/BUILD.md](docs/BUILD.md) belgesine bakınız.
+Derlenen paketler `dist/` klasörüne kaydedilir:
+* `linos-desktop_1.0.0.202609-1_all.deb`
+* `linos-settings_1.0.0.202609-1_all.deb`
+* `linos-terminal_1.0.0.202609-1_all.deb`
+* `linos-files_1.0.0.202609-1_all.deb`
+* `linos-store_1.0.0.202609-1_all.deb`
 
-### Live ISO Oluşturma ve QEMU ile Test
+### Test Paketini Çalıştırma
 
 ```bash
-# 1. ISO'yu derleyin (WSL / Linux)
-make iso                 # veya: cd build-iso && sudo ./build.sh
-
-# 2. QEMU ile test edin (Linux/WSL2)
-make qemu                # seçenekler: make qemu-uefi, make qemu-disk
-# veya doğrudan:
-./scripts/run_qemu.sh [--uefi] [--disk] [--ram 8192] [--cores 6]
-
-# Windows PowerShell üzerinden:
-.\scripts\run_qemu.ps1 [-Uefi] [-CreateDisk] [-RamMB 8192] [-Cores 6]
+# 46 birim testini çalıştırın:
+make test
+# veya:
+python3 -m unittest discover -s tests -v
 ```
 
-Oluşturulan ISO dosyası `build-iso/output/LinOS-1.0-amd64.iso` dizininde yer alır.
-
----
-
-## 📦 Debian Paketleri
-
-LinOS, modüler bir paket yapısına sahiptir. Her uygulama bağımsız olarak kurulabilir:
-
-| Paket | Açıklama |
-| :--- | :--- |
-| `linos-desktop` | Çekirdek masaüstü kabuğu, panel, dock ve Wayland oturumu (meta paket) |
-| `linos-terminal` | Entegre web terminal emülatörü |
-| `linos-settings` | Sistem kontrol merkezi ve ayarlar uygulaması |
-| `linos-store` | Yazılım merkezi, paket yöneticisi ve güncelleme yöneticisi |
-| `linos-files` | Dosya yöneticisi |
-| `linos-sysmon` | Sistem kaynak ve süreç monitörü |
-| `linos-calculator` | Modern hesap makinesi |
-| `linos-text-editor` | Kod ve metin düzenleyici |
-| `linos-web-browser` | Hafif web tarayıcısı |
-| `linos-driver-manager` | Sürücü ve donanım yöneticisi |
+### Live ISO Oluşturma ve Test
 
 ```bash
-# Tüm LinOS paketlerini yükleyin
-sudo dpkg -i dist/linos-desktop_1.0.0-1_all.deb
+# 1. ISO İmajını Derleyin (Root yetkisi gerektirir)
+make iso
+# veya:
+cd build-iso && sudo ./build.sh
 
-# Veya tek bir uygulamayı yükleyin
-sudo dpkg -i dist/linos-terminal_1.0.0-1_all.deb
+# 2. QEMU veya VirtualBox ile Test Edin
+make qemu        # Legacy BIOS Modu
+make qemu-uefi   # UEFI Modu (Önerilen)
 ```
 
 ---
@@ -216,42 +141,15 @@ sudo dpkg -i dist/linos-terminal_1.0.0-1_all.deb
 
 | Belge | İçerik |
 | :--- | :--- |
-| [docs/BUILD.md](docs/BUILD.md) | Derleme ortamı, .deb paketleme ve Live ISO oluşturma |
-| [docs/TESTING.md](docs/TESTING.md) | Test stratejisi, birim testleri ve manuel doğrulama |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Mimari tasarım, katmanlar, modüller ve veri akışı |
-
----
-
-## 🛠️ Teknoloji Yığını
-
-| Katman | Teknoloji |
-| :--- | :--- |
-| **İşletim Sistemi Tabanı** | Debian 12 (Bookworm) / Debian 13 (Trixie) |
-| **Görüntü Sunucusu** | Wayland (labwc / Wayfire compositor) |
-| **Masaüstü Kabuğu** | HTML5 + CSS3 + JavaScript (özel modüler mimari) |
-| **Sistem Servisleri** | Python 3 (config, event bus, audio, network, battery…) |
-| **Ses Alt Sistemi** | PipeWire + WirePlumber |
-| **Ağ Yönetimi** | NetworkManager + wpasupplicant |
-| **Paket Yönetimi** | APT + Flatpak |
-| **Yazı Tipleri** | Inter, JetBrains Mono |
-
----
-
-## 🤝 Katkıda Bulunma
-
-1. Bu depoyu forklayın
-2. Yeni bir dal oluşturun (`git checkout -b ozellik/yeni-ozellik`)
-3. Değişikliklerinizi commit edin (`git commit -m 'Yeni özellik eklendi'`)
-4. Dalınızı push edin (`git push origin ozellik/yeni-ozellik`)
-5. Bir Pull Request açın
+| [docs/ARCHITECTURE.tr.md](docs/ARCHITECTURE.tr.md) | Mimari tasarım, pencere yöneticisi, modüller ve veri akışı |
+| [docs/BUILD.tr.md](docs/BUILD.tr.md) | Derleme adımları, Debian paketleme ve Live ISO inşa süreci |
+| [docs/TESTING.tr.md](docs/TESTING.tr.md) | Test mimarisi, birim testleri ve donanım doğrulama |
 
 ---
 
 ## 📄 Lisans
 
 Bu proje [GPL-3.0 Lisansı](LICENSE) altında lisanslanmıştır.
-
----
 
 <div align="center">
 

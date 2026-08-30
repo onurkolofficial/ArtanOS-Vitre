@@ -26,9 +26,8 @@ This document covers building LinOS desktop environment Debian `.deb` packages, 
 | Component | Minimum Version |
 | :--- | :--- |
 | Python | 3.10+ |
-| Node.js (optional) | 18+ (for npm start preview server) |
-| Web Browser | Firefox 115+ / Chromium 120+ / Edge |
-| Operating System | Any (Windows / Linux / macOS) |
+| PySide6 | 6.4+ (Qt6) |
+| Operating System | Any (Linux / Windows / macOS) |
 
 ### Debian Package Building
 
@@ -42,7 +41,7 @@ This document covers building LinOS desktop environment Debian `.deb` packages, 
 
 | Component | Description |
 | :--- | :--- |
-| Operating System | Debian 12+ or Ubuntu 22.04+ (or WSL2 on Windows) |
+| Operating System | Debian 12+ (or WSL2 on Windows) |
 | `live-build` | `sudo apt install live-build` |
 | `debootstrap` | `sudo apt install debootstrap` |
 | `xorriso` | `sudo apt install xorriso` |
@@ -53,45 +52,31 @@ This document covers building LinOS desktop environment Debian `.deb` packages, 
 
 ## Running in Development & Preview Mode
 
-The LinOS desktop environment can be previewed in any browser during development:
-
-### Method 1: Node.js Preview Server (Recommended)
+Test the native PySide6 desktop environment during development:
 
 ```bash
-# Start standalone local preview server
-npm start
-# or
-node scripts/preview.js
-```
-
-### Method 2: Python Backend Server
-
-```bash
-# Start with default settings (port 8080, browser opens automatically)
+# Start desktop shell
+make preview
+# or directly:
 python3 src/linos_shell/main.py
 
-# Start with a specific port
-python3 src/linos_shell/main.py --port 3000
-
-# Do not open browser automatically (server only)
-python3 src/linos_shell/main.py --no-browser
-
-# Launch in preview mode
-python3 src/linos_shell/main.py --preview
+# Run individual applications standalone:
+python3 src/linos_settings/main.py  # Settings
+python3 src/linos_terminal/main.py  # Terminal
+python3 src/linos_files/main.py     # Files Manager
+python3 src/linos_store/main.py     # Software Store
 ```
-
-Once started, the desktop is accessible at `http://127.0.0.1:8080/src/linos_shell/ui/index.html`.
 
 ---
 
 ## Building Debian Packages
 
-LinOS uses a modular multi-binary package architecture. A single command builds 10 independent `.deb` packages.
+LinOS uses a modular multi-package architecture. A single command builds 5 independent `.deb` packages.
 
 ### Build Command
 
 ```bash
-python3 scripts/build_deb.py            # or: make deb / npm run build:deb
+python3 scripts/build_deb.py            # or: make deb
 python3 scripts/build_deb.py --list     # List packages defined in the manifest
 python3 scripts/build_deb.py --only linos-terminal linos-files
 ```
@@ -99,7 +84,7 @@ python3 scripts/build_deb.py --only linos-terminal linos-files
 To run the automated build and package verification test:
 
 ```bash
-python3 -m unittest tests.test_build -v   # or: make test-build / npm run test:build
+python3 -m unittest tests.test_build -v   # or: make test
 ```
 
 ### Output
@@ -108,16 +93,22 @@ All packages are written to the `dist/` directory:
 
 ```
 dist/
-├── linos-desktop_1.0.0-1_all.deb         # 1. Meta package (core desktop & shell)
-├── linos-terminal_1.0.0-1_all.deb        # 2. Web Terminal emulator
-├── linos-settings_1.0.0-1_all.deb        # 3. Control center & Settings
-├── linos-store_1.0.0-1_all.deb           # 4. LinOS Software Store
-├── linos-files_1.0.0-1_all.deb           # 5. File Manager
-├── linos-sysmon_1.0.0-1_all.deb          # 6. System Resource Monitor
-├── linos-calculator_1.0.0-1_all.deb      # 7. Calculator
-├── linos-text-editor_1.0.0-1_all.deb     # 8. Text & Code Editor
-├── linos-web-browser_1.0.0-1_all.deb     # 9. Web Browser
-└── linos-driver-manager_1.0.0-1_all.deb  # 10. Driver Manager (GPU / Hardware)
+├── linos-desktop_1.0.0.202609-1_all.deb   # 1. Desktop shell, window manager & services
+├── linos-settings_1.0.0.202609-1_all.deb  # 2. Control Center
+├── linos-terminal_1.0.0.202609-1_all.deb  # 3. Tabbed & Multi-Pane Terminal
+├── linos-files_1.0.0.202609-1_all.deb     # 4. Native File Manager
+└── linos-store_1.0.0.202609-1_all.deb     # 5. Software Store & Package Manager
+```
+
+---
+
+## Unified GRUB2 Theme & Bootloader Generation
+
+Generate all GRUB2 assets, Live ISO bootloader configs, and system identification files:
+
+```bash
+python3 scripts/generate_grub_theme.py
+```
 ```
 
 ---

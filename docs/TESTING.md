@@ -78,23 +78,43 @@ You can also open the HTML file directly in any modern browser:
 
 ---
 
-## Running Unit Tests
+## Running Automated Unit Tests
 
 ### Run All Tests
 
 ```bash
-# From the project root directory
-python3 -m pytest tests/ -v
-
-# Or directly with unittest
+# From project root
+make test
+# Or using unittest directly:
 python3 -m unittest discover -s tests -v
 ```
 
-### Run a Single Test File
+### Running Individual Test Suites
 
 ```bash
-python3 -m unittest tests.test_services -v
+python3 -m unittest tests.test_grub -v                    # GRUB theme & Bootloaders
+python3 -m unittest tests.test_store -v                   # LinOS Store
+python3 -m unittest tests.test_files -v                   # LinOS Files
+python3 -m unittest tests.test_window_manager -v          # Window Manager
+python3 -m unittest tests.test_terminal -v                # LinOS Terminal
+python3 -m unittest tests.test_services_and_settings -v  # Hardware Services
+python3 -m unittest tests.test_services -v               # Core Services
+python3 -m unittest tests.test_build -v                  # Debian Packaging Integrity
 ```
+
+### Test Scope (46 Unit Tests)
+
+| Test Module | Test Count | Description |
+| :--- | :---: | :--- |
+| `test_grub` | 6 | GRUB2 theme, 9-slice acrylic assets, unified bootloaders, `/etc/os-release` |
+| `test_store` | 4 | Store catalog, categories, search engine, detail views, package manager |
+| `test_files` | 6 | File operations (copy/cut/paste), sidebar, breadcrumbs, search/sort |
+| `test_window_manager` | 8 | Embedded window manager, active focus, Z-Ordering, minimize/maximize, dock toggle |
+| `test_terminal` | 7 | ANSI VT100 parser, multi-tabs, split panes, 8 color themes |
+| `test_services_and_settings` | 8 | Audio, battery, bluetooth, brightness, network, wallpaper, system info |
+| `test_services` | 4 | Config loader, module imports, main shell entrypoint |
+| `test_build` | 3 | 5 Debian package builds, sources, and control metadata |
+| **Total** | **46** | **All tests passing 100%** |
 
 ### Expected Output
 

@@ -8,27 +8,27 @@ desktop-color: "#0f172a"
 title-text: ""
 
 # ---------------------------------------------------------------------------
-# Elevated Frosted Glass Boot Menu Card
+# Elevated Frosted Glass Boot Menu Card (Deepin / Fedora Style)
 # ---------------------------------------------------------------------------
 + boot_menu {
-    left = 50%-270
-    top = 50%-130
-    width = 540
-    height = 260
+    left = 50%-340
+    top = 50%-200
+    width = 680
+    height = 400
     menu_pixmap_style = "box_*.png"
 
-    # Items layout & typography
-    item_height = 46
-    item_padding = 10
-    item_spacing = 6
-    icon_width = 22
-    icon_height = 22
+    # Modern spacious layout - extra breathing room between options
+    item_height = 64
+    item_padding = 22
+    item_spacing = 18
+    icon_width = 32
+    icon_height = 32
 
-    item_font = "DejaVu Sans Regular 14"
+    item_font = "Unifont Regular 16"
     item_color = "#cbd5e1"
 
-    # Translucent glass highlight pill
-    selected_item_font = "DejaVu Sans Regular 14"
+    # Modern translucent glass pill - wide/tall, rounded corners
+    selected_item_font = "Unifont Regular 16"
     selected_item_color = "#ffffff"
     selected_item_pixmap_style = "select_*.png"
 }
@@ -37,13 +37,13 @@ title-text: ""
 # Timeout Notification & Progress
 # ---------------------------------------------------------------------------
 + label {
-    top = 85%
+    top = 86%
     left = 50%-250
     width = 500
     height = 20
     align = "center"
     color = "#94a3b8"
-    font = "DejaVu Sans Regular 11"
+    font = "Unifont Regular 16"
     text = "@TIMEOUT_NOTIFICATION_LONG@"
 }
 
@@ -57,6 +57,6 @@ title-text: ""
     height = 20
     align = "center"
     color = "#86efac"
-    font = "DejaVu Sans Regular 11"
+    font = "Unifont Regular 16"
     text = "Use ↑ and ↓ keys to change selection, Enter to confirm"
 }

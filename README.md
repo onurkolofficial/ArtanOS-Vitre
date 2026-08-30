@@ -2,17 +2,17 @@
 
 # 🔺 LinOS Linux
 
-**Modern Desktop Operating System Built on Debian**
+**Modern & Frosted Acrylic Desktop Operating System Built on Debian**
 
-[![Debian](https://img.shields.io/badge/Base-Debian%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
-[![Wayland](https://img.shields.io/badge/Display%20Server-Wayland-ffbc00?logo=wayland&logoColor=white)](#)
-[![Python](https://img.shields.io/badge/Backend-Python%203-3776AB?logo=python&logoColor=white)](#)
+[![Debian](https://img.shields.io/badge/Base-Debian%2012%20Bookworm%20%2F%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
+[![Display](https://img.shields.io/badge/Display%20Server-Wayland%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](#)
+[![Python](https://img.shields.io/badge/UI%20%26%20Services-PySide6%20%2F%20Qt6-3776AB?logo=python&logoColor=white)](#)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue)](#license)
-[![Version](https://img.shields.io/badge/Version-1.0.0-brightgreen)](#)
+[![Version](https://img.shields.io/badge/Version-1.0.0.202609-brightgreen)](#)
 
 <br>
 
-*LinOS is a modular, lightweight desktop environment built on top of Debian GNU/Linux with a Wayland-native compositor, a modern PySide6 (Qt6) native shell, PipeWire audio, and a lightweight, modular system service layer.*
+*LinOS is a modular, hardware-accelerated desktop environment built on Debian GNU/Linux with a native PySide6/Qt6 shell, frosted acrylic glass aesthetics, an in-shell window manager, and a unified GRUB2 bootloader.*
 
 [🇹🇷 Türkçe](README.tr.md)
 
@@ -20,19 +20,17 @@
 
 ---
 
-## ✨ Features
+## ✨ Key Features
 
-- 🖥️ **Wayland-Native Desktop** — Custom shell running on labwc / Wayfire compositor
-- 🎨 **Dark & Light Theme** — Instant switch between pure dark and pure light modes
-- 🔲 **Modular Panel System** — Single bottom bar or dual top-bottom bar configuration
-- 📦 **LinOS Store** — APT & Flatpak based software discovery, install, and update center
-- ⚙️ **Control Center** — Wallpaper, panel, display, sound, and network settings in one place
-- 💻 **Web Terminal** — Integrated terminal emulator with command history and clipboard support
-- 📁 **File Manager** — Fast directory navigation with desktop shortcut integration
-- 📊 **System Monitor** — Real-time CPU, RAM, NVMe storage, and process tracking
-- 🔊 **PipeWire Audio** — Low-latency modern audio subsystem
-- 🌐 **NetworkManager** — Wi-Fi, Ethernet, and Bluetooth connectivity management
-- 🖼️ **Dynamic Wallpapers** — 7 pre-installed HD wallpapers with live preview
+- 🖥️ **Native PySide6 Desktop Shell** — Fast, hardware-accelerated desktop environment with dynamic blur and glassmorphism (`linos-shell`).
+- 🪟 **Embedded Window Manager (`LinOSWindowManager`)** — Integrated window orchestration with active focus, dynamic Z-ordering, dual/single panel modes, and dock previews.
+- 🎨 **Dynamic Dark & Light Themes** — Instant single-click switching with live HSL color token propagation.
+- 🛍️ **LinOS Store (`linos-store`)** — Software discovery showcase, 7 categorized catalogs, search indexing, detailed application views, and background APT package management.
+- 📁 **LinOS Files (`linos-files`)** — Modern file manager with Places sidebar, breadcrumb navigation bar, grid/list layouts, and MIME type handling.
+- 💻 **LinOS Terminal (`linos-terminal`)** — Tabbed & split-pane terminal emulator with ANSI VT100 parser, 8 built-in themes, and custom font rendering.
+- ⚙️ **LinOS Settings (`linos-settings`)** — 11-category system control center (wallpapers, display resolution, audio, network, bluetooth, power, language, etc.).
+- 🚀 **Fedora / Deepin Style Unified GRUB2 Theme** — 9-slice translucent glass card, elevated selection pill, circular vector icons, and unified BIOS/UEFI bootloading.
+- 🔊 **Modern Hardware Integration** — PipeWire audio backend, NetworkManager, UPower battery monitoring, BlueZ, and D-Bus services.
 
 ---
 
@@ -40,90 +38,40 @@
 
 ```
 LinOS_Linux/
-├── src/                          # Source code
-│   ├── linos_shell/              # Main desktop shell
-│   │   ├── main.py               # Application launcher & HTTP server
-│   │   ├── core/                 # Core modules
-│   │   │   ├── config.py         # Configuration manager
-│   │   │   └── event_bus.py      # Event bus (pub/sub)
-│   │   ├── services/             # System services (Python)
-│   │   │   ├── audio.py          # PipeWire audio control
-│   │   │   ├── network.py        # Network connection manager
-│   │   │   ├── battery.py        # Battery status monitoring
-│   │   │   ├── bluetooth.py      # Bluetooth device management
-│   │   │   ├── brightness.py     # Screen brightness control
-│   │   │   ├── notifications.py  # Notification system
-│   │   │   ├── apps_manager.py   # .desktop application indexer
-│   │   │   ├── wallpaper_service.py  # Wallpaper service
-│   │   │   ├── package_manager.py    # APT package manager
-│   │   │   ├── system_info.py    # System information
-│   │   │   └── session.py        # Session management
-│   │   └── ui/                   # User interface (Web)
-│   │       ├── index.html        # Main HTML skeleton
-│   │       ├── css/
-│   │       │   ├── style.css     # Core desktop styles
-│   │       │   └── apps/         # Modular application styles
-│   │       │       ├── terminal.css
-│   │       │       ├── store.css
-│   │       │       ├── settings.css
-│   │       │       ├── files.css
-│   │       │       ├── calculator.css
-│   │       │       ├── drivermanager.css
-│   │       │       ├── files.css
-│   │       │       ├── settings.css
-│   │       │       ├── store.css
-│   │       │       ├── sysmon.css
-│   │       │       ├── terminal.css
-│   │       │       ├── texteditor.css
-│   │       │       └── webbrowser.css
-│   │       └── js/
-│   │           ├── app.js        # LinOSShell orchestration engine
-│   │           └── apps/         # Modular application JavaScript
-│   │               ├── calculator.js     # LinOSCalculator class
-│   │               ├── drivermanager.js  # LinOSDriverManager class
-│   │               ├── files.js          # LinOSFiles class
-│   │               ├── settings.js       # LinOSSettings class
-│   │               ├── store.js          # LinOSStore class
-│   │               ├── sysmon.js         # LinOSSysMon class
-│   │               ├── terminal.js       # LinOSTerminal class
-│   │               ├── texteditor.js     # LinOSTextEditor class
-│   │               └── webbrowser.js     # LinOSWebBrowser class
-│   └── linos_settings/           # Standalone settings application
-│       └── main.py
-├── config/                       # Configuration files
-│   ├── linos-default-config.json # Default desktop settings
-│   ├── bin/                      # Application launcher scripts
-│   ├── wayland/                  # Wayland session launcher
-│   └── xdg/                     # XDG .desktop menu entries
-├── debian/                       # Debian packaging definitions
-│   ├── control                   # Multi-package definitions
-│   ├── linos-calculator.install
-│   ├── linos-desktop.install
-│   ├── linos-driver-manager.install
-│   ├── linos-files.install
-│   ├── linos-settings.install
-│   ├── linos-store.install
-│   ├── linos-sysmon.install
-│   ├── linos-terminal.install
-│   ├── linos-text-editor.install
-│   └── linos-web-browser.install
-├── scripts/                      # Build and helper scripts
-│   ├── build_deb.py              # Multi-package .deb builder (10 packages)
-│   ├── run_qemu.sh               # QEMU Live ISO test runner (Linux/WSL2)
-│   ├── run_qemu.ps1              # QEMU Live ISO test runner (Windows)
-│   └── preview.js                # Local Node.js preview server
-├── build-iso/                    # Live ISO creation
-│   ├── build.sh                  # Debian Live ISO build script
-│   └── package-list.chroot       # ISO package list
-├── wallpapers/                   # HD wallpaper collection
-├── tests/                        # Unit tests
-│   ├── test_services.py          # Shell service tests
-│   └── test_build.py             # Package build & integrity tests
-├── Makefile                      # Unified task runner (Linux/WSL)
-└── docs/                         # Project documentation
-    ├── BUILD.md                  # Build and packaging guide
-    ├── TESTING.md                # Testing strategy and guide
-    └── ARCHITECTURE.md           # Architectural design document
+├── src/                          # Native PySide6 / Python 3 source code
+│   ├── linos_shell/              # Desktop shell and window manager
+│   │   ├── main.py               # Shell entrypoint & window orchestration
+│   │   ├── widgets.py            # Panels, dock, control center, notifications
+│   │   ├── bridge.py             # D-Bus & IPC bridge
+│   │   ├── theme.py              # Frosted glass styling & color token manager
+│   │   ├── core/                 # Core services
+│   │   │   ├── window_manager.py # LinOSWindowManager (embedded container host)
+│   │   │   ├── config.py         # JSON configuration manager
+│   │   │   └── event_bus.py      # Pub/Sub EventBus
+│   │   └── services/             # Hardware services (Audio, Network, Power…)
+│   ├── linos_settings/           # Control Center application
+│   ├── linos_terminal/           # Tabbed terminal emulator
+│   ├── linos_files/              # Native file manager
+│   └── linos_store/              # App Store & package manager
+├── config/                       # Configuration files & templates
+│   ├── grub/                     # GRUB2 theme & installer scripts
+│   ├── bootloaders/              # Live ISO GRUB configurations (grub-efi & grub-pc)
+│   ├── system/                   # /etc/os-release, lsb-release, issue, hostname
+│   ├── bin/                      # CLI launchers
+│   ├── wayland/                  # labwc / Wayfire session scripts
+│   └── xdg/                      # XDG .desktop menu entries
+├── scripts/                      # Build & automation scripts
+│   ├── build_deb.py              # 5 modular Debian (.deb) package builder
+│   ├── generate_grub_theme.py    # Unified GRUB theme, bootloader & system ID generator
+│   ├── run_qemu.sh               # QEMU test runner (Linux/WSL2)
+│   └── run_qemu.ps1              # QEMU test runner (Windows)
+├── build-iso/                    # Bootable Debian Live ISO build environment
+│   ├── build.sh                  # Live ISO builder (--bootloader "grub-pc,grub-efi")
+│   └── package-list.chroot       # ISO base package list
+├── wallpapers/                   # Curated HD wallpaper collection
+├── tests/                        # 46 automated unit tests
+├── Makefile                      # Universal task runner
+└── docs/                         # Comprehensive project documentation
 ```
 
 ---
@@ -133,106 +81,64 @@ LinOS_Linux/
 ### Requirements
 
 - Python 3.10+
-- A modern web browser (for development / preview)
-- Debian 12+ (for real desktop installation)
+- PySide6 (Qt 6.4+)
+- Debian 12 (Bookworm) / Debian 13 (Trixie) (for production desktop)
 
-### Running in Development Mode
+### Running Desktop in Development Preview
 
 ```bash
-# Clone the repository
+# Clone repository
 git clone https://github.com/onurkolofficial/LinOS_Linux.git
 cd LinOS_Linux
 
-# Launch the native (PySide6) desktop shell
+# Start shell preview
+make preview
+# or:
 python3 src/linos_shell/main.py
 ```
 
-On a Wayland session it opens fullscreen as the desktop shell; **Super** toggles the application launcher.
-
-The shell supports two panel layouts, selected via `panel.mode` in `config/linos-default-config.json`:
-- `"bottom"` — a single bottom bar (launcher + tray + clock + power) with the dock above it.
-- `"dual"` — a top bar (launcher, workspace dots, centered clock, status pill, notifications) plus a bottom bar (power), with the dock between them.
-
-The shell is fully internationalized (`src/linos_shell/i18n.py`). The active language is chosen by `locale` in the config (`"auto"` follows the system `LANG`/`LANGUAGE`, or a code such as `"tr"`, `"en"`, `"de"`, `"fr"`, `"es"`, `"it"`, `"pt"`, `"ru"`, `"nl"`, `"zh"`, `"ja"`, `"ar"`). All UI strings are translatable; right-to-left layouts (e.g. Arabic) are handled automatically. To add a language, append a translation table to `CATALOG` — missing keys fall back to English.
-
-### Building and Verifying Debian Packages
+### Building Debian (.deb) Packages
 
 ```bash
-# Build all 10 packages
-python3 scripts/build_deb.py        # or: make deb / npm run build:deb
-
-# Run all tests (services + package build integrity)
-python3 -m unittest discover -s tests -v   # or: make test / npm test
+# Build all 5 modular packages:
+make deb
+# or:
+python3 scripts/build_deb.py
 ```
 
-Compiled `.deb` packages are written to the `dist/` directory. See [docs/BUILD.md](docs/BUILD.md) for Windows and Linux build instructions.
+Built packages are written to `dist/`:
+* `linos-desktop_1.0.0.202609-1_all.deb`
+* `linos-settings_1.0.0.202609-1_all.deb`
+* `linos-terminal_1.0.0.202609-1_all.deb`
+* `linos-files_1.0.0.202609-1_all.deb`
+* `linos-store_1.0.0.202609-1_all.deb`
 
-### Creating and Testing Live ISO with QEMU
+### Running the Test Suite
 
 ```bash
-# 1. Build the ISO (WSL / Linux)
-make iso                 # or: cd build-iso && sudo ./build.sh
-
-# 2. Test with QEMU (Linux/WSL2)
-make qemu                # options: make qemu-uefi, make qemu-disk
-# or directly:
-./scripts/run_qemu.sh [--uefi] [--disk] [--ram 8192] [--cores 6]
-
-# From Windows PowerShell:
-.\scripts\run_qemu.ps1 [-Uefi] [-CreateDisk] [-RamMB 8192] [-Cores 6]
+# Run all 46 unit tests:
+make test
+# or:
+python3 -m unittest discover -s tests -v
 ```
 
-The generated ISO file will be located in `build-iso/output/LinOS-1.0-amd64.iso`.
-
----
-
-## 📦 Debian Packages
-
-LinOS follows a modular packaging architecture. Each application can be installed independently:
-
-| Package | Description |
-| :--- | :--- |
-| `linos-desktop` | Core desktop shell (PySide6 native: panel, dock, launcher, wallpaper, notifications), system services, and Wayland session |
-
-> **Note:** The previous web-based shell and the bundled web applications
-> (terminal, settings, store, files, sysmon, calculator, text-editor,
-> web-browser, driver-manager) have been removed. Their sources are archived
-> under `.BackupWeb/` and can be restored if needed.
+### Building & Testing Live ISO
 
 ```bash
-# Install all LinOS components (meta package)
-sudo dpkg -i dist/linos-desktop_1.0.0-1_all.deb
+# 1. Build ISO image (requires root)
+make iso
+# or:
+cd build-iso && sudo ./build.sh
 
-# Or install a single application
-sudo dpkg -i dist/linos-terminal_1.0.0-1_all.deb
+# 2. Test in QEMU or VirtualBox
+make qemu        # Legacy BIOS Mode
+make qemu-uefi   # UEFI Mode (Recommended)
 ```
 
 ---
 
 ## 📚 Documentation
 
-| Document | Contents |
-| :--- | :--- |
-| [docs/BUILD.md](docs/BUILD.md) | Build environment, .deb packaging, and Live ISO creation |
-| [docs/TESTING.md](docs/TESTING.md) | Testing strategy, unit tests, and manual verification |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architectural design, layers, modules, and data flow |
-
-> 🇹🇷 Turkish versions are available: [BUILD.tr.md](docs/BUILD.tr.md) · [TESTING.tr.md](docs/TESTING.tr.md) · [ARCHITECTURE.tr.md](docs/ARCHITECTURE.tr.md)
-
----
-
-## 🛠️ Technology Stack
-
-| Layer | Technology |
-| :--- | :--- |
-| **OS Base** | Debian 12 (Bookworm) / Debian 13 (Trixie) |
-| **Display Server** | Wayland (labwc / Wayfire compositor) |
-| **Desktop Shell** | PySide6 (Qt6) native widgets — panel, dock, launcher, notifications |
-| **System Services** | Python 3 (config, event bus, audio, network, battery…) |
-| **Audio Subsystem** | PipeWire + WirePlumber |
-| **Network Management** | NetworkManager + wpasupplicant |
-| **Package Management** | APT + Flatpak |
-| **Fonts** | Inter, JetBrains Mono |
 
 ---
 

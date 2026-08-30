@@ -23,36 +23,36 @@ This document describes the overall architecture of the LinOS desktop environmen
 
 ## Overview
 
-LinOS is a Wayland-native desktop environment built on top of Debian GNU/Linux. Architecturally, it consists of two main layers:
+LinOS is a native PySide6 (Qt6) desktop environment built on Debian GNU/Linux with hardware acceleration and frosted acrylic glass styling. The architecture is organized into dedicated native modules and system services:
 
-1. **Python Backend** — System services, configuration management, and HTTP server
-2. **Web Frontend** — HTML/CSS/JS based modular desktop shell
-
-The backend handles communication with system hardware (audio, network, battery, display); the frontend provides the user interface, window management, and application experience.
+1. **Hardware & System Service Layer** — PipeWire, NetworkManager, UPower, BlueZ, and D-Bus services
+2. **Native Desktop Shell (`linos-shell`)** — PySide6 panel, dock, notification center, launcher, and glassmorphic styling
+3. **Embedded Window Manager (`LinOSWindowManager`)** — In-shell window host managing titlebars, shadows, dynamic focus, Z-ordering, and dock previews
+4. **Native Modular Applications** — Standalone LinOS Settings, LinOS Terminal, LinOS Files, and LinOS Store
+5. **Unified GRUB2 Bootloader** — 9-slice translucent glass card, circular vector icons, elevated selection pill, and unified BIOS/UEFI bootloading
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │                        User                              │
 ├──────────────────────────────────────────────────────────┤
-│              Web Frontend (HTML/CSS/JS)                  │
+│             Native PySide6 Desktop Environment           │
 │  ┌──────────────────────────────────────────────────┐    │
-│  │ LinOSShell (app.js) — Orchestration Engine       │    │
-│  │  ├── LinOSTerminal (terminal.js)                 │    │
-│  │  ├── LinOSStore (store.js)                       │    │
-│  │  ├── LinOSSettings (settings.js)                 │    │
-│  │  ├── LinOSFiles (files.js)                       │    │
-│  │  └── LinOSSysMon (sysmon.js)                     │    │
+│  │ LinOSWindowManager (window_manager.py)           │    │
+│  │  ├── LinOSSettings (linos_settings/)             │    │
+│  │  ├── LinOSTerminal (linos_terminal/)             │    │
+│  │  ├── LinOSFiles (linos_files/)                   │    │
+│  │  └── LinOSStore (linos_store/)                   │    │
+│  │  └── LinOSShell Widgets (widgets.py, theme.py)   │    │
 │  └──────────────────────────────────────────────────┘    │
 ├──────────────────────────────────────────────────────────┤
-│              Python Backend (HTTP Server)                │
+│              Core Services & D-Bus                       │
 │  ┌──────────────────────────────────────────────────┐    │
-│  │ main.py — HTTP Server + Service Launcher         │    │
-│  │  ├── core/config.py — Configuration Manager      │    │
-│  │  ├── core/event_bus.py — Event Bus               │    │
-│  │  └── services/ — System Services                 │    │
+│  │ core/config.py — JSON Configuration Manager      │    │
+│  │ core/event_bus.py — Pub/Sub EventBus             │    │
+│  │ services/ — Audio, Network, Battery, Power…      │    │
 │  └──────────────────────────────────────────────────┘    │
 ├──────────────────────────────────────────────────────────┤
-│            Wayland Compositor (labwc / Wayfire)          │
+│            Wayland Compositor (labwc / Wayfire) / X11    │
 ├──────────────────────────────────────────────────────────┤
 │            Linux Kernel + PipeWire + NetworkManager      │
 └──────────────────────────────────────────────────────────┘
@@ -74,21 +74,21 @@ The backend handles communication with system hardware (audio, network, battery,
 | **brightnessctl** | Screen brightness control |
 | **BlueZ** | Bluetooth device management |
 
-### Layer 2: Wayland Compositor
+### Layer 2: Display Server & Compositor
 
 | Component | Responsibility |
 | :--- | :--- |
-| **labwc** (primary) | Window layout, window decorations |
-| **Wayfire** (alternative) | Effects-rich compositor, animations |
-| **XWayland** | Backward compatibility for X11 applications |
+| **labwc** (primary) | Lightweight Wayland window server |
+| **Wayfire** (alternative) | Rich effects Wayland compositor |
+| **XWayland / X11** | Backward compatibility and native X11 support |
 
-### Layer 3: Python Backend
+### Layer 3: Core Services & IPC
 
-The layer that starts system services, manages configurations, and serves the Web UI over HTTP.
+Python services listening to hardware state via D-Bus and sub-processes, broadcasting events across UI components via `EventBus`.
 
-### Layer 4: Web Frontend
+### Layer 4: Desktop Shell & Embedded Window Manager
 
-The layer that runs inside a browser/WebView and renders the desktop interface. All window management, dock, panels, app launcher, and built-in applications live in this layer.
+Located in `src/linos_shell/`, providing hardware-accelerated Qt6 desktop widgets. With `LinOSWindowManager`, users can interact with embedded applications or launch standalone XDG applications.
 
 ---
 

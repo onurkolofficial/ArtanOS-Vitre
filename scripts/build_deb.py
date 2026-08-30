@@ -24,7 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 BUILD_ROOT = PROJECT_ROOT / "build" / "deb"
 DIST_DIR = PROJECT_ROOT / "dist"
 
-VERSION = "1.0.0"
+VERSION = "1.0.0.202609"
 DEB_VERSION = f"{VERSION}-1"
 
 DESKTOP_DEPENDS = ", ".join(
