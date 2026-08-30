@@ -24,9 +24,13 @@ class EventBus:
         if callback not in self._subscribers[event_name]:
             self._subscribers[event_name].append(callback)
 
+    on = subscribe
+
     def unsubscribe(self, event_name: str, callback: Callable[..., None]) -> None:
         if event_name in self._subscribers and callback in self._subscribers[event_name]:
             self._subscribers[event_name].remove(callback)
+
+    off = unsubscribe
 
     def emit(self, event_name: str, *args: Any, **kwargs: Any) -> None:
         if event_name in self._subscribers:

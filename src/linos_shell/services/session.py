@@ -1,12 +1,8 @@
-"""
-LinOS Desktop Environment - Session & Power Service
-Interfaces with systemd-logind / systemctl for power actions and screen locking.
-"""
-
 import subprocess
 import shutil
 import logging
 from ..core.event_bus import bus
+from .auth_service import auth_service
 
 logger = logging.getLogger("LinOS.Session")
 
@@ -23,21 +19,38 @@ class SessionService:
         self._is_locked = True
         bus.emit("lock_screen", {"locked": True})
 
-    def unlock_screen(self, password: str = "") -> bool:
-        # In a full PAM setup, verify against PAM. For testing/demo, accept password or empty
-        self._is_locked = False
-        bus.emit("lock_screen", {"locked": False})
-        return True
+    def unlock_screen(self, password: str = "", username: str = "") -> bool:
+        """Validates password via PAM and unlocks screen if authenticated."""
+        target_user = username or auth_service.get_current_username()
+        ok = auth_service.authenticate(target_user, password)
+        if ok:
+            self._is_locked = False
+            bus.emit("lock_screen", {"locked": False, "username": target_user})
+            return True
+        return False
+
+    def switch_user(self) -> None:
+        """Locks the screen and prompts for user selection or initiates Display Manager switch."""
+        logger.info("Switching user session...")
+        bus.emit("switch_user", {})
+        if shutil.which("dm-tool"):
+            subprocess.run(["dm-tool", "switch-to-greeter"], check=False)
+        else:
+            self.lock_screen()
 
     def power_off(self) -> None:
         logger.info("Executing System Power Off...")
         if shutil.which("systemctl"):
             subprocess.run(["systemctl", "poweroff"], check=False)
+        elif shutil.which("poweroff"):
+            subprocess.run(["poweroff"], check=False)
 
     def reboot(self) -> None:
         logger.info("Executing System Reboot...")
         if shutil.which("systemctl"):
             subprocess.run(["systemctl", "reboot"], check=False)
+        elif shutil.which("reboot"):
+            subprocess.run(["reboot"], check=False)
 
     def suspend(self) -> None:
         logger.info("Executing System Suspend...")
@@ -46,9 +59,9 @@ class SessionService:
 
     def logout(self) -> None:
         logger.info("Executing Session Logout...")
+        bus.emit("session_logout", {})
         if shutil.which("loginctl"):
             subprocess.run(["loginctl", "terminate-session", "self"], check=False)
-        bus.emit("session_logout", {})
 
 
 session_service = SessionService()

@@ -23,19 +23,23 @@ class TestLinOSGrubTheme(unittest.TestCase):
         content = theme_txt.read_text(encoding="utf-8")
         self.assertIn('desktop-image: "background.png"', content)
         self.assertIn('+ boot_menu', content)
+        self.assertIn('item_height = 34', content)
+        self.assertIn('item_spacing = 14', content)
         self.assertIn('selected_item_pixmap_style = "select_*.png"', content)
-        self.assertIn('menu_pixmap_style = "box_*.png"', content)
-        self.assertIn('Use', content)
+        self.assertIn('__timeout__', content)
 
-    def test_background_images(self):
-        """Tests that wallpaper_3 is correctly packaged as background image in theme."""
+    def test_background_images_and_fonts(self):
+        """Tests that custom frosted glass background and unicode font are correctly packaged."""
         bg_jpg = self.theme_dir / "background.jpg"
         bg_png = self.theme_dir / "background.png"
+        font = self.theme_dir / "unicode.pf2"
         
         self.assertTrue(bg_jpg.exists())
         self.assertTrue(bg_png.exists())
-        self.assertGreater(bg_jpg.stat().st_size, 100000)
-        self.assertGreater(bg_png.stat().st_size, 100000)
+        self.assertTrue(font.exists())
+        self.assertGreater(bg_jpg.stat().st_size, 10000)
+        self.assertGreater(bg_png.stat().st_size, 50000)
+        self.assertGreater(font.stat().st_size, 100000)
 
     def test_9slice_glass_slices(self):
         """Tests that 9-slice selection and box slices all exist and are non-empty."""
@@ -68,6 +72,7 @@ class TestLinOSGrubTheme(unittest.TestCase):
         self.assertTrue(cfg.exists())
         content = cfg.read_text(encoding="utf-8")
         self.assertIn('GRUB_THEME="/boot/grub/themes/linos/theme.txt"', content)
+        self.assertIn('GRUB_TIMEOUT=10', content)
         self.assertIn('GRUB_GFXMODE="1920x1080', content)
 
         sh = self.grub_dir / "install_theme.sh"
@@ -86,6 +91,8 @@ class TestLinOSGrubTheme(unittest.TestCase):
             self.assertIn("LinOS 1.0.0.202609 Live", grub_cfg)
             self.assertIn("LinOS 1.0.0.202609 Live (amd64)", grub_cfg)
             self.assertIn("/boot/grub/themes/linos/theme.txt", grub_cfg)
+            self.assertIn("live_kernel", grub_cfg)
+            self.assertIn("grub_platform", grub_cfg)
 
     def test_system_identification_files(self):
         """Tests /etc/os-release, lsb-release, issue, and hostname."""

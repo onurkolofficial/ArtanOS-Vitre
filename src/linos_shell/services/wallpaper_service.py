@@ -6,7 +6,7 @@ Manages desktop backgrounds, wallpaper transitions, slideshows, and multi-monito
 from pathlib import Path
 from typing import List, Dict, Any
 import logging
-from ..core.config import config
+from ..core.config import config, USER_CONFIG_DIR
 from ..core.event_bus import bus
 
 logger = logging.getLogger("LinOS.Wallpaper")
@@ -68,16 +68,27 @@ class WallpaperService:
                     })
         self._wallpapers = sorted(found, key=lambda x: x["name"])
 
+    def _sync_to_file(self) -> None:
+        if not self._current_wallpaper:
+            return
+        try:
+            USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            (USER_CONFIG_DIR / "current_wallpaper").write_text(self._current_wallpaper, encoding="utf-8")
+        except Exception:
+            pass
+
     def _load_from_config(self) -> None:
         conf_current = config.get("wallpaper.current", "wallpaper_3.jpg")
         for w in self._wallpapers:
             if w["name"] == conf_current or w["path"] == conf_current:
                 self._current_wallpaper = w["path"]
+                self._sync_to_file()
                 return
         if self._wallpapers:
             self._current_wallpaper = self._wallpapers[0]["path"]
         else:
             self._current_wallpaper = ""
+        self._sync_to_file()
 
     def set_wallpaper(self, path_or_name: str) -> bool:
         target_path = None
@@ -102,6 +113,7 @@ class WallpaperService:
                         pass
             stored_val = Path(target_path).name if is_standard else target_path
             config.set("wallpaper.current", stored_val)
+            self._sync_to_file()
             bus.emit("wallpaper_changed", {"path": self._current_wallpaper, "uri": Path(target_path).as_uri()})
             return True
         return False

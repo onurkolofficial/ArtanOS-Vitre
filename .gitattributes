@@ -1,0 +1,26 @@
+# LinOS: Enforce LF for Linux boot/initramfs configs (Plymouth fails with CRLF -> 3-dots fallback)
+* text=auto
+
+# Plymouth & initramfs hooks must stay LF
+config/plymouth/** text eol=lf
+*.plymouth text eol=lf
+*.script text eol=lf
+config/plymouth/**.conf text eol=lf
+*.hook text eol=lf
+
+# GRUB Bootloader configs & theme
+config/grub/** text eol=lf
+config/bootloaders/** text eol=lf
+*.cfg text eol=lf
+
+# Shell hooks & build scripts
+*.sh text eol=lf
+config/hooks/** text eol=lf
+config/wayland/** text eol=lf
+config/chromium/** text eol=lf
+config/system/** text eol=lf
+
+# Binary assets must not be touched
+*.png binary
+*.jpg binary
+*.pf2 binary

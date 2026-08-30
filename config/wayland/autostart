@@ -16,17 +16,72 @@ fi
 LOG=/tmp/linos.log
 echo "[$(date)] native autostart başladı (WAYLAND_DISPLAY=$WAYLAND_DISPLAY, DISPLAY=$DISPLAY)" > "$LOG"
 
+# 0. Sanal Makine Otomatik Çözünürlük ve Misafir Entegrasyonu (QEMU / VirtualBox)
+if command -v wlr-randr >/dev/null 2>&1; then
+  for out in $(wlr-randr 2>/dev/null | grep -E '^[A-Za-z0-9_-]+' | awk '{print $1}'); do
+    wlr-randr --output "$out" --mode 1920x1080 2>/dev/null || \
+    wlr-randr --output "$out" --mode 1600x900 2>/dev/null || \
+    wlr-randr --output "$out" --mode 1366x768 2>/dev/null || \
+    wlr-randr --output "$out" --mode 1280x800 2>/dev/null || true
+  done
+fi
+
+if command -v spice-vdagent >/dev/null 2>&1; then
+  spice-vdagent 2>/dev/null &
+fi
+if command -v VBoxClient-all >/dev/null 2>&1; then
+  VBoxClient-all 2>/dev/null &
+fi
+
 # 1. Background Wallpaper Immediate Fallback (swaybg)
-if command -v swaybg >/dev/null 2>&1; then
-  for wp in /usr/share/backgrounds/linos/wallpaper_1.jpg \
-            /usr/share/backgrounds/linos/wallpaper_2.jpg \
-            /usr/share/backgrounds/linos/*.jpg; do
-    if [ -f "$wp" ]; then
-      echo "[$(date)] swaybg başlatılıyor: $wp" >> "$LOG"
-      swaybg -i "$wp" -m fill >>"$LOG" 2>&1 &
+WP_IMG=""
+USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/linos"
+
+# A. Check direct current_wallpaper file saved by wallpaper_service
+if [ -f "$USER_CFG/current_wallpaper" ]; then
+  C_WP=$(cat "$USER_CFG/current_wallpaper" 2>/dev/null)
+  if [ -f "$C_WP" ]; then
+    WP_IMG="$C_WP"
+  elif [ -f "/usr/share/backgrounds/linos/$C_WP" ]; then
+    WP_IMG="/usr/share/backgrounds/linos/$C_WP"
+  elif [ -f "/usr/lib/linos/wallpapers/$C_WP" ]; then
+    WP_IMG="/usr/lib/linos/wallpapers/$C_WP"
+  elif [ -f "$HOME/Pictures/Wallpapers/$C_WP" ]; then
+    WP_IMG="$HOME/Pictures/Wallpapers/$C_WP"
+  fi
+fi
+
+# B. Check config.json if not resolved yet
+if [ -z "$WP_IMG" ] && [ -f "$USER_CFG/config.json" ]; then
+  C_WP=$(grep -o '"current"[[:space:]]*:[[:space:]]*"[^"]*"' "$USER_CFG/config.json" 2>/dev/null | head -n 1 | cut -d'"' -f4)
+  if [ -n "$C_WP" ]; then
+    if [ -f "$C_WP" ]; then
+      WP_IMG="$C_WP"
+    elif [ -f "/usr/share/backgrounds/linos/$C_WP" ]; then
+      WP_IMG="/usr/share/backgrounds/linos/$C_WP"
+    elif [ -f "/usr/lib/linos/wallpapers/$C_WP" ]; then
+      WP_IMG="/usr/lib/linos/wallpapers/$C_WP"
+    fi
+  fi
+fi
+
+# C. Default system fallback: wallpaper_3.jpg (LinOS Default) -> wallpaper_*.jpg
+if [ -z "$WP_IMG" ] || [ ! -f "$WP_IMG" ]; then
+  for cand in \
+    /usr/share/backgrounds/linos/wallpaper_3.jpg \
+    /usr/lib/linos/wallpapers/wallpaper_3.jpg \
+    /usr/share/backgrounds/linos/*.jpg \
+    /usr/share/backgrounds/linos/*.png; do
+    if [ -f "$cand" ]; then
+      WP_IMG="$cand"
       break
     fi
   done
+fi
+
+if [ -n "$WP_IMG" ] && [ -f "$WP_IMG" ] && command -v swaybg >/dev/null 2>&1; then
+  echo "[$(date)] swaybg başlatılıyor (seçili duvar kağıdı): $WP_IMG" >> "$LOG"
+  swaybg -i "$WP_IMG" -m fill >>"$LOG" 2>&1 &
 fi
 
 # 2. Kill any stale shell instances before launch

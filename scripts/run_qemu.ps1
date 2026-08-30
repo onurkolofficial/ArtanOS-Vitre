@@ -10,9 +10,8 @@ param(
     [string]$IsoPath = "",
     [int]$RamMB = 4096,
     [int]$Cores = 4,
-    # NOTE: Default is "virtio" (virtio-gpu-drm). "std" (bochs-drm) does not support
-    # DRM PRIME buffer importing, which causes wlroots (Wayfire / Sway) to fail.
-    [string]$Vga = "virtio",
+    # VGA adapter: "std" for BIOS (reliable SeaBIOS VBE/GRUB), "virtio" for UEFI (Wayland/KMS)
+    [string]$Vga = "",
     [switch]$Uefi,
     [switch]$CreateDisk
 )
@@ -20,6 +19,15 @@ param(
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $ProjectRoot = Split-Path -Parent $ScriptDir
+
+# Determine default VGA: std for BIOS (SeaBIOS VBE), virtio for UEFI
+if (-not $Vga) {
+    if ($Uefi) {
+        $Vga = "virtio"
+    } else {
+        $Vga = "std"
+    }
+}
 
 # Single source of truth: package.json version (e.g. "1.0.0" -> "1.0")
 $PkgVersion = (Get-Content (Join-Path $ProjectRoot "package.json") -Raw | ConvertFrom-Json).version
@@ -84,6 +92,38 @@ Write-Host "  📦 QEMU Yolu    : $QemuExe" -ForegroundColor Gray
 Write-Host "  💿 ISO Dosyası  : $IsoPath" -ForegroundColor Green
 Write-Host "  ⚡ Bellek (RAM) : $RamMB MB" -ForegroundColor Gray
 Write-Host "  🧠 CPU Çekirdek : $Cores Çekirdek" -ForegroundColor Gray
+Write-Host "  🖥️  VGA Tipi     : $Vga" -ForegroundColor Gray
+
+# UEFI firmware detection
+$UefiArgs = @()
+if ($Uefi) {
+    $QemuDir = Split-Path -Parent $QemuExe
+    $OvmfCandidates = @(
+        (Join-Path $QemuDir "share\edk2-x86_64-code.fd"),
+        (Join-Path $QemuDir "share\OVMF.fd"),
+        (Join-Path $QemuDir "share\qemu\edk2-x86_64-code.fd"),
+        (Join-Path $QemuDir "edk2-x86_64-code.fd"),
+        (Join-Path $QemuDir "OVMF.fd"),
+        "\\wsl$\Debian\usr\share\OVMF\OVMF_CODE.fd",
+        "\\wsl$\Debian\usr\share\ovmf\OVMF.fd",
+        "\\wsl$\Arch\usr\share\edk2-ovmf\x64\OVMF_CODE.fd"
+    )
+    $FoundOvmf = $null
+    foreach ($cand in $OvmfCandidates) {
+        if (Test-Path $cand) {
+            $FoundOvmf = $cand
+            break
+        }
+    }
+    if ($FoundOvmf) {
+        Write-Host "  🛡️  Boot Modu     : UEFI (OVMF: $FoundOvmf)" -ForegroundColor Cyan
+        $UefiArgs = @("-bios", "`"$FoundOvmf`"")
+    } else {
+        Write-Host "  [!] Uyarı: OVMF UEFI firmware dosyası bulunamadı, BIOS modunda başlatılıyor." -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "  💿 Boot Modu     : Standart BIOS / Hybrid MBR" -ForegroundColor Gray
+}
 
 # Acceleration args
 $QemuArgs = @(
@@ -92,7 +132,8 @@ $QemuArgs = @(
     # Somut bir CPU modeli: WHPX/TCG altında llvmpipe LLVM JIT çökmesini önler
     "-cpu", "Skylake-Client",
     "-m", "$RamMB",
-    "-smp", "$Cores",
+    "-smp", "$Cores"
+) + $UefiArgs + @(
     "-cdrom", "`"$IsoPath`"",
     "-boot", "d",
     "-vga", $Vga,

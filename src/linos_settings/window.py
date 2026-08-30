@@ -29,7 +29,7 @@ from PySide6.QtGui import (
 from src.linos_settings.views import (
     HomeView, NetworkView, BluetoothView, AppearanceView,
     DesktopView, PanelsView, DisplayView, PowerView,
-    SoundView, LanguageView, DatetimeView, AboutView
+    SoundView, LanguageView, DatetimeView, UsersView, AboutView
 )
 from src.linos_shell.core.config import config
 from src.linos_shell.core.event_bus import bus
@@ -822,6 +822,7 @@ class SettingsContentWidget(QWidget):
             ("sound", "volume_high", _("Sound & PipeWire")),
             ("language", "language", _("Language & Input")),
             ("datetime", "clock", _("Date & Time")),
+            ("users", "user", _("User Accounts")),
             ("about", "info", _("About LinOS")),
         ]
 
@@ -912,6 +913,7 @@ class SettingsContentWidget(QWidget):
         self.view_language = LanguageView()
         self.view_language.language_changed.connect(self.retranslate_ui)
         self.view_datetime = DatetimeView()
+        self.view_users = UsersView()
         self.view_about = AboutView()
 
         self._tabs_map = {
@@ -926,7 +928,8 @@ class SettingsContentWidget(QWidget):
             "sound": (8, self.view_sound),
             "language": (9, self.view_language),
             "datetime": (10, self.view_datetime),
-            "about": (11, self.view_about),
+            "users": (11, self.view_users),
+            "about": (12, self.view_about),
         }
 
         for tab_id, (idx, view_widget) in self._tabs_map.items():
@@ -1099,6 +1102,7 @@ class SettingsContentWidget(QWidget):
             ("sound", _("Sound & PipeWire"), "Volume, Speakers, Microphone, VU-Meter, PipeWire", "volume_high"),
             ("language", _("Language & Input"), "Language, Keyboard, Locale, TR-Q, TR-F", "language"),
             ("datetime", _("Date & Time"), "Clock, NTP, Timezone, 24-Hour", "clock"),
+            ("users", _("User Accounts"), "Kullanıcılar, Şifre Değiştirme, Yeni Kullanıcı, Parola, Yetkiler, Users, Password, Accounts", "user"),
             ("about", _("About LinOS"), "LinOS, Kernel, CPU, RAM, Specs, Onur Kol", "info"),
         ]
 

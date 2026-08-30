@@ -2735,6 +2735,50 @@ class Launcher(QWidget):
         self._blur_anim.finished.connect(_on_finish)
         self._blur_anim.start()
 
+    def _power_menu(self):
+        from PySide6.QtWidgets import QMenu
+        from src.linos_shell.services.session import session_service
+        menu = QMenu(self)
+        menu.setStyleSheet("""
+            QMenu {
+                background: #0f172a;
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                border-radius: 10px;
+                padding: 6px;
+                color: #ffffff;
+                font-size: 13px;
+            }
+            QMenu::item {
+                padding: 8px 20px;
+                border-radius: 6px;
+            }
+            QMenu::item:selected {
+                background: #2563eb;
+            }
+        """)
+        a_lock = menu.addAction("🔒 Ekranı Kilitle (Super+L)")
+        a_switch = menu.addAction("👤 Kullanıcı Değiştir")
+        a_logout = menu.addAction("🚪 Oturumu Kapat")
+        menu.addSeparator()
+        a_suspend = menu.addAction("💤 Uyku Modu (Suspend)")
+        a_reboot = menu.addAction("🔄 Yeniden Başlat")
+        a_power = menu.addAction("⏻ Bilgisayarı Kapat")
+
+        pos = self.power_btn.mapToGlobal(QPoint(0, -180))
+        act = menu.exec(pos)
+        if act == a_lock:
+            self.animate_close(callback=session_service.lock_screen)
+        elif act == a_switch:
+            self.animate_close(callback=session_service.switch_user)
+        elif act == a_logout:
+            self.animate_close(callback=session_service.logout)
+        elif act == a_suspend:
+            session_service.suspend()
+        elif act == a_reboot:
+            session_service.reboot()
+        elif act == a_power:
+            session_service.power_off()
+
     def _is_empty_space_click(self, global_pos: QPoint) -> bool:
         """Checks whether a click at global_pos landed on an empty area of the launcher."""
         local_pos = self.mapFromGlobal(global_pos)

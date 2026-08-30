@@ -146,29 +146,39 @@ def build_grub_theme():
     theme_dir.mkdir(parents=True, exist_ok=True)
     icons_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Wallpaper 3 Copy (both JPG and converted PNG)
-    src_wp = PROJECT_ROOT / "wallpapers" / "wallpaper_3.jpg"
+    # 1. Background Image (Custom Frosted Glass Box Wallpaper)
+    src_wp3 = PROJECT_ROOT / "wallpapers" / "wallpaper_3.jpg"
     dest_wp_jpg = theme_dir / "background.jpg"
     dest_wp_png = theme_dir / "background.png"
 
-    if src_wp.exists():
-        shutil.copy2(src_wp, dest_wp_jpg)
-        wp_img = QImage(str(src_wp))
+    if dest_wp_png.exists() and dest_wp_jpg.exists():
+        print(f"[OK] Background image already present in theme directory -> {dest_wp_png.name}")
+    elif dest_wp_png.exists():
+        wp_img = QImage(str(dest_wp_png))
+        wp_img.save(str(dest_wp_jpg), "JPG", 95)
+        print(f"[OK] Background JPG generated from {dest_wp_png.name}")
+    elif dest_wp_jpg.exists():
+        wp_img = QImage(str(dest_wp_jpg))
+        wp_img.save(str(dest_wp_png), "PNG")
+        print(f"[OK] Background PNG generated from {dest_wp_jpg.name}")
+    elif src_wp3.exists():
+        shutil.copy2(src_wp3, dest_wp_jpg)
+        wp_img = QImage(str(src_wp3))
         if not wp_img.isNull():
             wp_img.save(str(dest_wp_png), "PNG")
         print(f"[OK] Background image generated from wallpaper_3.jpg -> {dest_wp_jpg.name}")
 
-    # 2. Modern Selection Pill 9-Slice (Tall/wide translucent frosted glass pill with 16px rounded corners)
-    sel_bg = QColor(255, 255, 255, 58)         # rgba(255, 255, 255, 0.23) - slightly more visible frosted glass
-    sel_border = QColor(255, 255, 255, 90)     # rgba(255, 255, 255, 0.35) - crisper edge
-    generate_9slice_box("select", theme_dir, sel_bg, sel_border, corner_radius=16, border_width=1)
+    # 2. Modern Selection Pill 9-Slice (Frosted glass pill with 8px rounded corners for 34px items)
+    sel_bg = QColor(255, 255, 255, 45)         # rgba(255, 255, 255, 0.18) - elegant frosted glass
+    sel_border = QColor(255, 255, 255, 90)     # rgba(255, 255, 255, 0.35) - crisp border
+    generate_9slice_box("select", theme_dir, sel_bg, sel_border, corner_radius=8, border_width=1)
     print("[OK] Selection 9-slice glass highlight generated (select_*.png)")
 
-    # 3. Elevated Container Menu Box 9-Slice (Frosted translucent card with 20px corners)
-    box_bg = QColor(15, 23, 42, 125)          # rgba(15, 23, 42, 0.49)
-    box_border = QColor(255, 255, 255, 45)    # rgba(255, 255, 255, 0.18)
-    generate_9slice_box("box", theme_dir, box_bg, box_border, corner_radius=20, border_width=1)
-    print("[OK] Elevated Menu Box container 9-slice generated (box_*.png)")
+    # 3. Container Menu Box 9-Slice (Minimal / Transparent for background glass box)
+    box_bg = QColor(15, 23, 42, 0)             # Fully transparent center as background already has frosted glass box
+    box_border = QColor(255, 255, 255, 0)
+    generate_9slice_box("box", theme_dir, box_bg, box_border, corner_radius=16, border_width=1)
+    print("[OK] Container 9-slice generated (box_*.png)")
 
     # 4. Branding Logo
     generate_logo(theme_dir / "logo.png")
@@ -189,7 +199,7 @@ def build_grub_theme():
         generate_icon(iname, icol, icons_dir / fname)
     print("[OK] Circular boot menu icons generated in icons/")
 
-    # 6. Generate theme.txt matching the reference image layout (Spacious, elevated, centered)
+    # 6. Generate theme.txt matching the reference image layout (Top-aligned, 34px height, visible countdown)
     theme_txt_content = """# ===========================================================================
 # LinOS Modern Frosted Acrylic Glass GRUB2 Boot Theme
 # ===========================================================================
@@ -200,57 +210,43 @@ desktop-color: "#0f172a"
 title-text: ""
 
 # ---------------------------------------------------------------------------
-# Elevated Frosted Glass Boot Menu Card (Deepin / Fedora Style)
+# Frosted Glass Boot Menu Card (Top-aligned inside background box)
 # ---------------------------------------------------------------------------
 + boot_menu {
-    left = 50%-340
-    top = 50%-200
-    width = 680
-    height = 400
-    menu_pixmap_style = "box_*.png"
+    left = 12%
+    top = 26%
+    width = 76%
+    height = 46%
 
-    # Modern spacious layout - extra breathing room between options
-    item_height = 64
-    item_padding = 22
-    item_spacing = 18
-    icon_width = 32
-    icon_height = 32
+    # Modern 34px item height layout with clean spacing
+    item_height = 34
+    item_padding = 14
+    item_spacing = 14
+    icon_width = 20
+    icon_height = 20
 
     item_font = "Unifont Regular 16"
     item_color = "#cbd5e1"
 
-    # Modern translucent glass pill - wide/tall, rounded corners
+    # Modern translucent glass pill highlight
     selected_item_font = "Unifont Regular 16"
     selected_item_color = "#ffffff"
     selected_item_pixmap_style = "select_*.png"
 }
 
 # ---------------------------------------------------------------------------
-# Timeout Notification & Progress
+# Timeout Notification & Countdown
 # ---------------------------------------------------------------------------
 + label {
+    id = "__timeout__"
+    text = "Booting automatically in %d seconds..."
     top = 86%
-    left = 50%-250
-    width = 500
-    height = 20
-    align = "center"
-    color = "#94a3b8"
-    font = "Unifont Regular 16"
-    text = "@TIMEOUT_NOTIFICATION_LONG@"
-}
-
-# ---------------------------------------------------------------------------
-# Bottom Action Hint
-# ---------------------------------------------------------------------------
-+ label {
-    top = 92%
     left = 50%-300
     width = 600
-    height = 20
+    height = 24
     align = "center"
-    color = "#86efac"
+    color = "#38bdf8"
     font = "Unifont Regular 16"
-    text = "Use \u2191 and \u2193 keys to change selection, Enter to confirm"
 }
 """
     (theme_dir / "theme.txt").write_text(theme_txt_content, encoding="utf-8")
@@ -259,10 +255,11 @@ title-text: ""
     # 7. Generate /etc/default/grub.d/linos-theme.cfg
     grub_cfg_content = """# LinOS GRUB Theme Configuration
 GRUB_THEME="/boot/grub/themes/linos/theme.txt"
-GRUB_GFXMODE="1920x1080,1366x768,1024x768,auto"
+GRUB_GFXMODE="1920x1080,1366x768,1024x768,800x600,auto"
 GRUB_GFXPAYLOAD_LINUX="keep"
-GRUB_TIMEOUT=5
+GRUB_TIMEOUT=10
 GRUB_TIMEOUT_STYLE=menu
+GRUB_RECORDFAIL_TIMEOUT=10
 """
     grub_cfg_path = PROJECT_ROOT / "config" / "grub" / "linos-theme.cfg"
     grub_cfg_path.write_text(grub_cfg_content, encoding="utf-8")
@@ -300,27 +297,60 @@ echo "[OK] LinOS GRUB theme installed successfully!"
     install_sh_path.write_text(install_sh, encoding="utf-8")
     print(f"[OK] install_theme.sh generated at {install_sh_path}")
 
-    # 9. Generate Live ISO Unified GRUB2 Bootloaders (grub-efi & grub-pc)
+    # 9. Copy unicode.pf2 to theme and bootloader directories
     bootloaders_dir = PROJECT_ROOT / "config" / "bootloaders"
+    src_font = theme_dir / "unicode.pf2"
+    if src_font.exists():
+        for target in ["grub-efi", "grub-pc"]:
+            g_dir = bootloaders_dir / target
+            g_dir.mkdir(parents=True, exist_ok=True)
+            dst_font = g_dir / "unicode.pf2"
+            if dst_font.exists():
+                try:
+                    os.chmod(dst_font, 0o666)
+                except Exception:
+                    pass
+            shutil.copy2(src_font, dst_font)
+        print("[OK] unicode.pf2 copied to bootloaders (grub-efi & grub-pc)")
+
+    # 10. Generate Live ISO Unified GRUB2 Bootloaders (grub-efi & grub-pc)
     grub_live_cfg = """# LinOS Unified GRUB2 Bootloader Configuration
 set default="0"
-set timeout=5
+set timeout=10
 
-# 1. Video & Graphics Modules
+# 1. Platform-Specific Video & Graphics Modules
+if [ "${grub_platform}" = "efi" ]; then
+    insmod efi_gop
+    insmod efi_uga
+else
+    insmod video_bochs
+    insmod video_cirrus
+    insmod vbe
+    insmod vga
+fi
 insmod all_video
 insmod gfxterm
 insmod png
 insmod jpeg
 insmod font
 insmod gfxmenu
+insmod regexp
 
-# 2. Font Loading
+# 2. Robust Font Loading (Multiple fallbacks)
+if [ -f $prefix/unicode.pf2 ]; then
+    loadfont $prefix/unicode.pf2
+fi
+if [ -f $prefix/themes/linos/unicode.pf2 ]; then
+    loadfont $prefix/themes/linos/unicode.pf2
+fi
+if [ -f /boot/grub/unicode.pf2 ]; then
+    loadfont /boot/grub/unicode.pf2
+fi
 if [ -f /boot/grub/fonts/unicode.pf2 ]; then
     loadfont /boot/grub/fonts/unicode.pf2
-elif [ -f /boot/grub/themes/linos/unicode.pf2 ]; then
+fi
+if [ -f /boot/grub/themes/linos/unicode.pf2 ]; then
     loadfont /boot/grub/themes/linos/unicode.pf2
-elif [ -f /boot/grub/themes/linos/dejavu_14.pf2 ]; then
-    loadfont /boot/grub/themes/linos/dejavu_14.pf2
 fi
 
 # 3. Graphical Output & Resolution
@@ -332,20 +362,52 @@ terminal_output gfxterm
 set theme=/boot/grub/themes/linos/theme.txt
 export theme
 
-# 5. Boot Menu Entries
+# 5. Dynamic Live Kernel & Initrd Detection (Supports versioned filenames)
+for k in /live/vmlinuz* /live/vmlinuz; do
+    if [ -f "$k" ]; then
+        set live_kernel="$k"
+        break
+    fi
+done
+
+for i in /live/initrd* /live/initrd.img*; do
+    if [ -f "$i" ]; then
+        set live_initrd="$i"
+        break
+    fi
+done
+
+if [ -z "$live_kernel" ]; then
+    set live_kernel="/live/vmlinuz"
+fi
+if [ -z "$live_initrd" ]; then
+    set live_initrd="/live/initrd.img"
+fi
+
+# 6. Boot Menu Entries
 menuentry "LinOS 1.0.0.202609 Live (amd64)" --class linos --class gnu-linux --class os {
-    linux /live/vmlinuz boot=live components quiet splash username=linos hostname=linos
-    initrd /live/initrd.img
+    linux $live_kernel boot=live components quiet splash username=linos hostname=linos
+    initrd $live_initrd
 }
 
 menuentry "LinOS 1.0.0.202609 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
-    linux /live/vmlinuz boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=linos hostname=linos
-    initrd /live/initrd.img
+    linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=linos hostname=linos
+    initrd $live_initrd
 }
 
-menuentry "Memory Test (Memtest86+)" --class uefi --class os {
-    linux16 /live/memtest
-}
+if [ "${grub_platform}" = "efi" ] -a [ -f /live/memtest.efi ]; then
+    menuentry "Memory Test (Memtest86+ EFI)" --class uefi --class os {
+        chainloader /live/memtest.efi
+    }
+elif [ -f /live/memtest.bin ]; then
+    menuentry "Memory Test (Memtest86+)" --class uefi --class os {
+        linux16 /live/memtest.bin
+    }
+elif [ -f /live/memtest ]; then
+    menuentry "Memory Test (Memtest86+)" --class uefi --class os {
+        linux16 /live/memtest
+    }
+fi
 """
     for target in ["grub-efi", "grub-pc"]:
         g_dir = bootloaders_dir / target

@@ -1,0 +1,54 @@
+#!/bin/sh
+PREREQ=""
+prereqs() {
+    echo "$PREREQ"
+}
+case $1 in
+prereqs)
+    prereqs
+    exit 0
+    ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+echo "[+] LinOS initramfs hook: Plymouth ikili dosyaları, eklentileri ve teması kopyalanıyor..."
+
+# 1. Copy Plymouth executables
+for bin in /usr/sbin/plymouthd /sbin/plymouthd /usr/bin/plymouth /bin/plymouth /usr/sbin/plymouth-set-default-theme; do
+    if [ -f "$bin" ]; then
+        copy_exec "$bin"
+    fi
+done
+
+# 2. Copy Plymouth daemon config & runtime dirs
+mkdir -p "${DESTDIR}/etc/plymouth"
+if [ -d /etc/plymouth ]; then
+    cp -a /etc/plymouth/* "${DESTDIR}/etc/plymouth/" 2>/dev/null || true
+fi
+
+# 3. Copy Plymouth shared libraries & plugins (two-step, script, details, label, renderers)
+for libdir in /usr/lib/x86_64-linux-gnu/plymouth /usr/lib/plymouth /usr/lib64/plymouth; do
+    if [ -d "$libdir" ]; then
+        mkdir -p "${DESTDIR}${libdir}"
+        for plugin in "$libdir"/*.so*; do
+            if [ -f "$plugin" ]; then
+                copy_exec "$plugin"
+            fi
+        done
+        for render in "$libdir"/renderers/*.so*; do
+            if [ -f "$render" ]; then
+                copy_exec "$render"
+            fi
+        done
+    fi
+done
+
+# 4. Copy LinOS Plymouth Theme & Assets
+mkdir -p "${DESTDIR}/usr/share/plymouth/themes"
+if [ -d /usr/share/plymouth/themes ]; then
+    cp -a /usr/share/plymouth/themes/* "${DESTDIR}/usr/share/plymouth/themes/" 2>/dev/null || true
+fi
+
+# 5. Add KMS video drivers
+manual_add_modules virtio-gpu bochs-drm vboxvideo drm drm_kms_helper

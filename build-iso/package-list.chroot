@@ -9,8 +9,14 @@ udev
 dbus
 dbus-user-session
 sudo
+libpam0g
+libpam-runtime
 locales
 tzdata
+plymouth
+plymouth-themes
+plymouth-label
+plymouth-x11
 
 # Hardware Drivers, OpenGL Mesa (llvmpipe/swrast), DRM & Firmware
 firmware-linux
@@ -27,6 +33,7 @@ xserver-xorg-video-all
 xserver-xorg-core
 xwayland
 spice-vdagent
+wlr-randr
 
 # Networking & Connectivity
 network-manager

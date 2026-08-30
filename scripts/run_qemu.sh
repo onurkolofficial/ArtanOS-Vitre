@@ -15,11 +15,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 RAM="${RAM:-4096}"          # MB (default: 4GB)
 CORES="${CORES:-4}"         # CPU cores
-USE_UEFI="${USE_UEFI:-0}"
-CREATE_DISK="${CREATE_DISK:-0}"
-# NOTE: Default is "virtio" (virtio-gpu-drm). "std" (bochs-drm) does not support
-# DRM PRIME buffer importing, which causes wlroots (Wayfire / Sway) to fail.
-VGA="${VGA:-virtio}"
+VGA=""
 ISO_PATH=""
 
 usage() {
@@ -34,7 +30,7 @@ Seçenekler:
   --disk         Calamares kurulumu için 20G qcow2 test diski bağla
   --ram MB       Bellek miktarı (öntanımlı: $RAM)
   --cores N      CPU çekirdek sayısı (öntanımlı: $CORES)
-  --vga TYPE     QEMU VGA tipi: std | virtio | qxl (öntanımlı: $VGA)
+  --vga TYPE     QEMU VGA tipi: std | virtio | qxl (öntanımlı: std [BIOS] / virtio [UEFI])
   -h, --help     Bu yardımı göster
 USAGE
 }
@@ -52,6 +48,15 @@ while [ $# -gt 0 ]; do
     *)        ISO_PATH="$1"; shift ;;
   esac
 done
+
+# Determine VGA default: std for BIOS (reliable SeaBIOS VBE), virtio for UEFI (Wayland/KMS)
+if [ -z "$VGA" ]; then
+  if [ "$USE_UEFI" = "1" ]; then
+    VGA="virtio"
+  else
+    VGA="std"
+  fi
+fi
 
 DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/LinOS-1.0-amd64.iso"
 DISK_IMAGE="$PROJECT_ROOT/build-iso/output/linos-test-disk.qcow2"

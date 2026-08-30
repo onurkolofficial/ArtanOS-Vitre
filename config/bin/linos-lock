@@ -1,0 +1,3 @@
+#!/bin/sh
+# LinOS Lock Screen Trigger CLI
+python3 -c "from src.linos_shell.services.session import session_service; session_service.lock_screen()" 2>/dev/null || true

@@ -154,6 +154,7 @@ CATALOG = {
         "Time Zone": "Time Zone",
         "24-Hour Time": "24-Hour Format",
         "Date Format": "Date Format",
+        "User Accounts": "User Accounts",
     },
     "tr": {
         # Shell Actions & Power
@@ -286,6 +287,7 @@ CATALOG = {
         "Time Zone": "Saat Dilimi",
         "24-Hour Time": "24 Saat Biçimini Kullan",
         "Date Format": "Tarih Gösterim Biçimi",
+        "User Accounts": "Kullanıcı Hesapları",
     },
     "de": {
         "Lock": "Bildschirm sperren",

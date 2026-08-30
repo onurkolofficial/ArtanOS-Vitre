@@ -38,6 +38,9 @@ from src.linos_shell.widgets import (  # noqa: E402
 from src.linos_shell.core.blur import SharedBlurProvider  # noqa: E402
 from src.linos_shell.window_manager import LinOSWindowManager, LinOSWindowContainer, WindowState  # noqa: E402
 from src.linos_shell.qlinos import QLinOSPanel, QLinOSMenu  # noqa: E402
+from src.linos_shell.lock_screen import LockScreenOverlay  # noqa: E402
+from src.linos_shell.services.session import session_service  # noqa: E402
+from src.linos_shell.core.event_bus import bus  # noqa: E402
 
 
 class Desktop(QWidget):
@@ -84,6 +87,10 @@ class Desktop(QWidget):
         self.quick_settings = QuickSettingsFlyout(bridge, theme, self)
         self.calendar = CalendarFlyout(theme, self)
         self.notif_center = NotificationCenterFlyout(bridge, theme, self)
+        
+        # 3b. Fullscreen Lock & Login Screen Overlay
+        self.lock_screen_overlay = LockScreenOverlay(theme=self.theme, parent=self)
+        self.lock_screen_overlay.unlocked.connect(self._on_lock_screen_unlocked)
 
         # 4. Floating panel(s) & Dock
         self._build_panels()
@@ -103,10 +110,13 @@ class Desktop(QWidget):
         bridge.notification_popup.connect(self.notif_center.add_notification)
         bridge.osd_show.connect(self.osd.show_osd)
         config.subscribe(self._on_config_changed)
+        bus.on("lock_screen", self._on_bus_lock_screen)
+        bus.on("session_logout", lambda d: self.close())
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
         QShortcut(QKeySequence("Meta+Space"), self, self.toggle_launcher)
+        QShortcut(QKeySequence("Meta+L"), self, self.lock_screen)
         QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: self.bridge.launch_app("linos-terminal"))
         QShortcut(QKeySequence("Meta+I"), self, lambda: self.open_embedded_app("linos-settings"))
 
@@ -798,6 +808,8 @@ class Desktop(QWidget):
         self.shortcuts.setGeometry(0, 0, self.width(), self.height())
         if hasattr(self, "blur_overlay"):
             self.blur_overlay.setGeometry(self.rect())
+        if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
+            self.lock_screen_overlay.setGeometry(self.rect())
         self._update_blurred_backdrop()
         self._layout_floating_widgets()
         self._update_background_blur()
@@ -811,8 +823,30 @@ class Desktop(QWidget):
         if hasattr(self, "blur_overlay"):
             self.blur_overlay.setGeometry(self.rect())
             self.blur_overlay.update()
+        if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
+            self.lock_screen_overlay.setGeometry(self.rect())
         self._update_blurred_backdrop()
         self._layout_floating_widgets()
+
+    def lock_screen(self):
+        """Displays the fullscreen frosted acrylic lock screen."""
+        self._hide_flyouts()
+        if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
+            self.lock_screen_overlay.setGeometry(self.rect())
+            self.lock_screen_overlay.show_lock()
+            self.lock_screen_overlay.raise_()
+
+    def _on_bus_lock_screen(self, data: dict):
+        if data.get("locked", False):
+            self.lock_screen()
+        else:
+            if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
+                self.lock_screen_overlay.hide_lock()
+
+    def _on_lock_screen_unlocked(self, username: str):
+        logger.info(f"Lock screen unlocked for {username}")
+        self.activateWindow()
+        self.lower()
 
     def changeEvent(self, event):
         super().changeEvent(event)

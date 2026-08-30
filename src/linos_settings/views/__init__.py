@@ -13,6 +13,7 @@ from .power_view import PowerView
 from .sound_view import SoundView
 from .language_view import LanguageView
 from .datetime_view import DatetimeView
+from .users_view import UsersView
 from .about_view import AboutView
 
 __all__ = [
@@ -27,5 +28,6 @@ __all__ = [
     "SoundView",
     "LanguageView",
     "DatetimeView",
+    "UsersView",
     "AboutView",
 ]

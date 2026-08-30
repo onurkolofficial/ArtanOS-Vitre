@@ -1,0 +1,11 @@
+#!/bin/sh
+# LinOS Greeter Executable Launcher
+if [ -d "/usr/lib/linos" ]; then
+    export PYTHONPATH="/usr/lib/linos:$PYTHONPATH"
+    exec python3 /usr/lib/linos/src/linos_shell/greeter.py "$@"
+else
+    # Development / local run
+    DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+    export PYTHONPATH="$DIR:$PYTHONPATH"
+    exec python3 "$DIR/src/linos_shell/greeter.py" "$@"
+fi

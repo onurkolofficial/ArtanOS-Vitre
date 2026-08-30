@@ -83,6 +83,7 @@ class HomeView(QWidget):
             ("sound", "volume_high", _("Sound & PipeWire"), "Output, Microphone, VU-Meter, PipeWire"),
             ("language", "language", _("Language & Input"), "Language, Keyboard layouts, Locale"),
             ("datetime", "clock", _("Date & Time"), "NTP, Timezone, 24-Hour"),
+            ("users", "user", _("User Accounts"), "Kullanıcılar, Şifre Değiştirme, Yetkiler"),
             ("about", "info", _("About LinOS"), "Kernel, Hardware, Developer"),
         ]
 

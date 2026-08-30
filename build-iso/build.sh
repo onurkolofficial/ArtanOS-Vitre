@@ -83,7 +83,7 @@ lb config \
   --mirror-binary "http://deb.debian.org/debian/" \
   --debootstrap-options "--include=apt,ca-certificates,gnupg,gpgv,debian-archive-keyring" \
   --keyring-packages "debian-archive-keyring" \
-  --bootappend-live "boot=live components quiet splash username=linos hostname=linos" \
+  --bootappend-live "boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=linos username=linos hostname=linos" \
   --apt-source-archives false \
   --bootloader "grub-pc,grub-efi" \
   --iso-application "$DISTRO_NAME Linux" \
@@ -120,13 +120,25 @@ if [ -f "$PROJECT_ROOT/config/bootloaders/grub-pc/grub.cfg" ]; then
   cp "$PROJECT_ROOT/config/bootloaders/grub-pc/grub.cfg" config/includes.binary/boot/grub/live.cfg 2>/dev/null || true
 fi
 
-# Copy unicode.pf2 from build host if available
-for font_loc in /usr/share/grub/unicode.pf2 /boot/grub/fonts/unicode.pf2 /usr/share/grub2/unicode.pf2; do
+# Copy unicode.pf2 from project repo or build host into all GRUB font paths
+mkdir -p config/includes.binary/boot/grub/fonts
+mkdir -p config/includes.binary/boot/grub/themes/linos
+mkdir -p config/includes.chroot/boot/grub/fonts
+mkdir -p config/includes.chroot/boot/grub/themes/linos
+
+for font_loc in \
+  "$PROJECT_ROOT/config/grub/themes/linos/unicode.pf2" \
+  "$PROJECT_ROOT/config/bootloaders/grub-pc/unicode.pf2" \
+  "/usr/share/grub/unicode.pf2" \
+  "/boot/grub/fonts/unicode.pf2" \
+  "/usr/share/grub2/unicode.pf2"; do
   if [ -f "$font_loc" ]; then
-    cp "$font_loc" config/includes.binary/boot/grub/fonts/ 2>/dev/null || true
-    cp "$font_loc" config/includes.binary/boot/grub/themes/linos/ 2>/dev/null || true
-    cp "$font_loc" config/includes.chroot/boot/grub/fonts/ 2>/dev/null || true
-    cp "$font_loc" config/includes.chroot/boot/grub/themes/linos/ 2>/dev/null || true
+    cp "$font_loc" config/includes.binary/boot/grub/unicode.pf2 2>/dev/null || true
+    cp "$font_loc" config/includes.binary/boot/grub/fonts/unicode.pf2 2>/dev/null || true
+    cp "$font_loc" config/includes.binary/boot/grub/themes/linos/unicode.pf2 2>/dev/null || true
+    cp "$font_loc" config/includes.chroot/boot/grub/unicode.pf2 2>/dev/null || true
+    cp "$font_loc" config/includes.chroot/boot/grub/fonts/unicode.pf2 2>/dev/null || true
+    cp "$font_loc" config/includes.chroot/boot/grub/themes/linos/unicode.pf2 2>/dev/null || true
     break
   fi
 done
@@ -196,6 +208,42 @@ if [ -d "$PROJECT_ROOT/config/grub/themes/linos" ]; then
   cp "$PROJECT_ROOT/config/grub/linos-theme.cfg" config/includes.chroot/etc/default/grub.d/linos-theme.cfg
 fi
 
+# Copy LinOS Plymouth Boot Splash Animation Theme & Daemon Config
+echo "[+] LinOS Plymouth Önyükleme Animasyonu Teması ve Initramfs Yapılandırması ekleniyor..."
+mkdir -p config/includes.chroot/usr/share/plymouth/themes/linos config/includes.chroot/etc/plymouth config/includes.chroot/etc/initramfs-tools/conf.d config/includes.chroot/etc/initramfs-tools/conf-hooks.d config/includes.chroot/etc/initramfs-tools/hooks
+if [ -d "$PROJECT_ROOT/config/plymouth/linos" ]; then
+  cp -r "$PROJECT_ROOT/config/plymouth/linos"/* config/includes.chroot/usr/share/plymouth/themes/linos/
+fi
+if [ -f "$PROJECT_ROOT/config/plymouth/plymouthd.conf" ]; then
+  cp "$PROJECT_ROOT/config/plymouth/plymouthd.conf" config/includes.chroot/etc/plymouth/plymouthd.conf
+fi
+if [ -f "$PROJECT_ROOT/config/plymouth/linos-plymouth.initramfs-hook" ]; then
+  cp "$PROJECT_ROOT/config/plymouth/linos-plymouth.initramfs-hook" config/includes.chroot/etc/initramfs-tools/hooks/linos-plymouth
+  chmod +x config/includes.chroot/etc/initramfs-tools/hooks/linos-plymouth
+fi
+
+# WSL/DrvFS CRLF düzeltmesi: Plymouth .script/.plymouth parser CRLF ile sözdizimi hatası verip 3-nokta geri dönüşüne düşer
+if command -v sed >/dev/null 2>&1; then
+  find config/includes.chroot/usr/share/plymouth/themes/linos -type f \( -name "*.plymouth" -o -name "*.script" \) -exec sed -i 's/\r$//' {} \; 2>/dev/null || true
+  sed -i 's/\r$//' config/includes.chroot/etc/plymouth/plymouthd.conf 2>/dev/null || true
+  sed -i 's/\r$//' config/includes.chroot/etc/initramfs-tools/hooks/linos-plymouth 2>/dev/null || true
+fi
+
+# Initramfs Plymouth FRAMEBUFFER=y & SPLASH=true (Initramfs'in plymouthd'yi pakete dahil etmesi için zorunludur)
+cat << 'EOF_PLY' > config/includes.chroot/etc/initramfs-tools/conf.d/plymouth
+FRAMEBUFFER=y
+SPLASH=true
+EOF_PLY
+cp config/includes.chroot/etc/initramfs-tools/conf.d/plymouth config/includes.chroot/etc/initramfs-tools/conf-hooks.d/plymouth
+
+cat << 'EOF_MODS' >> config/includes.chroot/etc/initramfs-tools/modules
+virtio-gpu
+bochs-drm
+vboxvideo
+drm
+drm_kms_helper
+EOF_MODS
+
 # Chromium kiosk politikaları (translate kapatma, DevTools uyarısını engelle vs.)
 if [ -f "$PROJECT_ROOT/config/chromium/policies/managed/linos.json" ]; then
   mkdir -p config/includes.chroot/etc/chromium/policies/managed
@@ -210,6 +258,61 @@ cat << 'EOF' > config/hooks/live/99-linos-setup.chroot
 #!/bin/sh
 set -e
 echo "LinOS chroot yapılandırılıyor..."
+
+# Plymouth Önyükleme Animasyonunu Yapılandır ve Initramfs'e İşle
+mkdir -p /etc/initramfs-tools/conf.d /etc/initramfs-tools/conf-hooks.d /etc/initramfs-tools/hooks /etc/plymouth
+cat << 'EOF_PLY_CHROOT' > /etc/initramfs-tools/conf.d/plymouth
+FRAMEBUFFER=y
+SPLASH=true
+EOF_PLY_CHROOT
+cp /etc/initramfs-tools/conf.d/plymouth /etc/initramfs-tools/conf-hooks.d/plymouth
+
+cat << 'PLYMOUTH_CONF' > /etc/plymouth/plymouthd.conf
+[Daemon]
+Theme=linos
+ShowDelay=0
+DeviceTimeout=8
+PLYMOUTH_CONF
+
+# Plymouth ikili dosya yollarını eşitle (/usr/sbin <-> /sbin, /usr/bin <-> /bin)
+if [ -f /sbin/plymouthd ] && [ ! -f /usr/sbin/plymouthd ]; then
+  ln -s /sbin/plymouthd /usr/sbin/plymouthd 2>/dev/null || true
+fi
+if [ -f /usr/sbin/plymouthd ] && [ ! -f /sbin/plymouthd ]; then
+  ln -s /usr/sbin/plymouthd /sbin/plymouthd 2>/dev/null || true
+fi
+if [ -f /bin/plymouth ] && [ ! -f /usr/bin/plymouth ]; then
+  ln -s /bin/plymouth /usr/bin/plymouth 2>/dev/null || true
+fi
+if [ -f /usr/bin/plymouth ] && [ ! -f /bin/plymouth ]; then
+  ln -s /usr/bin/plymouth /bin/plymouth 2>/dev/null || true
+fi
+
+# Custom LinOS initramfs hook'unu aktif et
+if [ -f /etc/initramfs-tools/hooks/linos-plymouth ]; then
+  chmod +x /etc/initramfs-tools/hooks/linos-plymouth
+fi
+
+if [ -f /usr/share/plymouth/themes/linos/linos.plymouth ]; then
+  update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/linos/linos.plymouth 200 2>/dev/null || true
+  update-alternatives --set default.plymouth /usr/share/plymouth/themes/linos/linos.plymouth 2>/dev/null || true
+fi
+
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+  plymouth-set-default-theme -R linos 2>/dev/null || plymouth-set-default-theme linos 2>/dev/null || true
+fi
+
+# Chroot içi CRLF temizliği (plymouth .script CRLF ise 3-nokta fallback)
+if command -v sed >/dev/null 2>&1; then
+  find /usr/share/plymouth/themes/linos -type f \( -name "*.plymouth" -o -name "*.script" \) -exec sed -i 's/\r$//' {} \; 2>/dev/null || true
+  sed -i 's/\r$//' /etc/plymouth/plymouthd.conf 2>/dev/null || true
+  sed -i 's/\r$//' /etc/initramfs-tools/hooks/linos-plymouth 2>/dev/null || true
+fi
+
+if command -v update-initramfs >/dev/null 2>&1; then
+  echo "[+] Plymouth teması ve plymouthd initramfs içine paketleniyor..."
+  update-initramfs -u -k all 2>/dev/null || true
+fi
 
 # Sistem İsmi ve Hostname Yapılandırması
 echo "linos" > /etc/hostname
@@ -248,6 +351,28 @@ chown linos:linos /home/linos/.bash_profile
 chmod 644 /home/linos/.bash_profile
 EOF
 chmod +x config/hooks/live/99-linos-setup.chroot
+
+# Create binary hook to ensure /live/vmlinuz and /live/initrd.img universal symlinks exist
+cat << 'EOF' > config/hooks/live/01-kernel-symlinks.binary
+#!/bin/sh
+set -e
+echo "[+] Binary Hook: Live çekirdek ve initrd sembolik bağları oluşturuluyor..."
+if [ -d binary/live ]; then
+  for k in binary/live/vmlinuz-*; do
+    if [ -f "$k" ]; then
+      ln -sf "$(basename "$k")" binary/live/vmlinuz 2>/dev/null || cp "$k" binary/live/vmlinuz 2>/dev/null || true
+      break
+    fi
+  done
+  for i in binary/live/initrd.img-*; do
+    if [ -f "$i" ]; then
+      ln -sf "$(basename "$i")" binary/live/initrd.img 2>/dev/null || cp "$i" binary/live/initrd.img 2>/dev/null || true
+      break
+    fi
+  done
+fi
+EOF
+chmod +x config/hooks/live/01-kernel-symlinks.binary
 
 echo "[+] ISO İmajı Derleniyor (Bu işlem internet hızınıza bağlı olarak birkaç dakika sürebilir)..."
 lb build
