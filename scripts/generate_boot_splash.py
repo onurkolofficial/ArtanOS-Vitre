@@ -26,7 +26,7 @@ def generate_boot_logo(output_path: Path):
     """
     Generates high-definition centered LinOS branding logo with glow.
     """
-    width = 380
+    width = 400
     height = 100
     img = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
@@ -65,7 +65,7 @@ def generate_boot_logo(output_path: Path):
     font_sub.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font_sub)
     painter.setPen(QColor("#38bdf8"))
-    painter.drawText(238, 62, "Linux")
+    painter.drawText(264, 62, "Linux")
 
     painter.end()
     output_path.parent.mkdir(parents=True, exist_ok=True)
