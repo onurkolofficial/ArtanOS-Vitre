@@ -10,9 +10,11 @@ from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QPixmap, QCursor
 from src.linos_settings.widgets.cards import SettingCard, SettingRow
 from src.linos_settings.widgets.switches import ToggleSwitch
+from src.linos_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.linos_shell.core.config import config
 from src.linos_shell.services.wallpaper_service import wallpaper_service
 from src.linos_shell.services.battery import battery_service
+from src.linos_shell.qlinos.svgicons import SvgIconHelper
 from src.linos_shell.i18n import _
 
 
@@ -22,11 +24,12 @@ class WallpaperThumbWidget(QFrame):
     """
     selected = Signal(str)
 
-    def __init__(self, name: str, path: str, is_active: bool = False, parent=None):
+    def __init__(self, name: str, path: str, is_active: bool = False, parent=None, theme=None):
         super().__init__(parent)
         self.name = name
         self.path = path
         self.is_active = is_active
+        self.theme = theme
         self.setFixedSize(140, 85)
         self.setCursor(Qt.PointingHandCursor)
         self._init_ui()
@@ -37,7 +40,7 @@ class WallpaperThumbWidget(QFrame):
 
         self.img_lbl = QLabel()
         self.img_lbl.setAlignment(Qt.AlignCenter)
-        self.img_lbl.setStyleSheet("border-radius: 4px;")
+        self.img_lbl.setStyleSheet("border-radius: 4px; background: transparent; border: none;")
 
         # Load pixmap
         if Path(self.path).exists():
@@ -46,31 +49,32 @@ class WallpaperThumbWidget(QFrame):
             crop_y = max(0, (pm.height() - 81) // 2)
             self.img_lbl.setPixmap(pm.copy(crop_x, crop_y, 136, 81))
         else:
-            self.img_lbl.setText("🖼️")
+            self.img_lbl.setPixmap(SvgIconHelper.pixmap("image", "#94a3b8", 24))
 
         layout.addWidget(self.img_lbl)
         self.set_active(self.is_active)
 
     def set_active(self, active: bool):
         self.is_active = active
+        tokens = get_theme_tokens(self.theme)
         if active:
-            self.setStyleSheet("""
-                QFrame {
-                    border: 2.5px solid #3b82f6;
+            self.setStyleSheet(f"""
+                QFrame {{
+                    border: 2.5px solid {tokens['accent']};
                     border-radius: 6px;
                     background: transparent;
-                }
+                }}
             """)
         else:
-            self.setStyleSheet("""
-                QFrame {
-                    border: 1px solid rgba(255, 255, 255, 0.15);
+            self.setStyleSheet(f"""
+                QFrame {{
+                    border: 1px solid {tokens['card_border']};
                     border-radius: 6px;
                     background: transparent;
-                }
-                QFrame:hover {
-                    border: 1.5px solid #60a5fa;
-                }
+                }}
+                QFrame:hover {{
+                    border: 1.5px solid {tokens['accent_light']};
+                }}
             """)
 
     def mousePressEvent(self, event):
@@ -83,8 +87,11 @@ class AppearanceView(QWidget):
     """
     Appearance configuration: Dark/Light theme, Blur effects, Shadows, and Wallpaper picker.
     """
-    def __init__(self, parent=None):
+    theme_changed = Signal(str)
+
+    def __init__(self, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self._thumb_widgets = []
         self._init_ui()
 
@@ -96,80 +103,81 @@ class AppearanceView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
-        # 1. Blue Header Banner — temiz, ek kartlar olmadan
-        # 1. Blue Header Banner — temiz, ek kartlar olmadan
-        banner = QFrame()
-        banner.setStyleSheet("""
-            QFrame {
-                background: rgba(37, 99, 235, 0.20);
-                border: 1px solid rgba(59, 130, 246, 0.32);
+        tokens = get_theme_tokens(self.theme)
+
+        # 1. Blue Header Banner
+        self.banner = QFrame()
+        self.banner.setObjectName("appBanner")
+        self.banner.setStyleSheet(f"""
+            QFrame#appBanner {{
+                background: {tokens['banner_bg']};
+                border: 1px solid {tokens['banner_border']};
                 border-radius: 12px;
-            }
+            }}
         """)
-        b_layout = QHBoxLayout(banner)
+        b_layout = QHBoxLayout(self.banner)
         b_layout.setContentsMargins(18, 18, 18, 18)
         b_layout.setSpacing(16)
-        icon_lbl = QLabel()
-        icon_lbl.setFixedSize(48, 48)
-        icon_lbl.setStyleSheet("""
-            QLabel {
-                background: rgba(255, 255, 255, 0.10);
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(48, 48)
+        self.icon_lbl.setStyleSheet(f"""
+            QLabel {{
+                background: {tokens['banner_icon_bg']};
                 border: none;
                 border-radius: 10px;
-            }
+            }}
         """)
-        icon_lbl.setAlignment(Qt.AlignCenter)
-        from src.linos_shell.qlinos.svgicons import SvgIconHelper
-        icon_lbl.setPixmap(SvgIconHelper.pixmap("palette", "#ffffff", 26))
-        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
-        title_lbl = QLabel(_("Appearance & Theme"))
-        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
-        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("palette", tokens['banner_icon_fg'], 26))
+        b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        self.title_lbl = QLabel(_("Appearance & Theme"))
+        self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
         b_layout.addStretch(1)
-        layout.addWidget(banner)
+        layout.addWidget(self.banner)
 
         # 1. Theme Mode
-        sec_theme = QLabel("Tema Modu")
-        sec_theme.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff;")
-        layout.addWidget(sec_theme)
+        self.sec_theme = QLabel("Tema Modu")
+        self.sec_theme.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        layout.addWidget(self.sec_theme)
 
-        card_theme = SettingCard()
+        card_theme = SettingCard(theme=self.theme)
         is_dark = (config.get("theme.mode", "dark") == "dark")
         self.sw_dark = ToggleSwitch(is_dark)
         self.sw_dark.toggled.connect(self._on_toggle_theme)
-        row_theme = SettingRow("Karanlık Mod", "Koyu renk teması ve kontrastlı arayüz", self.sw_dark)
+        row_theme = SettingRow("Karanlık Mod", "Koyu renk teması ve kontrastlı arayüz", self.sw_dark, theme=self.theme)
         card_theme.add_widget(row_theme)
         layout.addWidget(card_theme)
 
         # 2. Visual Effects
-        sec_fx = QLabel("Görsel Efektler")
-        sec_fx.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 4px;")
-        layout.addWidget(sec_fx)
+        self.sec_fx = QLabel("Görsel Efektler")
+        self.sec_fx.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_fx)
 
         is_power_saver = (battery_service.power_profile == "power-saver")
         if is_power_saver:
             warn = QFrame()
-            warn.setStyleSheet("""
-                QFrame {
-                    background: rgba(245, 158, 11, 0.12);
-                    border: 1px solid rgba(245, 158, 11, 0.3);
+            warn.setStyleSheet(f"""
+                QFrame {{
+                    background: {tokens['warning_bg']};
+                    border: 1px solid {tokens['warning_border']};
                     border-radius: 6px;
                     padding: 8px 14px;
-                }
+                }}
             """)
             w_layout = QHBoxLayout(warn)
             w_layout.setContentsMargins(8, 6, 8, 6)
-            w_lbl = QLabel("⚠️ Güç Tasarrufu modunda şeffaflık ve gölge efektleri pil ömrü için kapalıdır.")
-            w_lbl.setStyleSheet("font-size: 12.5px; color: #fbbf24;")
+            w_lbl = QLabel("Güç Tasarrufu modunda şeffaflık ve gölge efektleri pil ömrü için kapalıdır.")
+            w_lbl.setStyleSheet(f"font-size: 12.5px; color: {tokens['warning']}; background: transparent; border: none;")
             w_layout.addWidget(w_lbl)
             layout.addWidget(warn)
 
-        card_fx = SettingCard()
+        card_fx = SettingCard(theme=self.theme)
         is_blur = bool(config.get("theme.blurEnabled", True))
         self.sw_blur = ToggleSwitch(is_blur)
         self.sw_blur.setEnabled(not is_power_saver)
         self.sw_blur.toggled.connect(self._on_toggle_blur)
-        row_blur = SettingRow("Şeffaflık ve Bulanıklık (Blur Efekti)", "Pencere ve panellerde gerçek zamanlı arka plan buzlu cam bulanıklaştırması", self.sw_blur)
+        row_blur = SettingRow("Şeffaflık ve Bulanıklık (Blur Efekti)", "Pencere ve panellerde gerçek zamanlı arka plan buzlu cam bulanıklaştırması", self.sw_blur, theme=self.theme)
         card_fx.add_widget(row_blur)
         card_fx.add_separator()
 
@@ -177,41 +185,42 @@ class AppearanceView(QWidget):
         self.sw_shadows = ToggleSwitch(is_shadows)
         self.sw_shadows.setEnabled(not is_power_saver)
         self.sw_shadows.toggled.connect(self._on_toggle_shadows)
-        row_shadows = SettingRow("Pencere Gölgeleri", "Pencereler, bildirimler ve açılır menülerde derinlik gölgesi", self.sw_shadows)
+        row_shadows = SettingRow("Pencere Gölgeleri", "Pencereler, bildirimler ve açılır menülerde derinlik gölgesi", self.sw_shadows, theme=self.theme)
         card_fx.add_widget(row_shadows)
         layout.addWidget(card_fx)
 
         # 3. Wallpaper Section
         sec_wp_row = QHBoxLayout()
-        sec_wp = QLabel("Masaüstü Duvar Kağıdı")
-        sec_wp.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff;")
-        sec_wp_row.addWidget(sec_wp)
+        self.sec_wp = QLabel("Masaüstü Duvar Kağıdı")
+        self.sec_wp.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        sec_wp_row.addWidget(self.sec_wp)
         sec_wp_row.addStretch(1)
 
         btn_browse = QPushButton("  Özel Resim Seç...")
-        btn_browse.setIcon(SvgIconHelper.icon("image", "#ffffff", 14))
+        btn_browse.setIcon(SvgIconHelper.icon("image", tokens['btn_text'], 14))
         btn_browse.setIconSize(QSize(14, 14))
-        btn_browse.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                color: #ffffff;
+        btn_browse.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                border: 1px solid {tokens['btn_border']};
+                color: {tokens['btn_text']};
                 min-height: 32px;
-                padding: 8px 14px;
+                padding: 6px 14px;
                 border-radius: 6px;
                 font-size: 12.5px;
-            }
-            QPushButton:hover {
-                background: #3b82f6;
-                border-color: #3b82f6;
-            }
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+                border-color: {tokens['btn_hover_border']};
+                color: {tokens['btn_hover_text']};
+            }}
         """)
         btn_browse.setCursor(Qt.PointingHandCursor)
         btn_browse.clicked.connect(self._on_browse_wallpaper)
         sec_wp_row.addWidget(btn_browse)
         layout.addLayout(sec_wp_row)
 
-        card_wp = SettingCard()
+        card_wp = SettingCard(theme=self.theme)
         wp_grid = QGridLayout()
         wp_grid.setSpacing(10)
 
@@ -219,9 +228,17 @@ class AppearanceView(QWidget):
         curr_wp = wallpaper_service.current_wallpaper
         self._thumb_widgets.clear()
 
-        for idx, wp in enumerate(wallpapers):
+        seen_keys = set()
+        unique_wps = []
+        for wp in wallpapers:
+            key = wp["name"].lower()
+            if key not in seen_keys:
+                seen_keys.add(key)
+                unique_wps.append(wp)
+
+        for idx, wp in enumerate(unique_wps):
             is_active = (wp["path"] == curr_wp or wp["name"] == Path(curr_wp).name)
-            thumb = WallpaperThumbWidget(wp["name"], wp["path"], is_active)
+            thumb = WallpaperThumbWidget(wp["name"], wp["path"], is_active, theme=self.theme)
             thumb.selected.connect(self._on_select_wallpaper)
             self._thumb_widgets.append(thumb)
 
@@ -239,9 +256,19 @@ class AppearanceView(QWidget):
         w.setLayout(l)
         return w
 
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self._init_ui()
+
     def _on_toggle_theme(self, checked: bool):
         mode = "dark" if checked else "light"
         config.set("theme.mode", mode)
+        self.theme = mode
+        self.theme_changed.emit(mode)
+        from src.linos_shell.core.event_bus import bus
+        bus.emit("theme_changed", mode)
+        self.update_theme(mode)
 
     def _on_toggle_blur(self, checked: bool):
         config.set("theme.blurEnabled", checked)

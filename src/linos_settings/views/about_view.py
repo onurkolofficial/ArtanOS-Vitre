@@ -7,7 +7,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QSize
 from src.linos_settings.widgets.cards import SettingCard, StatusBadge
+from src.linos_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.linos_shell.services.system_info import system_info_service
+from src.linos_shell.qlinos.svgicons import SvgIconHelper
 from src.linos_shell.i18n import _
 
 
@@ -15,56 +17,59 @@ class AboutView(QWidget):
     """
     About LinOS view: OS version, kernel, hardware specifications, developer credentials, and update checker.
     """
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self._init_ui()
 
     def _init_ui(self):
+        if self.layout():
+            QWidget().setLayout(self.layout())
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
+        tokens = get_theme_tokens(self.theme)
         stats = system_info_service.get_stats()
 
         # 1. LinOS Banner Card
-        # 1. Blue Header Banner — temiz, ek kartlar olmadan
-        # 1. Blue Header Banner — temiz, ek kartlar olmadan
-        banner = QFrame()
-        banner.setStyleSheet("""
-            QFrame {
-                background: rgba(37, 99, 235, 0.20);
-                border: 1px solid rgba(59, 130, 246, 0.32);
+        self.banner = QFrame()
+        self.banner.setObjectName("aboutBanner")
+        self.banner.setStyleSheet(f"""
+            QFrame#aboutBanner {{
+                background: {tokens['banner_bg']};
+                border: 1px solid {tokens['banner_border']};
                 border-radius: 12px;
-            }
+            }}
         """)
-        b_layout = QHBoxLayout(banner)
+        b_layout = QHBoxLayout(self.banner)
         b_layout.setContentsMargins(18, 18, 18, 18)
         b_layout.setSpacing(16)
-        icon_lbl = QLabel()
-        icon_lbl.setFixedSize(48, 48)
-        icon_lbl.setStyleSheet("""
-            QLabel {
-                background: rgba(255, 255, 255, 0.10);
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(48, 48)
+        self.icon_lbl.setStyleSheet(f"""
+            QLabel {{
+                background: {tokens['banner_icon_bg']};
                 border: none;
                 border-radius: 10px;
-            }
+            }}
         """)
-        icon_lbl.setAlignment(Qt.AlignCenter)
-        from src.linos_shell.qlinos.svgicons import SvgIconHelper
-        icon_lbl.setPixmap(SvgIconHelper.pixmap("info", "#ffffff", 26))
-        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
-        title_lbl = QLabel(_("About LinOS"))
-        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
-        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("info", tokens['banner_icon_fg'], 26))
+        b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        self.title_lbl = QLabel(_("About LinOS"))
+        self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
         b_layout.addStretch(1)
-        layout.addWidget(banner)
+        layout.addWidget(self.banner)
 
         # 2. Operating System & Software Info
-        sec_os = QLabel("İşletim Sistemi ve Masaüstü Yazılımları")
-        sec_os.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 4px;")
-        layout.addWidget(sec_os)
+        self.sec_os = QLabel("İşletim Sistemi ve Masaüstü Yazılımları")
+        self.sec_os.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_os)
 
-        card_os = SettingCard()
+        card_os = SettingCard(theme=self.theme)
         os_grid = QGridLayout()
         os_grid.setSpacing(10)
         os_data = [
@@ -79,20 +84,20 @@ class AboutView(QWidget):
             row = idx // 2
             col = (idx % 2) * 2
             lbl = QLabel(f"<b>{label}</b>")
-            lbl.setStyleSheet("font-size: 12px; color: #a1a1aa;")
+            lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             v = QLabel(val)
-            v.setStyleSheet("font-size: 12px; color: #ffffff;")
+            v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
             os_grid.addWidget(lbl, row, col)
             os_grid.addWidget(v, row, col + 1)
         card_os.add_widget(self._wrap_layout(os_grid))
         layout.addWidget(card_os)
 
         # 3. Hardware Specifications
-        sec_hw = QLabel("Donanım ve Sistem Özellikleri")
-        sec_hw.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 4px;")
-        layout.addWidget(sec_hw)
+        self.sec_hw = QLabel("Donanım ve Sistem Özellikleri")
+        self.sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_hw)
 
-        card_hw = SettingCard()
+        card_hw = SettingCard(theme=self.theme)
         hw_grid = QGridLayout()
         hw_grid.setSpacing(10)
         mem_str = f"{stats.get('mem_used_mb', 2100)} MB / {stats.get('mem_total_mb', 16384)} MB (%{stats.get('mem_percent', 18)})"
@@ -109,37 +114,51 @@ class AboutView(QWidget):
             row = idx // 2
             col = (idx % 2) * 2
             lbl = QLabel(f"<b>{label}</b>")
-            lbl.setStyleSheet("font-size: 12px; color: #a1a1aa;")
+            lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             v = QLabel(val)
-            v.setStyleSheet("font-size: 12px; color: #ffffff;")
+            v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
             hw_grid.addWidget(lbl, row, col)
             hw_grid.addWidget(v, row, col + 1)
         card_hw.add_widget(self._wrap_layout(hw_grid))
         layout.addWidget(card_hw)
 
         # 4. Developer and Legal Credits
-        sec_dev = QLabel("Geliştirici ve Telif Hakları")
-        sec_dev.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 4px;")
-        layout.addWidget(sec_dev)
+        self.sec_dev = QLabel("Geliştirici ve Telif Hakları")
+        self.sec_dev.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_dev)
 
-        card_dev = SettingCard()
+        card_dev = SettingCard(theme=self.theme)
         dev_layout = QHBoxLayout()
         dev_layout.setContentsMargins(4, 4, 4, 4)
 
         dev_info = QVBoxLayout()
         dev_info.setSpacing(2)
         dev_t = QLabel("Geliştirici: <b>Onur Kol</b> (LinOS Türkiye Projesi)")
-        dev_t.setStyleSheet("font-size: 12.5px; color: #ffffff;")
+        dev_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
         dev_l = QLabel("LinOS açık kaynak kodlu ve GNU Genel Kamu Lisansı v3.0 (GPL-3.0) ile dağıtılmaktadır.")
-        dev_l.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
+        dev_l.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         dev_info.addWidget(dev_t)
         dev_info.addWidget(dev_l)
         dev_layout.addLayout(dev_info, 1)
 
-        self.btn_report = QPushButton("📄 Sistem Raporu Oluştur")
-        self.btn_report.setStyleSheet("background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; padding: 6px 12px; border-radius: 6px; font-size: 12.5px;")
+        self.btn_report = QPushButton("  Sistem Raporu Oluştur")
+        self.btn_report.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                border: 1px solid {tokens['btn_border']};
+                color: {tokens['btn_text']};
+                padding: 6px 12px;
+                border-radius: 6px;
+                font-size: 12.5px;
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+                border-color: {tokens['btn_hover_border']};
+                color: {tokens['btn_hover_text']};
+            }}
+        """)
         self.btn_report.setCursor(Qt.PointingHandCursor)
-        self.btn_report.setIcon(SvgIconHelper.icon("file", "#ffffff", 14))
+        self.btn_report.setIcon(SvgIconHelper.icon("file", tokens['btn_text'], 14))
         self.btn_report.setIconSize(QSize(14, 14))
         self.btn_report.clicked.connect(self._on_generate_report)
         dev_layout.addWidget(self.btn_report)
@@ -154,11 +173,17 @@ class AboutView(QWidget):
         w.setLayout(l)
         return w
 
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self._init_ui()
+
     def _on_generate_report(self):
         try:
             report_path = system_info_service.generate_system_report()
-            self.btn_report.setText("✓ Rapor Kaydedildi")
-            self.btn_report.setStyleSheet("background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #34d399; padding: 6px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;")
+            self.btn_report.setText("  Rapor Kaydedildi")
+            self.btn_report.setIcon(SvgIconHelper.icon("check", "#10b981", 14))
+            self.btn_report.setStyleSheet("background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #10b981; padding: 6px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;")
         except Exception as e:
             self.btn_report.setText("Hata")
 

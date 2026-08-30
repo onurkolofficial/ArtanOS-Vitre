@@ -40,6 +40,7 @@ class WallpaperService:
     def rescan(self) -> None:
         found = []
         seen_paths = set()
+        seen_names = set()
         seen_dirs = set()
         for w_dir in WALLPAPER_DIRS:
             if not w_dir.exists():
@@ -55,12 +56,14 @@ class WallpaperService:
                 for file_path in w_dir.glob(ext):
                     try:
                         real_path = file_path.resolve()
-                        key = str(real_path).lower()
+                        path_key = str(real_path).lower()
                     except Exception:
-                        key = str(file_path).lower()
-                    if key in seen_paths:
+                        path_key = str(file_path).lower()
+                    name_key = file_path.name.lower()
+                    if path_key in seen_paths or name_key in seen_names:
                         continue
-                    seen_paths.add(key)
+                    seen_paths.add(path_key)
+                    seen_names.add(name_key)
                     found.append({
                         "name": file_path.name,
                         "path": str(file_path.resolve()),

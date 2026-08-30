@@ -185,6 +185,29 @@ class QLinOSPanel(QLinOSWindow):
         for w in (self.tray_btn, self.notif_btn):
             w.setFixedSize(icon_h, icon_h)
 
+        self.update_alignment()
+
+    def update_alignment(self):
+        if self.variant != "single_bottom" or not hasattr(self, "dock_container"):
+            return
+        dock_width = self.theme.config.get("panel.dockWidth", "full") if self.theme and hasattr(self.theme, "config") else "full"
+        app_align = self.theme.config.get("panel.appAlign", "center") if self.theme and hasattr(self.theme, "config") else "center"
+        lay = self.layout()
+        if not lay:
+            return
+        dock_idx = lay.indexOf(self.dock_container)
+        if dock_idx > 0:
+            left_idx = dock_idx - 1
+            right_idx = dock_idx + 1
+            if dock_width == "full":
+                left_s = 1 if app_align in ("center", "right") else 0
+                right_s = 1 if app_align in ("center", "left") else 0
+            else:
+                left_s = 1
+                right_s = 1
+            lay.setStretch(left_idx, left_s)
+            lay.setStretch(right_idx, right_s)
+
     def _build_dock_apps(self, theme, bridge):
         from ..services.apps_manager import apps_manager
         from ..widgets import DockAppButton
@@ -244,6 +267,7 @@ class QLinOSPanel(QLinOSWindow):
             self.workspaces._refresh()
         if hasattr(self, "power_btn") and self.power_btn:
             self.power_btn.setIcon(SvgIconHelper.icon("power", self.theme.accent, 16))
+        self.update_alignment()
         self.update()
 
     def update_state(self, state: dict):

@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, Signal
 from src.linos_settings.widgets.cards import NavCard
-from src.linos_shell.services.system_info import system_info_service
+from src.linos_settings.theme_helper import get_theme_tokens
+from src.linos_shell.qlinos.svgicons import SvgIconHelper
 from src.linos_shell.i18n import _
 
 
@@ -17,56 +18,45 @@ class HomeView(QWidget):
     """
     navigate_to_tab = Signal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
+        self._cards = []
         self._init_ui()
 
     def _init_ui(self):
         if self.layout():
             QWidget().setLayout(self.layout())
 
+        self._cards.clear()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
 
-        # 1. System Banner Card — Mavi, temiz karşılama kartı (ek kartlar kaldırıldı)
-        banner = QFrame()
-        banner.setStyleSheet("""
-            QFrame {
-                background: rgba(37, 99, 235, 0.20);
-                border: 1px solid rgba(59, 130, 246, 0.32);
-                border-radius: 12px;
-            }
-        """)
-        b_layout = QHBoxLayout(banner)
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
+        # 1. System Banner Card
+        self.banner = QFrame()
+        self.banner.setObjectName("homeBanner")
+        b_layout = QHBoxLayout(self.banner)
         b_layout.setContentsMargins(18, 18, 18, 18)
         b_layout.setSpacing(16)
 
-        from src.linos_shell.qlinos.svgicons import SvgIconHelper
-        logo_lbl = QLabel()
-        logo_lbl.setFixedSize(48, 48)
-        logo_lbl.setStyleSheet("""
-            QLabel {
-                background: rgba(255, 255, 255, 0.10);
-                border: none;
-                border-radius: 10px;
-            }
-        """)
-        logo_lbl.setAlignment(Qt.AlignCenter)
-        logo_lbl.setPixmap(SvgIconHelper.pixmap("linos", "#ffffff", 26))
-        b_layout.addWidget(logo_lbl, 0, Qt.AlignVCenter)
+        self.logo_lbl = QLabel()
+        self.logo_lbl.setFixedSize(48, 48)
+        self.logo_lbl.setAlignment(Qt.AlignCenter)
+        b_layout.addWidget(self.logo_lbl, 0, Qt.AlignVCenter)
 
-        title_lbl = QLabel(f"LinOS {_('Control Center')}")
-        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
-        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        self.title_lbl = QLabel(f"LinOS {_('Control Center')}")
+        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
         b_layout.addStretch(1)
 
-        layout.addWidget(banner)
+        layout.addWidget(self.banner)
 
         # 2. Section Title
-        sec_title = QLabel(_("Settings"))
-        sec_title.setStyleSheet("font-size: 14px; font-weight: 700; color: #ffffff; margin-top: 4px;")
-        layout.addWidget(sec_title)
+        self.sec_title = QLabel(_("Settings"))
+        layout.addWidget(self.sec_title)
 
         # 3. Grid of Category Cards (2 columns)
         grid = QGridLayout()
@@ -88,11 +78,42 @@ class HomeView(QWidget):
         ]
 
         for idx, (tab_id, icon_str, c_title, c_desc) in enumerate(cards_data):
-            card = NavCard(tab_id, icon_str, c_title, c_desc)
+            card = NavCard(tab_id, icon_str, c_title, c_desc, theme=self.theme)
             card.clicked.connect(self.navigate_to_tab.emit)
+            self._cards.append(card)
             row = idx // 2
             col = idx % 2
             grid.addWidget(card, row, col)
 
         layout.addLayout(grid)
         layout.addStretch(1)
+        self.update_theme(self.theme)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        tokens = get_theme_tokens(self.theme)
+
+        if hasattr(self, "banner"):
+            self.banner.setStyleSheet(f"""
+                QFrame#homeBanner {{
+                    background: {tokens['banner_bg']};
+                    border: 1px solid {tokens['banner_border']};
+                    border-radius: 12px;
+                }}
+            """)
+            self.logo_lbl.setStyleSheet(f"""
+                QLabel {{
+                    background: {tokens['banner_icon_bg']};
+                    border: none;
+                    border-radius: 10px;
+                }}
+            """)
+            self.logo_lbl.setPixmap(SvgIconHelper.pixmap("linos", tokens['banner_icon_fg'], 26))
+            self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+
+        if hasattr(self, "sec_title"):
+            self.sec_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+
+        for card in self._cards:
+            card.update_theme(self.theme)

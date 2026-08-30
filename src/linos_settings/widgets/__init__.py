@@ -8,6 +8,7 @@ from .display_canvas import DisplayArrangementCanvas
 from .battery_graph import BatteryHistoryGraph
 from .vu_meter import LiveVuMeter
 from .visual_keyboard import VisualKeyboardWidget
+from .dropdown import QLinOSDropDown, LinOSSelectBox, LinOSComboBox
 
 __all__ = [
     "ToggleSwitch",
@@ -20,4 +21,7 @@ __all__ = [
     "BatteryHistoryGraph",
     "LiveVuMeter",
     "VisualKeyboardWidget",
+    "QLinOSDropDown",
+    "LinOSSelectBox",
+    "LinOSComboBox",
 ]

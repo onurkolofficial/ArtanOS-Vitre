@@ -637,3 +637,49 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
 QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
     background: transparent;
 }
+
+/* --------------------------------------------------------------------------
+   SelectBox / ComboBox & Frosted Dropdown Popup (#linosDropDown)
+   -------------------------------------------------------------------------- */
+QComboBox {
+    background: var(--btn-bg);
+    border: 1px solid var(--surface-border);
+    border-radius: 8px;
+    padding: 6px 32px 6px 14px;
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 500;
+    min-height: 24px;
+}
+
+QComboBox:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent-primary);
+}
+
+QComboBox:focus {
+    border-color: var(--accent-primary);
+}
+
+QComboBox#linosDropDown::drop-down {
+    border: none;
+    background: transparent;
+    width: 0px;
+}
+
+QComboBox#linosDropDown::down-arrow {
+    image: none;
+    width: 0px;
+    height: 0px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: var(--surface-glass);
+    border: 1px solid var(--surface-border-bright);
+    border-radius: 12px;
+    padding: 6px;
+    outline: none;
+    color: var(--text-main);
+    selection-background-color: transparent;
+    selection-color: var(--text-main);
+}

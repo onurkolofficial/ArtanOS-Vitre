@@ -6,6 +6,7 @@ Allows users to visually position, re-order, drag, and magnetically snap display
 from PySide6.QtWidgets import QWidget, QFrame, QVBoxLayout, QLabel
 from PySide6.QtCore import Qt, Signal, QPoint, QRect, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont
+from src.linos_settings.theme_helper import get_theme_tokens
 
 
 class DisplayArrangementCanvas(QWidget):
@@ -15,8 +16,9 @@ class DisplayArrangementCanvas(QWidget):
     display_selected = Signal(str)
     arrangement_changed = Signal()
 
-    def __init__(self, displays_data: list, parent=None):
+    def __init__(self, displays_data: list, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self.displays = displays_data
         self.selected_id = displays_data[0]["id"] if displays_data else ""
         self._dragging_id = None
@@ -27,6 +29,11 @@ class DisplayArrangementCanvas(QWidget):
 
         self.setFixedHeight(220)
         self.setMouseTracking(True)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self.update()
 
     def set_displays(self, displays: list, selected_id: str = ""):
         self.displays = displays
@@ -43,15 +50,22 @@ class DisplayArrangementCanvas(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
         # Background grid
         w = self.width()
         h = self.height()
-        painter.setPen(QPen(QColor(255, 255, 255, 25), 1))
-        painter.setBrush(QColor(15, 23, 42, 180))
-        painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), 6, 6)
+        bg_col = QColor(241, 245, 249, 255) if is_light else QColor(15, 23, 42, 180)
+        border_col = QColor(0, 0, 0, 30) if is_light else QColor(255, 255, 255, 25)
+        dot_col = QColor(0, 0, 0, 20) if is_light else QColor(255, 255, 255, 18)
+
+        painter.setPen(QPen(border_col, 1))
+        painter.setBrush(bg_col)
+        painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), 8, 8)
 
         # Draw grid dots
-        painter.setPen(QPen(QColor(255, 255, 255, 18), 1.5))
+        painter.setPen(QPen(dot_col, 1.5))
         for x in range(16, w - 8, 16):
             for y in range(16, h - 8, 16):
                 painter.drawPoint(x, y)
@@ -139,60 +153,69 @@ class DisplayArrangementCanvas(QWidget):
                 self._dragging_id = disp["id"]
                 self._drag_start_pos = event.pos()
                 self._drag_start_item_pos = QPoint(disp.get("x", 40), disp.get("y", 40))
-                self.setCursor(Qt.ClosedHandCursor)
-            event.accept()
+            else:
+                self._dragging_id = None
+        super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._dragging_id:
-            delta = event.pos() - self._drag_start_pos
-            target_disp = next((d for d in self.displays if d["id"] == self._dragging_id), None)
-            if target_disp:
-                new_x = max(10, min(self.width() - target_disp.get("width", 150) - 10, self._drag_start_item_pos.x() + delta.x()))
-                new_y = max(10, min(self.height() - target_disp.get("height", 90) - 10, self._drag_start_item_pos.y() + delta.y()))
+        if self._dragging_id and (event.buttons() & Qt.LeftButton):
+            disp = next((d for d in self.displays if d["id"] == self._dragging_id), None)
+            if disp:
+                delta = event.pos() - self._drag_start_pos
+                new_x = self._drag_start_item_pos.x() + delta.x()
+                new_y = self._drag_start_item_pos.y() + delta.y()
 
-                # Magnetic Snapping to other displays
-                snap_threshold = 12
+                # Constrain inside canvas
+                new_x = max(10, min(self.width() - disp.get("width", 150) - 10, new_x))
+                new_y = max(10, min(self.height() - disp.get("height", 90) - 10, new_y))
+
+                # Magnetic edge snapping against other monitors
                 self._snap_guide_x = None
                 self._snap_guide_y = None
+                SNAP_THRESHOLD = 14
 
                 for other in self.displays:
-                    if other["id"] == self._dragging_id:
+                    if other["id"] == disp["id"]:
                         continue
-                    ox, oy = other.get("x", 40), other.get("y", 40)
-                    ow, oh = other.get("width", 150), other.get("height", 90)
+                    ox = other.get("x", 40)
+                    oy = other.get("y", 40)
+                    ow = other.get("width", 150)
+                    oh = other.get("height", 90)
 
-                    # Snap right edge of target to left edge of other
-                    if abs((new_x + target_disp["width"]) - ox) < snap_threshold:
-                        new_x = ox - target_disp["width"]
-                        self._snap_guide_x = ox
-                    # Snap left edge of target to right edge of other
-                    elif abs(new_x - (ox + ow)) < snap_threshold:
+                    # Snap left to other right
+                    if abs(new_x - (ox + ow)) < SNAP_THRESHOLD:
                         new_x = ox + ow
                         self._snap_guide_x = ox + ow
-
-                    # Snap top edge
-                    if abs(new_y - oy) < snap_threshold:
+                    # Snap right to other left
+                    elif abs((new_x + disp.get("width", 150)) - ox) < SNAP_THRESHOLD:
+                        new_x = ox - disp.get("width", 150)
+                        self._snap_guide_x = ox
+                    # Snap top alignment
+                    if abs(new_y - oy) < SNAP_THRESHOLD:
                         new_y = oy
                         self._snap_guide_y = oy
-                    # Snap bottom edge
-                    elif abs((new_y + target_disp["height"]) - (oy + oh)) < snap_threshold:
-                        new_y = oy + oh - target_disp["height"]
+                    # Snap bottom alignment
+                    elif abs((new_y + disp.get("height", 90)) - (oy + oh)) < SNAP_THRESHOLD:
+                        new_y = (oy + oh) - disp.get("height", 90)
                         self._snap_guide_y = oy + oh
 
-                target_disp["x"] = new_x
-                target_disp["y"] = new_y
+                disp["x"] = new_x
+                disp["y"] = new_y
                 self.update()
-                self.arrangement_changed.emit()
-            event.accept()
         else:
+            # Change cursor if hovering over a block
             disp = self._get_display_at(event.pos())
-            self.setCursor(Qt.OpenHandCursor if disp else Qt.ArrowCursor)
+            if disp:
+                self.setCursor(Qt.OpenHandCursor)
+            else:
+                self.unsetCursor()
+        super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         if self._dragging_id:
             self._dragging_id = None
             self._snap_guide_x = None
             self._snap_guide_y = None
-            self.setCursor(Qt.ArrowCursor)
             self.update()
-            event.accept()
+            self.arrangement_changed.emit()
+        super().mouseReleaseEvent(event)

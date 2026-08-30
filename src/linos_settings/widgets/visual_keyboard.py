@@ -6,6 +6,7 @@ Renders keyboard layouts (Türkçe Q, Türkçe F, English US, German) and animat
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
 from PySide6.QtCore import Qt, QTimer, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont
+from src.linos_settings.theme_helper import get_theme_tokens
 
 
 KEYBOARDS = {
@@ -44,11 +45,17 @@ class VisualKeyboardWidget(QWidget):
     """
     Renders keyboard layouts and dynamically flashes keys when typed.
     """
-    def __init__(self, layout_id: str = "tr-q", parent=None):
+    def __init__(self, layout_id: str = "tr-q", parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self.layout_id = layout_id
         self._highlighted_keys = set()
         self.setFixedHeight(170)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self.update()
 
     def set_layout(self, layout_id: str):
         self.layout_id = layout_id if layout_id in KEYBOARDS else "tr-q"
@@ -68,13 +75,18 @@ class VisualKeyboardWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
         w = float(self.width())
         h = float(self.height())
         rows = KEYBOARDS.get(self.layout_id, KEYBOARDS["tr-q"])
 
         # Container box
-        painter.setPen(QPen(QColor(255, 255, 255, 20), 1))
-        painter.setBrush(QColor(15, 23, 42, 160))
+        bg_container = QColor(241, 245, 249, 255) if is_light else QColor(15, 23, 42, 160)
+        border_container = QColor(0, 0, 0, 30) if is_light else QColor(255, 255, 255, 20)
+        painter.setPen(QPen(border_container, 1))
+        painter.setBrush(bg_container)
         painter.drawRoundedRect(QRectF(0.5, 0.5, w - 1.0, h - 1.0), 6, 6)
 
         row_count = len(rows)
@@ -92,7 +104,6 @@ class VisualKeyboardWidget(QWidget):
         for r_idx, row in enumerate(rows):
             y = pad_y + r_idx * (key_h + row_spacing)
 
-            # Calculate total weight of this row
             weights = []
             for key in row:
                 if key in ("Sil", "Backspace", "Rück", "Büyük", "Caps", "Fest"):
@@ -123,14 +134,22 @@ class VisualKeyboardWidget(QWidget):
 
                 if is_lit:
                     painter.setPen(QPen(QColor("#ffffff"), 1.5))
-                    painter.setBrush(QColor("#3b82f6"))
+                    painter.setBrush(QColor(tokens["accent"]))
                 else:
-                    painter.setPen(QPen(QColor(255, 255, 255, 25), 1))
-                    painter.setBrush(QColor(30, 41, 59, 210))
+                    if is_light:
+                        painter.setPen(QPen(QColor(0, 0, 0, 30), 1))
+                        painter.setBrush(QColor(255, 255, 255, 230))
+                    else:
+                        painter.setPen(QPen(QColor(255, 255, 255, 25), 1))
+                        painter.setBrush(QColor(30, 41, 59, 210))
 
                 painter.drawRoundedRect(key_rect, 4, 4)
 
-                painter.setPen(QColor("#ffffff") if is_lit else QColor("#f8fafc"))
+                if is_lit:
+                    painter.setPen(QColor("#ffffff"))
+                else:
+                    painter.setPen(QColor(15, 23, 42) if is_light else QColor("#f8fafc"))
+
                 painter.drawText(key_rect, Qt.AlignCenter, key)
 
                 curr_x += kw + key_spacing

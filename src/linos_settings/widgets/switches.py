@@ -1,10 +1,12 @@
 """
 LinOS Settings - Native Switch & Segmented Button Controls
+Theme-reactive modern switch and segmented button group.
 """
 
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton
 from PySide6.QtCore import Qt, Signal, Property, QPropertyAnimation, QEasingCurve, QRectF
 from PySide6.QtGui import QPainter, QColor, QBrush, QPen
+from src.linos_settings.theme_helper import get_theme_tokens, format_btn_text
 
 
 class ToggleSwitch(QWidget):
@@ -13,8 +15,9 @@ class ToggleSwitch(QWidget):
     """
     toggled = Signal(bool)
 
-    def __init__(self, checked: bool = False, parent=None):
+    def __init__(self, checked: bool = False, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self._checked = checked
         self._thumb_position = 1.0 if checked else 0.0
         self._anim = QPropertyAnimation(self, b"thumb_position", self)
@@ -23,6 +26,11 @@ class ToggleSwitch(QWidget):
 
         self.setFixedSize(44, 24)
         self.setCursor(Qt.PointingHandCursor)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self.update()
 
     @Property(float)
     def thumb_position(self) -> float:
@@ -64,17 +72,24 @@ class ToggleSwitch(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
 
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
         # Track background
         w = self.width()
         h = self.height()
         radius = h / 2.0
 
         if self._checked:
-            track_color = QColor("#3b82f6")  # Accent primary
-            border_color = QColor("#2563eb")
+            track_color = QColor(tokens["accent"])
+            border_color = QColor(tokens["accent_light"])
         else:
-            track_color = QColor(255, 255, 255, 38)
-            border_color = QColor(255, 255, 255, 25)
+            if is_light:
+                track_color = QColor(0, 0, 0, 25)
+                border_color = QColor(0, 0, 0, 45)
+            else:
+                track_color = QColor(255, 255, 255, 38)
+                border_color = QColor(255, 255, 255, 25)
 
         painter.setPen(QPen(border_color, 1))
         painter.setBrush(QBrush(track_color))
@@ -105,8 +120,9 @@ class SegmentedButtonGroup(QWidget):
     """
     selection_changed = Signal(str)
 
-    def __init__(self, options: list, default_value: str = "", parent=None):
+    def __init__(self, options: list, default_value: str = "", parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self._options = options  # List of tuples: [(id, label), ...]
         self._current_id = default_value or (options[0][0] if options else "")
         self._buttons = {}
@@ -115,50 +131,64 @@ class SegmentedButtonGroup(QWidget):
         self._layout.setContentsMargins(3, 3, 3, 3)
         self._layout.setSpacing(4)
 
-        self.setStyleSheet("""
-            QWidget {
-                background: rgba(0, 0, 0, 0.25);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 8px;
-            }
-            QPushButton {
-                background: transparent;
-                border: none;
-                border-radius: 6px;
-                padding: 9px 16px;
-                font-size: 12.5px;
-                font-weight: 500;
-                color: #a1a1aa;
-                min-height: 20px;
-            }
-            QPushButton:hover {
-                color: #ffffff;
-                background: rgba(255, 255, 255, 0.08);
-            }
-            QPushButton[selected="true"] {
-                background: #3b82f6;
-                color: #ffffff;
-                font-weight: 600;
-            }
-            QPushButton:disabled {
-                opacity: 0.4;
-                color: #52525b;
-            }
-        """)
-
         for opt_id, label in self._options:
-            btn = QPushButton(label)
+            btn = QPushButton(format_btn_text(label))
             btn.setCursor(Qt.PointingHandCursor)
             btn.setProperty("selected", opt_id == self._current_id)
             btn.clicked.connect(lambda checked=False, i=opt_id: self.set_selected(i))
             self._buttons[opt_id] = btn
             self._layout.addWidget(btn)
 
+        self.update_theme(theme)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
+        bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(0, 0, 0, 0.25)"
+        border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
+        fg = tokens["text_secondary"]
+        hover_bg = "rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"
+        hover_fg = tokens["text_main"]
+
+        self.setStyleSheet(f"""
+            QWidget {{
+                background: {bg};
+                border: 1px solid {border};
+                border-radius: 8px;
+            }}
+            QPushButton {{
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 6px 14px;
+                font-size: 12px;
+                font-weight: 500;
+                color: {fg};
+                min-height: 20px;
+            }}
+            QPushButton:hover {{
+                color: {hover_fg};
+                background: {hover_bg};
+            }}
+            QPushButton[selected="true"] {{
+                background: {tokens['accent']};
+                color: #ffffff;
+                font-weight: 600;
+            }}
+            QPushButton:disabled {{
+                opacity: 0.4;
+                color: {tokens['text_muted']};
+            }}
+        """)
+
     def selected_id(self) -> str:
         return self._current_id
 
     def set_selected(self, opt_id: str):
-        if opt_id not in self._buttons or self._current_id == opt_id:
+        if opt_id not in self._buttons:
             return
         self._current_id = opt_id
         for i, btn in self._buttons.items():

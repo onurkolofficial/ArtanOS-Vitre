@@ -16,6 +16,7 @@ from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QFont, QCursor
 
 from src.linos_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
+from src.linos_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.linos_shell.services.auth_service import auth_service
 from src.linos_shell.lock_screen import UserAvatar
 from src.linos_shell.qlinos.svgicons import SvgIconHelper
@@ -24,36 +25,41 @@ from src.linos_shell.i18n import _
 
 
 class ChangePasswordDialog(QDialog):
-    """Frosted glass modal dialog for changing user password."""
+    """Modal dialog for changing user password."""
 
-    def __init__(self, username: str, is_current_user: bool = True, parent=None):
+    def __init__(self, username: str, is_current_user: bool = True, parent=None, theme=None):
         super().__init__(parent)
         self.username = username
         self.is_current_user = is_current_user
+        self.theme = theme
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
         self.setWindowTitle("Şifre Değiştir")
         self.setFixedWidth(380)
-        self.setStyleSheet("""
-            QDialog {
-                background: #0f172a;
-                border: 1px solid rgba(255, 255, 255, 0.16);
+        self.setStyleSheet(f"""
+            QDialog {{
+                background: {'#ffffff' if is_light else '#0f172a'};
+                border: 1px solid {tokens['card_border']};
                 border-radius: 12px;
-            }
-            QLabel {
-                color: #e2e8f0;
+            }}
+            QLabel {{
+                color: {tokens['text_main']};
                 font-size: 13px;
-            }
-            QLineEdit {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.16);
+                background: transparent;
+                border: none;
+            }}
+            QLineEdit {{
+                background: {tokens['input_bg']};
+                border: 1px solid {tokens['input_border']};
                 border-radius: 8px;
                 padding: 8px 12px;
-                color: #ffffff;
+                color: {tokens['text_main']};
                 font-size: 13px;
-            }
-            QLineEdit:focus {
-                border-color: #3b82f6;
-                background: rgba(255, 255, 255, 0.1);
-            }
+            }}
+            QLineEdit:focus {{
+                border-color: {tokens['accent']};
+            }}
         """)
 
         layout = QVBoxLayout(self)
@@ -61,7 +67,7 @@ class ChangePasswordDialog(QDialog):
         layout.setSpacing(14)
 
         title = QLabel(f"'{self.username}' İçin Şifre Değiştir")
-        title.setStyleSheet("font-size: 16px; font-weight: 700; color: #ffffff;")
+        title.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {tokens['text_main']};")
         layout.addWidget(title)
 
         if self.is_current_user:
@@ -86,7 +92,7 @@ class ChangePasswordDialog(QDialog):
         layout.addWidget(self.txt_confirm)
 
         self.lbl_msg = QLabel("")
-        self.lbl_msg.setStyleSheet("color: #f87171; font-size: 12px; font-weight: 600;")
+        self.lbl_msg.setStyleSheet(f"color: {tokens['danger']}; font-size: 12px; font-weight: 600;")
         self.lbl_msg.hide()
         layout.addWidget(self.lbl_msg)
 
@@ -95,31 +101,31 @@ class ChangePasswordDialog(QDialog):
         btn_box.addStretch(1)
 
         btn_cancel = QPushButton("İptal")
-        btn_cancel.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.08);
-                color: #cbd5e1;
-                border: 1px solid rgba(255, 255, 255, 0.12);
+        btn_cancel.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                color: {tokens['btn_text']};
+                border: 1px solid {tokens['btn_border']};
                 border-radius: 6px;
                 padding: 6px 16px;
                 font-weight: 600;
-            }
-            QPushButton:hover { background: rgba(255, 255, 255, 0.16); color: #ffffff; }
+            }}
+            QPushButton:hover {{ background: {tokens['btn_hover_bg']}; color: {tokens['btn_hover_text']}; }}
         """)
         btn_cancel.clicked.connect(self.reject)
         btn_box.addWidget(btn_cancel)
 
         btn_save = QPushButton("Şifreyi Güncelle")
-        btn_save.setStyleSheet("""
-            QPushButton {
-                background: #2563eb;
+        btn_save.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['accent']};
                 color: #ffffff;
                 border: none;
                 border-radius: 6px;
                 padding: 6px 18px;
                 font-weight: 700;
-            }
-            QPushButton:hover { background: #3b82f6; }
+            }}
+            QPushButton:hover {{ background: {tokens['accent_light']}; }}
         """)
         btn_save.clicked.connect(self._save_password)
         btn_box.addWidget(btn_save)
@@ -153,37 +159,42 @@ class ChangePasswordDialog(QDialog):
 class AddUserDialog(QDialog):
     """Dialog for creating a new Linux user account."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
         self.setWindowTitle("Yeni Kullanıcı Ekle")
         self.setFixedWidth(400)
-        self.setStyleSheet("""
-            QDialog {
-                background: #0f172a;
-                border: 1px solid rgba(255, 255, 255, 0.16);
+        self.setStyleSheet(f"""
+            QDialog {{
+                background: {'#ffffff' if is_light else '#0f172a'};
+                border: 1px solid {tokens['card_border']};
                 border-radius: 12px;
-            }
-            QLabel {
-                color: #e2e8f0;
+            }}
+            QLabel {{
+                color: {tokens['text_main']};
                 font-size: 13px;
-            }
-            QLineEdit {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.16);
+                background: transparent;
+                border: none;
+            }}
+            QLineEdit {{
+                background: {tokens['input_bg']};
+                border: 1px solid {tokens['input_border']};
                 border-radius: 8px;
                 padding: 8px 12px;
-                color: #ffffff;
+                color: {tokens['text_main']};
                 font-size: 13px;
-            }
-            QLineEdit:focus {
-                border-color: #3b82f6;
-                background: rgba(255, 255, 255, 0.1);
-            }
-            QCheckBox {
-                color: #ffffff;
+            }}
+            QLineEdit:focus {{
+                border-color: {tokens['accent']};
+            }}
+            QCheckBox {{
+                color: {tokens['text_main']};
                 font-size: 13px;
                 font-weight: 500;
-            }
+            }}
         """)
 
         layout = QVBoxLayout(self)
@@ -191,7 +202,7 @@ class AddUserDialog(QDialog):
         layout.setSpacing(12)
 
         title = QLabel("Yeni Kullanıcı Hesabı Ekle")
-        title.setStyleSheet("font-size: 16px; font-weight: 700; color: #ffffff;")
+        title.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {tokens['text_main']};")
         layout.addWidget(title)
 
         layout.addWidget(QLabel("Kullanıcı Adı (Giriş için, küçük harf):"))
@@ -220,7 +231,7 @@ class AddUserDialog(QDialog):
         layout.addWidget(self.chk_admin)
 
         self.lbl_msg = QLabel("")
-        self.lbl_msg.setStyleSheet("color: #f87171; font-size: 12px; font-weight: 600;")
+        self.lbl_msg.setStyleSheet(f"color: {tokens['danger']}; font-size: 12px; font-weight: 600;")
         self.lbl_msg.hide()
         layout.addWidget(self.lbl_msg)
 
@@ -229,31 +240,31 @@ class AddUserDialog(QDialog):
         btn_box.addStretch(1)
 
         btn_cancel = QPushButton("İptal")
-        btn_cancel.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.08);
-                color: #cbd5e1;
-                border: 1px solid rgba(255, 255, 255, 0.12);
+        btn_cancel.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                color: {tokens['btn_text']};
+                border: 1px solid {tokens['btn_border']};
                 border-radius: 6px;
                 padding: 6px 16px;
                 font-weight: 600;
-            }
-            QPushButton:hover { background: rgba(255, 255, 255, 0.16); color: #ffffff; }
+            }}
+            QPushButton:hover {{ background: {tokens['btn_hover_bg']}; color: {tokens['btn_hover_text']}; }}
         """)
         btn_cancel.clicked.connect(self.reject)
         btn_box.addWidget(btn_cancel)
 
         btn_save = QPushButton("Kullanıcıyı Oluştur")
-        btn_save.setStyleSheet("""
-            QPushButton {
-                background: #2563eb;
+        btn_save.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['accent']};
                 color: #ffffff;
                 border: none;
                 border-radius: 6px;
                 padding: 6px 18px;
                 font-weight: 700;
-            }
-            QPushButton:hover { background: #3b82f6; }
+            }}
+            QPushButton:hover {{ background: {tokens['accent_light']}; }}
         """)
         btn_save.clicked.connect(self._create_user)
         btn_box.addWidget(btn_save)
@@ -290,96 +301,110 @@ class UsersView(QWidget):
     LinOS Settings - User Accounts & Authentication Management Page.
     """
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self._init_ui()
         self.reload_users()
 
     def _init_ui(self):
+        if self.layout():
+            QWidget().setLayout(self.layout())
+
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(14)
 
+        tokens = get_theme_tokens(self.theme)
+
         # 1. Header Banner
-        banner = QFrame()
-        banner.setStyleSheet("""
-            QFrame {
-                background: rgba(37, 99, 235, 0.20);
-                border: 1px solid rgba(59, 130, 246, 0.32);
+        self.banner = QFrame()
+        self.banner.setObjectName("usersBanner")
+        self.banner.setStyleSheet(f"""
+            QFrame#usersBanner {{
+                background: {tokens['banner_bg']};
+                border: 1px solid {tokens['banner_border']};
                 border-radius: 12px;
-            }
+            }}
         """)
-        b_layout = QHBoxLayout(banner)
+        b_layout = QHBoxLayout(self.banner)
         b_layout.setContentsMargins(18, 18, 18, 18)
         b_layout.setSpacing(16)
 
-        icon_lbl = QLabel()
-        icon_lbl.setFixedSize(48, 48)
-        icon_lbl.setStyleSheet("""
-            QLabel {
-                background: rgba(255, 255, 255, 0.10);
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(48, 48)
+        self.icon_lbl.setStyleSheet(f"""
+            QLabel {{
+                background: {tokens['banner_icon_bg']};
                 border: none;
                 border-radius: 10px;
-            }
+            }}
         """)
-        icon_lbl.setAlignment(Qt.AlignCenter)
-        icon_lbl.setPixmap(SvgIconHelper.pixmap("user", "#ffffff", 26))
-        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("user", tokens['banner_icon_fg'], 26))
+        b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
         info_col = QVBoxLayout()
         info_col.setSpacing(2)
-        title_lbl = QLabel("Kullanıcı Hesapları & Güvenlik")
-        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
-        info_col.addWidget(title_lbl)
+        self.title_lbl = QLabel("Kullanıcı Hesapları & Güvenlik")
+        self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+        info_col.addWidget(self.title_lbl)
 
-        sub_lbl = QLabel("Sistem kullanıcılarını yönetin, şifreleri değiştirin ve yönetici izinlerini yapılandırın.")
-        sub_lbl.setStyleSheet("font-size: 12px; color: #cbd5e1; background: transparent; border: none;")
-        info_col.addWidget(sub_lbl)
+        self.sub_lbl = QLabel("Sistem kullanıcılarını yönetin, şifreleri değiştirin ve yönetici izinlerini yapılandırın.")
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
         b_layout.addStretch(1)
 
-        self.main_layout.addWidget(banner)
+        self.main_layout.addWidget(self.banner)
 
         # 2. Current User Profile Card Container
         self.sec_cur_user = QLabel("Aktif Kullanıcı Profili")
-        self.sec_cur_user.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 4px;")
+        self.sec_cur_user.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         self.main_layout.addWidget(self.sec_cur_user)
 
-        self.card_profile = SettingCard()
+        self.card_profile = SettingCard(theme=self.theme)
         self.main_layout.addWidget(self.card_profile)
 
         # 3. System Accounts List Card Container
         sec_all = QHBoxLayout()
-        lbl_all = QLabel("Tüm Sistem Hesapları")
-        lbl_all.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff;")
-        sec_all.addWidget(lbl_all)
+        self.lbl_all = QLabel("Tüm Sistem Hesapları")
+        self.lbl_all.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        sec_all.addWidget(self.lbl_all)
         sec_all.addStretch(1)
 
         self.btn_add_user = QPushButton("+ Yeni Kullanıcı Ekle")
         self.btn_add_user.setCursor(Qt.PointingHandCursor)
-        self.btn_add_user.setStyleSheet("""
-            QPushButton {
-                background: #2563eb;
+        self.btn_add_user.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['accent']};
                 color: #ffffff;
                 border: none;
                 border-radius: 6px;
                 padding: 6px 14px;
                 font-size: 12.5px;
                 font-weight: 700;
-            }
-            QPushButton:hover { background: #3b82f6; }
+            }}
+            QPushButton:hover {{ background: {tokens['accent_light']}; }}
         """)
         self.btn_add_user.clicked.connect(self._open_add_user)
         sec_all.addWidget(self.btn_add_user)
         self.main_layout.addLayout(sec_all)
 
-        self.card_all_users = SettingCard()
+        self.card_all_users = SettingCard(theme=self.theme)
         self.main_layout.addWidget(self.card_all_users)
 
         self.main_layout.addStretch(1)
 
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self._init_ui()
+        self.reload_users()
+
     def reload_users(self):
         """Refreshes active user profile and system accounts list."""
+        tokens = get_theme_tokens(self.theme)
         users = auth_service.get_system_users()
         curr_username = auth_service.get_current_username()
 
@@ -387,7 +412,6 @@ class UsersView(QWidget):
         curr_user = next((u for u in users if u["username"] == curr_username), users[0] if users else None)
 
         # 1. Populate Profile Card
-        # Clear previous widgets inside card_profile
         for i in reversed(range(self.card_profile._layout.count())):
             w = self.card_profile._layout.itemAt(i).widget()
             if w:
@@ -411,15 +435,15 @@ class UsersView(QWidget):
             name_row.setSpacing(8)
 
             lbl_name = QLabel(curr_user.get("display_name", curr_user["username"]))
-            lbl_name.setStyleSheet("font-size: 16px; font-weight: 700; color: #ffffff;")
+            lbl_name.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
             name_row.addWidget(lbl_name)
 
             is_admin = auth_service.is_admin_user(curr_user["username"])
             badge_role = QLabel("Yönetici (Admin)" if is_admin else "Standart Kullanıcı")
             badge_role.setStyleSheet(f"""
-                background: {"rgba(59, 130, 246, 0.25)" if is_admin else "rgba(148, 163, 184, 0.2)"};
-                color: {"#60a5fa" if is_admin else "#94a3b8"};
-                border: 1px solid {"rgba(59, 130, 246, 0.4)" if is_admin else "rgba(148, 163, 184, 0.3)"};
+                background: {tokens['highlight_bg'] if is_admin else tokens['row_bg']};
+                color: {tokens['accent'] if is_admin else tokens['text_secondary']};
+                border: 1px solid {tokens['highlight_border'] if is_admin else tokens['row_border']};
                 border-radius: 4px;
                 padding: 2px 8px;
                 font-size: 11px;
@@ -430,7 +454,7 @@ class UsersView(QWidget):
             det_col.addLayout(name_row)
 
             lbl_uname = QLabel(f"Kullanıcı adı: @{curr_user['username']} | Ev dizini: {curr_user.get('home', '~')}")
-            lbl_uname.setStyleSheet("font-size: 12px; color: #94a3b8;")
+            lbl_uname.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             det_col.addWidget(lbl_uname)
 
             p_lay.addLayout(det_col, 1)
@@ -439,25 +463,33 @@ class UsersView(QWidget):
             act_box = QVBoxLayout()
             act_box.setSpacing(6)
 
-            btn_change_pw = QPushButton("🔑 Şifre Değiştir")
+            btn_change_pw = QPushButton("  Şifre Değiştir")
             btn_change_pw.setCursor(Qt.PointingHandCursor)
-            btn_change_pw.setStyleSheet("""
-                QPushButton {
-                    background: rgba(255, 255, 255, 0.08);
-                    color: #ffffff;
-                    border: 1px solid rgba(255, 255, 255, 0.16);
+            btn_change_pw.setIcon(SvgIconHelper.icon("lock", tokens['btn_text'], 13))
+            btn_change_pw.setIconSize(QSize(13, 13))
+            btn_change_pw.setStyleSheet(f"""
+                QPushButton {{
+                    background: {tokens['btn_bg']};
+                    color: {tokens['btn_text']};
+                    border: 1px solid {tokens['btn_border']};
                     border-radius: 6px;
                     padding: 6px 14px;
                     font-size: 12px;
                     font-weight: 600;
-                }
-                QPushButton:hover { background: rgba(255, 255, 255, 0.18); }
+                }}
+                QPushButton:hover {{
+                    background: {tokens['btn_hover_bg']};
+                    border-color: {tokens['btn_hover_border']};
+                    color: {tokens['btn_hover_text']};
+                }}
             """)
             btn_change_pw.clicked.connect(lambda: self._open_change_password(curr_user["username"], True))
             act_box.addWidget(btn_change_pw)
 
-            btn_change_avatar = QPushButton("🖼 Avatar Değiştir")
+            btn_change_avatar = QPushButton("  Avatar Değiştir")
             btn_change_avatar.setCursor(Qt.PointingHandCursor)
+            btn_change_avatar.setIcon(SvgIconHelper.icon("image", tokens['btn_text'], 13))
+            btn_change_avatar.setIconSize(QSize(13, 13))
             btn_change_avatar.setStyleSheet(btn_change_pw.styleSheet())
             btn_change_avatar.clicked.connect(lambda: self._change_avatar(curr_user["username"]))
             act_box.addWidget(btn_change_avatar)
@@ -487,27 +519,31 @@ class UsersView(QWidget):
             u_info = QVBoxLayout()
             u_info.setSpacing(2)
             u_title = QLabel(u.get("display_name", u["username"]))
-            u_title.setStyleSheet("font-size: 13px; font-weight: 600; color: #ffffff;")
+            u_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
             u_info.addWidget(u_title)
 
             u_sub = QLabel(f"@{u['username']} • UID: {u.get('uid', 1000)}")
-            u_sub.setStyleSheet("font-size: 11px; color: #94a3b8;")
+            u_sub.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             u_info.addWidget(u_sub)
             u_lay.addLayout(u_info, 1)
 
             # User action buttons
             btn_pw = QPushButton("Şifre")
             btn_pw.setCursor(Qt.PointingHandCursor)
-            btn_pw.setStyleSheet("""
-                QPushButton {
-                    background: rgba(255, 255, 255, 0.08);
-                    color: #cbd5e1;
-                    border: 1px solid rgba(255, 255, 255, 0.12);
+            btn_pw.setStyleSheet(f"""
+                QPushButton {{
+                    background: {tokens['btn_bg']};
+                    color: {tokens['btn_text']};
+                    border: 1px solid {tokens['btn_border']};
                     border-radius: 6px;
                     padding: 4px 10px;
                     font-size: 11.5px;
-                }
-                QPushButton:hover { background: rgba(255, 255, 255, 0.18); color: #ffffff; }
+                }}
+                QPushButton:hover {{
+                    background: {tokens['btn_hover_bg']};
+                    border-color: {tokens['btn_hover_border']};
+                    color: {tokens['btn_hover_text']};
+                }}
             """)
             btn_pw.clicked.connect(lambda chk=False, un=u["username"], is_curr=(u["username"] == curr_username): self._open_change_password(un, is_curr))
             u_lay.addWidget(btn_pw)
@@ -515,17 +551,20 @@ class UsersView(QWidget):
             if u["username"] not in ("root", "linos", curr_username):
                 btn_del = QPushButton("Sil")
                 btn_del.setCursor(Qt.PointingHandCursor)
-                btn_del.setStyleSheet("""
-                    QPushButton {
-                        background: rgba(239, 68, 68, 0.15);
-                        color: #f87171;
-                        border: 1px solid rgba(239, 68, 68, 0.3);
+                btn_del.setStyleSheet(f"""
+                    QPushButton {{
+                        background: {tokens['danger_bg']};
+                        color: {tokens['danger']};
+                        border: 1px solid {tokens['danger_border']};
                         border-radius: 6px;
                         padding: 4px 10px;
                         font-size: 11.5px;
                         font-weight: 600;
-                    }
-                    QPushButton:hover { background: rgba(239, 68, 68, 0.35); color: #ffffff; }
+                    }}
+                    QPushButton:hover {{
+                        background: {tokens['danger']};
+                        color: #ffffff;
+                    }}
                 """)
                 btn_del.clicked.connect(lambda chk=False, un=u["username"]: self._delete_user(un))
                 u_lay.addWidget(btn_del)
@@ -533,13 +572,13 @@ class UsersView(QWidget):
             self.card_all_users.add_widget(urow)
 
     def _open_change_password(self, username: str, is_current: bool):
-        dlg = ChangePasswordDialog(username, is_current_user=is_current, parent=self)
+        dlg = ChangePasswordDialog(username, is_current_user=is_current, parent=self, theme=self.theme)
         if dlg.exec():
             QMessageBox.information(self, "Başarılı", f"'{username}' için şifre başarıyla güncellendi.")
             self.reload_users()
 
     def _open_add_user(self):
-        dlg = AddUserDialog(parent=self)
+        dlg = AddUserDialog(parent=self, theme=self.theme)
         if dlg.exec():
             QMessageBox.information(self, "Başarılı", "Yeni kullanıcı başarıyla oluşturuldu.")
             self.reload_users()

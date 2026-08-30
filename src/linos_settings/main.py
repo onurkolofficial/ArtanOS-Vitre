@@ -31,7 +31,7 @@ from src.linos_shell.services.network import network_service
 def print_cli_summary():
     """Print quick system stats to standard output."""
     print("=" * 60)
-    print("  ⚙️ LinOS Kontrol Merkezi & Sistem Ayarları")
+    print("  LinOS Kontrol Merkezi & Sistem Ayarları")
     print("=" * 60)
     stats = system_info_service.get_stats()
     print(f"İşletim Sistemi : {stats['os_name']}")

@@ -56,16 +56,6 @@ class Desktop(QWidget):
         self.setObjectName("desktop")
         self.setAcceptDrops(True)
 
-        self.rubber_band = QRubberBand(QRubberBand.Rectangle, self)
-        self._apply_rubber_band_style()
-        self.rubber_band.hide()
-        self.rubber_band_origin = QPoint()
-        self._marquee_active = False
-        self._marquee_initial_selected = set()
-        self.press_over_button = False
-
-        self.blurred_wallpaper = None
-
         # 1. Background wallpaper (lowest z)
         self.wallpaper = WallpaperLayer(theme, self)
         self.wallpaper.lower()
@@ -75,6 +65,17 @@ class Desktop(QWidget):
 
         # 2. Desktop shortcuts grid layer
         self.shortcuts = DesktopShortcutsLayer(bridge, theme, self)
+
+        # 2b. Rubber band selection on shortcuts layer (strictly underneath windows & panels)
+        self.rubber_band = QRubberBand(QRubberBand.Rectangle, self.shortcuts)
+        self._apply_rubber_band_style()
+        self.rubber_band.hide()
+        self.rubber_band_origin = QPoint()
+        self._marquee_active = False
+        self._marquee_initial_selected = set()
+        self.press_over_button = False
+
+        self.blurred_wallpaper = None
 
         # 3. Overlays & Flyouts
         self.launcher = Launcher(bridge, theme, self)
@@ -806,6 +807,8 @@ class Desktop(QWidget):
         self.wallpaper.lower()
         self.wallpaper._rescale()
         self.shortcuts.setGeometry(0, 0, self.width(), self.height())
+        self.shortcuts.lower()
+        self.wallpaper.lower()
         if hasattr(self, "blur_overlay"):
             self.blur_overlay.setGeometry(self.rect())
         if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
@@ -819,6 +822,8 @@ class Desktop(QWidget):
         self.wallpaper.setGeometry(0, 0, self.width(), self.height())
         self.wallpaper.lower()
         self.shortcuts.setGeometry(0, 0, self.width(), self.height())
+        self.shortcuts.lower()
+        self.wallpaper.lower()
         self.launcher.setGeometry(self.rect())
         if hasattr(self, "blur_overlay"):
             self.blur_overlay.setGeometry(self.rect())
@@ -1114,6 +1119,13 @@ class Desktop(QWidget):
             (self.width() - self.osd.width()) // 2,
             self.height() - self.osd.height() - dock_h - 24,
         )
+
+        # 6. Update inner alignment for panels and dock
+        for p in getattr(self, "panels", []):
+            if p and hasattr(p, "update_alignment"):
+                p.update_alignment()
+        if getattr(self, "dock", None) and hasattr(self.dock, "update_alignment"):
+            self.dock.update_alignment()
 
 
 def main():

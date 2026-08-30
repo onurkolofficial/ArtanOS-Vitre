@@ -212,6 +212,148 @@ class TestLinOSWindowManager(unittest.TestCase):
         self.assertIsNotNone(store_win)
         self.assertTrue(self.wm.is_app_open("linos-store"))
 
+    def test_window_scrollbars_and_drag_scroll(self):
+        """Tests that LinOSWindowContainer provides vertical and horizontal scrollbars and 2D drag-scroll."""
+        from PySide6.QtWidgets import QPushButton, QScrollArea
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtCore import QEvent, QPointF
+
+        def make_large_content():
+            w = QWidget()
+            w.setFixedSize(1400, 1000)
+            btn = QPushButton("Click Me", w)
+            btn.setGeometry(50, 50, 120, 40)
+            return w
+
+        container = self.wm.open_app(
+            app_id="test-scroll",
+            title="Scroll & Drag Test",
+            content_factory=make_large_content,
+            initial_size=QSize(600, 400)
+        )
+
+        self.assertIsNotNone(container.scroll_area)
+        self.assertTrue(container.scroll_area.widgetResizable())
+        self.assertEqual(container.scroll_area.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.assertEqual(container.scroll_area.verticalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+
+        # Verify DragScrollFilter is installed
+        flt = getattr(container.scroll_area, "_drag_filter", None)
+        self.assertIsNotNone(flt)
+
+        vp = container.scroll_area.viewport()
+
+        # Simulate left-button press on empty space
+        press_ev = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            QPointF(200, 200),
+            QPointF(200, 200),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier
+        )
+        flt.eventFilter(vp, press_ev)
+        self.assertTrue(flt._pressed)
+
+        # Simulate mouse drag: 40px horizontal, 50px vertical
+        move_ev = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(160, 150),
+            QPointF(160, 150),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier
+        )
+        handled = flt.eventFilter(vp, move_ev)
+        self.assertTrue(handled)
+        self.assertTrue(flt._dragging)
+        self.assertEqual(container.scroll_area.verticalScrollBar().value(), 50)
+        self.assertEqual(container.scroll_area.horizontalScrollBar().value(), 40)
+
+        # Simulate mouse release
+        rel_ev = QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            QPointF(160, 150),
+            QPointF(160, 150),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier
+        )
+        handled_rel = flt.eventFilter(vp, rel_ev)
+        self.assertTrue(handled_rel)
+        self.assertFalse(flt._pressed)
+        self.assertFalse(flt._dragging)
+
+    def test_window_edge_resizing_with_drag_scroll(self):
+        """Tests that edge resizing works seamlessly without conflict from drag-scroll."""
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtCore import QEvent, QPointF
+
+        container = self.wm.open_app(
+            app_id="test-edge-resize",
+            title="Edge Resize Test",
+            content_factory=lambda: QWidget(),
+            initial_size=QSize(600, 400)
+        )
+        container.move(100, 100)
+
+        # Right edge position: 2px inside right edge (598, 200) in local coords
+        right_edge_local = QPoint(598, 200)
+        right_edge_global = QPointF(container.mapToGlobal(right_edge_local))
+
+        # 1. Hover near right edge: should update cursor to SizeHorCursor
+        hover_ev = QMouseEvent(
+            QEvent.Type.MouseMove,
+            right_edge_global,
+            right_edge_global,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier
+        )
+        container.eventFilter(container.scroll_area.viewport(), hover_ev)
+        self.assertEqual(container.cursor().shape(), Qt.CursorShape.SizeHorCursor)
+
+        # 2. Press left click on the edge: should initiate resizing (edge 2 = Right)
+        press_ev = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            right_edge_global,
+            right_edge_global,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier
+        )
+        handled = container.eventFilter(container.scroll_area.viewport(), press_ev)
+        self.assertTrue(handled)
+        self.assertTrue(container._resizing)
+        self.assertEqual(container._resize_edge, 2)  # Right edge
+
+        # Drag 50px to the right
+        drag_pos_global = QPointF(container.mapToGlobal(QPoint(648, 200)))
+        drag_ev = QMouseEvent(
+            QEvent.Type.MouseMove,
+            drag_pos_global,
+            drag_pos_global,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier
+        )
+        handled_drag = container.eventFilter(container.scroll_area.viewport(), drag_ev)
+        self.assertTrue(handled_drag)
+        self.assertEqual(container.width(), 650)
+
+        # Release mouse
+        release_ev = QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            drag_pos_global,
+            drag_pos_global,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier
+        )
+        handled_rel = container.eventFilter(container.scroll_area.viewport(), release_ev)
+        self.assertTrue(handled_rel)
+        self.assertFalse(container._resizing)
+
 
 if __name__ == "__main__":
     unittest.main()

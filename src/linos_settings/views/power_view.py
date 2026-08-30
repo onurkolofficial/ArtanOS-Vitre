@@ -9,7 +9,9 @@ from PySide6.QtCore import Qt, Signal
 from src.linos_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.linos_settings.widgets.switches import ToggleSwitch
 from src.linos_settings.widgets.battery_graph import BatteryHistoryGraph
+from src.linos_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.linos_shell.services.battery import battery_service
+from src.linos_shell.qlinos.svgicons import SvgIconHelper
 from src.linos_shell.core.config import config
 from src.linos_shell.i18n import _
 
@@ -20,11 +22,15 @@ class PowerModeCard(QFrame):
     """
     selected = Signal(str)
 
-    def __init__(self, mode_id: str, title: str, description: str, is_selected: bool = False, parent=None):
+    def __init__(self, mode_id: str, title: str, description: str, is_selected: bool = False, parent=None, theme=None):
         super().__init__(parent)
         self.mode_id = mode_id
         self.is_selected = is_selected
+        self.theme = theme
+        self.raw_title = title
+        self.raw_desc = description
         self.setCursor(Qt.PointingHandCursor)
+        self.setObjectName("powerModeCard")
         self._init_ui(title, description)
 
     def _init_ui(self, title: str, description: str):
@@ -34,44 +40,54 @@ class PowerModeCard(QFrame):
 
         title_row = QHBoxLayout()
         self.title_lbl = QLabel(title)
-        self.title_lbl.setStyleSheet("font-size: 13px; font-weight: 600; color: #ffffff;")
-        self.check_lbl = QLabel("✓" if self.is_selected else "")
-        self.check_lbl.setStyleSheet("font-size: 13px; font-weight: bold; color: #34d399;")
+        self.check_lbl = QLabel()
         title_row.addWidget(self.title_lbl)
         title_row.addStretch(1)
         title_row.addWidget(self.check_lbl)
         layout.addLayout(title_row)
 
-        desc_lbl = QLabel(description)
-        desc_lbl.setStyleSheet("font-size: 12.5px; color: #a1a1aa;")
-        desc_lbl.setWordWrap(True)
-        layout.addWidget(desc_lbl)
+        self.desc_lbl = QLabel(description)
+        self.desc_lbl.setWordWrap(True)
+        layout.addWidget(self.desc_lbl)
 
-        self.set_selected(self.is_selected)
+        self.update_theme(self.theme)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        tokens = get_theme_tokens(self.theme)
+        self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.check_lbl.setStyleSheet("background: transparent; border: none;")
+        self.desc_lbl.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        if self.is_selected:
+            self.check_lbl.setPixmap(SvgIconHelper.pixmap("check", tokens['success'], 14))
+        else:
+            self.check_lbl.clear()
+
+        if self.is_selected:
+            self.setStyleSheet(f"""
+                QFrame#powerModeCard {{
+                    background: {tokens['success_bg']};
+                    border: 1.5px solid {tokens['success']};
+                    border-radius: 8px;
+                }}
+            """)
+        else:
+            self.setStyleSheet(f"""
+                QFrame#powerModeCard {{
+                    background: {tokens['card_bg']};
+                    border: 1px solid {tokens['card_border']};
+                    border-radius: 8px;
+                }}
+                QFrame#powerModeCard:hover {{
+                    border: 1px solid {tokens['success']};
+                    background: {tokens['card_hover_bg']};
+                }}
+            """)
 
     def set_selected(self, selected: bool):
         self.is_selected = selected
-        self.check_lbl.setText("✓" if selected else "")
-        if selected:
-            self.setStyleSheet("""
-                QFrame {
-                    background: rgba(16, 185, 129, 0.12);
-                    border: 1.5px solid #10b981;
-                    border-radius: 6px;
-                }
-            """)
-        else:
-            self.setStyleSheet("""
-                QFrame {
-                    background: rgba(255, 255, 255, 0.02);
-                    border: 1px solid rgba(255, 255, 255, 0.1);
-                    border-radius: 6px;
-                }
-                QFrame:hover {
-                    border: 1px solid #10b981;
-                    background: rgba(255, 255, 255, 0.04);
-                }
-            """)
+        self.update_theme(self.theme)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -83,8 +99,9 @@ class PowerView(QWidget):
     """
     Power management view: Battery status, 24h usage curve, power profiles, and auto saver.
     """
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self._init_ui()
 
     def _init_ui(self):
@@ -95,55 +112,57 @@ class PowerView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
-        # 1. Blue Header Banner — temiz, ek kartlar olmadan
-        # 1. Blue Header Banner — temiz, ek kartlar olmadan
-        banner = QFrame()
-        banner.setStyleSheet("""
-            QFrame {
-                background: rgba(37, 99, 235, 0.20);
-                border: 1px solid rgba(59, 130, 246, 0.32);
+        tokens = get_theme_tokens(self.theme)
+
+        # 1. Header Banner
+        self.banner = QFrame()
+        self.banner.setObjectName("powerBanner")
+        self.banner.setStyleSheet(f"""
+            QFrame#powerBanner {{
+                background: {tokens['banner_bg']};
+                border: 1px solid {tokens['banner_border']};
                 border-radius: 12px;
-            }
+            }}
         """)
-        b_layout = QHBoxLayout(banner)
+        b_layout = QHBoxLayout(self.banner)
         b_layout.setContentsMargins(18, 18, 18, 18)
         b_layout.setSpacing(16)
-        icon_lbl = QLabel()
-        icon_lbl.setFixedSize(48, 48)
-        icon_lbl.setStyleSheet("""
-            QLabel {
-                background: rgba(255, 255, 255, 0.10);
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(48, 48)
+        self.icon_lbl.setStyleSheet(f"""
+            QLabel {{
+                background: {tokens['banner_icon_bg']};
                 border: none;
                 border-radius: 10px;
-            }
+            }}
         """)
-        icon_lbl.setAlignment(Qt.AlignCenter)
-        from src.linos_shell.qlinos.svgicons import SvgIconHelper
-        icon_lbl.setPixmap(SvgIconHelper.pixmap("battery", "#ffffff", 26))
-        b_layout.addWidget(icon_lbl, 0, Qt.AlignVCenter)
-        title_lbl = QLabel(_("Power Settings"))
-        title_lbl.setStyleSheet("font-size: 17px; font-weight: 700; color: #ffffff; background: transparent; border: none;")
-        b_layout.addWidget(title_lbl, 0, Qt.AlignVCenter)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("battery", tokens['banner_icon_fg'], 26))
+        b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        self.title_lbl = QLabel(_("Power Settings"))
+        self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
         b_layout.addStretch(1)
-        layout.addWidget(banner)
+        layout.addWidget(self.banner)
 
         battery_pct = battery_service.percentage
         is_charging = battery_service.is_charging
         current_profile = battery_service.power_profile
 
         # 1. Battery Header Card
-        sec_bat = QLabel("Batarya Kullanımı")
-        sec_bat.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff;")
-        layout.addWidget(sec_bat)
+        self.sec_bat = QLabel("Batarya Kullanımı")
+        self.sec_bat.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        layout.addWidget(self.sec_bat)
 
-        card_bat = SettingCard()
+        card_bat = SettingCard(theme=self.theme)
 
         bat_header = QHBoxLayout()
-        bat_icon_box = QLabel("🔋")
-        bat_icon_box.setStyleSheet("""
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #10b981, stop:1 #059669);
+        bat_icon_box = QLabel()
+        bat_icon_box.setPixmap(SvgIconHelper.pixmap("battery", tokens['success'], 24))
+        bat_icon_box.setStyleSheet(f"""
+            background: {tokens['success_bg']};
+            border: 1px solid {tokens['success_border']};
             border-radius: 8px;
-            font-size: 24px;
             padding: 8px 12px;
         """)
         bat_header.addWidget(bat_icon_box)
@@ -152,26 +171,26 @@ class PowerView(QWidget):
         bat_info.setSpacing(2)
         pct_row = QHBoxLayout()
         pct_lbl = QLabel(f"%{battery_pct}")
-        pct_lbl.setStyleSheet("font-size: 22px; font-weight: 800; color: #ffffff;")
-        status_lbl = QLabel("⚡ Şarj Oluyor" if is_charging else "Pilde")
-        status_lbl.setStyleSheet("font-size: 12px; font-weight: 600; color: #34d399;" if is_charging else "font-size: 12px; color: #94a3b8;")
+        pct_lbl.setStyleSheet(f"font-size: 22px; font-weight: 800; color: {tokens['text_main']}; background: transparent; border: none;")
+        status_lbl = QLabel("Şarj Oluyor" if is_charging else "Pilde")
+        status_lbl.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {tokens['success']}; background: transparent; border: none;" if is_charging else f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         pct_row.addWidget(pct_lbl)
         pct_row.addWidget(status_lbl)
         pct_row.addStretch(1)
         bat_info.addLayout(pct_row)
 
-        sub_info = QLabel(f"{'Güç Tasarrufu aktif' if current_profile == 'power-saver' else ('Performans modu' if current_profile == 'performance' else 'Dengeli mod')} • Sağlık: %{battery_service.health_percent} • Döngü: {battery_service.cycle_count}")
-        sub_info.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
+        sub_info = QLabel(f"{'Güç Tasarrufu aktif' if current_profile == 'power-saver' else ('Performans modu' if current_profile == 'performance' else 'Dengeli mod')} | Sağlık: %{battery_service.health_percent} | Döngü: {battery_service.cycle_count}")
+        sub_info.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         bat_info.addWidget(sub_info)
         bat_header.addLayout(bat_info, 1)
 
         time_box = QVBoxLayout()
         time_box.setSpacing(1)
         lbl_rem = QLabel("Tahmini Kalan")
-        lbl_rem.setStyleSheet("font-size: 12.5px; color: #71717a;")
+        lbl_rem.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_muted']}; background: transparent; border: none;")
         lbl_rem.setAlignment(Qt.AlignRight)
         lbl_time = QLabel("1s 12dk" if is_charging else "6s 24dk")
-        lbl_time.setStyleSheet("font-size: 14px; font-weight: 700; color: #ffffff;")
+        lbl_time.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         lbl_time.setAlignment(Qt.AlignRight)
         time_box.addWidget(lbl_rem)
         time_box.addWidget(lbl_time)
@@ -181,17 +200,17 @@ class PowerView(QWidget):
         card_bat.add_separator()
 
         # 24-Hour Graph
-        self.graph = BatteryHistoryGraph([88, 85, 82, 80, 75, 70, 65, 58, 52, 48, 42, 80, 92, 90, 85, 80, 78, 72, 68, 62, 58, 85, 90, battery_pct])
+        self.graph = BatteryHistoryGraph([88, 85, 82, 80, 75, 70, 65, 58, 52, 48, 42, 80, 92, 90, 85, 80, 78, 72, 68, 62, 58, 85, 90, battery_pct], theme=self.theme)
         card_bat.add_widget(self.graph)
 
         # Time labels under graph
         time_lbls = QHBoxLayout()
         lbl_24h = QLabel("24s önce")
-        lbl_24h.setStyleSheet("font-size: 10px; color: #71717a;")
+        lbl_24h.setStyleSheet(f"font-size: 10px; color: {tokens['text_muted']}; background: transparent; border: none;")
         lbl_12h = QLabel("12s")
-        lbl_12h.setStyleSheet("font-size: 10px; color: #71717a;")
+        lbl_12h.setStyleSheet(f"font-size: 10px; color: {tokens['text_muted']}; background: transparent; border: none;")
         lbl_now = QLabel("Şimdi")
-        lbl_now.setStyleSheet("font-size: 10px; color: #71717a;")
+        lbl_now.setStyleSheet(f"font-size: 10px; color: {tokens['text_muted']}; background: transparent; border: none;")
         time_lbls.addWidget(lbl_24h)
         time_lbls.addStretch(1)
         time_lbls.addWidget(lbl_12h)
@@ -205,22 +224,36 @@ class PowerView(QWidget):
         stats_grid.setSpacing(8)
 
         stats_data = [
-            ("Günlük Tüketim", "1.2 kWh", "↓ %8 dün", "#34d399"),
-            ("Ekran Süresi", "4s 18dk", "bugün", "#94a3b8"),
-            ("En Yoğun Uygulama", "🌐 Tarayıcı %24", "/ Firefox", "#94a3b8"),
+            ("Günlük Tüketim", "1.2 kWh", "↓ %8 dün", tokens['success']),
+            ("Ekran Süresi", "4s 18dk", "bugün", tokens['text_secondary']),
+            ("En Yoğun Uygulama", "Tarayıcı %24", "/ Firefox", tokens['text_secondary']),
         ]
         for col_idx, (st_title, st_val, st_sub, st_color) in enumerate(stats_data):
             box = QFrame()
-            box.setStyleSheet("background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; padding: 6px;")
+            box.setObjectName("powerStatBox")
+            box.setStyleSheet(f"""
+                QFrame#powerStatBox {{
+                    background: {tokens['row_bg']};
+                    border: 1px solid {tokens['row_border']};
+                    border-radius: 8px;
+                    padding: 6px;
+                }}
+                QFrame#powerStatBox > QLabel {{
+                    background: transparent;
+                    border: none;
+                }}
+            """)
             b_l = QVBoxLayout(box)
             b_l.setContentsMargins(6, 6, 6, 6)
             b_l.setSpacing(1)
-            b_l.addWidget(QLabel(st_title), 0, Qt.AlignCenter)
+            t_l = QLabel(st_title)
+            t_l.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+            b_l.addWidget(t_l, 0, Qt.AlignCenter)
             v_l = QLabel(st_val)
-            v_l.setStyleSheet("font-size: 12px; font-weight: 700; color: #ffffff;")
+            v_l.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
             b_l.addWidget(v_l, 0, Qt.AlignCenter)
             s_l = QLabel(st_sub)
-            s_l.setStyleSheet(f"font-size: 10px; color: {st_color};")
+            s_l.setStyleSheet(f"font-size: 10px; color: {st_color}; background: transparent; border: none;")
             b_l.addWidget(s_l, 0, Qt.AlignCenter)
             stats_grid.addWidget(box, 0, col_idx)
 
@@ -228,36 +261,39 @@ class PowerView(QWidget):
         layout.addWidget(card_bat)
 
         # 2. Power Profiles Section
-        sec_prof = QLabel("Güç Modu")
-        sec_prof.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; margin-top: 4px;")
-        layout.addWidget(sec_prof)
+        self.sec_prof = QLabel("Güç Modu")
+        self.sec_prof.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_prof)
 
         prof_grid = QGridLayout()
         prof_grid.setSpacing(8)
 
         self.card_saver = PowerModeCard(
             "power-saver",
-            "🌿 Güç Tasarrufu",
+            "Güç Tasarrufu",
             "Maksimum pil ömrü. CPU/GPU kısılır, arka plan kısıtlanır, şeffaflık ve gölgeler kapalı.",
-            current_profile == "power-saver"
+            current_profile == "power-saver",
+            theme=self.theme
         )
         self.card_saver.selected.connect(self._on_select_profile)
         prof_grid.addWidget(self.card_saver, 0, 0)
 
         self.card_balanced = PowerModeCard(
             "balanced",
-            "⚖️ Dengeli",
+            "Dengeli",
             "Günlük kullanım için önerilen. Performans ve pil dengesi.",
-            current_profile == "balanced"
+            current_profile == "balanced",
+            theme=self.theme
         )
         self.card_balanced.selected.connect(self._on_select_profile)
         prof_grid.addWidget(self.card_balanced, 0, 1)
 
         self.card_perf = PowerModeCard(
             "performance",
-            "🚀 Performans",
+            "Performans",
             "Maksimum hız. Oyun ve render için, pil daha hızlı tükenir.",
-            current_profile == "performance"
+            current_profile == "performance",
+            theme=self.theme
         )
         self.card_perf.selected.connect(self._on_select_profile)
         prof_grid.addWidget(self.card_perf, 0, 2)
@@ -265,11 +301,11 @@ class PowerView(QWidget):
         layout.addLayout(prof_grid)
 
         # Auto Power Saver Toggle
-        card_auto = SettingCard()
+        card_auto = SettingCard(theme=self.theme)
         auto_saver = bool(config.get("power.autoSaver", True))
-        self.sw_auto = ToggleSwitch(auto_saver)
+        self.sw_auto = ToggleSwitch(auto_saver, theme=self.theme)
         self.sw_auto.toggled.connect(lambda c: config.set("power.autoSaver", c))
-        row_auto = SettingRow("Otomatik Güç Tasarrufu", "Pil %20 altına düşünce otomatik olarak Güç Tasarrufu moduna geçer", self.sw_auto)
+        row_auto = SettingRow("Otomatik Güç Tasarrufu", "Pil %20 altına düşünce otomatik olarak Güç Tasarrufu moduna geçer", self.sw_auto, theme=self.theme)
         card_auto.add_widget(row_auto)
         layout.addWidget(card_auto)
 
@@ -279,6 +315,11 @@ class PowerView(QWidget):
         w = QWidget()
         w.setLayout(l)
         return w
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self._init_ui()
 
     def _on_select_profile(self, profile: str):
         battery_service.set_profile(profile)

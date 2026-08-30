@@ -39,7 +39,7 @@ class TestLinOSSettings(unittest.TestCase):
 
     def test_window_creation(self):
         self.assertIsNotNone(self.window)
-        self.assertEqual(self.window.stack.count(), 13)  # 12 tabs + 1 search results page
+        self.assertEqual(self.window.stack.count(), 14)  # 13 tabs + 1 search results page
 
     def test_tab_switching(self):
         tabs = ["network", "bluetooth", "appearance", "desktop", "panels", "display", "power", "sound", "language", "datetime", "about", "home"]
@@ -52,7 +52,7 @@ class TestLinOSSettings(unittest.TestCase):
     def test_search_filtering(self):
         # Search for "wifi"
         self.window.search_input.setText("wifi")
-        self.assertEqual(self.window.stack.currentIndex(), 12)  # Index 12 is search results
+        self.assertEqual(self.window.stack.currentIndex(), 13)  # Index 13 is search results
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Clear search
@@ -86,7 +86,11 @@ class TestLinOSSettings(unittest.TestCase):
         self.assertEqual(changes, ["b"])
 
     def test_display_canvas(self):
-        canvas = DisplayArrangementCanvas(self.window.view_display.displays)
+        mock_displays = [
+            {"id": "display-1", "name": "Display 1", "primary": True, "geometry": (0, 0, 1920, 1080)},
+            {"id": "display-2", "name": "Display 2", "primary": False, "geometry": (1920, 0, 1920, 1080)}
+        ]
+        canvas = DisplayArrangementCanvas(mock_displays)
         self.assertEqual(len(canvas.displays), 2)
         canvas.set_selected("display-2")
         self.assertEqual(canvas.selected_id, "display-2")
@@ -185,6 +189,140 @@ class TestLinOSSettings(unittest.TestCase):
         ]
         for v in views:
             self.assertIsNotNone(v)
+
+    def test_user_account_svg_icon(self):
+        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        # Test "user", "users", "user_plus", "user_check"
+        for icon_key in ["user", "users", "user_plus", "user_check", "user_shield", "account"]:
+            pm = SvgIconHelper.pixmap(icon_key, "#ffffff", 24)
+            self.assertFalse(pm.isNull(), f"Icon '{icon_key}' should produce a valid pixmap")
+            self.assertEqual(pm.width(), 24)
+            self.assertEqual(pm.height(), 24)
+
+            # Test rgba color handling
+            pm_rgba = SvgIconHelper.pixmap(icon_key, "rgba(15, 23, 42, 0.75)", 16)
+            self.assertFalse(pm_rgba.isNull(), f"Icon '{icon_key}' should handle rgba color string")
+
+    def test_live_theme_switching(self):
+        from src.linos_settings.theme_helper import get_theme_tokens
+        # Switch to light mode live
+        self.window.update_theme("light")
+        tokens_light = get_theme_tokens(self.window.theme)
+        self.assertTrue(tokens_light["is_light"])
+        self.assertEqual(tokens_light["text_main"], "#0f172a")
+
+        # Switch to dark mode live
+        self.window.update_theme("dark")
+        tokens_dark = get_theme_tokens(self.window.theme)
+        self.assertFalse(tokens_dark["is_light"])
+        self.assertEqual(tokens_dark["text_main"], "#ffffff")
+
+    def test_nav_button_icons_visibility(self):
+        # All nav buttons must have non-null icons whether active or inactive
+        for tab_id, btn in self.window.content_widget._nav_buttons.items():
+            icon = btn.icon()
+            self.assertFalse(icon.isNull(), f"Nav button for tab '{tab_id}' must have a valid icon")
+            pm = icon.pixmap(16, 16)
+            self.assertFalse(pm.isNull(), f"Nav button icon pixmap for tab '{tab_id}' must not be null")
+
+    def test_datetime_view_seconds_removed(self):
+        dv = DatetimeView()
+        # Ensure DatetimeView does not contain a toggle switch for showSeconds
+        labels = [w.title_lbl.text() for w in dv.findChildren(SettingRow) if hasattr(w, "title_lbl")]
+        self.assertFalse(any("saniye" in l.lower() for l in labels), "DatetimeView should not contain seconds setting")
+        
+        # Verify DesktopView still has seconds setting
+        desk_v = DesktopView()
+        desk_labels = [w.title_lbl.text() for w in desk_v.findChildren(SettingRow) if hasattr(w, "title_lbl")]
+        self.assertTrue(any("saniye" in l.lower() for l in desk_labels), "DesktopView must keep seconds setting")
+
+    def test_panel_app_alignment_and_marquee_layer(self):
+        from src.linos_shell.theme import Theme
+        from src.linos_shell.bridge import ServiceBridge
+        from src.linos_shell.qlinos import QLinOSPanel
+        from src.linos_shell.widgets import Dock
+        from src.linos_shell.main import Desktop
+        
+        t = Theme(config)
+        bridge = ServiceBridge()
+        
+        # Test QLinOSPanel single_bottom alignment
+        p = QLinOSPanel(bridge, t, variant="single_bottom")
+        config.set("panel.dockWidth", "full")
+        
+        for align in ["left", "center", "right"]:
+            config.set("panel.appAlign", align)
+            p.update_alignment()
+            dock_idx = p.layout().indexOf(p.dock_container)
+            self.assertGreater(dock_idx, 0)
+            if align == "left":
+                self.assertEqual(p.layout().stretch(dock_idx - 1), 0)
+                self.assertEqual(p.layout().stretch(dock_idx + 1), 1)
+            elif align == "center":
+                self.assertEqual(p.layout().stretch(dock_idx - 1), 1)
+                self.assertEqual(p.layout().stretch(dock_idx + 1), 1)
+            elif align == "right":
+                self.assertEqual(p.layout().stretch(dock_idx - 1), 1)
+                self.assertEqual(p.layout().stretch(dock_idx + 1), 0)
+        
+        # Test Dock alignment in dual mode
+        d = Dock(bridge, t)
+        for align in ["left", "center", "right"]:
+            config.set("panel.appAlign", align)
+            d.update_alignment()
+            if align == "left":
+                self.assertEqual(d.main_layout.stretch(0), 0)
+                self.assertEqual(d.main_layout.stretch(2), 1)
+            elif align == "center":
+                self.assertEqual(d.main_layout.stretch(0), 1)
+                self.assertEqual(d.main_layout.stretch(2), 1)
+            elif align == "right":
+                self.assertEqual(d.main_layout.stretch(0), 1)
+                self.assertEqual(d.main_layout.stretch(2), 0)
+
+        # Test Desktop marquee rubber_band parent is shortcuts layer (underneath windows & panels)
+        desktop = Desktop(bridge, t)
+        self.assertEqual(desktop.rubber_band.parent(), desktop.shortcuts)
+        desktop.close()
+
+    def test_linos_dropdown_selectbox(self):
+        from src.linos_settings.widgets.dropdown import QLinOSDropDown, LinOSSelectBox, QLinOSComboDelegate
+        from PySide6.QtWidgets import QWidget, QStyleOptionViewItem
+        from PySide6.QtCore import QPoint, QRect, QModelIndex
+        
+        container = QWidget()
+        container.resize(400, 300)
+        
+        combo = QLinOSDropDown(theme=self.window.theme, parent=container)
+        combo.move(50, 50)
+        combo.resize(180, 32)
+        combo.addItems(["Seçenek 1 (Standart)", "Seçenek 2 (Genişletilmiş Mod)", "Seçenek 3"])
+        
+        self.assertEqual(combo.count(), 3)
+        self.assertIsInstance(combo.view().itemDelegate(), QLinOSComboDelegate)
+        
+        # Test delegate sizeHint (minimum height 36px)
+        opt = QStyleOptionViewItem()
+        opt.rect = QRect(0, 0, 180, 20)
+        idx = combo.model().index(0, 0)
+        sh = combo.view().itemDelegate().sizeHint(opt, idx)
+        self.assertGreaterEqual(sh.height(), 36)
+        self.assertGreaterEqual(sh.width(), 240)
+        
+        # Test showPopup positioning below combobox
+        container.show()
+        combo.showPopup()
+        popup = combo.view().window()
+        self.assertIsNotNone(popup)
+        
+        # Popup should open with width >= combobox width
+        self.assertGreaterEqual(popup.width(), combo.width())
+        self.assertGreaterEqual(popup.height(), 36)
+        
+        # Test theme switching
+        combo.update_theme("light")
+        combo.update_theme("dark")
+        container.close()
 
 
 if __name__ == "__main__":

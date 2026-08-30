@@ -52,6 +52,14 @@ class AudioService:
     def source_name(self) -> str:
         return self._source_name
 
+    def get_backend_info(self) -> Dict[str, Any]:
+        engine = "PipeWire 0.3.65" if self._has_wpctl else ("PulseAudio" if self._has_pactl else "LinOS Audio Subsystem")
+        return {
+            "engine": engine,
+            "has_wpctl": self._has_wpctl,
+            "has_pactl": self._has_pactl,
+        }
+
     def refresh(self) -> None:
         if self._has_wpctl:
             try:

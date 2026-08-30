@@ -17,7 +17,7 @@ from typing import Optional, Callable
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
-    QGraphicsDropShadowEffect, QApplication, QSizePolicy
+    QGraphicsDropShadowEffect, QApplication, QSizePolicy, QScrollArea
 )
 from PySide6.QtCore import Qt, QPoint, QSize, QRect, Signal, QEvent
 from PySide6.QtGui import (
@@ -26,6 +26,7 @@ from PySide6.QtGui import (
 )
 
 from src.linos_shell.qlinos.svgicons import SvgIconHelper
+from src.linos_shell.qlinos.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.linos_shell.core.blur import SharedBlurProvider
 
 RESIZE_MARGIN = 8
@@ -248,17 +249,34 @@ class LinOSTitleBar(QFrame):
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
             self.container.activate()
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            # If clicking in top or corner resize margin of container, let container resize
+            if self.container.window_state != WindowState.MAXIMIZED:
+                local_in_container = self.container.mapFromGlobal(gp)
+                edge = self.container._get_resize_edge(local_in_container)
+                if edge != 0:
+                    self.container._resizing = True
+                    self.container._resize_edge = edge
+                    self.container._drag_pos = gp
+                    event.accept()
+                    return
+
             self._is_dragging = True
-            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._drag_start_pos = gp
             self._container_start_pos = self.container.pos()
             event.accept()
         else:
             super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
-        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
-            curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
 
+        if self.container._resizing and (event.buttons() & Qt.MouseButton.LeftButton):
+            self.container._perform_resize(curr_pos)
+            event.accept()
+            return
+
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
             if self.container.window_state == WindowState.MAXIMIZED:
                 max_w = max(1, self.container.width())
                 ratio_x = max(0.1, min(0.9, (curr_pos.x() - self.container.x()) / max_w))
@@ -286,10 +304,29 @@ class LinOSTitleBar(QFrame):
 
             self.container.move(clamped_x, clamped_y)
             event.accept()
-        else:
-            super().mouseMoveEvent(event)
+            return
+
+        if self.container.window_state != WindowState.MAXIMIZED and not (event.buttons() & Qt.MouseButton.LeftButton):
+            local_in_container = self.container.mapFromGlobal(curr_pos)
+            edge = self.container._get_resize_edge(local_in_container)
+            if edge != 0:
+                self.container._update_cursor_for_edge(edge)
+                self.setCursor(self.container.cursor())
+                event.accept()
+                return
+            else:
+                self.unsetCursor()
+
+        super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if self.container._resizing:
+            self.container._resizing = False
+            self.container._drag_pos = None
+            self.container.setCursor(Qt.CursorShape.ArrowCursor)
+            self.unsetCursor()
+            event.accept()
+            return
         self._is_dragging = False
         event.accept()
 
@@ -355,22 +392,27 @@ class LinOSWindowContainer(QWidget):
         self.titlebar.set_icon(self.icon_name)
         self.root_layout.addWidget(self.titlebar)
 
-        # 2. Content Container
-        self.content_area = QWidget(self)
+        # 2. Window Scroll Area & Content Container
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setObjectName("linosWindowScrollArea")
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.scroll_area.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+
+        self.content_area = QWidget(self.scroll_area)
         self.content_area.setObjectName("linosWindowContentArea")
-        self.content_area.setStyleSheet("""
-            QWidget#linosWindowContentArea {
-                background: transparent;
-                border-bottom-left-radius: 12px;
-                border-bottom-right-radius: 12px;
-            }
-        """)
         self.content_layout = QVBoxLayout(self.content_area)
         self.content_layout.setContentsMargins(0, 0, 0, 0)
         self.content_layout.setSpacing(0)
+        self.scroll_area.setWidget(self.content_area)
 
-        self.root_layout.addWidget(self.content_area, 1)
+        self.root_layout.addWidget(self.scroll_area, 1)
+
+        enable_drag_scroll(self.scroll_area)
         self._install_focus_filter_recursive(self.titlebar)
+        self._install_focus_filter_recursive(self.scroll_area)
 
     def _install_focus_filter_recursive(self, widget: Optional[QWidget]):
         if not widget:
@@ -382,16 +424,74 @@ class LinOSWindowContainer(QWidget):
     def childEvent(self, event):
         super().childEvent(event)
         if event.type() == QEvent.Type.ChildAdded and event.child().isWidgetType():
-            self._install_focus_filter_recursive(event.child())
+            child = event.child()
+            self._install_focus_filter_recursive(child)
+            if isinstance(child, QScrollArea):
+                enable_drag_scroll(child)
 
     def eventFilter(self, watched, event):
-        if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
+        et = event.type()
+
+        # 1. Resizing in progress: handle move and release regardless of which child is under cursor
+        if self._resizing:
+            if et == QEvent.Type.MouseMove:
+                curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                self._perform_resize(curr_pos)
+                return True
+            elif et == QEvent.Type.MouseButtonRelease:
+                self._resizing = False
+                self._drag_pos = None
+                self.setCursor(Qt.CursorShape.ArrowCursor)
+                if isinstance(watched, QWidget):
+                    try:
+                        watched.unsetCursor()
+                    except Exception:
+                        pass
+                return True
+
+        if et in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
             if not getattr(self, "_is_active", False):
                 self.activate()
+
+        # 2. Check edge hover and press on all child widgets
+        if self.window_state != WindowState.MAXIMIZED and isinstance(watched, QWidget):
+            gp = None
+            if hasattr(event, "globalPosition"):
+                gp = event.globalPosition().toPoint()
+            elif hasattr(event, "globalPos"):
+                gp = event.globalPos()
+
+            if gp is not None:
+                local_pos = self.mapFromGlobal(gp)
+                edge = self._get_resize_edge(local_pos)
+
+                if edge != 0:
+                    if et == QEvent.Type.MouseMove:
+                        if not (event.buttons() & Qt.MouseButton.LeftButton):
+                            self._update_cursor_for_edge(edge)
+                            watched.setCursor(self.cursor())
+                            return False
+                    elif et == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                        self.activate()
+                        self._resizing = True
+                        self._resize_edge = edge
+                        self._drag_pos = gp
+                        return True
+                else:
+                    if et == QEvent.Type.MouseMove and not self._resizing:
+                        if watched.cursor().shape() in (
+                            Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeVerCursor,
+                            Qt.CursorShape.SizeFDiagCursor, Qt.CursorShape.SizeBDiagCursor
+                        ):
+                            try:
+                                watched.unsetCursor()
+                            except Exception:
+                                pass
+
         return super().eventFilter(watched, event)
 
     def set_content_widget(self, widget: QWidget):
-        """Attaches application content widget inside the container."""
+        """Attaches application content widget inside the container and enables universal drag-scroll."""
         while self.content_layout.count():
             item = self.content_layout.takeAt(0)
             if item.widget():
@@ -400,9 +500,14 @@ class LinOSWindowContainer(QWidget):
         self._content_widget = widget
         self.content_layout.addWidget(widget, 1)
         self._install_focus_filter_recursive(widget)
+
+        # Enable drag-scroll across window container and all nested QScrollAreas in the app
+        enable_window_drag_scroll(widget)
+        enable_drag_scroll(self.scroll_area)
+
         if hasattr(widget, "update_theme") and self.theme:
             try:
-                widget.update_theme(self.theme)
+                self._content_widget.update_theme(self.theme)
             except Exception:
                 pass
         self.update()
@@ -413,13 +518,92 @@ class LinOSWindowContainer(QWidget):
             self.theme = theme
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
+        is_max = (self.window_state == WindowState.MAXIMIZED)
 
         if is_light:
             self.shadow.setColor(QColor(0, 0, 0, 50))
             self.shadow.setBlurRadius(28 if self._is_active else 18)
+            sb_track = "transparent"
+            sb_handle = "rgba(0, 0, 0, 0.18)"
+            sb_handle_hover = "rgba(2, 132, 199, 0.65)"
+            sb_handle_pressed = "#0284c7"
+            content_radius = "0px" if is_max else "12px"
         else:
             self.shadow.setColor(QColor(56, 189, 248, 80) if self._is_active else QColor(0, 0, 0, 120))
             self.shadow.setBlurRadius(36 if self._is_active else 24)
+            sb_track = "transparent"
+            sb_handle = "rgba(255, 255, 255, 0.18)"
+            sb_handle_hover = "rgba(56, 189, 248, 0.65)"
+            sb_handle_pressed = "#38bdf8"
+            content_radius = "0px" if is_max else "12px"
+
+        self.scroll_area.setStyleSheet(f"""
+            QScrollArea#linosWindowScrollArea {{
+                background: transparent;
+                border: none;
+            }}
+            QScrollArea#linosWindowScrollArea > QWidget > QWidget {{
+                background: transparent;
+            }}
+            QScrollBar:vertical {{
+                background: {sb_track};
+                width: 8px;
+                margin: 4px 2px 4px 0px;
+                border-radius: 4px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {sb_handle};
+                border-radius: 4px;
+                min-height: 28px;
+            }}
+            QScrollBar::handle:vertical:hover {{
+                background: {sb_handle_hover};
+            }}
+            QScrollBar::handle:vertical:pressed {{
+                background: {sb_handle_pressed};
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                height: 0px;
+                background: transparent;
+                border: none;
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+                background: transparent;
+            }}
+            QScrollBar:horizontal {{
+                background: {sb_track};
+                height: 8px;
+                margin: 0px 4px 2px 4px;
+                border-radius: 4px;
+            }}
+            QScrollBar::handle:horizontal {{
+                background: {sb_handle};
+                border-radius: 4px;
+                min-width: 28px;
+            }}
+            QScrollBar::handle:horizontal:hover {{
+                background: {sb_handle_hover};
+            }}
+            QScrollBar::handle:horizontal:pressed {{
+                background: {sb_handle_pressed};
+            }}
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                width: 0px;
+                background: transparent;
+                border: none;
+            }}
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+                background: transparent;
+            }}
+        """)
+
+        self.content_area.setStyleSheet(f"""
+            QWidget#linosWindowContentArea {{
+                background: transparent;
+                border-bottom-left-radius: {content_radius};
+                border-bottom-right-radius: {content_radius};
+            }}
+        """)
 
         if hasattr(self, "titlebar"):
             self.titlebar.update_theme(self.theme)

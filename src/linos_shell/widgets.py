@@ -926,8 +926,13 @@ class Dock(QFrame):
         self.size_hint = theme.dock_height
         self.setFixedHeight(self.size_hint)
 
-        self.dock_layout = QHBoxLayout(self)
-        self.dock_layout.setContentsMargins(8, 4, 8, 4)
+        self.main_layout = QHBoxLayout(self)
+        self.main_layout.setContentsMargins(8, 4, 8, 4)
+        self.main_layout.setSpacing(0)
+
+        self.container = QWidget(self)
+        self.dock_layout = QHBoxLayout(self.container)
+        self.dock_layout.setContentsMargins(0, 0, 0, 0)
         self.dock_layout.setSpacing(6)
 
         self.app_buttons = {}
@@ -936,6 +941,24 @@ class Dock(QFrame):
             btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
             self.dock_layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
+
+        self.main_layout.addStretch(1)
+        self.main_layout.addWidget(self.container)
+        self.main_layout.addStretch(1)
+
+        self.update_alignment()
+
+    def update_alignment(self):
+        dock_width = self.theme.config.get("panel.dockWidth", "full") if hasattr(self.theme, "config") else "full"
+        app_align = self.theme.config.get("panel.appAlign", "center") if hasattr(self.theme, "config") else "center"
+        if dock_width == "full":
+            left_s = 1 if app_align in ("center", "right") else 0
+            right_s = 1 if app_align in ("center", "left") else 0
+            self.main_layout.setStretch(0, left_s)
+            self.main_layout.setStretch(2, right_s)
+        else:
+            self.main_layout.setStretch(0, 0)
+            self.main_layout.setStretch(2, 0)
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat("application/x-linos-shortcut"):
@@ -953,7 +976,8 @@ class Dock(QFrame):
                 app_info = {}
             app_id = app_info.get("id", "")
             if app_id:
-                self.reorder_app_button(app_id, pos.x())
+                pos_in_c = self.container.mapFrom(self, pos)
+                self.reorder_app_button(app_id, pos_in_c.x())
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
@@ -968,7 +992,8 @@ class Dock(QFrame):
                 app_info = {}
             app_id = app_info.get("id", "")
             if app_id:
-                self.reorder_app_button(app_id, pos.x())
+                pos_in_c = self.container.mapFrom(self, pos)
+                self.reorder_app_button(app_id, pos_in_c.x())
                 self._save_dock_order()
             event.acceptProposedAction()
             return

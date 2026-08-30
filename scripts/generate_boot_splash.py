@@ -271,7 +271,7 @@ message_sprite.SetPosition(screen_width / 2, spinner.y + 60, 30);
 progress_box.image = Image("progress_box.png");
 progress_box.sprite = Sprite(progress_box.image);
 progress_box.x = (screen_width / 2) - (progress_box.image.GetWidth() / 2);
-progress_box.y = spinner.y + 50;
+progress_box.y = spinner.y + 250;
 progress_box.sprite.SetPosition(progress_box.x, progress_box.y, 15);
 progress_box.sprite.SetOpacity(0.0); # hidden by default, shown during updates
 

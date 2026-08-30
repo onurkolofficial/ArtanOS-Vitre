@@ -31,11 +31,13 @@ from src.linos_settings.views import (
     DesktopView, PanelsView, DisplayView, PowerView,
     SoundView, LanguageView, DatetimeView, UsersView, AboutView
 )
+from src.linos_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.linos_shell.core.config import config
 from src.linos_shell.core.event_bus import bus
 from src.linos_shell.theme import Theme
 from src.linos_shell.i18n import _, set_language, get_current_language
 from src.linos_shell.qlinos.svgicons import SvgIconHelper
+from src.linos_shell.qlinos.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.linos_shell.services.wallpaper_service import wallpaper_service
 from src.linos_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
 
@@ -402,16 +404,16 @@ class GlassTitleBar(QFrame):
     Frosted glass window title bar with app icon + title on far left,
     window controls on far right, and drag-to-move functionality.
     """
-    def __init__(self, window: QMainWindow, parent=None):
+    def __init__(self, window: QMainWindow, parent=None, theme=None):
         super().__init__(parent)
         self.window = window
+        self.theme = theme
         self._is_dragging = False
         self._drag_start_pos = QPoint()
         self._window_start_pos = QPoint()
 
         self.setObjectName("glassTitleBar")
         self.setFixedHeight(48)
-        self._apply_style(maximized=False)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 0, 10, 0)
@@ -419,91 +421,105 @@ class GlassTitleBar(QFrame):
 
         # 1. Left: App Icon + App Title
         self.icon_lbl = QLabel()
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("settings", "#ffffff", 18))
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.icon_lbl)
 
         self.title_lbl = QLabel(_("LinOS Settings"))
-        self.title_lbl.setStyleSheet("font-size: 13.5px; font-weight: 700; color: #ffffff; letter-spacing: 0.3px;")
         self.title_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.title_lbl)
 
-        # Badge pill (Monochrome glass)
+        # Badge pill
         self.badge_lbl = QLabel(_("Control Center"))
-        self.badge_lbl.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            border-radius: 4px;
-            padding: 2px 8px;
-            font-size: 12px;
-            font-weight: 600;
-            color: #e2e8f0;
-        """)
         self.badge_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.badge_lbl)
 
         layout.addStretch(1)
 
         # 2. Right: Window Control Buttons (Minimize, Maximize, Close)
-        btn_style = """
-            QPushButton {
-                background: transparent;
-                border: none;
-                border-radius: 6px;
-                min-height: 32px;
-                    padding: 4px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 0.12);
-            }
-        """
-
         self.btn_min = QPushButton()
         self.btn_min.setFixedSize(30, 30)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#e2e8f0", 12))
         self.btn_min.setToolTip(_("Minimize"))
         self.btn_min.setCursor(Qt.PointingHandCursor)
-        self.btn_min.setStyleSheet(btn_style)
         self.btn_min.clicked.connect(self.window.showMinimized)
         layout.addWidget(self.btn_min)
 
         self.btn_max = QPushButton()
         self.btn_max.setFixedSize(30, 30)
-        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
         self.btn_max.setToolTip(_("Maximize"))
         self.btn_max.setCursor(Qt.PointingHandCursor)
-        self.btn_max.setStyleSheet(btn_style)
         self.btn_max.clicked.connect(self.window.toggle_maximize)
         layout.addWidget(self.btn_max)
 
         self.btn_close = QPushButton()
         self.btn_close.setFixedSize(30, 30)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 12))
         self.btn_close.setToolTip(_("Close"))
         self.btn_close.setCursor(Qt.PointingHandCursor)
+        self.btn_close.clicked.connect(self.window.close)
+        layout.addWidget(self.btn_close)
+
+        self.update_theme(self.theme)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        tokens = get_theme_tokens(self.theme)
+        is_max = getattr(self.window, "_is_custom_maximized", False)
+        self._apply_style(maximized=is_max)
+
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("settings", tokens['banner_icon_fg'] if tokens['is_light'] else "#ffffff", 18))
+        self.title_lbl.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; letter-spacing: 0.3px; background: transparent; border: none;")
+        self.badge_lbl.setStyleSheet(f"""
+            background: {tokens['row_bg']};
+            border: 1px solid {tokens['row_border']};
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: {tokens['text_secondary']};
+        """)
+
+        btn_style = f"""
+            QPushButton {{
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                min-height: 28px;
+                padding: 4px;
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+            }}
+        """
+        self.btn_min.setStyleSheet(btn_style)
+        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", tokens['text_secondary'], 12))
+
+        self.btn_max.setStyleSheet(btn_style)
+        max_icon = "window_restore" if is_max else "window_maximize"
+        self.btn_max.setIcon(SvgIconHelper.icon(max_icon, tokens['text_secondary'], 12))
+
         self.btn_close.setStyleSheet("""
             QPushButton {
                 background: transparent;
                 border: none;
                 border-radius: 6px;
-                min-height: 32px;
-                    padding: 4px;
+                min-height: 28px;
+                padding: 4px;
             }
             QPushButton:hover {
                 background: rgba(239, 68, 68, 0.90);
             }
         """)
-        self.btn_close.clicked.connect(self.window.close)
-        layout.addWidget(self.btn_close)
+        self.btn_close.setIcon(SvgIconHelper.icon("window_close", tokens['text_secondary'], 12))
 
     def _apply_style(self, maximized: bool = False, blur_enabled: bool = True):
+        tokens = get_theme_tokens(self.theme)
         tl_radius = "0px" if maximized else "14px"
         tr_radius = "0px" if maximized else "14px"
         self.setStyleSheet(f"""
             QFrame#glassTitleBar {{
-                background: rgba(255, 255, 255, 0.02);
-                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                background: {tokens['titlebar_bg']};
+                border-bottom: 1px solid {tokens['card_border']};
                 border-top-left-radius: {tl_radius};
                 border-top-right-radius: {tr_radius};
             }}
@@ -536,7 +552,6 @@ class GlassTitleBar(QFrame):
             curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
 
             if getattr(self.window, "_is_custom_maximized", False):
-                # Smoothly unmaximize when dragging a maximized window while tracking cursor ratio
                 max_w = max(1, self.window.width())
                 cursor_ratio = max(0.1, min(0.9, (curr_pos.x() - self.window.x()) / max_w))
 
@@ -572,10 +587,11 @@ class GlassTitleBar(QFrame):
 class GlassCentralWidget(QWidget):
     """
     Frosted glass container with real-time Gaussian wallpaper blur backdrop,
-    smooth rounded corners, dark glass tint, active blue focus border, and launcher scrollbars.
+    smooth rounded corners, dark/light glass tint, active blue focus border, and launcher scrollbars.
     """
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self.setObjectName("glassCentralWidget")
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setMouseTracking(True)
@@ -584,77 +600,88 @@ class GlassCentralWidget(QWidget):
         self._blur_enabled = True
         self._apply_style(active=True, maximized=False, blur_enabled=True)
 
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self._apply_style(active=self._is_active, maximized=self._is_maximized, blur_enabled=self._blur_enabled)
+        self.update()
+
     def _apply_style(self, active: bool = True, maximized: bool = False, blur_enabled: bool = True):
         self._is_active = active
         self._is_maximized = maximized
         self._blur_enabled = blur_enabled
 
-        self.setStyleSheet("""
-            QWidget#glassCentralWidget {
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
+
+        handle_bg = "rgba(0, 0, 0, 0.20)" if is_light else "rgba(255, 255, 255, 0.20)"
+        handle_hover = "rgba(56, 189, 248, 0.65)"
+
+        self.setStyleSheet(f"""
+            QWidget#glassCentralWidget {{
                 background: transparent;
-            }
-            QScrollArea {
+            }}
+            QLabel {{
                 background: transparent;
                 border: none;
-            }
+            }}
+            QScrollArea {{
+                background: transparent;
+                border: none;
+            }}
             /* Modern Slim Pill Scrollbar */
-            QScrollBar:vertical {
+            QScrollBar:vertical {{
                 background: transparent;
                 width: 8px;
                 margin: 4px 2px 4px 0px;
                 border-radius: 4px;
-            }
-            QScrollBar::handle:vertical {
-                background: rgba(255, 255, 255, 0.20);
-                border: 1px solid rgba(255, 255, 255, 0.08);
+            }}
+            QScrollBar::handle:vertical {{
+                background: {handle_bg};
                 border-radius: 4px;
                 min-height: 32px;
-            }
-            QScrollBar::handle:vertical:hover {
-                background: rgba(56, 189, 248, 0.55);
-                border: 1px solid rgba(56, 189, 248, 0.80);
-            }
-            QScrollBar::handle:vertical:pressed {
-                background: rgba(56, 189, 248, 0.85);
-                border: 1px solid #38bdf8;
-            }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+            }}
+            QScrollBar::handle:vertical:hover {{
+                background: {handle_hover};
+            }}
+            QScrollBar::handle:vertical:pressed {{
+                background: #38bdf8;
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
                 height: 0px;
                 background: transparent;
                 border: none;
-            }
-            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
                 background: transparent;
-            }
-            QScrollBar:horizontal {
+            }}
+            QScrollBar:horizontal {{
                 background: transparent;
                 height: 8px;
                 margin: 0px 4px 2px 4px;
                 border-radius: 4px;
-            }
-            QScrollBar::handle:horizontal {
-                background: rgba(255, 255, 255, 0.20);
-                border: 1px solid rgba(255, 255, 255, 0.08);
+            }}
+            QScrollBar::handle:horizontal {{
+                background: {handle_bg};
                 border-radius: 4px;
                 min-width: 32px;
-            }
-            QScrollBar::handle:horizontal:hover {
-                background: rgba(56, 189, 248, 0.55);
-                border: 1px solid rgba(56, 189, 248, 0.80);
-            }
-            QScrollBar::handle:horizontal:pressed {
-                background: rgba(56, 189, 248, 0.85);
-                border: 1px solid #38bdf8;
-            }
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+            }}
+            QScrollBar::handle:horizontal:hover {{
+                background: {handle_hover};
+            }}
+            QScrollBar::handle:horizontal:pressed {{
+                background: #38bdf8;
+            }}
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
                 width: 0px;
                 background: transparent;
                 border: none;
-            }
-            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+            }}
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
                 background: transparent;
-            }
+            }}
         """)
+
     def set_blur_enabled(self, enabled: bool):
         self._blur_enabled = enabled
         self.update()
@@ -665,12 +692,17 @@ class GlassCentralWidget(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        radius = 0 if self._is_maximized else 14
-        border_col = QColor(56, 189, 248, 90) if (not self._is_maximized and self._is_active) else QColor(255, 255, 255, 25)
-        if self._is_maximized:
-            border_col = QColor(0, 0, 0, 0)
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
 
-        tint = QColor(16, 20, 32, 215) if self._blur_enabled else QColor(16, 18, 24, 252)
+        radius = 0 if self._is_maximized else 14
+
+        if is_light:
+            border_col = QColor(0, 0, 0, 0) if self._is_maximized else (QColor(56, 189, 248, 120) if self._is_active else QColor(0, 0, 0, 30))
+            tint = QColor(248, 250, 252, 220) if self._blur_enabled else QColor(241, 245, 249, 250)
+        else:
+            border_col = QColor(0, 0, 0, 0) if self._is_maximized else (QColor(56, 189, 248, 90) if self._is_active else QColor(255, 255, 255, 25))
+            tint = QColor(16, 20, 32, 215) if self._blur_enabled else QColor(16, 18, 24, 252)
 
         SharedBlurProvider.paint_frosted_glass(
             painter=painter,
@@ -683,128 +715,31 @@ class GlassCentralWidget(QWidget):
         )
 
 
-class SettingsWindow(QMainWindow):
-    """
-    Main LinOS Settings Window with Frosted Glass Aesthetics, Focus Highlights & Edge Resizing
-    """
-    def __init__(self, start_tab: str = "home", parent=None):
-        super().__init__(parent)
-
-        # Frameless translucent glass window
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setMouseTracking(True)
-        self.setObjectName("settingsWindow")
-
-        # Window state
-        self._is_active = True
-        self._is_resizing = False
-        self._resize_dir = None
-        self._resize_start_pos = QPoint()
-        self._resize_start_geo = QRect()
-        self._is_custom_maximized = False
-        self._normal_geometry = QRect(100, 100, 1000, 680)
-
-        # Theme & Config
-        self.theme = Theme(config)
-        self.current_tab = start_tab
-
-        # Dynamic blur configuration
-        self._blur_enabled = True
-        try:
-            self._blur_enabled = bool(config.get("theme", "blur", default=True))
-        except Exception:
-            self._blur_enabled = True
-
-        self._nav_buttons = {}
-        self._init_ui()
-        self._select_tab(start_tab)
-        self.resize(1000, 680)
-
-        # Window state
-        self._resizing = False
-        self._resize_edge = 0
-        self._drag_pos = None
-
-    def toggle_maximize(self):
-        """Toggles Settings window maximize / restore state using native window manager states."""
-        if self.isMaximized() or self._is_custom_maximized:
-            self.showNormal()
-        else:
-            self.showMaximized()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() == QEvent.Type.WindowStateChange:
-            is_max = self.isMaximized() or bool(self.windowState() & Qt.WindowState.WindowMaximized)
-            self._is_custom_maximized = is_max
-            if is_max:
-                self.title_bar.btn_max.setIcon(SvgIconHelper.icon("window_restore", "#e2e8f0", 12))
-                self.title_bar.btn_max.setToolTip(_("Restore"))
-                self.title_bar._apply_style(maximized=True)
-                self.central_widget._apply_style(active=self._is_active, maximized=True, blur_enabled=self._blur_enabled)
-            else:
-                self.title_bar.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
-                self.title_bar.btn_max.setToolTip(_("Maximize"))
-                self.title_bar._apply_style(maximized=False)
-                self.central_widget._apply_style(active=self._is_active, maximized=False, blur_enabled=self._blur_enabled)
-            self.update()
-
-    def apply_blur_setting(self, enabled: bool):
-        """Called dynamically from Appearance tab to toggle blur on/off."""
-        self._blur_enabled = enabled
-        if enabled:
-            enable_window_blur(self, "linos-settings")
-        else:
-            disable_window_blur(self)
-        if hasattr(self, "central_widget"):
-            self.central_widget.set_blur_enabled(enabled)
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        if self._blur_enabled:
-            enable_window_blur(self, "linos-settings")
-
-    def moveEvent(self, event):
-        super().moveEvent(event)
-        if hasattr(self, "central_widget") and self._blur_enabled:
-            self.central_widget.update()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if hasattr(self, "central_widget") and self._blur_enabled:
-            self.central_widget.update()
-
 class SettingsContentWidget(QWidget):
     """
     LinOS Settings Main Content Area (Sidebar + Search Bar + View Stack).
     Can be hosted inside LinOSWindowContainer or inside a standalone QMainWindow.
     """
-    def __init__(self, start_tab: str = "home", parent=None):
+    def __init__(self, start_tab: str = "home", parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme
         self.setObjectName("settingsContentWidget")
         self.setStyleSheet("QWidget#settingsContentWidget { background: transparent; }")
         self.current_tab = start_tab
         self._nav_buttons = {}
         self._init_ui()
         self._select_tab(start_tab)
+        bus.subscribe("theme_changed", self.update_theme)
 
     def _init_ui(self):
         body_layout = QHBoxLayout(self)
         body_layout.setContentsMargins(0, 0, 0, 0)
         body_layout.setSpacing(0)
 
-        # Left Sidebar Navigation (Monochrome frosted glass)
+        # Left Sidebar Navigation
         self.sidebar = QFrame()
         self.sidebar.setObjectName("settingsSidebar")
         self.sidebar.setFixedWidth(255)
-        self.sidebar.setStyleSheet("""
-            QFrame#settingsSidebar {
-                background: rgba(0, 0, 0, 0.22);
-                border-right: 1px solid rgba(255, 255, 255, 0.08);
-                border-bottom-left-radius: 12px;
-            }
-        """)
 
         sb_layout = QVBoxLayout(self.sidebar)
         sb_layout.setContentsMargins(10, 14, 10, 14)
@@ -828,35 +763,12 @@ class SettingsContentWidget(QWidget):
 
         self._nav_items_data = nav_items
         for tab_id, icon_name, label in nav_items:
-            btn = QPushButton(f"  {label}")
+            escaped_label = format_btn_text(label)
+            btn = QPushButton(f"  {escaped_label}")
             btn.setObjectName("navBtn")
             btn.setIcon(SvgIconHelper.icon(icon_name, "#cbd5e1", 16))
             btn.setIconSize(QSize(16, 16))
             btn.setCursor(Qt.PointingHandCursor)
-            btn.setStyleSheet("""
-                QPushButton#navBtn {
-                    text-align: left;
-                    min-height: 40px;
-                    padding: 0px 14px;
-                    border-radius: 8px;
-                    border: 1px solid transparent;
-                    font-size: 13px;
-                    font-weight: 500;
-                    color: rgba(255, 255, 255, 0.72);
-                    background: transparent;
-                }
-                QPushButton#navBtn:hover {
-                    color: #ffffff;
-                    background: rgba(255, 255, 255, 0.08);
-                    border: 1px solid rgba(255, 255, 255, 0.12);
-                }
-                QPushButton#navBtn[active="true"] {
-                    color: #ffffff;
-                    font-weight: 600;
-                    background: rgba(255, 255, 255, 0.14);
-                    border: 1px solid rgba(255, 255, 255, 0.24);
-                }
-            """)
             btn.clicked.connect(lambda checked=False, tid=tab_id: self._select_tab(tid))
             self._nav_buttons[tab_id] = btn
             sb_layout.addWidget(btn)
@@ -873,24 +785,10 @@ class SettingsContentWidget(QWidget):
         cw_layout.setContentsMargins(24, 16, 6, 16)
         cw_layout.setSpacing(14)
 
-        # Top Search Bar (Monochrome frosted glass)
+        # Top Search Bar
         search_box = QHBoxLayout()
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(_("Search settings…"))
-        self.search_input.setStyleSheet("""
-            QLineEdit {
-                background: rgba(255, 255, 255, 0.04);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 8px;
-                padding: 10px 14px 10px 38px;
-                font-size: 13px;
-                color: #ffffff;
-            }
-            QLineEdit:focus {
-                border-color: rgba(255, 255, 255, 0.32);
-                background: rgba(255, 255, 255, 0.08);
-            }
-        """)
         search_action = self.search_input.addAction(SvgIconHelper.icon("search", "#94a3b8", 14), QLineEdit.LeadingPosition)
         search_action.setVisible(True)
         self.search_input.textChanged.connect(self._on_search_query_changed)
@@ -900,21 +798,22 @@ class SettingsContentWidget(QWidget):
         # Stacked Pages
         self.stack = QStackedWidget()
 
-        self.view_home = HomeView()
+        self.view_home = HomeView(theme=self.theme)
         self.view_home.navigate_to_tab.connect(self._select_tab)
-        self.view_network = NetworkView()
-        self.view_bluetooth = BluetoothView()
-        self.view_appearance = AppearanceView()
-        self.view_desktop = DesktopView()
-        self.view_panels = PanelsView()
-        self.view_display = DisplayView()
-        self.view_power = PowerView()
-        self.view_sound = SoundView()
-        self.view_language = LanguageView()
+        self.view_network = NetworkView(theme=self.theme)
+        self.view_bluetooth = BluetoothView(theme=self.theme)
+        self.view_appearance = AppearanceView(theme=self.theme)
+        self.view_appearance.theme_changed.connect(self.update_theme)
+        self.view_desktop = DesktopView(theme=self.theme)
+        self.view_panels = PanelsView(theme=self.theme)
+        self.view_display = DisplayView(theme=self.theme)
+        self.view_power = PowerView(theme=self.theme)
+        self.view_sound = SoundView(theme=self.theme)
+        self.view_language = LanguageView(theme=self.theme)
         self.view_language.language_changed.connect(self.retranslate_ui)
-        self.view_datetime = DatetimeView()
-        self.view_users = UsersView()
-        self.view_about = AboutView()
+        self.view_datetime = DatetimeView(theme=self.theme)
+        self.view_users = UsersView(theme=self.theme)
+        self.view_about = AboutView(theme=self.theme)
 
         self._tabs_map = {
             "home": (0, self.view_home),
@@ -938,9 +837,10 @@ class SettingsContentWidget(QWidget):
             scroll.setFrameShape(QFrame.NoFrame)
             scroll.setStyleSheet("background: transparent; border: none;")
             scroll.setWidget(view_widget)
+            enable_drag_scroll(scroll)
             self.stack.addWidget(scroll)
 
-        # Search Results Page (Index 12)
+        # Search Results Page (Index 13)
         self.search_results_view = QWidget()
         self.search_results_layout = QVBoxLayout(self.search_results_view)
         self.search_results_layout.setContentsMargins(0, 0, 0, 0)
@@ -951,21 +851,24 @@ class SettingsContentWidget(QWidget):
         scroll_search.setFrameShape(QFrame.NoFrame)
         scroll_search.setStyleSheet("background: transparent; border: none;")
         scroll_search.setWidget(self.search_results_view)
+        enable_drag_scroll(scroll_search)
         self.stack.addWidget(scroll_search)
 
         cw_layout.addWidget(self.stack, 1)
         body_layout.addWidget(content_wrap, 1)
 
+        self.update_theme(self.theme)
+
     def update_theme(self, theme=None):
         """Live synchronization of light/dark theme styles across settings."""
         if theme:
             self.theme = theme
-        mode = getattr(self.theme, "mode", "dark") if hasattr(self, "theme") and self.theme else "dark"
-        is_light = (mode == "light")
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens["is_light"]
 
         # Sidebar styling
-        sb_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(0, 0, 0, 0.22)"
-        sb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
+        sb_bg = tokens["sidebar_bg"]
+        sb_border = tokens["card_border"]
         self.sidebar.setStyleSheet(f"""
             QFrame#settingsSidebar {{
                 background: {sb_bg};
@@ -975,12 +878,11 @@ class SettingsContentWidget(QWidget):
         """)
 
         # Nav buttons styling
-        btn_col = "rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.72)"
-        btn_hover_bg = "rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"
-        btn_hover_border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
-        btn_active_bg = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.14)"
-        btn_active_border = "rgba(0, 0, 0, 0.18)" if is_light else "rgba(255, 255, 255, 0.24)"
-        btn_active_col = "#0f172a" if is_light else "#ffffff"
+        btn_col = tokens["sidebar_btn_fg"]
+        btn_hover_bg = tokens["sidebar_btn_hover"]
+        btn_active_bg = tokens["sidebar_btn_active_bg"]
+        btn_active_border = tokens["sidebar_btn_active_border"]
+        btn_active_col = tokens["sidebar_btn_active_fg"]
 
         nav_style = f"""
             QPushButton#navBtn {{
@@ -997,7 +899,6 @@ class SettingsContentWidget(QWidget):
             QPushButton#navBtn:hover {{
                 color: {btn_active_col};
                 background: {btn_hover_bg};
-                border: 1px solid {btn_hover_border};
             }}
             QPushButton#navBtn[active="true"] {{
                 color: {btn_active_col};
@@ -1009,7 +910,7 @@ class SettingsContentWidget(QWidget):
         for tid, btn in self._nav_buttons.items():
             btn.setStyleSheet(nav_style)
             is_active = (tid == self.current_tab)
-            icon_col = (btn_active_col if is_active else ("#475569" if is_light else "#cbd5e1"))
+            icon_col = (btn_active_col if is_active else tokens["sidebar_btn_fg"])
             icon_name = "home"
             for t_id, i_name, _lbl in self._nav_items_data:
                 if t_id == tid:
@@ -1018,9 +919,9 @@ class SettingsContentWidget(QWidget):
             btn.setIcon(SvgIconHelper.icon(icon_name, icon_col, 16))
 
         # Search input styling
-        input_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
-        input_border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
-        input_col = "#0f172a" if is_light else "#ffffff"
+        input_bg = tokens["input_bg"]
+        input_border = tokens["input_border"]
+        input_col = tokens["text_main"]
         self.search_input.setStyleSheet(f"""
             QLineEdit {{
                 background: {input_bg};
@@ -1031,18 +932,25 @@ class SettingsContentWidget(QWidget):
                 color: {input_col};
             }}
             QLineEdit:focus {{
-                border-color: rgba(56, 189, 248, 0.65);
+                border-color: {tokens['accent']};
                 background: {input_bg};
             }}
         """)
 
+        # Propagate theme to all view instances
+        for tab_id, (idx, view_widget) in self._tabs_map.items():
+            if hasattr(view_widget, "update_theme"):
+                view_widget.update_theme(self.theme)
+
     def retranslate_ui(self, lang_code: str = None):
         self.search_input.setPlaceholderText(_("Search settings…"))
+        tokens = get_theme_tokens(self.theme)
         for tab_id, icon_name, label_text in self._nav_items_data:
             if tab_id in self._nav_buttons:
-                self._nav_buttons[tab_id].setText(f"  {_(label_text)}")
+                escaped_text = format_btn_text(_(label_text))
+                self._nav_buttons[tab_id].setText(f"  {escaped_text}")
                 is_active = (tab_id == self.current_tab)
-                icon_color = "#ffffff" if is_active else "#cbd5e1"
+                icon_color = tokens["sidebar_btn_active_fg"] if is_active else tokens["sidebar_btn_fg"]
                 self._nav_buttons[tab_id].setIcon(SvgIconHelper.icon(icon_name, icon_color, 16))
         if hasattr(self.view_home, "_init_ui"):
             self.view_home._init_ui()
@@ -1058,10 +966,11 @@ class SettingsContentWidget(QWidget):
         idx, _ = self._tabs_map[tab_id]
         self.stack.setCurrentIndex(idx)
 
+        tokens = get_theme_tokens(self.theme)
         for tid, btn in self._nav_buttons.items():
             is_act = (tid == tab_id)
             btn.setProperty("active", is_act)
-            icon_color = "#ffffff" if is_act else "#cbd5e1"
+            icon_color = tokens["sidebar_btn_active_fg"] if is_act else tokens["sidebar_btn_fg"]
             icon_name = "home"
             for t_id, i_name, _lbl in self._nav_items_data:
                 if t_id == tid:
@@ -1087,8 +996,9 @@ class SettingsContentWidget(QWidget):
             if item.widget():
                 item.widget().deleteLater()
 
+        tokens = get_theme_tokens(self.theme)
         header_lbl = QLabel(_("Results for '{query}':", query=query))
-        header_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #ffffff; margin-bottom: 6px;")
+        header_lbl.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {tokens['text_main']}; margin-bottom: 6px; background: transparent; border: none;")
         self.search_results_layout.addWidget(header_lbl)
 
         search_index = [
@@ -1115,26 +1025,31 @@ class SettingsContentWidget(QWidget):
 
         if matches == 0:
             no_res = QLabel(_("No matching settings found."))
-            no_res.setStyleSheet("font-size: 13px; color: #94a3b8; padding: 20px 0;")
+            no_res.setStyleSheet(f"font-size: 13px; color: {tokens['text_muted']}; padding: 20px 0; background: transparent; border: none;")
             self.search_results_layout.addWidget(no_res)
 
         self.search_results_layout.addStretch(1)
-        self.stack.setCurrentIndex(12)
+        self.stack.setCurrentIndex(self.stack.count() - 1)
 
     def _create_search_result_item(self, tab_id: str, title: str, keywords: str, icon_name: str) -> QWidget:
+        tokens = get_theme_tokens(self.theme)
         card = QFrame()
+        card.setObjectName("searchCard")
         card.setCursor(Qt.PointingHandCursor)
-        card.setStyleSheet("""
-            QFrame {
-                background: rgba(255, 255, 255, 0.03);
-                border: 1px solid rgba(255, 255, 255, 0.10);
+        card.setStyleSheet(f"""
+            QFrame#searchCard {{
+                background: {tokens['card_bg']};
+                border: 1px solid {tokens['card_border']};
                 border-radius: 10px;
-                padding: 12px 16px;
-            }
-            QFrame:hover {
-                background: rgba(255, 255, 255, 0.08);
-                border: 1px solid rgba(255, 255, 255, 0.28);
-            }
+            }}
+            QFrame#searchCard:hover {{
+                background: {tokens['card_hover_bg']};
+                border-color: {tokens['accent']};
+            }}
+            QFrame#searchCard > QLabel {{
+                background: transparent;
+                border: none;
+            }}
         """)
         layout = QHBoxLayout(card)
         layout.setContentsMargins(14, 12, 14, 12)
@@ -1142,27 +1057,41 @@ class SettingsContentWidget(QWidget):
 
         icon_lbl = QLabel()
         icon_lbl.setFixedSize(38, 38)
-        icon_lbl.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.07);
-            border: 1px solid rgba(255, 255, 255, 0.15);
+        icon_lbl.setStyleSheet(f"""
+            background: {tokens['banner_icon_bg']};
+            border: 1px solid {tokens['row_border']};
             border-radius: 8px;
         """)
         icon_lbl.setAlignment(Qt.AlignCenter)
-        icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, "#ffffff", 20))
+        icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, tokens['banner_icon_fg'] if tokens['is_light'] else "#ffffff", 20))
         layout.addWidget(icon_lbl)
 
         info = QVBoxLayout()
         info.setSpacing(2)
-        t_lbl = QLabel(title)
-        t_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #ffffff;")
+        t_lbl = QLabel(format_btn_text(title))
+        t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         k_lbl = QLabel(keywords)
-        k_lbl.setStyleSheet("font-size: 12.5px; color: #94a3b8;")
+        k_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         info.addWidget(t_lbl)
         info.addWidget(k_lbl)
         layout.addLayout(info, 1)
 
         btn_go = QPushButton(_("Open →"))
-        btn_go.setStyleSheet("background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.16); color: #ffffff; padding: 9px 16px; border-radius: 6px; font-size: 12.5px;")
+        btn_go.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                border: 1px solid {tokens['btn_border']};
+                color: {tokens['btn_text']};
+                padding: 6px 14px;
+                border-radius: 6px;
+                font-size: 12px;
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+                border-color: {tokens['btn_hover_border']};
+                color: {tokens['btn_hover_text']};
+            }}
+        """)
         btn_go.setCursor(Qt.PointingHandCursor)
         btn_go.clicked.connect(lambda: self._select_tab(tab_id))
         layout.addWidget(btn_go)
@@ -1171,16 +1100,18 @@ class SettingsContentWidget(QWidget):
         return card
 
 
-def create_settings_widget(start_tab: str = "home") -> QWidget:
-    return SettingsContentWidget(start_tab=start_tab)
+def create_settings_widget(start_tab: str = "home", theme=None) -> QWidget:
+    return SettingsContentWidget(start_tab=start_tab, theme=theme)
 
 
 class SettingsWindow(QMainWindow):
     """
     Standalone LinOS Settings Window Wrapper with Frosted Glass Aesthetics.
     """
-    def __init__(self, start_tab: str = "home", parent=None):
+    def __init__(self, start_tab: str = "home", parent=None, theme=None):
         super().__init__(parent)
+        self.theme = theme or Theme(config)
+        self.current_tab = start_tab
 
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -1193,9 +1124,6 @@ class SettingsWindow(QMainWindow):
         self._drag_pos = None
         self._is_custom_maximized = False
 
-        self.theme = Theme(config)
-        self.current_tab = start_tab
-
         self._blur_enabled = True
         try:
             self._blur_enabled = bool(config.get("theme", "blur", default=True))
@@ -1203,23 +1131,71 @@ class SettingsWindow(QMainWindow):
             self._blur_enabled = True
 
         self._init_ui()
+        bus.subscribe("theme_changed", self.update_theme)
+        self.setMinimumSize(400, 300)
         self.resize(1000, 680)
 
     def _init_ui(self):
         self.setWindowTitle(f"{_('LinOS Settings')} - {_('Control Center')}")
 
-        self.central_widget = GlassCentralWidget(self)
+        self.central_widget = GlassCentralWidget(self, theme=self.theme)
         self.setCentralWidget(self.central_widget)
 
         root_layout = QVBoxLayout(self.central_widget)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        self.title_bar = GlassTitleBar(self)
+        self.title_bar = GlassTitleBar(self, theme=self.theme)
         root_layout.addWidget(self.title_bar)
 
-        self.content_widget = SettingsContentWidget(start_tab=self.current_tab, parent=self.central_widget)
+        self.content_widget = SettingsContentWidget(start_tab=self.current_tab, parent=self.central_widget, theme=self.theme)
         root_layout.addWidget(self.content_widget, 1)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        self.title_bar.update_theme(self.theme)
+        self.central_widget.update_theme(self.theme)
+        self.content_widget.update_theme(self.theme)
+
+    @property
+    def stack(self):
+        return self.content_widget.stack
+
+    @property
+    def search_input(self):
+        return self.content_widget.search_input
+
+    @property
+    def search_results_layout(self):
+        return self.content_widget.search_results_layout
+
+    @property
+    def view_display(self):
+        return self.content_widget.view_display
+
+    @property
+    def _tabs_map(self):
+        return self.content_widget._tabs_map
+
+    def _select_tab(self, tab_id: str):
+        self.content_widget._select_tab(tab_id)
+        self.current_tab = self.content_widget.current_tab
+
+    def _calculate_maximized_geometry(self) -> QRect:
+        mode = config.get("panel.mode", default="dual")
+        scr = QGuiApplication.primaryScreen()
+        screen_geo = scr.geometry() if scr else QRect(0, 0, 1920, 1080)
+        top_inset = 50 if mode in ("dual", "top") else 6
+        bottom_inset = 70 if config.get("dock.enabled", default=True) else 10
+        if mode in ("single", "bottom"):
+            bottom_inset = 60
+        return QRect(
+            screen_geo.x() + 6,
+            screen_geo.y() + top_inset,
+            screen_geo.width() - 12,
+            screen_geo.height() - top_inset - bottom_inset
+        )
 
     def toggle_maximize(self):
         if self.isMaximized() or self._is_custom_maximized:
@@ -1347,3 +1323,4 @@ class SettingsWindow(QMainWindow):
             geo.setHeight(max(min_h, geo.height() + dy))
 
         self.setGeometry(geo)
+

@@ -83,6 +83,11 @@ class SvgIconHelper:
         "check": '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "app": '<svg viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="14" y="3" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="14" y="14" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="3" y="14" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
         "package": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="22.08" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "user": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "users": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        "user_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="20" y1="8" x2="20" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="23" y1="11" x2="17" y2="11" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "user_check": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><polyline points="17 11 19 13 23 9" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "user_shield": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 11v3c0 2.5-3 4-3 4s-3-1.5-3-4v-3l3-1.5z"/></svg>',
     }
 
     # Common aliases & Standard XDG Desktop icon mappings
@@ -97,6 +102,11 @@ class SvgIconHelper:
         "max": "window_maximize",
         "restore": "window_restore",
         "add": "plus",
+        "account": "user",
+        "avatar": "user",
+        "user-accounts": "user",
+        "users-accounts": "user",
+        "system-users": "user",
         "system-software-install": "store",
         "software-store": "store",
         "org.gnome.Software": "store",
@@ -146,6 +156,23 @@ class SvgIconHelper:
     }
 
     @classmethod
+    def _normalize_svg_color(cls, color: str) -> str:
+        """Converts rgba/rgb or invalid CSS colors to valid SVG hex color string."""
+        if not color or not isinstance(color, str):
+            return "#ffffff"
+        c_str = color.strip()
+        if c_str.startswith("#"):
+            return c_str
+        if c_str.startswith("rgba") or c_str.startswith("rgb"):
+            try:
+                qc = QColor(c_str)
+                if qc.isValid():
+                    return qc.name()
+            except Exception:
+                return "#ffffff"
+        return c_str
+
+    @classmethod
     def _is_emoji(cls, s: str) -> bool:
         """Heuristic to detect if a string is an emoji or single Unicode symbol."""
         if not s or not isinstance(s, str):
@@ -192,10 +219,11 @@ class SvgIconHelper:
             return cls._create_fallback_pixmap(size, color)
 
         source = name_or_source.strip()
+        svg_color = cls._normalize_svg_color(color)
 
         # 1. Raw SVG string passed directly
         if source.startswith("<svg") and HAS_SVG:
-            svg_content = source.replace("{fill}", color).replace("{stroke}", color).encode("utf-8")
+            svg_content = source.replace("{fill}", svg_color).replace("{stroke}", svg_color).encode("utf-8")
             renderer = QSvgRenderer(svg_content)
             pixmap = QPixmap(size, size)
             pixmap.fill(Qt.transparent)
@@ -232,7 +260,7 @@ class SvgIconHelper:
         norm_name = cls.ALIASES.get(source.lower(), source.lower())
         if HAS_SVG and norm_name in cls.SVGS:
             raw_svg = cls.SVGS[norm_name]
-            svg_content = raw_svg.replace("{fill}", color).replace("{stroke}", color).encode("utf-8")
+            svg_content = raw_svg.replace("{fill}", svg_color).replace("{stroke}", svg_color).encode("utf-8")
             renderer = QSvgRenderer(svg_content)
             pixmap = QPixmap(size, size)
             pixmap.fill(Qt.transparent)
