@@ -173,6 +173,12 @@ make qemu-uefi   # UEFI Modu (Önerilen)
 
 ---
 
+## 🤖 Yapay Zeka Bildirimi
+
+> **Bildirim:** Bu proje geliştirilme aşamasında yapay zeka modelleri kullanılmıştır.
+
+---
+
 ## 📄 Lisans
 
 Bu proje [GPL-3.0 Lisansı](LICENSE) kapsamında lisanslanmıştır.

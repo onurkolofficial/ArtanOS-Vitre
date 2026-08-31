@@ -654,6 +654,8 @@ class Desktop(QWidget):
 
     def _smart_launch_app(self, app_id_or_exec: str) -> bool:
         """Routes native Artan Linux apps into the in-process shell window host."""
+        from src.vitre_shell.services.cursor_service import cursor_service
+        cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
         if self.open_embedded_app(app_id_or_exec):
             return True
         return self._orig_bridge_launch(app_id_or_exec)
@@ -668,7 +670,7 @@ class Desktop(QWidget):
                 title=f"{_('Vitre Settings')} - {_('Control Center')}",
                 content_factory=lambda: create_settings_widget(start_tab="home"),
                 icon_name="settings",
-                initial_size=QSize(1000, 680)
+                initial_size=QSize(1120, 720)
             )
             return True
         elif "terminal" in clean_id:
@@ -713,7 +715,7 @@ class Desktop(QWidget):
                 title=f"{_('Vitre Settings')} - {_('Control Center')}",
                 content_factory=lambda: create_settings_widget(start_tab="home"),
                 icon_name="settings",
-                initial_size=QSize(1000, 680)
+                initial_size=QSize(1120, 720)
             )
             return True
         elif "terminal" in clean_id:
@@ -1013,7 +1015,23 @@ class Desktop(QWidget):
         super().mouseReleaseEvent(event)
 
     def contextMenuEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+
+        # Check if the right-click occurred over any visible window container
+        if hasattr(self, "window_manager") and self.window_manager:
+            for win in self.window_manager.windows.values():
+                if win.isVisible() and win.geometry().contains(pos):
+                    event.accept()
+                    return
+        # Check if the right-click occurred over dock or top panel
+        if hasattr(self, "dock") and self.dock and self.dock.isVisible() and self.dock.geometry().contains(pos):
+            event.accept()
+            return
+        if hasattr(self, "top_panel") and self.top_panel and self.top_panel.isVisible() and self.top_panel.geometry().contains(pos):
+            event.accept()
+            return
+
         self.show_desktop_context_menu(gpos)
 
     def dragEnterEvent(self, event):

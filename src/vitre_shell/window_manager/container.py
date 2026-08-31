@@ -17,7 +17,8 @@ from typing import Optional, Callable
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
-    QGraphicsDropShadowEffect, QApplication, QSizePolicy, QScrollArea
+    QGraphicsDropShadowEffect, QApplication, QSizePolicy, QScrollArea,
+    QLineEdit, QTextEdit, QPlainTextEdit
 )
 from PySide6.QtCore import Qt, QPoint, QSize, QRect, Signal, QEvent
 from PySide6.QtGui import (
@@ -490,6 +491,10 @@ class VitreWindowContainer(QWidget):
 
         return super().eventFilter(watched, event)
 
+    def contextMenuEvent(self, event):
+        """Consume context menu events so they do not bubble to the underlying desktop."""
+        event.accept()
+
     def set_content_widget(self, widget: QWidget):
         """Attaches application content widget inside the container and enables universal drag-scroll."""
         while self.content_layout.count():
@@ -500,6 +505,15 @@ class VitreWindowContainer(QWidget):
         self._content_widget = widget
         self.content_layout.addWidget(widget, 1)
         self._install_focus_filter_recursive(widget)
+
+        # Check if the content widget itself or its descendants manage their own scroll areas
+        has_internal_scroll = isinstance(widget, QScrollArea) or len(widget.findChildren(QScrollArea)) > 0
+        if has_internal_scroll:
+            self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        else:
+            self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
         # Enable drag-scroll across window container and all nested QScrollAreas in the app
         enable_window_drag_scroll(widget)

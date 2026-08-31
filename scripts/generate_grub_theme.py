@@ -83,7 +83,7 @@ def generate_9slice_box(prefix: str, output_dir: Path, bg_color: QColor, border_
 
 def generate_logo(output_path: Path):
     """Generates modern glowing Artan Linux branding badge."""
-    img = QImage(320, 64, QImage.Format_ARGB32_Premultiplied)
+    img = QImage(220, 64, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
 
     painter = QPainter(img)
@@ -99,12 +99,12 @@ def generate_logo(output_path: Path):
     font.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font)
     painter.setPen(QColor("#ffffff"))
-    painter.drawText(60, 42, "Artan Linux")
+    painter.drawText(60, 42, "Artan")
 
     font_sub = QFont("Inter", 24, QFont.Light)
     painter.setFont(font_sub)
     painter.setPen(QColor("#38bdf8"))
-    painter.drawText(160, 42, "Linux")
+    painter.drawText(166, 42, "OS")
 
     painter.end()
     img.save(str(output_path))

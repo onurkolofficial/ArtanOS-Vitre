@@ -10,7 +10,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 # Ensure QApplication instance exists
 app = QApplication.instance() or QApplication(sys.argv)
@@ -23,9 +23,10 @@ from src.vitre_settings.widgets import (
 )
 from src.vitre_settings.views import (
     HomeView, NetworkView, BluetoothView, AppearanceView,
-    DesktopView, PanelsView, DisplayView, PowerView,
-    SoundView, LanguageView, DatetimeView, AboutView
+    DesktopView, PanelsView, DisplayView, MouseView, PowerView,
+    SoundView, LanguageView, DatetimeView, UsersView, AboutView
 )
+from src.vitre_shell.services.input_service import input_service
 from src.vitre_shell.core.config import config
 
 
@@ -39,10 +40,10 @@ class TestVitreSettings(unittest.TestCase):
 
     def test_window_creation(self):
         self.assertIsNotNone(self.window)
-        self.assertEqual(self.window.stack.count(), 14)  # 13 tabs + 1 search results page
+        self.assertEqual(self.window.stack.count(), 15)  # 14 tabs + 1 search results page
 
     def test_tab_switching(self):
-        tabs = ["network", "bluetooth", "appearance", "desktop", "panels", "display", "power", "sound", "language", "datetime", "about", "home"]
+        tabs = ["network", "bluetooth", "appearance", "desktop", "panels", "display", "mouse", "power", "sound", "language", "datetime", "users", "about", "home"]
         for tab_id in tabs:
             self.window._select_tab(tab_id)
             self.assertEqual(self.window.current_tab, tab_id)
@@ -52,7 +53,12 @@ class TestVitreSettings(unittest.TestCase):
     def test_search_filtering(self):
         # Search for "wifi"
         self.window.search_input.setText("wifi")
-        self.assertEqual(self.window.stack.currentIndex(), 13)  # Index 13 is search results
+        self.assertEqual(self.window.stack.currentIndex(), 14)  # Index 14 is search results
+        self.assertGreater(self.window.search_results_layout.count(), 0)
+
+        # Search for "mouse" / "fare"
+        self.window.search_input.setText("fare")
+        self.assertEqual(self.window.stack.currentIndex(), 14)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Clear search
@@ -184,11 +190,113 @@ class TestVitreSettings(unittest.TestCase):
     def test_all_views_instantiation(self):
         views = [
             HomeView(), NetworkView(), BluetoothView(), AppearanceView(),
-            DesktopView(), PanelsView(), DisplayView(), PowerView(),
-            SoundView(), LanguageView(), DatetimeView(), AboutView()
+            DesktopView(), PanelsView(), DisplayView(), MouseView(), PowerView(),
+            SoundView(), LanguageView(), DatetimeView(), UsersView(), AboutView()
         ]
         for v in views:
             self.assertIsNotNone(v)
+
+    def test_mouse_view_components_and_interactions(self):
+        mv = MouseView(theme=self.window.theme)
+        self.assertIsNotNone(mv)
+        
+        # Test sensitivity slider
+        mv.slider_mouse_speed.setValue(75)
+        self.assertEqual(input_service.mouse_speed, 75)
+        self.assertIn("75", mv.lbl_mouse_speed.text())
+
+        # Test double click slider
+        mv.slider_dc_speed.setValue(350)
+        self.assertEqual(input_service.double_click_speed, 350)
+        self.assertIn("350", mv.lbl_dc_speed.text())
+
+        # Test touchpad toggle
+        mv.sw_tp_master.setChecked(False)
+        self.assertFalse(input_service.touchpad_enabled)
+        self.assertFalse(mv.tp_sub_widget.isEnabled())
+
+        mv.sw_tp_master.setChecked(True)
+        self.assertTrue(input_service.touchpad_enabled)
+        self.assertTrue(mv.tp_sub_widget.isEnabled())
+
+        # Test interactive test widget
+        tw = mv.test_widget
+        self.assertIsNotNone(tw)
+        tw.update_theme("light")
+        tw.update_theme("dark")
+
+    def test_input_service_methods(self):
+        devs = input_service.refresh_devices()
+        self.assertIsInstance(devs, list)
+        self.assertGreater(len(devs), 0)
+
+        # Test properties and setters
+        input_service.set_mouse_speed(60)
+        self.assertEqual(input_service.mouse_speed, 60)
+
+        input_service.set_primary_button("left")
+        self.assertEqual(input_service.primary_button, "left")
+
+        input_service.set_mouse_natural_scroll(True)
+        self.assertTrue(input_service.mouse_natural_scroll)
+
+        input_service.set_mouse_accel("flat")
+        self.assertEqual(input_service.mouse_accel, "flat")
+
+        input_service.set_touchpad_enabled(True)
+        self.assertTrue(input_service.touchpad_enabled)
+
+        input_service.set_tap_to_click(True)
+        self.assertTrue(input_service.tap_to_click)
+
+        input_service.set_touchpad_natural_scroll(True)
+        self.assertTrue(input_service.touchpad_natural_scroll)
+
+        input_service.set_disable_while_typing(True)
+        self.assertTrue(input_service.disable_while_typing)
+
+        input_service.set_disable_on_external_mouse(False)
+        self.assertFalse(input_service.disable_on_external_mouse)
+
+        input_service.set_scroll_method("two_finger")
+        self.assertEqual(input_service.scroll_method, "two_finger")
+
+    def test_cursor_service_and_launch_animation(self):
+        from src.vitre_shell.services.cursor_service import cursor_service, CursorThemeType
+        
+        # Test themes and vector generation
+        for theme_name in [CursorThemeType.VITRE_CYAN, CursorThemeType.VITRE_DARK, CursorThemeType.VITRE_GLASS, CursorThemeType.CLASSIC_WHITE]:
+            cursor_service.set_theme(theme_name)
+            self.assertEqual(cursor_service.theme, theme_name)
+            cur = cursor_service.get_cursor("arrow")
+            self.assertIsNotNone(cur)
+            self.assertFalse(cur.pixmap().isNull())
+
+            cur_p = cursor_service.get_cursor("pointer")
+            self.assertIsNotNone(cur_p)
+            self.assertFalse(cur_p.pixmap().isNull())
+
+        # Test size
+        cursor_service.set_size(32)
+        self.assertEqual(cursor_service.size, 32)
+        pm = cursor_service.get_preview_pixmap("arrow")
+        self.assertFalse(pm.isNull())
+
+        # Test launch animation start / stop
+        cursor_service.set_app_launch_feedback(True)
+        cursor_service.start_app_launch_animation(duration_ms=1000, app_name="TestApp")
+        self.assertTrue(cursor_service.is_animating)
+
+        cursor_service.stop_app_launch_animation()
+        self.assertFalse(cursor_service.is_animating)
+
+    def test_mouse_touchpad_svg_icons(self):
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+        for icon_name in ["mouse", "touchpad", "usb", "mouse_pointer", "trackpad"]:
+            pm = SvgIconHelper.pixmap(icon_name, "#38bdf8", 20)
+            self.assertFalse(pm.isNull(), f"Icon '{icon_name}' should produce a valid pixmap")
+            self.assertEqual(pm.width(), 20)
+            self.assertEqual(pm.height(), 20)
 
     def test_user_account_svg_icon(self):
         from src.vitre_shell.qvitre.svgicons import SvgIconHelper
@@ -216,6 +324,35 @@ class TestVitreSettings(unittest.TestCase):
         tokens_dark = get_theme_tokens(self.window.theme)
         self.assertFalse(tokens_dark["is_light"])
         self.assertEqual(tokens_dark["text_main"], "#ffffff")
+
+    def test_datetime_clock_format_panel_sync(self):
+        from src.vitre_shell.widgets import ClockWidget
+        from src.vitre_settings.views.datetime_view import DatetimeView
+
+        clock = ClockWidget(self.window.theme)
+        dv = DatetimeView(theme=self.window.theme)
+
+        # 1. Test 12-hour toggle
+        dv.sw_24h.setChecked(False)
+        self.assertEqual(config.get("panel.clockFormat"), "12h")
+        txt = clock.text()
+        self.assertTrue("AM" in txt or "PM" in txt, f"Expected AM/PM in '{txt}'")
+
+        # 2. Test 24-hour toggle
+        dv.sw_24h.setChecked(True)
+        self.assertEqual(config.get("panel.clockFormat"), "24h")
+        txt_24 = clock.text()
+        self.assertFalse("AM" in txt_24 or "PM" in txt_24, f"Expected no AM/PM in '{txt_24}'")
+
+        # 3. Test Date format change
+        dv._on_change_date_format("yyyy-MM-dd")
+        self.assertEqual(config.get("panel.dateFormat"), "yyyy-MM-dd")
+        date_part = clock.text().split("|")[1].strip()
+        self.assertEqual(len(date_part.split("-")), 3, f"Expected yyyy-MM-dd in date '{date_part}'")
+
+        # Restore default date format and 24h
+        dv._on_change_date_format("dd.MM.yyyy")
+        dv.sw_24h.setChecked(True)
 
     def test_nav_button_icons_visibility(self):
         # All nav buttons must have non-null icons whether active or inactive
@@ -323,6 +460,17 @@ class TestVitreSettings(unittest.TestCase):
         combo.update_theme("light")
         combo.update_theme("dark")
         container.close()
+
+    def test_about_view_ai_notice(self):
+        """Tests that AboutView renders the AI Notice card properly."""
+        about = AboutView(theme=self.window.theme)
+        self.assertIsNotNone(about)
+        self.assertEqual(about.sec_ai.text(), "Yapay Zeka")
+        
+        # Check text in about view
+        all_labels = about.findChildren(QLabel)
+        texts = [lbl.text() for lbl in all_labels]
+        self.assertTrue(any("yapay zeka modelleri kullanılmıştır" in t.lower() for t in texts))
 
 
 if __name__ == "__main__":

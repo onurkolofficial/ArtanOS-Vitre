@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QGridLayout, QMenu, QRubberBand, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QApplication, QStackedWidget
 )
-from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect, QMimeData
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect, QMimeData, QEvent
 from PySide6.QtGui import (
     QPainter, QColor, QFont, QPen, QBrush, QCursor, QDrag, QMouseEvent,
     QKeyEvent, QAction
@@ -30,6 +30,7 @@ class FileGridCard(QFrame):
     """
     clicked = Signal(object, object)  # (FileInfo, QMouseEvent)
     double_clicked = Signal(object)   # (FileInfo)
+    context_menu_requested = Signal(object, object)  # (FileInfo, QPoint)
 
     def __init__(self, file_info: FileInfo, theme=None, parent=None):
         super().__init__(parent)
@@ -42,6 +43,7 @@ class FileGridCard(QFrame):
 
         self._is_selected = False
         self._drag_start_pos: Optional[QPoint] = None
+        self.no_drag_scroll = True
 
         self._init_ui()
         self.update_theme(self.theme)
@@ -81,7 +83,23 @@ class FileGridCard(QFrame):
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.pos()
-        self.clicked.emit(self.file_info, event)
+            self.clicked.emit(self.file_info, event)
+            event.accept()
+            return
+        elif event.button() == Qt.RightButton:
+            if not self._is_selected:
+                self.clicked.emit(self.file_info, event)
+            # Do NOT emit context_menu_requested here to prevent duplicate menu stacking;
+            # contextMenuEvent will handle it cleanly.
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        if not self._is_selected:
+            self.clicked.emit(self.file_info, None)
+        self.context_menu_requested.emit(self.file_info, gp)
         event.accept()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent):
@@ -150,6 +168,7 @@ class FilesGridView(QScrollArea):
     """
     item_opened = Signal(object)          # (FileInfo)
     selection_changed = Signal(list)     # (List[FileInfo])
+    context_menu_requested = Signal(object) # (QPoint)
     request_refresh = Signal()
 
     def __init__(self, theme=None, parent=None):
@@ -158,29 +177,43 @@ class FilesGridView(QScrollArea):
         self.setObjectName("filesGridView")
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.no_drag_scroll = True
+
+        if self.viewport():
+            self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+            self.viewport().setAutoFillBackground(False)
+            self.viewport().no_drag_scroll = True
 
         self._files: List[FileInfo] = []
         self._cards: List[FileGridCard] = []
         self._selected_items: List[FileInfo] = []
 
-        # Marquee Rubber Band
-        self.rubber_band = QRubberBand(QRubberBand.Rectangle, self)
+        # Marquee Rubber Band parented to viewport
+        self.rubber_band = QRubberBand(QRubberBand.Rectangle, self.viewport())
         self.rubber_band_origin = QPoint()
         self._marquee_active = False
 
         self._init_ui()
+        self.update_theme(self.theme)
 
     def _init_ui(self):
         self.container = QWidget(self)
         self.container.setObjectName("gridContainer")
+        self.container.setAttribute(Qt.WA_TranslucentBackground, True)
         self.container.setStyleSheet("QWidget#gridContainer { background: transparent; }")
+        self.container.no_drag_scroll = True
         
         self.grid_layout = QGridLayout(self.container)
-        self.grid_layout.setContentsMargins(12, 12, 12, 12)
+        self.grid_layout.setContentsMargins(14, 14, 14, 14)
         self.grid_layout.setSpacing(10)
         self.grid_layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
 
         self.setWidget(self.container)
+
+        # Install event filters to guarantee marquee selection and context menus
+        self.viewport().installEventFilter(self)
+        self.container.installEventFilter(self)
 
     def set_files(self, files: List[FileInfo]):
         self._files = files
@@ -199,6 +232,7 @@ class FilesGridView(QScrollArea):
             card = FileGridCard(fi, theme=self.theme, parent=self.container)
             card.clicked.connect(self._on_card_clicked)
             card.double_clicked.connect(self.item_opened.emit)
+            card.context_menu_requested.connect(lambda fi, gp: self.context_menu_requested.emit(gp))
             self.grid_layout.addWidget(card, i // cols, i % cols)
             self._cards.append(card)
 
@@ -212,21 +246,29 @@ class FilesGridView(QScrollArea):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if self._files:
-            # Re-flow columns responsive to width
             cols = max(1, (self.width() - 32) // 110)
             for i, card in enumerate(self._cards):
                 self.grid_layout.removeWidget(card)
                 self.grid_layout.addWidget(card, i // cols, i % cols)
 
-    def _on_card_clicked(self, file_info: FileInfo, event: QMouseEvent):
-        is_ctrl = bool(event.modifiers() & Qt.ControlModifier)
-        is_shift = bool(event.modifiers() & Qt.ShiftModifier)
+    def _on_card_clicked(self, file_info: FileInfo, event: Optional[QMouseEvent]):
+        is_ctrl = bool(event and (event.modifiers() & Qt.ControlModifier))
+        is_shift = bool(event and (event.modifiers() & Qt.ShiftModifier))
 
         if is_ctrl:
             if file_info in self._selected_items:
                 self._selected_items.remove(file_info)
             else:
                 self._selected_items.append(file_info)
+        elif is_shift and self._selected_items:
+            # Range select
+            try:
+                idx_start = [c.file_info for c in self._cards].index(self._selected_items[0])
+                idx_end = [c.file_info for c in self._cards].index(file_info)
+                lo, hi = min(idx_start, idx_end), max(idx_start, idx_end)
+                self._selected_items = [self._cards[i].file_info for i in range(lo, hi + 1)]
+            except ValueError:
+                self._selected_items = [file_info]
         else:
             self._selected_items = [file_info]
 
@@ -247,50 +289,77 @@ class FilesGridView(QScrollArea):
         self._sync_card_selection()
         self.selection_changed.emit(self._selected_items)
 
-    def mousePressEvent(self, event: QMouseEvent):
-        if event.button() == Qt.LeftButton:
-            self.clear_selection()
-            self.rubber_band_origin = event.pos()
-            self.rubber_band.setGeometry(QRect(self.rubber_band_origin, QSize()))
-            self._marquee_active = True
-            event.accept()
-            return
-        super().mousePressEvent(event)
+    def eventFilter(self, watched, event):
+        if watched in (self.viewport(), self.container):
+            et = event.type()
+            if et == QEvent.Type.MouseButtonPress:
+                epos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                if event.button() == Qt.LeftButton:
+                    vp_pos = watched.mapTo(self.viewport(), epos) if watched != self.viewport() else epos
+                    if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                        self.clear_selection()
+                    self.rubber_band_origin = vp_pos
+                    self.rubber_band.setGeometry(QRect(self.rubber_band_origin, QSize()))
+                    self.rubber_band.show()
+                    self._marquee_active = True
+                    return True
+                elif event.button() == Qt.RightButton:
+                    self.clear_selection()
+                    return False
 
-    def mouseMoveEvent(self, event: QMouseEvent):
-        if self._marquee_active and (event.buttons() & Qt.LeftButton):
-            rect = QRect(self.rubber_band_origin, event.pos()).normalized()
-            self.rubber_band.setGeometry(rect)
-            if not self.rubber_band.isVisible() and (event.pos() - self.rubber_band_origin).manhattanLength() >= 6:
-                self.rubber_band.show()
+            elif et == QEvent.Type.MouseMove:
+                if self._marquee_active and (event.buttons() & Qt.LeftButton):
+                    epos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                    vp_pos = watched.mapTo(self.viewport(), epos) if watched != self.viewport() else epos
+                    rect = QRect(self.rubber_band_origin, vp_pos).normalized()
+                    self.rubber_band.setGeometry(rect)
 
-            if self.rubber_band.isVisible():
-                selected = []
-                for card in self._cards:
-                    card_rect = QRect(self.mapFromItem(card, QPoint(0, 0)), card.size())
-                    if rect.intersects(card_rect):
-                        selected.append(card.file_info)
-                self._selected_items = selected
-                self._sync_card_selection()
-                self.selection_changed.emit(self._selected_items)
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
+                    selected = []
+                    for card in self._cards:
+                        card_vp_pos = card.mapTo(self.viewport(), QPoint(0, 0))
+                        card_rect = QRect(card_vp_pos, card.size())
+                        if rect.intersects(card_rect):
+                            selected.append(card.file_info)
 
-    def mapFromItem(self, widget: QWidget, pos: QPoint) -> QPoint:
-        return self.container.mapTo(self.viewport(), widget.pos()) + pos
+                    self._selected_items = selected
+                    self._sync_card_selection()
+                    self.selection_changed.emit(self._selected_items)
+                    return True
 
-    def mouseReleaseEvent(self, event: QMouseEvent):
-        if self._marquee_active:
-            self._marquee_active = False
-            self.rubber_band.hide()
-            event.accept()
-            return
-        super().mouseReleaseEvent(event)
+            elif et == QEvent.Type.MouseButtonRelease:
+                if self._marquee_active:
+                    self._marquee_active = False
+                    self.rubber_band.hide()
+                    return True
+
+            elif et == QEvent.Type.ContextMenu:
+                gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+                self.context_menu_requested.emit(gp)
+                return True
+
+        return super().eventFilter(watched, event)
 
     def update_theme(self, theme=None):
         if theme:
             self.theme = theme
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+        bg_col = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(10, 16, 26, 0.35)"
+        
+        self.setStyleSheet(f"""
+            QScrollArea#filesGridView {{
+                background: {bg_col};
+                border: none;
+            }}
+            QScrollArea#filesGridView > QWidget > QWidget {{
+                background: transparent;
+            }}
+            QWidget#gridContainer {{
+                background: transparent;
+            }}
+        """)
+        if self.viewport():
+            self.viewport().setStyleSheet("background: transparent;")
         for card in self._cards:
             card.update_theme(self.theme)
 
@@ -301,6 +370,7 @@ class FilesListView(QTableWidget):
     """
     item_opened = Signal(object)          # (FileInfo)
     selection_changed = Signal(list)     # (List[FileInfo])
+    context_menu_requested = Signal(object) # (QPoint)
     request_refresh = Signal()
 
     def __init__(self, theme=None, parent=None):
@@ -318,12 +388,33 @@ class FilesListView(QTableWidget):
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setShowGrid(False)
         self.setFrameShape(QFrame.NoFrame)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.no_drag_scroll = True
+        if self.viewport():
+            self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+            self.viewport().setAutoFillBackground(False)
+            self.viewport().no_drag_scroll = True
 
         self._files: List[FileInfo] = []
         self.itemDoubleClicked.connect(self._on_double_click)
         self.itemSelectionChanged.connect(self._on_selection_changed)
 
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._on_custom_context_menu)
+
         self.update_theme(self.theme)
+
+    def _on_custom_context_menu(self, pos: QPoint):
+        item = self.itemAt(pos)
+        if item:
+            r = item.row()
+            if not self.isItemSelected(item):
+                self.clearSelection()
+                self.selectRow(r)
+        else:
+            self.clearSelection()
+        gp = self.viewport().mapToGlobal(pos)
+        self.context_menu_requested.emit(gp)
 
     def set_files(self, files: List[FileInfo]):
         self._files = files
@@ -376,17 +467,22 @@ class FilesListView(QTableWidget):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
 
+        bg_col = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(10, 16, 26, 0.35)"
         text = "#0f172a" if is_light else "#ffffff"
-        hdr_bg = "rgba(0, 0, 0, 0.03)" if is_light else "rgba(255, 255, 255, 0.03)"
+        hdr_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
         hdr_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
+        hdr_col = "rgba(15, 23, 42, 0.60)" if is_light else "rgba(255, 255, 255, 0.50)"
         sel_bg = "rgba(56, 189, 248, 0.20)"
 
         self.setStyleSheet(f"""
             QTableWidget#filesListView {{
-                background: transparent;
+                background: {bg_col};
                 border: none;
                 color: {text};
                 font-size: 12.5px;
+            }}
+            QTableWidget#filesListView > QWidget > QWidget {{
+                background: transparent;
             }}
             QHeaderView::section {{
                 background: {hdr_bg};
@@ -395,7 +491,7 @@ class FilesListView(QTableWidget):
                 padding: 6px 10px;
                 font-weight: 600;
                 font-size: 12px;
-                color: rgba(255, 255, 255, 0.50) if not {str(is_light).lower()} else rgba(15, 23, 42, 0.60);
+                color: {hdr_col};
             }}
             QTableWidget::item {{
                 padding: 2px 8px;
@@ -406,3 +502,5 @@ class FilesListView(QTableWidget):
                 color: {text};
             }}
         """)
+        if self.viewport():
+            self.viewport().setStyleSheet("background: transparent;")

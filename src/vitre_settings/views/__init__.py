@@ -9,6 +9,7 @@ from .appearance_view import AppearanceView
 from .desktop_view import DesktopView
 from .panels_view import PanelsView
 from .display_view import DisplayView
+from .mouse_view import MouseView
 from .power_view import PowerView
 from .sound_view import SoundView
 from .language_view import LanguageView
@@ -24,6 +25,7 @@ __all__ = [
     "DesktopView",
     "PanelsView",
     "DisplayView",
+    "MouseView",
     "PowerView",
     "SoundView",
     "LanguageView",

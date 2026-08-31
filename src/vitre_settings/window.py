@@ -28,7 +28,7 @@ from PySide6.QtGui import (
 
 from src.vitre_settings.views import (
     HomeView, NetworkView, BluetoothView, AppearanceView,
-    DesktopView, PanelsView, DisplayView, PowerView,
+    DesktopView, PanelsView, DisplayView, MouseView, PowerView,
     SoundView, LanguageView, DatetimeView, UsersView, AboutView
 )
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
@@ -714,6 +714,10 @@ class GlassCentralWidget(QWidget):
             blur_enabled=self._blur_enabled
         )
 
+    def contextMenuEvent(self, event):
+        """Prevent context menu from bubbling up to parent desktop."""
+        event.accept()
+
 
 class SettingsContentWidget(QWidget):
     """
@@ -730,6 +734,10 @@ class SettingsContentWidget(QWidget):
         self._init_ui()
         self._select_tab(start_tab)
         bus.subscribe("theme_changed", self.update_theme)
+
+    def contextMenuEvent(self, event):
+        """Prevent unhandled context menu events from bubbling up to desktop."""
+        event.accept()
 
     def _init_ui(self):
         body_layout = QHBoxLayout(self)
@@ -753,6 +761,7 @@ class SettingsContentWidget(QWidget):
             ("desktop", "layout", _("Desktop & Panel")),
             ("panels", "sliders", _("Quick Settings & Notifications")),
             ("display", "display", _("Display & Resolution")),
+            ("mouse", "mouse", _("Mouse & Touchpad")),
             ("power", "battery", _("Power Settings")),
             ("sound", "volume_high", _("Sound & PipeWire")),
             ("language", "language", _("Language & Input")),
@@ -782,7 +791,7 @@ class SettingsContentWidget(QWidget):
         content_wrap.setStyleSheet("QWidget#settingsContentWrap { background: transparent; }")
 
         cw_layout = QVBoxLayout(content_wrap)
-        cw_layout.setContentsMargins(24, 16, 6, 16)
+        cw_layout.setContentsMargins(24, 16, 12, 16)
         cw_layout.setSpacing(14)
 
         # Top Search Bar
@@ -807,6 +816,7 @@ class SettingsContentWidget(QWidget):
         self.view_desktop = DesktopView(theme=self.theme)
         self.view_panels = PanelsView(theme=self.theme)
         self.view_display = DisplayView(theme=self.theme)
+        self.view_mouse = MouseView(theme=self.theme)
         self.view_power = PowerView(theme=self.theme)
         self.view_sound = SoundView(theme=self.theme)
         self.view_language = LanguageView(theme=self.theme)
@@ -823,24 +833,27 @@ class SettingsContentWidget(QWidget):
             "desktop": (4, self.view_desktop),
             "panels": (5, self.view_panels),
             "display": (6, self.view_display),
-            "power": (7, self.view_power),
-            "sound": (8, self.view_sound),
-            "language": (9, self.view_language),
-            "datetime": (10, self.view_datetime),
-            "users": (11, self.view_users),
-            "about": (12, self.view_about),
+            "mouse": (7, self.view_mouse),
+            "power": (8, self.view_power),
+            "sound": (9, self.view_sound),
+            "language": (10, self.view_language),
+            "datetime": (11, self.view_datetime),
+            "users": (12, self.view_users),
+            "about": (13, self.view_about),
         }
 
         for tab_id, (idx, view_widget) in self._tabs_map.items():
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             scroll.setStyleSheet("background: transparent; border: none;")
             scroll.setWidget(view_widget)
             enable_drag_scroll(scroll)
             self.stack.addWidget(scroll)
 
-        # Search Results Page (Index 13)
+        # Search Results Page (Index 14)
         self.search_results_view = QWidget()
         self.search_results_layout = QVBoxLayout(self.search_results_view)
         self.search_results_layout.setContentsMargins(0, 0, 0, 0)
@@ -849,6 +862,8 @@ class SettingsContentWidget(QWidget):
         scroll_search = QScrollArea()
         scroll_search.setWidgetResizable(True)
         scroll_search.setFrameShape(QFrame.NoFrame)
+        scroll_search.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll_search.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll_search.setStyleSheet("background: transparent; border: none;")
         scroll_search.setWidget(self.search_results_view)
         enable_drag_scroll(scroll_search)
@@ -1008,6 +1023,7 @@ class SettingsContentWidget(QWidget):
             ("desktop", _("Desktop & Panel"), "Single Panel, Dual Panel, Dock, Taskbar", "layout"),
             ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings", "sliders"),
             ("display", _("Display & Resolution"), "Monitor, Resolution, Hz, Scale, Night Light, HDR", "display"),
+            ("mouse", _("Mouse & Touchpad"), "Fare, Dokunmatik Alan, Touchpad, Mouse, Trackpad, Hassasiyet, Sensitivity, Pointer, USB Fare, Sol El, Sağ El, Çift Tıklama, Tap to Click, Natural Scrolling", "mouse"),
             ("power", _("Power Settings"), "Battery, Power Saver, Balanced, Performance", "battery"),
             ("sound", _("Sound & PipeWire"), "Volume, Speakers, Microphone, VU-Meter, PipeWire", "volume_high"),
             ("language", _("Language & Input"), "Language, Keyboard, Locale, TR-Q, TR-F", "language"),
@@ -1133,7 +1149,11 @@ class SettingsWindow(QMainWindow):
         self._init_ui()
         bus.subscribe("theme_changed", self.update_theme)
         self.setMinimumSize(400, 300)
-        self.resize(1000, 680)
+        self.resize(1120, 720)
+
+    def contextMenuEvent(self, event):
+        """Prevent context menu from bubbling up to parent desktop."""
+        event.accept()
 
     def _init_ui(self):
         self.setWindowTitle(f"{_('Vitre Settings')} - {_('Control Center')}")

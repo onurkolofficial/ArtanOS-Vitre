@@ -71,6 +71,8 @@ class ServiceBridge(QObject):
         notification_service.clear_all()
 
     def launch_app(self, app_id_or_exec: str) -> bool:
+        from src.vitre_shell.services.cursor_service import cursor_service
+        cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
         return apps_manager.launch(app_id_or_exec)
 
     def power_action(self, action: str):

@@ -51,7 +51,7 @@ def main():
     parser.add_argument(
         "-t", "--tab",
         default="home",
-        help="Açılacak başlangıç sekmesi (home, network, bluetooth, appearance, desktop, panels, display, power, sound, language, datetime, about)"
+        help="Açılacak başlangıç sekmesi (home, network, bluetooth, appearance, desktop, panels, display, mouse, power, sound, language, datetime, users, about)"
     )
     parser.add_argument(
         "--cli",

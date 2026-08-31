@@ -173,6 +173,12 @@ make qemu-uefi   # UEFI Mode (Recommended)
 
 ---
 
+## 🤖 Artificial Intelligence Notice
+
+> **Notice:** AI models were utilized during the development of this project.
+
+---
+
 ## 📄 License
 
 This project is licensed under the [GPL-3.0 License](LICENSE).

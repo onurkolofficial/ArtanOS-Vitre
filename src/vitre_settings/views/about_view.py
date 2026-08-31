@@ -166,6 +166,36 @@ class AboutView(QWidget):
         card_dev.add_widget(self._wrap_layout(dev_layout))
         layout.addWidget(card_dev)
 
+        # 5. Artificial Intelligence Notice (Yapay Zeka Bildirimi)
+        self.sec_ai = QLabel("Yapay Zeka")
+        self.sec_ai.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_ai)
+
+        card_ai = SettingCard(theme=self.theme)
+        ai_layout = QHBoxLayout()
+        ai_layout.setContentsMargins(4, 4, 4, 4)
+        ai_layout.setSpacing(12)
+
+        ai_icon_lbl = QLabel()
+        ai_icon_lbl.setFixedSize(36, 36)
+        ai_icon_lbl.setStyleSheet(f"background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px;")
+        ai_icon_lbl.setAlignment(Qt.AlignCenter)
+        ai_icon_lbl.setPixmap(SvgIconHelper.pixmap("zap", "#38bdf8", 18))
+        ai_layout.addWidget(ai_icon_lbl, 0, Qt.AlignVCenter)
+
+        ai_info = QVBoxLayout()
+        ai_info.setSpacing(2)
+        ai_t = QLabel("<b>Yapay Zeka Modelleri</b>")
+        ai_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
+        ai_desc = QLabel("Bu proje geliştirilme aşamasında yapay zeka modelleri kullanılmıştır.")
+        ai_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        ai_info.addWidget(ai_t)
+        ai_info.addWidget(ai_desc)
+        ai_layout.addLayout(ai_info, 1)
+
+        card_ai.add_widget(self._wrap_layout(ai_layout))
+        layout.addWidget(card_ai)
+
         layout.addStretch(1)
 
     def _wrap_layout(self, l) -> QWidget:

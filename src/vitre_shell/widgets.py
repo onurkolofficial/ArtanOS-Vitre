@@ -587,19 +587,46 @@ class ClockWidget(QPushButton):
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
+
+        # Connect to event bus for real-time format and config updates
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("clock_format_changed", self._on_format_changed)
+            bus.subscribe("config_changed", self._on_config_changed)
+            bus.subscribe("theme_changed", self._on_theme_changed)
+        except Exception:
+            pass
+
+        self._tick()
+
+    def _on_format_changed(self, *args):
+        self._tick()
+
+    def _on_config_changed(self, key=None, val=None, *args):
+        if key is None or any(k in str(key).lower() for k in ("clock", "date", "panel", "time", "seconds")):
+            self._tick()
+
+    def _on_theme_changed(self, *args):
         self._tick()
 
     def _tick(self):
         now = QDateTime.currentDateTime()
-        show_sec = bool(self.theme.config.get("panel.showSeconds", False)) if hasattr(self.theme, "config") else False
-        clock_fmt = self.theme.config.get("panel.clockFormat", "24h") if hasattr(self.theme, "config") else "24h"
+        try:
+            from src.vitre_shell.core.config import config
+            show_sec = bool(config.get("panel.showSeconds", False))
+            clock_fmt = str(config.get("panel.clockFormat", "24h"))
+            date_fmt = str(config.get("panel.dateFormat", "dd.MM.yyyy"))
+        except Exception:
+            show_sec = bool(self.theme.config.get("panel.showSeconds", False)) if hasattr(self.theme, "config") else False
+            clock_fmt = str(self.theme.config.get("panel.clockFormat", "24h")) if hasattr(self.theme, "config") else "24h"
+            date_fmt = str(self.theme.config.get("panel.dateFormat", "dd.MM.yyyy")) if hasattr(self.theme, "config") else "dd.MM.yyyy"
         
         if clock_fmt == "12h":
             time_format = "hh:mm:ss AP" if show_sec else "hh:mm AP"
         else:
             time_format = "HH:mm:ss" if show_sec else "HH:mm"
 
-        date_str = now.toString("dd.MM.yyyy")
+        date_str = now.toString(date_fmt)
         time_str = now.toString(time_format)
         self.setText(f"{time_str}  |  {date_str}")
 

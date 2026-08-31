@@ -5,16 +5,16 @@ Vitre Settings - Date & Time View (Tarih & Saat)
 import shutil
 import subprocess
 import logging
-from datetime import datetime
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QComboBox, QDateEdit, QTimeEdit
 )
-from PySide6.QtCore import Qt, QTimer, QDate, QTime, QSize
+from PySide6.QtCore import Qt, QTimer, QDate, QTime, QDateTime, QSize
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
 from src.vitre_settings.widgets.dropdown import QVitreDropDown
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
+from src.vitre_shell.core.event_bus import bus
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 
@@ -36,6 +36,7 @@ class DatetimeView(QWidget):
         self._clock_timer.setInterval(1000)
         self._clock_timer.timeout.connect(self._update_clock)
         self._clock_timer.start()
+        self._update_clock()
 
     def _init_ui(self):
         if self.layout():
@@ -48,7 +49,7 @@ class DatetimeView(QWidget):
         tokens = get_theme_tokens(self.theme)
         is_light = tokens["is_light"]
 
-        # 1. Header Banner
+        # 1. Header Banner with Live Clock Display
         self.banner = QFrame()
         self.banner.setObjectName("datetimeBanner")
         self.banner.setStyleSheet(f"""
@@ -61,6 +62,7 @@ class DatetimeView(QWidget):
         b_layout = QHBoxLayout(self.banner)
         b_layout.setContentsMargins(18, 18, 18, 18)
         b_layout.setSpacing(16)
+
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -73,9 +75,18 @@ class DatetimeView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("clock", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+
+        info_box = QVBoxLayout()
+        info_box.setSpacing(2)
         self.title_lbl = QLabel(_("Date & Time"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_box.addWidget(self.title_lbl)
+
+        self.lbl_live_time = QLabel()
+        self.lbl_live_time.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_box.addWidget(self.lbl_live_time)
+        b_layout.addLayout(info_box)
+
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -178,24 +189,35 @@ class DatetimeView(QWidget):
 
         # 24-Hour toggle
         is_24h = (config.get("panel.clockFormat", "24h") == "24h")
-        sw_24h = ToggleSwitch(is_24h, theme=self.theme)
-        sw_24h.toggled.connect(lambda c: config.set("panel.clockFormat", "24h" if c else "12h"))
-        row_24h = SettingRow("24 Saat Biçimini Kullan", "Kapalı iken 12 Saatlik (ÖÖ / ÖS - AM/PM) gösterim kullanılır", sw_24h, theme=self.theme)
+        self.sw_24h = ToggleSwitch(is_24h, theme=self.theme)
+        self.sw_24h.toggled.connect(self._on_toggle_24h)
+        row_24h = SettingRow("24 Saat Biçimini Kullan", "Kapalı iken 12 Saatlik (ÖÖ / ÖS - AM/PM) gösterim kullanılır", self.sw_24h, theme=self.theme)
         card_fmt.add_widget(row_24h)
         card_fmt.add_separator()
 
         # Date format
         combo_df = QVitreDropDown(theme=self.theme)
-        combo_df.addItem("GG.AA.YYYY (28.08.2026)", "dd.MM.yyyy")
-        combo_df.addItem("YYYY-MM-DD (2026-08-28)", "yyyy-MM-dd")
-        combo_df.addItem("MM/GG/YYYY (08/28/2026)", "MM/dd/yyyy")
-        combo_df.addItem("GG Ay YYYY (28 Ağustos 2026)", "dd MMMM yyyy")
-        combo_df.currentIndexChanged.connect(lambda idx: config.set("panel.dateFormat", combo_df.itemData(idx)))
+        date_presets = [
+            ("GG.AA.YYYY (28.08.2026)", "dd.MM.yyyy"),
+            ("YYYY-MM-DD (2026-08-28)", "yyyy-MM-dd"),
+            ("MM/GG/YYYY (08/28/2026)", "MM/dd/yyyy"),
+            ("GG Ay YYYY (28 Ağustos 2026)", "dd MMMM yyyy"),
+        ]
+        cur_df = config.get("panel.dateFormat", "dd.MM.yyyy")
+        selected_idx = 0
+        for i, (label, val) in enumerate(date_presets):
+            combo_df.addItem(label, val)
+            if val == cur_df:
+                selected_idx = i
+        combo_df.setCurrentIndex(selected_idx)
+        combo_df.currentIndexChanged.connect(lambda idx: self._on_change_date_format(combo_df.itemData(idx)))
         row_df = SettingRow("Tarih Gösterim Biçimi", "Masaüstü paneli ve dosya yöneticisinde tarih şablonu", combo_df, theme=self.theme)
         card_fmt.add_widget(row_df)
 
         layout.addWidget(card_fmt)
         layout.addStretch(1)
+
+        self._update_clock()
 
     def _wrap_layout(self, l) -> QWidget:
         w = QWidget()
@@ -234,6 +256,43 @@ class DatetimeView(QWidget):
             except Exception as e:
                 logger.debug(f"timedatectl set-time error: {e}")
 
+    def _on_toggle_24h(self, checked: bool):
+        fmt = "24h" if checked else "12h"
+        config.set("panel.clockFormat", fmt)
+        config.save()
+        bus.emit("clock_format_changed", fmt)
+        bus.emit("config_changed", "panel.clockFormat", fmt)
+        self._update_clock()
+
+    def _on_toggle_seconds(self, checked: bool):
+        config.set("panel.showSeconds", checked)
+        config.save()
+        bus.emit("clock_format_changed", checked)
+        bus.emit("config_changed", "panel.showSeconds", checked)
+        self._update_clock()
+
+    def _on_change_date_format(self, fmt: str):
+        if fmt:
+            config.set("panel.dateFormat", fmt)
+            config.save()
+            bus.emit("clock_format_changed", fmt)
+            bus.emit("config_changed", "panel.dateFormat", fmt)
+            self._update_clock()
+
     def _update_clock(self):
-        pass
+        if not hasattr(self, "lbl_live_time") or not self.lbl_live_time:
+            return
+        now = QDateTime.currentDateTime()
+        show_sec = bool(config.get("panel.showSeconds", False))
+        clock_fmt = str(config.get("panel.clockFormat", "24h"))
+        date_fmt = str(config.get("panel.dateFormat", "dd.MM.yyyy"))
+
+        if clock_fmt == "12h":
+            time_format = "hh:mm:ss AP" if show_sec else "hh:mm AP"
+        else:
+            time_format = "HH:mm:ss" if show_sec else "HH:mm"
+
+        date_str = now.toString(date_fmt)
+        time_str = now.toString(time_format)
+        self.lbl_live_time.setText(f"{time_str}  •  {date_str}")
 

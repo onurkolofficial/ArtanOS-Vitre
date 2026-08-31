@@ -47,11 +47,11 @@ class FilesToolbar(QFrame):
         self.layout.setSpacing(6)
 
         # 1. Navigation History Buttons
-        self.btn_back = self._create_icon_btn("chevron_left" if "chevron_left" in SvgIconHelper.SVGS else "chevron_up", _("Back (Alt+Left)"))
+        self.btn_back = self._create_icon_btn("chevron_left", _("Back (Alt+Left)"))
         self.btn_back.clicked.connect(self.back_requested.emit)
         self.layout.addWidget(self.btn_back)
 
-        self.btn_forward = self._create_icon_btn("chevron_right" if "chevron_right" in SvgIconHelper.SVGS else "chevron_down", _("Forward (Alt+Right)"))
+        self.btn_forward = self._create_icon_btn("chevron_right", _("Forward (Alt+Right)"))
         self.btn_forward.clicked.connect(self.forward_requested.emit)
         self.layout.addWidget(self.btn_forward)
 
@@ -83,18 +83,13 @@ class FilesToolbar(QFrame):
         self.btn_view_mode.clicked.connect(self._toggle_view_mode)
         self.layout.addWidget(self.btn_view_mode)
 
-        # 5. Hidden Files Toggle
-        self.btn_hidden = self._create_icon_btn("dark_mode", _("Toggle Hidden Files (Ctrl+H)"))
-        self.btn_hidden.setCheckable(True)
-        self.btn_hidden.toggled.connect(self.show_hidden_toggled.emit)
-        self.layout.addWidget(self.btn_hidden)
-
-        # 6. More Actions Menu
+        # 5. More Actions Menu
         self.btn_more = self._create_icon_btn("sliders", _("Options & Actions"))
         self.btn_more.clicked.connect(self._show_more_menu)
         self.layout.addWidget(self.btn_more)
 
         self._current_view_mode = ViewMode.GRID
+        self._show_hidden = False
 
     def _create_icon_btn(self, icon_name: str, tooltip: str) -> QPushButton:
         btn = QPushButton(self)
@@ -113,44 +108,68 @@ class FilesToolbar(QFrame):
             self._current_view_mode = ViewMode.GRID
         self.view_mode_changed.emit(self._current_view_mode)
 
+    def _toggle_hidden(self, checked: bool):
+        self._show_hidden = checked
+        self.show_hidden_toggled.emit(checked)
+
+    def set_show_hidden(self, show: bool):
+        self._show_hidden = show
+
     def _show_more_menu(self):
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+        bg_col = "rgba(255, 255, 255, 0.96)" if is_light else "rgba(15, 20, 30, 0.96)"
+        text_col = "#0f172a" if is_light else "#ffffff"
+        border_col = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
+        sep_col = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.10)"
+        icon_col = "#0284c7" if is_light else "#38bdf8"
+
         menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background: rgba(15, 20, 30, 0.95);
-                border: 1px solid rgba(255, 255, 255, 0.12);
+        menu.setAttribute(Qt.WA_DeleteOnClose, True)
+        menu.setStyleSheet(f"""
+            QMenu {{
+                background: {bg_col};
+                border: 1px solid {border_col};
                 border-radius: 8px;
                 padding: 4px;
-                color: #ffffff;
+                color: {text_col};
                 font-size: 12.5px;
-            }
-            QMenu::item {
+            }}
+            QMenu::item {{
                 padding: 6px 20px;
                 border-radius: 5px;
-            }
-            QMenu::item:selected {
+            }}
+            QMenu::item:selected {{
                 background: rgba(56, 189, 248, 0.25);
-                color: #ffffff;
-            }
-            QMenu::separator {
+                color: {text_col};
+            }}
+            QMenu::separator {{
                 height: 1px;
-                background: rgba(255, 255, 255, 0.10);
+                background: {sep_col};
                 margin: 4px 6px;
-            }
+            }}
         """)
 
         # New Folder
-        act_new_folder = menu.addAction(SvgIconHelper.icon("folder_plus", "#38bdf8", 14), _("New Folder (Ctrl+Shift+N)"))
+        act_new_folder = menu.addAction(SvgIconHelper.icon("folder_plus", icon_col, 14), _("New Folder (Ctrl+Shift+N)"))
         act_new_folder.triggered.connect(self.new_folder_requested.emit)
 
         # New File
-        act_new_file = menu.addAction(SvgIconHelper.icon("file_plus", "#38bdf8", 14), _("New Document"))
+        act_new_file = menu.addAction(SvgIconHelper.icon("file_plus", icon_col, 14), _("New Document"))
         act_new_file.triggered.connect(self.new_file_requested.emit)
 
         menu.addSeparator()
 
+        # Show Hidden Files Toggle
+        act_hidden = menu.addAction(SvgIconHelper.icon("dark_mode", icon_col, 14), _("Show Hidden Files (Ctrl+H)"))
+        act_hidden.setCheckable(True)
+        act_hidden.setChecked(self._show_hidden)
+        act_hidden.toggled.connect(self._toggle_hidden)
+
+        menu.addSeparator()
+
         # Terminal here
-        act_term = menu.addAction(SvgIconHelper.icon("terminal", "#38bdf8", 14), _("Open in Terminal"))
+        act_term = menu.addAction(SvgIconHelper.icon("terminal", icon_col, 14), _("Open in Terminal"))
         act_term.triggered.connect(self.open_terminal_requested.emit)
 
         menu.addSeparator()
@@ -242,7 +261,7 @@ class FilesToolbar(QFrame):
 
         # Refresh icons
         for btn in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh,
-                    self.btn_view_mode, self.btn_hidden, self.btn_more):
+                    self.btn_view_mode, self.btn_more):
             iname = btn.property("icon_name") or "settings"
             btn.setIcon(SvgIconHelper.icon(iname, btn_icon_col, 14))
 

@@ -209,6 +209,174 @@ class TestVitreFiles(unittest.TestCase):
         self.assertIsNotNone(win)
         self.assertTrue("Files" in win.windowTitle() or "Vitre" in win.windowTitle())
 
+    def test_toolbar_navigation_icons_and_views_translucency(self):
+        """Tests that toolbar navigation buttons use chevron_left (<), chevron_right (>), and views are translucent."""
+        toolbar = FilesToolbar()
+        self.assertEqual(toolbar.btn_back.property("icon_name"), "chevron_left")
+        self.assertEqual(toolbar.btn_forward.property("icon_name"), "chevron_right")
+        self.assertEqual(toolbar.btn_up.property("icon_name"), "chevron_up")
+
+        self.assertFalse(toolbar.btn_back.icon().isNull())
+        self.assertFalse(toolbar.btn_forward.icon().isNull())
+        self.assertFalse(toolbar.btn_up.icon().isNull())
+
+        # Test views translucency and styling
+        widget = create_files_widget(initial_path=self.temp_dir)
+        self.assertTrue(widget.grid_view.testAttribute(Qt.WA_TranslucentBackground))
+        self.assertTrue(widget.list_view.testAttribute(Qt.WA_TranslucentBackground))
+
+    def test_marquee_selection_and_context_menu(self):
+        """Tests that marquee rubber band selection and right-click context menu work in files views."""
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtCore import QPoint, QPointF, QEvent
+        from src.vitre_files.views import FilesGridView, FilesListView
+
+        widget = create_files_widget(initial_path=self.temp_dir)
+        widget.resize(800, 600)
+        widget.show()
+        QApplication.processEvents()
+
+        grid = widget.grid_view
+        self.assertTrue(grid.no_drag_scroll)
+        self.assertEqual(grid.rubber_band.parent(), grid.viewport())
+
+        # Test Marquee Selection via eventFilter
+        press_event = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            QPointF(0, 0),
+            QPointF(0, 0),
+            Qt.LeftButton,
+            Qt.LeftButton,
+            Qt.NoModifier
+        )
+        grid.eventFilter(grid.viewport(), press_event)
+        self.assertTrue(grid._marquee_active)
+        self.assertTrue(grid.rubber_band.isVisible())
+
+        # Move to drag
+        move_event = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(500, 500),
+            QPointF(500, 500),
+            Qt.LeftButton,
+            Qt.LeftButton,
+            Qt.NoModifier
+        )
+        grid.eventFilter(grid.viewport(), move_event)
+        self.assertGreater(len(grid._selected_items), 0)
+
+        # Release to finish
+        release_event = QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            QPointF(500, 500),
+            QPointF(500, 500),
+            Qt.LeftButton,
+            Qt.NoButton,
+            Qt.NoModifier
+        )
+        grid.eventFilter(grid.viewport(), release_event)
+        self.assertFalse(grid._marquee_active)
+        self.assertFalse(grid.rubber_band.isVisible())
+
+        # Test Right-Click Context Menu signal on Grid via ContextMenu event
+        from PySide6.QtGui import QContextMenuEvent
+        grid.context_menu_requested.disconnect()
+        context_emitted = []
+        grid.context_menu_requested.connect(lambda p: context_emitted.append(p))
+        context_event = QContextMenuEvent(
+            QContextMenuEvent.Mouse,
+            QPoint(20, 20),
+            QPoint(20, 20)
+        )
+        grid.eventFilter(grid.viewport(), context_event)
+        self.assertEqual(len(context_emitted), 1)
+
+        # Test Right-Click Context Menu on Card via ContextMenu event
+        if grid._cards:
+            card = grid._cards[0]
+            card_context_emitted = []
+            card.context_menu_requested.connect(lambda fi, p: card_context_emitted.append(fi))
+            card.contextMenuEvent(context_event)
+            self.assertEqual(len(card_context_emitted), 1)
+
+        # Test create_context_menu on FilesContentWidget
+        bg_menu = widget.create_context_menu()
+        self.assertIsNotNone(bg_menu)
+        self.assertGreater(len(bg_menu.actions()), 0)
+        bg_menu.close()
+
+        # Test with selection
+        if grid._cards:
+            grid._selected_items = [grid._cards[0].file_info]
+            item_menu = widget.create_context_menu()
+            self.assertIsNotNone(item_menu)
+            self.assertGreater(len(item_menu.actions()), 0)
+            item_menu.close()
+
+        widget.close()
+
+    def test_tab_bar_and_multi_tabs(self):
+        """Tests multi-tab file browsing lifecycle: create, switch, duplicate, close, navigate."""
+        widget = create_files_widget(initial_path=self.temp_dir)
+        self.assertEqual(len(widget._tabs), 1)
+        self.assertEqual(len(widget.tab_bar.get_tabs()), 1)
+
+        tab1_id = widget._active_tab_id
+        self.assertIsNotNone(tab1_id)
+
+        # Create Tab 2
+        tab2_id = widget.create_tab(initial_path=self.sub_dir, switch_to=True)
+        self.assertEqual(len(widget._tabs), 2)
+        self.assertEqual(widget._active_tab_id, tab2_id)
+        self.assertEqual(widget.service.current_path, self.sub_dir.resolve())
+
+        # Test Next / Prev Tab
+        widget.next_tab()
+        self.assertEqual(widget._active_tab_id, tab1_id)
+        self.assertEqual(widget.service.current_path, self.temp_dir.resolve())
+
+        widget.prev_tab()
+        self.assertEqual(widget._active_tab_id, tab2_id)
+
+        # Duplicate Tab 2
+        widget.duplicate_tab(tab2_id)
+        self.assertEqual(len(widget._tabs), 3)
+
+        # Close Other Tabs
+        widget.close_other_tabs(tab1_id)
+        self.assertEqual(len(widget._tabs), 1)
+        self.assertEqual(widget._active_tab_id, tab1_id)
+
+        # Test dynamic tab title update on navigation
+        widget.service.set_path(self.sub_dir)
+        tabs = widget.tab_bar.get_tabs()
+        self.assertEqual(tabs[0]._title, "Subfolder")
+
+        widget.close()
+
+    def test_hidden_files_in_menu(self):
+        """Tests that hidden files button was moved to menus and functions properly."""
+        widget = create_files_widget(initial_path=self.temp_dir)
+        
+        # Toolbar btn_hidden should no longer exist as a standalone widget
+        self.assertFalse(hasattr(widget.toolbar, "btn_hidden"))
+
+        # Hidden files is initially False
+        self.assertFalse(widget.service.show_hidden)
+
+        # Toggle hidden files
+        widget._toggle_hidden_files()
+        self.assertTrue(widget.service.show_hidden)
+        self.assertTrue(widget.toolbar._show_hidden)
+
+        # Toggle back
+        widget._toggle_hidden_files()
+        self.assertFalse(widget.service.show_hidden)
+        self.assertFalse(widget.toolbar._show_hidden)
+
+        widget.close()
+
 
 if __name__ == "__main__":
     unittest.main()
+
