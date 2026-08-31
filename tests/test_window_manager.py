@@ -311,7 +311,8 @@ class TestVitreWindowManager(unittest.TestCase):
             Qt.KeyboardModifier.NoModifier
         )
         container.eventFilter(container.scroll_area.viewport(), hover_ev)
-        self.assertEqual(container.cursor().shape(), Qt.CursorShape.SizeHorCursor)
+        self.assertIn(container.cursor().shape(), (Qt.CursorShape.SizeHorCursor, Qt.CursorShape.BitmapCursor))
+        self.assertFalse(container.cursor().pixmap().isNull())
 
         # 2. Press left click on the edge: should initiate resizing (edge 2 = Right)
         press_ev = QMouseEvent(
@@ -353,6 +354,99 @@ class TestVitreWindowManager(unittest.TestCase):
         handled_rel = container.eventFilter(container.scroll_area.viewport(), release_ev)
         self.assertTrue(handled_rel)
         self.assertFalse(container._resizing)
+
+    def test_multi_instance_window_opening(self):
+        """Tests opening 3 separate windows for multi-instance apps (e.g. vitre-terminal)."""
+        c1 = self.wm.open_app(
+            app_id="vitre-terminal",
+            title="Terminal 1",
+            content_factory=lambda: QLabel("Term 1")
+        )
+        c2 = self.wm.open_app(
+            app_id="vitre-terminal",
+            title="Terminal 2",
+            content_factory=lambda: QLabel("Term 2")
+        )
+        c3 = self.wm.open_app(
+            app_id="vitre-terminal",
+            title="Terminal 3",
+            content_factory=lambda: QLabel("Term 3")
+        )
+
+        self.assertNotEqual(c1, c2)
+        self.assertNotEqual(c2, c3)
+        self.assertEqual(self.wm.get_window_count_for_app("vitre-terminal"), 3)
+        self.assertEqual(self.wm.get_app_window_counts()["vitre-terminal"], 3)
+        self.assertEqual(len(self.wm.get_windows_for_app("vitre-terminal")), 3)
+        self.assertEqual(self.wm.active_window, c3)
+
+        # Closing one window should reduce count to 2
+        c2.close_window()
+        self.assertEqual(self.wm.get_window_count_for_app("vitre-terminal"), 2)
+
+    def test_single_instance_restriction_settings_and_store(self):
+        """Tests that Settings and Store are restricted to 1 instance and focus existing on reopen."""
+        s1 = self.wm.open_app(
+            app_id="vitre-settings",
+            title="Ayarlar",
+            content_factory=lambda: QLabel("Settings")
+        )
+        s2 = self.wm.open_app(
+            app_id="vitre-settings",
+            title="Ayarlar Reopen",
+            content_factory=lambda: QLabel("Settings 2")
+        )
+
+        self.assertEqual(s1, s2)
+        self.assertEqual(self.wm.get_window_count_for_app("vitre-settings"), 1)
+
+        st1 = self.wm.open_app(
+            app_id="vitre-store",
+            title="Mağaza",
+            content_factory=lambda: QLabel("Store")
+        )
+        st2 = self.wm.open_app(
+            app_id="vitre-store",
+            title="Mağaza Reopen",
+            content_factory=lambda: QLabel("Store 2")
+        )
+
+        self.assertEqual(st1, st2)
+        self.assertEqual(self.wm.get_window_count_for_app("vitre-store"), 1)
+
+    def test_dock_app_button_multi_instance_indicators(self):
+        """Tests DockAppButton multi-dot indicator rendering."""
+        from src.vitre_shell.widgets import DockAppButton
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+
+        theme = Theme(config)
+        btn = DockAppButton(
+            app={"id": "vitre-terminal", "name": "Terminal", "exec": "vitre-terminal", "icon": "terminal"},
+            theme=theme
+        )
+
+        # 0 instances: not running
+        btn.set_running(0)
+        self.assertFalse(btn.running)
+        self.assertEqual(btn.instance_count, 0)
+
+        # 1 instance: 1 dot
+        btn.set_running(1)
+        self.assertTrue(btn.running)
+        self.assertEqual(btn.instance_count, 1)
+
+        # 2 instances: 2 dots
+        btn.set_running(2)
+        self.assertTrue(btn.running)
+        self.assertEqual(btn.instance_count, 2)
+
+        # 3 instances: 3 dots
+        btn.set_running(3)
+        self.assertTrue(btn.running)
+        self.assertEqual(btn.instance_count, 3)
+
+        btn.deleteLater()
 
 
 if __name__ == "__main__":

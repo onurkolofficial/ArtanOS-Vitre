@@ -3,5 +3,5 @@ Name=Artan Linux Desktop
 Comment=Modern, modüler ve hafif Debian tabanlı Vitre Masaüstü Ortamı
 Exec=/usr/bin/vitre-session
 Type=Application
-DesktopNames=Artan Linux
-Keywords=wayland;desktop;session;linos;
+DesktopNames=Vitre
+Keywords=wayland;desktop;session;artan;vitre;

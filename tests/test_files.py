@@ -24,6 +24,7 @@ from src.vitre_files.operations import FileOperations, clipboard
 from src.vitre_files.sidebar import PlacesSidebar
 from src.vitre_files.breadcrumb import BreadcrumbBar
 from src.vitre_files.toolbar import FilesToolbar
+from src.vitre_shell.i18n import _
 from src.vitre_files.dialogs import FilePropertiesDialog, NewItemDialog
 from src.vitre_files.window import FilesContentWidget, VitreFilesWindow, create_files_widget
 
@@ -342,6 +343,11 @@ class TestVitreFiles(unittest.TestCase):
         widget.duplicate_tab(tab2_id)
         self.assertEqual(len(widget._tabs), 3)
 
+        # Create Tab 3 without initial_path (should default to Path.home())
+        tab3_id = widget.create_tab(switch_to=True)
+        self.assertEqual(widget.service.current_path, Path.home().resolve())
+        self.assertEqual(widget.tab_bar.get_tab(tab3_id)._title, _("Home"))
+
         # Close Other Tabs
         widget.close_other_tabs(tab1_id)
         self.assertEqual(len(widget._tabs), 1)
@@ -375,6 +381,156 @@ class TestVitreFiles(unittest.TestCase):
         self.assertFalse(widget.toolbar._show_hidden)
 
         widget.close()
+
+    def test_double_click_folder_navigation(self):
+        """Tests that double-clicking a folder in the views navigates into that directory."""
+        widget = create_files_widget(initial_path=self.temp_dir)
+        self.assertEqual(widget.service.current_path, self.temp_dir.resolve())
+
+        # Simulate double click on Subfolder
+        fi_sub = FileInfo(self.sub_dir)
+        widget._on_item_opened(fi_sub)
+
+        # Service current path should have updated to Subfolder
+        self.assertEqual(widget.service.current_path, self.sub_dir.resolve())
+        self.assertEqual(widget.toolbar.current_path, self.sub_dir.resolve())
+        self.assertTrue(widget.service.can_go_back())
+
+        widget.close()
+
+    def test_desktop_folder_and_shortcuts_layer_synchronization(self):
+        """Tests live synchronization between Desktop directory and DesktopShortcutsLayer."""
+        from src.vitre_shell.widgets import DesktopShortcutsLayer
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.bridge import ServiceBridge
+        from src.vitre_shell.core.config import config
+
+        theme = Theme(config)
+        bridge = ServiceBridge()
+
+        # Create temporary Desktop layer pointing to self.temp_dir
+        layer = DesktopShortcutsLayer(bridge, theme)
+        layer.desktop_dir = self.temp_dir
+        layer.load_desktop_items()
+
+        # Verify buttons were created for items in self.temp_dir
+        btn_names = [b.text() for b in layer.buttons]
+        self.assertIn("Subfolder", btn_names)
+        self.assertIn("sample.txt", btn_names)
+
+        # Create a new folder on Desktop: "ProjectX"
+        new_folder = self.temp_dir / "ProjectX"
+        new_folder.mkdir()
+        layer.load_desktop_items()
+
+        self.assertIn("ProjectX", [b.text() for b in layer.buttons])
+
+        # Delete "sample.txt"
+        self.file_txt.unlink()
+        layer.load_desktop_items()
+        self.assertNotIn("sample.txt", [b.text() for b in layer.buttons])
+
+        # Add shortcut via drag & drop simulation
+        app_data = {"name": "Test Editor", "icon": "edit", "exec": "vitre-editor"}
+        layer.add_shortcut_at(app_data, layer.rect().center())
+
+        desktop_files = [f.name for f in self.temp_dir.iterdir()]
+        self.assertTrue(any("test_editor" in f for f in desktop_files))
+
+        layer.close()
+
+    def test_inline_renaming_grid_card(self):
+        """Tests inline renaming on a FileGridCard without opening modal dialog."""
+        from src.vitre_files.views import FileGridCard
+        fi = FileInfo(self.file_txt)
+        card = FileGridCard(fi)
+        card.show()
+
+        self.assertFalse(card.name_lbl.isHidden())
+        self.assertTrue(card.name_edit.isHidden())
+
+        # Start inline rename
+        card.start_rename()
+        self.assertFalse(card.name_lbl.isVisible())
+        self.assertTrue(card.name_edit.isVisible())
+        self.assertEqual(card.name_edit.text(), "sample.txt")
+
+        # Type new name and commit
+        card.name_edit.setText("renamed_sample.txt")
+        card._commit_rename()
+
+        self.assertFalse(card.name_lbl.isHidden())
+        self.assertTrue(card.name_edit.isHidden())
+        self.assertTrue((self.temp_dir / "renamed_sample.txt").exists())
+        self.assertFalse((self.temp_dir / "sample.txt").exists())
+
+        card.deleteLater()
+
+    def test_drag_and_drop_onto_folder(self):
+        """Tests moving files by dropping them onto a folder card."""
+        from src.vitre_files.views import FileGridCard
+        import json
+        from PySide6.QtCore import QMimeData
+        from PySide6.QtGui import QDropEvent
+
+        # Create two files to drag
+        f1 = self.temp_dir / "file1.txt"
+        f1.write_text("1", encoding="utf-8")
+        f2 = self.temp_dir / "file2.txt"
+        f2.write_text("2", encoding="utf-8")
+
+        # Destination folder card
+        fi_sub = FileInfo(self.sub_dir)
+        folder_card = FileGridCard(fi_sub)
+
+        # Build mime data
+        mime = QMimeData()
+        sources = [str(f1.resolve()), str(f2.resolve())]
+        mime.setData("application/x-vitre-files", json.dumps(sources).encode("utf-8"))
+
+        # Verify folder card accepts drop
+        self.assertTrue(folder_card._can_accept_drop(mime))
+
+        # Perform move
+        extracted = folder_card._extract_drag_paths(mime)
+        ok = FileOperations.move_items(extracted, self.sub_dir)
+        self.assertTrue(ok)
+
+        # Verify files were moved into Subfolder
+        self.assertTrue((self.sub_dir / "file1.txt").exists())
+        self.assertTrue((self.sub_dir / "file2.txt").exists())
+        self.assertFalse(f1.exists())
+        self.assertFalse(f2.exists())
+
+        folder_card.deleteLater()
+
+    def test_auto_incrementing_names_on_conflict(self):
+        """Tests that creating existing folders and files auto-increments with (1), (2), etc."""
+        # Folders
+        p1 = FileOperations.create_folder(self.temp_dir, "Proje")
+        self.assertEqual(p1.name, "Proje")
+        self.assertTrue(p1.exists())
+
+        p2 = FileOperations.create_folder(self.temp_dir, "Proje")
+        self.assertEqual(p2.name, "Proje (1)")
+        self.assertTrue(p2.exists())
+
+        p3 = FileOperations.create_folder(self.temp_dir, "Proje")
+        self.assertEqual(p3.name, "Proje (2)")
+        self.assertTrue(p3.exists())
+
+        # Files
+        d1 = FileOperations.create_file(self.temp_dir, "Rapor.txt")
+        self.assertEqual(d1.name, "Rapor.txt")
+        self.assertTrue(d1.exists())
+
+        d2 = FileOperations.create_file(self.temp_dir, "Rapor.txt")
+        self.assertEqual(d2.name, "Rapor (1).txt")
+        self.assertTrue(d2.exists())
+
+        d3 = FileOperations.create_file(self.temp_dir, "Rapor.txt")
+        self.assertEqual(d3.name, "Rapor (2).txt")
+        self.assertTrue(d3.exists())
 
 
 if __name__ == "__main__":

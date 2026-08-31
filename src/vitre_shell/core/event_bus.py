@@ -34,11 +34,20 @@ class EventBus:
 
     def emit(self, event_name: str, *args: Any, **kwargs: Any) -> None:
         if event_name in self._subscribers:
-            for callback in self._subscribers[event_name]:
+            dead_callbacks = []
+            for callback in list(self._subscribers[event_name]):
                 try:
                     callback(*args, **kwargs)
+                except RuntimeError as e:
+                    if "Internal C++ object" in str(e) or "already deleted" in str(e):
+                        dead_callbacks.append(callback)
+                    else:
+                        logger.error(f"Error handling event '{event_name}': {e}", exc_info=True)
                 except Exception as e:
                     logger.error(f"Error handling event '{event_name}': {e}", exc_info=True)
+
+            for dead in dead_callbacks:
+                self.unsubscribe(event_name, dead)
 
 
 bus = EventBus()

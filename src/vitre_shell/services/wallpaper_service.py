@@ -13,10 +13,12 @@ logger = logging.getLogger("Artan Linux.Wallpaper")
 
 WALLPAPER_DIRS = [
     Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",
-    Path(__file__).resolve().parents[3] / "wallpapers" if len(Path(__file__).resolve().parents) > 3 else Path("/usr/share/backgrounds/linos"),
+    Path(__file__).resolve().parents[2] / "wallpapers" if len(Path(__file__).resolve().parents) > 2 else Path("/usr/share/backgrounds/artan"),
+    Path("/usr/share/backgrounds/artan"),
     Path("/usr/share/backgrounds/linos"),
-    Path("/usr/share/linos/wallpapers"),
-    Path("/usr/lib/linos/wallpapers"),
+    Path("/usr/share/artan/wallpapers"),
+    Path("/usr/lib/artan/wallpapers"),
+    Path("/usr/lib/vitre/wallpapers"),
     Path.home() / "Pictures" / "Wallpapers",
     Path.home() / ".local/share/wallpapers",
 ]

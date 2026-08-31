@@ -10,6 +10,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
 # Ensure QApplication instance exists
@@ -275,6 +276,28 @@ class TestVitreSettings(unittest.TestCase):
             cur_p = cursor_service.get_cursor("pointer")
             self.assertIsNotNone(cur_p)
             self.assertFalse(cur_p.pixmap().isNull())
+
+        # Test all standard and resize vector cursor shapes
+        for shape in [
+            "arrow", "pointer", "hand", "ibeam", "size_hor", "size_ver",
+            "size_fdiag", "size_bdiag", "size_all", "move", "busy", "wait",
+            "forbidden", "not_allowed", "cross"
+        ]:
+            cur_shape = cursor_service.cursor(shape)
+            self.assertIsNotNone(cur_shape)
+            self.assertFalse(cur_shape.pixmap().isNull(), f"Cursor '{shape}' should produce a valid pixmap")
+
+        # Test Qt.CursorShape enum mappings
+        for enum_shape in [
+            Qt.CursorShape.ArrowCursor, Qt.CursorShape.PointingHandCursor,
+            Qt.CursorShape.IBeamCursor, Qt.CursorShape.SizeHorCursor,
+            Qt.CursorShape.SizeVerCursor, Qt.CursorShape.SizeFDiagCursor,
+            Qt.CursorShape.SizeBDiagCursor, Qt.CursorShape.SizeAllCursor,
+            Qt.CursorShape.WaitCursor, Qt.CursorShape.ForbiddenCursor
+        ]:
+            cur_enum = cursor_service.cursor(enum_shape)
+            self.assertIsNotNone(cur_enum)
+            self.assertFalse(cur_enum.pixmap().isNull())
 
         # Test size
         cursor_service.set_size(32)

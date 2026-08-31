@@ -1,10 +1,10 @@
 #!/bin/sh
-# LinOS Desktop Environment - Session Starter (Native / PySide6)
+# Vitre Desktop Environment - Session Starter (Native / PySide6)
 # Boots a Wayland compositor (labwc / sway / wayfire / weston) and launches the PySide6 shell.
 # Fully optimized for bare-metal GPUs and Virtual Machines (VirtualBox, QEMU, VMware).
 
-export XDG_CURRENT_DESKTOP=LinOS
-export XDG_SESSION_DESKTOP=LinOS
+export XDG_CURRENT_DESKTOP=Vitre
+export XDG_SESSION_DESKTOP=Vitre
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export GDK_BACKEND="wayland,x11"
 export MOZ_ENABLE_WAYLAND=1
@@ -15,15 +15,26 @@ fi
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
-CONFIG_DIR=/usr/lib/linos/config/wayland
-LOG=/tmp/linos-session.log
-echo "[$(date)] linos-session (native) başladı" > "$LOG"
+if [ -d "/usr/lib/artan/config/wayland" ]; then
+  CONFIG_DIR=/usr/lib/artan/config/wayland
+  export PYTHONPATH="/usr/lib/artan:$PYTHONPATH"
+elif [ -d "/usr/lib/vitre/config/wayland" ]; then
+  CONFIG_DIR=/usr/lib/vitre/config/wayland
+  export PYTHONPATH="/usr/lib/vitre:$PYTHONPATH"
+else
+  CONFIG_DIR="$(cd "$(dirname "$0")" && pwd)"
+  PROJECT_ROOT="$(cd "$CONFIG_DIR/../.." && pwd)"
+  export PYTHONPATH="$PROJECT_ROOT:$PYTHONPATH"
+fi
+
+LOG=/tmp/vitre-session.log
+echo "[$(date)] vitre-session (native) başladı" > "$LOG"
 
 # PipeWire (best-effort)
 systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
 
 cleanup_clients() {
-  pkill -f "linos_shell/main.py" 2>/dev/null || true
+  pkill -f "vitre_shell/main.py" 2>/dev/null || true
   pkill -x swaybg 2>/dev/null || true
   pkill -x picom 2>/dev/null || true
 }
@@ -90,7 +101,7 @@ for cand in $CANDIDATES; do
       [ -S "$f" ] && export WAYLAND_DISPLAY=$(basename "$f") && break
     done
     echo "[$(date)] Başarılı! WAYLAND_DISPLAY=$WAYLAND_DISPLAY (Compositor: $cand)" >> "$LOG"
-    # Always launch LinOS Desktop autostart once WAYLAND_DISPLAY is confirmed active!
+    # Always launch Vitre Desktop autostart once WAYLAND_DISPLAY is confirmed active!
     "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
     wait "$PID"
     cleanup_clients

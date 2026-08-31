@@ -58,8 +58,8 @@ if [ -z "$VGA" ]; then
   fi
 fi
 
-DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/Artan Linux-1.0-amd64.iso"
-DISK_IMAGE="$PROJECT_ROOT/build-iso/output/linos-test-disk.qcow2"
+DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/Artan-Linux-1.0.0.202609-amd64.iso"
+DISK_IMAGE="$PROJECT_ROOT/build-iso/output/artan-test-disk.qcow2"
 DISK_SIZE="20G"
 
 # Resolve ISO path (argument > default name > first ISO in output/)

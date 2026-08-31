@@ -88,9 +88,10 @@ lb config \
   --memtest "memtest86+" \
   --win32-loader false
 
-# Copy package lists
+# Copy package lists (Clean CRLF, comments and empty lines)
+echo "[+] Paket listesi temizleniyor ve hazırlanıyor..."
 mkdir -p config/package-lists
-cp "$SCRIPT_DIR/package-list.chroot" config/package-lists/artan.list.chroot
+tr -d '\r' < "$SCRIPT_DIR/package-list.chroot" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^#' | grep -v '^$' > config/package-lists/artan.list.chroot
 
 # Copy Custom Artan Linux Bootloaders
 echo "[+] Artan Linux Özel GRUB2 Başlatıcı Yapılandırması ekleniyor..."
@@ -99,15 +100,23 @@ if [ -d "$PROJECT_ROOT/config/bootloaders" ]; then
   cp -r "$PROJECT_ROOT/config/bootloaders"/* config/bootloaders/ 2>/dev/null || true
 fi
 
-# Copy GRUB themes and configs into binary and chroot overlays
+# Copy GRUB themes and configs into bootloaders, binary, and chroot overlays
+mkdir -p config/bootloaders/grub-efi/themes/artan
+mkdir -p config/bootloaders/grub-pc/themes/artan
 mkdir -p config/includes.binary/boot/grub/themes/artan
+mkdir -p config/includes.binary/themes/artan
 mkdir -p config/includes.binary/boot/grub/fonts
 mkdir -p config/includes.chroot/boot/grub/themes/artan
+mkdir -p config/includes.chroot/usr/share/grub/themes/artan
 mkdir -p config/includes.chroot/boot/grub/fonts
 
 if [ -d "$PROJECT_ROOT/config/grub/themes/artan" ]; then
+  cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/bootloaders/grub-efi/themes/artan/ 2>/dev/null || true
+  cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/bootloaders/grub-pc/themes/artan/ 2>/dev/null || true
   cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/includes.binary/boot/grub/themes/artan/ 2>/dev/null || true
+  cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/includes.binary/themes/artan/ 2>/dev/null || true
   cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/includes.chroot/boot/grub/themes/artan/ 2>/dev/null || true
+  cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/includes.chroot/usr/share/grub/themes/artan/ 2>/dev/null || true
 fi
 
 if [ -f "$PROJECT_ROOT/config/bootloaders/grub-pc/grub.cfg" ]; then
@@ -124,6 +133,8 @@ for font_loc in \
   "/boot/grub/fonts/unicode.pf2" \
   "/usr/share/grub2/unicode.pf2"; do
   if [ -f "$font_loc" ]; then
+    cp "$font_loc" config/bootloaders/grub-efi/unicode.pf2 2>/dev/null || true
+    cp "$font_loc" config/bootloaders/grub-pc/unicode.pf2 2>/dev/null || true
     cp "$font_loc" config/includes.binary/boot/grub/unicode.pf2 2>/dev/null || true
     cp "$font_loc" config/includes.binary/boot/grub/fonts/unicode.pf2 2>/dev/null || true
     cp "$font_loc" config/includes.binary/boot/grub/themes/artan/unicode.pf2 2>/dev/null || true
@@ -344,6 +355,18 @@ if [ -d binary/live ]; then
 fi
 EOF
 chmod +x config/hooks/live/01-kernel-symlinks.binary
+
+# Universal CRLF normalization on text/script files only (NEVER touch binary files like PNG, JPG, PF2)
+echo "[+] Yapılandırma ve kanca dosyalarının satır sonları (CRLF -> LF) normalize ediliyor..."
+find config/ -type f \( \
+  -name "*.sh" -o -name "*.cfg" -o -name "*.txt" -o -name "*.desktop" \
+  -o -name "*.conf" -o -name "*.service" -o -name "*.xml" -o -name "*.ini" \
+  -o -name "*.json" -o -name "*.py" -o -name "*.chroot" -o -name "*.list" \
+  -o -name "*.binary" -o -name "*.script" -o -name "*.plymouth" \
+  -o -name "autostart" -o -name "environment" -o -name "os-release" \
+  -o -name "lsb-release" -o -name "issue" -o -name "hostname" \
+  -o -name "vitre-*" -o -name "artan-*" \
+\) -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 
 echo "[+] ISO İmajı Derleniyor (Bu işlem internet hızınıza bağlı olarak birkaç dakika sürebilir)..."
 lb build

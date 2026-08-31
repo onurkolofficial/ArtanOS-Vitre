@@ -321,6 +321,41 @@ class TestNativeWidgets(unittest.TestCase):
         submenu = menu.addMenu("Alt Menü")
         self.assertIsInstance(submenu, QVitreMenu)
 
+    def test_desktop_shortcut_inline_rename(self):
+        import tempfile
+        from src.vitre_shell.widgets import DesktopShortcutsLayer, DesktopShortcutItem
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmppath = Path(tmpdir)
+            doc_file = tmppath / "Belge.txt"
+            doc_file.write_text("test", encoding="utf-8")
+
+            layer = DesktopShortcutsLayer(self.bridge, self.theme)
+            layer.desktop_dir = tmppath
+            layer.load_desktop_items()
+
+            self.assertEqual(len(layer.buttons), 1)
+            item = layer.buttons[0]
+            item.show()
+
+            # Trigger inline rename
+            item.start_rename()
+            self.assertFalse(item.name_edit.isHidden())
+            self.assertEqual(item.name_edit.text(), "Belge.txt")
+
+            # Commit rename
+            item.name_edit.setText("YeniBelge.txt")
+            item._commit_rename()
+
+            self.assertTrue((tmppath / "YeniBelge.txt").exists())
+            self.assertFalse(doc_file.exists())
+
+            # Verify layer refreshed with new item
+            self.assertEqual(len(layer.buttons), 1)
+            self.assertEqual(layer.buttons[0].text(), "YeniBelge.txt")
+
+            layer.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()

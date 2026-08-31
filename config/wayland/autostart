@@ -2,10 +2,21 @@
 # Artan Linux Native Shell - Autostart Script
 # Runs inside the active Wayland compositor (labwc / wayfire / sway / weston) or X11 session.
 
-export XDG_CURRENT_DESKTOP=Artan Linux
-export XDG_SESSION_DESKTOP=Artan Linux
+export XDG_CURRENT_DESKTOP=Vitre
+export XDG_SESSION_DESKTOP=Vitre
 export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
-export PYTHONPATH="/usr/lib/linos:$PYTHONPATH"
+
+# Resolve Artan / Vitre root directory
+if [ -d "/usr/lib/artan" ]; then
+  ARTAN_ROOT="/usr/lib/artan"
+elif [ -d "/usr/lib/vitre" ]; then
+  ARTAN_ROOT="/usr/lib/vitre"
+else
+  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+  ARTAN_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+fi
+
+export PYTHONPATH="$ARTAN_ROOT:$PYTHONPATH"
 
 if [ -n "$WAYLAND_DISPLAY" ]; then
   export QT_QPA_PLATFORM="wayland;xcb"
@@ -13,8 +24,8 @@ else
   export QT_QPA_PLATFORM="xcb"
 fi
 
-LOG=/tmp/linos.log
-echo "[$(date)] native autostart başladı (WAYLAND_DISPLAY=$WAYLAND_DISPLAY, DISPLAY=$DISPLAY)" > "$LOG"
+LOG=/tmp/vitre.log
+echo "[$(date)] native autostart başladı (WAYLAND_DISPLAY=$WAYLAND_DISPLAY, DISPLAY=$DISPLAY, ARTAN_ROOT=$ARTAN_ROOT)" > "$LOG"
 
 # 0. Sanal Makine Otomatik Çözünürlük ve Misafir Entegrasyonu (QEMU / VirtualBox)
 if command -v wlr-randr >/dev/null 2>&1; then
@@ -35,17 +46,17 @@ fi
 
 # 1. Background Wallpaper Immediate Fallback (swaybg)
 WP_IMG=""
-USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/linos"
+USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/artan"
 
 # A. Check direct current_wallpaper file saved by wallpaper_service
 if [ -f "$USER_CFG/current_wallpaper" ]; then
   C_WP=$(cat "$USER_CFG/current_wallpaper" 2>/dev/null)
   if [ -f "$C_WP" ]; then
     WP_IMG="$C_WP"
-  elif [ -f "/usr/share/backgrounds/linos/$C_WP" ]; then
-    WP_IMG="/usr/share/backgrounds/linos/$C_WP"
-  elif [ -f "/usr/lib/linos/wallpapers/$C_WP" ]; then
-    WP_IMG="/usr/lib/linos/wallpapers/$C_WP"
+  elif [ -f "/usr/share/backgrounds/artan/$C_WP" ]; then
+    WP_IMG="/usr/share/backgrounds/artan/$C_WP"
+  elif [ -f "$ARTAN_ROOT/wallpapers/$C_WP" ]; then
+    WP_IMG="$ARTAN_ROOT/wallpapers/$C_WP"
   elif [ -f "$HOME/Pictures/Wallpapers/$C_WP" ]; then
     WP_IMG="$HOME/Pictures/Wallpapers/$C_WP"
   fi
@@ -57,10 +68,10 @@ if [ -z "$WP_IMG" ] && [ -f "$USER_CFG/config.json" ]; then
   if [ -n "$C_WP" ]; then
     if [ -f "$C_WP" ]; then
       WP_IMG="$C_WP"
-    elif [ -f "/usr/share/backgrounds/linos/$C_WP" ]; then
-      WP_IMG="/usr/share/backgrounds/linos/$C_WP"
-    elif [ -f "/usr/lib/linos/wallpapers/$C_WP" ]; then
-      WP_IMG="/usr/lib/linos/wallpapers/$C_WP"
+    elif [ -f "/usr/share/backgrounds/artan/$C_WP" ]; then
+      WP_IMG="/usr/share/backgrounds/artan/$C_WP"
+    elif [ -f "$ARTAN_ROOT/wallpapers/$C_WP" ]; then
+      WP_IMG="$ARTAN_ROOT/wallpapers/$C_WP"
     fi
   fi
 fi
@@ -68,10 +79,10 @@ fi
 # C. Default system fallback: wallpaper_3.jpg (Artan Linux Default) -> wallpaper_*.jpg
 if [ -z "$WP_IMG" ] || [ ! -f "$WP_IMG" ]; then
   for cand in \
-    /usr/share/backgrounds/linos/wallpaper_3.jpg \
-    /usr/lib/linos/wallpapers/wallpaper_3.jpg \
-    /usr/share/backgrounds/linos/*.jpg \
-    /usr/share/backgrounds/linos/*.png; do
+    /usr/share/backgrounds/artan/wallpaper_3.jpg \
+    "$ARTAN_ROOT/wallpapers/wallpaper_3.jpg" \
+    /usr/share/backgrounds/artan/*.jpg \
+    /usr/share/backgrounds/artan/*.png; do
     if [ -f "$cand" ]; then
       WP_IMG="$cand"
       break
@@ -89,8 +100,8 @@ pkill -f "vitre_shell/main.py" 2>/dev/null || true
 sleep 0.3
 
 # 3. Launch Artan Linux Native Desktop Shell
-echo "[$(date)] vitre-shell python başlatılıyor..." >> "$LOG"
-python3 /usr/lib/linos/src/vitre_shell/main.py >>"$LOG" 2>&1 &
+echo "[$(date)] vitre-shell python başlatılıyor ($ARTAN_ROOT/src/vitre_shell/main.py)..." >> "$LOG"
+python3 "$ARTAN_ROOT/src/vitre_shell/main.py" >>"$LOG" 2>&1 &
 SHELL_PID=$!
 echo "$SHELL_PID" > /tmp/vitre-shell.pid
 echo "[$(date)] vitre-shell PID: $SHELL_PID" >> "$LOG"

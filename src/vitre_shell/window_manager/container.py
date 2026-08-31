@@ -29,6 +29,7 @@ from PySide6.QtGui import (
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.core.blur import SharedBlurProvider
+from src.vitre_shell.services.cursor_service import cursor_service
 
 RESIZE_MARGIN = 8
 
@@ -88,7 +89,7 @@ class VitreTitleBar(QFrame):
         self.btn_min.setFixedSize(28, 28)
         self.btn_min.setIconSize(QSize(12, 12))
         self.btn_min.setToolTip("Simge Durumuna Küçült")
-        self.btn_min.setCursor(Qt.PointingHandCursor)
+        self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_min.clicked.connect(self.container.minimize)
         layout.addWidget(self.btn_min)
 
@@ -96,7 +97,7 @@ class VitreTitleBar(QFrame):
         self.btn_max.setFixedSize(28, 28)
         self.btn_max.setIconSize(QSize(12, 12))
         self.btn_max.setToolTip("Ekranı Kapla")
-        self.btn_max.setCursor(Qt.PointingHandCursor)
+        self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_max.clicked.connect(self.container.toggle_maximize)
         layout.addWidget(self.btn_max)
 
@@ -104,7 +105,7 @@ class VitreTitleBar(QFrame):
         self.btn_close.setFixedSize(28, 28)
         self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setToolTip("Kapat (Alt+F4)")
-        self.btn_close.setCursor(Qt.PointingHandCursor)
+        self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_close.clicked.connect(self.container.close_window)
         layout.addWidget(self.btn_close)
 
@@ -774,15 +775,15 @@ class VitreWindowContainer(QWidget):
 
     def _update_cursor_for_edge(self, edge: int):
         if edge in (1, 2):
-            self.setCursor(Qt.CursorShape.SizeHorCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeHorCursor))
         elif edge in (4, 8):
-            self.setCursor(Qt.CursorShape.SizeVerCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeVerCursor))
         elif edge in (1 | 4, 2 | 8):
-            self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeFDiagCursor))
         elif edge in (2 | 4, 1 | 8):
-            self.setCursor(Qt.CursorShape.SizeBDiagCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeBDiagCursor))
         else:
-            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.ArrowCursor))
 
     def _perform_resize(self, global_pos: QPoint):
         if not self._drag_pos:

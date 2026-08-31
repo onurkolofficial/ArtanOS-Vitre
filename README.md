@@ -21,6 +21,12 @@
 
 ---
 
+## 🤖 Artificial Intelligence Notice
+
+> **Notice:** AI models were utilized during the development of this project.
+
+---
+
 ## ✨ Key Features
 
 - 🖥️ **Vitre DE Desktop Shell (`vitre-shell`)** — Pure native PySide6/Qt6 desktop environment with dynamic real-time blur, frosted acrylic glass styling, interactive top/bottom panels, workspace switcher, and flyout quick settings.
@@ -170,12 +176,6 @@ make qemu-uefi   # UEFI Mode (Recommended)
 3. Commit your changes (`git commit -m 'Add amazing feature'`)
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
-
----
-
-## 🤖 Artificial Intelligence Notice
-
-> **Notice:** AI models were utilized during the development of this project.
 
 ---
 

@@ -23,11 +23,11 @@ title-text: ""
     icon_width = 20
     icon_height = 20
 
-    item_font = "Unifont Regular 16"
+    item_font = "GNU Unifont Regular 16"
     item_color = "#cbd5e1"
 
     # Modern translucent glass pill highlight
-    selected_item_font = "Unifont Regular 16"
+    selected_item_font = "GNU Unifont Regular 16"
     selected_item_color = "#ffffff"
     selected_item_pixmap_style = "select_*.png"
 }
@@ -44,5 +44,5 @@ title-text: ""
     height = 24
     align = "center"
     color = "#38bdf8"
-    font = "Unifont Regular 16"
+    font = "GNU Unifont Regular 16"
 }

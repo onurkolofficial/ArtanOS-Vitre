@@ -1,30 +1,37 @@
 """
 Vitre Shell Window Manager
-Central management of all embedded in-process desktop windows.
+Central management of embedded in-process desktop windows with multi-instance support.
 """
 
-from typing import Dict, Optional, List, Callable
+import uuid
+from typing import Dict, Optional, List, Callable, Union
 from PySide6.QtCore import QObject, Signal, QSize, QPoint, QRect
 from PySide6.QtWidgets import QWidget
 
 from src.vitre_shell.window_manager.container import VitreWindowContainer, WindowState
 
+# Applications that are restricted to a single window instance (Settings and Store)
+SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store"}
+
 
 class VitreWindowManager(QObject):
     """
-    Manages opening, stacking, maximizing, minimizing, and focusing embedded
-    Artan Linux application windows on the Desktop.
+    Manages opening, stacking, maximizing, minimizing, multi-instance lifecycle,
+    and focusing embedded Artan Linux application windows on the Desktop.
     """
     window_opened = Signal(str, VitreWindowContainer)  # (app_id, container)
     window_closed = Signal(str)                         # (app_id)
+    window_count_changed = Signal(str, int)             # (app_id, count)
     active_window_changed = Signal(object)              # (app_id or None)
     window_state_changed = Signal(str, object)          # (app_id, state)
 
     def __init__(self, desktop_widget: QWidget):
         super().__init__(desktop_widget)
         self.desktop = desktop_widget
+        self.containers: List[VitreWindowContainer] = []
         self.windows: Dict[str, VitreWindowContainer] = {}
         self.active_window: Optional[VitreWindowContainer] = None
+        self._instance_counter: int = 0
 
     def open_app(
         self,
@@ -32,14 +39,19 @@ class VitreWindowManager(QObject):
         title: str,
         content_factory: Callable[[], QWidget],
         icon_name: str = "app",
-        initial_size: QSize = QSize(960, 620)
+        initial_size: QSize = QSize(960, 620),
+        force_new: bool = False
     ) -> VitreWindowContainer:
         """
         Opens an application in the embedded window host.
-        If already open: restores and brings it to front.
+        - Single-instance apps (Settings, Store): if already open -> restores & brings to front.
+        - Multi-instance apps (Terminal, Files, etc.): creates a new window instance with staggered positioning.
         """
-        if app_id in self.windows:
-            container = self.windows[app_id]
+        existing_windows = self.get_windows_for_app(app_id)
+
+        # Single-instance apps rule (Ayarlar ve Mağaza hariç diğerleri çoklu açılır)
+        if not force_new and app_id in SINGLE_INSTANCE_APPS and existing_windows:
+            container = existing_windows[-1]
             if container.window_state == WindowState.MINIMIZED:
                 container.show()
                 container.restore()
@@ -47,9 +59,12 @@ class VitreWindowManager(QObject):
             return container
 
         # Calculate staggered initial position
-        count = len(self.windows)
-        offset_x = 80 + (count % 6) * 36
-        offset_y = 60 + (count % 6) * 30
+        count = len(self.containers)
+        offset_x = 80 + (count % 8) * 36
+        offset_y = 60 + (count % 8) * 30
+
+        self._instance_counter += 1
+        instance_id = f"{app_id}_{self._instance_counter}"
 
         container = VitreWindowContainer(
             app_id=app_id,
@@ -59,6 +74,7 @@ class VitreWindowManager(QObject):
             initial_size=initial_size,
             theme=getattr(self.desktop, "theme", None)
         )
+        container.instance_id = instance_id
         container.move(offset_x, offset_y)
 
         # Build content widget
@@ -66,15 +82,19 @@ class VitreWindowManager(QObject):
         container.set_content_widget(content_widget)
 
         # Connect signals
-        container.closed.connect(lambda: self._on_window_closed(app_id))
+        container.closed.connect(lambda: self._on_window_closed(container))
         container.activated.connect(lambda: self._on_window_activated(container))
         container.state_changed.connect(lambda state: self.window_state_changed.emit(app_id, state))
 
-        self.windows[app_id] = container
+        self.containers.append(container)
+        self.windows[instance_id] = container
+        self.windows[app_id] = container  # For backward-compatible lookups
+
         container.show()
         self.activate_window(container)
 
         self.window_opened.emit(app_id, container)
+        self.window_count_changed.emit(app_id, self.get_window_count_for_app(app_id))
         return container
 
     def activate_window(self, container: VitreWindowContainer):
@@ -83,7 +103,7 @@ class VitreWindowManager(QObject):
             container.show()
             container.restore()
 
-        for win in self.windows.values():
+        for win in self.containers:
             if win != container:
                 win.set_active(False)
 
@@ -94,21 +114,29 @@ class VitreWindowManager(QObject):
 
     def clear_active_focus(self):
         """Clears active focus from all windows when clicking desktop wallpaper or empty area."""
-        for win in self.windows.values():
+        for win in self.containers:
             win.set_active(False)
         self.active_window = None
         self.active_window_changed.emit(None)
 
-    def minimize_app(self, app_id: str):
-        if app_id in self.windows:
-            self.windows[app_id].minimize()
-            # Activate next available window
-            visible_windows = [w for w in self.windows.values() if w.window_state != WindowState.MINIMIZED]
-            if visible_windows:
-                self.activate_window(visible_windows[-1])
-            else:
-                self.active_window = None
-                self.active_window_changed.emit(None)
+    def minimize_app(self, target: Union[str, VitreWindowContainer]):
+        """Minimizes a specific container or the active window of an app."""
+        if isinstance(target, VitreWindowContainer):
+            target.minimize()
+        else:
+            wins = self.get_windows_for_app(str(target))
+            if self.active_window in wins:
+                self.active_window.minimize()
+            elif wins:
+                wins[-1].minimize()
+
+        # Activate next available window
+        visible_windows = [w for w in self.containers if w.window_state != WindowState.MINIMIZED]
+        if visible_windows:
+            self.activate_window(visible_windows[-1])
+        else:
+            self.active_window = None
+            self.active_window_changed.emit(None)
 
     def toggle_app(
         self,
@@ -119,47 +147,80 @@ class VitreWindowManager(QObject):
         initial_size: QSize = QSize(960, 620)
     ):
         """
-        Toggles application visibility (Clicking dock icon minimizes if active, or restores/opens).
+        Toggles or cycles application window(s) when clicking dock icon:
+        - If 0 windows open: opens 1st window.
+        - If 1 window open: minimizes if active, or restores/activates.
+        - If 2+ windows open: cycles focus through all open windows of that app.
         """
-        if app_id in self.windows:
-            container = self.windows[app_id]
+        app_windows = self.get_windows_for_app(app_id)
+        if not app_windows:
+            self.open_app(app_id, title, content_factory, icon_name, initial_size)
+            return
+
+        if len(app_windows) == 1:
+            container = app_windows[0]
             if container == self.active_window and container.window_state != WindowState.MINIMIZED:
-                self.minimize_app(app_id)
+                self.minimize_app(container)
             else:
                 self.activate_window(container)
         else:
-            self.open_app(app_id, title, content_factory, icon_name, initial_size)
+            # Multi-window: cycle focus through the windows
+            if self.active_window in app_windows:
+                idx = app_windows.index(self.active_window)
+                next_win = app_windows[(idx + 1) % len(app_windows)]
+                self.activate_window(next_win)
+            else:
+                # Find most recently active or visible window
+                for win in reversed(app_windows):
+                    if win.window_state != WindowState.MINIMIZED:
+                        self.activate_window(win)
+                        return
+                self.activate_window(app_windows[-1])
 
-    def close_app(self, app_id: str):
-        if app_id in self.windows:
-            self.windows[app_id].close_window()
+    def close_app(self, app_id_or_instance_id: str):
+        """Closes all matching windows for an app_id or a specific instance_id."""
+        targets = [
+            c for c in list(self.containers)
+            if c.app_id == app_id_or_instance_id or getattr(c, "instance_id", "") == app_id_or_instance_id
+        ]
+        for c in targets:
+            c.close_window()
 
-    def _on_window_closed(self, app_id: str):
-        if app_id in self.windows:
-            del self.windows[app_id]
-        if self.active_window and self.active_window.app_id == app_id:
-            visible_windows = [w for w in self.windows.values() if w.window_state != WindowState.MINIMIZED]
+    def _on_window_closed(self, container: VitreWindowContainer):
+        app_id = container.app_id
+        if container in self.containers:
+            self.containers.remove(container)
+
+        inst_id = getattr(container, "instance_id", None)
+        if inst_id and inst_id in self.windows:
+            del self.windows[inst_id]
+        if app_id in self.windows and self.windows[app_id] == container:
+            remaining = self.get_windows_for_app(app_id)
+            if remaining:
+                self.windows[app_id] = remaining[-1]
+            else:
+                del self.windows[app_id]
+
+        if self.active_window == container:
+            visible_windows = [w for w in self.containers if w.window_state != WindowState.MINIMIZED]
             if visible_windows:
                 self.activate_window(visible_windows[-1])
             else:
                 self.active_window = None
                 self.active_window_changed.emit(None)
+
         self.window_closed.emit(app_id)
+        self.window_count_changed.emit(app_id, self.get_window_count_for_app(app_id))
 
     def _on_window_activated(self, container: VitreWindowContainer):
-        for win in self.windows.values():
+        for win in self.containers:
             if win != container:
                 win.set_active(False)
         self.active_window = container
         self.active_window_changed.emit(container.app_id)
 
     def get_safe_work_area(self) -> QRect:
-        """
-        Calculates safe work area for maximized windows:
-        - In Dual Mode (Top Panel present): starts 6px below top panel.
-        - In Single Bottom Mode (No Top Panel): starts at y=0 (top edge).
-        - Leaves room above Dock or Bottom Panel.
-        """
+        """Calculates safe work area for maximized windows."""
         if not self.desktop:
             return QRect(0, 0, 1280, 720)
 
@@ -190,17 +251,35 @@ class VitreWindowManager(QObject):
 
     def update_theme(self, theme):
         """Propagates theme change to all embedded windows."""
-        for container in self.windows.values():
+        for container in self.containers:
             container.update_theme(theme)
 
+    def get_windows_for_app(self, app_id: str) -> List[VitreWindowContainer]:
+        """Returns all open window containers for the given app_id."""
+        return [c for c in self.containers if c.app_id == app_id]
+
+    def get_window_count_for_app(self, app_id: str) -> int:
+        """Returns the number of open window instances for the given app_id."""
+        return len([c for c in self.containers if c.app_id == app_id])
+
+    def get_app_window_counts(self) -> Dict[str, int]:
+        """Returns a mapping of app_id to open window count."""
+        counts: Dict[str, int] = {}
+        for c in self.containers:
+            counts[c.app_id] = counts.get(c.app_id, 0) + 1
+        return counts
+
     def get_open_app_ids(self) -> List[str]:
-        return list(self.windows.keys())
+        """Returns list of distinct app_ids that have at least one open window."""
+        return list({c.app_id for c in self.containers})
 
     def is_app_open(self, app_id: str) -> bool:
-        return app_id in self.windows
+        return any(c.app_id == app_id for c in self.containers)
 
     def get_app_window(self, app_id: str) -> Optional[VitreWindowContainer]:
-        return self.windows.get(app_id)
+        wins = self.get_windows_for_app(app_id)
+        return wins[-1] if wins else None
 
 
-__all__ = ["VitreWindowManager"]
+__all__ = ["VitreWindowManager", "SINGLE_INSTANCE_APPS"]
+

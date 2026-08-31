@@ -4,6 +4,8 @@ Navigation buttons, breadcrumbs container, search filtering, view switcher, and 
 """
 
 from pathlib import Path
+from typing import Optional, List, Dict, Any, Union, Tuple
+
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLineEdit, QFrame, QMenu
 )
@@ -197,6 +199,10 @@ class FilesToolbar(QFrame):
     def update_history_state(self, can_back: bool, can_forward: bool):
         self.btn_back.setEnabled(can_back)
         self.btn_forward.setEnabled(can_forward)
+
+    @property
+    def current_path(self) -> Optional[Path]:
+        return self.breadcrumb.current_path if hasattr(self, "breadcrumb") else None
 
     def set_path(self, path: Path):
         self.breadcrumb.set_path(path)

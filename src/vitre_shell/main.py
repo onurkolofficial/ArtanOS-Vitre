@@ -40,6 +40,7 @@ from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContai
 from src.vitre_shell.qvitre import QVitrePanel, QVitreMenu  # noqa: E402
 from src.vitre_shell.lock_screen import LockScreenOverlay  # noqa: E402
 from src.vitre_shell.services.session import session_service  # noqa: E402
+from src.vitre_shell.services.cursor_service import cursor_service  # noqa: E402
 from src.vitre_shell.core.event_bus import bus  # noqa: E402
 
 
@@ -55,6 +56,8 @@ class Desktop(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setObjectName("desktop")
         self.setAcceptDrops(True)
+        self.setCursor(cursor_service.cursor("arrow"))
+        cursor_service.cursor_changed.connect(lambda *args: self.setCursor(cursor_service.cursor("arrow")))
 
         # 1. Background wallpaper (lowest z)
         self.wallpaper = WallpaperLayer(theme, self)
@@ -100,6 +103,7 @@ class Desktop(QWidget):
         self.window_manager = VitreWindowManager(self)
         self.window_manager.window_opened.connect(lambda aid, c: self._update_dock_indicators())
         self.window_manager.window_closed.connect(lambda aid: self._update_dock_indicators())
+        self.window_manager.window_count_changed.connect(lambda aid, count: self._update_dock_indicators())
 
         # Override bridge.launch_app with smart in-process launcher
         self._orig_bridge_launch = self.bridge.launch_app
@@ -684,11 +688,23 @@ class Desktop(QWidget):
             )
             return True
         elif "files" in clean_id or "nautilus" in clean_id or "thunar" in clean_id or "file-manager" in clean_id:
+            target_path = None
+            if " " in app_id_or_exec:
+                parts = app_id_or_exec.split(maxsplit=1)
+                if len(parts) > 1:
+                    cand_str = parts[1].strip().strip("'").strip('"')
+                    cand_p = Path(cand_str)
+                    if cand_p.exists() and cand_p.is_dir():
+                        target_path = cand_p
+            elif Path(app_id_or_exec).exists() and Path(app_id_or_exec).is_dir():
+                target_path = Path(app_id_or_exec)
+
+            title_str = f"{target_path.name} - {_('Files')}" if target_path else _("Files")
             from src.vitre_files.window import create_files_widget
             self.window_manager.open_app(
                 app_id="vitre-files",
-                title=_("Files"),
-                content_factory=lambda: create_files_widget(),
+                title=title_str,
+                content_factory=lambda: create_files_widget(initial_path=target_path),
                 icon_name="folder",
                 initial_size=QSize(960, 600)
             )
@@ -751,17 +767,35 @@ class Desktop(QWidget):
         return False
 
     def _update_dock_indicators(self):
-        """Updates active running dots on Dock and Panel items."""
-        open_ids = self.window_manager.get_open_app_ids() if hasattr(self, "window_manager") else []
+        """Updates active running dots (with multi-window count) on Dock and Panel items."""
+        if not hasattr(self, "window_manager") or not self.window_manager:
+            return
+        counts = self.window_manager.get_app_window_counts()
+
+        def get_count_for_id(aid: str) -> int:
+            if not aid:
+                return 0
+            aid_clean = aid.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+            c = 0
+            for win_app_id, win_count in counts.items():
+                w_clean = win_app_id.lower()
+                if (aid_clean in w_clean or w_clean in aid_clean or
+                    ("terminal" in aid_clean and "terminal" in w_clean) or
+                    ("files" in aid_clean and "files" in w_clean) or
+                    ("nautilus" in aid_clean and "files" in w_clean) or
+                    ("settings" in aid_clean and "settings" in w_clean) or
+                    ("store" in aid_clean and "store" in w_clean)):
+                    c = max(c, win_count)
+            return c
+
         if self.dock and hasattr(self.dock, "app_buttons"):
             for app_id, btn in self.dock.app_buttons.items():
-                is_running = any(app_id in oid or oid in app_id for oid in open_ids)
-                btn.set_running(is_running)
+                btn.set_running(get_count_for_id(app_id))
+
         for p in getattr(self, "panels", []):
             if hasattr(p, "app_buttons") and p.app_buttons:
                 for app_id, btn in p.app_buttons.items():
-                    is_running = any(app_id in oid or oid in app_id for oid in open_ids)
-                    btn.set_running(is_running)
+                    btn.set_running(get_count_for_id(app_id))
 
     def _create_desktop_folder(self):
         desktop_dir = Path.home() / "Desktop"

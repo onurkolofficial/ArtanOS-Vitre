@@ -21,6 +21,12 @@
 
 ---
 
+## 🤖 Yapay Zeka Bildirimi
+
+> **Bildirim:** Bu proje geliştirilme aşamasında yapay zeka modelleri kullanılmıştır.
+
+---
+
 ## ✨ Temel Özellikler
 
 - 🖥️ **Vitre DE Masaüstü Kabuğu (`vitre-shell`)** — Donanım hızlandırmalı gerçek zamanlı bulanıklık efekti (acrylic blur), buzlu cam estetiği, etkileşimli üst/alt paneller, çalışma alanı yöneticisi ve hızlı ayarlar uçuş panelleri içeren saf yerel PySide6/Qt6 masaüstü ortamı.
@@ -170,12 +176,6 @@ make qemu-uefi   # UEFI Modu (Önerilen)
 3. Değişikliklerinizi işleyin (`git commit -m 'Yeni özellik eklendi'`)
 4. Dalınızı uzak depoya gönderin (`git push origin feature/yeni-ozellik`)
 5. Bir Çekme İsteği (Pull Request) açın
-
----
-
-## 🤖 Yapay Zeka Bildirimi
-
-> **Bildirim:** Bu proje geliştirilme aşamasında yapay zeka modelleri kullanılmıştır.
 
 ---
 

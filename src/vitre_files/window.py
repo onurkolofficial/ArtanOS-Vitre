@@ -24,7 +24,7 @@ from src.vitre_files.sidebar import PlacesSidebar
 from src.vitre_files.toolbar import FilesToolbar
 from src.vitre_files.views import FilesGridView, FilesListView
 from src.vitre_files.operations import FileOperations, clipboard
-from src.vitre_files.dialogs import FilePropertiesDialog, NewItemDialog
+from src.vitre_files.dialogs import FilePropertiesDialog
 
 
 class FilesContentWidget(QWidget):
@@ -114,21 +114,16 @@ class FilesContentWidget(QWidget):
         root_layout.addWidget(body, 1)
 
     def create_tab(self, initial_path: Optional[Path] = None, switch_to: bool = True) -> str:
-        """Creates a new file browsing tab."""
+        """Creates a new file browsing tab. Defaults to Home directory (~)."""
         tab_id = f"tab_{self._tab_counter}"
         self._tab_counter += 1
 
-        if initial_path:
-            p = initial_path
-        elif self.service and self.service.current_path:
-            p = self.service.current_path
-        else:
-            p = Path.home()
+        p = initial_path if initial_path is not None else Path.home()
 
         service = FileSystemService(initial_path=p, parent=self)
         self._tabs[tab_id] = service
 
-        folder_name = p.name or str(p)
+        folder_name = _("Home") if p.resolve() == Path.home().resolve() else (p.name or str(p))
         self.tab_bar.add_tab(tab_id=tab_id, title=folder_name, path=p)
 
         if switch_to:
@@ -232,6 +227,7 @@ class FilesContentWidget(QWidget):
 
         # Sidebar signals
         self.sidebar.location_selected.connect(lambda p: self.service.set_path(p) if self.service else None)
+        self.sidebar.location_dropped.connect(lambda srcs, dest: self._on_items_moved(srcs, dest))
 
         # Toolbar signals
         self.toolbar.back_requested.connect(lambda: self.service.go_back() if self.service else None)
@@ -254,6 +250,8 @@ class FilesContentWidget(QWidget):
         self.list_view.selection_changed.connect(self._on_selection_changed)
         self.grid_view.context_menu_requested.connect(self.show_context_menu)
         self.list_view.context_menu_requested.connect(self.show_context_menu)
+        self.grid_view.items_moved.connect(self._on_items_moved)
+        self.list_view.items_moved.connect(self._on_items_moved)
 
     def _setup_shortcuts(self):
         # Tabs Shortcuts
@@ -360,32 +358,50 @@ class FilesContentWidget(QWidget):
             if ok:
                 self.service.refresh()
 
+    def _on_items_moved(self, sources: List[Path], dest: Path):
+        count = len(sources)
+        dest_name = dest.name or str(dest)
+        msg = f"{count} {_('item(s) moved to')} {dest_name}"
+        self.status_lbl.setText(msg)
+        if self.service:
+            self.service.refresh()
+
     def _action_rename(self):
-        sel = self._get_current_selection()
-        if len(sel) == 1:
-            target = sel[0]
-            dlg = NewItemDialog(_("Rename"), _("New name:"), target.name, theme=self.theme, parent=self)
-            if dlg.exec():
-                new_name = dlg.get_text()
-                if new_name and new_name != target.name:
-                    FileOperations.rename_item(target.path, new_name)
-                    self.service.refresh()
+        """Triggers inline rename directly on the selected file item."""
+        if self.stack.currentIndex() == 0:
+            self.grid_view.start_rename_selected()
+        else:
+            self.list_view.start_rename_selected()
 
     def _action_new_folder(self):
-        dlg = NewItemDialog(_("New Folder"), _("Folder name:"), _("New Folder"), theme=self.theme, parent=self)
-        if dlg.exec():
-            name = dlg.get_text()
-            if name:
-                FileOperations.create_folder(self.service.current_path, name)
-                self.service.refresh()
+        """Creates a new folder without modal dialog and triggers inline rename."""
+        if not self.service:
+            return
+        target = FileOperations.create_folder(self.service.current_path)
+        if target:
+            self.service.refresh()
+            self._select_and_rename_item(target)
 
     def _action_new_file(self):
-        dlg = NewItemDialog(_("New Document"), _("File name:"), "document.txt", theme=self.theme, parent=self)
-        if dlg.exec():
-            name = dlg.get_text()
-            if name:
-                FileOperations.create_file(self.service.current_path, name)
-                self.service.refresh()
+        """Creates a new document without modal dialog and triggers inline rename."""
+        if not self.service:
+            return
+        target = FileOperations.create_file(self.service.current_path)
+        if target:
+            self.service.refresh()
+            self._select_and_rename_item(target)
+
+    def _select_and_rename_item(self, target_path: Path):
+        """Selects the newly created item and starts inline editing immediately."""
+        from PySide6.QtCore import QTimer
+        def _do_rename():
+            if self.stack.currentIndex() == 0:
+                if self.grid_view.select_file_path(target_path):
+                    self.grid_view.start_rename_selected()
+            else:
+                if self.list_view.select_file_path(target_path):
+                    self.list_view.start_rename_selected()
+        QTimer.singleShot(60, _do_rename)
 
     def _action_open_terminal(self):
         sel = self._get_current_selection()

@@ -5,13 +5,13 @@ and 60 FPS animated busy / app launching spinner feedback.
 """
 
 import math
-from typing import Dict, List, Optional
-from PySide6.QtCore import QObject, QTimer, Qt, QPoint, QRectF, Signal
+from typing import Dict, List, Optional, Union
+from PySide6.QtCore import QObject, QTimer, Qt, QPoint, QPointF, QRectF, Signal, QEvent
 from PySide6.QtGui import (
     QCursor, QPixmap, QPainter, QPainterPath, QColor, QPen, QBrush,
     QLinearGradient, QConicalGradient, QRadialGradient, QPolygonF
 )
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
@@ -56,8 +56,9 @@ class CursorService(QObject):
         self._timeout_timer.setSingleShot(True)
         self._timeout_timer.timeout.connect(self.stop_app_launch_animation)
 
-        # Generate initial frame caches
-        self._generate_cache()
+        # Generate initial frame caches lazily (only if QApplication already exists)
+        if QApplication.instance() is not None:
+            self._generate_cache()
 
         # Connect to event bus
         bus.subscribe("theme_changed", self._on_theme_changed)
@@ -96,6 +97,7 @@ class CursorService(QObject):
             config.set("cursor.size", size_px)
             config.save()
             self._generate_cache()
+            self.cursor_changed.emit(self._theme)
             bus.emit("cursor_settings_changed", "size", size_px)
 
     def set_theme(self, theme_name: str):
@@ -104,6 +106,7 @@ class CursorService(QObject):
             config.set("cursor.theme", theme_name)
             config.save()
             self._generate_cache()
+            self.cursor_changed.emit(self._theme)
             bus.emit("cursor_settings_changed", "theme", theme_name)
 
     def set_app_launch_feedback(self, enabled: bool):
@@ -112,19 +115,41 @@ class CursorService(QObject):
         config.save()
         bus.emit("cursor_settings_changed", "app_launch_feedback", self._app_launch_feedback)
 
+    def _ensure_cache(self):
+        """Ensures cursors cache is generated once QApplication instance exists."""
+        if not self._cursors_cache and QApplication.instance() is not None:
+            self._generate_cache()
+            self.install_global_cursor_filter()
+
     # ----------------------------------------------------------------------- #
     # Vector Cursor Drawing Engine
     # ----------------------------------------------------------------------- #
     def _generate_cache(self):
         """Pre-renders vector cursor shapes and 36 animation frames for 60 FPS playback."""
+        if QApplication.instance() is None:
+            return
+
         self._cursors_cache.clear()
         self._frames_cache.clear()
 
         # 1. Standard Cursors
         self._cursors_cache["arrow"] = self._render_arrow_cursor()
         self._cursors_cache["pointer"] = self._render_pointer_cursor()
+        self._cursors_cache["hand"] = self._cursors_cache["pointer"]
         self._cursors_cache["ibeam"] = self._render_ibeam_cursor()
+        self._cursors_cache["size_hor"] = self._render_size_hor_cursor()
+        self._cursors_cache["size_ver"] = self._render_size_ver_cursor()
+        self._cursors_cache["size_fdiag"] = self._render_size_fdiag_cursor()
+        self._cursors_cache["size_bdiag"] = self._render_size_bdiag_cursor()
+        self._cursors_cache["size_all"] = self._render_size_all_cursor()
+        self._cursors_cache["move"] = self._cursors_cache["size_all"]
         self._cursors_cache["busy"] = self._render_busy_frame(0)
+        self._cursors_cache["wait"] = self._cursors_cache["busy"]
+        self._cursors_cache["forbidden"] = self._render_forbidden_cursor()
+        self._cursors_cache["not_allowed"] = self._cursors_cache["forbidden"]
+        self._cursors_cache["cross"] = self._render_cross_cursor()
+        self._cursors_cache["openhand"] = self._render_openhand_cursor()
+        self._cursors_cache["closedhand"] = self._render_closedhand_cursor()
 
         # 2. Pre-render 36 Launching Animation Frames
         for i in range(self.NUM_FRAMES):
@@ -141,6 +166,7 @@ class CursorService(QObject):
                 "spinner_accent": QColor("#38bdf8"),
                 "spinner_tail": QColor("#6366f1"),
                 "spinner_track": QColor(56, 189, 248, 45),
+                "accent": QColor("#38bdf8"),
             }
         elif self._theme == CursorThemeType.VITRE_GLASS:
             return {
@@ -151,6 +177,7 @@ class CursorService(QObject):
                 "spinner_accent": QColor("#ffffff"),
                 "spinner_tail": QColor(56, 189, 248, 200),
                 "spinner_track": QColor(255, 255, 255, 50),
+                "accent": QColor("#38bdf8"),
             }
         elif self._theme == CursorThemeType.CLASSIC_WHITE:
             return {
@@ -161,6 +188,7 @@ class CursorService(QObject):
                 "spinner_accent": QColor("#2563eb"),
                 "spinner_tail": QColor("#3b82f6"),
                 "spinner_track": QColor(37, 99, 235, 40),
+                "accent": QColor("#2563eb"),
             }
         else:  # VITRE_CYAN (Default)
             return {
@@ -171,6 +199,7 @@ class CursorService(QObject):
                 "spinner_accent": QColor("#38bdf8"),
                 "spinner_tail": QColor("#818cf8"),
                 "spinner_track": QColor(56, 189, 248, 50),
+                "accent": QColor("#38bdf8"),
             }
 
     def _render_arrow_cursor(self) -> QCursor:
@@ -217,7 +246,7 @@ class CursorService(QObject):
         return QCursor(pix, 2, 2)
 
     def _render_pointer_cursor(self) -> QCursor:
-        """Renders modern pointing hand cursor."""
+        """Renders modern aerodynamic pointing hand cursor."""
         s = self._size
         canvas_size = int(s * 1.5)
         pix = QPixmap(canvas_size, canvas_size)
@@ -230,24 +259,35 @@ class CursorService(QObject):
         scale = s / 28.0
 
         path = QPainterPath()
-        path.moveTo(6 * scale, 2 * scale)
-        path.lineTo(9 * scale, 2 * scale)
-        path.lineTo(9 * scale, 12 * scale)
-        path.lineTo(12 * scale, 12 * scale)
-        path.lineTo(15 * scale, 14 * scale)
-        path.lineTo(17 * scale, 17 * scale)
-        path.lineTo(17 * scale, 23 * scale)
-        path.lineTo(5 * scale, 23 * scale)
-        path.lineTo(2 * scale, 16 * scale)
-        path.lineTo(4 * scale, 14 * scale)
-        path.lineTo(6 * scale, 16 * scale)
+        # Tip of pointing index finger
+        path.moveTo(6 * scale, 1 * scale)
+        # Right edge of index finger
+        path.lineTo(8.5 * scale, 3.5 * scale)
+        path.lineTo(8.5 * scale, 10 * scale)
+        # Middle finger knuckle & curl
+        path.lineTo(12 * scale, 10 * scale)
+        path.lineTo(12 * scale, 13 * scale)
+        # Ring finger knuckle & curl
+        path.lineTo(15 * scale, 13 * scale)
+        path.lineTo(15 * scale, 16 * scale)
+        # Pinky finger knuckle & outer right edge of hand
+        path.lineTo(18 * scale, 16 * scale)
+        path.lineTo(18 * scale, 22.5 * scale)
+        # Bottom of wrist
+        path.lineTo(6 * scale, 22.5 * scale)
+        # Base of thumb & left side
+        path.lineTo(2.5 * scale, 17 * scale)
+        path.lineTo(2.5 * scale, 13 * scale)
+        path.lineTo(4.5 * scale, 12 * scale)
+        # Left edge of index finger
+        path.lineTo(4.5 * scale, 3.5 * scale)
         path.closeSubpath()
 
         shadow_path = QPainterPath(path)
         shadow_path.translate(1.5, 2.0)
         painter.fillPath(shadow_path, cols["shadow"])
 
-        grad = QLinearGradient(0, 0, 17 * scale, 23 * scale)
+        grad = QLinearGradient(0, 0, 18 * scale, 23 * scale)
         grad.setColorAt(0.0, cols["body_start"])
         grad.setColorAt(1.0, cols["body_end"])
 
@@ -257,9 +297,10 @@ class CursorService(QObject):
         painter.drawPath(path)
 
         painter.end()
-        return QCursor(pix, int(7 * scale), int(2 * scale))
+        return QCursor(pix, int(6 * scale), int(1 * scale))
 
     def _render_ibeam_cursor(self) -> QCursor:
+        """Renders text selection I-beam cursor."""
         s = self._size
         canvas_size = int(s * 1.5)
         pix = QPixmap(canvas_size, canvas_size)
@@ -282,6 +323,276 @@ class CursorService(QObject):
 
         painter.end()
         return QCursor(pix, int(12 * scale), int(14 * scale))
+
+    def _render_size_hor_cursor(self) -> QCursor:
+        """Renders horizontal resize double arrow cursor (⟷)."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        path = QPainterPath()
+        path.moveTo(cx - 12 * scale, cy)
+        path.lineTo(cx - 6 * scale, cy - 5 * scale)
+        path.lineTo(cx - 6 * scale, cy - 2 * scale)
+        path.lineTo(cx + 6 * scale, cy - 2 * scale)
+        path.lineTo(cx + 6 * scale, cy - 5 * scale)
+        path.lineTo(cx + 12 * scale, cy)
+        path.lineTo(cx + 6 * scale, cy + 5 * scale)
+        path.lineTo(cx + 6 * scale, cy + 2 * scale)
+        path.lineTo(cx - 6 * scale, cy + 2 * scale)
+        path.lineTo(cx - 6 * scale, cy + 5 * scale)
+        path.closeSubpath()
+
+        shadow_path = QPainterPath(path)
+        shadow_path.translate(1.0, 1.5)
+        painter.fillPath(shadow_path, cols["shadow"])
+
+        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(QBrush(cols["body_start"]))
+        painter.drawPath(path)
+
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_size_ver_cursor(self) -> QCursor:
+        """Renders vertical resize double arrow cursor (↕)."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        path = QPainterPath()
+        path.moveTo(cx, cy - 12 * scale)
+        path.lineTo(cx - 5 * scale, cy - 6 * scale)
+        path.lineTo(cx - 2 * scale, cy - 6 * scale)
+        path.lineTo(cx - 2 * scale, cy + 6 * scale)
+        path.lineTo(cx - 5 * scale, cy + 6 * scale)
+        path.lineTo(cx, cy + 12 * scale)
+        path.lineTo(cx + 5 * scale, cy + 6 * scale)
+        path.lineTo(cx + 2 * scale, cy + 6 * scale)
+        path.lineTo(cx + 2 * scale, cy - 6 * scale)
+        path.lineTo(cx + 5 * scale, cy - 6 * scale)
+        path.closeSubpath()
+
+        shadow_path = QPainterPath(path)
+        shadow_path.translate(1.0, 1.5)
+        painter.fillPath(shadow_path, cols["shadow"])
+
+        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(QBrush(cols["body_start"]))
+        painter.drawPath(path)
+
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_size_fdiag_cursor(self) -> QCursor:
+        """Renders diagonal resize cursor Top-Left to Bottom-Right (↖↘)."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        painter.save()
+        painter.translate(cx, cy)
+        painter.rotate(45)  # Rotates to Top-Left / Bottom-Right (↖↘)
+
+        path = QPainterPath()
+        path.moveTo(-12 * scale, 0)
+        path.lineTo(-6 * scale, -5 * scale)
+        path.lineTo(-6 * scale, -2 * scale)
+        path.lineTo(6 * scale, -2 * scale)
+        path.lineTo(6 * scale, -5 * scale)
+        path.lineTo(12 * scale, 0)
+        path.lineTo(6 * scale, 5 * scale)
+        path.lineTo(6 * scale, 2 * scale)
+        path.lineTo(-6 * scale, 2 * scale)
+        path.lineTo(-6 * scale, 5 * scale)
+        path.closeSubpath()
+
+        shadow_path = QPainterPath(path)
+        shadow_path.translate(1.0, 1.5)
+        painter.fillPath(shadow_path, cols["shadow"])
+
+        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(QBrush(cols["body_start"]))
+        painter.drawPath(path)
+
+        painter.restore()
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_size_bdiag_cursor(self) -> QCursor:
+        """Renders diagonal resize cursor Top-Right to Bottom-Left (↗↙)."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        painter.save()
+        painter.translate(cx, cy)
+        painter.rotate(-45)  # Rotates to Top-Right / Bottom-Left (↗↙)
+
+        path = QPainterPath()
+        path.moveTo(-12 * scale, 0)
+        path.lineTo(-6 * scale, -5 * scale)
+        path.lineTo(-6 * scale, -2 * scale)
+        path.lineTo(6 * scale, -2 * scale)
+        path.lineTo(6 * scale, -5 * scale)
+        path.lineTo(12 * scale, 0)
+        path.lineTo(6 * scale, 5 * scale)
+        path.lineTo(6 * scale, 2 * scale)
+        path.lineTo(-6 * scale, 2 * scale)
+        path.lineTo(-6 * scale, 5 * scale)
+        path.closeSubpath()
+
+        shadow_path = QPainterPath(path)
+        shadow_path.translate(1.0, 1.5)
+        painter.fillPath(shadow_path, cols["shadow"])
+
+        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(QBrush(cols["body_start"]))
+        painter.drawPath(path)
+
+        painter.restore()
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_size_all_cursor(self) -> QCursor:
+        """Renders 4-way move cursor (✥)."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        for rot in (0, 90, 180, 270):
+            painter.save()
+            painter.translate(cx, cy)
+            painter.rotate(rot)
+
+            t_path = QPainterPath()
+            t_path.moveTo(0, -13 * scale)
+            t_path.lineTo(-4.5 * scale, -7.5 * scale)
+            t_path.lineTo(-1.8 * scale, -7.5 * scale)
+            t_path.lineTo(-1.8 * scale, -2.5 * scale)
+            t_path.lineTo(1.8 * scale, -2.5 * scale)
+            t_path.lineTo(1.8 * scale, -7.5 * scale)
+            t_path.lineTo(4.5 * scale, -7.5 * scale)
+            t_path.closeSubpath()
+
+            shadow_path = QPainterPath(t_path)
+            shadow_path.translate(1.0, 1.0)
+            painter.fillPath(shadow_path, cols["shadow"])
+
+            pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(QBrush(cols["body_start"]))
+            painter.drawPath(t_path)
+
+            painter.restore()
+
+        # Center dot
+        painter.setPen(QPen(cols["border"], 1.2 * scale))
+        painter.setBrush(QBrush(cols["accent"]))
+        painter.drawEllipse(QPoint(int(cx), int(cy)), int(2.5 * scale), int(2.5 * scale))
+
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_forbidden_cursor(self) -> QCursor:
+        """Renders forbidden / not allowed cursor (⊘)."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        r = 10 * scale
+        painter.setPen(QPen(cols["shadow"], 3.0 * scale))
+        painter.drawEllipse(QPoint(int(cx + 1), int(cy + 1.5)), int(r), int(r))
+
+        painter.setPen(QPen(QColor("#ef4444"), 2.6 * scale))
+        painter.drawEllipse(QPoint(int(cx), int(cy)), int(r), int(r))
+        d = r * 0.707
+        painter.drawLine(int(cx - d), int(cy - d), int(cx + d), int(cy + d))
+
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_cross_cursor(self) -> QCursor:
+        """Renders precision crosshair cursor (✛)."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        painter.setPen(QPen(cols["border"], 3.0 * scale))
+        painter.drawLine(int(cx - 10 * scale), int(cy), int(cx - 3 * scale), int(cy))
+        painter.drawLine(int(cx + 3 * scale), int(cy), int(cx + 10 * scale), int(cy))
+        painter.drawLine(int(cx), int(cy - 10 * scale), int(cx), int(cy - 3 * scale))
+        painter.drawLine(int(cx), int(cy + 3 * scale), int(cx), int(cy + 10 * scale))
+
+        painter.setPen(QPen(cols["body_start"], 1.6 * scale))
+        painter.drawLine(int(cx - 10 * scale), int(cy), int(cx - 3 * scale), int(cy))
+        painter.drawLine(int(cx + 3 * scale), int(cy), int(cx + 10 * scale), int(cy))
+        painter.drawLine(int(cx), int(cy - 10 * scale), int(cx), int(cy - 3 * scale))
+        painter.drawLine(int(cx), int(cy + 3 * scale), int(cx), int(cy + 10 * scale))
+
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_openhand_cursor(self) -> QCursor:
+        """Renders open hand cursor."""
+        return self._render_pointer_cursor()
+
+    def _render_closedhand_cursor(self) -> QCursor:
+        """Renders closed hand / grabbing cursor."""
+        return self._render_pointer_cursor()
 
     def _render_launch_frame(self, rotation_deg: float) -> QCursor:
         """
@@ -468,10 +779,58 @@ class CursorService(QObject):
         self._generate_cache()
 
     # ----------------------------------------------------------------------- #
-    # Direct Cursor Access
+    # Universal Cursor Shape Access & Application
     # ----------------------------------------------------------------------- #
+    def cursor(self, shape_or_name: Union[Qt.CursorShape, str] = "arrow") -> QCursor:
+        """
+        Returns the themed vector QCursor for any Qt.CursorShape or string name.
+        Supports: arrow, pointer/hand, ibeam, size_hor, size_ver, size_fdiag,
+        size_bdiag, size_all/move, busy/wait, forbidden, cross, openhand, closedhand.
+        """
+        self._ensure_cache()
+        if QApplication.instance() is None:
+            if isinstance(shape_or_name, Qt.CursorShape):
+                return QCursor(shape_or_name)
+            return QCursor(Qt.CursorShape.ArrowCursor)
+
+        if isinstance(shape_or_name, str):
+            name = shape_or_name.lower().replace("-", "_")
+            if name in self._cursors_cache:
+                return self._cursors_cache[name]
+        elif isinstance(shape_or_name, Qt.CursorShape):
+            mapping = {
+                Qt.CursorShape.ArrowCursor: "arrow",
+                Qt.CursorShape.UpArrowCursor: "arrow",
+                Qt.CursorShape.PointingHandCursor: "pointer",
+                Qt.CursorShape.IBeamCursor: "ibeam",
+                Qt.CursorShape.WaitCursor: "busy",
+                Qt.CursorShape.BusyCursor: "launch",
+                Qt.CursorShape.ForbiddenCursor: "forbidden",
+                Qt.CursorShape.CrossCursor: "cross",
+                Qt.CursorShape.SizeHorCursor: "size_hor",
+                Qt.CursorShape.SizeVerCursor: "size_ver",
+                Qt.CursorShape.SizeFDiagCursor: "size_fdiag",
+                Qt.CursorShape.SizeBDiagCursor: "size_bdiag",
+                Qt.CursorShape.SizeAllCursor: "size_all",
+                Qt.CursorShape.OpenHandCursor: "openhand",
+                Qt.CursorShape.ClosedHandCursor: "closedhand",
+            }
+            key = mapping.get(shape_or_name, "arrow")
+            if key == "launch" and self._frames_cache:
+                return self._frames_cache[0]
+            if key in self._cursors_cache:
+                return self._cursors_cache[key]
+
+        return self._cursors_cache.get("arrow", self._render_arrow_cursor())
+
+    def apply_to_widget(self, widget: QWidget, shape_or_name: Union[Qt.CursorShape, str] = "arrow"):
+        """Convenience helper to apply themed vector cursor to any QWidget."""
+        if widget is not None:
+            widget.setCursor(self.cursor(shape_or_name))
+
     def get_cursor(self, name: str = "arrow") -> QCursor:
-        return self._cursors_cache.get(name, self._render_arrow_cursor())
+        """Alias for backward compatibility."""
+        return self.cursor(name)
 
     def get_preview_pixmap(self, name: str = "arrow", size_px: Optional[int] = None) -> QPixmap:
         """Returns a QPixmap for visual UI cards and previews."""
@@ -480,7 +839,7 @@ class CursorService(QObject):
             self._size = size_px
             self._generate_cache()
 
-        cur = self.get_cursor(name)
+        cur = self.cursor(name)
         pm = cur.pixmap()
 
         if size_px:
@@ -488,6 +847,47 @@ class CursorService(QObject):
             self._generate_cache()
 
         return pm
+
+    def install_global_cursor_filter(self, app: Optional[QApplication] = None):
+        """Installs the universal cursor event filter on QApplication to theme all widgets."""
+        app_inst = app or QApplication.instance()
+        if app_inst is not None and not getattr(self, "_filter_installed", False):
+            self._cursor_filter = VitreCursorFilter(self)
+            app_inst.installEventFilter(self._cursor_filter)
+            self._filter_installed = True
+
+
+class VitreCursorFilter(QObject):
+    """
+    Global application event filter ensuring all widgets displaying
+    standard Qt pointing hand / resize / arrow cursors dynamically use
+    the Vitre themed vector cursor representations.
+    """
+    def __init__(self, service: CursorService):
+        super().__init__()
+        self.service = service
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if isinstance(watched, QWidget):
+            et = event.type()
+            if et in (QEvent.Type.Enter, QEvent.Type.HoverEnter, QEvent.Type.Show, QEvent.Type.MouseButtonRelease):
+                cur = watched.cursor()
+                shape = cur.shape()
+                if shape == Qt.CursorShape.PointingHandCursor:
+                    watched.setCursor(self.service.cursor(Qt.CursorShape.PointingHandCursor))
+                elif shape == Qt.CursorShape.SizeHorCursor:
+                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeHorCursor))
+                elif shape == Qt.CursorShape.SizeVerCursor:
+                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeVerCursor))
+                elif shape == Qt.CursorShape.SizeFDiagCursor:
+                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeFDiagCursor))
+                elif shape == Qt.CursorShape.SizeBDiagCursor:
+                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeBDiagCursor))
+                elif shape == Qt.CursorShape.SizeAllCursor:
+                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeAllCursor))
+                elif shape == Qt.CursorShape.IBeamCursor:
+                    watched.setCursor(self.service.cursor(Qt.CursorShape.IBeamCursor))
+        return super().eventFilter(watched, event)
 
 
 # Global singleton instance

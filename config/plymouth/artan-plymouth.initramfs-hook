@@ -12,7 +12,7 @@ esac
 
 . /usr/share/initramfs-tools/hook-functions
 
-echo "[+] LinOS initramfs hook: Plymouth ikili dosyaları, eklentileri ve teması kopyalanıyor..."
+echo "[+] Artan Linux initramfs hook: Plymouth ikili dosyaları, eklentileri ve teması kopyalanıyor..."
 
 # 1. Copy Plymouth executables
 for bin in /usr/sbin/plymouthd /sbin/plymouthd /usr/bin/plymouth /bin/plymouth /usr/sbin/plymouth-set-default-theme; do
@@ -44,11 +44,11 @@ for libdir in /usr/lib/x86_64-linux-gnu/plymouth /usr/lib/plymouth /usr/lib64/pl
     fi
 done
 
-# 4. Copy LinOS Plymouth Theme & Assets
+# 4. Copy Artan Linux Plymouth Theme & Assets
 mkdir -p "${DESTDIR}/usr/share/plymouth/themes"
 if [ -d /usr/share/plymouth/themes ]; then
     cp -a /usr/share/plymouth/themes/* "${DESTDIR}/usr/share/plymouth/themes/" 2>/dev/null || true
 fi
 
-# 5. Add KMS video drivers
-manual_add_modules virtio-gpu bochs-drm vboxvideo drm drm_kms_helper
+# 5. Add KMS video drivers & simpledrm
+manual_add_modules virtio-gpu bochs-drm vboxvideo drm drm_kms_helper i915 amdgpu nouveau simpledrm

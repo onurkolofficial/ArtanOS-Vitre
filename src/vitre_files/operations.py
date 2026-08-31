@@ -137,30 +137,85 @@ class FileOperations(QObject):
             return False
 
     @classmethod
-    def create_folder(cls, parent_dir: Path, name: str) -> bool:
-        try:
-            target = parent_dir / name
-            target.mkdir(parents=True, exist_ok=False)
-            return True
-        except Exception:
-            return False
+    def get_unique_name(cls, parent: Path, base_name: str) -> Path:
+        """
+        Returns a unique Path in parent for base_name.
+        If base_name exists, tries 'stem (1)ext', 'stem (2)ext', etc.
+        """
+        orig_p = Path(base_name)
+        stem = orig_p.stem
+        ext = orig_p.suffix
+
+        cand = parent / f"{stem}{ext}"
+        if not cand.exists():
+            return cand
+
+        counter = 1
+        while True:
+            cand = parent / f"{stem} ({counter}){ext}"
+            if not cand.exists():
+                return cand
+            counter += 1
 
     @classmethod
-    def create_file(cls, parent_dir: Path, name: str, initial_content: str = "") -> bool:
+    def create_folder(cls, parent_dir: Path, name: Optional[str] = None) -> Optional[Path]:
+        """
+        Creates a new folder without modal dialog.
+        Auto-increments name if it already exists: 'isim (1)', 'isim (2)', etc.
+        Returns the created Path on success, None on failure.
+        """
         try:
-            target = parent_dir / name
-            if target.exists():
-                return False
-            target.write_text(initial_content, encoding="utf-8")
-            return True
+            folder_name = name if name else _("New Folder")
+            target = cls.get_unique_name(parent_dir, folder_name)
+            target.mkdir(parents=True, exist_ok=False)
+            return target
         except Exception:
-            return False
+            return None
+
+    @classmethod
+    def create_file(cls, parent_dir: Path, name: Optional[str] = None, initial_content: str = "") -> Optional[Path]:
+        """
+        Creates a new file without modal dialog.
+        Auto-increments name if it already exists: 'isim (1).txt', 'isim (2).txt', etc.
+        Returns the created Path on success, None on failure.
+        """
+        try:
+            file_name = name if name else f"{_('New Document')}.txt"
+            target = cls.get_unique_name(parent_dir, file_name)
+            target.write_text(initial_content, encoding="utf-8")
+            return target
+        except Exception:
+            return None
 
     @classmethod
     def open_item(cls, path: Path, bridge=None) -> bool:
-        """Opens a file with its default system handler or executable."""
+        """Opens a file with its default system handler, desktop launcher, or file manager."""
         try:
-            p_str = str(path.resolve())
+            p_res = path.resolve()
+            # 1. Desktop Entry Shortcut
+            if p_res.suffix.lower() == ".desktop" and p_res.is_file():
+                try:
+                    content = p_res.read_text(encoding="utf-8", errors="ignore")
+                    for line in content.splitlines():
+                        line = line.strip()
+                        if line.startswith("Exec="):
+                            cmd = line.split("=", 1)[1].strip()
+                            if bridge and hasattr(bridge, "launch_app"):
+                                bridge.launch_app(cmd)
+                            else:
+                                subprocess.Popen(cmd.split(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            return True
+                except Exception:
+                    pass
+
+            # 2. Directory
+            if p_res.is_dir():
+                if bridge and hasattr(bridge, "launch_app"):
+                    bridge.launch_app(f"vitre-files '{p_res}'")
+                    return True
+
+            # 3. Regular File
+            p_str = str(p_res)
             if sys.platform == "win32":
                 os.startfile(p_str)
             else:
@@ -192,7 +247,7 @@ class FileOperations(QObject):
         if not cand.exists():
             return cand
 
-        counter = 2
+        counter = 1
         while True:
             cand = parent / f"{stem}{suffix} ({counter}){ext}"
             if not cand.exists():

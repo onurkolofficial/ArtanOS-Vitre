@@ -3,6 +3,7 @@ Vitre Files - Navigation Places Sidebar
 Frosted glass acrylic sidebar for quick navigation across system locations, drives, and bookmarks.
 """
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -12,11 +13,88 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
     QScrollArea
 )
-from PySide6.QtCore import Qt, Signal, QSize
-from PySide6.QtGui import QColor, QCursor
+from PySide6.QtCore import Qt, Signal, QSize, QMimeData, QUrl
+from PySide6.QtGui import QColor, QCursor, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+
+
+class SidebarNavButton(QPushButton):
+    """Navigation button in Places sidebar with drag-and-drop drop support."""
+    items_dropped = Signal(list, object)  # (sources: List[Path], dest: Path)
+
+    def __init__(self, loc_id: str, title: str, icon_name: str, path: Path, parent=None):
+        super().__init__(f"  {title}", parent)
+        self.loc_id = loc_id
+        self.location_path = Path(path).resolve()
+        self.setObjectName("sidebarNavBtn")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip(str(path))
+        self.setProperty("location_path", str(path))
+        self.setProperty("icon_name", icon_name)
+        self.setAcceptDrops(True)
+
+    def _extract_drag_paths(self, mime: QMimeData) -> List[Path]:
+        paths = []
+        if mime.hasFormat("application/x-vitre-files"):
+            try:
+                raw = mime.data("application/x-vitre-files").data().decode("utf-8")
+                paths = [Path(p) for p in json.loads(raw)]
+            except Exception:
+                pass
+        elif mime.hasUrls():
+            paths = [Path(u.toLocalFile()) for u in mime.urls() if u.toLocalFile()]
+        elif mime.hasText():
+            try:
+                paths = [Path(p) for p in json.loads(mime.text())]
+            except Exception:
+                paths = [Path(mime.text())]
+        return [p for p in paths if p.exists()]
+
+    def dragEnterEvent(self, event: QDragEnterEvent):
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources and self.location_path.exists():
+            self.setProperty("drag_over", True)
+            self.style().unpolish(self)
+            self.style().polish(self)
+            self.update()
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent):
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources and self.location_path.exists():
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent):
+        self.setProperty("drag_over", False)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QDropEvent):
+        self.setProperty("drag_over", False)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources and self.location_path.exists():
+            from src.vitre_files.operations import FileOperations
+            if self.loc_id == "trash":
+                ok = FileOperations.trash_or_delete_items(sources)
+            else:
+                ok = FileOperations.move_items(sources, self.location_path)
+            if ok:
+                self.items_dropped.emit(sources, self.location_path)
+            event.acceptProposedAction()
+            return
+        super().dropEvent(event)
 
 
 class PlacesSidebar(QFrame):
@@ -24,6 +102,7 @@ class PlacesSidebar(QFrame):
     Left-hand navigation sidebar for Places, Devices, and Bookmarks.
     """
     location_selected = Signal(Path)
+    location_dropped = Signal(list, object)  # (sources: List[Path], dest: Path)
 
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
@@ -102,14 +181,10 @@ class PlacesSidebar(QFrame):
         """)
         self.main_layout.addWidget(lbl)
 
-    def _create_nav_button(self, loc_id: str, title: str, icon_name: str, path: Path) -> QPushButton:
-        btn = QPushButton(f"  {title}")
-        btn.setObjectName("sidebarNavBtn")
-        btn.setCursor(Qt.PointingHandCursor)
-        btn.setToolTip(str(path))
-        btn.setProperty("location_path", str(path))
-        btn.setProperty("icon_name", icon_name)
+    def _create_nav_button(self, loc_id: str, title: str, icon_name: str, path: Path) -> SidebarNavButton:
+        btn = SidebarNavButton(loc_id, title, icon_name, path, parent=self)
         btn.clicked.connect(lambda: self._on_btn_clicked(path))
+        btn.items_dropped.connect(self.location_dropped.emit)
         self._nav_buttons[loc_id] = btn
         return btn
 

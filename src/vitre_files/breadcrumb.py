@@ -63,6 +63,10 @@ class BreadcrumbBar(QFrame):
 
         self.layout.addWidget(self.path_input, 1)
 
+    @property
+    def current_path(self) -> Path:
+        return self._current_path
+
     def set_path(self, path: Path):
         self._current_path = path.resolve()
         self.path_input.setText(str(self._current_path))

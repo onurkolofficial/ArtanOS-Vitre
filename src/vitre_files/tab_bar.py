@@ -339,3 +339,12 @@ class FilesTabBar(QFrame):
 
         for tab in self._tabs:
             tab.update_theme(self.theme)
+
+    def get_tabs(self) -> List[FilesTabItem]:
+        return list(self._tabs)
+
+    def get_tab(self, tab_id: str) -> Optional[FilesTabItem]:
+        for t in self._tabs:
+            if t.tab_id == tab_id:
+                return t
+        return None

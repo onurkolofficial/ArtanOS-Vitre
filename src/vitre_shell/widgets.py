@@ -9,6 +9,7 @@ Synchronized with screenshots and .BackupWeb/src/vitre_shell/ui/index.html & css
 
 import json
 from pathlib import Path
+from typing import Union, Optional, List, Dict, Any, Callable, Tuple
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLineEdit, QMenu, QToolButton, QFrame, QSlider, QScrollArea, QApplication,
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QPointF,
-    QEvent, QMimeData, Property, QEasingCurve, QPropertyAnimation,
+    QEvent, QMimeData, Property, QEasingCurve, QPropertyAnimation, QFileSystemWatcher,
 )
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont,
@@ -142,13 +143,39 @@ class WallpaperLayer(QLabel):
 # --------------------------------------------------------------------------- #
 # Desktop Shortcut Item (Movable, Selectable, Double-Click Launchable)
 # --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# Desktop Shortcut Item (Movable, Selectable, Double-Click Launchable)
+# --------------------------------------------------------------------------- #
+def _get_icon_for_desktop_file(path: Path) -> str:
+    if path.is_dir():
+        return "folder"
+    ext = path.suffix.lower()
+    if ext in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif", ".ico"):
+        return "image"
+    elif ext in (".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv"):
+        return "video"
+    elif ext in (".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"):
+        return "volume_high"
+    elif ext in (".zip", ".tar", ".gz", ".xz", ".bz2", ".7z", ".rar", ".deb", ".rpm"):
+        return "package"
+    elif ext in (".txt", ".md", ".log", ".csv", ".ini", ".conf", ".yaml", ".yml", ".py", ".sh", ".js", ".json"):
+        return "file_plus"
+    elif ext in (".pdf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ppt", ".pptx"):
+        return "file_plus"
+    elif ext in (".desktop", ".bin", ".run"):
+        return "zap"
+    return "file_plus"
+
+
 class DesktopShortcutItem(QToolButton):
-    def __init__(self, name: str, icon_name: str, exec_cmd: str, bridge, theme, layer, parent=None):
+    def __init__(self, name: str, icon_name: str, exec_cmd: str, bridge, theme, layer, file_path: Optional[Path] = None, parent=None):
         super().__init__(parent or layer)
+        self.file_path = Path(file_path).resolve() if file_path else None
         self.exec_cmd = exec_cmd
         self.bridge = bridge
         self.theme = theme
         self.layer = layer
+        self.icon_name = icon_name
 
         self.setObjectName("desktopShortcut")
         self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
@@ -165,6 +192,14 @@ class DesktopShortcutItem(QToolButton):
         self._ctrl_at_press = False
         self._was_selected_at_press = False
         self._initial_positions = {}
+        self._is_renaming = False
+
+        # Inline Rename Editor
+        self.name_edit = QLineEdit(self)
+        self.name_edit.setObjectName("desktopShortcutEdit")
+        self.name_edit.setAlignment(Qt.AlignCenter)
+        self.name_edit.hide()
+        self.name_edit.installEventFilter(self)
 
         self.update_theme()
 
@@ -196,6 +231,15 @@ class DesktopShortcutItem(QToolButton):
             QToolButton#desktopShortcut[selected="true"]:hover {{
                 background-color: {self.theme.translucent(accent, 0.35)};
                 color: {text_color};
+            }}
+            QLineEdit#desktopShortcutEdit {{
+                background: rgba(15, 23, 42, 0.95);
+                border: 1.5px solid #38bdf8;
+                border-radius: 4px;
+                color: #ffffff;
+                font-size: 11px;
+                font-weight: 600;
+                padding: 1px 2px;
             }}
         """)
         self.style().unpolish(self)
@@ -271,9 +315,87 @@ class DesktopShortcutItem(QToolButton):
             return
         super().mouseReleaseEvent(event)
 
+    def _launch_item(self):
+        desktop = self.window()
+        if self.file_path and self.file_path.is_dir():
+            if desktop and hasattr(desktop, "open_embedded_app"):
+                desktop.open_embedded_app(f"vitre-files '{self.file_path}'")
+            elif self.bridge:
+                self.bridge.launch_app(f"vitre-files '{self.file_path}'")
+        elif self.file_path and self.file_path.suffix.lower() == ".desktop":
+            if self.bridge:
+                self.bridge.launch_app(self.exec_cmd)
+        elif self.file_path and self.file_path.is_file():
+            from src.vitre_files.operations import FileOperations
+            FileOperations.open_item(self.file_path, bridge=self.bridge)
+        else:
+            if self.bridge:
+                self.bridge.launch_app(self.exec_cmd)
+
+    def start_rename(self):
+        """Starts inline rename directly over the desktop shortcut item."""
+        if not self.file_path or not self.file_path.exists():
+            curr_name = self.text()
+            is_dir = False
+            stem = curr_name
+        else:
+            curr_name = self.file_path.name
+            is_dir = self.file_path.is_dir()
+            stem = self.file_path.stem
+
+        self._is_renaming = True
+        self.name_edit.setGeometry(2, max(0, self.height() - 26), max(10, self.width() - 4), 24)
+        self.name_edit.setText(curr_name)
+        self.name_edit.show()
+        self.name_edit.raise_()
+        self.name_edit.setFocus()
+        if is_dir or "." not in curr_name:
+            self.name_edit.selectAll()
+        else:
+            self.name_edit.setSelection(0, len(stem))
+
+    def _commit_rename(self):
+        if not self._is_renaming:
+            return
+        self._is_renaming = False
+        new_name = self.name_edit.text().strip()
+        self.name_edit.hide()
+        if not new_name:
+            return
+        if self.file_path and self.file_path.exists():
+            if new_name != self.file_path.name:
+                from src.vitre_files.operations import FileOperations
+                ok = FileOperations.rename_item(self.file_path, new_name)
+                if ok:
+                    self.layer.load_desktop_items()
+        else:
+            self.setText(new_name)
+
+    def _cancel_rename(self):
+        self._is_renaming = False
+        self.name_edit.hide()
+
+    def eventFilter(self, watched, event):
+        if watched == self.name_edit:
+            et = event.type()
+            if et == QEvent.KeyPress:
+                if event.key() == Qt.Key_Escape:
+                    self._cancel_rename()
+                    return True
+                elif event.key() in (Qt.Key_Return, Qt.Key_Enter):
+                    self._commit_rename()
+                    return True
+            elif et == QEvent.FocusOut:
+                self._commit_rename()
+                return False
+        return super().eventFilter(watched, event)
+
+    def _rename_item(self):
+        self.start_rename()
+
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self.bridge.launch_app(self.exec_cmd)
+            self._launch_item()
             event.accept()
             return
         super().mouseDoubleClickEvent(event)
@@ -282,16 +404,32 @@ class DesktopShortcutItem(QToolButton):
         from src.vitre_shell.qvitre import QVitreMenu
         menu = QVitreMenu(theme=self.theme, parent=self)
 
-        menu.add_action(_("Open"), lambda: self.bridge.launch_app(self.exec_cmd), icon_name="play")
+        menu.add_action(_("Open"), self._launch_item, icon_name="play")
         menu.addSeparator()
-        menu.add_action(_("Remove Shortcut"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
+        if self.file_path and self.file_path.is_dir():
+            menu.add_action(
+                _("Open in Terminal"),
+                lambda: self.bridge.launch_app(f"vitre-terminal --dir '{self.file_path}'") if self.bridge else None,
+                icon_name="terminal"
+            )
+            menu.addSeparator()
+        menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
+        menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
 
         gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         menu.exec(gpos)
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Return, Qt.Key_Enter):
-            self.bridge.launch_app(self.exec_cmd)
+            self._launch_item()
+            event.accept()
+            return
+        elif event.key() == Qt.Key_F2:
+            self._rename_item()
+            event.accept()
+            return
+        elif event.key() == Qt.Key_Delete:
+            self.layer.remove_shortcut(self)
             event.accept()
             return
         super().keyPressEvent(event)
@@ -312,27 +450,136 @@ class DesktopShortcutsLayer(QWidget):
         self.theme = theme
         self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
         self.setAcceptDrops(True)
-        self.buttons = []
+        self.buttons: List[DesktopShortcutItem] = []
         self._initial_placed = False
 
-        shortcuts = [
-            {"name": _("Vitre Store"), "icon": "store", "exec": "vitre-store"},
-            {"name": _("Files"), "icon": "folder", "exec": "vitre-files"},
-            {"name": _("Terminal"), "icon": "terminal", "exec": "vitre-terminal"},
-            {"name": _("Settings"), "icon": "settings", "exec": "vitre-settings"},
-        ]
+        self.desktop_dir = (Path.home() / "Desktop").resolve()
+        self.desktop_dir.mkdir(parents=True, exist_ok=True)
 
-        for sc in shortcuts:
+        self.watcher = QFileSystemWatcher(self)
+        if self.desktop_dir.exists():
+            self.watcher.addPath(str(self.desktop_dir))
+        self.watcher.directoryChanged.connect(self._on_desktop_dir_changed)
+
+        self.ensure_default_shortcuts()
+        self.load_desktop_items()
+
+    def _on_desktop_dir_changed(self, path_str: str):
+        self.load_desktop_items()
+
+    def ensure_default_shortcuts(self):
+        """Ensures essential system .desktop entries exist in ~/Desktop if empty."""
+        try:
+            entries = [e for e in self.desktop_dir.iterdir() if not e.name.startswith(".")]
+            if not entries:
+                defaults = [
+                    ("vitre-store.desktop", _("Vitre Store"), "store", "vitre-store"),
+                    ("vitre-files.desktop", _("Files"), "folder", "vitre-files"),
+                    ("vitre-terminal.desktop", _("Terminal"), "terminal", "vitre-terminal"),
+                    ("vitre-settings.desktop", _("Settings"), "settings", "vitre-settings"),
+                ]
+                for filename, name, icon, exec_cmd in defaults:
+                    fpath = self.desktop_dir / filename
+                    content = (
+                        "[Desktop Entry]\n"
+                        "Type=Application\n"
+                        f"Name={name}\n"
+                        f"Exec={exec_cmd}\n"
+                        f"Icon={icon}\n"
+                        "Terminal=false\n"
+                    )
+                    fpath.write_text(content, encoding="utf-8")
+        except Exception:
+            pass
+
+    def _parse_desktop_file(self, path: Path) -> Tuple[str, str, str]:
+        name = path.stem
+        icon = "zap"
+        exec_cmd = path.stem
+        try:
+            content = path.read_text(encoding="utf-8", errors="ignore")
+            for line in content.splitlines():
+                line = line.strip()
+                if line.startswith("Name=") and not line.startswith("Name["):
+                    name = line.split("=", 1)[1].strip()
+                elif line.startswith("Icon="):
+                    icon = line.split("=", 1)[1].strip()
+                elif line.startswith("Exec="):
+                    exec_cmd = line.split("=", 1)[1].strip()
+        except Exception:
+            pass
+        return name, icon, exec_cmd
+
+    def load_desktop_items(self):
+        """Scans ~/Desktop directory and creates/synchronizes desktop icon items."""
+        if not self.desktop_dir.exists():
+            return
+
+        try:
+            raw_entries = [p for p in self.desktop_dir.iterdir() if not p.name.startswith(".")]
+        except Exception:
+            raw_entries = []
+
+        current_paths = {p.resolve() for p in raw_entries}
+
+        # Remove buttons for files that no longer exist
+        for btn in list(self.buttons):
+            if btn.file_path and btn.file_path not in current_paths:
+                self.buttons.remove(btn)
+                btn.deleteLater()
+
+        existing_btn_paths = {b.file_path for b in self.buttons if b.file_path}
+        new_buttons = []
+
+        for p in raw_entries:
+            p_res = p.resolve()
+            if p_res in existing_btn_paths:
+                # Update text if name changed
+                for btn in self.buttons:
+                    if btn.file_path == p_res:
+                        if p.suffix.lower() == ".desktop":
+                            name, icon, exec_cmd = self._parse_desktop_file(p)
+                        else:
+                            name = p.name
+                            icon = _get_icon_for_desktop_file(p)
+                            exec_cmd = f"vitre-files '{p}'" if p.is_dir() else str(p)
+                        if btn.text() != name:
+                            btn.setText(name)
+                        if btn.exec_cmd != exec_cmd:
+                            btn.exec_cmd = exec_cmd
+                continue
+
+            if p.suffix.lower() == ".desktop":
+                name, icon, exec_cmd = self._parse_desktop_file(p)
+            elif p.is_dir():
+                name = p.name
+                icon = "folder"
+                exec_cmd = f"vitre-files '{p}'"
+            else:
+                name = p.name
+                icon = _get_icon_for_desktop_file(p)
+                exec_cmd = str(p)
+
             btn = DesktopShortcutItem(
-                name=sc["name"],
-                icon_name=sc["icon"],
-                exec_cmd=sc["exec"],
+                name=name,
+                icon_name=icon,
+                exec_cmd=exec_cmd,
                 bridge=self.bridge,
                 theme=self.theme,
                 layer=self,
-                parent=self,
+                file_path=p,
+                parent=self
             )
+            btn.show()
             self.buttons.append(btn)
+            new_buttons.append(btn)
+
+        if not self._initial_placed:
+            self.arrange_default_grid()
+        elif new_buttons:
+            self.snap_buttons_to_grid(new_buttons)
+
+        self.update()
 
     def arrange_default_grid(self):
         max_h = max(200, self.height() - 80)
@@ -470,21 +717,35 @@ class DesktopShortcutsLayer(QWidget):
         if not exec_cmd:
             return
 
-        existing_names = {btn.text() for btn in self.buttons}
-        final_name = base_name
-        if final_name in existing_names:
-            idx = 1
-            while f"{base_name} ({idx})" in existing_names:
-                idx += 1
-            final_name = f"{base_name} ({idx})"
+        import re
+        slug = re.sub(r'[^a-zA-Z0-9_\-]', '_', base_name.lower())
+        desktop_file = self.desktop_dir / f"{slug}.desktop"
+        idx = 1
+        while desktop_file.exists():
+            desktop_file = self.desktop_dir / f"{slug}_{idx}.desktop"
+            idx += 1
+
+        content = (
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            f"Name={base_name}\n"
+            f"Exec={exec_cmd}\n"
+            f"Icon={icon}\n"
+            "Terminal=false\n"
+        )
+        try:
+            desktop_file.write_text(content, encoding="utf-8")
+        except Exception:
+            pass
 
         btn = DesktopShortcutItem(
-            name=final_name,
+            name=base_name,
             icon_name=icon,
             exec_cmd=exec_cmd,
             bridge=self.bridge,
             theme=self.theme,
             layer=self,
+            file_path=desktop_file,
             parent=self,
         )
         btn.move(drop_pos.x() - 44, drop_pos.y() - 41)
@@ -498,11 +759,14 @@ class DesktopShortcutsLayer(QWidget):
             self.bridge.show_notification({
                 "app_name": "Artan Linux",
                 "summary": _("Shortcut Created"),
-                "body": final_name,
+                "body": base_name,
                 "timeout_ms": 2500,
             })
 
-    def remove_shortcut(self, btn):
+    def remove_shortcut(self, btn: DesktopShortcutItem):
+        if btn.file_path and btn.file_path.exists():
+            from src.vitre_files.operations import FileOperations
+            FileOperations.trash_or_delete_items([btn.file_path])
         if btn in self.buttons:
             self.buttons.remove(btn)
             btn.deleteLater()
@@ -600,35 +864,47 @@ class ClockWidget(QPushButton):
         self._tick()
 
     def _on_format_changed(self, *args):
-        self._tick()
+        try:
+            self._tick()
+        except (RuntimeError, Exception):
+            pass
 
     def _on_config_changed(self, key=None, val=None, *args):
-        if key is None or any(k in str(key).lower() for k in ("clock", "date", "panel", "time", "seconds")):
-            self._tick()
+        try:
+            if key is None or any(k in str(key).lower() for k in ("clock", "date", "panel", "time", "seconds")):
+                self._tick()
+        except (RuntimeError, Exception):
+            pass
 
     def _on_theme_changed(self, *args):
-        self._tick()
+        try:
+            self._tick()
+        except (RuntimeError, Exception):
+            pass
 
     def _tick(self):
-        now = QDateTime.currentDateTime()
         try:
-            from src.vitre_shell.core.config import config
-            show_sec = bool(config.get("panel.showSeconds", False))
-            clock_fmt = str(config.get("panel.clockFormat", "24h"))
-            date_fmt = str(config.get("panel.dateFormat", "dd.MM.yyyy"))
-        except Exception:
-            show_sec = bool(self.theme.config.get("panel.showSeconds", False)) if hasattr(self.theme, "config") else False
-            clock_fmt = str(self.theme.config.get("panel.clockFormat", "24h")) if hasattr(self.theme, "config") else "24h"
-            date_fmt = str(self.theme.config.get("panel.dateFormat", "dd.MM.yyyy")) if hasattr(self.theme, "config") else "dd.MM.yyyy"
-        
-        if clock_fmt == "12h":
-            time_format = "hh:mm:ss AP" if show_sec else "hh:mm AP"
-        else:
-            time_format = "HH:mm:ss" if show_sec else "HH:mm"
+            now = QDateTime.currentDateTime()
+            try:
+                from src.vitre_shell.core.config import config
+                show_sec = bool(config.get("panel.showSeconds", False))
+                clock_fmt = str(config.get("panel.clockFormat", "24h"))
+                date_fmt = str(config.get("panel.dateFormat", "dd.MM.yyyy"))
+            except Exception:
+                show_sec = bool(self.theme.config.get("panel.showSeconds", False)) if hasattr(self.theme, "config") else False
+                clock_fmt = str(self.theme.config.get("panel.clockFormat", "24h")) if hasattr(self.theme, "config") else "24h"
+                date_fmt = str(self.theme.config.get("panel.dateFormat", "dd.MM.yyyy")) if hasattr(self.theme, "config") else "dd.MM.yyyy"
+            
+            if clock_fmt == "12h":
+                time_format = "hh:mm:ss AP" if show_sec else "hh:mm AP"
+            else:
+                time_format = "HH:mm:ss" if show_sec else "HH:mm"
 
-        date_str = now.toString(date_fmt)
-        time_str = now.toString(time_format)
-        self.setText(f"{time_str}  |  {date_str}")
+            date_str = now.toString(date_fmt)
+            time_str = now.toString(time_format)
+            self.setText(f"{time_str}  |  {date_str}")
+        except (RuntimeError, Exception):
+            pass
 
 
 # --------------------------------------------------------------------------- #
@@ -868,6 +1144,7 @@ class DockAppButton(QPushButton):
         self.theme = theme
         self.setObjectName("dockAppBtn")
         self.running = False
+        self.instance_count = 0
         self.setFixedSize(42, 42)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setToolTip(app.get("name", ""))
@@ -876,14 +1153,30 @@ class DockAppButton(QPushButton):
         self.qicon = SvgIconHelper.icon(icon_name, "#38bdf8", 28)
         self._drag_start_pos = None
 
-    def set_running(self, is_running: bool):
-        if self.running != is_running:
-            self.running = is_running
+    def set_running(self, running_or_count: Union[bool, int]):
+        if isinstance(running_or_count, bool):
+            count = 1 if running_or_count else 0
+        else:
+            count = max(0, int(running_or_count))
+
+        if self.instance_count != count or self.running != (count > 0):
+            self.instance_count = count
+            self.running = (count > 0)
             self.update()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        elif event.button() == Qt.MiddleButton:
+            # Middle click launches a fresh new window instance!
+            desktop = self.window()
+            exec_name = self.app.get("exec", "")
+            if hasattr(desktop, "open_embedded_app"):
+                desktop.open_embedded_app(exec_name)
+            elif hasattr(desktop, "bridge"):
+                desktop.bridge.launch_app(exec_name)
+            event.accept()
+            return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -915,6 +1208,27 @@ class DockAppButton(QPushButton):
         self._drag_start_pos = None
         super().mouseReleaseEvent(event)
 
+    def contextMenuEvent(self, event):
+        from PySide6.QtWidgets import QMenu
+        from src.vitre_shell.core.i18n import _
+        menu = QMenu(self)
+        menu.setObjectName("dockContextMenu")
+
+        exec_name = self.app.get("exec", "")
+        app_id = self.app.get("id", "")
+        desktop = self.window()
+
+        act_new = menu.addAction(f"➕  {_('New Window')}")
+        act_new.triggered.connect(lambda: desktop.open_embedded_app(exec_name) if hasattr(desktop, "open_embedded_app") else desktop.bridge.launch_app(exec_name))
+
+        if self.instance_count > 0:
+            act_close = menu.addAction(f"✕  {_('Close All') if self.instance_count > 1 else _('Close Window')}")
+            act_close.triggered.connect(lambda: desktop.window_manager.close_app(app_id) if hasattr(desktop, "window_manager") else None)
+
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        menu.exec(gp)
+        event.accept()
+
     def paintEvent(self, event):
         super().paintEvent(event)
         painter = QPainter(self)
@@ -924,17 +1238,38 @@ class DockAppButton(QPushButton):
         icon_size = 28
         pixmap = self.qicon.pixmap(icon_size, icon_size)
         x = (self.width() - icon_size) // 2
-        y = (self.height() - icon_size) // 2 - (2 if self.running else 0)
+        y = (self.height() - icon_size) // 2 - (2 if self.instance_count > 0 else 0)
         painter.drawPixmap(x, y, pixmap)
 
-        if self.running:
+        # Multi-instance dynamic accent dots indicator
+        if self.instance_count > 0:
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QBrush(QColor(self.theme.accent)))
-            dot_w = 4
-            dot_h = 4
-            dot_x = (self.width() - dot_w) / 2
-            dot_y = self.height() - dot_h - 2
-            painter.drawEllipse(QRectF(dot_x, dot_y, dot_w, dot_h))
+            accent_col = QColor(self.theme.accent)
+            painter.setBrush(QBrush(accent_col))
+
+            dot_y = self.height() - 5.0
+            if self.instance_count == 1:
+                dot_w = 4.0
+                dot_h = 4.0
+                dot_x = (self.width() - dot_w) / 2.0
+                painter.drawEllipse(QRectF(dot_x, dot_y, dot_w, dot_h))
+            elif self.instance_count == 2:
+                dot_w = 3.5
+                dot_h = 3.5
+                spacing = 3.5
+                total_w = 2 * dot_w + spacing
+                start_x = (self.width() - total_w) / 2.0
+                painter.drawEllipse(QRectF(start_x, dot_y, dot_w, dot_h))
+                painter.drawEllipse(QRectF(start_x + dot_w + spacing, dot_y, dot_w, dot_h))
+            else:  # 3 or more instances
+                dot_w = 3.2
+                dot_h = 3.2
+                spacing = 2.5
+                num_dots = min(self.instance_count, 3)
+                total_w = num_dots * dot_w + (num_dots - 1) * spacing
+                start_x = (self.width() - total_w) / 2.0
+                for i in range(num_dots):
+                    painter.drawEllipse(QRectF(start_x + i * (dot_w + spacing), dot_y, dot_w, dot_h))
 
         painter.end()
 
