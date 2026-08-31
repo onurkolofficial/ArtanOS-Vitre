@@ -1,0 +1,6 @@
+src/ /usr/lib/artan/
+config/ /usr/lib/artan/
+wallpapers/ /usr/share/backgrounds/artan/
+config/xdg/vitre-session.desktop /usr/share/wayland-sessions/
+config/wayland/vitre-session /usr/bin/
+config/wayland/autostart /usr/lib/artan/config/wayland/

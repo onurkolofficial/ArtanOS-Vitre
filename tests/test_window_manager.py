@@ -1,6 +1,6 @@
 """
-Unit Tests for LinOS Shell Window Manager
-Tests LinOSWindowContainer, LinOSTitleBar, LinOSWindowManager,
+Unit Tests for Vitre Shell Window Manager
+Tests VitreWindowContainer, VitreTitleBar, VitreWindowManager,
 window creation, focus switching, maximize/restore/minimize, and safe work area snapping.
 """
 
@@ -16,18 +16,18 @@ app = QApplication.instance()
 if not app:
     app = QApplication(sys.argv)
 
-from src.linos_shell.window_manager.container import LinOSWindowContainer, LinOSTitleBar, WindowState
-from src.linos_shell.window_manager.manager import LinOSWindowManager
+from src.vitre_shell.window_manager.container import VitreWindowContainer, VitreTitleBar, WindowState
+from src.vitre_shell.window_manager.manager import VitreWindowManager
 
 
-class TestLinOSWindowManager(unittest.TestCase):
+class TestVitreWindowManager(unittest.TestCase):
     def setUp(self):
         self.mock_desktop = QWidget()
         self.mock_desktop.resize(1920, 1080)
         self.mock_desktop.top_panel_height = 36
         self.mock_desktop.bottom_inset = 68
         self.mock_desktop.show()
-        self.wm = LinOSWindowManager(self.mock_desktop)
+        self.wm = VitreWindowManager(self.mock_desktop)
 
     def tearDown(self):
         for app_id in list(self.wm.windows.keys()):
@@ -166,54 +166,54 @@ class TestLinOSWindowManager(unittest.TestCase):
         self.assertEqual(win.titlebar.theme.mode, "light")
 
     def test_open_settings_and_terminal_embedded(self):
-        """Tests opening real LinOS Settings, Terminal, and Files widgets in the embedded window host."""
-        from src.linos_settings.window import create_settings_widget
-        from src.linos_terminal.window import create_terminal_widget
-        from src.linos_files.window import create_files_widget
+        """Tests opening real Vitre Settings, Terminal, and Files widgets in the embedded window host."""
+        from src.vitre_settings.window import create_settings_widget
+        from src.vitre_terminal.window import create_terminal_widget
+        from src.vitre_files.window import create_files_widget
 
         # Open Settings
         settings_win = self.wm.open_app(
-            app_id="linos-settings",
-            title="LinOS Settings",
+            app_id="vitre-settings",
+            title="Vitre Settings",
             content_factory=lambda: create_settings_widget(start_tab="home"),
             icon_name="settings"
         )
         self.assertIsNotNone(settings_win)
-        self.assertTrue(self.wm.is_app_open("linos-settings"))
+        self.assertTrue(self.wm.is_app_open("vitre-settings"))
 
         # Open Terminal
         terminal_win = self.wm.open_app(
-            app_id="linos-terminal",
+            app_id="vitre-terminal",
             title="Terminal",
             content_factory=lambda: create_terminal_widget(),
             icon_name="terminal"
         )
         self.assertIsNotNone(terminal_win)
-        self.assertTrue(self.wm.is_app_open("linos-terminal"))
+        self.assertTrue(self.wm.is_app_open("vitre-terminal"))
 
         # Open Files
         files_win = self.wm.open_app(
-            app_id="linos-files",
+            app_id="vitre-files",
             title="Files",
             content_factory=lambda: create_files_widget(),
             icon_name="folder"
         )
         self.assertIsNotNone(files_win)
-        self.assertTrue(self.wm.is_app_open("linos-files"))
+        self.assertTrue(self.wm.is_app_open("vitre-files"))
 
         # Open Store
-        from src.linos_store.window import create_store_widget
+        from src.vitre_store.window import create_store_widget
         store_win = self.wm.open_app(
-            app_id="linos-store",
-            title="LinOS Store",
+            app_id="vitre-store",
+            title="Vitre Store",
             content_factory=lambda: create_store_widget(),
             icon_name="store"
         )
         self.assertIsNotNone(store_win)
-        self.assertTrue(self.wm.is_app_open("linos-store"))
+        self.assertTrue(self.wm.is_app_open("vitre-store"))
 
     def test_window_scrollbars_and_drag_scroll(self):
-        """Tests that LinOSWindowContainer provides vertical and horizontal scrollbars and 2D drag-scroll."""
+        """Tests that VitreWindowContainer provides vertical and horizontal scrollbars and 2D drag-scroll."""
         from PySide6.QtWidgets import QPushButton, QScrollArea
         from PySide6.QtGui import QMouseEvent
         from PySide6.QtCore import QEvent, QPointF

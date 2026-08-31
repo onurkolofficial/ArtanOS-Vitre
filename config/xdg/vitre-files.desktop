@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Vitre Dosyalar
+Name[tr]=Vitre Dosyalar
+Name[en]=Vitre Files
+Comment=Dosya ve klasörleri yönetin, arayın ve düzenleyin
+Comment[tr]=Dosya ve klasörleri yönetin, arayın ve düzenleyin
+Comment[en]=Manage, search, and organize files and folders
+Exec=vitre-files %U
+Icon=system-file-manager
+Categories=System;FileManager;Utility;Core;
+Keywords=File;Manager;Explorer;Folders;Directory;Artan Linux;
+StartupNotify=true
+Terminal=false
+MimeType=inode/directory;

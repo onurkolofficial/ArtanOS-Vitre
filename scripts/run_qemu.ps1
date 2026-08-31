@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    LinOS Linux - QEMU ISO Test Runner for Windows (PowerShell)
+    Artan Linux - QEMU ISO Test Runner for Windows (PowerShell)
 .DESCRIPTION
-    Runs the compiled LinOS Live ISO in QEMU on Windows with WHPX / TCG acceleration,
+    Runs the compiled Artan Linux Live ISO in QEMU on Windows with WHPX / TCG acceleration,
     standard VGA display, USB tablet mouse integration, audio, and network.
 #>
 
@@ -29,13 +29,11 @@ if (-not $Vga) {
     }
 }
 
-# Single source of truth: package.json version (e.g. "1.0.0" -> "1.0")
-$PkgVersion = (Get-Content (Join-Path $ProjectRoot "package.json") -Raw | ConvertFrom-Json).version
-$DistroVersion = ($PkgVersion -split '\.')[0..1] -join '.'
+$DistroVersion = "1.0.0.202609"
 
 # Locate ISO (argument > versioned default name > first ISO in output/)
 if (-not $IsoPath) {
-    $DefaultIso = Join-Path $ProjectRoot "build-iso\output\LinOS-$DistroVersion-amd64.iso"
+    $DefaultIso = Join-Path $ProjectRoot "build-iso\output\Artan-Linux-$DistroVersion-amd64.iso"
     if (Test-Path $DefaultIso) {
         $IsoPath = $DefaultIso
     } else {
@@ -49,7 +47,7 @@ if (-not $IsoPath) {
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  🖥️  LinOS QEMU Windows Test Başlatıcı" -ForegroundColor Cyan
+Write-Host "  🖥️  Artan Linux QEMU Windows Test Başlatıcı" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
 # Locate QEMU executable
@@ -84,7 +82,7 @@ if (-not $QemuExe) {
 if (-not (Test-Path $IsoPath)) {
     Write-Host "[-] Hata: ISO dosyası bulunamadı: $IsoPath" -ForegroundColor Red
     Write-Host "    Lütfen önce ISO dosyasını WSL veya Linux ortamında derleyin:" -ForegroundColor Yellow
-    Write-Host "    wsl -d Debian -e bash -c 'cd /mnt/c/Onur/_LinOS_Linux/build-iso && sudo ./build.sh'" -ForegroundColor White
+    Write-Host "    wsl -d Debian -e bash -c 'cd /mnt/c/Onur/_Artan Linux_Linux/build-iso && sudo ./build.sh'" -ForegroundColor White
     exit 1
 }
 

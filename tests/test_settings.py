@@ -1,5 +1,5 @@
 """
-Unit tests for LinOS Settings (linos-settings) Native Application
+Unit tests for Vitre Settings (vitre-settings) Native Application
 """
 
 import sys
@@ -15,21 +15,21 @@ from PySide6.QtWidgets import QApplication
 # Ensure QApplication instance exists
 app = QApplication.instance() or QApplication(sys.argv)
 
-from src.linos_settings.window import SettingsWindow
-from src.linos_settings.widgets import (
+from src.vitre_settings.window import SettingsWindow
+from src.vitre_settings.widgets import (
     ToggleSwitch, SegmentedButtonGroup, SettingCard, SettingRow,
     StatusBadge, NavCard, DisplayArrangementCanvas, BatteryHistoryGraph,
     LiveVuMeter, VisualKeyboardWidget
 )
-from src.linos_settings.views import (
+from src.vitre_settings.views import (
     HomeView, NetworkView, BluetoothView, AppearanceView,
     DesktopView, PanelsView, DisplayView, PowerView,
     SoundView, LanguageView, DatetimeView, AboutView
 )
-from src.linos_shell.core.config import config
+from src.vitre_shell.core.config import config
 
 
-class TestLinOSSettings(unittest.TestCase):
+class TestVitreSettings(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.window = SettingsWindow(start_tab="home")
@@ -172,7 +172,7 @@ class TestLinOSSettings(unittest.TestCase):
         self.assertTrue(self.window._blur_enabled)
 
     def test_window_restore_icon(self):
-        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
         pm = SvgIconHelper.pixmap("window_restore", "#ffffff", 16)
         self.assertFalse(pm.isNull())
         self.assertEqual(pm.width(), 16)
@@ -191,7 +191,7 @@ class TestLinOSSettings(unittest.TestCase):
             self.assertIsNotNone(v)
 
     def test_user_account_svg_icon(self):
-        from src.linos_shell.qlinos.svgicons import SvgIconHelper
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
         # Test "user", "users", "user_plus", "user_check"
         for icon_key in ["user", "users", "user_plus", "user_check", "user_shield", "account"]:
             pm = SvgIconHelper.pixmap(icon_key, "#ffffff", 24)
@@ -204,7 +204,7 @@ class TestLinOSSettings(unittest.TestCase):
             self.assertFalse(pm_rgba.isNull(), f"Icon '{icon_key}' should handle rgba color string")
 
     def test_live_theme_switching(self):
-        from src.linos_settings.theme_helper import get_theme_tokens
+        from src.vitre_settings.theme_helper import get_theme_tokens
         # Switch to light mode live
         self.window.update_theme("light")
         tokens_light = get_theme_tokens(self.window.theme)
@@ -237,17 +237,17 @@ class TestLinOSSettings(unittest.TestCase):
         self.assertTrue(any("saniye" in l.lower() for l in desk_labels), "DesktopView must keep seconds setting")
 
     def test_panel_app_alignment_and_marquee_layer(self):
-        from src.linos_shell.theme import Theme
-        from src.linos_shell.bridge import ServiceBridge
-        from src.linos_shell.qlinos import QLinOSPanel
-        from src.linos_shell.widgets import Dock
-        from src.linos_shell.main import Desktop
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.bridge import ServiceBridge
+        from src.vitre_shell.qvitre import QVitrePanel
+        from src.vitre_shell.widgets import Dock
+        from src.vitre_shell.main import Desktop
         
         t = Theme(config)
         bridge = ServiceBridge()
         
-        # Test QLinOSPanel single_bottom alignment
-        p = QLinOSPanel(bridge, t, variant="single_bottom")
+        # Test QVitrePanel single_bottom alignment
+        p = QVitrePanel(bridge, t, variant="single_bottom")
         config.set("panel.dockWidth", "full")
         
         for align in ["left", "center", "right"]:
@@ -286,20 +286,20 @@ class TestLinOSSettings(unittest.TestCase):
         desktop.close()
 
     def test_linos_dropdown_selectbox(self):
-        from src.linos_settings.widgets.dropdown import QLinOSDropDown, LinOSSelectBox, QLinOSComboDelegate
+        from src.vitre_settings.widgets.dropdown import QVitreDropDown, VitreSelectBox, QVitreComboDelegate
         from PySide6.QtWidgets import QWidget, QStyleOptionViewItem
         from PySide6.QtCore import QPoint, QRect, QModelIndex
         
         container = QWidget()
         container.resize(400, 300)
         
-        combo = QLinOSDropDown(theme=self.window.theme, parent=container)
+        combo = QVitreDropDown(theme=self.window.theme, parent=container)
         combo.move(50, 50)
         combo.resize(180, 32)
         combo.addItems(["Seçenek 1 (Standart)", "Seçenek 2 (Genişletilmiş Mod)", "Seçenek 3"])
         
         self.assertEqual(combo.count(), 3)
-        self.assertIsInstance(combo.view().itemDelegate(), QLinOSComboDelegate)
+        self.assertIsInstance(combo.view().itemDelegate(), QVitreComboDelegate)
         
         # Test delegate sizeHint (minimum height 36px)
         opt = QStyleOptionViewItem()

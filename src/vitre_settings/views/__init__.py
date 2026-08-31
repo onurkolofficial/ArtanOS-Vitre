@@ -1,0 +1,33 @@
+"""
+Vitre Settings - Tab Views Package
+"""
+
+from .home_view import HomeView
+from .network_view import NetworkView
+from .bluetooth_view import BluetoothView
+from .appearance_view import AppearanceView
+from .desktop_view import DesktopView
+from .panels_view import PanelsView
+from .display_view import DisplayView
+from .power_view import PowerView
+from .sound_view import SoundView
+from .language_view import LanguageView
+from .datetime_view import DatetimeView
+from .users_view import UsersView
+from .about_view import AboutView
+
+__all__ = [
+    "HomeView",
+    "NetworkView",
+    "BluetoothView",
+    "AppearanceView",
+    "DesktopView",
+    "PanelsView",
+    "DisplayView",
+    "PowerView",
+    "SoundView",
+    "LanguageView",
+    "DatetimeView",
+    "UsersView",
+    "AboutView",
+]

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Artan Linux Boot Splash
+Description=Artan Linux Modern Glowing Boot Animation
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/artan
+ScriptFile=/usr/share/plymouth/themes/artan/artan.script

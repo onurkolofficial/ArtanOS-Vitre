@@ -11,10 +11,10 @@ from PySide6.QtWidgets import QApplication
 # Ensure QApplication instance exists for GUI tests
 app = QApplication.instance() or QApplication(sys.argv)
 
-from src.linos_shell.core.config import config
-from src.linos_shell.theme import Theme
-from src.linos_shell.bridge import ServiceBridge
-from src.linos_shell.widgets import (
+from src.vitre_shell.core.config import config
+from src.vitre_shell.theme import Theme
+from src.vitre_shell.bridge import ServiceBridge
+from src.vitre_shell.widgets import (
     SvgIconHelper,
     BrandButton,
     WorkspaceBar,
@@ -27,7 +27,7 @@ from src.linos_shell.widgets import (
     Panel,
     Dock,
 )
-from src.linos_shell.qlinos import QLinOSPanel
+from src.vitre_shell.qvitre import QVitrePanel
 from PySide6.QtCore import Qt
 
 
@@ -37,17 +37,20 @@ class TestNativeWidgets(unittest.TestCase):
         self.bridge = ServiceBridge(poll_ms=10000)
 
     def test_svg_icon_helper(self):
-        pix = SvgIconHelper.pixmap("linos", "#ffffff", 16)
+        pix = SvgIconHelper.pixmap("artan", "#ffffff", 16)
         self.assertFalse(pix.isNull())
         self.assertEqual(pix.width(), 16)
         self.assertEqual(pix.height(), 16)
+
+        pix_vitre = SvgIconHelper.pixmap("vitre", "#ffffff", 16)
+        self.assertFalse(pix_vitre.isNull())
 
         icon = SvgIconHelper.icon("wifi", "#3b82f6", 14)
         self.assertFalse(icon.isNull())
 
     def test_brand_button(self):
         btn = BrandButton(self.theme)
-        self.assertEqual(btn.text(), "LinOS")
+        self.assertEqual(btn.text(), "Artan")
 
     def test_workspace_bar(self):
         ws = WorkspaceBar(self.theme)
@@ -62,7 +65,7 @@ class TestNativeWidgets(unittest.TestCase):
     def test_status_pill(self):
         pill = StatusPill(self.theme, self.bridge)
         pill.update_state({
-            "network": {"wifi_enabled": True, "ssid": "LinOS-Net"},
+            "network": {"wifi_enabled": True, "ssid": "Artan Linux-Net"},
             "bluetooth": {"enabled": True},
             "audio": {"volume": 75, "muted": False},
             "battery": {"percentage": 88, "charging": True, "present": True},
@@ -114,7 +117,7 @@ class TestNativeWidgets(unittest.TestCase):
         top_panel = Panel(self.bridge, self.theme, variant="top")
         top_panel.update_theme()
 
-        qlinos_top = QLinOSPanel(self.bridge, self.theme, variant="top")
+        qlinos_top = QVitrePanel(self.bridge, self.theme, variant="top")
         qlinos_top.update_theme()
 
     def test_notif_badge_button(self):
@@ -123,7 +126,7 @@ class TestNativeWidgets(unittest.TestCase):
         self.assertEqual(notif._unread_count, 3)
 
     def test_dock_app_button(self):
-        app_data = {"id": "terminal", "name": "Terminal", "icon": "utilities-terminal", "exec": "linos-terminal"}
+        app_data = {"id": "terminal", "name": "Terminal", "icon": "utilities-terminal", "exec": "vitre-terminal"}
         btn = DockAppButton(app_data, self.theme)
         self.assertEqual(btn.toolTip(), "Terminal")
         btn.set_running(True)
@@ -134,7 +137,7 @@ class TestNativeWidgets(unittest.TestCase):
         self.assertEqual(top_panel.height_hint, self.theme.panel_height)
         self.assertEqual(top_panel.brand_btn.height(), max(26, self.theme.panel_height - 20))
 
-        qlinos_top = QLinOSPanel(self.bridge, self.theme, variant="top")
+        qlinos_top = QVitrePanel(self.bridge, self.theme, variant="top")
         self.assertEqual(qlinos_top.height_hint, self.theme.panel_height)
         self.assertEqual(qlinos_top.brand_btn.height(), max(26, self.theme.panel_height - 20))
 
@@ -146,7 +149,7 @@ class TestNativeWidgets(unittest.TestCase):
         self.assertGreater(dock.sizeHint().width(), 50)
 
     def test_desktop_toggle_panel_mode(self):
-        from src.linos_shell.main import Desktop
+        from src.vitre_shell.main import Desktop
         desktop = Desktop(self.bridge, self.theme)
         desktop.resize(1024, 768)
         desktop.show()
@@ -177,7 +180,7 @@ class TestNativeWidgets(unittest.TestCase):
 
     def test_widget_animator(self):
         from PySide6.QtWidgets import QWidget
-        from src.linos_shell.qlinos import WidgetAnimator
+        from src.vitre_shell.qvitre import WidgetAnimator
         from PySide6.QtCore import QPoint
 
         w = QWidget()
@@ -196,7 +199,7 @@ class TestNativeWidgets(unittest.TestCase):
         animator.stop()
 
     def test_fullscreen_blur_overlay_animations(self):
-        from src.linos_shell.widgets import FullscreenBlurOverlay
+        from src.vitre_shell.widgets import FullscreenBlurOverlay
         overlay = FullscreenBlurOverlay(self.theme)
         self.assertEqual(overlay.blur_opacity, 0.0)
 
@@ -209,7 +212,7 @@ class TestNativeWidgets(unittest.TestCase):
         overlay.fade_out(duration=20)
 
     def test_flyout_animations(self):
-        from src.linos_shell.widgets import (
+        from src.vitre_shell.widgets import (
             SystemTrayFlyout, QuickSettingsFlyout, CalendarFlyout, NotificationCenterFlyout,
         )
         from PySide6.QtCore import QPoint
@@ -239,9 +242,9 @@ class TestNativeWidgets(unittest.TestCase):
         notif.animate_hide(end_pos=QPoint(300, 40), duration=20)
 
     def test_desktop_shortcut_color(self):
-        from src.linos_shell.widgets import DesktopShortcutItem, DesktopShortcutsLayer
+        from src.vitre_shell.widgets import DesktopShortcutItem, DesktopShortcutsLayer
         layer = DesktopShortcutsLayer(self.bridge, self.theme)
-        item = DesktopShortcutItem("Terminal", "utilities-terminal", "linos-terminal", self.bridge, self.theme, layer)
+        item = DesktopShortcutItem("Terminal", "utilities-terminal", "vitre-terminal", self.bridge, self.theme, layer)
         self.assertIn("color: #ffffff", item.styleSheet())
 
         # Switch to light theme
@@ -255,8 +258,8 @@ class TestNativeWidgets(unittest.TestCase):
         config.set("theme.mode", "dark")
 
     def test_launcher_animations(self):
-        from src.linos_shell.widgets import Launcher
-        from src.linos_shell.main import Desktop
+        from src.vitre_shell.widgets import Launcher
+        from src.vitre_shell.main import Desktop
         from PySide6.QtCore import QPoint
         desktop = Desktop(self.bridge, self.theme)
         desktop.resize(1024, 768)
@@ -292,31 +295,31 @@ class TestNativeWidgets(unittest.TestCase):
         desktop.close()
 
     def test_osd_animations(self):
-        from src.linos_shell.widgets import OSD
+        from src.vitre_shell.widgets import OSD
         osd = OSD(self.theme)
         self.assertIsNotNone(osd.animator)
         osd.show_osd({"type": "volume", "value": 70, "muted": False})
         self.assertTrue(osd.isVisible())
 
     def test_qlinos_alert_and_popup_animations(self):
-        from src.linos_shell.qlinos import QLinOSAlert, QLinOSPopup, QLinOSMenu
-        popup = QLinOSPopup(self.theme, 200, 200)
+        from src.vitre_shell.qvitre import QVitreAlert, QVitrePopup, QVitreMenu
+        popup = QVitrePopup(self.theme, 200, 200)
         self.assertIsNotNone(popup.animator)
         popup.animate_show_at(20, 20, duration=20)
         self.assertTrue(popup.isVisible())
         popup.animate_hide_at(duration=20)
 
-        alert = QLinOSAlert(self.theme, title="Test", message="Mesaj")
+        alert = QVitreAlert(self.theme, title="Test", message="Mesaj")
         self.assertIsNotNone(alert.animator)
         alert.show_centered(animated=True)
         self.assertTrue(alert.isVisible())
         alert._on_accept()
 
-        menu = QLinOSMenu(self.theme)
+        menu = QVitreMenu(self.theme)
         menu.add_action("Test")
         self.assertIsNotNone(menu._opacity_effect)
         submenu = menu.addMenu("Alt Menü")
-        self.assertIsInstance(submenu, QLinOSMenu)
+        self.assertIsInstance(submenu, QVitreMenu)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-# 🏗️ LinOS Architectural Design Document
+# 🏗️ Artan Linux & Vitre DE Architecture Design Document
 
-This document describes the overall architecture of the LinOS desktop environment, its layer structure, inter-module relationships, and data flow.
+This document provides a comprehensive technical overview of **Artan Linux** (operating system) and **Vitre DE** (desktop environment), including layer design, PySide6 component hierarchy, window management, system services, and boot subsystems.
 
 [🇹🇷 Türkçe sürüm](ARCHITECTURE.tr.md)
 
@@ -8,427 +8,262 @@ This document describes the overall architecture of the LinOS desktop environmen
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Architectural Layers](#architectural-layers)
-- [System Diagram](#system-diagram)
-- [Backend: Python Services](#backend-python-services)
-- [Frontend: Desktop Shell](#frontend-desktop-shell)
-- [Modular Application Architecture](#modular-application-architecture)
-- [Configuration System](#configuration-system)
-- [Wayland Session Flow](#wayland-session-flow)
-- [Package Architecture](#package-architecture)
-- [Design Decisions](#design-decisions)
+- [1. Overview](#1-overview)
+- [2. System Architecture Diagram](#2-system-architecture-diagram)
+- [3. Architectural Layers](#3-architectural-layers)
+- [4. Vitre Desktop Shell (`vitre-shell`)](#4-vitre-desktop-shell-vitre-shell)
+- [5. In-Shell Window Manager (`VitreWindowManager`)](#5-in-shell-window-manager-vitrewindowmanager)
+- [6. Theme Engine & Dynamic HSL Color Tokens](#6-theme-engine--dynamic-hsl-color-tokens)
+- [7. Core Services & Hardware Integration](#7-core-services--hardware-integration)
+- [8. Modular Native Applications](#8-modular-native-applications)
+- [9. Boot & Authentication Subsystems](#9-boot--authentication-subsystems)
+- [10. Wayland Session & Startup Lifecycle](#10-wayland-session--startup-lifecycle)
+- [11. Packaging Architecture](#11-packaging-architecture)
 
 ---
 
-## Overview
+## 1. Overview
 
-LinOS is a native PySide6 (Qt6) desktop environment built on Debian GNU/Linux with hardware acceleration and frosted acrylic glass styling. The architecture is organized into dedicated native modules and system services:
+**Artan Linux** is a Debian-based Linux distribution engineered with a focus on modern aesthetic design, modularity, and high-performance native desktop computing. 
 
-1. **Hardware & System Service Layer** — PipeWire, NetworkManager, UPower, BlueZ, and D-Bus services
-2. **Native Desktop Shell (`linos-shell`)** — PySide6 panel, dock, notification center, launcher, and glassmorphic styling
-3. **Embedded Window Manager (`LinOSWindowManager`)** — In-shell window host managing titlebars, shadows, dynamic focus, Z-ordering, and dock previews
-4. **Native Modular Applications** — Standalone LinOS Settings, LinOS Terminal, LinOS Files, and LinOS Store
-5. **Unified GRUB2 Bootloader** — 9-slice translucent glass card, circular vector icons, elevated selection pill, and unified BIOS/UEFI bootloading
+**Vitre DE** (*Vitre Desktop Environment*) is the default graphical user interface, built entirely with **Python 3** and **PySide6 (Qt6)**. Vitre DE replaces traditional heavy web-based desktop wrappers with hardware-accelerated, native Qt widgets, GPU-rendered blur effects, and an integrated container window manager.
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                        User                              │
-├──────────────────────────────────────────────────────────┤
-│             Native PySide6 Desktop Environment           │
-│  ┌──────────────────────────────────────────────────┐    │
-│  │ LinOSWindowManager (window_manager.py)           │    │
-│  │  ├── LinOSSettings (linos_settings/)             │    │
-│  │  ├── LinOSTerminal (linos_terminal/)             │    │
-│  │  ├── LinOSFiles (linos_files/)                   │    │
-│  │  └── LinOSStore (linos_store/)                   │    │
-│  │  └── LinOSShell Widgets (widgets.py, theme.py)   │    │
-│  └──────────────────────────────────────────────────┘    │
-├──────────────────────────────────────────────────────────┤
-│              Core Services & D-Bus                       │
-│  ┌──────────────────────────────────────────────────┐    │
-│  │ core/config.py — JSON Configuration Manager      │    │
-│  │ core/event_bus.py — Pub/Sub EventBus             │    │
-│  │ services/ — Audio, Network, Battery, Power…      │    │
-│  └──────────────────────────────────────────────────┘    │
-├──────────────────────────────────────────────────────────┤
-│            Wayland Compositor (labwc / Wayfire) / X11    │
-├──────────────────────────────────────────────────────────┤
-│            Linux Kernel + PipeWire + NetworkManager      │
-└──────────────────────────────────────────────────────────┘
-```
+### Key Architectural Principles
+
+1. **Pure Native Execution** — Zero web-view wrappers or Node.js runtime overhead. All UI components inherit from native Qt classes (`QWidget`, `QGraphicsEffect`, `QPainter`).
+2. **Dynamic Glassmorphism** — Real-time acrylic blur with fallback rendering across Linux, Windows (DWM AccentPolicy), and macOS.
+3. **Modular Distribution** — Decoupled Debian packaging allowing individual components (Terminal, Files, Settings, Store) to be updated independently.
+4. **Resilient Hardware Abstraction** — Direct D-Bus and subsystem communication (PipeWire, NetworkManager, UPower, BlueZ, PAM) with built-in development mock fallbacks.
 
 ---
 
-## Architectural Layers
-
-### Layer 1: Linux Kernel & System Infrastructure
-
-| Component | Responsibility |
-| :--- | :--- |
-| **Linux Kernel** | Hardware drivers, file system, process management |
-| **systemd** | Service management, session startup |
-| **PipeWire + WirePlumber** | Audio input/output, audio routing |
-| **NetworkManager** | Wi-Fi, Ethernet, VPN connection management |
-| **UPower** | Battery status monitoring |
-| **brightnessctl** | Screen brightness control |
-| **BlueZ** | Bluetooth device management |
-
-### Layer 2: Display Server & Compositor
-
-| Component | Responsibility |
-| :--- | :--- |
-| **labwc** (primary) | Lightweight Wayland window server |
-| **Wayfire** (alternative) | Rich effects Wayland compositor |
-| **XWayland / X11** | Backward compatibility and native X11 support |
-
-### Layer 3: Core Services & IPC
-
-Python services listening to hardware state via D-Bus and sub-processes, broadcasting events across UI components via `EventBus`.
-
-### Layer 4: Desktop Shell & Embedded Window Manager
-
-Located in `src/linos_shell/`, providing hardware-accelerated Qt6 desktop widgets. With `LinOSWindowManager`, users can interact with embedded applications or launch standalone XDG applications.
-
----
-
-## System Diagram
+## 2. System Architecture Diagram
 
 ```
-                     ┌───────────────────────────┐
-                     │      linos-session         │
-                     │   (Wayland Session Starter) │
-                     └──────────┬────────────────┘
-                                │
-                  ┌─────────────┼─────────────┐
-                  │             │             │
-                  ▼             ▼             ▼
-          ┌──────────┐  ┌──────────┐  ┌──────────────┐
-          │ PipeWire │  │ labwc    │  │ main.py      │
-          │ Audio    │  │ Compositor│  │ HTTP Server  │
-          └──────────┘  └──────────┘  └──────┬───────┘
-                                             │
-                                    ┌────────┼────────┐
-                                    │        │        │
-                                    ▼        ▼        ▼
-                              ┌────────┐ ┌──────┐ ┌────────┐
-                              │ config │ │ bus  │ │services│
-                              │ .py    │ │ .py  │ │ /*.py  │
-                              └────────┘ └──────┘ └────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                              USER INTERFACE                                 │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                           Vitre Desktop (PySide6)                           │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ VitreWindowManager (In-Shell Window Manager & Host)                    │  │
+│  │  ├── Vitre Settings (src/vitre_settings/)                             │  │
+│  │  ├── Vitre Terminal (src/vitre_terminal/)                             │  │
+│  │  ├── Vitre Files    (src/vitre_files/)                                │  │
+│  │  ├── Vitre Store    (src/vitre_store/)                                │  │
+│  │  └── Vitre Shell Native Widgets (Panel, Dock, Flyouts, QuickTiles)     │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ Vitre Theme Engine (HSL Dynamic Token Resolver + SVG Vector Engine)   │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                          CORE SERVICES & HARDWARE                           │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ ServiceBridge (Central Polling & D-Bus Event Dispatcher)               │  │
+│  │  ├── AudioService        (PipeWire / WirePlumber / wpctl)             │  │
+│  │  ├── NetworkService      (NetworkManager / nmcli / D-Bus)             │  │
+│  │  ├── BatteryService      (UPower / sysfs)                             │  │
+│  │  ├── BluetoothService    (BlueZ / bluetoothctl)                       │  │
+│  │  ├── BrightnessService   (brightnessctl / sysfs)                      │  │
+│  │  ├── AuthService         (Linux PAM / Shadow / libpam.so.0)           │  │
+│  │  ├── SessionService      (logind / systemd / Session Lock)            │  │
+│  │  ├── AppsManager         (XDG Desktop Entry Indexer & Search)         │  │
+│  │  └── PackageManager      (APT / dpkg background worker)               │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                     WAYLAND COMPOSITOR / DISPLAY SERVER                     │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ labwc (wlroots) / Wayfire / X11 Server                                 │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                         DEBIAN SYSTEM & KERNEL                              │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ Linux Kernel 6.x + systemd + PipeWire + UPower + NetworkManager        │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Backend: Python Services
+## 3. Architectural Layers
 
-### Entry Point: `src/linos_shell/main.py`
-
-`main.py` is the application entry point. Its responsibilities:
-1. Parse command line arguments (`--port`, `--no-browser`, `--preview`)
-2. Import and start all system services
-3. Open a local HTTP server based on `http.server`
-4. Serve the Web UI
-
-### Core Modules (`core/`)
-
-#### `config.py` — Configuration Manager
-- Reads the `config/linos-default-config.json` file
-- Provides dot-notation access to nested keys: `config.get("theme", "mode")`
-- Returns default values
-- Manages runtime setting changes
-
-#### `event_bus.py` — Event Bus (Pub/Sub)
-- Loosely coupled inter-service communication
-- `bus.subscribe(event_name, callback)` — Subscribe to an event
-- `bus.emit(event_name, data)` — Publish an event
-- Example events: `volume_changed`, `network_changed`, `battery_update`
-
-### System Services (`services/`)
-
-Each service is a singleton module that communicates with the relevant hardware component.
-
-| Service | File | Responsibility |
+| Layer | Primary Technologies | Responsibility |
 | :--- | :--- | :--- |
-| **AudioService** | `audio.py` | Volume control via PipeWire/wpctl |
-| **NetworkService** | `network.py` | Wi-Fi SSID, signal strength, connection status |
-| **BatteryService** | `battery.py` | Battery percentage and charging state via UPower |
-| **BluetoothService** | `bluetooth.py` | Device scanning and connection via BlueZ |
-| **BrightnessService** | `brightness.py` | Screen brightness via brightnessctl |
-| **NotificationService** | `notifications.py` | Notification creation and display |
-| **AppsManager** | `apps_manager.py` | XDG .desktop file indexing |
-| **WallpaperService** | `wallpaper_service.py` | Wallpaper scanning and management |
-| **PackageManager** | `package_manager.py` | APT package querying and installation |
-| **SystemInfoService** | `system_info.py` | OS, kernel, hostname information |
-| **SessionService** | `session.py` | Session lock, logout, reboot |
+| **Layer 5: Applications** | PySide6, Qt6, Python 3 | End-user applications (`vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`) |
+| **Layer 4: Desktop Shell** | PySide6, `VitreWindowManager`, `qvitre` | Panels, Dock, App Launcher, Workspace Bar, Notification Center, OSD, Lock Screen |
+| **Layer 3: Core & Services** | Python `ctypes`, `dbus`, `asyncio`, PAM | Service singleton managers, configuration store, event bus, hardware communication |
+| **Layer 2: Compositor & Session** | `labwc`, `wlroots`, `xwayland` | Wayland compositing, seat management, input event dispatching, server decoration bypass |
+| **Layer 1: System Base** | Debian GNU/Linux 12/13, systemd, GRUB2 | Linux kernel, hardware drivers, audio routing (PipeWire), boot splash (Plymouth) |
 
 ---
 
-## Frontend: Desktop Shell
+## 4. Vitre Desktop Shell (`vitre-shell`)
 
-### File Organization
+The desktop shell (`src/vitre_shell/main.py`) acts as the top-level orchestration environment:
 
-```
-src/linos_shell/ui/
-├── index.html              # HTML skeleton (DOM structure)
-├── css/
-│   ├── style.css           # Core styles (theme, panel, dock, window manager)
-│   └── apps/               # Application-specific styles
-│       ├── terminal.css
-│       ├── store.css
-│       ├── settings.css
-│       ├── files.css
-│       └── sysmon.css
-└── js/
-    ├── app.js              # LinOSShell main orchestration class
-    └── apps/               # Application-specific JavaScript modules
-        ├── terminal.js     # LinOSTerminal
-        ├── store.js        # LinOSStore
-        ├── settings.js     # LinOSSettings
-        ├── files.js        # LinOSFiles
-        └── sysmon.js       # LinOSSysMon
-```
-
-### `LinOSShell` Class (`app.js`)
-
-The main orchestration engine. Its responsibilities:
-
-| Area | Responsibility |
-| :--- | :--- |
-| **State Management** | Theme, panel mode, dock configuration, wallpaper |
-| **Window Management** | Open, close, drag, resize, z-ordering |
-| **Dock / Taskbar** | Pinned apps, running app indicators |
-| **Panel System** | Top and bottom panels, clock, status icons |
-| **App Launcher** | Panel and fullscreen grid, search, filtering |
-| **Notifications** | Toast notification system |
-| **Quick Settings** | Wi-Fi, volume, brightness, and battery popup |
-| **Desktop Shortcuts** | Drag, select, edit, delete |
-| **App Delegation** | Delegating render work to sub-modules |
-
-### Startup Flow
+### Component Hierarchy
 
 ```
-DOMContentLoaded
-    │
-    ├── new LinOSShell()
-    │   ├── Load state (localStorage)
-    │   ├── Instantiate application modules
-    │   │   ├── new LinOSTerminal(this)
-    │   │   ├── new LinOSStore(this)
-    │   │   ├── new LinOSSettings(this)
-    │   │   ├── new LinOSFiles(this)
-    │   │   └── new LinOSSysMon(this)
-    │   ├── Apply theme
-    │   └── Configure panels
-    │
-    └── this.init()
-        ├── Load wallpaper
-        ├── Render dock
-        ├── Render panels
-        ├── Start clock
-        ├── Set up event listeners
-        ├── Load desktop shortcuts
-        └── Prepare session dialog
+DesktopWindow (QWidget)
+├── WallpaperWidget (QPainter background with aspect-ratio scaling)
+├── DesktopMarqueeLayer (Multi-file selection rectangle & shortcut grid)
+├── VitreWindowManager (Container host for embedded application windows)
+├── TopPanel / BottomPanel (PanelContainer)
+│   ├── BrandButton (Cyan diamond vector logo, triggers App Launcher)
+│   ├── WorkspaceBar (Multi-workspace switcher 1-4)
+│   ├── TaskbarGroup (Running application buttons with active window tracking)
+│   ├── StatusPill (Wi-Fi, Bluetooth, Audio, Battery icon aggregation)
+│   ├── ClockWidget (Formatted date/time trigger for Calendar flyout)
+│   └── NotificationBadgeButton (Unread badge & flyout trigger)
+├── VitreDock (Floating glass dock with pinned apps, active indicators, and zoom animations)
+├── AppLauncherFlyout (Categorized XDG application grid with live fuzzy search)
+├── QuickSettingsFlyout (Slider controls for Volume/Brightness, QuickTiles for Wi-Fi/BT)
+├── NotificationFlyout (Dismissible notification cards with timestamping)
+└── OSDOverlay (Centered HUD indicator for volume, mute, and brightness changes)
 ```
 
 ---
 
-## Modular Application Architecture
+## 5. In-Shell Window Manager (`VitreWindowManager`)
 
-Each built-in application is an independent JavaScript class. Common interface:
+`src/vitre_shell/core/window_manager.py` provides an embedded window orchestration framework capable of hosting modular Qt applications inside the unified desktop space:
 
-```javascript
-class LinOSAppModule {
-    constructor(shell) {
-        this.shell = shell;  // Reference to the main LinOSShell
-    }
+### Window Lifecycle & Features
 
-    render(container) {
-        // Writes the application's HTML into the DOM container
-        // Binds event listeners
-    }
-}
+1. **Frameless Acrylic Container (`VitreWindowContainer`)**:
+   - **Header / Titlebar**: Custom glass titlebar with title, icon, minimize, maximize/restore, and close buttons.
+   - **Acrylic Borders & Shadows**: QPainter 9-slice rounded corners with outer drop-shadow borders (`QGraphicsDropShadowEffect`).
+   - **Z-Order Management**: Windows are stacked with dynamic layering; clicking inside any window brings it to top focus.
+2. **Work Area Geometry Calculation**:
+   - Automatically adapts available maximize geometry based on panel configuration:
+     - *Dual Panel Mode*: Safe work area excludes both top and bottom panel margins.
+     - *Single Bottom Panel Mode*: Maximizes to top edge (`y = 0`) while preserving bottom panel margin.
+     - *Hidden / Dock Mode*: Full screen work area.
+3. **2D Drag-Scrolling & Resizing**:
+   - Built-in edge-grip resizing (8 directions: N, S, E, W, NW, NE, SW, SE) with intelligent drag-scroll preservation.
+4. **Dock Minimization & Active Restoration**:
+   - Minimizing animates the container towards the dock. Clicking a dock icon toggles active focus or restores the minimized container.
+
+---
+
+## 6. Theme Engine & Dynamic HSL Color Tokens
+
+`src/vitre_shell/theme.py` and `src/vitre_shell/qvitre/` drive the visual identity of Artan Linux.
+
+### HSL Color Model & Glass Tokens
+
+| Token Name | Dark Mode Value | Light Mode Value | Usage |
+| :--- | :--- | :--- | :--- |
+| `accent` | `#38bdf8` (Cyan 400) | `#0284c7` (Cyan 600) | Primary branding, buttons, active indicators |
+| `bg_glass` | `rgba(15, 23, 42, 0.72)` | `rgba(255, 255, 255, 0.78)` | Main panels, floating dock, window containers |
+| `card_bg` | `rgba(30, 41, 59, 0.65)` | `rgba(241, 245, 249, 0.75)` | Settings cards, flyouts, store grid items |
+| `border_glass` | `rgba(255, 255, 255, 0.12)` | `rgba(0, 0, 0, 0.08)` | Outer acrylic glass border lines |
+| `text_main` | `#f8fafc` (Slate 50) | `#0f172a` (Slate 900) | Primary headers, labels, and text |
+| `text_muted` | `#94a3b8` (Slate 400) | `#64748b` (Slate 500) | Subtitles, descriptions, timestamps |
+
+### Vector Icon Engine (`SvgIconHelper`)
+
+- `src/vitre_shell/qvitre/svgicons.py` provides crisp vector icon generation for over 60 standard system icons.
+- Renders scalable SVGs with customized dynamic fill/stroke colors on the fly, eliminating blurred PNG assets on high-DPI (4K) displays.
+
+---
+
+## 7. Core Services & Hardware Integration
+
+System services are implemented as singletons in `src/vitre_shell/services/` and coordinated by `ServiceBridge` in `src/vitre_shell/bridge.py`:
+
+```
+┌────────────────────────────────────────────────────────┐
+│                     ServiceBridge                      │
+│        (Central Event Loop & Service Coordinator)       │
+└───────┬──────────────┬──────────────┬───────────┬──────┘
+        │              │              │           │
+   ┌────▼────┐   ┌─────▼────┐   ┌─────▼────┐ ┌────▼─────┐
+   │ Audio   │   │ Network  │   │ Battery  │ │ Power/   │
+   │ Service │   │ Service  │   │ Service  │ │ Session  │
+   └────┬────┘   └─────┬────┘   └─────┬────┘ └────┬─────┘
+        │              │              │           │
+   PipeWire/     NetworkManager/    UPower/     logind/
+     wpctl          nmcli / D-Bus    sysfs       systemd
 ```
 
-### Module → Shell Communication
+- **AudioService (`audio.py`)**: Interacts directly with PipeWire and WirePlumber (`wpctl`) to control sink/source volume, mute state, and real-time VU-meter data.
+- **NetworkService (`network.py`)**: Communicates with NetworkManager via D-Bus / `nmcli` to scan SSIDs, track Wi-Fi signal strength, and manage Ethernet/VPN connections.
+- **BatteryService (`battery.py`)**: Reads battery level, charging status, and power consumption rate via UPower D-Bus interface.
+- **BluetoothService (`bluetooth.py`)**: Discovers nearby Bluetooth peripherals, handles pairing, and manages connected audio devices via BlueZ.
+- **AuthService (`auth_service.py`)**: Implements PAM authentication via `libpam.so.0` using pure Python `ctypes`, supporting standard user logins, password changes, and Live ISO passwordless access.
+- **PackageManager (`package_manager.py`)**: Asynchronous worker performing non-blocking APT operations (`apt-get install`, `apt-get update`, `apt-get remove`) with progress reporting.
 
-Application modules communicate with the main shell via the `this.shell` reference:
+---
 
-```javascript
-// Open an app from the Store
-this.shell.openApp('browser');
+## 8. Modular Native Applications
 
-// Show a toast notification
-this.shell.showToast('Title', 'Description', '🎉');
+Artan Linux ships with 4 core native applications that can run embedded inside `VitreWindowManager` or standalone:
 
-// Toggle theme (from Settings)
-this.shell.toggleTheme();
-
-// Update launcher app list
-this.shell.renderLauncherApps();
 ```
-
-### Shell → Module Delegation
-
-`LinOSShell.renderAppContent()` calls the respective module's `render()` method when a window is opened:
-
-```javascript
-renderAppContent(appId, containerId) {
-    const container = document.getElementById(containerId);
-    if (appId === 'terminal')      this.terminalApp.render(container);
-    if (appId === 'store')         this.storeApp.render(container);
-    if (appId === 'settings')      this.settingsApp.render(container);
-    if (appId === 'files')         this.filesApp.render(container);
-    if (appId === 'sysmon')        this.sysmonApp.render(container);
-    if (appId === 'calculator')    this.calculatorApp.render(container);
-    if (appId === 'texteditor')    this.textEditorApp.render(container);
-    if (appId === 'webbrowser')    this.webBrowserApp.render(container);
-    if (appId === 'drivermanager') this.driverManagerApp.render(container);
-}
-```
-
-### Backward Compatibility Proxy Methods
-
-Existing HTML `onclick` attributes call shell methods directly, such as `linOS.openStoreAppDetail(...)`. These calls are routed to modules via proxy methods:
-
-```javascript
-// Proxy methods in app.js
-openStoreAppDetail(appId) { this.storeApp.openAppDetail(appId); }
-selectStoreTab(tab)       { this.storeApp.selectTab(tab); }
-selectSettingsTab(tab)    { this.settingsApp.selectTab(tab); }
+src/
+├── vitre_settings/   # Vitre Settings Control Center
+│   ├── main.py       # Standalone launcher
+│   ├── window.py     # SettingsWindow container & navigation sidebar
+│   └── views/        # 11 Modular views (Display, Sound, Network, Appearance, Users…)
+├── vitre_terminal/   # Vitre Terminal Emulator
+│   ├── main.py       # Standalone launcher
+│   ├── window.py     # TerminalWindow with tab bar & pane splitter
+│   ├── vt_parser.py  # ANSI VT100 / xterm escape code parser
+│   ├── buffer.py     # Screen buffer, history lines, cursor state
+│   └── themes.py     # 8 Built-in color schemes (Vitre Dark, Cyberpunk, Matrix…)
+├── vitre_files/      # Vitre Files File Manager
+│   ├── main.py       # Standalone launcher
+│   ├── window.py     # FilesWindow container & toolbar
+│   ├── sidebar.py    # Places navigation (Home, Desktop, Documents, Root…)
+│   └── view.py       # Grid & List icon views with MIME icons
+└── vitre_store/      # Vitre Software Store
+    ├── main.py       # Standalone launcher
+    ├── window.py     # StoreWindow with category sidebar & search
+    ├── catalog.py    # 7 Application categories & package definitions
+    └── package_mgr.py # Asynchronous background package manager
 ```
 
 ---
 
-## Configuration System
+## 9. Boot & Authentication Subsystems
 
-### Configuration File
+### Plymouth Boot Splash Theme (`config/plymouth/artan`)
 
-`config/linos-default-config.json` — Defines all default settings for the desktop environment.
+- **Theme Engine**: `artan.plymouth` + `artan.script`
+- **Visuals**: Centered cyan diamond vector logo with subtle sinusoidal breathing glow, 36-frame smooth rotating spinner, and progress bar.
+- **Interactive Prompts**: Clean glass text box and bullet points for LUKS disk encryption unlock.
 
-### Configuration Sections
+### Unified GRUB2 Theme (`config/grub/themes/artan`)
 
-```json
-{
-  "version": "1.0.0",
-  "theme":   { "mode", "accentColor", "blurEnabled", ... },
-  "panel":   { "mode", "height", "topFloating", "dockWidth", ... },
-  "dock":    { "enabled", "position", "size", "pinnedApps", ... },
-  "wallpaper": { "current", "mode", "slideshow", ... },
-  "launcher":  { "style", "columns", "hotkey", ... },
-  "notifications": { "enabled", "timeoutMs", "position", ... }
-}
-```
-
-### Runtime State
-
-User preferences are persisted on the frontend via `localStorage`:
-
-| Key | Stored Information |
-| :--- | :--- |
-| `linos_state` | Theme, panel mode, dock configuration |
-| `linos_launcher_state` | View mode, icon size, sort order |
-| `linos_installed_store_apps` | Installed store applications |
-| `linos_pinned_apps` | Apps pinned to the dock |
-| `linos_desktop_shortcuts` | Desktop shortcut positions |
+- **Theme Structure**: Acrylic frosted glass container (`box_*.png`), elevated blue selection pill (`select_*.png`), and scalable boot icons (`artan.png`, `debian.png`, `windows.png`, `recovery.png`, `uefi.png`).
+- **Bootloader Configurations**: Generates unified `grub.cfg` for both BIOS (`grub-pc`) and UEFI (`grub-efi`) targets with versioned live kernel detection.
 
 ---
 
-## Wayland Session Flow
+## 10. Wayland Session & Startup Lifecycle
 
-On a real Debian system, when a session is started:
-
-```
-Login Screen (GDM / SDDM)
-    │
-    └── linos-session.desktop is selected
-            │
-            └── /usr/bin/linos-session runs
-                    │
-                    ├── Environment variables are set
-                    │   (XDG_CURRENT_DESKTOP=LinOS, Wayland, PipeWire...)
-                    │
-                    ├── PipeWire + WirePlumber are started
-                    │
-                    ├── main.py --no-browser & (background)
-                    │   └── HTTP server + services are started
-                    │
-                    └── exec labwc (Wayland compositor)
-                        └── LinOS shell is rendered inside the compositor
-```
+1. **Display Manager / Greeter**:
+   - `vitre-greeter` displays the frosted acrylic login window.
+   - User authenticates via PAM against `/etc/pam.d/login`.
+2. **Session Launch**:
+   - `wayland-session` launches `labwc` compositor with configuration from `config/wayland/labwc/rc.xml`.
+3. **Shell Initialization**:
+   - `vitre-shell` starts as the primary bottom layer (`layer="bottom"`), bypassing server decorations.
+   - `ServiceBridge` starts background polling and connects hardware signals to UI elements.
 
 ---
 
-## Package Architecture
+## 11. Packaging Architecture
 
-LinOS uses the Debian multi-binary package architecture:
-
-```
-linos-desktop (Meta Package)
-│
-├── Depends ──► linos-terminal
-├── Depends ──► linos-settings
-├── Depends ──► linos-store
-├── Depends ──► linos-files
-├── Depends ──► linos-sysmon
-├── Depends ──► linos-calculator
-├── Depends ──► linos-text-editor
-├── Depends ──► linos-web-browser
-├── Depends ──► linos-driver-manager
-│
-├── Depends ──► labwc | wayfire | sway
-├── Depends ──► pipewire, wireplumber
-├── Depends ──► network-manager, bluez, upower
-└── Depends ──► fonts-inter | fonts-dejavu
-```
-
-### Package File Structure
-
-Each sub-package contains the following files:
+Artan Linux uses a 5-package modular Debian layout built via `scripts/build_deb.py`:
 
 ```
-linos-terminal/
-├── /usr/bin/linos-terminal                          # Launcher shell script
-└── /usr/share/applications/linos-terminal.desktop   # XDG menu entry
+dist/
+├── vitre-desktop_1.0.0.202609-1_all.deb   # Core shell, window manager, services, wallpapers
+├── vitre-settings_1.0.0.202609-1_all.deb  # Vitre Settings Control Center
+├── vitre-terminal_1.0.0.202609-1_all.deb  # Vitre Terminal emulator
+├── vitre-files_1.0.0.202609-1_all.deb     # Vitre Files file manager
+└── vitre-store_1.0.0.202609-1_all.deb     # Vitre Store package center
 ```
 
-The `linos-desktop` meta package contains the core desktop files:
-
-```
-linos-desktop/
-├── /usr/lib/linos/src/          # Python backend + Web UI source code
-├── /usr/lib/linos/config/       # Configuration files
-├── /usr/share/backgrounds/linos/  # Wallpapers
-├── /usr/share/wayland-sessions/ # Session .desktop file
-└── /usr/bin/linos-session       # Wayland session launcher
-```
-
----
-
-## Design Decisions
-
-### Why Web-Based UI?
-
-- **Rapid Prototyping** — Visual development is very fast with HTML/CSS/JS
-- **Theme Flexibility** — Instant theme switching via CSS custom properties
-- **Portability** — Preview in a browser, run as a WebView on Wayland
-- **Modularity** — Each application is an independent JS file
-
-### Why Python Backend?
-
-- **System Access** — Hardware communication via `subprocess`, `psutil`, `dbus`
-- **Lightweight** — Minimal dependencies using the standard library
-- **Debian Compatibility** — Python 3 is available on every Debian system
-
-### Why Modular Application Files?
-
-- **Maintainability** — Focused modules instead of a 4000-line monolithic file
-- **Independent Packaging** — Each application can be distributed as a separate `.deb`
-- **Parallel Development** — Different applications can be developed simultaneously
-- **Reusability** — Modules can be reused in other projects
-
-### Why Debian?
-
-- **Stability** — Debian Stable offers long-term reliability
-- **Package Ecosystem** — Extensive software support with 60,000+ packages
-- **Community** — Large and active developer community
-- **Standards** — Standard package management with dpkg/apt
+All packages adhere to standard Debian directory hierarchies (`/usr/lib/artan/`, `/usr/bin/`, `/usr/share/applications/`, `/usr/share/backgrounds/artan/`).

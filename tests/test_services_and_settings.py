@@ -1,5 +1,5 @@
 """
-Test Suite for LinOS Hardware Services, Settings Views, and Shell Reactive Sync.
+Test Suite for Artan Linux Hardware Services, Settings Views, and Shell Reactive Sync.
 """
 
 import sys
@@ -10,18 +10,18 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.linos_shell.core.config import config
-from src.linos_shell.theme import Theme
-from src.linos_shell.services.network import network_service
-from src.linos_shell.services.bluetooth import bluetooth_service
-from src.linos_shell.services.audio import audio_service
-from src.linos_shell.services.brightness import brightness_service
-from src.linos_shell.services.battery import battery_service
-from src.linos_shell.services.system_info import system_info_service
-from src.linos_shell.services.wallpaper_service import wallpaper_service
+from src.vitre_shell.core.config import config
+from src.vitre_shell.theme import Theme
+from src.vitre_shell.services.network import network_service
+from src.vitre_shell.services.bluetooth import bluetooth_service
+from src.vitre_shell.services.audio import audio_service
+from src.vitre_shell.services.brightness import brightness_service
+from src.vitre_shell.services.battery import battery_service
+from src.vitre_shell.services.system_info import system_info_service
+from src.vitre_shell.services.wallpaper_service import wallpaper_service
 
 
-class TestLinOSHardwareServices(unittest.TestCase):
+class TestHardwareServices(unittest.TestCase):
 
     def test_config_subscription_and_sync(self):
         changes = []

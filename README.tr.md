@@ -1,77 +1,86 @@
 <div align="center">
 
-# 🔺 LinOS Linux
+# 🔺 Artan Linux
 
-**Debian Tabanlı Modern & Akrilik Masaüstü İşletim Sistemi**
+**Debian Tabanlı Modern ve Buzlu Cam (Akrilik) Masaüstü İşletim Sistemi**
 
-[![Debian](https://img.shields.io/badge/Taban-Debian%2012%20Bookworm%20%2F%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
-[![Display](https://img.shields.io/badge/Görüntü%20Sunucusu-Wayland%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](#)
-[![Python](https://img.shields.io/badge/Arayüz%20ve%20Servisler-PySide6%20%2F%20Qt6-3776AB?logo=python&logoColor=white)](#)
-[![License](https://img.shields.io/badge/Lisans-GPL--3.0-blue)](#lisans)
-[![Version](https://img.shields.io/badge/Sürüm-1.0.0.202609-brightgreen)](#)
+[![Base](https://img.shields.io/badge/Taban-Debian%2012%20Bookworm%20%2F%2013%20Trixie-A81D33?logo=debian&logoColor=white)](https://www.debian.org)
+[![Desktop](https://img.shields.io/badge/Masa%C3%BCst%C3%BC-Vitre%20DE%20(PySide6%2FQt6)-38bdf8?logo=qt&logoColor=white)](https://github.com/onurkolofficial/ArtanOS-Vitre)
+[![Display Server](https://img.shields.io/badge/G%C3%B6r%C3%BCnt%C3%BC%20Sunucusu-Wayland%20(labwc)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
+[![License](https://img.shields.io/badge/Lisans-GPL--3.0-blue)](LICENSE)
+[![Version](https://img.shields.io/badge/S%C3%BCr%C3%BCm-1.0.0.202609-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
+[![Tests](https://img.shields.io/badge/Testler-108%20Ba%C5%9Far%C4%B1l%C4%B1-success)](tests/)
 
 <br>
 
-*LinOS, Debian GNU/Linux üzerine inşa edilmiş, yerel PySide6/Qt6 mimarisine sahip, akrilik cam estetiği ve donanım hızlandırmalı Wayland/X11 pencereleri ile donatılmış yeni nesil bir masaüstü ortamıdır.*
+*Artan Linux; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, entegre pencere yöneticisini, modüler yerel uygulamaları, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
 
-[🇬🇧 English](README.md)
+[🇬🇧 English](README.md) • [🏗️ Mimari Dokümantasyonu](docs/ARCHITECTURE.tr.md) • [🔨 Derleme Kılavuzu](docs/BUILD.tr.md) • [🧪 Test Kılavuzu](docs/TESTING.tr.md)
 
 </div>
 
 ---
 
-## ✨ Öne Çıkan Özellikler
+## ✨ Temel Özellikler
 
-- 🖥️ **Yerel PySide6 Masaüstü Kabuğu** — Donanım hızlandırmalı, akrilik buzlu cam estetiğine sahip hafif ve akıcı masaüstü ortamı (`linos-shell`).
-- 🪟 **Entegre Pencere Yöneticisi (`LinOSWindowManager`)** — Kabuk içine gömülü, dinamik Z-Order odaklanma, çift/tek panel desteği ve pürüzsüz pencere animasyonları.
-- 🎨 **Dinamik Karanlık & Aydınlık Tema** — Canlı renk tokenleri ile tek tıkla anında temasal geçiş.
-- 🛍️ **LinOS Mağaza (`linos-store`)** — Keşfet vitrini, 7 kategori, arama, uygulama detay sayfası ve asenkron APT işlem kuyruğu.
-- 📁 **LinOS Dosyalar (`linos-files`)** — Hızlı dizin tarayıcı, Yerler kenar çubuğu, kırıntı (breadcrumb) çubuğu, ızgara/liste görünümleri ve MIME entegrasyonu.
-- 💻 **LinOS Terminal (`linos-terminal`)** — ANSI VT100 ayrıştırıcı, çoklu sekmeler, bölünmüş pencereler ve 8 dahili renk teması.
-- ⚙️ **LinOS Ayarlar (`linos-settings`)** — 11 kategorili sistem kontrol merkezi (Duvar kağıdı, ekran çözünürlüğü, ses, ağ, bluetooth, güç, dil vb.).
-- 🚀 **Fedora / Deepin Tarzı Birleşik GRUB2 Teması** — 9-slice akrilik cam kart, dairesel rozet ikonlar ve yüksekliği artırılmış seçim hapı ile hem BIOS hem UEFI açılışı.
-- 🔊 **Modern Donanım Servisleri** — PipeWire ses kontrolü, NetworkManager, UPower pil durumu, BlueZ ve D-Bus entegrasyonları.
+- 🖥️ **Vitre DE Masaüstü Kabuğu (`vitre-shell`)** — Donanım hızlandırmalı gerçek zamanlı bulanıklık efekti (acrylic blur), buzlu cam estetiği, etkileşimli üst/alt paneller, çalışma alanı yöneticisi ve hızlı ayarlar uçuş panelleri içeren saf yerel PySide6/Qt6 masaüstü ortamı.
+- 🪟 **Entegre Pencere Yöneticisi (`VitreWindowManager`)** — Başlık çubukları, akrilik kenarlıklar, gölge katmanları, dinamik Z-sıralaması, dock önizlemeleri, 2D sürükleyerek kaydırma ve çoklu monitör geometrisini yöneten yerel pencere barındırıcısı.
+- 🎨 **Dinamik Koyu & Açık Temalar** — Tüm masaüstü bileşenlerine ve bağımsız uygulamalara anında HSL renk belirteci yayan tek tıkla canlı tema değiştirici.
+- 🛍️ **Vitre Mağaza (`vitre-store`)** — 7 kategorili yazılım kataloğu, canlı arama dizini, zengin uygulama detay sayfaları ve arka planda çalışan APT paket yöneticisi.
+- 📁 **Vitre Dosyalar (`vitre-files`)** — Konumlar kenar çubuğu, kırıntı (breadcrumb) gezinme çubuğu, ızgara/liste görünüm modları ve MIME türü işleyicisi içeren yerel dosya yöneticisi.
+- 💻 **Vitre Terminal (`vitre-terminal`)** — ANSI VT100/xterm ayrıştırıcısı, gerçek renk (TrueColor) desteği, 8 dahili tema ve sekmeli/bölünmüş panel düzeni sunan gelişmiş terminal emülatörü.
+- ⚙️ **Vitre Ayarlar (`vitre-settings`)** — Ekran çözünürlüğü, PipeWire ses, NetworkManager Wi-Fi/Ethernet, Bluetooth, güç yönetimi, kullanıcı hesapları ve yerelleştirme gibi 11 kategorili sistem kontrol merkezi.
+- 🔒 **Vitre Karşılayıcı & Kilit Ekranı (`vitre-greeter`, `vitre-lock`)** — PAM kimlik doğrulama entegrasyonu, çoklu kullanıcı seçici ve Canlı ISO için şifresiz giriş desteği sunan cam estetiğinde giriş/kilit ekranı.
+- 💫 **Işıltılı Plymouth Açılış Animasyonu** — Nefes alan ışıltı efektli mavi elmas logosu, 36 kareli vektör döner yükleyici, ilerleme çubuğu ve etkileşimli LUKS şifre ekranı.
+- 🚀 **Birleşik GRUB2 Teması** — 9 dilimli yarı saydam akrilik cam kart, yükseltilmiş seçim kapsülü, dairesel vektör ikonlar ve birleşik BIOS/UEFI önyükleme yapılandırması.
+- 🔊 **Modern Donanım Entegrasyonu** — PipeWire ses mimarisi, NetworkManager, UPower pil izleme, BlueZ ve D-Bus sistem servisleri.
 
 ---
 
 ## 📁 Proje Dizin Yapısı
 
 ```
-LinOS_Linux/
-├── src/                          # Kaynak kodlar (Yerel PySide6 / Python 3)
-│   ├── linos_shell/              # Ana masaüstü kabuğu ve pencere yöneticisi
-│   │   ├── main.py               # Kabuk başlatıcı ve pencere orkestrasyonu
-│   │   ├── widgets.py            # Panel, dock, bildirim merkezi, sistem tepsisi
-│   │   ├── bridge.py             # D-Bus / Servis iletişim köprüsü
-│   │   ├── theme.py              # Akrilik cam ve tema token yöneticisi
-│   │   ├── core/                 # Çekirdek servisler ve pencere yöneticisi
-│   │   │   ├── window_manager.py # LinOSWindowManager (pencere yönetimi)
-│   │   │   ├── config.py         # JSON yapılandırma yöneticisi
-│   │   │   └── event_bus.py      # Olay dağıtım yolu (EventBus)
-│   │   └── services/             # Sistem donanım servisleri (Audio, Network, Power…)
-│   ├── linos_settings/           # Sistem Ayarları ve Kontrol Merkezi
-│   ├── linos_terminal/           # Tabbed / Multi-Pane Terminal Emülatörü
-│   ├── linos_files/              # Dosya Yöneticisi
-│   └── linos_store/              # Yazılım Mağazası ve Paket Yöneticisi
-├── config/                       # Yapılandırma ve masaüstü şablonları
+ArtanOS-Vitre/
+├── src/                          # Yerel PySide6 (Qt6) Python kaynak kodları
+│   ├── vitre_shell/              # Vitre DE Masaüstü Kabuğu ve Pencere Yöneticisi
+│   │   ├── main.py               # Kabuk giriş noktası ve masaüstü yaşam döngüsü
+│   │   ├── widgets.py            # Paneller, dock, durum hapları, kontrol merkezi
+│   │   ├── boot_splash.py        # Açılış animasyonu bileşeni
+│   │   ├── greeter.py            # Giriş ekranı (VitreGreeter)
+│   │   ├── lock_screen.py        # Oturum kilit ekranı
+│   │   ├── bridge.py             # Donanım ve servis köprüsü
+│   │   ├── theme.py              # Buzlu cam tasarımı ve HSL renk belirteçleri
+│   │   ├── qvitre/               # Çekirdek QWidget genişletmeleri ve vektör ikonlar
+│   │   ├── core/                 # Pencere yöneticisi, yapılandırma, olay veri yolu
+│   │   └── services/             # Ses, Ağ, Pil, Güç, Kimlik Doğrulama servisleri
+│   ├── vitre_settings/           # Vitre Ayarlar Kontrol Merkezi
+│   ├── vitre_terminal/           # Vitre Terminal (sekmeli ve çoklu bölmeli)
+│   ├── vitre_files/              # Vitre Dosyalar (yerel dosya yöneticisi)
+│   └── vitre_store/              # Vitre Mağaza (yazılım merkezi ve paket yöneticisi)
+├── config/                       # Sistem yapılandırmaları ve şablonlar
 │   ├── grub/                     # GRUB2 teması ve kurulum betikleri
-│   ├── bootloaders/              # Live ISO GRUB2 yapılandırmaları (grub-efi & grub-pc)
+│   ├── bootloaders/              # Canlı ISO GRUB yapılandırmaları (grub-efi & grub-pc)
+│   ├── plymouth/                 # Plymouth açılış teması ve initramfs kancası
 │   ├── system/                   # /etc/os-release, lsb-release, issue, hostname
-│   ├── bin/                      # Komut satırı başlatıcıları
-│   ├── wayland/                  # labwc / Wayfire oturum başlatıcıları
-│   └── xdg/                      # XDG .desktop menü kayıtları
-├── scripts/                      # Derleme ve otomasyon betikleri
+│   ├── bin/                      # Komut satırı sarmalayıcıları
+│   ├── wayland/                  # labwc / Wayfire oturum ve pencere kuralları
+│   └── xdg/                      # XDG .desktop menü girdileri ve oturum tanımları
+├── scripts/                      # Derleme, test ve otomasyon betikleri
 │   ├── build_deb.py              # 5 modüler Debian (.deb) paket derleyicisi
-│   ├── generate_grub_theme.py    # GRUB teması, bootloader ve sistem kimliği üreticisi
-│   ├── run_qemu.sh               # QEMU Live ISO test başlatıcı (Linux/WSL2)
-│   └── run_qemu.ps1              # QEMU Live ISO test başlatıcı (Windows)
-├── build-iso/                    # Boot edilebilir Debian Live ISO inşa ortamı
-│   ├── build.sh                  # Live ISO derleme betiği (--bootloader "grub-pc,grub-efi")
-│   └── package-list.chroot       # ISO taban paket listesi
-├── wallpapers/                   # Dahili yüksek çözünürlüklü duvar kağıtları
-├── tests/                        # Kapsamlı birim test paketi (46 test)
-├── Makefile                      # Görev çalıştırıcı
-└── docs/                         # Detaylı proje dökümantasyonu
+│   ├── generate_grub_theme.py    # GRUB teması ve önyükleyici oluşturucusu
+│   ├── generate_boot_splash.py   # Plymouth açılış animasyonu üreticisi
+│   ├── run_qemu.sh               # QEMU canlı test aracı (Linux/WSL2)
+│   └── run_qemu.ps1              # QEMU canlı test aracı (Windows PowerShell)
+├── build-iso/                    # Önyüklenebilir Debian Live ISO derleme ortamı
+│   ├── build.sh                  # Canlı ISO derleme betiği (live-build sarmalayıcısı)
+│   └── package-list.chroot       # ISO temel paket bağımlılıkları
+├── wallpapers/                   # Seçilmiş HD duvar kağıdı koleksiyonu (Artan Koyu & Açık)
+├── tests/                        # 108 adet otomatik birim testi (%100 Başarılı)
+├── Makefile                      # Evrensel görev yürütücüsü
+└── docs/                         # Kapsamlı proje dokümantasyonu
+    ├── ARCHITECTURE.tr.md        # Mimari tasarım dokümanı
+    ├── BUILD.tr.md               # Derleme ve Debian paketleme kılavuzu
+    └── TESTING.tr.md             # Test stratejisi ve doğrulama kılavuzu
 ```
 
 ---
@@ -80,80 +89,99 @@ LinOS_Linux/
 
 ### Gereksinimler
 
-- Python 3.10+
-- PySide6 (Qt 6.4+)
-- Debian 12 (Bookworm) / Debian 13 (Trixie) (gerçek kurulum için)
+- **Python**: 3.10+
+- **PySide6**: 6.4+ (Qt 6)
+- **Hedef İşletim Sistemi**: Debian 12 (Bookworm) / Debian 13 (Trixie) veya herhangi bir modern Linux dağıtımı
+- **Geliştirme Ortamı**: Linux, Windows veya macOS üzerinde doğrudan çalışır
 
-### Geliştirme Ortamında Masaüstünü Başlatma
+### Geliştirme Önizleme Modunda Çalıştırma
 
 ```bash
 # Depoyu klonlayın
-git clone https://github.com/onurkolofficial/LinOS_Linux.git
-cd LinOS_Linux
+git clone https://github.com/onurkolofficial/ArtanOS-Vitre.git
+cd ArtanOS-Vitre
 
-# Masaüstü kabuğunu önizleme modunda çalıştırın
+# Vitre Masaüstü kabuğunu başlatın
 make preview
-# veya:
-python3 src/linos_shell/main.py
+# veya doğrudan:
+python3 src/vitre_shell/main.py
+
+# Uygulamaları tekil ve bağımsız olarak çalıştırın:
+python3 src/vitre_settings/main.py  # Vitre Ayarlar
+python3 src/vitre_terminal/main.py  # Vitre Terminal
+python3 src/vitre_files/main.py     # Vitre Dosyalar
+python3 src/vitre_store/main.py     # Vitre Mağaza
 ```
 
 ### Debian (.deb) Paketlerini Derleme
 
 ```bash
-# 5 modüler paketi derleyin:
+# 5 modüler paketi dist/ dizinine derleyin:
 make deb
 # veya:
 python3 scripts/build_deb.py
 ```
 
-Derlenen paketler `dist/` klasörüne kaydedilir:
-* `linos-desktop_1.0.0.202609-1_all.deb`
-* `linos-settings_1.0.0.202609-1_all.deb`
-* `linos-terminal_1.0.0.202609-1_all.deb`
-* `linos-files_1.0.0.202609-1_all.deb`
-* `linos-store_1.0.0.202609-1_all.deb`
+Derlenen paketler:
+- `dist/vitre-desktop_1.0.0.202609-1_all.deb` — Masaüstü kabuğu, pencere yöneticisi, karşılama/kilit ekranı ve servisler
+- `dist/vitre-settings_1.0.0.202609-1_all.deb` — Sistem Kontrol Merkezi
+- `dist/vitre-terminal_1.0.0.202609-1_all.deb` — Sekmeli ve çok panelli terminal
+- `dist/vitre-files_1.0.0.202609-1_all.deb` — Yerel dosya yöneticisi
+- `dist/vitre-store_1.0.0.202609-1_all.deb` — Yazılım Mağazası ve paket yöneticisi
 
 ### Test Paketini Çalıştırma
 
 ```bash
-# 46 birim testini çalıştırın:
+# 108 adet otomatik birim testinin tamamını çalıştırın:
 make test
 # veya:
 python3 -m unittest discover -s tests -v
 ```
 
-### Live ISO Oluşturma ve Test
+### Canlı ISO İmajını Derleme ve Test Etme
 
 ```bash
-# 1. ISO İmajını Derleyin (Root yetkisi gerektirir)
+# 1. Önyüklenebilir ISO imajını derleyin (root yetkisi gerektirir)
 make iso
 # veya:
 cd build-iso && sudo ./build.sh
 
-# 2. QEMU veya VirtualBox ile Test Edin
+# 2. ISO imajını QEMU üzerinde test edin:
 make qemu        # Legacy BIOS Modu
 make qemu-uefi   # UEFI Modu (Önerilen)
 ```
 
 ---
 
-## 📚 Dökümantasyon
+## 📚 Dokümantasyon
 
-| Belge | İçerik |
+| Doküman | Açıklama |
 | :--- | :--- |
-| [docs/ARCHITECTURE.tr.md](docs/ARCHITECTURE.tr.md) | Mimari tasarım, pencere yöneticisi, modüller ve veri akışı |
-| [docs/BUILD.tr.md](docs/BUILD.tr.md) | Derleme adımları, Debian paketleme ve Live ISO inşa süreci |
-| [docs/TESTING.tr.md](docs/TESTING.tr.md) | Test mimarisi, birim testleri ve donanım doğrulama |
+| [🏗️ Mimari Kılavuzu](docs/ARCHITECTURE.tr.md) | Katmanlı mimari, PySide6 bileşenleri, D-Bus servisleri ve pencere yaşam döngüsü |
+| [🔨 Derleme ve Paketleme Kılavuzu](docs/BUILD.tr.md) | Debian paketleme (`.deb`), ISO inşası, bağımlılıklar ve dağıtım adımları |
+| [🧪 Test ve Doğrulama Kılavuzu](docs/TESTING.tr.md) | 108 testlik otomatik test paketi, görsel bileşen testleri ve sahte servis doğrulama |
+
+---
+
+## 🤝 Katkıda Bulunma
+
+1. Bu depoyu çatallayın (Fork)
+2. Yeni bir özellik dalı oluşturun (`git checkout -b feature/yeni-ozellik`)
+3. Değişikliklerinizi işleyin (`git commit -m 'Yeni özellik eklendi'`)
+4. Dalınızı uzak depoya gönderin (`git push origin feature/yeni-ozellik`)
+5. Bir Çekme İsteği (Pull Request) açın
 
 ---
 
 ## 📄 Lisans
 
-Bu proje [GPL-3.0 Lisansı](LICENSE) altında lisanslanmıştır.
+Bu proje [GPL-3.0 Lisansı](LICENSE) kapsamında lisanslanmıştır.
+
+---
 
 <div align="center">
 
-**LinOS Linux** — *Debian'ın gücü, modern tasarımın zarafeti.*
+**Artan Linux** • **Vitre DE** — *Debian'ın gücü, modern tasarımın zarafeti.*
 
 Geliştirici: [Onur Kol](https://github.com/onurkolofficial)
 

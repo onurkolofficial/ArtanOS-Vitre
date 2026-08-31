@@ -1,0 +1,430 @@
+"""
+Vitre Desktop Environment - QVitreDropDown (Modern SelectBox / ComboBox)
+Features:
+  - Frosted translucent acrylic / glassmorphism popup container (dark/light theme)
+  - Popup window positioned precisely directly below the SelectBox
+  - Wide, comfortable item spacing with modern rounded hover highlights
+  - Active item checkmark and bold accent indicator
+  - Custom pixel-crisp vector dropdown chevron and zero native drop-down box artifacts
+"""
+
+import sys
+from PySide6.QtWidgets import (
+    QComboBox, QListView, QStyledItemDelegate, QStyle, QApplication, QWidget, QFrame
+)
+from PySide6.QtCore import Qt, QPoint, QRect, QRectF, QSize, Signal
+from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QBrush, QPixmap, QCursor
+
+
+def _parse_rgba(s: str) -> QColor:
+    if not isinstance(s, str):
+        return QColor("#ffffff")
+    s = s.strip()
+    if s.startswith("rgba"):
+        try:
+            parts = s.replace("rgba(", "").replace(")", "").split(",")
+            r = int(parts[0].strip())
+            g = int(parts[1].strip())
+            b = int(parts[2].strip())
+            a_raw = float(parts[3].strip())
+            a = int(a_raw * 255 if a_raw <= 1.0 else a_raw)
+            return QColor(r, g, b, a)
+        except Exception:
+            return QColor("#ffffff")
+    return QColor(s)
+
+
+class QVitreComboDelegate(QStyledItemDelegate):
+    """
+    Renders wide, modern dropdown options with comfortable padding,
+    rounded hover highlights, crisp typography, and active item check indicators.
+    """
+    def __init__(self, combo, parent=None):
+        super().__init__(parent)
+        self.combo = combo
+
+    def sizeHint(self, option, index):
+        font = option.font
+        font.setPointSize(10)
+        bold_font = QFont(font)
+        bold_font.setBold(True)
+        fm = QFontMetrics(bold_font)
+        text = str(index.data(Qt.DisplayRole) or "")
+        text_w = fm.horizontalAdvance(text)
+        icon_w = 26 if index.data(Qt.DecorationRole) else 0
+        min_item_w = 12 + icon_w + text_w + 36 + 16
+        combo_w = self.combo.width() if self.combo else 260
+        return QSize(max(min_item_w, combo_w, 260), 36)
+
+    def paint(self, painter, option, index):
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+
+        theme = getattr(self.combo, "theme", None)
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            tokens = get_theme_tokens(theme)
+        except Exception:
+            is_dark = (getattr(theme, "mode", "dark") == "dark") if theme else True
+            tokens = {
+                "is_light": not is_dark,
+                "text_main": "#0f172a" if not is_dark else "#ffffff",
+                "text_secondary": "#475569" if not is_dark else "#94a3b8",
+                "text_muted": "#64748b",
+                "accent": "#2563eb" if not is_dark else "#3b82f6",
+            }
+
+        is_light = tokens.get("is_light", False)
+        is_selected = bool(option.state & QStyle.State_Selected)
+        is_hover = bool(option.state & QStyle.State_MouseOver)
+        is_current = (index.row() == self.combo.currentIndex())
+        is_enabled = bool(option.state & QStyle.State_Enabled)
+
+        rect = option.rect.adjusted(6, 2, -6, -2)
+
+        # 1. Background highlight
+        if is_selected or is_hover:
+            if is_light:
+                bg = QColor(59, 130, 246, 32)
+                border = QColor(59, 130, 246, 90)
+            else:
+                bg = QColor(59, 130, 246, 50)
+                border = QColor(59, 130, 246, 120)
+            painter.setPen(QPen(border, 1))
+            painter.setBrush(QBrush(bg))
+            painter.drawRoundedRect(rect, 8, 8)
+        elif is_current:
+            if is_light:
+                bg = QColor(0, 0, 0, 10)
+            else:
+                bg = QColor(255, 255, 255, 12)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QBrush(bg))
+            painter.drawRoundedRect(rect, 8, 8)
+
+        # 2. Icon (if provided)
+        icon_w = 0
+        icon = index.data(Qt.DecorationRole)
+        if icon:
+            icon_rect = QRect(rect.left() + 10, rect.top() + (rect.height() - 18) // 2, 18, 18)
+            if isinstance(icon, QPixmap):
+                painter.drawPixmap(icon_rect, icon)
+                icon_w = 26
+            elif hasattr(icon, "pixmap"):
+                painter.drawPixmap(icon_rect, icon.pixmap(18, 18))
+                icon_w = 26
+
+        # 3. Text
+        text = str(index.data(Qt.DisplayRole) or "")
+        if not is_enabled:
+            text_color = QColor(tokens["text_muted"])
+        elif is_current:
+            text_color = _parse_rgba(tokens["accent"])
+        elif is_selected or is_hover:
+            text_color = _parse_rgba(tokens["text_main"])
+        else:
+            text_color = _parse_rgba(tokens["text_secondary"])
+
+        painter.setPen(text_color)
+        font = option.font
+        font.setPointSize(10)
+        if is_current:
+            font.setBold(True)
+        painter.setFont(font)
+
+        text_rect = rect.adjusted(12 + icon_w, 0, -32, 0)
+        painter.drawText(text_rect, Qt.AlignVCenter | Qt.AlignLeft, text)
+
+        # 4. Active Checkmark / Accent Dot
+        if is_current:
+            check_color = _parse_rgba(tokens["accent"])
+            check_rect = QRect(rect.right() - 24, rect.top() + (rect.height() - 16) // 2, 16, 16)
+            painter.setPen(check_color)
+            painter.drawText(check_rect, Qt.AlignCenter, "✓")
+
+        painter.restore()
+
+
+class QVitreDropDownView(QListView):
+    """
+    Frosted translucent acrylic glass container view for the dropdown options.
+    """
+    def __init__(self, combo, parent=None):
+        super().__init__(parent)
+        self.combo = combo
+        self.setObjectName("linosDropDownView")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setLineWidth(0)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setUniformItemSizes(True)
+        self.setSpacing(1)
+
+    def paintEvent(self, event):
+        # Draw rounded frosted acrylic background card on viewport
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.Antialiasing, True)
+
+        theme = getattr(self.combo, "theme", None)
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            tokens = get_theme_tokens(theme)
+            is_light = tokens.get("is_light", False)
+        except Exception:
+            is_light = False
+
+        bg_color = QColor(255, 255, 255, 245) if is_light else QColor(18, 22, 32, 242)
+        border_color = QColor(0, 0, 0, 32) if is_light else QColor(255, 255, 255, 38)
+
+        card_rect = self.viewport().rect().adjusted(1, 1, -1, -1)
+        painter.setPen(QPen(border_color, 1.2))
+        painter.setBrush(QBrush(bg_color))
+        painter.drawRoundedRect(card_rect, 12, 12)
+        painter.end()
+
+        # Paint items on top
+        super().paintEvent(event)
+
+
+class QVitreDropDown(QComboBox):
+    """
+    Theme-reactive, frosted glassmorphic SelectBox / Dropdown.
+    The popup menu opens cleanly directly below the SelectBox with wide options.
+    """
+    def __init__(self, theme=None, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("linosDropDown")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setMaxVisibleItems(12)
+
+        # Setup modern QListView for popup
+        self._list_view = QVitreDropDownView(self, self)
+        self._delegate = QVitreComboDelegate(self, self._list_view)
+        self._list_view.setItemDelegate(self._delegate)
+        self.setView(self._list_view)
+
+        # Pre-configure popup window container
+        popup = self._list_view.window()
+        if popup:
+            popup.setAttribute(Qt.WA_TranslucentBackground, True)
+            popup.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+            popup.setStyleSheet("QFrame { background: transparent; border: none; }")
+            if isinstance(popup, QFrame):
+                popup.setFrameShape(QFrame.NoFrame)
+                popup.setLineWidth(0)
+                popup.setContentsMargins(0, 0, 0, 0)
+
+        self.update_theme(theme)
+
+    def paintEvent(self, event):
+        # Fully custom paintEvent: zero native box artifacts, crisp antialiased vector chevron
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            tokens = get_theme_tokens(self.theme)
+        except Exception:
+            is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
+            tokens = {
+                "is_light": not is_dark,
+                "text_main": "#0f172a" if not is_dark else "#ffffff",
+                "text_secondary": "#475569" if not is_dark else "#94a3b8",
+                "input_bg": "rgba(0, 0, 0, 0.04)" if not is_dark else "rgba(255, 255, 255, 0.05)",
+                "input_border": "rgba(0, 0, 0, 0.12)" if not is_dark else "rgba(255, 255, 255, 0.14)",
+                "card_hover_bg": "rgba(0, 0, 0, 0.06)" if not is_dark else "rgba(255, 255, 255, 0.08)",
+                "accent": "#2563eb" if not is_dark else "#3b82f6",
+            }
+
+        is_hover = self.underMouse()
+        is_focus = self.hasFocus()
+
+        # 1. Background & Border
+        bg_str = tokens["card_hover_bg"] if is_hover else tokens["input_bg"]
+        border_str = tokens["accent"] if (is_hover or is_focus) else tokens["input_border"]
+        bg_color = _parse_rgba(bg_str)
+        border_color = _parse_rgba(border_str)
+
+        rect = self.rect().adjusted(1, 1, -1, -1)
+        painter.setPen(QPen(border_color, 1))
+        painter.setBrush(QBrush(bg_color))
+        painter.drawRoundedRect(rect, 8, 8)
+
+        # 2. Selected Text & Icon
+        text_color = _parse_rgba(tokens["text_main"])
+        painter.setPen(text_color)
+        font = self.font()
+        font.setPointSize(10)
+        font.setWeight(QFont.Weight.Medium)
+        painter.setFont(font)
+
+        icon_w = 0
+        cur_idx = self.currentIndex()
+        if cur_idx >= 0:
+            icon = self.itemIcon(cur_idx)
+            if icon and not icon.isNull():
+                icon_rect = QRect(12, (self.height() - 18) // 2, 18, 18)
+                painter.drawPixmap(icon_rect, icon.pixmap(18, 18))
+                icon_w = 26
+
+        text_rect = self.rect().adjusted(12 + icon_w, 0, -34, 0)
+        cur_text = self.currentText()
+        painter.drawText(text_rect, Qt.AlignVCenter | Qt.AlignLeft, cur_text)
+
+        # 3. Crisp Vector Chevron Arrow (ONLY this, NO native box artifact!)
+        arrow_str = tokens["accent"] if (is_hover or is_focus) else tokens["text_secondary"]
+        arrow_color = _parse_rgba(arrow_str)
+        painter.setPen(QPen(arrow_color, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+
+        cx = self.width() - 18
+        cy = self.height() // 2
+
+        # Draw chevron down (v)
+        painter.drawLine(cx - 4, cy - 2, cx, cy + 2)
+        painter.drawLine(cx, cy + 2, cx + 4, cy - 2)
+
+    def get_optimal_popup_width(self) -> int:
+        """
+        Calculates the exact pixel width needed so that the longest option item
+        is fully visible without truncation or clipping (minimum width = combobox width and 260px).
+        """
+        font = self.font()
+        font.setPointSize(10)
+        bold_font = QFont(font)
+        bold_font.setBold(True)
+        bold_fm = QFontMetrics(bold_font)
+
+        max_content_w = 0
+        has_scroll = self.count() > (self.maxVisibleItems() or 10)
+        scroll_margin = 16 if has_scroll else 0
+
+        for i in range(self.count()):
+            text = self.itemText(i)
+            text_w = bold_fm.horizontalAdvance(text)
+            icon = self.itemIcon(i)
+            icon_w = 26 if (icon and not icon.isNull()) else 0
+            # 12 left pad + icon_w + text_w + 36 checkmark area + 16 card margins + scroll_margin
+            item_w = 12 + icon_w + text_w + 36 + 16 + scroll_margin
+            if item_w > max_content_w:
+                max_content_w = item_w
+
+        return max(self.width(), max_content_w, 260)
+
+    def showPopup(self):
+        popup = self.view().window()
+        if popup:
+            popup.setAttribute(Qt.WA_TranslucentBackground, True)
+            popup.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+            popup.setStyleSheet("QFrame { background: transparent; border: none; }")
+            if isinstance(popup, QFrame):
+                popup.setFrameShape(QFrame.NoFrame)
+                popup.setLineWidth(0)
+                popup.setContentsMargins(0, 0, 0, 0)
+
+        super().showPopup()
+
+        if not popup:
+            return
+
+        # Compute optimal geometry: directly below combobox
+        global_bottom_left = self.mapToGlobal(QPoint(0, self.height() + 4))
+        global_top_left = self.mapToGlobal(QPoint(0, 0))
+
+        # Dynamic content width: at least combobox width, at least 260px, or wider for long option texts
+        popup_w = self.get_optimal_popup_width()
+
+        # Compute popup height
+        count = max(1, self.count())
+        visible_count = min(count, self.maxVisibleItems() or 10)
+        popup_h = visible_count * 38 + 14
+
+        # Boundary check with active screen
+        screen = self.screen() or QApplication.primaryScreen()
+        screen_geo = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+
+        popup_w = min(popup_w, screen_geo.width() - 20)
+
+        if global_bottom_left.y() + popup_h > screen_geo.bottom() - 10:
+            # Not enough room below: open cleanly right above
+            pos_y = global_top_left.y() - popup_h - 4
+        else:
+            pos_y = global_bottom_left.y()
+
+        pos_x = min(global_bottom_left.x(), screen_geo.right() - popup_w - 10)
+        pos_x = max(pos_x, screen_geo.left() + 10)
+
+        popup.setGeometry(pos_x, pos_y, popup_w, popup_h)
+        self.view().setGeometry(0, 0, popup_w, popup_h)
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            tokens = get_theme_tokens(self.theme)
+        except Exception:
+            is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
+            tokens = {
+                "is_light": not is_dark,
+                "text_main": "#0f172a" if not is_dark else "#ffffff",
+                "text_secondary": "#475569" if not is_dark else "#94a3b8",
+                "input_bg": "rgba(0, 0, 0, 0.04)" if not is_dark else "rgba(255, 255, 255, 0.05)",
+                "input_border": "rgba(0, 0, 0, 0.12)" if not is_dark else "rgba(255, 255, 255, 0.14)",
+                "card_hover_bg": "rgba(0, 0, 0, 0.06)" if not is_dark else "rgba(255, 255, 255, 0.08)",
+                "accent": "#2563eb" if not is_dark else "#3b82f6",
+            }
+
+        is_light = tokens.get("is_light", False)
+        scroll_thumb = "rgba(0, 0, 0, 0.20)" if is_light else "rgba(255, 255, 255, 0.25)"
+
+        self.setStyleSheet(f"""
+            QComboBox#linosDropDown {{
+                background: transparent;
+                border: none;
+                padding: 6px 32px 6px 14px;
+                color: {tokens['text_main']};
+                font-size: 13px;
+                font-weight: 500;
+                min-height: 24px;
+            }}
+            QComboBox#linosDropDown::drop-down {{
+                border: none;
+                background: transparent;
+                width: 0px;
+            }}
+            QComboBox#linosDropDown::down-arrow {{
+                image: none;
+                width: 0px;
+                height: 0px;
+            }}
+            QListView#linosDropDownView {{
+                background: transparent;
+                border: none;
+                outline: none;
+            }}
+            QScrollBar:vertical {{
+                background: transparent;
+                width: 6px;
+                margin: 8px 3px 8px 0px;
+                border-radius: 3px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {scroll_thumb};
+                min-height: 20px;
+                border-radius: 3px;
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                height: 0px;
+            }}
+        """)
+        self.update()
+
+
+# Aliases for convenience
+VitreSelectBox = QVitreDropDown
+VitreComboBox = QVitreDropDown

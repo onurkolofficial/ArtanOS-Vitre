@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Vitre Ayarlar
+Name[tr]=Vitre Ayarlar
+Name[en]=Vitre Settings
+Comment=Sistem, masaüstü, ağ ve donanım kontrol merkezi
+Comment[tr]=Sistem, masaüstü, ağ ve donanım kontrol merkezi
+Comment[en]=System, desktop, network, and hardware control center
+Exec=vitre-settings
+Icon=preferences-system
+Categories=Settings;HardwareSettings;DesktopSettings;
+Keywords=Settings;Control;Panel;Display;Sound;Network;Wifi;Bluetooth;Theme;Wallpaper;
+StartupNotify=true
+Terminal=false

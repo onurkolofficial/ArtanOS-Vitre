@@ -1,7 +1,7 @@
 """Tests for the native shell internationalization (i18n) layer."""
 import unittest
 
-from src.linos_shell.i18n import _, set_language, available_languages, is_rtl
+from src.vitre_shell.i18n import _, set_language, available_languages, is_rtl
 
 
 class TestI18n(unittest.TestCase):

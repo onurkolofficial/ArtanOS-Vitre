@@ -1,6 +1,6 @@
-# 🔨 LinOS Build & Packaging Guide
+# 🔨 Artan Linux & Vitre DE Build & Packaging Guide
 
-This document covers building LinOS desktop environment Debian `.deb` packages, building on Windows systems, and creating bootable Live ISO images.
+This guide describes how to run Vitre DE in development preview mode, build modular Debian (`.deb`) packages, generate GRUB/Plymouth boot themes, and produce bootable Live ISO images.
 
 [🇹🇷 Türkçe sürüm](BUILD.tr.md)
 
@@ -8,317 +8,212 @@ This document covers building LinOS desktop environment Debian `.deb` packages, 
 
 ## Table of Contents
 
-- [Requirements](#requirements)
-- [Running in Development & Preview Mode](#running-in-development--preview-mode)
-- [Building Debian Packages](#building-debian-packages)
-- [Building and Testing on Windows](#building-and-testing-on-windows)
-- [Package Dependency Hierarchy](#package-dependency-hierarchy)
-- [Package Installation](#package-installation)
-- [Creating a Live ISO](#creating-a-live-iso)
-- [Version Bumping](#version-bumping)
+- [1. System Requirements](#1-system-requirements)
+- [2. Development & Preview Mode](#2-development--preview-mode)
+- [3. Building Debian (.deb) Packages](#3-building-debian-deb-packages)
+- [4. Generating Boot Themes & Assets](#4-generating-boot-themes--assets)
+- [5. Building Bootable Live ISO Images](#5-building-bootable-live-iso-images)
+- [6. Testing with QEMU](#6-testing-with-qemu)
+- [7. Makefile Task Reference](#7-makefile-task-reference)
 
 ---
 
-## Requirements
+## 1. System Requirements
 
 ### Development & Preview
 
-| Component | Minimum Version |
-| :--- | :--- |
-| Python | 3.10+ |
-| PySide6 | 6.4+ (Qt6) |
-| Operating System | Any (Linux / Windows / macOS) |
+| Component | Minimum Version | Note |
+| :--- | :--- | :--- |
+| **Python** | 3.10+ | Required for all shell components and services |
+| **PySide6** | 6.4+ (Qt6) | Native graphical widget toolkit |
+| **OS** | Linux, Windows, macOS | Shell and apps run cross-platform in development |
 
-### Debian Package Building
+### Debian Packaging (`.deb`)
 
-| Component | Minimum Version |
-| :--- | :--- |
-| Python | 3.10+ |
-| Operating System | Linux, Windows (native Python or WSL2) |
-| `ar` (optional) | binutils package — Python fallback is automatically used if missing |
+| Component | Minimum Version | Note |
+| :--- | :--- | :--- |
+| **Python** | 3.10+ | Used by `scripts/build_deb.py` |
+| **`ar` / `tar`** | Standard | Built-in Python fallback is used if `ar` is unavailable on Windows |
 
-### Live ISO Creation
+### Bootable Live ISO Generation
 
-| Component | Description |
-| :--- | :--- |
-| Operating System | Debian 12+ (or WSL2 on Windows) |
-| `live-build` | `sudo apt install live-build` |
-| `debootstrap` | `sudo apt install debootstrap` |
-| `xorriso` | `sudo apt install xorriso` |
-| `squashfs-tools` | `sudo apt install squashfs-tools` |
-| Root Privileges | `sudo` is required for ISO creation |
+| Component | Package / Tool | Note |
+| :--- | :--- | :--- |
+| **Debian / Ubuntu Host** | Debian 12 (Bookworm) / Ubuntu 22.04+ | Root / `sudo` privileges required |
+| **`live-build`** | `sudo apt install live-build` | Live ISO construction framework |
+| **`debootstrap`** | `sudo apt install debootstrap` | Debian bootstrap package fetcher |
+| **`xorriso`** | `sudo apt install xorriso` | ISO9660 filesystem image generator |
+| **`squashfs-tools`** | `sudo apt install squashfs-tools` | Rootfs compressor |
 
 ---
 
-## Running in Development & Preview Mode
+## 2. Development & Preview Mode
 
-Test the native PySide6 desktop environment during development:
+You can launch the complete Vitre Desktop Environment shell or run any of its constituent applications standalone directly from the repository.
+
+### Running Vitre Desktop Shell
 
 ```bash
-# Start desktop shell
+# Start full desktop environment preview
 make preview
-# or directly:
-python3 src/linos_shell/main.py
+# or run directly:
+python3 src/vitre_shell/main.py
+```
 
-# Run individual applications standalone:
-python3 src/linos_settings/main.py  # Settings
-python3 src/linos_terminal/main.py  # Terminal
-python3 src/linos_files/main.py     # Files Manager
-python3 src/linos_store/main.py     # Software Store
+### Running Standalone Applications
+
+Each modular application includes its own independent entrypoint:
+
+```bash
+# 1. Vitre Settings (System Control Center)
+python3 src/vitre_settings/main.py
+
+# 2. Vitre Terminal (Tabbed & Split-Pane Terminal)
+python3 src/vitre_terminal/main.py
+
+# 3. Vitre Files (Native File Manager)
+python3 src/vitre_files/main.py
+
+# 4. Vitre Store (Software Store & Package Manager)
+python3 src/vitre_store/main.py
 ```
 
 ---
 
-## Building Debian Packages
+## 3. Building Debian (.deb) Packages
 
-LinOS uses a modular multi-package architecture. A single command builds 5 independent `.deb` packages.
+Artan Linux uses a multi-package architecture configured in `debian/control` and managed by `scripts/build_deb.py`.
 
-### Build Command
-
-```bash
-python3 scripts/build_deb.py            # or: make deb
-python3 scripts/build_deb.py --list     # List packages defined in the manifest
-python3 scripts/build_deb.py --only linos-terminal linos-files
-```
-
-To run the automated build and package verification test:
+### Build Commands
 
 ```bash
-python3 -m unittest tests.test_build -v   # or: make test
+# Build all 5 modular packages into dist/:
+make deb
+# or:
+python3 scripts/build_deb.py
+
+# List packages defined in the manifest:
+python3 scripts/build_deb.py --list
+
+# Build specific packages only:
+python3 scripts/build_deb.py --only vitre-terminal vitre-files
 ```
 
-### Output
+### Output Package Artifacts
 
-All packages are written to the `dist/` directory:
+All built `.deb` packages are placed in the `dist/` directory:
 
-```
-dist/
-├── linos-desktop_1.0.0.202609-1_all.deb   # 1. Desktop shell, window manager & services
-├── linos-settings_1.0.0.202609-1_all.deb  # 2. Control Center
-├── linos-terminal_1.0.0.202609-1_all.deb  # 3. Tabbed & Multi-Pane Terminal
-├── linos-files_1.0.0.202609-1_all.deb     # 4. Native File Manager
-└── linos-store_1.0.0.202609-1_all.deb     # 5. Software Store & Package Manager
+| Package | Filename | Contents |
+| :--- | :--- | :--- |
+| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202609-1_all.deb` | Shell, window manager, greeter, lock screen, services, icons, wallpapers |
+| **`vitre-settings`** | `dist/vitre-settings_1.0.0.202609-1_all.deb` | System Settings Control Center, 11 category views, desktop launcher |
+| **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202609-1_all.deb` | Tabbed terminal emulator, VT100 parser, themes |
+| **`vitre-files`** | `dist/vitre-files_1.0.0.202609-1_all.deb` | Native file manager, Places sidebar, breadcrumb bar |
+| **`vitre-store`** | `dist/vitre-store_1.0.0.202609-1_all.deb` | Software Store, category catalogs, APT background manager |
+
+### Installing Built Packages on Debian
+
+```bash
+sudo dpkg -i dist/*.deb
+sudo apt-get install -f # Resolve any missing system runtime dependencies
 ```
 
 ---
 
-## Unified GRUB2 Theme & Bootloader Generation
+## 4. Generating Boot Themes & Assets
 
-Generate all GRUB2 assets, Live ISO bootloader configs, and system identification files:
+Artan Linux includes automated asset generators that produce pixel-crisp vector graphics for GRUB2 and Plymouth:
+
+### Generate Unified GRUB2 Theme & Bootloaders
 
 ```bash
 python3 scripts/generate_grub_theme.py
 ```
-```
+This script:
+1. Renders 9-slice acrylic glass card slices (`select_*.png`, `box_*.png`)
+2. Generates circular vector boot icons in `config/grub/themes/artan/icons/`
+3. Copies `unicode.pf2` to `config/bootloaders/grub-efi/` and `config/bootloaders/grub-pc/`
+4. Writes `/etc/os-release`, `/etc/lsb-release`, `/etc/issue`, and `/etc/hostname` system identification files
 
----
-
-## Building and Testing on Windows
-
-LinOS packages can be built and tested directly on Windows using two convenient approaches:
-
-### Method A: Native Windows (Pure Python)
-
-The `scripts/build_deb.py` builder and `tests/test_build.py` verification suite are pure Python. Even when `ar` (binutils) is not installed on Windows, a built-in Python `ar` archiver is automatically utilized to generate valid `.deb` binary archives.
-
-1. **Open Terminal** (PowerShell or Windows Terminal):
-   ```powershell
-   cd c:\Onur\_LinOS_Linux
-   ```
-
-2. **Build All Packages:**
-   ```powershell
-   python scripts/build_deb.py
-   ```
-
-3. **Run Build Integrity Verification:**
-   ```powershell
-   python -m unittest tests.test_build -v
-   ```
-
-4. **Inspect Generated Packages:**
-   ```powershell
-   Get-ChildItem dist\*.deb
-   ```
-
-### Method B: Using Windows Subsystem for Linux (WSL2)
-
-To test Debian package installation or compile the bootable Live ISO image on Windows, you can use WSL2 (Debian / Ubuntu):
-
-1. **Start WSL:**
-   ```powershell
-   wsl -d Debian
-   # or
-   wsl -d Ubuntu
-   ```
-
-2. **Navigate to Repository:**
-   ```bash
-   cd /mnt/c/Onur/_LinOS_Linux
-   ```
-
-3. **Install Build Prerequisites:**
-   ```bash
-   sudo apt update
-   sudo apt install -y python3 binutils live-build debootstrap xorriso squashfs-tools
-   ```
-
-4. **Build Packages:**
-   ```bash
-   python3 scripts/build_deb.py
-   ```
-
-5. **Inspect Package Contents:**
-   ```bash
-   dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
-   dpkg-deb -I dist/linos-driver-manager_1.0.0-1_all.deb
-   dpkg-deb -I dist/linos-web-browser_1.0.0-1_all.deb
-   ```
-
-6. **Build Live ISO (inside WSL2):**
-   ```bash
-   cd build-iso
-   sudo ./build.sh
-   ```
-
----
-
-## Package Dependency Hierarchy
-
-```
-linos-desktop (Meta Package)
-├── Depends: linos-terminal
-├── Depends: linos-settings
-├── Depends: linos-store
-├── Depends: linos-files
-├── Depends: linos-sysmon
-├── Depends: linos-calculator
-├── Depends: linos-text-editor
-├── Depends: linos-web-browser
-├── Depends: linos-driver-manager
-├── Depends: labwc | wayfire | sway
-├── Depends: pipewire, wireplumber
-├── Depends: network-manager, bluez, upower
-└── Depends: fonts-inter | fonts-dejavu
-```
-
-When `linos-desktop` is installed, all LinOS applications and Wayland desktop components are automatically pulled in. Individual applications can also be installed standalone.
-
----
-
-## Package Installation
-
-On Debian or Debian-based Linux distributions:
+### Generate Plymouth Boot Splash Animation
 
 ```bash
-# Install the entire LinOS desktop environment (meta package)
-sudo dpkg -i dist/linos-desktop_1.0.0-1_all.deb
-sudo apt-get install -f    # Resolve dependencies
-
-# Or install a single standalone application
-sudo dpkg -i dist/linos-web-browser_1.0.0-1_all.deb
-sudo dpkg -i dist/linos-driver-manager_1.0.0-1_all.deb
+python3 scripts/generate_boot_splash.py
 ```
-
-### Installation Paths
-
-| Source | Target Directory |
-| :--- | :--- |
-| `src/` , `config/` | `/usr/lib/linos/` |
-| `wallpapers/*` | `/usr/share/backgrounds/linos/` |
-| `config/bin/linos-*` | `/usr/bin/` |
-| `config/xdg/applications/*.desktop` | `/usr/share/applications/` |
-| `config/xdg/linos-session.desktop` | `/usr/share/wayland-sessions/` |
-| `config/wayland/linos-session` | `/usr/bin/` |
+This script:
+1. Renders the centered glowing cyan diamond logo (`logo.png`)
+2. Generates 36 rotation frames (`spinner-00.png` .. `spinner-35.png`)
+3. Generates progress box, progress bar, password bullet, and lock icons
+4. Generates `artan.plymouth`, `artan.script`, and `plymouthd.conf` with `ShowDelay=0`
 
 ---
 
-## Creating a Live ISO
+## 5. Building Bootable Live ISO Images
 
-LinOS produces bootable Live ISO images using the `live-build` tool.
+The `build-iso/` directory provides a `live-build` environment that creates a bootable hybrid ISO (`Artan-Linux-1.0.0.202609-amd64.iso`).
 
-### Build Steps (Linux / WSL2)
+### Build Steps (Root Required)
 
 ```bash
+# 1. Navigate to ISO build directory
 cd build-iso
 
-# Optional: Clean previous build artifacts
-sudo ./build.sh clean
-
-# Start ISO build
+# 2. Execute build script
 sudo ./build.sh
+
+# Or from project root:
+make iso
 ```
 
-> [!NOTE]
-> **Important for WSL2 (Windows Subsystem for Linux) Users:**
-> Debian `debootstrap` and `live-build` require Linux device nodes (`mknod` e.g. `/dev/null`) and specific POSIX file permissions. Windows filesystems (`/mnt/c/...`) lack device node support and `/tmp` is mounted with `nodev` in some WSL environments.
-> `build.sh` automatically detects this and routes the build workspace to the native Linux ext4 root filesystem (`/var/tmp/linos-iso-work`). It also integrates `gpgv` and `debian-archive-keyring` verification. Once compilation finishes, the resulting `.iso` image is moved directly back to `build-iso/output/`.
+### Build Workflow Summary
 
-### ISO Build Stages:
-1. Creates a minimal Debian Bookworm `debootstrap` base environment.
-2. Installs packages listed in `package-list.chroot`.
-3. Integrates the LinOS desktop shell, modular applications, wallpapers, and session scripts.
-4. Sets up the `linos` user with auto-login.
-5. Builds a hybrid BIOS + UEFI bootable ISO image.
-
-### Output
-
-```
-build-iso/output/LinOS-1.0-amd64.iso
-```
+1. `live-build` bootstraps a Debian 12 Bookworm base system (`debootstrap`).
+2. Installs core packages listed in `build-iso/package-list.chroot` (Python 3, PySide6, PipeWire, NetworkManager, labwc).
+3. Compiles and installs the 5 modular Vitre DE `.deb` packages from `dist/`.
+4. Copies GRUB2 theme, Plymouth animation, wallpapers, and XDG session configs into the live filesystem.
+5. Compresses the root filesystem into SquashFS and generates the hybrid ISO image.
 
 ---
 
-## 🖥️ Live Testing with QEMU
+## 6. Testing with QEMU
 
-To test the compiled Live ISO in a QEMU virtual machine, automated runner scripts are provided:
+You can test the built Live ISO in a hardware-accelerated virtual machine without leaving your development environment.
 
-### Testing on Linux / WSL2:
+### Linux / WSL2
 
 ```bash
-# Automated launcher with KVM acceleration
+# Run in Legacy BIOS mode:
+make qemu
+# or:
 ./scripts/run_qemu.sh
 
-# With custom RAM and CPU parameters:
-RAM=8192 CORES=6 ./scripts/run_qemu.sh
-
-# With a 20GB virtual disk to test the Calamares installer:
-./scripts/run_qemu.sh --disk
-
-# To test UEFI boot mode:
+# Run in UEFI mode (Recommended):
+make qemu-uefi
+# or:
 ./scripts/run_qemu.sh --uefi
 ```
 
-### Testing on Windows (PowerShell):
+### Windows (PowerShell)
 
 ```powershell
-# Windows QEMU launcher (with WHPX / TCG acceleration)
+# Run default ISO test in QEMU:
 .\scripts\run_qemu.ps1
 
-# With custom parameters:
-.\scripts\run_qemu.ps1 -RamMB 8192 -Cores 6 -CreateDisk
+# Run with UEFI firmware and custom memory:
+.\scripts\run_qemu.ps1 -Uefi -Memory 4G
 ```
 
 ---
 
-## Version Bumping
+## 7. Makefile Task Reference
 
-The single source of truth for the project version is the `version` field in `package.json`.
-Both `scripts/build_deb.py` (`.deb` packages as `x.y.z-1`) and `build-iso/build.sh`
-(ISO image name as `LinOS-x.y-amd64.iso`) read the version from there automatically:
-
-```json
-// package.json
-{ "version": "1.0.0" }   // ← New version number here
-```
-
-Update `debian/changelog` for new releases:
-
-```
-linos-desktop (1.0.1-1) trixie; urgency=medium
-
-  * Added linos-web-browser and linos-driver-manager packages.
-  * Quick settings and notification icon styling updates.
-
- -- LinOS Core Team <dev@linos.org>  Mon, 24 Aug 2026 00:00:00 +0300
-```
+| Target | Command | Description |
+| :--- | :--- | :--- |
+| `make preview` | `python3 src/vitre_shell/main.py` | Launches Vitre Desktop in interactive development mode |
+| `make test` | `python3 -m unittest discover -s tests -v` | Executes all 108 automated unit tests |
+| `make deb` | `python3 scripts/build_deb.py` | Builds all 5 modular `.deb` packages into `dist/` |
+| `make assets` | `python3 scripts/generate_grub_theme.py && ...` | Regenerates GRUB and Plymouth boot assets |
+| `make iso` | `cd build-iso && sudo ./build.sh` | Builds the bootable Live ISO image |
+| `make qemu` | `./scripts/run_qemu.sh` | Runs the Live ISO in QEMU BIOS mode |
+| `make qemu-uefi` | `./scripts/run_qemu.sh --uefi` | Runs the Live ISO in QEMU UEFI mode |
+| `make clean` | `rm -rf dist/ build-iso/.build ...` | Cleans temporary build artifacts |

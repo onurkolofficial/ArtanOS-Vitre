@@ -1,8 +1,0 @@
-[Plymouth Theme]
-Name=LinOS Boot Splash
-Description=LinOS Modern Glowing Boot Animation
-ModuleName=script
-
-[script]
-ImageDir=/usr/share/plymouth/themes/linos
-ScriptFile=/usr/share/plymouth/themes/linos/linos.script

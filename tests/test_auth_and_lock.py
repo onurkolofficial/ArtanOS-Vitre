@@ -1,5 +1,5 @@
 """
-LinOS Desktop Environment - Authentication, Lock Screen & Login Greeter Unit Tests
+Vitre Desktop Environment - Authentication, Lock Screen & Login Greeter Unit Tests
 Verifies PAM authentication, user accounts discovery, avatar rendering,
 LoginCard interaction, LockScreenOverlay lifecycle, and session lock/unlock states.
 """
@@ -13,12 +13,12 @@ from PySide6.QtCore import Qt
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.linos_shell.services.auth_service import auth_service, AuthService
-from src.linos_shell.services.session import session_service
-from src.linos_shell.lock_screen import UserAvatar, LoginCard, LockScreenOverlay
-from src.linos_shell.greeter import LinOSGreeter
-from src.linos_shell.theme import Theme
-from src.linos_shell.core.config import config
+from src.vitre_shell.services.auth_service import auth_service, AuthService
+from src.vitre_shell.services.session import session_service
+from src.vitre_shell.lock_screen import UserAvatar, LoginCard, LockScreenOverlay
+from src.vitre_shell.greeter import VitreGreeter
+from src.vitre_shell.theme import Theme
+from src.vitre_shell.core.config import config
 
 
 class TestAuthAndLockScreen(unittest.TestCase):
@@ -65,8 +65,8 @@ class TestAuthAndLockScreen(unittest.TestCase):
     def test_04_user_avatar_widget(self):
         """Tests UserAvatar widget rendering and initial extraction."""
         avatar = UserAvatar(size=64)
-        avatar.set_user("LinOS User", None)
-        self.assertEqual(avatar.initial, "L")
+        avatar.set_user("Artan Linux User", None)
+        self.assertEqual(avatar.initial, "A")
         self.assertEqual(avatar.width(), 64)
         self.assertEqual(avatar.height(), 64)
         avatar.close()
@@ -105,10 +105,10 @@ class TestAuthAndLockScreen(unittest.TestCase):
         overlay.close()
 
     def test_07_greeter_window(self):
-        """Tests standalone LinOSGreeter window instantiation."""
-        greeter = LinOSGreeter()
+        """Tests standalone VitreGreeter window instantiation."""
+        greeter = VitreGreeter()
         self.assertIsNotNone(greeter.centralWidget())
-        self.assertEqual(greeter.windowTitle(), "LinOS Login")
+        self.assertEqual(greeter.windowTitle(), "Artan Linux Login")
         greeter.close()
 
     def test_08_auth_service_user_management(self):
@@ -130,7 +130,7 @@ class TestAuthAndLockScreen(unittest.TestCase):
 
     def test_09_users_view_widget(self):
         """Tests UsersView widget initialization, reload, and cards."""
-        from src.linos_settings.views.users_view import UsersView, ChangePasswordDialog, AddUserDialog
+        from src.vitre_settings.views.users_view import UsersView, ChangePasswordDialog, AddUserDialog
         uview = UsersView()
         self.assertIsNotNone(uview.card_profile)
         self.assertIsNotNone(uview.card_all_users)
@@ -140,7 +140,7 @@ class TestAuthAndLockScreen(unittest.TestCase):
 
     def test_10_settings_window_users_tab(self):
         """Tests SettingsWindow integration with UsersView tab."""
-        from src.linos_settings.window import SettingsWindow
+        from src.vitre_settings.window import SettingsWindow
         win = SettingsWindow(start_tab="users")
         self.assertEqual(win.current_tab, "users")
         self.assertIn("users", win.content_widget._tabs_map)

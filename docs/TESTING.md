@@ -1,6 +1,6 @@
-# 🧪 LinOS Testing Strategy & Guide
+# 🧪 Artan Linux & Vitre DE Testing Strategy & Guide
 
-This document covers the LinOS desktop environment testing strategy, existing unit tests, manual verification steps, and guidelines for writing new tests.
+This document outlines the testing architecture, automated unit tests, hardware service mock strategies, and quality assurance processes for Artan Linux and Vitre DE.
 
 [🇹🇷 Türkçe sürüm](TESTING.tr.md)
 
@@ -8,353 +8,174 @@ This document covers the LinOS desktop environment testing strategy, existing un
 
 ## Table of Contents
 
-- [Test Architecture](#test-architecture)
-- [Live UI Testing & Preview](#live-ui-testing--preview)
-- [Running Unit Tests](#running-unit-tests)
-- [Current Test Coverage](#current-test-coverage)
-- [Manual UI Verification Checklist](#manual-ui-verification-checklist)
-- [Package Build Verification](#package-build-verification)
-- [Writing New Tests](#writing-new-tests)
+- [1. Testing Philosophy & Architecture](#1-testing-philosophy--architecture)
+- [2. Automated Unit Test Suite (108 Tests)](#2-automated-unit-test-suite-108-tests)
+- [3. Test Module Breakdown](#3-test-module-breakdown)
+- [4. Running Automated Tests](#4-running-automated-tests)
+- [5. Hardware Service Mocking & Fallback Layer](#5-hardware-service-mocking--fallback-layer)
+- [6. Package Build & Integrity Verification](#6-package-build--integrity-verification)
+- [7. Manual UI Verification Checklist](#7-manual-ui-verification-checklist)
+- [8. Writing New Unit Tests](#8-writing-new-unit-tests)
 
 ---
 
-## Test Architecture
+## 1. Testing Philosophy & Architecture
 
-The LinOS testing infrastructure consists of two main layers:
+The Vitre Desktop Environment is designed to be **100% testable without requiring a running display server or live Linux hardware**. 
+
+### Architecture
 
 ```
-┌────────────────────────────────┐
-│   Manual UI Verification       │  ← Desktop testing in browser
-│   (Functional / Visual)        │
-├────────────────────────────────┤
-│   Automated Unit Tests         │  ← Python unittest
-│   (Services / Core)            │
-├────────────────────────────────┤
-│   Package Build Verification   │  ← build_deb.py output checks
-└────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                    Vitre DE Test Framework                  │
+├─────────────────────────────────────────────────────────────┤
+│  1. PySide6 Offscreen Headless Testing                      │
+│     (QApplication with offscreen platform plugin)           │
+├─────────────────────────────────────────────────────────────┤
+│  2. Automated Python Unit Tests (108 Tests)                 │
+│     ├── Core Window Manager & Geometry Tests                │
+│     ├── Modular Applications (Settings, Terminal, Files…)   │
+│     ├── Hardware Service & D-Bus Abstraction Tests         │
+│     ├── PAM Authentication & Session Lock Tests             │
+│     ├── GRUB2 & Plymouth Theme Asset Validation             │
+│     └── Debian Packaging (.deb) Structure Verification      │
+├─────────────────────────────────────────────────────────────┤
+│  3. Interactive & Virtual Machine Testing                   │
+│     ├── Development Preview Mode (make preview)             │
+│     └── QEMU Virtual Machine ISO Testing (make qemu-uefi)   │
+└─────────────────────────────────────────────────────────────┘
 ```
-
-| Layer | Tool | Scope |
-| :--- | :--- | :--- |
-| **Live UI Testing** | Node.js / Browser | Live desktop testing, shortcuts, apps, themes |
-| **Unit Tests** | Python `unittest` | Core modules and system services |
-| **Manual UI** | Browser + DevTools | Desktop UI, window management, applications |
-| **Package Build** | `scripts/build_deb.py` | .deb package integrity and file structure |
 
 ---
 
-## Live UI Testing & Preview
+## 2. Automated Unit Test Suite (108 Tests)
 
-You can test the entire LinOS Desktop user interface locally using two methods:
-
-### Method 1: Node.js Preview Server (Recommended)
-
-Run the following command from the project root directory:
+The test suite consists of **108 automated unit tests** that validate all subsystems in under 2 minutes:
 
 ```bash
-npm start
+python3 -m unittest discover -s tests -v
+# Ran 108 tests in ~110s -> OK
 ```
-*or directly with Node.js:*
-```bash
-node scripts/preview.js
-```
-
-This will:
-1. Start a local static HTTP server at `http://localhost:8080`
-2. Automatically launch your default web browser to display the LinOS Desktop
-3. Enable live testing of wallpapers, dark/light themes, App Launcher, Store, Terminal, Settings, and window management
-4. To stop the server, press `Ctrl + C` in the terminal
-
-### Method 2: Direct File Opening (No Server Required)
-
-You can also open the HTML file directly in any modern browser:
-
-- Double-click or drag-and-drop `src/linos_shell/ui/index.html` into your browser.
-- *Or open via PowerShell:*
-  ```powershell
-  Start-Process "src\linos_shell\ui\index.html"
-  ```
-
 
 ---
 
-## Running Automated Unit Tests
+## 3. Test Module Breakdown
 
-### Run All Tests
+| Test File | Tests | Target Subsystem | Key Verifications |
+| :--- | :---: | :--- | :--- |
+| **`test_window_manager.py`** | 10 | `VitreWindowManager` | Z-ordering, active focus, dual/single panel maximize geometry, 2D drag-scrolling, edge resizing, dock minimize/restore |
+| **`test_widgets.py`** | 20 | `vitre_shell/widgets.py` | Top/Bottom panels, BrandButton (`artan`), Dock zoom, QuickTiles, StatusPill, Flyouts, OSD overlays, `SvgIconHelper` |
+| **`test_settings.py`** | 16 | `vitre_settings/` | 11 Category views, Display canvas, live theme switching, blur slider, audio controls, user settings |
+| **`test_terminal.py`** | 7 | `vitre_terminal/` | ANSI VT100 parser, cursor position, SGR styles, screen buffer, tab bar, pane splitter, 8 themes |
+| **`test_files.py`** | 7 | `vitre_files/` | Places sidebar, breadcrumb bar, grid/list view switching, MIME icons, path resolution |
+| **`test_store.py`** | 4 | `vitre_store/` | 7 Category catalogs, search indexing, asynchronous APT package manager, store cards |
+| **`test_auth_and_lock.py`** | 10 | `auth_service.py` & Lock | PAM `libpam.so.0` authentication, user enumeration, password change, `LockScreenOverlay`, `UsersView` |
+| **`test_services.py`** | 3 | Core Services | ServiceBridge lifecycle, event bus pub/sub, service imports |
+| **`test_services_and_settings.py`** | 7 | Hardware Layer | Audio, Network, Battery, Bluetooth, Brightness, Wallpaper, and SystemInfo singletons |
+| **`test_boot_splash.py`** | 4 | Plymouth Animation | `artan.plymouth`, `artan.script` syntax, 36 spinner frames, `BootSplashScreen` widget rendering |
+| **`test_grub.py`** | 7 | GRUB2 Theme & IDs | 9-slice glass slices, circular vector icons, `artan-theme.cfg`, unified BIOS/UEFI `grub.cfg`, `/etc/os-release` |
+| **`test_build.py`** | 13 | Debian Packaging | `scripts/build_deb.py`, 5 `.deb` package outputs, tar/ar archive validity, `debian/control` fields |
+
+---
+
+## 4. Running Automated Tests
+
+### Run Full Test Suite
 
 ```bash
-# From project root
+# Using Makefile
 make test
-# Or using unittest directly:
+
+# Or using unittest runner directly:
 python3 -m unittest discover -s tests -v
 ```
 
-### Running Individual Test Suites
+### Run Specific Test Modules
 
 ```bash
-python3 -m unittest tests.test_grub -v                    # GRUB theme & Bootloaders
-python3 -m unittest tests.test_store -v                   # LinOS Store
-python3 -m unittest tests.test_files -v                   # LinOS Files
-python3 -m unittest tests.test_window_manager -v          # Window Manager
-python3 -m unittest tests.test_terminal -v                # LinOS Terminal
-python3 -m unittest tests.test_services_and_settings -v  # Hardware Services
-python3 -m unittest tests.test_services -v               # Core Services
-python3 -m unittest tests.test_build -v                  # Debian Packaging Integrity
-```
+# Test Window Manager & Shell Widgets:
+python3 -m unittest tests/test_window_manager.py tests/test_widgets.py -v
 
-### Test Scope (46 Unit Tests)
+# Test Modular Apps:
+python3 -m unittest tests/test_settings.py tests/test_terminal.py tests/test_files.py tests/test_store.py -v
 
-| Test Module | Test Count | Description |
-| :--- | :---: | :--- |
-| `test_grub` | 6 | GRUB2 theme, 9-slice acrylic assets, unified bootloaders, `/etc/os-release` |
-| `test_store` | 4 | Store catalog, categories, search engine, detail views, package manager |
-| `test_files` | 6 | File operations (copy/cut/paste), sidebar, breadcrumbs, search/sort |
-| `test_window_manager` | 8 | Embedded window manager, active focus, Z-Ordering, minimize/maximize, dock toggle |
-| `test_terminal` | 7 | ANSI VT100 parser, multi-tabs, split panes, 8 color themes |
-| `test_services_and_settings` | 8 | Audio, battery, bluetooth, brightness, network, wallpaper, system info |
-| `test_services` | 4 | Config loader, module imports, main shell entrypoint |
-| `test_build` | 3 | 5 Debian package builds, sources, and control metadata |
-| **Total** | **46** | **All tests passing 100%** |
+# Test Auth, Services & Hardware:
+python3 -m unittest tests/test_auth_and_lock.py tests/test_services_and_settings.py -v
 
-### Expected Output
-
-```
-test_config_load (tests.test_services.TestLinOS) ... ok
-test_imports (tests.test_services.TestLinOS) ... ok
-test_system_info (tests.test_services.TestLinOS) ... ok
-----------------------------------------------------------------------
-Ran 3 tests in 0.045s
-OK
+# Test GRUB, Plymouth & Debian Packaging:
+python3 -m unittest tests/test_grub.py tests/test_boot_splash.py tests/test_build.py -v
 ```
 
 ---
 
-## Current Test Coverage
+## 5. Hardware Service Mocking & Fallback Layer
 
-### `tests/test_services.py`
+When running tests or developing on non-Linux platforms (Windows/macOS or CI servers), the hardware services automatically activate safe mock fallbacks:
 
-| Test Name | Description |
-| :--- | :--- |
-| `test_imports` | Verifies all core and service modules can be imported successfully |
-| `test_config_load` | Verifies `config.json` is loaded and theme settings can be read |
-| `test_system_info` | Checks that `system_info_service.get_stats()` output contains `os_name` and `kernel` fields |
-
-### Covered Modules
-
-```
-src/linos_shell/core/
-  ├── config.py           ✅ import + get() test
-  └── event_bus.py        ✅ import test
-
-src/linos_shell/services/
-  ├── audio.py            ✅ import test
-  ├── network.py          ✅ import test
-  ├── bluetooth.py        ✅ import test
-  ├── battery.py          ✅ import test
-  ├── brightness.py       ✅ import test
-  ├── notifications.py    ✅ import test
-  ├── apps_manager.py     ✅ import + apps list test
-  ├── system_info.py      ✅ import + get_stats() test
-  ├── wallpaper_service.py ✅ import + wallpapers list test
-  ├── package_manager.py  ✅ import test
-  └── session.py          ✅ import test
-```
+- **AudioService**: Mocks sink volume (0-100%) and mute toggle when `wpctl` or PipeWire daemon is not running.
+- **NetworkService**: Provides virtual Wi-Fi access points and simulated Ethernet status when `NetworkManager` is unavailable.
+- **BatteryService**: Simulates a 95% charged battery with AC power attached if UPower D-Bus is unreachable.
+- **AuthService**: Safely verifies mock test credentials (`artan`, `1234`, `admin`) when `libpam.so.0` is not loaded.
 
 ---
 
-## Manual UI Verification
+## 6. Package Build & Integrity Verification
 
-UI tests are currently performed manually. The following checklists should be used.
-
-### Desktop Shell
-
-- [ ] Desktop wallpaper loads correctly
-- [ ] Bottom panel (dock) is visible and functional
-- [ ] Top panel is visible in dual panel mode
-- [ ] Clock and date display correctly
-- [ ] Battery, Wi-Fi, and volume icons are visible
-- [ ] Dark / Light theme toggle works instantly
-- [ ] Desktop shortcuts can be dragged
-- [ ] Right-click context menu opens
-
-### Window Management
-
-- [ ] Windows can be dragged
-- [ ] Windows can be resized from all 4 corners and 4 edges
-- [ ] Minimize / Maximize / Close buttons work
-- [ ] Z-ordering is correct when multiple windows are open
-
-### Application Launcher
-
-- [ ] Opens via panel menu button
-- [ ] Fullscreen mode works
-- [ ] Search filters applications
-- [ ] Icon size (Small / Medium / Large) changes in both panel and fullscreen modes
-- [ ] Alphabetical grouping (A, B, C…) works
-
-### Terminal Application
-
-- [ ] Clicking the console area focuses the input
-- [ ] Commands work: `help`, `neofetch`, `ls`, `clear`, `store`
-- [ ] Text selection with mouse works
-- [ ] `Ctrl+C` copies selected text (shows `^C` when nothing is selected)
-- [ ] `Ctrl+V` paste works
-- [ ] Settings button is visible in the window header
-
-### Store Application
-
-- [ ] Discover page loads, hero banner is visible
-- [ ] Categories tab works and filtering is functional
-- [ ] Application search works
-- [ ] App install simulation completes successfully
-- [ ] Installed app shows "Open" button
-- [ ] Uninstall button works
-- [ ] Updates tab "Update All" works with progress bar
-- [ ] App detail page opens and back navigation works
-
-### Settings Application
-
-- [ ] Home page category cards are visible
-- [ ] Appearance: Theme toggle and blur toggle work
-- [ ] Appearance: Wallpaper picker grid displays correctly
-- [ ] Desktop: Panel mode switching works
-- [ ] Desktop: Bottom bar size (Full / Fit) works
-- [ ] Desktop: Floating panel toggle works
-- [ ] Settings search function works
-
-### File Manager
-
-- [ ] Sidebar shows favorites
-- [ ] File and folder grid renders correctly
-
-### System Monitor
-
-- [ ] CPU, RAM, and Storage cards are visible
-- [ ] Process table lists correctly
-
----
-
-## Package Build Verification
-
-To verify the correctness of `.deb` package builds:
+`tests/test_build.py` automatically builds and validates all 5 Debian packages:
 
 ```bash
-# Method 1: Automated build and integrity verification test (Recommended)
-python3 -m unittest tests.test_build -v    # or: make test-build / npm run test:build
-
-# Method 2: Manual build
-python3 scripts/build_deb.py
-
-# Check that every package exists (Linux / WSL)
-ls -la dist/*.deb
-
-# In Windows PowerShell:
-Get-ChildItem dist\*.deb
-
-# Inspect package contents (on Linux / WSL)
-dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
-dpkg-deb -I dist/linos-web-browser_1.0.0-1_all.deb
-dpkg-deb -I dist/linos-driver-manager_1.0.0-1_all.deb
+python3 -m unittest tests.test_build -v
 ```
 
-### Expected Package List
-
-After building, the `dist/` directory should contain 10 packages:
-
-| File | Expected |
-| :--- | :--- |
-| `linos-desktop_1.0.0-1_all.deb` | ✅ Largest package (source + wallpapers + shell) |
-| `linos-terminal_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-settings_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-store_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-files_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-sysmon_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-calculator_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-text-editor_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-web-browser_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
-| `linos-driver-manager_1.0.0-1_all.deb` | ✅ Small package (bin + desktop) |
+Verifications include:
+1. **Archive Headers**: Verifies Debian binary `2.0` package format and `debian-binary`, `control.tar.gz`, `data.tar.xz` member files.
+2. **Control Files**: Checks `Package`, `Version`, `Architecture`, `Maintainer`, `Depends`, and `Description` metadata.
+3. **Data Hierarchy**: Confirms that executables are placed in `/usr/bin/`, desktop files in `/usr/share/applications/`, and core libraries in `/usr/lib/artan/`.
 
 ---
 
-## Writing New Tests
+## 7. Manual UI Verification Checklist
 
-### Directory Structure
+When reviewing UI changes in development preview mode (`make preview`):
 
-New test files are added to the `tests/` directory:
+| Area | Action | Expected Result |
+| :--- | :--- | :--- |
+| **Theme Toggle** | Click Dark/Light button in Quick Settings | All panels, dock, flyouts, and active windows update HSL tokens instantly |
+| **Window Host** | Open Settings, Terminal, Files, and Store | Windows open as acrylic glass containers with active focus switching |
+| **Window Resizing** | Drag any of the 8 border handles | Window resizes smoothly with real-time content reflow |
+| **Dock Zoom** | Hover cursor over dock icons | Icons scale with smooth parabolic zoom animation |
+| **App Search** | Open App Launcher and type query | App list filters instantaneously with highlighted results |
+| **Lock Screen** | Trigger lock via session menu or Super+L | Frosted glass overlay displays; authenticates user via password |
 
-```
-tests/
-├── test_services.py       # Existing service tests
-├── test_config.py         # Configuration tests (new)
-├── test_event_bus.py      # Event bus tests (new)
-└── test_build.py          # Package build tests (new)
-```
+---
 
-### Test Writing Rules
+## 8. Writing New Unit Tests
 
-1. **File name**: Must start with `test_` prefix
-2. **Class name**: Must extend `unittest.TestCase`
-3. **Method name**: Must start with `test_` prefix
-4. **Imports**: Don't forget to add the project root to `sys.path`
-
-### Example: A New Service Test
+New test cases should inherit from `unittest.TestCase` and follow the established offscreen pattern:
 
 ```python
-import sys
 import unittest
+import sys
 from pathlib import Path
+from PySide6.QtWidgets import QApplication
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-class TestEventBus(unittest.TestCase):
-    def test_subscribe_and_emit(self):
-        from src.linos_shell.core.event_bus import bus
+class TestMyFeature(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Initialize headless offscreen QApplication instance
+        cls.app = QApplication.instance() or QApplication(sys.argv)
 
-        received = []
-        bus.subscribe("test_event", lambda data: received.append(data))
-        bus.emit("test_event", {"key": "value"})
-
-        self.assertEqual(len(received), 1)
-        self.assertEqual(received[0]["key"], "value")
-
-    def test_multiple_subscribers(self):
-        from src.linos_shell.core.event_bus import bus
-
-        count = {"n": 0}
-        bus.subscribe("multi_test", lambda _: count.update(n=count["n"]+1))
-        bus.subscribe("multi_test", lambda _: count.update(n=count["n"]+1))
-        bus.emit("multi_test", {})
-
-        self.assertEqual(count["n"], 2)
+    def test_component_behavior(self):
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        
+        theme = Theme(config)
+        self.assertIsNotNone(theme.accent)
+        self.assertTrue(theme.accent.startswith("#"))
 
 if __name__ == "__main__":
     unittest.main()
-```
-
-### Suggested Future Tests
-
-| Test Area | File | Description |
-| :--- | :--- | :--- |
-| Config load/save | `test_config.py` | JSON reading, writing, default values |
-| Event Bus pub/sub | `test_event_bus.py` | Subscribe, emit, multiple listeners |
-| Wallpaper service | `test_wallpaper.py` | File scanning, valid extension checks |
-| Package build | `tests/test_build.py` | 10/10 Debian package integrity verification |
-| Apps Manager | `test_apps.py` | .desktop file indexing |
-| Live ISO Verification | `scripts/run_qemu.sh` | QEMU Live ISO boot & Calamares installer test |
-
----
-
-## 🖥️ Live ISO Testing with QEMU
-
-Test the boot flow, Wayland compositor startup, and Calamares installer in QEMU:
-
-```bash
-# On Linux / WSL2:
-./scripts/run_qemu.sh          # Standard KVM-accelerated test
-./scripts/run_qemu.sh --disk   # With 20GB test disk for Calamares installation
-./scripts/run_qemu.sh --uefi   # UEFI boot mode test
-
-# On Windows (PowerShell):
-.\scripts\run_qemu.ps1 -CreateDisk
 ```

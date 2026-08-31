@@ -1,0 +1,408 @@
+"""
+QArtan Linux SvgIconHelper & Universal Icon Engine
+Pixel-crisp vector icons, rich Emoji rendering, and image/pixmap loading.
+"""
+
+import os
+from pathlib import Path
+from typing import Union
+from PySide6.QtGui import QPixmap, QIcon, QPainter, QPainterPath, QColor, QPen, QBrush, QFont
+from PySide6.QtCore import Qt, QPointF, QRectF
+
+try:
+    from PySide6.QtSvg import QSvgRenderer
+    HAS_SVG = True
+except ImportError:
+    HAS_SVG = False
+
+
+class SvgIconHelper:
+    """
+    Universal icon provider for Artan Linux.
+    Renders pixel-crisp vector SVGs, high-resolution emojis, and image files.
+    """
+
+    SVGS = {
+        "artan": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
+        "vitre": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
+        "linos": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
+        "home": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "network": '<svg viewBox="0 0 24 24"><rect width="6" height="6" x="2" y="2" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="6" height="6" x="16" y="2" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="6" height="6" x="9" y="16" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M5 8v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M12 13v3"/></svg>',
+        "chevron_up": '<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "chevron_down": '<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "bell": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>',
+        "wifi": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.55a11 11 0 0 1 14.08 0"></path><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M1.42 9a16 16 0 0 1 21.16 0"></path><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1" fill="{stroke}"></circle></svg>',
+        "wifi_off": '<svg viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M16.72 11.06A10.94 10.94 0 0 1 19.08 12.55M5 12.55a10.94 10.94 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.58 9M1.42 9a15.91 15.91 0 0 1 4.7-2.88M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1" fill="{stroke}"></circle></svg>',
+        "bluetooth": '<svg viewBox="0 0 24 24"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "volume_high": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
+        "volume_low": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
+        "volume_mute": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><line x1="23" y1="9" x2="17" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line><line x1="17" y1="9" x2="23" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line></svg>',
+        "battery": '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="16" height="12" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"></rect><line x1="21" y1="10" x2="21" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line></svg>',
+        "power": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"></line></svg>',
+        "airplane": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.3c.4-.2.6-.6.5-1.1z"/></svg>',
+        "moon": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+        "sun": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+        "leaf": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
+        "dark_mode": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="{fill}" d="M12 3a9 9 0 0 0 0 18V3z"/></svg>',
+        "hotspot": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0"/><circle cx="12" cy="18" r="2" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/></svg>',
+        "screen_mirror": '<svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="8" x2="16" y1="21" y2="21" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" x2="12" y1="17" y2="21" stroke="{stroke}" stroke-width="2"/></svg>',
+        "display": '<svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="8" x2="16" y1="21" y2="21" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" x2="12" y1="17" y2="21" stroke="{stroke}" stroke-width="2"/></svg>',
+        "record": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="{fill}" stroke="{stroke}" stroke-width="1"/></svg>',
+        "screenshot": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "folder_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="14" x2="15" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "file_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="18" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="15" x2="15" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "store": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 10a4 4 0 0 1-8 0"/></svg>',
+        "settings": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        "image": '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="9" cy="9" r="2" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>',
+        "terminal": '<svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="19" x2="20" y2="19" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "folder": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+        "palette": '<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="{fill}"/><circle cx="17.5" cy="10.5" r=".5" fill="{fill}"/><circle cx="8.5" cy="7.5" r=".5" fill="{fill}"/><circle cx="6.5" cy="12.5" r=".5" fill="{fill}"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2Z"/></svg>',
+        "layout": '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="3" y1="15" x2="21" y2="15" stroke="{stroke}" stroke-width="2"/></svg>',
+        "sliders": '<svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="4" y1="10" x2="4" y2="3" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="21" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="8" x2="12" y2="3" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="20" y1="21" x2="20" y2="16" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="20" y1="12" x2="20" y2="3" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="1" y1="14" x2="7" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="8" x2="15" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="17" y1="16" x2="23" y2="16" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "language": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="12" x2="22" y2="12" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+        "clock": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="{stroke}" stroke-width="2"/><polyline points="12 6 12 12 16 14" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "info": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="16" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="{fill}" stroke="{stroke}" stroke-width="1"/></svg>',
+        "search": '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "play": '<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "trash": '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="11" x2="14" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "lock": '<svg viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+        "log_out": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="21" y1="12" x2="9" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "refresh": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>',
+        "window_minimize": '<svg viewBox="0 0 24 24"><line x1="5" y1="14" x2="19" y2="14" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/></svg>',
+        "window_maximize": '<svg viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "window_restore": '<svg viewBox="0 0 24 24"><rect width="10" height="10" x="9" y="5" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 9v10a1.5 1.5 0 0 0 1.5 1.5H15"/></svg>',
+        "window_close": '<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="6" x2="18" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        
+        # New SVGs for Terminal & Universal controls
+        "split_horizontal": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="3" x2="12" y2="21" stroke="{stroke}" stroke-width="2"/></svg>',
+        "split_vertical": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="3" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2"/></svg>',
+        "plus": '<svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
+        "copy": '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "paste": '<svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><rect x="8" y="2" width="8" height="4" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "zap": '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "font": '<svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="4" x2="12" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="20" x2="15" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "keyboard": '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="6" y1="8" x2="6.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="8" x2="10.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="8" x2="14.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="18" y1="8" x2="18.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="12" x2="6.01" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="18" y1="12" x2="18.01" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="16" x2="14" y2="16" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "check": '<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "app": '<svg viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="14" y="3" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="14" y="14" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="7" height="7" x="3" y="14" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "package": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="22.08" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "user": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "users": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 21v-2a4 4 0 0 0-3-3.87"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        "user_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="20" y1="8" x2="20" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="23" y1="11" x2="17" y2="11" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "user_check": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><polyline points="17 11 19 13 23 9" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "user_shield": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 11v3c0 2.5-3 4-3 4s-3-1.5-3-4v-3l3-1.5z"/></svg>',
+    }
+
+    # Common aliases & Standard XDG Desktop icon mappings
+    ALIASES = {
+        "quick_cmd": "zap",
+        "bolt": "zap",
+        "lightning": "zap",
+        "magnifier": "search",
+        "gear": "settings",
+        "close_btn": "window_close",
+        "min": "window_minimize",
+        "max": "window_maximize",
+        "restore": "window_restore",
+        "add": "plus",
+        "account": "user",
+        "avatar": "user",
+        "user-accounts": "user",
+        "users-accounts": "user",
+        "system-users": "user",
+        "system-software-install": "store",
+        "software-store": "store",
+        "org.gnome.Software": "store",
+        "package-x-generic": "package",
+        "system-file-manager": "folder",
+        "inode-directory": "folder",
+        "org.gnome.Nautilus": "folder",
+        "nautilus": "folder",
+        "thunar": "folder",
+        "dolphin": "folder",
+        "utilities-terminal": "terminal",
+        "org.gnome.Terminal": "terminal",
+        "xterm": "terminal",
+        "konsole": "terminal",
+        "preferences-system": "settings",
+        "systemsettings": "settings",
+        "org.gnome.Settings": "settings",
+        "gnome-control-center": "settings",
+        "system-search": "search",
+        "web-browser": "network",
+        "internet-web-browser": "network",
+        "firefox": "network",
+        "google-chrome": "network",
+        "chromium": "network",
+        "text-editor": "file_plus",
+        "accessories-text-editor": "file_plus",
+        "gedit": "file_plus",
+        "kate": "file_plus",
+        "multimedia-audio-player": "volume_high",
+        "audio-player": "volume_high",
+        "music": "volume_high",
+        "image-viewer": "image",
+        "eog": "image",
+        "gwenview": "image",
+        "system-help": "info",
+        "help-browser": "info",
+        "system-lock-screen": "lock",
+        "system-log-out": "log_out",
+        "system-reboot": "refresh",
+        "system-shutdown": "power",
+        "application-x-executable": "app",
+        "application-default-icon": "app",
+        "vitre-settings": "settings",
+        "vitre-terminal": "terminal",
+        "vitre-store": "store",
+        "vitre-files": "folder",
+    }
+
+    @classmethod
+    def _normalize_svg_color(cls, color: str) -> str:
+        """Converts rgba/rgb or invalid CSS colors to valid SVG hex color string."""
+        if not color or not isinstance(color, str):
+            return "#ffffff"
+        c_str = color.strip()
+        if c_str.startswith("#"):
+            return c_str
+        if c_str.startswith("rgba") or c_str.startswith("rgb"):
+            try:
+                qc = QColor(c_str)
+                if qc.isValid():
+                    return qc.name()
+            except Exception:
+                return "#ffffff"
+        return c_str
+
+    @classmethod
+    def _is_emoji(cls, s: str) -> bool:
+        """Heuristic to detect if a string is an emoji or single Unicode symbol."""
+        if not s or not isinstance(s, str):
+            return False
+        # If it's a known SVG name or alias, it's not an emoji
+        clean_key = s.lower().strip()
+        if clean_key in cls.SVGS or clean_key in cls.ALIASES:
+            return False
+        # Check character code ranges (Emojis, Dingbats, Geometric Shapes, Symbols)
+        for ch in s:
+            code = ord(ch)
+            if (
+                0x1F000 <= code <= 0x1FFFF or  # Supplemental Symbols and Pictographs
+                0x2600 <= code <= 0x27BF or    # Miscellaneous Symbols & Dingbats
+                0x2300 <= code <= 0x23FF or    # Miscellaneous Technical
+                0x2B50 <= code <= 0x2BFF or    # Misc symbols
+                0x200D == code or              # Zero width joiner
+                0xFE0E <= code <= 0xFE0F or    # Variation selector
+                0x25A0 <= code <= 0x25FF       # Geometric shapes (□, ◫, etc.)
+            ):
+                return True
+        return False
+
+    @classmethod
+    def pixmap(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16) -> QPixmap:
+        """
+        Universal pixmap resolver.
+        Accepts:
+          - SVG icon name (e.g. 'terminal', 'settings', 'search')
+          - Emoji text (e.g. '💻', '⚙️', '🔍', '⚡')
+          - File path (e.g. '/path/to/icon.png', '.svg', '.webp')
+          - Raw SVG string (starts with '<svg')
+          - QIcon or QPixmap object
+        """
+        if isinstance(name_or_source, QPixmap):
+            if name_or_source.isNull():
+                return cls._create_fallback_pixmap(size, color)
+            return name_or_source.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+        if isinstance(name_or_source, QIcon):
+            return name_or_source.pixmap(size, size)
+
+        if not isinstance(name_or_source, str) or not name_or_source.strip():
+            return cls._create_fallback_pixmap(size, color)
+
+        source = name_or_source.strip()
+        svg_color = cls._normalize_svg_color(color)
+
+        # 1. Raw SVG string passed directly
+        if source.startswith("<svg") and HAS_SVG:
+            svg_content = source.replace("{fill}", svg_color).replace("{stroke}", svg_color).encode("utf-8")
+            renderer = QSvgRenderer(svg_content)
+            pixmap = QPixmap(size, size)
+            pixmap.fill(Qt.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.Antialiasing)
+            renderer.render(painter)
+            painter.end()
+            return pixmap
+
+        # 2. Check File Path (png, svg, jpg, ico, webp, bmp)
+        is_file_like = (
+            source.startswith("/") or source.startswith("./") or source.startswith("../")
+            or (len(source) > 2 and source[1] == ":" and source[2] in ("\\", "/"))
+            or source.lower().endswith((".png", ".svg", ".jpg", ".jpeg", ".ico", ".webp", ".bmp"))
+        )
+        if is_file_like:
+            p = Path(source)
+            if p.exists() and p.is_file():
+                if source.lower().endswith(".svg") and HAS_SVG:
+                    renderer = QSvgRenderer(str(p))
+                    pixmap = QPixmap(size, size)
+                    pixmap.fill(Qt.transparent)
+                    painter = QPainter(pixmap)
+                    painter.setRenderHint(QPainter.Antialiasing)
+                    renderer.render(painter)
+                    painter.end()
+                    return pixmap
+                else:
+                    pm = QPixmap(str(p))
+                    if not pm.isNull():
+                        return pm.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+        # 3. Known SVG Icon Name or Alias
+        norm_name = cls.ALIASES.get(source.lower(), source.lower())
+        if HAS_SVG and norm_name in cls.SVGS:
+            raw_svg = cls.SVGS[norm_name]
+            svg_content = raw_svg.replace("{fill}", svg_color).replace("{stroke}", svg_color).encode("utf-8")
+            renderer = QSvgRenderer(svg_content)
+            pixmap = QPixmap(size, size)
+            pixmap.fill(Qt.transparent)
+            painter = QPainter(pixmap)
+            painter.setRenderHint(QPainter.Antialiasing)
+            renderer.render(painter)
+            painter.end()
+            return pixmap
+
+        # 4. Emoji or Unicode Symbol Rendering
+        if cls._is_emoji(source) or (len(source) <= 4 and not source.isalnum()):
+            return cls._render_emoji(source, size, color)
+
+        # 5. XDG System Icon Theme Lookup
+        if QIcon.hasThemeIcon(source):
+            ic = QIcon.fromTheme(source)
+            pm = ic.pixmap(size, size)
+            if not pm.isNull():
+                return pm
+
+        # 6. Fallback Vector Drawing
+        return cls._draw_vector_fallback(norm_name, size, color)
+
+    @classmethod
+    def icon(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16) -> QIcon:
+        """Returns a QIcon wrapping the resolved pixmap."""
+        return QIcon(cls.pixmap(name_or_source, color, size))
+
+    @classmethod
+    def _render_emoji(cls, emoji_text: str, size: int, color: str = "#ffffff") -> QPixmap:
+        """Renders emoji / Unicode characters into a sharp QPixmap."""
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.transparent)
+        p = QPainter(pixmap)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.TextAntialiasing, True)
+
+        font = QFont()
+        font.setFamilies([
+            "Segoe UI Emoji", "Noto Color Emoji", "Apple Color Emoji",
+            "Twitter Color Emoji", "Segoe UI Symbol", "Inter", "sans-serif"
+        ])
+        # Use 75% of container size to prevent clipping
+        font.setPixelSize(max(8, int(size * 0.75)))
+        p.setFont(font)
+        p.setPen(QColor(color))
+        p.drawText(QRectF(0, 0, size, size), Qt.AlignCenter, emoji_text)
+        p.end()
+        return pixmap
+
+    @classmethod
+    def _draw_vector_fallback(cls, name: str, size: int, color: str) -> QPixmap:
+        """Pure QPainterPath vector fallback when SVG is unavailable."""
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.transparent)
+        p = QPainter(pixmap)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        c = QColor(color)
+        scale = size / 24.0
+
+        if name in ("artan", "vitre", "linos"):
+            path = QPainterPath()
+            path.moveTo(12 * scale, 2 * scale)
+            path.lineTo(2 * scale, 19.5 * scale)
+            path.lineTo(22 * scale, 19.5 * scale)
+            path.closeSubpath()
+            path.moveTo(12 * scale, 6 * scale)
+            path.lineTo(18.5 * scale, 17.5 * scale)
+            path.lineTo(5.5 * scale, 17.5 * scale)
+            path.closeSubpath()
+            path.setFillRule(Qt.OddEvenFill)
+            p.setBrush(QBrush(c))
+            p.setPen(Qt.NoPen)
+            p.drawPath(path)
+        elif name == "home":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(3 * scale, 9 * scale), QPointF(12 * scale, 2 * scale))
+            p.drawLine(QPointF(12 * scale, 2 * scale), QPointF(21 * scale, 9 * scale))
+            p.drawRect(QRectF(5 * scale, 9 * scale), 14 * scale, 13 * scale)
+        elif name == "terminal":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPolyline([QPointF(4 * scale, 17 * scale), QPointF(10 * scale, 11 * scale), QPointF(4 * scale, 5 * scale)])
+            p.drawLine(QPointF(12 * scale, 19 * scale), QPointF(20 * scale, 19 * scale))
+        elif name == "settings":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawEllipse(QRectF(9 * scale, 9 * scale), 6 * scale, 6 * scale)
+        elif name in ("window_close", "close"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(6 * scale, 6 * scale), QPointF(18 * scale, 18 * scale))
+            p.drawLine(QPointF(18 * scale, 6 * scale), QPointF(6 * scale, 18 * scale))
+        elif name in ("window_minimize", "min"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(5 * scale, 14 * scale), QPointF(19 * scale, 14 * scale))
+        elif name in ("window_maximize", "max"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(5 * scale, 5 * scale, 14 * scale, 14 * scale), 2 * scale, 2 * scale)
+        elif name in ("window_restore", "restore"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(9 * scale, 5 * scale, 10 * scale, 10 * scale), 1.5 * scale, 1.5 * scale)
+            p.drawPolyline([QPointF(5 * scale, 9 * scale), QPointF(5 * scale, 19 * scale), QPointF(15 * scale, 19 * scale)])
+        elif name in ("plus", "add"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(12 * scale, 5 * scale), QPointF(12 * scale, 19 * scale))
+            p.drawLine(QPointF(5 * scale, 12 * scale), QPointF(19 * scale, 12 * scale))
+        elif name == "split_horizontal":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(3 * scale, 3 * scale, 18 * scale, 18 * scale), 2 * scale, 2 * scale)
+            p.drawLine(QPointF(12 * scale, 3 * scale), QPointF(12 * scale, 21 * scale))
+        elif name == "split_vertical":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(3 * scale, 3 * scale, 18 * scale, 18 * scale), 2 * scale, 2 * scale)
+            p.drawLine(QPointF(3 * scale, 12 * scale), QPointF(21 * scale, 12 * scale))
+        else:
+            # Universal modern squircle app tile with subtle gradient
+            from PySide6.QtGui import QLinearGradient
+            grad = QLinearGradient(0, 0, size, size)
+            grad.setColorAt(0.0, QColor(56, 189, 248))
+            grad.setColorAt(1.0, QColor(37, 99, 235))
+            p.setBrush(QBrush(grad))
+            p.setPen(QPen(QColor(255, 255, 255, 60), 1))
+            rect = QRectF(1 * scale, 1 * scale, 22 * scale, 22 * scale)
+            r = 5.0 * scale
+            p.drawRoundedRect(rect, r, r)
+
+            char = (name[:1].upper() if name and name.isalnum() else "★")
+            font = QFont("Inter, Ubuntu, sans-serif", max(7, int(11 * scale)), QFont.Bold)
+            p.setFont(font)
+            p.setPen(QColor(255, 255, 255))
+            p.drawText(rect, Qt.AlignCenter, char)
+
+        p.end()
+        return pixmap
+
+    @classmethod
+    def _create_fallback_pixmap(cls, size: int, color: str) -> QPixmap:
+        return cls._draw_vector_fallback("app", size, color)
+
+
+# Unified alias for global usage
+IconHelper = SvgIconHelper
+
+__all__ = ["SvgIconHelper", "IconHelper", "HAS_SVG"]

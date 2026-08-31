@@ -1,4 +1,4 @@
-# LinOS Linux - Unified Task Runner (Linux / WSL)
+# Artan Linux - Unified Task Runner (Linux / WSL)
 # Windows kullanıcıları npm betiklerini kullanabilir: npm run build:deb, npm test, npm run qemu
 
 PYTHON ?= python3
@@ -9,7 +9,7 @@ help: ## Kullanılabilir hedefleri listele
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 preview: ## Native (PySide6) masaüstü kabuğunu önizleme olarak başlat
-	$(PYTHON) src/linos_shell/main.py
+	$(PYTHON) src/vitre_shell/main.py
 
 deb: ## Tüm Debian (.deb) paketlerini dist/ klasörüne derle
 	$(PYTHON) scripts/build_deb.py

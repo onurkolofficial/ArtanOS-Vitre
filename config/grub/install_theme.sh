@@ -1,5 +1,5 @@
 #!/bin/bash
-# LinOS GRUB Theme Installer Script
+# Artan Linux GRUB Theme Installer Script
 set -e
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -7,13 +7,13 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-echo "[+] Installing LinOS GRUB theme..."
-THEME_DIR="/boot/grub/themes/linos"
+echo "[+] Installing Artan Linux GRUB theme..."
+THEME_DIR="/boot/grub/themes/artan"
 mkdir -p "$THEME_DIR"
-cp -r "$(dirname "$0")/themes/linos"/* "$THEME_DIR/"
+cp -r "$(dirname "$0")/themes/artan"/* "$THEME_DIR/"
 
 mkdir -p /etc/default/grub.d
-cp "$(dirname "$0")/linos-theme.cfg" /etc/default/grub.d/linos-theme.cfg
+cp "$(dirname "$0")/artan-theme.cfg" /etc/default/grub.d/artan-theme.cfg
 
 if command -v update-grub >/dev/null 2>&1; then
     echo "[+] Updating GRUB bootloader configuration..."
@@ -23,4 +23,4 @@ elif command -v grub-mkconfig >/dev/null 2>&1; then
     grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
-echo "[OK] LinOS GRUB theme installed successfully!"
+echo "[OK] Artan Linux GRUB theme installed successfully!"

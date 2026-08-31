@@ -1,6 +1,6 @@
-# 🔨 LinOS Derleme ve Paketleme Rehberi
+# 🔨 Artan Linux ve Vitre DE Derleme ve Paketleme Kılavuzu
 
-Bu belge, LinOS masaüstü ortamının Debian `.deb` paketlerinin derlenmesi, Windows ortamında derleme adımları ve Live ISO imajının oluşturulması süreçlerini kapsar.
+Bu kılavuz, Vitre DE masaüstü ortamını geliştirme önizleme modunda çalıştırmayı, modüler Debian (`.deb`) paketlerini derlemeyi, GRUB/Plymouth temalarını üretmeyi ve önyüklenebilir Canlı ISO imajı oluşturmayı açıklar.
 
 [🇬🇧 English version](BUILD.md)
 
@@ -8,328 +8,212 @@ Bu belge, LinOS masaüstü ortamının Debian `.deb` paketlerinin derlenmesi, Wi
 
 ## İçindekiler
 
-- [Gereksinimler](#gereksinimler)
-- [Geliştirme Ortamında Çalıştırma & Önizleme](#geliştirme-ortamında-çalıştırma--önizleme)
-- [Debian Paketleri Derleme](#debian-paketleri-derleme)
-- [Windows Ortamında Derleme ve Test](#windows-ortamında-derleme-ve-test)
-- [Paket Bağımlılık Hiyerarşisi](#paket-bağımlılık-hiyerarşisi)
-- [Paket Kurulumu](#paket-kurulumu)
-- [Live ISO Oluşturma](#live-iso-oluşturma)
-- [Sürüm Güncelleme](#sürüm-güncelleme)
+- [1. Sistem Gereksinimleri](#1-sistem-gereksinimleri)
+- [2. Geliştirme ve Önizleme Modu](#2-geliştirme-ve-önizleme-modu)
+- [3. Debian (.deb) Paketlerini Derleme](#3-debian-deb-paketlerini-derleme)
+- [4. Önyükleme Temalarını ve Görselleri Üretme](#4-önyükleme-temalarını-ve-görselleri-üretme)
+- [5. Önyüklenebilir Canlı ISO İmajı Oluşturma](#5-önyüklenebilir-canlı-iso-imajı-oluşturma)
+- [6. QEMU ile Sanal Makinede Test Etme](#6-qemu-ile-sanal-makinede-test-etme)
+- [7. Makefile Komut Referansı](#7-makefile-komut-referansı)
 
 ---
 
-## Gereksinimler
+## 1. Sistem Gereksinimleri
 
 ### Geliştirme ve Önizleme
 
-| Bileşen | Minimum Sürüm |
-| :--- | :--- |
-| Python | 3.10+ |
-| PySide6 | 6.4+ (Qt6) |
-| İşletim Sistemi | Herhangi (Linux, Windows, macOS) |
+| Bileşen | Minimum Sürüm | Not |
+| :--- | :--- | :--- |
+| **Python** | 3.10+ | Masaüstü kabuğu ve tüm servisler için gereklidir |
+| **PySide6** | 6.4+ (Qt6) | Yerel grafik arayüz kütüphanesi |
+| **İşletim Sistemi** | Linux, Windows, macOS | Geliştirme aşamasında platformlar arası çalışır |
 
-### Debian Paketi Derleme
+### Debian Paketleme (`.deb`)
 
-| Bileşen | Minimum Sürüm |
-| :--- | :--- |
-| Python | 3.10+ |
-| İşletim Sistemi | Linux, Windows (yerel Python veya WSL2) |
-| `ar` (isteğe bağlı) | binutils paketi — yoksa dahili Python ar arşivleyici kullanılır |
+| Bileşen | Minimum Sürüm | Not |
+| :--- | :--- | :--- |
+| **Python** | 3.10+ | `scripts/build_deb.py` betiği tarafından kullanılır |
+| **`ar` / `tar`** | Standart | Windows üzerinde `ar` yoksa yerel Python arşivi kullanılır |
 
-### Live ISO Oluşturma
+### Canlı ISO İmajı Oluşturma
 
-| Bileşen | Açıklama |
-| :--- | :--- |
-| İşletim Sistemi | Debian 12+ (veya Windows üzerinde WSL2) |
-| `live-build` | `sudo apt install live-build` |
-| `debootstrap` | `sudo apt install debootstrap` |
-| `xorriso` | `sudo apt install xorriso` |
-| `squashfs-tools` | `sudo apt install squashfs-tools` |
-| Root Yetkisi | ISO oluşturma için `sudo` gereklidir |
+| Bileşen | Paket / Araç | Not |
+| :--- | :--- | :--- |
+| **Debian / Ubuntu Sunucu** | Debian 12 (Bookworm) / Ubuntu 22.04+ | Root / `sudo` yetkisi gereklidir |
+| **`live-build`** | `sudo apt install live-build` | ISO inşa altyapısı |
+| **`debootstrap`** | `sudo apt install debootstrap` | Temel Debian sistemi kurucu aracı |
+| **`xorriso`** | `sudo apt install xorriso` | ISO9660 dosya sistemi üreticisi |
+| **`squashfs-tools`** | `sudo apt install squashfs-tools` | Kök dosya sistemi sıkıştırıcısı |
 
 ---
 
-## Geliştirme Ortamında Çalıştırma & Önizleme
+## 2. Geliştirme ve Önizleme Modu
 
-LinOS yerel PySide6 masaüstü ortamını test etmek için:
+Vitre DE masaüstü ortamını veya bileşen uygulamalarını kaynak koddan doğrudan çalıştırabilirsiniz.
+
+### Vitre Masaüstü Kabuğunu Çalıştırma
 
 ```bash
-# Masaüstü kabuğunu başlatın
+# Masaüstü ortamı önizlemesini başlatın:
 make preview
 # veya doğrudan:
-python3 src/linos_shell/main.py
-
-# Tekil uygulamaları bağımsız çalıştırma:
-python3 src/linos_settings/main.py  # Ayarlar
-python3 src/linos_terminal/main.py  # Terminal
-python3 src/linos_files/main.py     # Dosya Yöneticisi
-python3 src/linos_store/main.py     # Yazılım Mağazası
+python3 src/vitre_shell/main.py
 ```
 
----
+### Bağımsız Uygulamaları Çalıştırma
 
-## Debian Paketleri Derleme
-
-LinOS modüler çoklu paket mimarisine sahiptir. Tek bir komutla 5 bağımsız `.deb` paketi derlenir.
-
-### Derleme Komutu
+Her modüler uygulama kendi bağımsız giriş noktasına sahiptir:
 
 ```bash
-python3 scripts/build_deb.py            # veya: make deb
-python3 scripts/build_deb.py --list     # Paketleri listele
-python3 scripts/build_deb.py --only linos-terminal linos-files
-```
+# 1. Vitre Ayarlar (Sistem Kontrol Merkezi)
+python3 src/vitre_settings/main.py
 
-Derlenen paketler `dist/` klasörüne kaydedilir:
-* `linos-desktop_1.0.0.202609-1_all.deb`
-* `linos-settings_1.0.0.202609-1_all.deb`
-* `linos-terminal_1.0.0.202609-1_all.deb`
-* `linos-files_1.0.0.202609-1_all.deb`
-* `linos-store_1.0.0.202609-1_all.deb`
+# 2. Vitre Terminal (Sekmeli ve Bölünmüş Panelli Terminal)
+python3 src/vitre_terminal/main.py
+
+# 3. Vitre Dosyalar (Yerel Dosya Yöneticisi)
+python3 src/vitre_files/main.py
+
+# 4. Vitre Mağaza (Yazılım Merkezi ve Paket Yöneticisi)
+python3 src/vitre_store/main.py
+```
 
 ---
 
-## GRUB2 Teması ve Başlatıcı Üretimi
+## 3. Debian (.deb) Paketlerini Derleme
 
-GRUB2 açılış teması, canlı ISO başlatıcıları ve sistem kimlik dosyalarını tek komutla üretmek için:
+Artan Linux, `debian/control` dosyasında tanımlanan ve `scripts/build_deb.py` aracıyla derlenen 5 modüler paket kullanır.
+
+### Derleme Komutları
+
+```bash
+# 5 paketin tamamını dist/ dizinine derleyin:
+make deb
+# veya:
+python3 scripts/build_deb.py
+
+# Tanımlı paket listesini görüntüleyin:
+python3 scripts/build_deb.py --list
+
+# Sadece belirli paketleri derleyin:
+python3 scripts/build_deb.py --only vitre-terminal vitre-files
+```
+
+### Üretilen Paket Dosyaları
+
+Derlenen tüm `.deb` paketleri `dist/` dizinine kaydedilir:
+
+| Paket | Dosya Adı | İçerik |
+| :--- | :--- | :--- |
+| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202609-1_all.deb` | Masaüstü kabuğu, pencere yöneticisi, kilit ekranı, servisler, ikonlar, duvar kağıtları |
+| **`vitre-settings`** | `dist/vitre-settings_1.0.0.202609-1_all.deb` | Ayarlar Kontrol Merkezi, 11 kategori görünümü, masaüstü başlatıcısı |
+| **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202609-1_all.deb` | Sekmeli terminal emülatörü, VT100 ayrıştırıcısı, temalar |
+| **`vitre-files`** | `dist/vitre-files_1.0.0.202609-1_all.deb` | Yerel dosya yöneticisi, Konumlar kenar çubuğu, kırıntı çubuğu |
+| **`vitre-store`** | `dist/vitre-store_1.0.0.202609-1_all.deb` | Yazılım Mağazası, kategori katalogları, APT arka plan yöneticisi |
+
+### Paketleri Debian Üzerine Kurma
+
+```bash
+sudo dpkg -i dist/*.deb
+sudo apt-get install -f # Eksik sistem bağımlılıklarını otomatik çözer
+```
+
+---
+
+## 4. Önyükleme Temalarını ve Görselleri Üretme
+
+GRUB2 ve Plymouth için dinamik vektör grafiklerini üreten otomasyon araçları:
+
+### Birleşik GRUB2 Teması ve Önyükleyici Üretimi
 
 ```bash
 python3 scripts/generate_grub_theme.py
 ```
+Bu betik:
+1. 9-dilimli akrilik cam kart çizimlerini üretir (`select_*.png`, `box_*.png`)
+2. Dairesel vektör boot ikonlarını `config/grub/themes/artan/icons/` altına çizer
+3. `unicode.pf2` yazı tipini `config/bootloaders/` altına kopyalar
+4. `/etc/os-release`, `/etc/lsb-release`, `/etc/issue` ve `/etc/hostname` dosyalarını oluşturur
 
-Paket derleme ve bütünlük doğrulama testini çalıştırmak için:
-
-```bash
-python3 -m unittest tests.test_build -v   # veya: make test-build / npm run test:build
-```
-
-### Çıktı
-
-Tüm paketler `dist/` klasörüne yazılır:
-
-```
-dist/
-├── linos-desktop_1.0.0-1_all.deb         # 1. Meta paket (çekirdek masaüstü & shell)
-├── linos-terminal_1.0.0-1_all.deb        # 2. Web Terminal emülatörü
-├── linos-settings_1.0.0-1_all.deb        # 3. Kontrol ve Ayarlar merkezi
-├── linos-store_1.0.0-1_all.deb           # 4. LinOS Yazılım Mağazası
-├── linos-files_1.0.0-1_all.deb           # 5. Dosya Yöneticisi
-├── linos-sysmon_1.0.0-1_all.deb          # 6. Sistem Kaynak Monitörü
-├── linos-calculator_1.0.0-1_all.deb      # 7. Hesap Makinesi
-├── linos-text-editor_1.0.0-1_all.deb     # 8. Metin ve Kod Editörü
-├── linos-web-browser_1.0.0-1_all.deb     # 9. Web Tarayıcısı
-└── linos-driver-manager_1.0.0-1_all.deb  # 10. Sürücü Yöneticisi (GPU / Donanım)
-```
-
----
-
-## Windows Ortamında Derleme ve Test
-
-LinOS paketlerini Windows işletim sisteminde derlemek ve test etmek için iki pratik yöntem mevcuttur:
-
-### Yöntem A: Doğrudan Windows (Yerel Python ile)
-
-`scripts/build_deb.py` derleyicisi ve `tests/test_build.py` doğrulama testleri platformdan bağımsız (pure Python) olarak tasarlanmıştır. Sistemde `ar` ikili dosyası bulunmasa bile dahili Python arşivleyici devreye girerek geçerli `.deb` paketleri üretir.
-
-1. **Terminali Açın** (PowerShell veya Windows Terminal):
-   ```powershell
-   cd c:\Onur\_LinOS_Linux
-   ```
-
-2. **Paketleri Derleyin:**
-   ```powershell
-   python scripts/build_deb.py
-   ```
-
-3. **Derleme ve Bütünlük Testini Çalıştırın:**
-   ```powershell
-   python -m unittest tests.test_build -v
-   ```
-
-4. **Çıktıları İnceleyin:**
-   ```powershell
-   Get-ChildItem dist\*.deb
-   ```
-
-### Yöntem B: Windows Subsystem for Linux (WSL2) ile
-
-Eğer Debian paketlerini test etmek veya Live ISO imajı derlemek istiyorsanız WSL2 (Debian / Ubuntu) kullanabilirsiniz:
-
-1. **WSL Terminalini Başlatın:**
-   ```powershell
-   wsl -d Debian
-   # veya
-   wsl -d Ubuntu
-   ```
-
-2. **Proje Dizinine Geçin:**
-   ```bash
-   cd /mnt/c/Onur/_LinOS_Linux
-   ```
-
-3. **Gerekli Paketleri Yükleyin:**
-   ```bash
-   sudo apt update
-   sudo apt install -y python3 binutils live-build debootstrap xorriso squashfs-tools
-   ```
-
-4. **Paketleri Derleyin:**
-   ```bash
-   python3 scripts/build_deb.py
-   ```
-
-5. **Paket İçeriklerini Doğrulayın:**
-   ```bash
-   dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
-   dpkg-deb -I dist/linos-driver-manager_1.0.0-1_all.deb
-   dpkg-deb -I dist/linos-web-browser_1.0.0-1_all.deb
-   ```
-
-6. **Live ISO Derleyin (WSL2 içinde):**
-   ```bash
-   cd build-iso
-   sudo ./build.sh
-   ```
-
----
-
-## Paket Bağımlılık Hiyerarşisi
-
-```
-linos-desktop (Meta Paket)
-├── Depends: linos-terminal
-├── Depends: linos-settings
-├── Depends: linos-store
-├── Depends: linos-files
-├── Depends: linos-sysmon
-├── Depends: linos-calculator
-├── Depends: linos-text-editor
-├── Depends: linos-web-browser
-├── Depends: linos-driver-manager
-├── Depends: labwc | wayfire | sway
-├── Depends: pipewire, wireplumber
-├── Depends: network-manager, bluez, upower
-└── Depends: fonts-inter | fonts-dejavu
-```
-
-`linos-desktop` kurulduğunda tüm LinOS uygulamaları ve Wayland masaüstü bileşenleri otomatik olarak yüklenir. İstenirse her uygulama tek başına bağımsız olarak da kurulabilir.
-
----
-
-## Paket Kurulumu
-
-Debian veya Debian tabanlı bir Linux dağıtımında:
+### Plymouth Açılış Animasyonu Üretimi
 
 ```bash
-# Tüm LinOS masaüstü ortamını kur (meta paket)
-sudo dpkg -i dist/linos-desktop_1.0.0-1_all.deb
-sudo apt-get install -f    # Eksik bağımlılıkları tamamla
-
-# Veya tek bir bağımsız uygulamayı kur
-sudo dpkg -i dist/linos-web-browser_1.0.0-1_all.deb
-sudo dpkg -i dist/linos-driver-manager_1.0.0-1_all.deb
+python3 scripts/generate_boot_splash.py
 ```
-
-### Kurulum Yolları
-
-| Kaynak | Hedef Dizin |
-| :--- | :--- |
-| `src/` , `config/` | `/usr/lib/linos/` |
-| `wallpapers/*` | `/usr/share/backgrounds/linos/` |
-| `config/bin/linos-*` | `/usr/bin/` |
-| `config/xdg/applications/*.desktop` | `/usr/share/applications/` |
-| `config/xdg/linos-session.desktop` | `/usr/share/wayland-sessions/` |
-| `config/wayland/linos-session` | `/usr/bin/` |
+Bu betik:
+1. Merkezdeki camgöbeği ışıltılı elmas logosunu çizer (`logo.png`)
+2. 36 kareli akıcı döner yükleyici karelerini oluşturur (`spinner-00.png` .. `spinner-35.png`)
+3. İlerleme çubuğu ve LUKS şifre kilit ikonlarını üretir
+4. `ShowDelay=0` ayarlı `artan.plymouth`, `artan.script` ve `plymouthd.conf` yapılandırmalarını yazar
 
 ---
 
-## Live ISO Oluşturma
+## 5. Önyüklenebilir Canlı ISO İmajı Oluşturma
 
-LinOS, `live-build` aracı ile doğrudan USB veya sanal makinede çalışabilen bootable Live ISO imajı üretir.
+`build-iso/` dizinindeki `live-build` altyapısı ile melez (hybrid) Canlı ISO (`Artan-Linux-1.0.0.202609-amd64.iso`) üretilir.
 
-### Derleme Adımları (Linux / WSL2)
+### Derleme Adımları (Root Gereklidir)
 
 ```bash
+# 1. ISO derleme dizinine geçin
 cd build-iso
 
-# İsteğe bağlı: Önceki derleme kalıntılarını temizle
-sudo ./build.sh clean
-
-# ISO derlemesini başlat
+# 2. Derleme betiğini çalıştırın
 sudo ./build.sh
+
+# Veya proje kökünden:
+make iso
 ```
 
-> [!NOTE]
-> **WSL2 (Windows Subsystem for Linux) Kullanıcıları İçin Önemli:**
-> Debian `debootstrap` ve `live-build`, Linux aygıt düğümleri (`mknod` e.g. `/dev/null`) ve POSIX dosya izinleri gerektirir. Windows dosya sistemi (`/mnt/c/...`) aygıt düğümlerini desteklemez ve `/tmp` bazı WSL dağıtımlarında `nodev` ile bağlıdır.
-> `build.sh` betiği bu durumu otomatik olarak algılar ve derleme çalışma alanını yerel Linux ext4 kök dosya sistemine (`/var/tmp/linos-iso-work`) yönlendirir. Ayrıca `gpgv` ve `debian-archive-keyring` doğrulamasını entegre eder. Derleme tamamlandığında üretilen `.iso` dosyası doğrudan projenin `build-iso/output/` klasörüne taşınır.
+### Derleme Süreci Özeti
 
-### ISO Derleme Aşamaları:
-1. Debian Bookworm minimal `debootstrap` taban sistemi hazırlar.
-2. `package-list.chroot` dosyasındaki paketleri kurar.
-3. LinOS masaüstü kabuğunu, modüler uygulamalarını, duvar kağıtlarını ve oturum yöneticisini entegre eder.
-4. `linos` kullanıcısını oluşturup otomatik oturum açmayı yapılandırır.
-5. Hybrid BIOS + UEFI boot destekli ISO imajı derler.
-
-### ISO Çıktısı
-
-```
-build-iso/output/LinOS-1.0-amd64.iso
-```
+1. `live-build`, Debian 12 Bookworm temel sistemini kurar (`debootstrap`).
+2. `package-list.chroot` içindeki bağımlılıkları yükler (Python 3, PySide6, PipeWire, NetworkManager, labwc).
+3. `dist/` içindeki 5 adet Vitre DE `.deb` paketini canlı sisteme kurar.
+4. GRUB2 temasını, Plymouth açılış animasyonunu ve duvar kağıtlarını sisteme entegre eder.
+5. Kök dosya sistemini SquashFS formatında sıkıştırarak önyüklenebilir ISO üretir.
 
 ---
 
-## 🖥️ QEMU ile Canlı Test
+## 6. QEMU ile Sanal Makinede Test Etme
 
-Derlenen Live ISO imajını QEMU sanal makinesinde test etmek için hazır test betiklerini kullanabilirsiniz:
+Üretilen ISO imajını geliştirme ortamınızdan çıkmadan test edebilirsiniz:
 
-### Linux / WSL2 Üzerinden Test:
+### Linux / WSL2
 
 ```bash
-# Otomatik KVM ivmelendirmeli test başlatıcı
+# BIOS Modunda çalıştırın:
+make qemu
+# veya:
 ./scripts/run_qemu.sh
 
-# Özel RAM ve CPU parametreleri ile:
-RAM=8192 CORES=6 ./scripts/run_qemu.sh
-
-# Calamares kurulum testi için 20GB sanal disk ile:
-./scripts/run_qemu.sh --disk
-
-# UEFI boot testi için:
+# UEFI Modunda çalıştırın (Önerilen):
+make qemu-uefi
+# veya:
 ./scripts/run_qemu.sh --uefi
 ```
 
-### Windows (PowerShell) Üzerinden Test:
+### Windows (PowerShell)
 
 ```powershell
-# Windows üzerinde QEMU başlatıcı (WHPX / TCG ivmelendirmeli)
+# QEMU ile test başlatın:
 .\scripts\run_qemu.ps1
 
-# Özel parametrelerle:
-.\scripts\run_qemu.ps1 -RamMB 8192 -Cores 6 -CreateDisk
+# UEFI yazılımı ve 4 GB bellek ile:
+.\scripts\run_qemu.ps1 -Uefi -Memory 4G
 ```
 
 ---
 
-## Sürüm Güncelleme
+## 7. Makefile Komut Referansı
 
-Proje sürümünün tek kaynağı `package.json` dosyasındaki `version` alanıdır.
-Hem `scripts/build_deb.py` (`.deb` paketleri `x.y.z-1` olarak) hem de `build-iso/build.sh`
-(ISO imaj adı `LinOS-x.y-amd64.iso` olarak) sürümü buradan otomatik okur:
-
-```json
-// package.json
-{ "version": "1.0.0" }   // ← Yeni sürüm numarası buraya
-```
-
-`debian/changelog` dosyasını da güncelleyin:
-
-```
-linos-desktop (1.0.1-1) trixie; urgency=medium
-
-  * linos-web-browser ve linos-driver-manager paketleri eklendi.
-  * Hızlı ayarlar ve bildirim ikonu güncellemeleri.
-
- -- LinOS Core Team <dev@linos.org>  Mon, 24 Aug 2026 00:00:00 +0300
-```
+| Komut | Eşdeğer İşlem | Açıklama |
+| :--- | :--- | :--- |
+| `make preview` | `python3 src/vitre_shell/main.py` | Vitre Masaüstünü geliştirme modunda başlatır |
+| `make test` | `python3 -m unittest discover -s tests -v` | 108 birim testinin tamamını çalıştırır |
+| `make deb` | `python3 scripts/build_deb.py` | 5 modüler paketi `dist/` dizinine derler |
+| `make assets` | `python3 scripts/generate_grub_theme.py ...` | GRUB ve Plymouth temalarını yeniden üretir |
+| `make iso` | `cd build-iso && sudo ./build.sh` | Canlı ISO imajını derler |
+| `make qemu` | `./scripts/run_qemu.sh` | Canlı ISO'yu QEMU BIOS modunda açar |
+| `make qemu-uefi` | `./scripts/run_qemu.sh --uefi` | Canlı ISO'yu QEMU UEFI modunda açar |
+| `make clean` | `rm -rf dist/ build-iso/.build ...` | Geçici derleme dosyalarını temizler |

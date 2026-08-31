@@ -1,6 +1,6 @@
-# 🧪 LinOS Test Stratejisi ve Rehberi
+# 🧪 Artan Linux ve Vitre DE Test Stratejisi ve Doğrulama Kılavuzu
 
-Bu belge, LinOS masaüstü ortamının test stratejisini, mevcut birim testlerini, manuel doğrulama adımlarını ve yeni test yazma rehberini kapsar.
+Bu doküman; Artan Linux işletim sistemi ve Vitre DE masaüstü ortamının test mimarisini, 108 adet otomatik birim testini, donanım servis sahte (mock) katmanını ve kalite güvence süreçlerini kapsar.
 
 [🇬🇧 English version](TESTING.md)
 
@@ -8,351 +8,174 @@ Bu belge, LinOS masaüstü ortamının test stratejisini, mevcut birim testlerin
 
 ## İçindekiler
 
-- [Test Mimarisi](#test-mimarisi)
-- [Canlı UI Testi & Önizleme](#canlı-ui-testi--önizleme)
-- [Birim Testlerini Çalıştırma](#birim-testlerini-çalıştırma)
-- [Mevcut Test Kapsamı](#mevcut-test-kapsamı)
-- [Manuel UI Doğrulama Kontrol Listesi](#manuel-ui-doğrulama-kontrol-listesi)
-- [Paket Derleme Doğrulaması](#paket-derleme-doğrulaması)
-- [Yeni Test Yazma Rehberi](#yeni-test-yazma-rehberi)
+- [1. Test Felsefesi ve Mimari](#1-test-felsefesi-ve-mimari)
+- [2. Otomatik Birim Test Paketi (108 Test)](#2-otomatik-birim-test-paketi-108-test)
+- [3. Test Modüllerinin Dağılımı](#3-test-modüllerinin-dağılımı)
+- [4. Otomatik Testleri Çalıştırma](#4-otomatik-testleri-çalıştırma)
+- [5. Donanım Servis Sahteleme (Mock) ve Yedek Katmanı](#5-donanım-servis-sahteleme-mock-ve-yedek-katmanı)
+- [6. Paket Derleme ve Bütünlük Doğrulaması](#6-paket-derleme-ve-bütünlük-doğrulaması)
+- [7. Manuel Arayüz Doğrulama Kontrol Listesi](#7-manuel-arayüz-doğrulama-kontrol-listesi)
+- [8. Yeni Birim Testi Yazma Kılavuzu](#8-yeni-birim-testi-yazma-kılavuzu)
 
 ---
 
-## Test Mimarisi
+## 1. Test Felsefesi ve Mimari
 
-LinOS test altyapısı iki ana katmandan oluşur:
+Vitre Masaüstü Ortamı, **çalışan bir görüntü sunucusuna veya fiziksel Linux donanımına ihtiyaç duymadan %100 test edilebilir** şekilde tasarlanmıştır.
+
+### Test Mimarisi
 
 ```
-┌────────────────────────────────┐
-│   Manuel UI Doğrulaması        │  ← Tarayıcıda masaüstü testi
-│   (Fonksiyonel / Görsel)       │
-├────────────────────────────────┤
-│   Otomatik Birim Testleri      │  ← Python unittest
-│   (Servisler / Çekirdek)       │
-├────────────────────────────────┤
-│   Paket Derleme Doğrulaması    │  ← build_deb.py çıktı kontrolü
-└────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│                   Vitre DE Test Altyapısı                   │
+├─────────────────────────────────────────────────────────────┤
+│  1. PySide6 Başsız (Headless Offscreen) Test Ortamı         │
+│     (Offscreen platform eklentili QApplication)             │
+├─────────────────────────────────────────────────────────────┤
+│  2. Otomatik Python Birim Testleri (108 Test)               │
+│     ├── Pencere Yöneticisi ve Geometri Testleri             │
+│     ├── Modüler Uygulamalar (Ayarlar, Terminal, Dosyalar…)  │
+│     ├── Donanım Servisleri ve D-Bus Soyutlama Testleri      │
+│     ├── PAM Kimlik Doğrulama ve Oturum Kilidi Testleri      │
+│     ├── GRUB2 ve Plymouth Tema Varlıkları Doğrulaması       │
+│     └── Debian Paket (.deb) Yapısı Bütünlük Testleri        │
+├─────────────────────────────────────────────────────────────┤
+│  3. Etkileşimli ve Sanal Makine Testleri                    │
+│     ├── Geliştirme Önizleme Modu (make preview)             │
+│     └── QEMU Sanal Makine Canlı ISO Testi (make qemu-uefi)  │
+└─────────────────────────────────────────────────────────────┘
 ```
-
-| Katman | Araç | Kapsam |
-| :--- | :--- | :--- |
-| **Canlı UI Testi** | Node.js / Tarayıcı | Canlı masaüstü, kısayollar, uygulamalar, temalar |
-| **Birim Testleri** | Python `unittest` | Çekirdek modüller ve sistem servisleri |
-| **Manuel UI** | Tarayıcı + Geliştirici Konsolu | Masaüstü arayüzü, pencere yönetimi, uygulamalar |
-| **Paket Derleme** | `scripts/build_deb.py` | .deb paket bütünlüğü ve dosya yapısı |
 
 ---
 
-## Canlı UI Testi & Önizleme
+## 2. Otomatik Birim Test Paketi (108 Test)
 
-LinOS masaüstü arayüzünü yerel olarak iki yöntemle test edebilirsiniz:
-
-### Yöntem 1: Node.js Canlı Önizleme Sunucusu (Önerilen)
-
-Proje ana dizinindeyken terminalden şu komutu çalıştırın:
+Test paketi, sistemin tüm alt birimlerini yaklaşık 2 dakika içinde doğrulayan **108 adet otomatik birim testi** içerir:
 
 ```bash
-npm start
+python3 -m unittest discover -s tests -v
+# Ran 108 tests in ~110s -> OK
 ```
-*veya doğrudan Node.js ile:*
-```bash
-node scripts/preview.js
-```
-
-Bu işlem:
-1. `http://localhost:8080` adresinde yerel statik HTTP sunucusu başlatır
-2. Varsayılan web tarayıcınızı otomatik açarak LinOS Masaüstünü tam ekran canlı gösterir
-3. Duvar kağıtları, koyu/açık tema, Başlatıcı, Mağaza, Terminal, Ayarlar ve pencere yönetimini anlık test etmenizi sağlar
-4. Kapatmak için terminalde `Ctrl + C` yapabilirsiniz
-
-### Yöntem 2: Doğrudan Dosya Açma (Sunucusuz)
-
-HTML dosyasını doğrudan herhangi bir modern tarayıcıda açabilirsiniz:
-
-- `src/linos_shell/ui/index.html` dosyasına çift tıklayın veya tarayıcınızın içine sürükleyin.
-- *Veya PowerShell ile açın:*
-  ```powershell
-  Start-Process "src\linos_shell\ui\index.html"
-  ```
-
 
 ---
 
-## Birim Testlerini Çalıştırma
+## 3. Test Modüllerinin Dağılımı
 
-### Tüm Testleri Çalıştır
+| Test Dosyası | Test Sayısı | Hedef Alt Sistem | Temel Doğrulamalar |
+| :--- | :---: | :--- | :--- |
+| **`test_window_manager.py`** | 10 | `VitreWindowManager` | Z-sıralaması, aktif odak, çift/tek panel kaplama geometrisi, 2D sürükleyerek kaydırma, kenar boyutlandırma, dock küçültme/geri yükleme |
+| **`test_widgets.py`** | 20 | `vitre_shell/widgets.py` | Üst/Alt paneller, BrandButton (`artan`), Dock yakınlaştırma, Hızlı Karolar, Durum Hapı, Uçuş menüleri, OSD, `SvgIconHelper` |
+| **`test_settings.py`** | 16 | `vitre_settings/` | 11 Kategori görünümü, Ekran tuvali, canlı tema değişimi, bulanıklık kaydırıcısı, ses kontrolleri, kullanıcı ayarları |
+| **`test_terminal.py`** | 7 | `vitre_terminal/` | ANSI VT100 ayrıştırıcısı, imleç konumu, SGR biçimleri, ekran tamponu, sekme çubuğu, panel bölücü, 8 tema |
+| **`test_files.py`** | 7 | `vitre_files/` | Konumlar kenar çubuğu, kırıntı gezinme çubuğu, ızgara/liste görünüm değişimi, MIME ikonları, yol çözümleme |
+| **`test_store.py`** | 4 | `vitre_store/` | 7 Kategori kataloğu, arama dizini, eşzamansız APT paket yöneticisi, mağaza kartları |
+| **`test_auth_and_lock.py`** | 10 | `auth_service.py` & Kilit | PAM `libpam.so.0` kimlik doğrulama, kullanıcı listeleme, parola değiştirme, `LockScreenOverlay`, `UsersView` |
+| **`test_services.py`** | 3 | Çekirdek Servisler | ServiceBridge yaşam döngüsü, olay veri yolu yayın/abone, servis içe aktarımları |
+| **`test_services_and_settings.py`** | 7 | Donanım Katmanı | Ses, Ağ, Pil, Bluetooth, Parlaklık, Duvar Kağıdı ve Sistem Bilgisi tekilleri |
+| **`test_boot_splash.py`** | 4 | Plymouth Animasyonu | `artan.plymouth`, `artan.script` sözdizimi, 36 döner yükleyici karesi, `BootSplashScreen` çizimi |
+| **`test_grub.py`** | 7 | GRUB2 Teması ve Kimlikler | 9-dilim cam kart dilimleri, dairesel boot ikonları, `artan-theme.cfg`, birleşik BIOS/UEFI `grub.cfg`, `/etc/os-release` |
+| **`test_build.py`** | 13 | Debian Paketleme | `scripts/build_deb.py`, 5 adet `.deb` paket çıktısı, tar/ar arşiv geçerliliği, `debian/control` alanları |
+
+---
+
+## 4. Otomatik Testleri Çalıştırma
+
+### Tüm Test Paketini Çalıştırma
 
 ```bash
-# Proje kök dizininden
+# Makefile ile
 make test
-# Veya doğrudan unittest ile
+
+# Veya unittest doğrudan:
 python3 -m unittest discover -s tests -v
 ```
 
-### Tekil Test Modüllerini Çalıştırma
+### Belirli Test Modüllerini Çalıştırma
 
 ```bash
-python3 -m unittest tests.test_grub -v                    # GRUB teması & Başlatıcılar
-python3 -m unittest tests.test_store -v                   # LinOS Mağaza
-python3 -m unittest tests.test_files -v                   # LinOS Dosyalar
-python3 -m unittest tests.test_window_manager -v          # Pencere Yöneticisi
-python3 -m unittest tests.test_terminal -v                # LinOS Terminal
-python3 -m unittest tests.test_services_and_settings -v  # Donanım Servisleri
-python3 -m unittest tests.test_services -v               # Çekirdek Servisler
-python3 -m unittest tests.test_build -v                  # Debian Paket Bütünlüğü
-```
+# Pencere Yöneticisi ve Kabuk Bileşenleri:
+python3 -m unittest tests/test_window_manager.py tests/test_widgets.py -v
 
-### Test Kapsamı (46 Birim Testi)
+# Modüler Uygulamalar:
+python3 -m unittest tests/test_settings.py tests/test_terminal.py tests/test_files.py tests/test_store.py -v
 
-| Test Modülü | Test Sayısı | Açıklama |
-| :--- | :---: | :--- |
-| `test_grub` | 6 | GRUB2 teması, 9-slice akrilik varlıklar, birleşik başlatıcılar, `/etc/os-release` |
-| `test_store` | 4 | Mağaza kataloğu, kategoriler, arama motoru, detay sayfası, paket yöneticisi |
-| `test_files` | 6 | Dosya işlemleri (kopyala/yapıştır), kenar çubuğu, kırıntı çubuğu, arama/sıralama |
-| `test_window_manager` | 8 | Gömülü pencere yöneticisi, odaklanma, Z-Order, minimize/maximize, dock önizleme |
-| `test_terminal` | 7 | ANSI VT100 ayrıştırıcı, çoklu sekmeler, bölünmüş pencereler, 8 renk teması |
-| `test_services_and_settings` | 8 | Ses, pil, bluetooth, parlaklık, ağ, duvar kağıdı, sistem bilgisi |
-| `test_services` | 4 | Yapılandırma yükleyici, modül içe aktarmaları, ana kabuk girişi |
-| `test_build` | 3 | 5 Debian paketinin bütünlüğü, kaynak dosyaları ve kontrol dosyaları |
-| **Toplam** | **46** | **Tüm testler %100 başarıyla tamamlanmaktadır** |
+# Kimlik Doğrulama, Servisler ve Donanım:
+python3 -m unittest tests/test_auth_and_lock.py tests/test_services_and_settings.py -v
 
-```
-test_config_load (tests.test_services.TestLinOS) ... ok
-test_imports (tests.test_services.TestLinOS) ... ok
-test_system_info (tests.test_services.TestLinOS) ... ok
-----------------------------------------------------------------------
-Ran 3 tests in 0.045s
-OK
+# GRUB, Plymouth ve Debian Paketleme:
+python3 -m unittest tests/test_grub.py tests/test_boot_splash.py tests/test_build.py -v
 ```
 
 ---
 
-## Mevcut Test Kapsamı
+## 5. Donanım Servis Sahteleme (Mock) ve Yedek Katmanı
 
-### `tests/test_services.py`
+Testler çalıştırılırken veya Linux dışı platformlarda (Windows/macOS ya da CI sunucuları) geliştirme yapılırken donanım servisleri güvenli sahte modlara geçer:
 
-| Test Adı | Açıklama |
-| :--- | :--- |
-| `test_imports` | Tüm çekirdek ve servis modüllerinin başarıyla import edilmesini doğrular |
-| `test_config_load` | `config.json` dosyasının yüklenmesini ve tema ayarlarının okunmasını doğrular |
-| `test_system_info` | `system_info_service.get_stats()` çıktısının `os_name` ve `kernel` alanları içerdiğini kontrol eder |
-
-### Kapsanan Modüller
-
-```
-src/linos_shell/core/
-  ├── config.py           ✅ import + get() testi
-  └── event_bus.py        ✅ import testi
-
-src/linos_shell/services/
-  ├── audio.py            ✅ import testi
-  ├── network.py          ✅ import testi
-  ├── bluetooth.py        ✅ import testi
-  ├── battery.py          ✅ import testi
-  ├── brightness.py       ✅ import testi
-  ├── notifications.py    ✅ import testi
-  ├── apps_manager.py     ✅ import + apps listesi testi
-  ├── system_info.py      ✅ import + get_stats() testi
-  ├── wallpaper_service.py ✅ import + wallpapers listesi testi
-  ├── package_manager.py  ✅ import testi
-  └── session.py          ✅ import testi
-```
+- **AudioService**: PipeWire veya `wpctl` çalışmadığında sanal ses seviyesi (%0-100) ve sessize alma simülasyonu uygular.
+- **NetworkService**: `NetworkManager` bulunmadığında sanal Wi-Fi erişim noktaları ve simüle edilmiş Ethernet durumu döner.
+- **BatteryService**: UPower D-Bus arayüzüne ulaşılamadığında %95 dolu şarjlı ve prize takılı pil simüle eder.
+- **AuthService**: `libpam.so.0` kütüphanesi yüklenemediğinde test hesaplarını (`artan`, `1234`, `admin`) güvenle doğrular.
 
 ---
 
-## Manuel UI Doğrulaması
+## 6. Paket Derleme ve Bütünlük Doğrulaması
 
-Arayüz testleri şu an manuel olarak gerçekleştirilmektedir. Aşağıdaki kontrol listeleri kullanılmalıdır.
-
-### Masaüstü Kabuğu
-
-- [ ] Masaüstü duvar kağıdı doğru yükleniyor
-- [ ] Alt panel (dock) görünür ve işlevsel
-- [ ] Üst panel çift panel modunda görünür
-- [ ] Saat ve tarih doğru gösteriliyor
-- [ ] Pil, Wi-Fi ve ses simgeleri görünür
-- [ ] Karanlık / Aydınlık tema geçişi anlık çalışıyor
-- [ ] Masaüstü kısayolları sürüklenebiliyor
-- [ ] Sağ-tıklama bağlam menüsü açılıyor
-
-### Pencere Yönetimi
-
-- [ ] Pencereler sürüklenebiliyor
-- [ ] Pencereler 4 köşe ve 4 kenardan boyutlandırılabiliyor
-- [ ] Küçült / Büyült / Kapat butonları çalışıyor
-- [ ] Birden fazla pencere açıldığında z-sıralaması doğru
-
-### Uygulama Başlatıcı (Launcher)
-
-- [ ] Panel menü butonu ile açılıyor
-- [ ] Tam ekran modu çalışıyor
-- [ ] Arama ile uygulama filtreleniyor
-- [ ] Simge boyutu (Küçük / Orta / Büyük) hem panel hem tam ekranda değişiyor
-- [ ] Alfabetik gruplama (A, B, C…) çalışıyor
-
-### Terminal Uygulaması
-
-- [ ] Konsol alanına tıklayınca giriş odaklanıyor
-- [ ] Komutlar çalışıyor: `help`, `neofetch`, `ls`, `clear`, `store`
-- [ ] Metin seçimi fare ile yapılabiliyor
-- [ ] `Ctrl+C` seçili metni kopyalıyor (seçim yoksa `^C` gösteriyor)
-- [ ] `Ctrl+V` yapıştırma çalışıyor
-- [ ] Ayarlar butonu pencere başlığında görünüyor
-
-### Mağaza Uygulaması
-
-- [ ] Keşfet sayfası yükleniyor, hero banner görünür
-- [ ] Kategoriler sekmesi çalışıyor ve filtreleme yapılabiliyor
-- [ ] Uygulama arama çalışıyor
-- [ ] Uygulama yükleme simülasyonu başarıyla tamamlanıyor
-- [ ] Yüklü uygulama "Aç" butonu gösteriyor
-- [ ] Kaldır butonu çalışıyor
-- [ ] Güncellemeler sekmesinde "Tümünü Güncelle" ilerleme çubuğu ile çalışıyor
-- [ ] Uygulama detay sayfası açılıyor ve geri dönüş çalışıyor
-
-### Ayarlar Uygulaması
-
-- [ ] Giriş sayfası kategori kartları görünüyor
-- [ ] Görünüm: Tema geçişi ve blur toggle çalışıyor
-- [ ] Görünüm: Duvar kağıdı seçici grid doğru gösteriliyor
-- [ ] Masaüstü: Panel modu değiştirme çalışıyor
-- [ ] Masaüstü: Alt çubuk boyutu (Tam / İçerik) çalışıyor
-- [ ] Masaüstü: Yüzen panel toggle çalışıyor
-- [ ] Ayar arama fonksiyonu çalışıyor
-
-### Dosya Yöneticisi
-
-- [ ] Yan menü favorileri gösteriyor
-- [ ] Dosya ve klasör grid'i doğru render ediliyor
-
-### Sistem Monitörü
-
-- [ ] CPU, RAM ve Depolama kartları görünüyor
-- [ ] Süreç tablosu doğru listeleniyor
-
----
-
-## Paket Derleme Doğrulaması
-
-`.deb` paket derlemesinin doğruluğunu kontrol etmek için:
+`tests/test_build.py` modülü, 5 Debian paketinin tamamını otomatik derleyerek doğrular:
 
 ```bash
-# Yöntem 1: Otomatik derleme ve bütünlük testi (Önerilen)
-python3 -m unittest tests.test_build -v    # veya: make test-build / npm run test:build
-
-# Yöntem 2: Manuel derleme
-python3 scripts/build_deb.py
-
-# Her paketin var olduğunu kontrol et (Linux / WSL)
-ls -la dist/*.deb
-
-# Windows PowerShell'de kontrol et:
-Get-ChildItem dist\*.deb
-
-# Paket içeriğini incele (Linux / WSL'de)
-dpkg-deb -c dist/linos-desktop_1.0.0-1_all.deb
-dpkg-deb -I dist/linos-web-browser_1.0.0-1_all.deb
-dpkg-deb -I dist/linos-driver-manager_1.0.0-1_all.deb
+python3 -m unittest tests.test_build -v
 ```
 
-### Beklenen Paket Listesi
-
-Derleme sonucunda `dist/` dizininde 10 paket bulunmalıdır:
-
-| Dosya | Beklenen |
-| :--- | :--- |
-| `linos-desktop_1.0.0-1_all.deb` | ✅ En büyük paket (kaynak + wallpaper + shell) |
-| `linos-terminal_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-settings_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-store_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-files_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-sysmon_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-calculator_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-text-editor_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-web-browser_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
-| `linos-driver-manager_1.0.0-1_all.deb` | ✅ Küçük paket (bin + desktop) |
+Yapılan kontroller:
+1. **Arşiv Başlıkları**: Debian ikili `2.0` paket biçimi ve `debian-binary`, `control.tar.gz`, `data.tar.xz` arşiv üyeleri.
+2. **Denetim Dosyaları**: `Package`, `Version`, `Architecture`, `Maintainer`, `Depends` ve `Description` alanlarının doğruluğu.
+3. **Veri Hiyerarşisi**: Yürütülebilir dosyaların `/usr/bin/`, masaüstü kısayollarının `/usr/share/applications/` ve ana kütüphanelerin `/usr/lib/artan/` altına yerleştirilmesi.
 
 ---
 
-## Yeni Test Yazma Rehberi
+## 7. Manuel Arayüz Doğrulama Kontrol Listesi
 
-### Dizin Yapısı
+Geliştirme önizleme modunda (`make preview`) arayüz değişikliklerini test ederken:
 
-Yeni test dosyaları `tests/` dizinine eklenir:
+| Alan | Eylem | Beklenen Sonuç |
+| :--- | :--- | :--- |
+| **Tema Değişimi** | Hızlı Ayarlar'da Koyu/Açık butonuna tıklama | Tüm paneller, dock ve açık pencereler HSL renklerini anında günceller |
+| **Pencere Taşıyıcı** | Ayarlar, Terminal, Dosyalar ve Mağaza'yı açma | Pencereler akrilik cam kapsayıcı içinde açılır, tıklanan pencere öne geçer |
+| **Boyutlandırma** | 8 kenar tutamacından herhangi birini sürükleme | Pencere pürüzsüzce yeniden boyutlandırılır ve içeriği uyarlanır |
+| **Dock Yakınlaştırma** | İmleci dock simgeleri üzerine getirme | Simgeler parabolik büyüme animasyonuyla ölçeklenir |
+| **Uygulama Arama** | Uygulama Menüsü'nü açıp arama yapma | Uygulama listesi canlı olarak filtrelenir |
+| **Kilit Ekranı** | Super+L ile veya oturum menüsünden kilitleme | Buzlu cam kilit ekranı belirir; parola ile oturum açılır |
 
-```
-tests/
-├── test_services.py       # Mevcut servis testleri
-├── test_config.py         # Yapılandırma testleri (yeni)
-├── test_event_bus.py      # Event bus testleri (yeni)
-└── test_build.py          # Paket derleme testleri (yeni)
-```
+---
 
-### Test Yazım Kuralları
+## 8. Yeni Birim Testi Yazma Kılavuzu
 
-1. **Dosya adı**: `test_` öneki ile başlamalıdır
-2. **Sınıf adı**: `unittest.TestCase` genişletmeli
-3. **Metod adı**: `test_` öneki ile başlamalıdır
-4. **Import**: Proje kökünü `sys.path` 'e eklemeyi unutmayın
-
-### Örnek: Yeni Bir Servis Testi
+Yeni test sınıfları `unittest.TestCase` sınıfından türemeli ve başsız `QApplication` şablonunu izlemelidir:
 
 ```python
-import sys
 import unittest
+import sys
 from pathlib import Path
+from PySide6.QtWidgets import QApplication
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-class TestEventBus(unittest.TestCase):
-    def test_subscribe_and_emit(self):
-        from src.linos_shell.core.event_bus import bus
+class TestYeniOzellik(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Başsız (offscreen) QApplication örneği oluşturulur
+        cls.app = QApplication.instance() or QApplication(sys.argv)
 
-        received = []
-        bus.subscribe("test_event", lambda data: received.append(data))
-        bus.emit("test_event", {"key": "value"})
-
-        self.assertEqual(len(received), 1)
-        self.assertEqual(received[0]["key"], "value")
-
-    def test_multiple_subscribers(self):
-        from src.linos_shell.core.event_bus import bus
-
-        count = {"n": 0}
-        bus.subscribe("multi_test", lambda _: count.update(n=count["n"]+1))
-        bus.subscribe("multi_test", lambda _: count.update(n=count["n"]+1))
-        bus.emit("multi_test", {})
-
-        self.assertEqual(count["n"], 2)
+    def test_bilesen_davranisi(self):
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        
+        theme = Theme(config)
+        self.assertIsNotNone(theme.accent)
+        self.assertTrue(theme.accent.startswith("#"))
 
 if __name__ == "__main__":
     unittest.main()
-```
-
-### Önerilen Gelecek Testler
-
-| Test Alanı | Dosya | Açıklama |
-| :--- | :--- | :--- |
-| Config yükleme/kaydetme | `test_config.py` | JSON okuma, yazma, varsayılan değerler |
-| Event Bus pub/sub | `test_event_bus.py` | Abone olma, yayınlama, çoklu dinleyici |
-| Wallpaper servisi | `test_wallpaper.py` | Dosya tarama, geçerli uzantı kontrolü |
-| Paket derleme | `tests/test_build.py` | 10/10 Debian paket bütünlük testi |
-| Apps Manager | `test_apps.py` | .desktop dosya indeksleme |
-| Canlı ISO Doğrulama | `scripts/run_qemu.sh` | QEMU ile Live ISO ve Calamares kurulum testi |
-
----
-
-## 🖥️ QEMU ile Live ISO Testi
-
-Üretilen Live ISO imajının boot süreci, Wayland compositor başlangıcı ve Calamares grafik yükleyicisi QEMU ile test edilir:
-
-```bash
-# Linux / WSL2 üzerinden:
-./scripts/run_qemu.sh          # Standart KVM testi
-./scripts/run_qemu.sh --disk   # 20GB test diski ile Calamares kurulum testi
-./scripts/run_qemu.sh --uefi   # UEFI boot testi
-
-# Windows PowerShell üzerinden:
-.\scripts\run_qemu.ps1 -CreateDisk
 ```

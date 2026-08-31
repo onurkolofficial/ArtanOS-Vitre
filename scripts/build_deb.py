@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-LinOS Debian Multi-Package (.deb) Generator
+Artan Linux Debian Multi-Package (.deb) Generator
 Cross-platform builder for generating compliant Debian (.deb) packages
 using pure Python ar/tar/gzip implementation.
 
@@ -52,101 +52,101 @@ DESKTOP_DEPENDS = ", ".join(
 
 PACKAGES = [
     {
-        "name": "linos-desktop",
+        "name": "vitre-desktop",
         "section": "x11",
-        "summary": "LinOS Native Desktop Environment (PySide6 Shell)",
+        "summary": "Artan Linux Native Desktop Environment (PySide6 Shell)",
         "body": "A modern, modular, and lightweight Wayland-based desktop environment "
-                "with a native PySide6 shell for the Debian-based LinOS Linux distribution.",
+                "with a native PySide6 shell for the Debian-based Artan Linux distribution.",
         "depends": DESKTOP_DEPENDS,
         "files": [
-            ("src", "usr/lib/linos", False),
-            ("config", "usr/lib/linos", False),
-            ("wallpapers", "usr/share/backgrounds/linos", False),
-            ("config/xdg/linos-session.desktop", "usr/share/wayland-sessions", False),
-            ("config/xdg/linos-settings.desktop", "usr/share/applications", False),
-            ("config/xdg/linos-terminal.desktop", "usr/share/applications", False),
-            ("config/xdg/linos-files.desktop", "usr/share/applications", False),
-            ("config/xdg/linos-store.desktop", "usr/share/applications", False),
+            ("src", "usr/lib/artan", False),
+            ("config", "usr/lib/artan", False),
+            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("config/xdg/vitre-session.desktop", "usr/share/wayland-sessions", False),
+            ("config/xdg/vitre-settings.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-terminal.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/picom.conf", "etc/xdg", False),
             ("config/wayland/labwc", "etc/xdg", False),
-            ("config/wayland/linos-session", "usr/bin", True),
-            ("config/bin/linos-settings", "usr/bin", True),
-            ("config/bin/linos-terminal", "usr/bin", True),
-            ("config/bin/linos-files", "usr/bin", True),
-            ("config/bin/linos-store", "usr/bin", True),
-            ("config/grub/themes/linos", "usr/share/grub/themes/linos", False),
-            ("config/grub/themes/linos", "boot/grub/themes/linos", False),
-            ("config/grub/linos-theme.cfg", "etc/default/grub.d", False),
+            ("config/wayland/vitre-session", "usr/bin", True),
+            ("config/bin/vitre-settings", "usr/bin", True),
+            ("config/bin/vitre-terminal", "usr/bin", True),
+            ("config/bin/vitre-files", "usr/bin", True),
+            ("config/bin/vitre-store", "usr/bin", True),
+            ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
+            ("config/grub/themes/artan", "boot/grub/themes/artan", False),
+            ("config/grub/artan-theme.cfg", "etc/default/grub.d", False),
             ("config/system/os-release", "usr/lib", False),
             ("config/system/lsb-release", "etc", False),
             ("config/system/issue", "etc", False),
             ("config/system/issue.net", "etc", False),
-            ("config/wayland/autostart", "usr/lib/linos/config/wayland", True),
+            ("config/wayland/autostart", "usr/lib/artan/config/wayland", True),
             ("config/wayland/labwc/autostart", "etc/xdg/labwc", True),
         ],
     },
     {
-        "name": "linos-settings",
+        "name": "vitre-settings",
         "section": "utils",
-        "summary": "LinOS Native Control Center & Settings Application",
-        "body": "Comprehensive native PySide6 system control center for LinOS. "
+        "summary": "Vitre Settings - Native Control Center Application",
+        "body": "Comprehensive native PySide6 system control center for Artan Linux. "
                 "Provides hardware configuration, network, audio, multi-monitor display, "
                 "theming, keyboard layouts, power profiles, and system preferences.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, python3-psutil",
         "files": [
-            ("src", "usr/lib/linos", False),
-            ("config", "usr/lib/linos", False),
-            ("wallpapers", "usr/share/backgrounds/linos", False),
-            ("config/xdg/linos-settings.desktop", "usr/share/applications", False),
-            ("config/bin/linos-settings", "usr/bin", True),
+            ("src", "usr/lib/artan", False),
+            ("config", "usr/lib/artan", False),
+            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("config/xdg/vitre-settings.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-settings", "usr/bin", True),
         ],
     },
     {
-        "name": "linos-terminal",
+        "name": "vitre-terminal",
         "section": "utils",
-        "summary": "LinOS Native Terminal Emulator",
-        "body": "Modern, fast, tabbed PySide6 terminal emulator for LinOS. "
+        "summary": "Vitre Terminal - Native Terminal Emulator",
+        "body": "Modern, fast, tabbed PySide6 terminal emulator for Artan Linux. "
                 "Provides tabs, split panes, ANSI TrueColor palettes, customizable font sizes, "
                 "acrylic frosted glass themes, search, and integrated shortcuts.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
         "files": [
-            ("src", "usr/lib/linos", False),
-            ("config", "usr/lib/linos", False),
-            ("wallpapers", "usr/share/backgrounds/linos", False),
-            ("config/xdg/linos-terminal.desktop", "usr/share/applications", False),
-            ("config/bin/linos-terminal", "usr/bin", True),
+            ("src", "usr/lib/artan", False),
+            ("config", "usr/lib/artan", False),
+            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("config/xdg/vitre-terminal.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-terminal", "usr/bin", True),
         ],
     },
     {
-        "name": "linos-files",
+        "name": "vitre-files",
         "section": "utils",
-        "summary": "LinOS Native Desktop File Manager",
-        "body": "Modern, fast, and feature-rich PySide6 file manager for LinOS. "
+        "summary": "Vitre Files - Native Desktop File Manager",
+        "body": "Modern, fast, and feature-rich PySide6 file manager for Artan Linux. "
                 "Provides places sidebar, breadcrumbs navigation, grid and list views, "
                 "acrylic frosted glass styling, search filtering, and comprehensive file operations.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
         "files": [
-            ("src", "usr/lib/linos", False),
-            ("config", "usr/lib/linos", False),
-            ("wallpapers", "usr/share/backgrounds/linos", False),
-            ("config/xdg/linos-files.desktop", "usr/share/applications", False),
-            ("config/bin/linos-files", "usr/bin", True),
+            ("src", "usr/lib/artan", False),
+            ("config", "usr/lib/artan", False),
+            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-files", "usr/bin", True),
         ],
     },
     {
-        "name": "linos-store",
+        "name": "vitre-store",
         "section": "utils",
-        "summary": "LinOS Native Application Store & Software Center",
-        "body": "Modern, fast, and curated software center and application store for LinOS. "
+        "summary": "Vitre Store - Native Application Store & Software Center",
+        "body": "Modern, fast, and curated software center and application store for Artan Linux. "
                 "Provides discover showcase, category explorer, app reviews, screenshot previews, "
                 "and seamless background package installation and updates.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
         "files": [
-            ("src", "usr/lib/linos", False),
-            ("config", "usr/lib/linos", False),
-            ("wallpapers", "usr/share/backgrounds/linos", False),
-            ("config/xdg/linos-store.desktop", "usr/share/applications", False),
-            ("config/bin/linos-store", "usr/bin", True),
+            ("src", "usr/lib/artan", False),
+            ("config", "usr/lib/artan", False),
+            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-store", "usr/bin", True),
         ],
     },
 ]
@@ -190,7 +190,7 @@ def normalize_file_crlf(file_path: Path):
             if b"\r\n" in content:
                 ext = file_path.suffix.lower()
                 name = file_path.name.lower()
-                if ext in (".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".txt", ".conf") or name in ("control", "postinst", "linos-settings", "linos-terminal", "linos-session", "autostart"):
+                if ext in (".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".txt", ".conf") or name in ("control", "postinst", "vitre-settings", "vitre-terminal", "vitre-session", "autostart"):
                     file_path.write_bytes(content.replace(b"\r\n", b"\n"))
     except Exception:
         pass
@@ -280,8 +280,8 @@ Priority: optional
 Architecture: all
 Depends: {pkg['depends']}
 Installed-Size: {installed_size}
-Maintainer: LinOS Core Team <dev@linos.org>
-Homepage: https://github.com/linos-project
+Maintainer: Artan Linux Core Team <dev@artanlinux.org>
+Homepage: https://github.com/onurkolofficial/ArtanOS-Vitre
 Description: {pkg['summary']}
  {pkg['body']}
 """.replace("\r\n", "\n")
@@ -290,7 +290,7 @@ Description: {pkg['summary']}
     postinst_content = f"""#!/bin/sh
 set -e
 if [ "$1" = "configure" ]; then
-    echo "[LinOS] {pkg_name} successfully configured."
+    echo "[Artan Linux] {pkg_name} successfully configured."
 fi
 exit 0
 """.replace("\r\n", "\n")
@@ -313,7 +313,7 @@ def build_all_deb(only: list = None):
         raise ValueError(f"Bilinmeyen paket(ler): {', '.join(sorted(unknown))}")
 
     print("=" * 65)
-    print(f"  LinOS Çoklu Debian (.deb) Paket Derleyici v{VERSION}")
+    print(f"  Artan Linux Çoklu Debian (.deb) Paket Derleyici v{VERSION}")
     print("=" * 65)
 
     if BUILD_ROOT.exists():
@@ -332,7 +332,7 @@ def build_all_deb(only: list = None):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="LinOS Debian (.deb) Paket Derleyici")
+    parser = argparse.ArgumentParser(description="Artan Linux Debian (.deb) Paket Derleyici")
     parser.add_argument("--only", nargs="+", help="Sadece belirtilen paketleri derle")
     args = parser.parse_args()
     build_all_deb(args.only)

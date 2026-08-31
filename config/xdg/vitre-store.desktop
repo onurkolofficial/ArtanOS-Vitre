@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Vitre Mağaza
+Name[tr]=Vitre Mağaza
+Name[en]=Vitre Store
+Comment=Yazılım merkezi, paket yöneticisi ve uygulama mağazası
+Comment[tr]=Yazılım merkezi, paket yöneticisi ve uygulama mağazası
+Comment[en]=Software center, package manager, and app store
+Exec=vitre-store %U
+Icon=system-software-install
+Categories=System;PackageManager;Utility;Core;
+Keywords=Store;Software;Apps;Install;Packages;Flathub;Apt;Artan Linux;
+StartupNotify=true
+Terminal=false
+MimeType=x-scheme-handler/appstream;

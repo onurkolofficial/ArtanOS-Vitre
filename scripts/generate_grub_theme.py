@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-LinOS GRUB2 Theme Asset Generator
+Artan Linux GRUB2 Theme Asset Generator
 Generates pixel-perfect 9-slice translucent glass graphics, icons, and theme.txt for GRUB.
 Uses PySide6 QPainter for vector rendering.
 """
@@ -22,7 +22,7 @@ from PySide6.QtGui import (
     QLinearGradient, QFont, QPixmap
 )
 
-from src.linos_shell.qlinos.svgicons import SvgIconHelper
+from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 
 
 def generate_9slice_box(prefix: str, output_dir: Path, bg_color: QColor, border_color: QColor, corner_radius: int = 8, border_width: int = 2):
@@ -82,7 +82,7 @@ def generate_9slice_box(prefix: str, output_dir: Path, bg_color: QColor, border_
 
 
 def generate_logo(output_path: Path):
-    """Generates modern glowing LinOS branding badge."""
+    """Generates modern glowing Artan Linux branding badge."""
     img = QImage(320, 64, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
 
@@ -91,15 +91,15 @@ def generate_logo(output_path: Path):
     painter.setRenderHint(QPainter.TextAntialiasing)
 
     # Draw cyan diamond logo icon
-    icon_pix = SvgIconHelper.pixmap("linos", "#38bdf8", 40)
+    icon_pix = SvgIconHelper.pixmap("artan", "#38bdf8", 40)
     painter.drawPixmap(8, 12, icon_pix)
 
-    # Text "LinOS Linux"
+    # Text "Artan Linux"
     font = QFont("Inter", 24, QFont.Bold)
     font.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font)
     painter.setPen(QColor("#ffffff"))
-    painter.drawText(60, 42, "LinOS")
+    painter.drawText(60, 42, "Artan Linux")
 
     font_sub = QFont("Inter", 24, QFont.Light)
     painter.setFont(font_sub)
@@ -141,7 +141,7 @@ def generate_icon(icon_name: str, color_hex: str, output_path: Path):
 def build_grub_theme():
     app = QApplication.instance() or QApplication(sys.argv)
 
-    theme_dir = PROJECT_ROOT / "config" / "grub" / "themes" / "linos"
+    theme_dir = PROJECT_ROOT / "config" / "grub" / "themes" / "artan"
     icons_dir = theme_dir / "icons"
     theme_dir.mkdir(parents=True, exist_ok=True)
     icons_dir.mkdir(parents=True, exist_ok=True)
@@ -186,8 +186,8 @@ def build_grub_theme():
 
     # 5. Icons for GRUB Menu Items (Crisp white circular badge icons)
     icons_map = {
-        "linos.png": ("linos", "#ffffff"),
-        "debian.png": ("linos", "#ffffff"),
+        "artan.png": ("artan", "#ffffff"),
+        "debian.png": ("artan", "#ffffff"),
         "gnu-linux.png": ("terminal", "#ffffff"),
         "recovery.png": ("settings", "#ffffff"),
         "windows.png": ("display", "#ffffff"),
@@ -201,7 +201,7 @@ def build_grub_theme():
 
     # 6. Generate theme.txt matching the reference image layout (Top-aligned, 34px height, visible countdown)
     theme_txt_content = """# ===========================================================================
-# LinOS Modern Frosted Acrylic Glass GRUB2 Boot Theme
+# Artan Linux Modern Frosted Acrylic Glass GRUB2 Boot Theme
 # ===========================================================================
 
 # Canvas Settings
@@ -252,22 +252,22 @@ title-text: ""
     (theme_dir / "theme.txt").write_text(theme_txt_content, encoding="utf-8")
     print("[OK] theme.txt written successfully")
 
-    # 7. Generate /etc/default/grub.d/linos-theme.cfg
-    grub_cfg_content = """# LinOS GRUB Theme Configuration
-GRUB_THEME="/boot/grub/themes/linos/theme.txt"
+    # 7. Generate /etc/default/grub.d/artan-theme.cfg
+    grub_cfg_content = """# Artan Linux GRUB Theme Configuration
+GRUB_THEME="/boot/grub/themes/artan/theme.txt"
 GRUB_GFXMODE="1920x1080,1366x768,1024x768,800x600,auto"
 GRUB_GFXPAYLOAD_LINUX="keep"
 GRUB_TIMEOUT=10
 GRUB_TIMEOUT_STYLE=menu
 GRUB_RECORDFAIL_TIMEOUT=10
 """
-    grub_cfg_path = PROJECT_ROOT / "config" / "grub" / "linos-theme.cfg"
+    grub_cfg_path = PROJECT_ROOT / "config" / "grub" / "artan-theme.cfg"
     grub_cfg_path.write_text(grub_cfg_content, encoding="utf-8")
-    print(f"[OK] linos-theme.cfg generated at {grub_cfg_path}")
+    print(f"[OK] artan-theme.cfg generated at {grub_cfg_path}")
 
     # 8. Generate install_theme.sh
     install_sh = """#!/bin/bash
-# LinOS GRUB Theme Installer Script
+# Artan Linux GRUB Theme Installer Script
 set -e
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -275,13 +275,13 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-echo "[+] Installing LinOS GRUB theme..."
-THEME_DIR="/boot/grub/themes/linos"
+echo "[+] Installing Artan Linux GRUB theme..."
+THEME_DIR="/boot/grub/themes/artan"
 mkdir -p "$THEME_DIR"
-cp -r "$(dirname "$0")/themes/linos"/* "$THEME_DIR/"
+cp -r "$(dirname "$0")/themes/artan"/* "$THEME_DIR/"
 
 mkdir -p /etc/default/grub.d
-cp "$(dirname "$0")/linos-theme.cfg" /etc/default/grub.d/linos-theme.cfg
+cp "$(dirname "$0")/artan-theme.cfg" /etc/default/grub.d/artan-theme.cfg
 
 if command -v update-grub >/dev/null 2>&1; then
     echo "[+] Updating GRUB bootloader configuration..."
@@ -291,7 +291,7 @@ elif command -v grub-mkconfig >/dev/null 2>&1; then
     grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
-echo "[OK] LinOS GRUB theme installed successfully!"
+echo "[OK] Artan Linux GRUB theme installed successfully!"
 """
     install_sh_path = PROJECT_ROOT / "config" / "grub" / "install_theme.sh"
     install_sh_path.write_text(install_sh, encoding="utf-8")
@@ -314,7 +314,7 @@ echo "[OK] LinOS GRUB theme installed successfully!"
         print("[OK] unicode.pf2 copied to bootloaders (grub-efi & grub-pc)")
 
     # 10. Generate Live ISO Unified GRUB2 Bootloaders (grub-efi & grub-pc)
-    grub_live_cfg = """# LinOS Unified GRUB2 Bootloader Configuration
+    grub_live_cfg = """# Artan Linux Unified GRUB2 Bootloader Configuration
 set default="0"
 set timeout=10
 
@@ -340,8 +340,8 @@ insmod regexp
 if [ -f $prefix/unicode.pf2 ]; then
     loadfont $prefix/unicode.pf2
 fi
-if [ -f $prefix/themes/linos/unicode.pf2 ]; then
-    loadfont $prefix/themes/linos/unicode.pf2
+if [ -f $prefix/themes/artan/unicode.pf2 ]; then
+    loadfont $prefix/themes/artan/unicode.pf2
 fi
 if [ -f /boot/grub/unicode.pf2 ]; then
     loadfont /boot/grub/unicode.pf2
@@ -349,8 +349,8 @@ fi
 if [ -f /boot/grub/fonts/unicode.pf2 ]; then
     loadfont /boot/grub/fonts/unicode.pf2
 fi
-if [ -f /boot/grub/themes/linos/unicode.pf2 ]; then
-    loadfont /boot/grub/themes/linos/unicode.pf2
+if [ -f /boot/grub/themes/artan/unicode.pf2 ]; then
+    loadfont /boot/grub/themes/artan/unicode.pf2
 fi
 
 # 3. Graphical Output & Resolution
@@ -358,8 +358,8 @@ set gfxmode=auto,1024x768,800x600
 set gfxpayload=keep
 terminal_output gfxterm
 
-# 4. LinOS Frosted Acrylic Glass Theme
-set theme=/boot/grub/themes/linos/theme.txt
+# 4. Artan Linux Frosted Acrylic Glass Theme
+set theme=/boot/grub/themes/artan/theme.txt
 export theme
 
 # 5. Dynamic Live Kernel & Initrd Detection (Supports versioned filenames)
@@ -385,13 +385,13 @@ if [ -z "$live_initrd" ]; then
 fi
 
 # 6. Boot Menu Entries
-menuentry "LinOS 1.0.0.202609 Live (amd64)" --class linos --class gnu-linux --class os {
-    linux $live_kernel boot=live components quiet splash username=linos hostname=linos
+menuentry "Artan Linux 1.0.0.202609 Live (amd64)" --class artan --class gnu-linux --class os {
+    linux $live_kernel boot=live components quiet splash username=artan hostname=artan
     initrd $live_initrd
 }
 
-menuentry "LinOS 1.0.0.202609 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
-    linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=linos hostname=linos
+menuentry "Artan Linux 1.0.0.202609 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
+    linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=artan hostname=artan
     initrd $live_initrd
 }
 
@@ -430,35 +430,35 @@ fi
     system_dir = PROJECT_ROOT / "config" / "system"
     system_dir.mkdir(parents=True, exist_ok=True)
 
-    os_release = """NAME="LinOS"
-PRETTY_NAME="LinOS Linux 1.0.0.202609 (amd64)"
-ID=linos
+    os_release = """NAME="Artan Linux"
+PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"
+ID=artan
 ID_LIKE=debian
 VERSION_ID="1.0.0.202609"
 VERSION="1.0.0.202609"
 VERSION_CODENAME="rolling"
-HOME_URL="https://github.com/onurkolofficial/LinOS_Linux"
-SUPPORT_URL="https://github.com/onurkolofficial/LinOS_Linux"
-BUG_REPORT_URL="https://github.com/onurkolofficial/LinOS_Linux/issues"
-LOGO="linos"
+HOME_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
+SUPPORT_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
+BUG_REPORT_URL="https://github.com/onurkolofficial/ArtanOS-Vitre/issues"
+LOGO="artan"
 """
     (system_dir / "os-release").write_text(os_release, encoding="utf-8")
 
-    lsb_release = """DISTRIB_ID=LinOS
+    lsb_release = """DISTRIB_ID=Artan
 DISTRIB_RELEASE=1.0.0.202609
 DISTRIB_CODENAME=rolling
-DISTRIB_DESCRIPTION="LinOS Linux 1.0.0.202609 (amd64)"
+DISTRIB_DESCRIPTION="Artan Linux 1.0 (Vitre Edition)"
 """
     (system_dir / "lsb-release").write_text(lsb_release, encoding="utf-8")
 
-    issue = "LinOS Linux 1.0.0.202609 \\n \\l\n\n"
+    issue = "Artan Linux 1.0 (Vitre DE) \\n \\l\n\n"
     (system_dir / "issue").write_text(issue, encoding="utf-8")
     (system_dir / "issue.net").write_text(issue, encoding="utf-8")
-    (system_dir / "hostname").write_text("linos\n", encoding="utf-8")
+    (system_dir / "hostname").write_text("artan\n", encoding="utf-8")
     print("[OK] System identification files (os-release, lsb-release, issue, hostname) generated")
 
     print("============================================================")
-    print("  [OK] LinOS GRUB2 Theme, Bootloaders, and System IDs Generated Successfully!")
+    print("  [OK] Artan Linux GRUB2 Theme, Bootloaders, and System IDs Generated Successfully!")
     print("============================================================")
 
 

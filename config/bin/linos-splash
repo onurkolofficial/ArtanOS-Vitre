@@ -1,3 +1,0 @@
-#!/bin/sh
-# LinOS Desktop Boot Splash Preloader
-python3 -c "from src.linos_shell.boot_splash import show_splash_standalone; show_splash_standalone(2500)" 2>/dev/null || true

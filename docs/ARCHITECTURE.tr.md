@@ -1,6 +1,6 @@
-# 🏗️ LinOS Mimari Tasarım Belgesi
+# 🏗️ Artan Linux ve Vitre DE Mimari Tasarım Dokümanı
 
-Bu belge, LinOS masaüstü ortamının genel mimarisini, katman yapısını, modüller arası ilişkileri ve veri akışını tanımlar.
+Bu doküman, **Artan Linux** işletim sistemi ve **Vitre DE** (*Vitre Masaüstü Ortamı*) mimarisi, katman hiyerarşisi, PySide6 bileşenleri, pencere yöneticisi, sistem servisleri ve önyükleme alt sistemleri hakkında kapsamlı teknik bilgi sunar.
 
 [🇬🇧 English version](ARCHITECTURE.md)
 
@@ -8,427 +8,223 @@ Bu belge, LinOS masaüstü ortamının genel mimarisini, katman yapısını, mod
 
 ## İçindekiler
 
-- [Genel Bakış](#genel-bakış)
-- [Mimari Katmanlar](#mimari-katmanlar)
-- [Sistem Diyagramı](#sistem-diyagramı)
-- [Backend: Python Servisleri](#backend-python-servisleri)
-- [Frontend: Masaüstü Kabuğu](#frontend-masaüstü-kabuğu)
-- [Modüler Uygulama Mimarisi](#modüler-uygulama-mimarisi)
-- [Yapılandırma Sistemi](#yapılandırma-sistemi)
-- [Wayland Oturum Akışı](#wayland-oturum-akışı)
-- [Paket Mimarisi](#paket-mimarisi)
-- [Tasarım Kararları](#tasarım-kararları)
+- [1. Genel Bakış](#1-genel-bakış)
+- [2. Sistem Mimari Şeması](#2-sistem-mimari-şeması)
+- [3. Mimari Katmanlar](#3-mimari-katmanlar)
+- [4. Vitre Masaüstü Kabuğu (`vitre-shell`)](#4-vitre-masaüstü-kabuğu-vitre-shell)
+- [5. Entegre Pencere Yöneticisi (`VitreWindowManager`)](#5-entegre-pencere-yöneticisi-vitrewindowmanager)
+- [6. Tema Motoru ve Dinamik HSL Renk Belirteçleri](#6-tema-motoru-ve-dinamik-hsl-renk-belirteçleri)
+- [7. Çekirdek Servisler ve Donanım Entegrasyonu](#7-çekirdek-servisler-ve-donanım-entegrasyonu)
+- [8. Modüler Yerel Uygulamalar](#8-modüler-yerel-uygulamalar)
+- [9. Önyükleme ve Kimlik Doğrulama Alt Sistemleri](#9-önyükleme-ve-kimlik-doğrulama-alt-sistemleri)
+- [10. Wayland Oturumu ve Başlatma Yaşam Döngüsü](#10-wayland-oturumu-ve-başlatma-yaşam-döngüsü)
+- [11. Paketleme Mimarisi](#11-paketleme-mimarisi)
 
 ---
 
-## Genel Bakış
+## 1. Genel Bakış
 
-LinOS, Debian GNU/Linux üzerine inşa edilmiş, yerel PySide6 (Qt6) tabanlı, donanım hızlandırmalı modern bir masaüstü ortamıdır. Mimari olarak doğrudan yerel pencere yönetimi ve sistem servisleriyle entegre çalışır:
+**Artan Linux**, Debian GNU/Linux tabanı üzerinde inşa edilmiş; modern estetik, modülerlik ve yüksek performanslı yerel masaüstü deneyimine odaklanmış bir Linux dağıtımıdır.
 
-1. **Donanım & Sistem Servis Katmanı** — PipeWire, NetworkManager, UPower, BlueZ ve D-Bus servisleri
-2. **Yerel Masaüstü Kabuğu (`linos-shell`)** — PySide6 tabanlı panel, dock, başlatıcı ve akrilik cam bileşenleri
-3. **Entegre Pencere Yöneticisi (`LinOSWindowManager`)** — Kabuk içine gömülü, başlık çubukları, gölgeler, Z-Order odaklanma ve pencereleri yöneten orkestrasyon motoru
-4. **Yerel Modüler Uygulamalar** — Bağımsız olarak çalışan LinOS Ayarlar, LinOS Terminal, LinOS Dosyalar ve LinOS Mağaza uygulamaları
-5. **Birleşik GRUB2 Açılış Katmanı** — 9-slice akrilik cam kartlar, dairesel rozet ikonlar ve yüksekliği artırılmış seçim hapı ile açılış yönetimi
+**Vitre DE** (*Vitre Desktop Environment*), sistemin varsayılan grafik arayüzüdür ve tamamen **Python 3** ile **PySide6 (Qt6)** kullanılarak geliştirilmiştir. Vitre DE, eski ağır web tabanlı masaüstü sarmalayıcıları yerine donanım hızlandırmalı yerel Qt bileşenleri, GPU destekli bulanıklık efektleri ve yerel bir pencere yöneticisi kullanır.
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                     Kullanıcı                            │
-├──────────────────────────────────────────────────────────┤
-│             Yerel PySide6 Masaüstü Ortamı                │
-│  ┌──────────────────────────────────────────────────┐    │
-│  │ LinOSWindowManager (window_manager.py)           │    │
-│  │  ├── LinOSSettings (linos_settings/)             │    │
-│  │  ├── LinOSTerminal (linos_terminal/)             │    │
-│  │  ├── LinOSFiles (linos_files/)                   │    │
-│  │  └── LinOSStore (linos_store/)                   │    │
-│  │  └── LinOSShell Widgets (widgets.py, theme.py)   │    │
-│  └──────────────────────────────────────────────────┘    │
-├──────────────────────────────────────────────────────────┤
-│              Çekirdek Servisler & D-Bus                  │
-│  ┌──────────────────────────────────────────────────┐    │
-│  │ core/config.py — JSON Yapılandırma Yöneticisi    │    │
-│  │ core/event_bus.py — Olay Dağıtım Yolu (Pub/Sub)  │    │
-│  │ services/ — Audio, Network, Battery, Power…      │    │
-│  └──────────────────────────────────────────────────┘    │
-├──────────────────────────────────────────────────────────┤
-│            Wayland Compositor (labwc / Wayfire) / X11    │
-├──────────────────────────────────────────────────────────┤
-│            Linux Kernel + PipeWire + NetworkManager      │
-└──────────────────────────────────────────────────────────┘
-```
+### Temel Mimari Prensipleri
+
+1. **Saf Yerel Yürütme (Pure Native)** — Web görünümü (WebView) veya Node.js çalışma zamanı maliyeti bulunmaz. Tüm arayüz bileşenleri doğrudan yerel Qt sınıflarından (`QWidget`, `QGraphicsEffect`, `QPainter`) türer.
+2. **Dinamik Cam Estetiği (Glassmorphism)** — Linux üzerinde gerçek zamanlı donanım bulanıklığı, Windows üzerinde DWM AccentPolicy ve macOS üzerinde yerel çizim destekleri.
+3. **Modüler Dağıtım** — Terminal, Dosya Yöneticisi, Ayarlar ve Yazılım Mağazası bağımsız Debian paketleri olarak paketlenmiştir.
+4. **Dayanıklı Donanım Soyutlama** — PipeWire, NetworkManager, UPower, BlueZ ve PAM ile doğrudan D-Bus/sistem entegrasyonu ve geliştirme ortamları için otomatik sahte servis (mock) desteği.
 
 ---
 
-## Mimari Katmanlar
-
-### Katman 1: Linux Çekirdek & Sistem Altyapısı
-
-| Bileşen | Sorumluluk |
-| :--- | :--- |
-| **Linux Kernel** | Donanım sürücüleri, dosya sistemi, süreç yönetimi |
-| **systemd** | Servis yönetimi, oturum başlatma |
-| **PipeWire + WirePlumber** | Ses giriş/çıkış, ses yönlendirme |
-| **NetworkManager** | Wi-Fi, Ethernet, VPN bağlantı yönetimi |
-| **UPower** | Pil durumu izleme |
-| **brightnessctl** | Ekran parlaklığı kontrolü |
-| **BlueZ** | Bluetooth cihaz yönetimi |
-
-### Katman 2: Görüntü Sunucusu & Compositor
-
-| Bileşen | Sorumluluk |
-| :--- | :--- |
-| **labwc** (birincil) | Hafif Wayland pencere sunucusu |
-| **Wayfire** (alternatif) | Animasyonlu Wayland compositor |
-| **XWayland / X11** | Geriye dönük uyumluluk ve yerel X11 desteği |
-
-### Katman 3: Çekirdek Servisler ve IPC
-
-Python tabanlı, D-Bus ve alt süreçler üzerinden donanım durumunu dinleyen ve `EventBus` üzerinden UI bileşenlerine ileten servis katmanı.
-
-### Katman 4: Masaüstü Kabuğu ve Entegre Pencere Yöneticisi
-
-`src/linos_shell/` altında yer alan, donanım hızlandırmalı yerel Qt6 bileşenleri. Dahili `LinOSWindowManager` sayesinde kullanıcı ister masaüstü içinde gömülü pencerelerle çalışır, ister bağımsız XDG uygulamalarını açar.
-
----
-
-## Sistem Diyagramı
+## 2. Sistem Mimari Şeması
 
 ```
-                     ┌───────────────────────────┐
-                     │      linos-session         │
-                     │   (Wayland Oturum Başlatıcı) │
-                     └──────────┬────────────────┘
-                                │
-                  ┌─────────────┼─────────────┐
-                  │             │             │
-                  ▼             ▼             ▼
-          ┌──────────┐  ┌──────────┐  ┌──────────────┐
-          │ PipeWire │  │ labwc    │  │ main.py      │
-          │ Ses      │  │ Compositor│  │ HTTP Server  │
-          └──────────┘  └──────────┘  └──────┬───────┘
-                                             │
-                                    ┌────────┼────────┐
-                                    │        │        │
-                                    ▼        ▼        ▼
-                              ┌────────┐ ┌──────┐ ┌────────┐
-                              │ config │ │ bus  │ │services│
-                              │ .py    │ │ .py  │ │ /*.py  │
-                              └────────┘ └──────┘ └────────┘
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                            KULLANICI ARAYÜZÜ                                │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                          Vitre Masaüstü (PySide6)                           │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ VitreWindowManager (Masaüstü İçi Pencere Yöneticisi ve Taşıyıcı)      │  │
+│  │  ├── Vitre Ayarlar (src/vitre_settings/)                              │  │
+│  │  ├── Vitre Terminal (src/vitre_terminal/)                             │  │
+│  │  ├── Vitre Dosyalar (src/vitre_files/)                                │  │
+│  │  ├── Vitre Mağaza   (src/vitre_store/)                                │  │
+│  │  └── Vitre Kabuk Bileşenleri (Paneller, Dock, Uçuş Menüleri, Karolar) │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ Vitre Tema Motoru (Dinamik HSL Belirteçleri + Vektör İkon Motoru)     │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                       ÇEKİRDEK SERVİSLER VE DONANIM                         │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ ServiceBridge (Merkezi Olay Yayıcısı ve Servis Koordinatörü)          │  │
+│  │  ├── AudioService        (PipeWire / WirePlumber / wpctl)             │  │
+│  │  ├── NetworkService      (NetworkManager / nmcli / D-Bus)             │  │
+│  │  ├── BatteryService      (UPower / sysfs)                             │  │
+│  │  ├── BluetoothService    (BlueZ / bluetoothctl)                       │  │
+│  │  ├── BrightnessService   (brightnessctl / sysfs)                      │  │
+│  │  ├── AuthService         (Linux PAM / Shadow / libpam.so.0)           │  │
+│  │  ├── SessionService      (logind / systemd / Oturum Kilidi)           │  │
+│  │  ├── AppsManager         (XDG Masaüstü Dosyası Dizini ve Arama)       │  │
+│  │  └── PackageManager      (APT / dpkg arka plan işleyicisi)            │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                  WAYLAND BİLEŞTİRİCİSİ / GÖRÜNTÜ SUNUCUSU                   │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ labwc (wlroots) / Wayfire / X11 Sunucusu                              │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                           DEBIAN SİSTEMİ VE ÇEKİRDEK                        │
+│  ┌───────────────────────────────────────────────────────────────────────┐  │
+│  │ Linux Çekirdeği 6.x + systemd + PipeWire + UPower + NetworkManager    │  │
+│  └───────────────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Backend: Python Servisleri
+## 3. Mimari Katmanlar
 
-### Giriş Noktası: `src/linos_shell/main.py`
-
-`main.py` uygulama başlangıç noktasıdır. Sorumlulukları:
-1. Komut satırı argümanlarını ayrıştırma (`--port`, `--no-browser`, `--preview`)
-2. Tüm sistem servislerini import ederek başlatma
-3. `http.server` tabanlı yerel HTTP sunucu açma
-4. Web UI'ı sunma
-
-### Çekirdek Modüller (`core/`)
-
-#### `config.py` — Yapılandırma Yöneticisi
-- `config/linos-default-config.json` dosyasını okur
-- İç içe anahtarlara nokta notasyonu ile erişim: `config.get("theme", "mode")`
-- Varsayılan değerleri döndürür
-- Çalışma zamanı ayar değişikliklerini yönetir
-
-#### `event_bus.py` — Olay Yolu (Pub/Sub)
-- Servisler arası gevşek bağlı iletişim
-- `bus.subscribe(event_name, callback)` — Olaya abone ol
-- `bus.emit(event_name, data)` — Olay yayınla
-- Örnek olaylar: `volume_changed`, `network_changed`, `battery_update`
-
-### Sistem Servisleri (`services/`)
-
-Her servis tekil (singleton) bir modüldür. İlgili donanım bileşeniyle iletişim kurar.
-
-| Servis | Dosya | Sorumluluk |
+| Katman | Temel Teknolojiler | Sorumluluk |
 | :--- | :--- | :--- |
-| **AudioService** | `audio.py` | PipeWire/wpctl üzerinden ses seviyesi kontrolü |
-| **NetworkService** | `network.py` | Wi-Fi SSID, sinyal gücü, bağlantı durumu |
-| **BatteryService** | `battery.py` | UPower ile pil yüzdesi ve şarj durumu |
-| **BluetoothService** | `bluetooth.py` | BlueZ ile cihaz tarama ve bağlantı |
-| **BrightnessService** | `brightness.py` | brightnessctl ile ekran parlaklığı |
-| **NotificationService** | `notifications.py` | Bildirim oluşturma ve gösterme |
-| **AppsManager** | `apps_manager.py` | XDG .desktop dosyalarını indeksleme |
-| **WallpaperService** | `wallpaper_service.py` | Duvar kağıdı tarama ve yönetme |
-| **PackageManager** | `package_manager.py` | APT paket sorgulama ve yükleme |
-| **SystemInfoService** | `system_info.py` | OS, kernel, hostname bilgileri |
-| **SessionService** | `session.py` | Oturumu kilitleme, çıkış, yeniden başlatma |
+| **Katman 5: Uygulamalar** | PySide6, Qt6, Python 3 | Son kullanıcı uygulamaları (`vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`) |
+| **Katman 4: Masaüstü Kabuğu** | PySide6, `VitreWindowManager`, `qvitre` | Paneller, Dock, Uygulama Menüsü, Çalışma Alanı Çubuğu, Bildirim Merkezi, OSD, Kilit Ekranı |
+| **Katman 3: Çekirdek & Servisler** | Python `ctypes`, `dbus`, `asyncio`, PAM | Servis tekilleri, yapılandırma deposu, olay veri yolu ve donanım iletişimi |
+| **Katman 2: Bileştirici ve Oturum** | `labwc`, `wlroots`, `xwayland` | Wayland pencere yönetimi, giriş olayları dağıtımı, sunucu kenarlık baypası |
+| **Katman 1: Sistem Tabanı** | Debian GNU/Linux 12/13, systemd, GRUB2 | Linux çekirdeği, aygıt sürücüleri, PipeWire ses yönlendirmesi, Plymouth açılış teması |
 
 ---
 
-## Frontend: Masaüstü Kabuğu
+## 4. Vitre Masaüstü Kabuğu (`vitre-shell`)
 
-### Dosya Organizasyonu
+Masaüstü kabuğu (`src/vitre_shell/main.py`), masaüstü yaşam döngüsünü ve katmanlarını yönetir:
 
-```
-src/linos_shell/ui/
-├── index.html              # HTML iskeleti (DOM yapısı)
-├── css/
-│   ├── style.css           # Çekirdek stiller (tema, panel, dock, pencere yöneticisi)
-│   └── apps/               # Uygulamaya özel stiller
-│       ├── terminal.css
-│       ├── store.css
-│       ├── settings.css
-│       ├── files.css
-│       └── sysmon.css
-└── js/
-    ├── app.js              # LinOSShell ana orkestrasyon sınıfı
-    └── apps/               # Uygulamaya özel JavaScript modülleri
-        ├── terminal.js     # LinOSTerminal
-        ├── store.js        # LinOSStore
-        ├── settings.js     # LinOSSettings
-        ├── files.js        # LinOSFiles
-        └── sysmon.js       # LinOSSysMon
-```
-
-### `LinOSShell` Sınıfı (`app.js`)
-
-Ana orkestrasyon motorudur. Sorumlulukları:
-
-| Alan | Sorumluluk |
-| :--- | :--- |
-| **Durum Yönetimi** | Tema, panel modu, dock yapılandırması, duvar kağıdı |
-| **Pencere Yönetimi** | Açma, kapatma, sürükleme, boyutlandırma, z-sıralaması |
-| **Dock / Taskbar** | Sabitlenmiş uygulamalar, çalışan uygulama göstergeleri |
-| **Panel Sistemi** | Üst ve alt panel, saat, durum simgeleri |
-| **Uygulama Başlatıcı** | Panel ve tam ekran grid, arama, filtreleme |
-| **Bildirimler** | Toast bildirim sistemi |
-| **Hızlı Ayarlar** | Wi-Fi, ses, parlaklık ve pil popup'ı |
-| **Masaüstü Kısayolları** | Sürükleme, seçme, düzenleme, silme |
-| **Uygulama Delegasyonu** | Alt modüllere render işini aktarma |
-
-### Başlatma Akışı
+### Bileşen Hiyerarşisi
 
 ```
-DOMContentLoaded
-    │
-    ├── new LinOSShell()
-    │   ├── Durum yükleme (localStorage)
-    │   ├── Uygulama modüllerini örnekleme
-    │   │   ├── new LinOSTerminal(this)
-    │   │   ├── new LinOSStore(this)
-    │   │   ├── new LinOSSettings(this)
-    │   │   ├── new LinOSFiles(this)
-    │   │   └── new LinOSSysMon(this)
-    │   ├── Tema uygulama
-    │   └── Panel yapılandırma
-    │
-    └── this.init()
-        ├── Duvar kağıdı yükleme
-        ├── Dock render
-        ├── Panel render
-        ├── Saat başlatma
-        ├── Event listener kurulumu
-        ├── Masaüstü kısayolları yükleme
-        └── Oturum dialogu hazırlama
+DesktopWindow (QWidget)
+├── WallpaperWidget (En-boy oranını koruyan QPainter arka planı)
+├── DesktopMarqueeLayer (Çoklu simge seçimi ve masaüstü kısayol ızgarası)
+├── VitreWindowManager (Gömülü uygulama pencerelerini barındıran pencere yöneticisi)
+├── TopPanel / BottomPanel (PanelContainer)
+│   ├── BrandButton (Cyan elmas ikonlu uygulama başlatıcı tetikleyicisi)
+│   ├── WorkspaceBar (1-4 çalışma alanı geçiş çubuğu)
+│   ├── TaskbarGroup (Çalışan uygulamalar ve aktif pencere takibi)
+│   ├── StatusPill (Wi-Fi, Bluetooth, Ses, Pil ikon göstergesi)
+│   ├── ClockWidget (Biçimlendirilmiş tarih/saat ve takvim açıcı)
+│   └── NotificationBadgeButton (Okunmamış bildirim sayısı ve uçuş paneli açıcı)
+├── VitreDock (Sabitlenmiş uygulamalar ve yakınlaştırma animasyonlu kayan dock)
+├── AppLauncherFlyout (Kategorili XDG uygulama menüsü ve canlı arama)
+├── QuickSettingsFlyout (Ses/Parlaklık kaydırıcıları ve Wi-Fi/BT hızlı karoları)
+├── NotificationFlyout (Kapatılabilir zaman damgalı bildirim kartları)
+└── OSDOverlay (Ses, sessize alma ve parlaklık göstergesi ekran üstü katmanı)
 ```
 
 ---
 
-## Modüler Uygulama Mimarisi
+## 5. Entegre Pencere Yöneticisi (`VitreWindowManager`)
 
-Her dahili uygulama bağımsız bir JavaScript sınıfıdır. Ortak arayüz:
+`src/vitre_shell/core/window_manager.py` modülü, modüler Qt uygulamalarını tek bir masaüstü penceresi içinde çalıştırmayı sağlayan gelişmiş bir pencere yöneticisidir:
 
-```javascript
-class LinOSAppModule {
-    constructor(shell) {
-        this.shell = shell;  // Ana LinOSShell referansı
-    }
+### Pencere Yaşam Döngüsü ve Özellikleri
 
-    render(container) {
-        // DOM container'a uygulamanın HTML'ini yazar
-        // Olay dinleyicilerini bağlar
-    }
-}
+1. **Kenarlıksız Akrilik Kapsayıcı (`VitreWindowContainer`)**:
+   - **Başlık Çubuğu**: Başlık, ikon, simge durumuna küçültme, ekranı kaplama/geri yükleme ve kapatma butonları.
+   - **Akrilik Kenarlıklar ve Gölgeler**: Yuvarlatılmış köşeli 9-dilim QPainter çizimi ve dış gölge katmanı (`QGraphicsDropShadowEffect`).
+   - **Z-Sıralama Yönetimi**: Pencereler dinamik katmanlama ile yönetilir; tıklanan pencere en üst odak katmanına geçer.
+2. **Güvenli Çalışma Alanı Hesaplaması**:
+   - Panel yapılandırmasına göre pencere büyütme geometrisini otomatik ayarlar:
+     - *Çift Panel Modu*: Üst ve alt paneller hariç tutularak güvenli alanda kaplama yapılır.
+     - *Tek Alt Panel Modu*: Üst kenara (`y = 0`) kadar büyütülür, alt panel alanı korunur.
+     - *Gizli / Dock Modu*: Tam ekran çalışma alanı.
+3. **2D Sürükleyerek Kaydırma ve Boyutlandırma**:
+   - 8 yönlü kenar boyutlandırma tutamaçları (K, G, D, B, KD, KB, GD, GB) ve akıllı sürükle-kaydır desteği.
+4. **Dock Simge Durumuna Küçültme ve Geri Yükleme**:
+   - Küçültme işleminde dock ikonuna doğru animasyon uygulanır. Dock ikonuna tıklandığında pencere geri yüklenir veya odak kazanır.
+
+---
+
+## 6. Tema Motoru ve Dinamik HSL Renk Belirteçleri
+
+`src/vitre_shell/theme.py` ve `src/vitre_shell/qvitre/` modülleri, sistemin görsel kimliğini oluşturur.
+
+### HSL Renk Modeli ve Cam Belirteçleri
+
+| Belirteç Adı | Koyu Mod Değeri | Açık Mod Değeri | Kullanım Alanı |
+| :--- | :--- | :--- | :--- |
+| `accent` | `#38bdf8` (Camgöbeği 400) | `#0284c7` (Camgöbeği 600) | Ana marka rengi, butonlar, aktif göstergeler |
+| `bg_glass` | `rgba(15, 23, 42, 0.72)` | `rgba(255, 255, 255, 0.78)` | Ana paneller, kayan dock, pencere gövdeleri |
+| `card_bg` | `rgba(30, 41, 59, 0.65)` | `rgba(241, 245, 249, 0.75)` | Ayar kartları, menüler, mağaza ızgara öğeleri |
+| `border_glass` | `rgba(255, 255, 255, 0.12)` | `rgba(0, 0, 0, 0.08)` | Dış akrilik cam kenar çizgileri |
+| `text_main` | `#f8fafc` (Açık Gri 50) | `#0f172a` (Koyu Gri 900) | Başlıklar ve ana metinler |
+| `text_muted` | `#94a3b8` (Gri 400) | `#64748b` (Gri 500) | Açıklamalar ve ikincil metinler |
+
+### Vektör İkon Motoru (`SvgIconHelper`)
+
+- `src/vitre_shell/qvitre/svgicons.py` modülü, 60'tan fazla sistem ikonu için dinamik vektör SVG çizimi sağlar.
+- Renk belirteçlerini anında SVG dolgu ve çizgi renklerine uygulayarak yüksek çözünürlüklü (4K) ekranlarda piksel bozulmasını tamamen önler.
+
+---
+
+## 7. Çekirdek Servisler ve Donanım Entegrasyonu
+
+Sistem servisleri `src/vitre_shell/services/` altında tekil (singleton) olarak tanımlanır ve `src/vitre_shell/bridge.py` içindeki `ServiceBridge` tarafından koordine edilir:
+
+- **AudioService (`audio.py`)**: PipeWire ve WirePlumber (`wpctl`) ile ses seviyesi, sessize alma ve VU-metre verilerini yönetir.
+- **NetworkService (`network.py`)**: NetworkManager üzerinden D-Bus / `nmcli` kullanarak Wi-Fi taraması ve Ethernet/VPN bağlantılarını denetler.
+- **BatteryService (`battery.py`)**: UPower arayüzü ile pil yüzdesi, şarj durumu ve güç tüketimini okur.
+- **BluetoothService (`bluetooth.py`)**: BlueZ servisi üzerinden aygıt eşleştirme ve ses bağlantılarını yönetir.
+- **AuthService (`auth_service.py`)**: `libpam.so.0` kütüphanesini Python `ctypes` ile doğrudan çağırarak PAM kimlik doğrulamasını, parola değişimini ve Canlı ISO girişini sağlar.
+- **PackageManager (`package_manager.py`)**: APT işlemlerini (`install`, `update`, `remove`) arayüzü kilitlemeden arka planda çalıştırır.
+
+---
+
+## 8. Modüler Yerel Uygulamalar
+
+Artan Linux, hem `VitreWindowManager` içinde gömülü hem de bağımsız çalışabilen 4 yerel masaüstü uygulaması içerir:
+
 ```
-
-### Modül → Shell İletişimi
-
-Uygulama modülleri `this.shell` referansı üzerinden ana kabuk ile iletişim kurar:
-
-```javascript
-// Mağaza'dan uygulama açma
-this.shell.openApp('browser');
-
-// Toast bildirimi gösterme
-this.shell.showToast('Başlık', 'Açıklama', '🎉');
-
-// Tema değiştirme (Ayarlar'dan)
-this.shell.toggleTheme();
-
-// Başlatıcı uygulama listesini güncelleme
-this.shell.renderLauncherApps();
-```
-
-### Shell → Modül Delegasyonu
-
-`LinOSShell.renderAppContent()` bir pencere açıldığında ilgili modülün `render()` metodunu çağırır:
-
-```javascript
-renderAppContent(appId, containerId) {
-    const container = document.getElementById(containerId);
-    if (appId === 'terminal')      this.terminalApp.render(container);
-    if (appId === 'store')         this.storeApp.render(container);
-    if (appId === 'settings')      this.settingsApp.render(container);
-    if (appId === 'files')         this.filesApp.render(container);
-    if (appId === 'sysmon')        this.sysmonApp.render(container);
-    if (appId === 'calculator')    this.calculatorApp.render(container);
-    if (appId === 'texteditor')    this.textEditorApp.render(container);
-    if (appId === 'webbrowser')    this.webBrowserApp.render(container);
-    if (appId === 'drivermanager') this.driverManagerApp.render(container);
-}
-```
-
-### Geriye Uyumluluk Proxy Metodları
-
-Mevcut HTML `onclick` attribute'ları `linOS.openStoreAppDetail(...)` gibi doğrudan kabuk metodlarını çağırır. Bu çağrılar proxy metodları ile modüllere yönlendirilir:
-
-```javascript
-// app.js'deki proxy metodlar
-openStoreAppDetail(appId) { this.storeApp.openAppDetail(appId); }
-selectStoreTab(tab)       { this.storeApp.selectTab(tab); }
-selectSettingsTab(tab)    { this.settingsApp.selectTab(tab); }
+src/
+├── vitre_settings/   # Vitre Ayarlar Kontrol Merkezi (11 Kategori)
+├── vitre_terminal/   # Vitre Terminal (Sekmeli ve bölünmüş panelli emülatör)
+├── vitre_files/      # Vitre Dosyalar (Yerel dosya yöneticisi)
+└── vitre_store/      # Vitre Mağaza (Yazılım merkezi ve paket yöneticisi)
 ```
 
 ---
 
-## Yapılandırma Sistemi
+## 9. Önyükleme ve Kimlik Doğrulama Alt Sistemleri
 
-### Yapılandırma Dosyası
+### Plymouth Açılış Animasyonu (`config/plymouth/artan`)
 
-`config/linos-default-config.json` — Masaüstü ortamının tüm varsayılan ayarlarını tanımlar.
+- **Tema Dosyaları**: `artan.plymouth` ve `artan.script`.
+- **Görseller**: Nefes alan camgöbeği elmas logosu, 36 kareli akıcı döner yükleyici, ilerleme çubuğu ve LUKS şifreli disk açma kutusu.
 
-### Yapılandırma Bölümleri
+### Birleşik GRUB2 Teması (`config/grub/themes/artan`)
 
-```json
-{
-  "version": "1.0.0",
-  "theme":   { "mode", "accentColor", "blurEnabled", ... },
-  "panel":   { "mode", "height", "topFloating", "dockWidth", ... },
-  "dock":    { "enabled", "position", "size", "pinnedApps", ... },
-  "wallpaper": { "current", "mode", "slideshow", ... },
-  "launcher":  { "style", "columns", "hotkey", ... },
-  "notifications": { "enabled", "timeoutMs", "position", ... }
-}
-```
-
-### Çalışma Zamanı Durumu
-
-Frontend tarafında kullanıcı tercihleri `localStorage` ile kalıcı hale getirilir:
-
-| Anahtar | Depolanan Bilgi |
-| :--- | :--- |
-| `linos_state` | Tema, panel modu, dock yapılandırması |
-| `linos_launcher_state` | Görünüm modu, simge boyutu, sıralama |
-| `linos_installed_store_apps` | Yüklü mağaza uygulamaları |
-| `linos_pinned_apps` | Dock'a sabitlenmiş uygulamalar |
-| `linos_desktop_shortcuts` | Masaüstü kısayol pozisyonları |
+- **Tema Yapısı**: Yarı saydam akrilik cam kutu (`box_*.png`), yükseltilmiş mavi seçim kapsülü (`select_*.png`) ve dairesel vektör boot ikonları.
+- **Önyükleme Yapılandırması**: Hem BIOS (`grub-pc`) hem de UEFI (`grub-efi`) hedefleri için dinamik canlı çekirdek algılayıcılı `grub.cfg` üretir.
 
 ---
 
-## Wayland Oturum Akışı
+## 10. Wayland Oturumu ve Başlatma Yaşam Döngüsü
 
-Gerçek bir Debian sisteminde oturum açıldığında:
-
-```
-Giriş Ekranı (GDM / SDDM)
-    │
-    └── linos-session.desktop seçilir
-            │
-            └── /usr/bin/linos-session çalışır
-                    │
-                    ├── Ortam değişkenleri ayarlanır
-                    │   (XDG_CURRENT_DESKTOP=LinOS, Wayland, PipeWire...)
-                    │
-                    ├── PipeWire + WirePlumber başlatılır
-                    │
-                    ├── main.py --no-browser & (arka planda)
-                    │   └── HTTP sunucu + servisler başlatılır
-                    │
-                    └── exec labwc (Wayland compositor)
-                        └── LinOS kabuğu compositor içinde render edilir
-```
+1. **Giriş Yöneticisi**: `vitre-greeter` karşılama penceresini açar; kullanıcı PAM aracılığıyla giriş yapar.
+2. **Bileştirici Başlatma**: `labwc` bileştiricisi başlatılır (`config/wayland/labwc/rc.xml`).
+3. **Masaüstü Kabuğu**: `vitre-shell` masaüstü katmanı olarak yüklenir, donanım servisleri bağlanır ve paneller görüntülenir.
 
 ---
 
-## Paket Mimarisi
+## 11. Paketleme Mimarisi
 
-LinOS, Debian çoklu paket (multi-binary) mimarisini kullanır:
-
-```
-linos-desktop (Meta Paket)
-│
-├── Depends ──► linos-terminal
-├── Depends ──► linos-settings
-├── Depends ──► linos-store
-├── Depends ──► linos-files
-├── Depends ──► linos-sysmon
-├── Depends ──► linos-calculator
-├── Depends ──► linos-text-editor
-├── Depends ──► linos-web-browser
-├── Depends ──► linos-driver-manager
-│
-├── Depends ──► labwc | wayfire | sway
-├── Depends ──► pipewire, wireplumber
-├── Depends ──► network-manager, bluez, upower
-└── Depends ──► fonts-inter | fonts-dejavu
-```
-
-### Paket Dosya Yapısı
-
-Her alt paket şu dosyaları içerir:
+Artan Linux, `scripts/build_deb.py` aracıyla 5 modüler Debian paketine derlenir:
 
 ```
-linos-terminal/
-├── /usr/bin/linos-terminal                          # Başlatıcı shell scripti
-└── /usr/share/applications/linos-terminal.desktop   # XDG menü kaydı
+dist/
+├── vitre-desktop_1.0.0.202609-1_all.deb   # Masaüstü kabuğu, pencere yöneticisi, kilit ekranı, servisler
+├── vitre-settings_1.0.0.202609-1_all.deb  # Vitre Ayarlar Kontrol Merkezi
+├── vitre-terminal_1.0.0.202609-1_all.deb  # Vitre Terminal emülatörü
+├── vitre-files_1.0.0.202609-1_all.deb     # Vitre Dosyalar dosya yöneticisi
+└── vitre-store_1.0.0.202609-1_all.deb     # Vitre Mağaza yazılım merkezi
 ```
-
-`linos-desktop` meta paketi ise çekirdek masaüstü dosyalarını içerir:
-
-```
-linos-desktop/
-├── /usr/lib/linos/src/          # Python backend + Web UI kaynak kodları
-├── /usr/lib/linos/config/       # Yapılandırma dosyaları
-├── /usr/share/backgrounds/linos/  # Duvar kağıtları
-├── /usr/share/wayland-sessions/ # Oturum .desktop dosyası
-└── /usr/bin/linos-session       # Wayland oturum başlatıcı
-```
-
----
-
-## Tasarım Kararları
-
-### Neden Web Tabanlı UI?
-
-- **Hızlı Prototipleme** — HTML/CSS/JS ile görsel geliştirme çok hızlı
-- **Tema Esnekliği** — CSS değişkenleri ile anlık tema geçişi
-- **Taşınabilirlik** — Tarayıcıda önizleme, Wayland'da WebView olarak çalışma
-- **Modülerlik** — Her uygulama bağımsız bir JS dosyası
-
-### Neden Python Backend?
-
-- **Sistem Erişimi** — `subprocess`, `psutil`, `dbus` ile donanım iletişimi
-- **Hafiflik** — Standart kütüphane ile minimum bağımlılık
-- **Debian Uyumu** — Python 3 her Debian sisteminde mevcut
-
-### Neden Modüler Uygulama Dosyaları?
-
-- **Bakım Kolaylığı** — 4000 satırlık tek dosya yerine odaklanmış modüller
-- **Bağımsız Paketleme** — Her uygulama ayrı `.deb` olarak dağıtılabilir
-- **Paralel Geliştirme** — Farklı uygulamalar aynı anda geliştirilebilir
-- **Yeniden Kullanılabilirlik** — Modüller diğer projelerde kullanılabilir
-
-### Neden Debian?
-
-- **Kararlılık** — Debian Stable uzun vadeli güvenilirlik sunar
-- **Paket Ekosistemi** — 60.000+ paket ile geniş yazılım desteği
-- **Topluluk** — Büyük ve aktif geliştirici topluluğu
-- **Standartlar** — dpkg/apt ile standart paket yönetimi

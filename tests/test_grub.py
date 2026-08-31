@@ -1,5 +1,5 @@
 """
-LinOS GRUB Theme - Unit Tests
+Artan Linux GRUB Theme - Unit Tests
 Verifies GRUB2 theme structure, 9-slice assets, background images, and configuration files.
 """
 
@@ -9,10 +9,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-class TestLinOSGrubTheme(unittest.TestCase):
+class TestArtanGrubTheme(unittest.TestCase):
     def setUp(self):
         self.grub_dir = PROJECT_ROOT / "config" / "grub"
-        self.theme_dir = self.grub_dir / "themes" / "linos"
+        self.theme_dir = self.grub_dir / "themes" / "artan"
         self.icons_dir = self.theme_dir / "icons"
 
     def test_theme_txt_specification(self):
@@ -58,7 +58,7 @@ class TestLinOSGrubTheme(unittest.TestCase):
         self.assertGreater(logo.stat().st_size, 50)
 
         required_icons = [
-            "linos.png", "debian.png", "gnu-linux.png",
+            "artan.png", "debian.png", "gnu-linux.png",
             "recovery.png", "windows.png", "uefi.png", "reboot.png", "shutdown.png"
         ]
         for icon in required_icons:
@@ -67,11 +67,11 @@ class TestLinOSGrubTheme(unittest.TestCase):
             self.assertGreater(icon_path.stat().st_size, 50)
 
     def test_grub_config_and_installer(self):
-        """Tests linos-theme.cfg and install_theme.sh."""
-        cfg = self.grub_dir / "linos-theme.cfg"
+        """Tests artan-theme.cfg and install_theme.sh."""
+        cfg = self.grub_dir / "artan-theme.cfg"
         self.assertTrue(cfg.exists())
         content = cfg.read_text(encoding="utf-8")
-        self.assertIn('GRUB_THEME="/boot/grub/themes/linos/theme.txt"', content)
+        self.assertIn('GRUB_THEME="/boot/grub/themes/artan/theme.txt"', content)
         self.assertIn('GRUB_TIMEOUT=10', content)
         self.assertIn('GRUB_GFXMODE="1920x1080', content)
 
@@ -88,9 +88,9 @@ class TestLinOSGrubTheme(unittest.TestCase):
             self.assertTrue(g_dir.exists(), f"Missing bootloader directory: {target}")
 
             grub_cfg = (g_dir / "grub.cfg").read_text(encoding="utf-8")
-            self.assertIn("LinOS 1.0.0.202609 Live", grub_cfg)
-            self.assertIn("LinOS 1.0.0.202609 Live (amd64)", grub_cfg)
-            self.assertIn("/boot/grub/themes/linos/theme.txt", grub_cfg)
+            self.assertIn("Artan Linux 1.0.0.202609 Live", grub_cfg)
+            self.assertIn("Artan Linux 1.0.0.202609 Live (amd64)", grub_cfg)
+            self.assertIn("/boot/grub/themes/artan/theme.txt", grub_cfg)
             self.assertIn("live_kernel", grub_cfg)
             self.assertIn("grub_platform", grub_cfg)
 
@@ -100,16 +100,16 @@ class TestLinOSGrubTheme(unittest.TestCase):
         self.assertTrue(sys_dir.exists())
 
         os_rel = (sys_dir / "os-release").read_text(encoding="utf-8")
-        self.assertIn('NAME="LinOS"', os_rel)
-        self.assertIn('PRETTY_NAME="LinOS Linux 1.0.0.202609 (amd64)"', os_rel)
-        self.assertIn('ID=linos', os_rel)
+        self.assertIn('NAME="Artan Linux"', os_rel)
+        self.assertIn('PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"', os_rel)
+        self.assertIn('ID=artan', os_rel)
 
         lsb_rel = (sys_dir / "lsb-release").read_text(encoding="utf-8")
-        self.assertIn('DISTRIB_ID=LinOS', lsb_rel)
+        self.assertIn('DISTRIB_ID=Artan', lsb_rel)
         self.assertIn('DISTRIB_RELEASE=1.0.0.202609', lsb_rel)
 
         hostname = (sys_dir / "hostname").read_text(encoding="utf-8")
-        self.assertIn("linos", hostname)
+        self.assertIn("artan", hostname)
 
 
 if __name__ == "__main__":

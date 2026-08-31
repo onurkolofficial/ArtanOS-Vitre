@@ -1,12 +1,12 @@
-Source: linos-desktop
+Source: vitre-desktop
 Section: x11
 Priority: optional
-Maintainer: LinOS Core Team <dev@linos.org>
+Maintainer: Artan Linux Core Team <dev@artanlinux.org>
 Build-Depends: debhelper-compat (= 13), python3, dh-python
 Standards-Version: 4.6.2
-Homepage: https://github.com/linos-project
+Homepage: https://github.com/onurkolofficial/ArtanOS-Vitre
 
-Package: linos-desktop
+Package: vitre-desktop
 Architecture: all
 Depends: ${misc:Depends}, ${python3:Depends},
  python3,
@@ -24,8 +24,8 @@ Depends: ${misc:Depends}, ${python3:Depends},
  fonts-inter | fonts-dejavu,
  adwaita-icon-theme | papirus-icon-theme,
  alsa-utils
-Description: LinOS Native Desktop Environment (PySide6 Shell)
+Description: Vitre Desktop Environment (PySide6 Shell) for Artan Linux
  A modern, modular, and lightweight Wayland-based desktop environment
- with a native PySide6 shell for the Debian-based LinOS Linux distribution.
+ with a native PySide6 shell for the Debian-based Artan Linux distribution.
  Includes a status panel, dock, application launcher, dynamic wallpaper
  engine, and a notification daemon.

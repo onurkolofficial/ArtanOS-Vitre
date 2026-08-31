@@ -1,3 +1,0 @@
-"""
-LinOS Store Views Package
-"""

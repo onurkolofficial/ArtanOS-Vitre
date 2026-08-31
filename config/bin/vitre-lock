@@ -1,0 +1,18 @@
+#!/bin/sh
+# Vitre Lock Screen Launcher
+DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+export PYTHONPATH="$DIR:/usr/lib/artan:/usr/lib/vitre:$PYTHONPATH"
+exec python3 -c "
+import sys
+from PySide6.QtWidgets import QApplication
+from src.vitre_shell.core.config import config
+from src.vitre_shell.theme import Theme
+from src.vitre_shell.lock_screen import LockScreenOverlay
+
+app = QApplication(sys.argv)
+theme = Theme(config)
+lock = LockScreenOverlay(theme)
+lock.unlocked.connect(app.quit)
+lock.showFullScreen()
+sys.exit(app.exec())
+" "$@"

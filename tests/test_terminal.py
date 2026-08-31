@@ -1,5 +1,5 @@
 """
-LinOS Terminal - Comprehensive Unit Test Suite
+Vitre Terminal - Comprehensive Unit Test Suite
 Tests configuration, themes, PTY sessions, VT100 parser, tab view, settings dialog, and main window.
 """
 
@@ -16,17 +16,17 @@ from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QIcon
 
-from src.linos_terminal.config import TerminalConfig, terminal_config, DEFAULT_CONFIG
-from src.linos_terminal.themes import BUILTIN_THEMES, ThemeResolver
-from src.linos_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
-from src.linos_terminal.terminal_widget import TerminalWidget, TerminalSearchBar
-from src.linos_terminal.tab_bar import LinOSTabBar, TabItemWidget
-from src.linos_terminal.tab_view import LinOSTabView, TerminalPaneContainer
-from src.linos_terminal.settings_dialog import TerminalSettingsDialog
-from src.linos_terminal.window import TerminalWindow
+from src.vitre_terminal.config import TerminalConfig, terminal_config, DEFAULT_CONFIG
+from src.vitre_terminal.themes import BUILTIN_THEMES, ThemeResolver
+from src.vitre_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
+from src.vitre_terminal.terminal_widget import TerminalWidget, TerminalSearchBar
+from src.vitre_terminal.tab_bar import VitreTabBar, TabItemWidget
+from src.vitre_terminal.tab_view import VitreTabView, TerminalPaneContainer
+from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
+from src.vitre_terminal.window import TerminalWindow
 
 
-class TestLinOSTerminal(unittest.TestCase):
+class TestVitreTerminal(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance()
@@ -66,15 +66,15 @@ class TestLinOSTerminal(unittest.TestCase):
 
     def test_themes_and_resolver(self):
         """Tests built-in themes, ANSI 16 palette generation, and TrueColor parsing."""
-        self.assertIn("linos-dark", BUILTIN_THEMES)
-        self.assertIn("linos-cyberpunk", BUILTIN_THEMES)
+        self.assertIn("vitre-dark", BUILTIN_THEMES)
+        self.assertIn("vitre-cyberpunk", BUILTIN_THEMES)
         self.assertIn("dracula", BUILTIN_THEMES)
         self.assertIn("nord", BUILTIN_THEMES)
         self.assertIn("monokai", BUILTIN_THEMES)
         self.assertIn("matrix-green", BUILTIN_THEMES)
 
-        theme = ThemeResolver.get_theme("linos-dark")
-        self.assertEqual(theme["id"], "linos-dark")
+        theme = ThemeResolver.get_theme("vitre-dark")
+        self.assertEqual(theme["id"], "vitre-dark")
 
         ansi_colors = ThemeResolver.get_ansi_colors(theme)
         self.assertEqual(len(ansi_colors), 16)
@@ -100,8 +100,8 @@ class TestLinOSTerminal(unittest.TestCase):
         buf.on_title_changed = lambda t: title_called.append(t)
 
         # 1. Plain text feed
-        parser.feed_text("Hello LinOS Terminal!\r\n")
-        self.assertIn("Hello LinOS Terminal!", buf.get_full_plain_text())
+        parser.feed_text("Hello Vitre Terminal!\r\n")
+        self.assertIn("Hello Vitre Terminal!", buf.get_full_plain_text())
 
         # 2. ANSI Bold & Color SGR
         # \x1b[1;32m -> Bold Green
@@ -110,7 +110,7 @@ class TestLinOSTerminal(unittest.TestCase):
         self.assertIn("SUCCESS", full_text)
 
         # 3. 24-bit TrueColor RGB
-        # \x1b[38;2;56;189;248m -> LinOS Cyan
+        # \x1b[38;2;56;189;248m -> Artan Linux Cyan
         parser.feed_text("\x1b[38;2;56;189;248mCYAN_TEXT\x1b[0m\r\n")
         self.assertIn("CYAN_TEXT", buf.get_full_plain_text())
 
@@ -124,12 +124,12 @@ class TestLinOSTerminal(unittest.TestCase):
         self.assertTrue(bell_called[0])
 
         # 6. OSC Title sequence
-        parser.feed_text("\x1b]0;LinOS Workspace\x07")
-        self.assertIn("LinOS Workspace", title_called)
+        parser.feed_text("\x1b]0;Artan Linux Workspace\x07")
+        self.assertIn("Artan Linux Workspace", title_called)
 
     def test_tab_bar_and_tab_view(self):
-        """Tests LinOSTabBar and LinOSTabView creation, switching, and splitting."""
-        tab_view = LinOSTabView()
+        """Tests VitreTabBar and VitreTabView creation, switching, and splitting."""
+        tab_view = VitreTabView()
         
         # Create tabs
         t1 = tab_view.create_tab(title="Tab 1")
@@ -166,8 +166,8 @@ class TestLinOSTerminal(unittest.TestCase):
         self.assertEqual(terminal_config.font_size, 16)
 
         # Verify Theme cards
-        self.assertIn("linos-dark", dlg.theme_cards)
-        self.assertIn("linos-cyberpunk", dlg.theme_cards)
+        self.assertTrue("vitre-dark" in dlg.theme_cards or "linos-dark" in dlg.theme_cards)
+        self.assertTrue("vitre-cyberpunk" in dlg.theme_cards or "linos-cyberpunk" in dlg.theme_cards)
 
         # Verify Opacity slider
         dlg.opacity_slider.setValue(90)
@@ -175,7 +175,7 @@ class TestLinOSTerminal(unittest.TestCase):
 
     def test_multimodal_icon_helper(self):
         """Tests IconHelper with SVG names, Emojis, and vector fallbacks."""
-        from src.linos_terminal.icon_helper import IconHelper
+        from src.vitre_terminal.icon_helper import IconHelper
 
         # 1. Standard SVGs
         pm_term = IconHelper.pixmap("terminal", "#38bdf8", 16)

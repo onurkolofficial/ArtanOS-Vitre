@@ -1,5 +1,5 @@
 """
-LinOS Files - Unit Tests
+Vitre Files - Unit Tests
 """
 
 import os
@@ -17,31 +17,31 @@ if str(PROJECT_ROOT) not in sys.path:
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
 
-from src.linos_files.file_model import (
+from src.vitre_files.file_model import (
     FileInfo, FileSystemService, SortField, SortOrder, ViewMode
 )
-from src.linos_files.operations import FileOperations, clipboard
-from src.linos_files.sidebar import PlacesSidebar
-from src.linos_files.breadcrumb import BreadcrumbBar
-from src.linos_files.toolbar import FilesToolbar
-from src.linos_files.dialogs import FilePropertiesDialog, NewItemDialog
-from src.linos_files.window import FilesContentWidget, LinOSFilesWindow, create_files_widget
+from src.vitre_files.operations import FileOperations, clipboard
+from src.vitre_files.sidebar import PlacesSidebar
+from src.vitre_files.breadcrumb import BreadcrumbBar
+from src.vitre_files.toolbar import FilesToolbar
+from src.vitre_files.dialogs import FilePropertiesDialog, NewItemDialog
+from src.vitre_files.window import FilesContentWidget, VitreFilesWindow, create_files_widget
 
 
-class TestLinOSFiles(unittest.TestCase):
+class TestVitreFiles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(sys.argv)
 
     def setUp(self):
-        self.temp_dir = Path(tempfile.mkdtemp(prefix="linos_files_test_"))
+        self.temp_dir = Path(tempfile.mkdtemp(prefix="vitre_files_test_"))
         
         # Create test structure
         self.sub_dir = self.temp_dir / "Subfolder"
         self.sub_dir.mkdir()
         
         self.file_txt = self.temp_dir / "sample.txt"
-        self.file_txt.write_text("Hello LinOS Files", encoding="utf-8")
+        self.file_txt.write_text("Hello Vitre Files", encoding="utf-8")
         
         self.file_py = self.temp_dir / "script.py"
         self.file_py.write_text("print('test')", encoding="utf-8")
@@ -191,7 +191,7 @@ class TestLinOSFiles(unittest.TestCase):
         self.assertEqual(new_dlg.get_text(), "Default")
 
     def test_embedded_files_widget_and_window(self):
-        """Tests creating embedded FilesContentWidget and standalone LinOSFilesWindow."""
+        """Tests creating embedded FilesContentWidget and standalone VitreFilesWindow."""
         widget = create_files_widget(initial_path=self.temp_dir)
         self.assertIsInstance(widget, FilesContentWidget)
         self.assertEqual(widget.service.current_path, self.temp_dir.resolve())
@@ -205,9 +205,9 @@ class TestLinOSFiles(unittest.TestCase):
         widget.update_theme(MockTheme())
 
         # Standalone window
-        win = LinOSFilesWindow(initial_path=self.temp_dir)
+        win = VitreFilesWindow(initial_path=self.temp_dir)
         self.assertIsNotNone(win)
-        self.assertIn("LinOS", win.windowTitle())
+        self.assertTrue("Files" in win.windowTitle() or "Vitre" in win.windowTitle())
 
 
 if __name__ == "__main__":

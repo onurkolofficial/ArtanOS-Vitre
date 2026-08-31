@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Vitre Terminal
+Name[tr]=Vitre Terminal
+Name[en]=Vitre Terminal
+Comment=Modern ve sekmeli Artan Linux terminal emülatörü
+Comment[tr]=Modern ve sekmeli Artan Linux terminal emülatörü
+Comment[en]=Modern and tabbed Artan Linux terminal emulator
+Exec=vitre-terminal
+Icon=utilities-terminal
+Categories=System;TerminalEmulator;Utility;
+Keywords=Terminal;Console;Shell;Bash;Zsh;Command;Prompt;Komut;Kabuk;
+StartupNotify=true
+Terminal=false

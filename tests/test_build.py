@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-LinOS Debian package build & integrity tests.
+Artan Linux Debian package build & integrity tests.
 Builds every .deb defined in the build_deb manifest and verifies the artifacts in dist/.
 
 Run:
@@ -27,7 +27,7 @@ class TestDebBuild(unittest.TestCase):
     def test_manifest_is_consistent(self):
         names = [p["name"] for p in PACKAGES]
         self.assertEqual(len(names), len(set(names)), "Paket isimleri benzersiz olmalı")
-        self.assertIn("linos-desktop", names)
+        self.assertIn("vitre-desktop", names)
         for pkg in PACKAGES:
             for key in ("name", "section", "summary", "body", "depends", "files"):
                 self.assertIn(key, pkg, f"{pkg.get('name', '?')} paketinde '{key}' eksik")

@@ -1,4 +1,4 @@
-# LinOS Debian Live ISO Package List (Debian 13 Trixie / Testing)
+# Artan Linux Debian Live ISO Package List (Debian 13 Trixie / Testing)
 # Base System & Linux Kernel
 linux-image-amd64
 linux-headers-amd64
@@ -82,7 +82,7 @@ fonts-noto-color-emoji
 papirus-icon-theme
 adwaita-icon-theme
 
-# Python Runtime for LinOS Shell
+# Python Runtime for Vitre Shell
 python3
 python3-pip
 python3-psutil

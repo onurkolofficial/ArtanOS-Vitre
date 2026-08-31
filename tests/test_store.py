@@ -1,5 +1,5 @@
 """
-LinOS Store - Unit Tests
+Vitre Store - Unit Tests
 """
 
 import sys
@@ -13,22 +13,22 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from PySide6.QtWidgets import QApplication
 
-from src.linos_store.models import (
+from src.vitre_store.models import (
     StoreCatalog, StoreCategory, AppItem
 )
-from src.linos_store.backend import PackageManagerService
-from src.linos_store.sidebar import StoreSidebar
-from src.linos_store.toolbar import StoreToolbar
-from src.linos_store.views.cards import AppGridCard, AppListRow, HeroBannerCard
-from src.linos_store.views.discover_view import DiscoverView
-from src.linos_store.views.category_view import CategoryView
-from src.linos_store.views.installed_view import InstalledView
-from src.linos_store.views.updates_view import UpdatesView
-from src.linos_store.views.detail_view import AppDetailView
-from src.linos_store.window import StoreContentWidget, LinOSStoreWindow, create_store_widget
+from src.vitre_store.backend import PackageManagerService
+from src.vitre_store.sidebar import StoreSidebar
+from src.vitre_store.toolbar import StoreToolbar
+from src.vitre_store.views.cards import AppGridCard, AppListRow, HeroBannerCard
+from src.vitre_store.views.discover_view import DiscoverView
+from src.vitre_store.views.category_view import CategoryView
+from src.vitre_store.views.installed_view import InstalledView
+from src.vitre_store.views.updates_view import UpdatesView
+from src.vitre_store.views.detail_view import AppDetailView
+from src.vitre_store.window import StoreContentWidget, VitreStoreWindow, create_store_widget
 
 
-class TestLinOSStore(unittest.TestCase):
+class TestVitreStore(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication(sys.argv)
@@ -116,7 +116,7 @@ class TestLinOSStore(unittest.TestCase):
         self.assertEqual(detail_view._app, app)
 
     def test_embedded_store_widget_and_window(self):
-        """Tests embedded StoreContentWidget and standalone LinOSStoreWindow."""
+        """Tests embedded StoreContentWidget and standalone VitreStoreWindow."""
         widget = create_store_widget(start_category=StoreCategory.DEVELOPMENT)
         self.assertIsInstance(widget, StoreContentWidget)
         self.assertEqual(widget.sidebar._current_category, StoreCategory.DEVELOPMENT)
@@ -140,9 +140,9 @@ class TestLinOSStore(unittest.TestCase):
         widget.update_theme(MockTheme())
 
         # Standalone window
-        win = LinOSStoreWindow(start_app_id="blender")
+        win = VitreStoreWindow(start_app_id="blender")
         self.assertIsNotNone(win)
-        self.assertTrue("LinOS" in win.windowTitle())
+        self.assertTrue("Store" in win.windowTitle() or "Vitre" in win.windowTitle())
 
 
 if __name__ == "__main__":

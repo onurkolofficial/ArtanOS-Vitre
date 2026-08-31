@@ -1,20 +1,21 @@
 <div align="center">
 
-# 🔺 LinOS Linux
+# 🔺 Artan Linux
 
 **Modern & Frosted Acrylic Desktop Operating System Built on Debian**
 
-[![Debian](https://img.shields.io/badge/Base-Debian%2012%20Bookworm%20%2F%2013%20Trixie-A81D33?logo=debian&logoColor=white)](#)
-[![Display](https://img.shields.io/badge/Display%20Server-Wayland%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](#)
-[![Python](https://img.shields.io/badge/UI%20%26%20Services-PySide6%20%2F%20Qt6-3776AB?logo=python&logoColor=white)](#)
-[![License](https://img.shields.io/badge/License-GPL--3.0-blue)](#license)
-[![Version](https://img.shields.io/badge/Version-1.0.0.202609-brightgreen)](#)
+[![Base](https://img.shields.io/badge/Base-Debian%2012%20Bookworm%20%2F%2013%20Trixie-A81D33?logo=debian&logoColor=white)](https://www.debian.org)
+[![Desktop](https://img.shields.io/badge/Desktop-Vitre%20DE%20(PySide6%2FQt6)-38bdf8?logo=qt&logoColor=white)](https://github.com/onurkolofficial/ArtanOS-Vitre)
+[![Display Server](https://img.shields.io/badge/Display%20Server-Wayland%20(labwc)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
+[![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
+[![Version](https://img.shields.io/badge/Version-1.0.0.202609-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
+[![Tests](https://img.shields.io/badge/Tests-108%20Passing-success)](tests/)
 
 <br>
 
-*LinOS is a modular, hardware-accelerated desktop environment built on Debian GNU/Linux with a native PySide6/Qt6 shell, frosted acrylic glass aesthetics, an in-shell window manager, and a unified GRUB2 bootloader.*
+*Artan Linux is a modern, modular, hardware-accelerated desktop operating system built on Debian GNU/Linux featuring **Vitre DE** — a native PySide6/Qt6 desktop environment with frosted acrylic glass aesthetics, an integrated window manager, modular native applications, Plymouth boot splash, and a unified GRUB2 bootloader.*
 
-[🇹🇷 Türkçe](README.tr.md)
+[🇹🇷 Türkçe](README.tr.md) • [🏗️ Architecture](docs/ARCHITECTURE.md) • [🔨 Build Guide](docs/BUILD.md) • [🧪 Testing](docs/TESTING.md)
 
 </div>
 
@@ -22,56 +23,64 @@
 
 ## ✨ Key Features
 
-- 🖥️ **Native PySide6 Desktop Shell** — Fast, hardware-accelerated desktop environment with dynamic blur and glassmorphism (`linos-shell`).
-- 🪟 **Embedded Window Manager (`LinOSWindowManager`)** — Integrated window orchestration with active focus, dynamic Z-ordering, dual/single panel modes, and dock previews.
-- 🎨 **Dynamic Dark & Light Themes** — Instant single-click switching with live HSL color token propagation.
-- 🛍️ **LinOS Store (`linos-store`)** — Software discovery showcase, 7 categorized catalogs, search indexing, detailed application views, and background APT package management.
-- 📁 **LinOS Files (`linos-files`)** — Modern file manager with Places sidebar, breadcrumb navigation bar, grid/list layouts, and MIME type handling.
-- 💻 **LinOS Terminal (`linos-terminal`)** — Tabbed & split-pane terminal emulator with ANSI VT100 parser, 8 built-in themes, and custom font rendering.
-- ⚙️ **LinOS Settings (`linos-settings`)** — 11-category system control center (wallpapers, display resolution, audio, network, bluetooth, power, language, etc.).
-- 🚀 **Fedora / Deepin Style Unified GRUB2 Theme** — 9-slice translucent glass card, elevated selection pill, circular vector icons, and unified BIOS/UEFI bootloading.
-- 🔊 **Modern Hardware Integration** — PipeWire audio backend, NetworkManager, UPower battery monitoring, BlueZ, and D-Bus services.
+- 🖥️ **Vitre DE Desktop Shell (`vitre-shell`)** — Pure native PySide6/Qt6 desktop environment with dynamic real-time blur, frosted acrylic glass styling, interactive top/bottom panels, workspace switcher, and flyout quick settings.
+- 🪟 **Integrated Window Manager (`VitreWindowManager`)** — Native in-shell window host managing titlebars, frosted glass acrylic borders, shadow layers, dynamic Z-ordering, dock previews, drag-scrolling, and multi-monitor geometry.
+- 🎨 **Dynamic Dark & Light Themes** — Single-click live theme switching with real-time HSL color token propagation across all shell components and standalone apps.
+- 🛍️ **Vitre Store (`vitre-store`)** — Modern software center featuring 7 categorized catalogs, live search indexing, rich app details, and asynchronous APT package installation/removal.
+- 📁 **Vitre Files (`vitre-files`)** — Native file manager with Places sidebar, breadcrumb navigation, grid/list view modes, MIME type handling, and file operation capabilities.
+- 💻 **Vitre Terminal (`vitre-terminal`)** — Feature-rich tabbed and split-pane terminal emulator with ANSI VT100/xterm parser, truecolor support, 8 built-in themes, and custom font rendering.
+- ⚙️ **Vitre Settings (`vitre-settings`)** — 11-category system control center for display & resolution, PipeWire audio, NetworkManager Wi-Fi/Ethernet, Bluetooth, power management, user accounts, and localization.
+- 🔒 **Vitre Greeter & Lock Screen (`vitre-greeter`, `vitre-lock`)** — Glassmorphic login and lock screen with PAM authentication, multi-user selector, and live ISO passwordless login fallback.
+- 💫 **Glowing Plymouth Boot Splash** — Vector cyan diamond logo with breathing glow animation, 36-frame rotating spinner, progress bar, and interactive LUKS password prompt.
+- 🚀 **Unified GRUB2 Theme** — 9-slice translucent glass card, elevated selection pill, circular vector boot icons, and unified BIOS/UEFI bootloaders.
+- 🔊 **Modern Hardware Integration** — PipeWire audio routing, NetworkManager, UPower battery monitoring, BlueZ, and D-Bus services.
 
 ---
 
 ## 📁 Project Structure
 
 ```
-LinOS_Linux/
-├── src/                          # Native PySide6 / Python 3 source code
-│   ├── linos_shell/              # Desktop shell and window manager
-│   │   ├── main.py               # Shell entrypoint & window orchestration
-│   │   ├── widgets.py            # Panels, dock, control center, notifications
-│   │   ├── bridge.py             # D-Bus & IPC bridge
-│   │   ├── theme.py              # Frosted glass styling & color token manager
-│   │   ├── core/                 # Core services
-│   │   │   ├── window_manager.py # LinOSWindowManager (embedded container host)
-│   │   │   ├── config.py         # JSON configuration manager
-│   │   │   └── event_bus.py      # Pub/Sub EventBus
-│   │   └── services/             # Hardware services (Audio, Network, Power…)
-│   ├── linos_settings/           # Control Center application
-│   ├── linos_terminal/           # Tabbed terminal emulator
-│   ├── linos_files/              # Native file manager
-│   └── linos_store/              # App Store & package manager
-├── config/                       # Configuration files & templates
+ArtanOS-Vitre/
+├── src/                          # Native PySide6 (Qt6) Python source code
+│   ├── vitre_shell/              # Vitre DE Desktop Shell & Window Manager
+│   │   ├── main.py               # Shell entrypoint & desktop lifecycle
+│   │   ├── widgets.py            # Panels, dock, status pills, control center
+│   │   ├── boot_splash.py        # Boot splash animation widget
+│   │   ├── greeter.py            # Login screen (VitreGreeter)
+│   │   ├── lock_screen.py        # Session lock overlay
+│   │   ├── bridge.py             # Hardware & service bridge
+│   │   ├── theme.py              # Frosted glass styling & HSL color tokens
+│   │   ├── qvitre/               # Core QWidget extensions & vector icons
+│   │   ├── core/                 # Window manager, config, event bus
+│   │   └── services/             # Audio, Network, Battery, Power, Auth services
+│   ├── vitre_settings/           # Vitre Settings Control Center
+│   ├── vitre_terminal/           # Vitre Terminal (tabbed & split-pane)
+│   ├── vitre_files/              # Vitre Files (native file manager)
+│   └── vitre_store/              # Vitre Store (software store & package manager)
+├── config/                       # Configuration files & system templates
 │   ├── grub/                     # GRUB2 theme & installer scripts
 │   ├── bootloaders/              # Live ISO GRUB configurations (grub-efi & grub-pc)
+│   ├── plymouth/                 # Plymouth boot splash theme & hook
 │   ├── system/                   # /etc/os-release, lsb-release, issue, hostname
-│   ├── bin/                      # CLI launchers
-│   ├── wayland/                  # labwc / Wayfire session scripts
-│   └── xdg/                      # XDG .desktop menu entries
-├── scripts/                      # Build & automation scripts
+│   ├── bin/                      # CLI launcher wrappers
+│   ├── wayland/                  # labwc / Wayfire compositor configurations
+│   └── xdg/                      # XDG .desktop menu entries & session descriptors
+├── scripts/                      # Build, test & automation scripts
 │   ├── build_deb.py              # 5 modular Debian (.deb) package builder
-│   ├── generate_grub_theme.py    # Unified GRUB theme, bootloader & system ID generator
-│   ├── run_qemu.sh               # QEMU test runner (Linux/WSL2)
-│   └── run_qemu.ps1              # QEMU test runner (Windows)
+│   ├── generate_grub_theme.py    # Unified GRUB theme & bootloader generator
+│   ├── generate_boot_splash.py   # Plymouth boot animation generator
+│   ├── run_qemu.sh               # QEMU live test runner (Linux/WSL2)
+│   └── run_qemu.ps1              # QEMU live test runner (Windows PowerShell)
 ├── build-iso/                    # Bootable Debian Live ISO build environment
-│   ├── build.sh                  # Live ISO builder (--bootloader "grub-pc,grub-efi")
-│   └── package-list.chroot       # ISO base package list
-├── wallpapers/                   # Curated HD wallpaper collection
-├── tests/                        # 46 automated unit tests
+│   ├── build.sh                  # Live ISO builder (live-build wrapper)
+│   └── package-list.chroot       # ISO base package dependencies
+├── wallpapers/                   # Curated HD wallpapers (Artan Dark & Light)
+├── tests/                        # 108 automated unit tests (100% pass)
 ├── Makefile                      # Universal task runner
 └── docs/                         # Comprehensive project documentation
+    ├── ARCHITECTURE.md           # Architecture design document
+    ├── BUILD.md                  # Build & Debian packaging guide
+    └── TESTING.md                # Testing strategy & validation guide
 ```
 
 ---
@@ -80,43 +89,50 @@ LinOS_Linux/
 
 ### Requirements
 
-- Python 3.10+
-- PySide6 (Qt 6.4+)
-- Debian 12 (Bookworm) / Debian 13 (Trixie) (for production desktop)
+- **Python**: 3.10+
+- **PySide6**: 6.4+ (Qt 6)
+- **Target OS**: Debian 12 (Bookworm) / Debian 13 (Trixie), or any modern Linux distribution
+- **Development**: Runs natively on Linux, Windows, or macOS
 
 ### Running Desktop in Development Preview
 
 ```bash
-# Clone repository
-git clone https://github.com/onurkolofficial/LinOS_Linux.git
-cd LinOS_Linux
+# Clone the repository
+git clone https://github.com/onurkolofficial/ArtanOS-Vitre.git
+cd ArtanOS-Vitre
 
-# Start shell preview
+# Start the Vitre Desktop shell
 make preview
 # or:
-python3 src/linos_shell/main.py
+python3 src/vitre_shell/main.py
+
+# Run individual applications standalone:
+python3 src/vitre_settings/main.py  # Vitre Settings
+python3 src/vitre_terminal/main.py  # Vitre Terminal
+python3 src/vitre_files/main.py     # Vitre Files
+python3 src/vitre_store/main.py     # Vitre Store
 ```
 
 ### Building Debian (.deb) Packages
 
 ```bash
-# Build all 5 modular packages:
+# Build all 5 modular packages into dist/:
 make deb
 # or:
 python3 scripts/build_deb.py
 ```
 
-Built packages are written to `dist/`:
-* `linos-desktop_1.0.0.202609-1_all.deb`
-* `linos-settings_1.0.0.202609-1_all.deb`
-* `linos-terminal_1.0.0.202609-1_all.deb`
-* `linos-files_1.0.0.202609-1_all.deb`
-* `linos-store_1.0.0.202609-1_all.deb`
+Built packages:
+- `dist/vitre-desktop_1.0.0.202609-1_all.deb` — Desktop shell, window manager, greeter, lock screen & services
+- `dist/vitre-settings_1.0.0.202609-1_all.deb` — System Control Center
+- `dist/vitre-terminal_1.0.0.202609-1_all.deb` — Tabbed & split-pane terminal emulator
+- `dist/vitre-files_1.0.0.202609-1_all.deb` — Native file manager
+- `dist/vitre-store_1.0.0.202609-1_all.deb` — Software Store & package manager
 
 ### Running the Test Suite
 
 ```bash
-# Run all 46 unit tests:
+# Run all 108 automated unit tests:
 make test
 # or:
 python3 -m unittest discover -s tests -v
@@ -125,12 +141,12 @@ python3 -m unittest discover -s tests -v
 ### Building & Testing Live ISO
 
 ```bash
-# 1. Build ISO image (requires root)
+# 1. Build bootable ISO image (requires Debian/Ubuntu root or WSL2)
 make iso
 # or:
 cd build-iso && sudo ./build.sh
 
-# 2. Test in QEMU or VirtualBox
+# 2. Test ISO in QEMU:
 make qemu        # Legacy BIOS Mode
 make qemu-uefi   # UEFI Mode (Recommended)
 ```
@@ -139,15 +155,20 @@ make qemu-uefi   # UEFI Mode (Recommended)
 
 ## 📚 Documentation
 
+| Document | Description |
+| :--- | :--- |
+| [🏗️ Architecture Guide](docs/ARCHITECTURE.md) | Layered architecture, PySide6 components, D-Bus services, and window manager lifecycle |
+| [🔨 Build & Packaging Guide](docs/BUILD.md) | Debian packaging (`.deb`), ISO construction, dependencies, and deployment |
+| [🧪 Testing Guide](docs/TESTING.md) | 108-test automated suite, widget verification, PAM testing, and mock fallbacks |
 
 ---
 
 ## 🤝 Contributing
 
 1. Fork this repository
-2. Create a new branch (`git checkout -b feature/new-feature`)
-3. Commit your changes (`git commit -m 'Add new feature'`)
-4. Push the branch (`git push origin feature/new-feature`)
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
 ---
@@ -160,7 +181,7 @@ This project is licensed under the [GPL-3.0 License](LICENSE).
 
 <div align="center">
 
-**LinOS Linux** — *The power of Debian, the elegance of modern design.*
+**Artan Linux** • **Vitre DE** — *The power of Debian, the elegance of modern design.*
 
 Developer: [Onur Kol](https://github.com/onurkolofficial)
 

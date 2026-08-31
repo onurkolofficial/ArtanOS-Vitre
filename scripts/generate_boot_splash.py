@@ -1,6 +1,6 @@
 """
-LinOS Boot Splash Animation Generator
-Generates the official LinOS Plymouth boot theme using the logo from config/grub/themes/linos.
+Artan Linux Boot Splash Animation Generator
+Generates the official Artan Linux Plymouth boot theme using the logo from config/grub/themes/linos.
 Creates smooth multi-frame cyan glow spinner, progress indicator, and Plymouth script.
 """
 
@@ -19,14 +19,14 @@ from PySide6.QtCore import Qt, QRectF, QPointF
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.linos_shell.qlinos.svgicons import SvgIconHelper
+from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 
 
 def generate_boot_logo(output_path: Path):
     """
-    Generates high-definition centered LinOS branding logo with glow.
+    Generates high-definition centered Artan Linux branding logo with glow.
     """
-    width = 400
+    width = 340
     height = 100
     img = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
@@ -50,22 +50,22 @@ def generate_boot_logo(output_path: Path):
     painter.drawEllipse(icon_x - 15, icon_y - 15, icon_size + 30, icon_size + 30)
 
     # 2. Cyan Diamond Logo Icon
-    icon_pix = SvgIconHelper.pixmap("linos", "#38bdf8", icon_size)
+    icon_pix = SvgIconHelper.pixmap("artan", "#38bdf8", icon_size)
     painter.drawPixmap(icon_x, icon_y, icon_pix)
 
-    # 3. Text "LinOS" in bold white
+    # 3. Text "Artan Linux" in bold white
     font_main = QFont("Inter", 36, QFont.Bold)
     font_main.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font_main)
     painter.setPen(QColor("#ffffff"))
-    painter.drawText(96, 62, "LinOS")
+    painter.drawText(96, 62, "Artan")
 
     # 4. Text "Linux" in light cyan
     font_sub = QFont("Inter", 36, QFont.Light)
     font_sub.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font_sub)
     painter.setPen(QColor("#38bdf8"))
-    painter.drawText(264, 62, "Linux")
+    painter.drawText(256, 62, "OS")
 
     painter.end()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,17 +205,17 @@ def generate_progress_bar_assets(output_dir: Path):
 
 def generate_plymouth_config_and_script(output_dir: Path):
     """
-    Generates linos.plymouth theme descriptor, daemon configuration, and linos.script engine code.
+    Generates artan.plymouth theme descriptor, daemon configuration, and artan.script engine code.
     """
-    plymouth_file = output_dir / "linos.plymouth"
+    plymouth_file = output_dir / "artan.plymouth"
     plymouth_content = """[Plymouth Theme]
-Name=LinOS Boot Splash
-Description=LinOS Modern Glowing Boot Animation
+Name=Artan Linux Boot Splash
+Description=Artan Linux Modern Glowing Boot Animation
 ModuleName=script
 
 [script]
-ImageDir=/usr/share/plymouth/themes/linos
-ScriptFile=/usr/share/plymouth/themes/linos/linos.script
+ImageDir=/usr/share/plymouth/themes/artan
+ScriptFile=/usr/share/plymouth/themes/artan/artan.script
 """
     # Enforce LF (Plymouth initramfs parser fails with CRLF from Windows checkout)
     plymouth_content = plymouth_content.replace("\r\n", "\n").replace("\r", "\n")
@@ -225,12 +225,12 @@ ScriptFile=/usr/share/plymouth/themes/linos/linos.script
     plymouthd_dir = PROJECT_ROOT / "config" / "plymouth"
     plymouthd_dir.mkdir(parents=True, exist_ok=True)
     plymouthd_conf = plymouthd_dir / "plymouthd.conf"
-    _plymouthd_text = "[Daemon]\nTheme=linos\nShowDelay=0\nDeviceTimeout=8\n"
+    _plymouthd_text = "[Daemon]\nTheme=artan\nShowDelay=0\nDeviceTimeout=8\n"
     plymouthd_conf.write_text(_plymouthd_text, encoding="utf-8", newline="\n")
 
-    script_file = output_dir / "linos.script"
+    script_file = output_dir / "artan.script"
     script_content = r"""# ===========================================================================
-# LinOS Modern Glowing Boot Splash Animation Script (Plymouth)
+# Artan Linux Modern Glowing Boot Splash Animation Script (Plymouth)
 # ===========================================================================
 
 # Screen Dimensions
@@ -338,15 +338,15 @@ Plymouth.SetQuitFunction(quit_callback);
 
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
-    output_dir = PROJECT_ROOT / "config" / "plymouth" / "linos"
+    output_dir = PROJECT_ROOT / "config" / "plymouth" / "artan"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[*] Building LinOS Plymouth Boot Splash Theme in {output_dir}...")
+    print(f"[*] Building Artan Linux Plymouth Boot Splash Theme in {output_dir}...")
     generate_boot_logo(output_dir / "logo.png")
     generate_spinner_frames(output_dir, frame_count=36, size=48)
     generate_progress_bar_assets(output_dir)
     generate_plymouth_config_and_script(output_dir)
-    print("[+] LinOS Boot Animation generated successfully!")
+    print("[+] Artan Linux Boot Animation generated successfully!")
 
 
 if __name__ == "__main__":

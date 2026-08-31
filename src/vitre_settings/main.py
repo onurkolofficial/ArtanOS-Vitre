@@ -1,0 +1,87 @@
+"""
+Artan Linux Control Center & Settings Application (Vitre Ayarlar)
+Entry point for launching the native Qt6 / PySide6 settings control center.
+"""
+
+import sys
+import argparse
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+# Add project root to sys.path
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QIcon
+from src.vitre_settings.window import SettingsWindow
+from src.vitre_shell.core.config import config
+from src.vitre_shell.theme import Theme
+from src.vitre_shell.services.system_info import system_info_service
+from src.vitre_shell.services.wallpaper_service import wallpaper_service
+from src.vitre_shell.services.audio import audio_service
+from src.vitre_shell.services.network import network_service
+
+
+def print_cli_summary():
+    """Print quick system stats to standard output."""
+    print("=" * 60)
+    print("  Artan Linux Kontrol Merkezi & Sistem Ayarları")
+    print("=" * 60)
+    stats = system_info_service.get_stats()
+    print(f"İşletim Sistemi : {stats['os_name']}")
+    print(f"Kernel Sürümü   : {stats['kernel']}")
+    print(f"Hostname        : {stats['hostname']}")
+    print(f"Bellek Kullanımı: {stats['mem_used_mb']}MB / {stats['mem_total_mb']}MB (%{stats['mem_percent']})")
+    print(f"Çalışma Süresi  : {stats['uptime']}")
+    print("-" * 60)
+    print(f"Aktif Duvar Kağıdı: {wallpaper_service.current_wallpaper}")
+    print(f"Ses Seviyesi      : %{audio_service.volume} (Mute: {audio_service.is_muted})")
+    print(f"Ağ Bağlantısı     : {network_service.ssid} (Wi-Fi: {network_service.wifi_enabled})")
+    print("=" * 60)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Artan Linux Native Settings Control Center")
+    parser.add_argument(
+        "-t", "--tab",
+        default="home",
+        help="Açılacak başlangıç sekmesi (home, network, bluetooth, appearance, desktop, panels, display, power, sound, language, datetime, about)"
+    )
+    parser.add_argument(
+        "--cli",
+        action="store_true",
+        help="Grafik arayüz yerine terminal özetini yazdır"
+    )
+    parser.add_argument(
+        "-v", "--version",
+        action="version",
+        version="Vitre Settings 1.0.0.202609 (Karakurt)"
+    )
+
+    args = parser.parse_args()
+
+    if args.cli:
+        print_cli_summary()
+        return 0
+
+    app = QApplication.instance()
+    if not app:
+        app = QApplication(sys.argv)
+
+    theme = Theme(config)
+    theme.apply(app)
+
+    window = SettingsWindow(start_tab=args.tab)
+    window.show()
+
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

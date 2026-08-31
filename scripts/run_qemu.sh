@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# LinOS Linux - QEMU Live ISO Test Runner
-# Launches the compiled LinOS Live ISO in QEMU with hardware acceleration,
+# Artan Linux - QEMU Live ISO Test Runner
+# Launches the compiled Artan Linux Live ISO in QEMU with hardware acceleration,
 # standard VGA display, USB tablet cursor, audio, and network.
 #
 # Usage:
@@ -20,7 +20,7 @@ ISO_PATH=""
 
 usage() {
   cat <<USAGE
-LinOS QEMU Test Başlatıcı
+Artan Linux QEMU Test Başlatıcı
 
 Kullanım: $0 [ISO_PATH] [seçenekler]
 
@@ -58,7 +58,7 @@ if [ -z "$VGA" ]; then
   fi
 fi
 
-DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/LinOS-1.0-amd64.iso"
+DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/Artan Linux-1.0-amd64.iso"
 DISK_IMAGE="$PROJECT_ROOT/build-iso/output/linos-test-disk.qcow2"
 DISK_SIZE="20G"
 
@@ -72,7 +72,7 @@ if [ ! -f "$ISO_PATH" ]; then
 fi
 
 echo "============================================================"
-echo "  🖥️  LinOS QEMU Test Başlatıcı"
+echo "  🖥️  Artan Linux QEMU Test Başlatıcı"
 echo "============================================================"
 
 # Check if QEMU is installed
