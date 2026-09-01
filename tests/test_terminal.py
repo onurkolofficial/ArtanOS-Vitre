@@ -146,10 +146,9 @@ class TestVitreTerminal(unittest.TestCase):
         tab_view.switch_prev_tab()
         self.assertEqual(tab_view.tab_bar.active_tab_id, t1)
 
-        # Split active tab
-        tab_view.split_active(Qt.Orientation.Horizontal)
+        # Split feature removed — container should stay single terminal
         container = tab_view.tab_containers[t1]
-        self.assertEqual(len(container.terminals), 2)
+        self.assertEqual(len(container.terminals), 1)
 
         # Close tab
         tab_view.close_tab(t2)
@@ -204,21 +203,58 @@ class TestVitreTerminal(unittest.TestCase):
         self.assertIsNotNone(win.titlebar)
         self.assertIsNotNone(win.tab_view)
         self.assertIsNotNone(win.settings_btn)
-        self.assertIsNotNone(win.split_h_btn)
-        self.assertIsNotNone(win.split_v_btn)
+        # Split buttons removed per new spec
+        self.assertIsNone(win.split_h_btn)
+        self.assertIsNone(win.split_v_btn)
         self.assertIsNotNone(win.search_btn)
         self.assertIsNotNone(win.quick_cmd_btn)
 
         # Verify buttons have icons
         self.assertFalse(win.settings_btn.icon().isNull())
-        self.assertFalse(win.split_h_btn.icon().isNull())
-        self.assertFalse(win.split_v_btn.icon().isNull())
         self.assertFalse(win.search_btn.icon().isNull())
         self.assertFalse(win.quick_cmd_btn.icon().isNull())
 
         # Verify initial tab exists
         self.assertGreaterEqual(win.tab_view.tab_bar.get_tab_count(), 1)
         win.close()
+
+    def test_create_terminal_widget_and_buttons(self):
+        """Tests embeddable create_terminal_widget, action buttons and grid resizing."""
+        from src.vitre_terminal.window import create_terminal_widget
+
+        w = create_terminal_widget()
+        self.assertIsInstance(w, VitreTabView)
+        self.assertIsNotNone(w.tab_bar.settings_btn)
+        self.assertIsNone(w.tab_bar.split_h_btn)
+        self.assertIsNone(w.tab_bar.split_v_btn)
+        self.assertIsNotNone(w.tab_bar.search_btn)
+        self.assertIsNotNone(w.tab_bar.quick_cmd_btn)
+
+        # Verify buttons have valid icons
+        self.assertFalse(w.tab_bar.settings_btn.icon().isNull())
+        self.assertFalse(w.tab_bar.search_btn.icon().isNull())
+        self.assertFalse(w.tab_bar.quick_cmd_btn.icon().isNull())
+
+        # Test terminal resize and grid recalculation
+        term = w.get_active_terminal()
+        self.assertIsNotNone(term)
+        w.resize(1000, 600)
+        w.show()
+        QApplication.processEvents()
+
+        initial_cols = term.buffer.cols
+        initial_rows = term.buffer.rows
+        self.assertGreater(initial_cols, 20)
+        self.assertGreater(initial_rows, 10)
+
+        # Resize to larger dimensions
+        w.resize(1200, 800)
+        QApplication.processEvents()
+        term.resizeEvent(None)
+        self.assertGreaterEqual(term.buffer.cols, initial_cols)
+        self.assertGreaterEqual(term.buffer.rows, initial_rows)
+
+        w.close()
 
 
 if __name__ == "__main__":

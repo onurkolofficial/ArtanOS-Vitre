@@ -26,6 +26,8 @@ from src.vitre_terminal.tab_view import VitreTabView
 from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
 from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
+from src.vitre_shell.services.auth_service import is_running_as_admin
+from src.vitre_shell.i18n import _
 
 RESIZE_MARGIN = 8
 
@@ -162,56 +164,12 @@ class TerminalWindow(QMainWindow):
         self.tab_view.main_layout.removeWidget(self.tab_view.tab_bar)
         titlebar_layout.addWidget(self.tab_view.tab_bar, 1)
 
-        # Action Buttons
-        # Split Horizontal
-        self.split_h_btn = QPushButton()
-        self.split_h_btn.setFixedSize(26, 26)
-        self.split_h_btn.setIcon(IconHelper.icon("split_horizontal", "#e2e8f0", 14))
-        self.split_h_btn.setIconSize(QSize(14, 14))
-        self.split_h_btn.setToolTip("Yatay Bölünmüş Panel (Ctrl+Shift+O)")
-        self.split_h_btn.clicked.connect(lambda: self.tab_view.split_active(Qt.Orientation.Horizontal))
-        self._style_header_btn(self.split_h_btn)
-        titlebar_layout.addWidget(self.split_h_btn)
-
-        # Split Vertical
-        self.split_v_btn = QPushButton()
-        self.split_v_btn.setFixedSize(26, 26)
-        self.split_v_btn.setIcon(IconHelper.icon("split_vertical", "#e2e8f0", 14))
-        self.split_v_btn.setIconSize(QSize(14, 14))
-        self.split_v_btn.setToolTip("Dikey Bölünmüş Panel (Ctrl+Shift+E)")
-        self.split_v_btn.clicked.connect(lambda: self.tab_view.split_active(Qt.Orientation.Vertical))
-        self._style_header_btn(self.split_v_btn)
-        titlebar_layout.addWidget(self.split_v_btn)
-
-        # Search Button
-        self.search_btn = QPushButton()
-        self.search_btn.setFixedSize(26, 26)
-        self.search_btn.setIcon(IconHelper.icon("search", "#e2e8f0", 13))
-        self.search_btn.setIconSize(QSize(13, 13))
-        self.search_btn.setToolTip("Terminalde Ara (Ctrl+Shift+F)")
-        self.search_btn.clicked.connect(self._trigger_search)
-        self._style_header_btn(self.search_btn)
-        titlebar_layout.addWidget(self.search_btn)
-
-        # Quick Commands Menu Button
-        self.quick_cmd_btn = QPushButton()
-        self.quick_cmd_btn.setFixedSize(26, 26)
-        self.quick_cmd_btn.setIcon(IconHelper.icon("zap", "#e2e8f0", 13))
-        self.quick_cmd_btn.setIconSize(QSize(13, 13))
-        self.quick_cmd_btn.setToolTip("Hızlı Komutlar Menüsü")
-        self.quick_cmd_btn.clicked.connect(self._show_quick_commands_menu)
-        self._style_header_btn(self.quick_cmd_btn)
-        titlebar_layout.addWidget(self.quick_cmd_btn)
-
-        # Settings Button (⚙️)
-        self.settings_btn = QPushButton()
-        self.settings_btn.setFixedSize(26, 26)
-        self.settings_btn.setIcon(IconHelper.icon("settings", "#e2e8f0", 14))
-        self.settings_btn.setIconSize(QSize(14, 14))
-        self.settings_btn.setToolTip("Terminal Ayarları (Yazı Boyutu, Renk Temaları...)")
-        self.settings_btn.clicked.connect(self.open_settings)
-        self._style_header_btn(self.settings_btn)
-        titlebar_layout.addWidget(self.settings_btn)
+        # Map action button references to tab_bar buttons (split removed)
+        self.split_h_btn = None
+        self.split_v_btn = None
+        self.search_btn = self.tab_view.tab_bar.search_btn
+        self.quick_cmd_btn = self.tab_view.tab_bar.quick_cmd_btn
+        self.settings_btn = self.tab_view.tab_bar.settings_btn
 
         # Window Controls (—, □, ✕)
         self.min_btn = QPushButton()
@@ -242,6 +200,32 @@ class TerminalWindow(QMainWindow):
         titlebar_layout.addWidget(self.close_btn)
 
         self.root_layout.addWidget(self.titlebar)
+
+        # Admin banner (only when running as root / elevated)
+        self._is_admin = is_running_as_admin()
+        if self._is_admin:
+            self.admin_banner = QFrame(self.central_widget)
+            self.admin_banner.setObjectName("terminalAdminBanner")
+            self.admin_banner.setFixedHeight(24)
+            self.admin_banner.setStyleSheet(
+                "QFrame#terminalAdminBanner { background: #dc2626; border-bottom: 1px solid #991b1b; }"
+            )
+            banner_layout = QHBoxLayout(self.admin_banner)
+            banner_layout.setContentsMargins(12, 0, 12, 0)
+            banner_layout.setSpacing(8)
+            shield_lbl = QLabel(self.admin_banner)
+            shield_lbl.setPixmap(IconHelper.pixmap("shield", "#ffffff", 13))
+            shield_lbl.setFixedSize(13, 13)
+            shield_lbl.setScaledContents(True)
+            banner_layout.addWidget(shield_lbl)
+            admin_lbl = QLabel(_("Yönetici Terminal — Root yetkileriyle çalışıyor"), self.admin_banner)
+            admin_lbl.setStyleSheet("color: #ffffff; font-weight: 600; font-size: 11px; background: transparent; border: none;")
+            banner_layout.addWidget(admin_lbl)
+            banner_layout.addStretch(1)
+            hint_lbl = QLabel(_("Dikkat: Tüm komutlar yönetici olarak çalışır"), self.admin_banner)
+            hint_lbl.setStyleSheet("color: rgba(255,255,255,0.90); font-size: 10px; background: transparent; border: none;")
+            banner_layout.addWidget(hint_lbl)
+            self.root_layout.addWidget(self.admin_banner)
 
         # 2. Main Content Area (Tab View Stack)
         self.root_layout.addWidget(self.tab_view, 1)
@@ -291,8 +275,6 @@ class TerminalWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+W"), self, lambda: self.tab_view.close_tab(self.tab_view.tab_bar.active_tab_id))
         QShortcut(QKeySequence("Ctrl+Tab"), self, self.tab_view.switch_next_tab)
         QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, self.tab_view.switch_prev_tab)
-        QShortcut(QKeySequence("Ctrl+Shift+O"), self, lambda: self.tab_view.split_active(Qt.Orientation.Horizontal))
-        QShortcut(QKeySequence("Ctrl+Shift+E"), self, lambda: self.tab_view.split_active(Qt.Orientation.Vertical))
         QShortcut(QKeySequence("Ctrl+,"), self, self.open_settings)
         QShortcut(QKeySequence("Ctrl+Shift+F"), self, self._trigger_search)
         QShortcut(QKeySequence("Alt+F10"), self, self._toggle_maximize)
@@ -339,9 +321,26 @@ class TerminalWindow(QMainWindow):
             self._apply_theme_style()
 
     def open_settings(self):
-        """Displays the modal Settings dialog."""
+        """Displays the non-modal Settings window (focus loss no longer hides/blocks)."""
+        try:
+            if hasattr(self, '_settings_dlg') and self._settings_dlg is not None:
+                try:
+                    if self._settings_dlg.isVisible():
+                        self._settings_dlg.raise_()
+                        self._settings_dlg.activateWindow()
+                        return
+                except RuntimeError:
+                    pass
+        except Exception:
+            pass
         dlg = TerminalSettingsDialog(self)
-        dlg.exec()
+        self._settings_dlg = dlg
+        dlg.show()
+        try:
+            dlg.raise_()
+            dlg.activateWindow()
+        except Exception:
+            pass
 
     def _trigger_search(self):
         term = self.tab_view.get_active_terminal()
@@ -396,7 +395,10 @@ class TerminalWindow(QMainWindow):
             self.close()
 
     def _on_active_title_changed(self, title: str):
-        self.setWindowTitle(f"Vitre Terminal — {title}" if title else "Vitre Terminal")
+        base = f"Vitre Terminal — {title}" if title else "Vitre Terminal"
+        if getattr(self, "_is_admin", False):
+            base += f"  [{_('Yönetici')}]"
+        self.setWindowTitle(base)
 
     def start_window_drag(self, event: QMouseEvent):
         """Called by children to initiate window movement."""
@@ -429,6 +431,18 @@ class TerminalWindow(QMainWindow):
                 self.max_btn.setIcon(IconHelper.icon("window_maximize", "#e2e8f0", 12))
                 self.max_btn.setToolTip("Ekranı Kapla (Alt+F10)")
             self._apply_theme_style()
+        elif event.type() == QEvent.Type.ActivationChange:
+            # Propagate activation to active terminal so cursor hides when window inactive
+            is_active = self.isActiveWindow()
+            term = self.tab_view.get_active_terminal()
+            if term:
+                if is_active and term.hasFocus() and term.config.cursor_blink:
+                    term.blink_timer.start(500)
+                    term.cursor_state = True
+                else:
+                    term.blink_timer.stop()
+                    term.cursor_state = False
+                term.update()
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:

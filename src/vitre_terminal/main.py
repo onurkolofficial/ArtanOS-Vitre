@@ -43,6 +43,13 @@ def main():
         default="",
         help="Terminalin açılacağı başlangıç çalışma dizini"
     )
+    # Alias for file manager / desktop widgets (backwards compat)
+    parser.add_argument(
+        "--dir",
+        dest="working_dir",
+        default=argparse.SUPPRESS,
+        help=argparse.SUPPRESS,
+    )
     parser.add_argument(
         "-t", "--title",
         dest="title",

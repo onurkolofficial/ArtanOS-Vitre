@@ -226,8 +226,11 @@ class AuthService:
         ])
 
         for c in candidates:
-            if c.is_file() and c.stat().st_size > 0:
-                return str(c.resolve())
+            try:
+                if c.is_file() and c.stat().st_size > 0:
+                    return str(c.resolve())
+            except (PermissionError, OSError):
+                continue
         return None
 
     def authenticate(self, username: str, password: str, service_name: str = "login") -> bool:
@@ -333,6 +336,21 @@ class AuthService:
         except Exception:
             pass
         return False
+
+    def is_running_as_admin(self) -> bool:
+        """Checks whether the current process is running with elevated privileges (root/admin)."""
+        try:
+            if sys.platform.startswith("win"):
+                try:
+                    import ctypes
+
+                    return ctypes.windll.shell32.IsUserAnAdmin() != 0
+                except Exception:
+                    return False
+            else:
+                return os.geteuid() == 0
+        except Exception:
+            return False
 
     def change_password(self, username: str, current_password: str, new_password: str, bypass_current: bool = False) -> tuple[bool, str]:
         """
@@ -478,3 +496,16 @@ class AuthService:
 
 
 auth_service = AuthService()
+
+
+def is_running_as_admin() -> bool:
+    """Standalone helper to check if current process is elevated (module-level)."""
+    try:
+        if sys.platform.startswith("win"):
+            import ctypes
+
+            return ctypes.windll.shell32.IsUserAnAdmin() != 0
+        else:
+            return os.geteuid() == 0
+    except Exception:
+        return False

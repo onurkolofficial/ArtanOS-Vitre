@@ -18,6 +18,7 @@ from PySide6.QtGui import QColor, QCursor, QDragEnterEvent, QDragMoveEvent, QDra
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_files.operations import ensure_default_user_folders
 
 
 class SidebarNavButton(QPushButton):
@@ -109,6 +110,7 @@ class PlacesSidebar(QFrame):
         self.theme = theme
         self.setObjectName("filesSidebar")
         self.setFixedWidth(200)
+        self.setAttribute(Qt.WA_StyledBackground, True)
 
         self._nav_buttons = {}
         self._current_path: Optional[Path] = None
@@ -117,20 +119,39 @@ class PlacesSidebar(QFrame):
         self.update_theme(self.theme)
 
     def _init_ui(self):
-        self.main_layout = QVBoxLayout(self)
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(0, 0, 0, 0)
+        outer_layout.setSpacing(0)
+
+        self.scroll = QScrollArea(self)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.scroll.setStyleSheet("background: transparent; border: none;")
+        if self.scroll.viewport():
+            self.scroll.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+            self.scroll.viewport().setStyleSheet("background: transparent;")
+
+        container = QWidget(self.scroll)
+        container.setAttribute(Qt.WA_TranslucentBackground, True)
+        container.setStyleSheet("background: transparent;")
+        self.main_layout = QVBoxLayout(container)
         self.main_layout.setContentsMargins(10, 14, 10, 14)
         self.main_layout.setSpacing(4)
 
         # Standard XDG User Dirs / Home Dirs
+        user_dirs = ensure_default_user_folders()
         home = Path.home()
         places = [
             ("home", _("Home"), "home", home),
-            ("desktop", _("Desktop"), "layout", home / "Desktop"),
-            ("documents", _("Documents"), "file_plus", home / "Documents"),
-            ("downloads", _("Downloads"), "package", home / "Downloads"),
-            ("music", _("Music"), "volume_high", home / "Music"),
-            ("pictures", _("Pictures"), "image", home / "Pictures"),
-            ("videos", _("Videos"), "video", home / "Videos"),
+            ("desktop", _("Desktop"), "layout", user_dirs.get("desktop", home / "Desktop")),
+            ("documents", _("Documents"), "file_plus", user_dirs.get("documents", home / "Documents")),
+            ("downloads", _("Downloads"), "package", user_dirs.get("downloads", home / "Downloads")),
+            ("music", _("Music"), "volume_high", user_dirs.get("music", home / "Music")),
+            ("pictures", _("Pictures"), "image", user_dirs.get("pictures", home / "Pictures")),
+            ("videos", _("Videos"), "video", user_dirs.get("videos", home / "Videos")),
             ("trash", _("Trash"), "trash", Path(os.path.expanduser("~/.local/share/Trash/files"))),
         ]
 
@@ -165,6 +186,8 @@ class PlacesSidebar(QFrame):
             self.main_layout.addWidget(btn)
 
         self.main_layout.addStretch(1)
+        self.scroll.setWidget(container)
+        outer_layout.addWidget(self.scroll)
 
     def _add_section_header(self, text: str):
         lbl = QLabel(text.upper())
@@ -212,21 +235,24 @@ class PlacesSidebar(QFrame):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
 
-        sb_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(0, 0, 0, 0.22)"
+        sb_bg = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(15, 23, 42, 0.35)"
         sb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         hdr_col = "rgba(15, 23, 42, 0.50)" if is_light else "rgba(255, 255, 255, 0.40)"
-        btn_col = "rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.75)"
-        btn_hover_bg = "rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"
-        btn_hover_border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
-        btn_active_bg = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.14)"
-        btn_active_border = "rgba(0, 0, 0, 0.18)" if is_light else "rgba(255, 255, 255, 0.24)"
-        btn_active_col = "#0f172a" if is_light else "#ffffff"
+        btn_col = "rgba(15, 23, 42, 0.80)" if is_light else "rgba(255, 255, 255, 0.80)"
+        btn_hover_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.08)"
+        btn_hover_border = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.12)"
+        btn_active_bg = "rgba(2, 132, 199, 0.12)" if is_light else "rgba(56, 189, 248, 0.16)"
+        btn_active_border = "rgba(2, 132, 199, 0.30)" if is_light else "rgba(56, 189, 248, 0.38)"
+        btn_active_col = "#0284c7" if is_light else "#38bdf8"
 
         self.setStyleSheet(f"""
             QFrame#filesSidebar {{
-                background: {sb_bg};
+                background-color: {sb_bg};
                 border-right: 1px solid {sb_border};
-                border-bottom-left-radius: 12px;
+            }}
+            QScrollArea {{
+                background: transparent;
+                border: none;
             }}
             QLabel#sidebarHeader {{
                 font-size: 10.5px;
@@ -239,8 +265,8 @@ class PlacesSidebar(QFrame):
             QPushButton#sidebarNavBtn {{
                 text-align: left;
                 min-height: 34px;
-                padding: 0px 10px;
-                border-radius: 7px;
+                padding: 0px 12px;
+                border-radius: 8px;
                 border: 1px solid transparent;
                 font-size: 12.5px;
                 font-weight: 500;
@@ -249,14 +275,19 @@ class PlacesSidebar(QFrame):
             }}
             QPushButton#sidebarNavBtn:hover {{
                 color: {btn_active_col};
-                background: {btn_hover_bg};
+                background-color: {btn_hover_bg};
                 border: 1px solid {btn_hover_border};
             }}
             QPushButton#sidebarNavBtn[active="true"] {{
                 color: {btn_active_col};
                 font-weight: 600;
-                background: {btn_active_bg};
+                background-color: {btn_active_bg};
                 border: 1px solid {btn_active_border};
+            }}
+            QPushButton#sidebarNavBtn[drag_over="true"] {{
+                color: {btn_active_col};
+                background-color: {btn_active_bg};
+                border: 1.5px dashed {btn_active_col};
             }}
         """)
 

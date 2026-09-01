@@ -13,6 +13,10 @@ from typing import List, Optional, Tuple
 from PySide6.QtCore import QObject, Signal
 
 from src.vitre_shell.i18n import _
+try:
+    from src.vitre_shell.core.event_bus import bus
+except Exception:
+    bus = None
 
 
 class FileClipboard:
@@ -53,6 +57,14 @@ class FileOperations(QObject):
     operation_failed = Signal(str)
 
     @classmethod
+    def _notify_change(cls):
+        if bus:
+            try:
+                bus.emit("files_changed", {})
+            except Exception:
+                pass
+
+    @classmethod
     def copy_items(cls, sources: List[Path], dest_dir: Path) -> bool:
         try:
             for src in sources:
@@ -63,6 +75,7 @@ class FileOperations(QObject):
                     shutil.copytree(src, target)
                 else:
                     shutil.copy2(src, target)
+            cls._notify_change()
             return True
         except Exception as e:
             return False
@@ -75,6 +88,7 @@ class FileOperations(QObject):
                 if target.exists():
                     target = cls._get_unique_target(dest_dir, src.name)
                 shutil.move(str(src), str(target))
+            cls._notify_change()
             return True
         except Exception as e:
             return False
@@ -109,6 +123,7 @@ class FileOperations(QObject):
                     if target.exists():
                         target = cls._get_unique_target(trash_dir, item.name)
                     shutil.move(str(item), str(target))
+            cls._notify_change()
             return True
         except Exception as e:
             return False
@@ -120,6 +135,7 @@ class FileOperations(QObject):
             if new_path.exists():
                 return False
             source.rename(new_path)
+            cls._notify_change()
             return True
         except Exception:
             return False
@@ -132,6 +148,7 @@ class FileOperations(QObject):
                 shutil.copytree(source, target)
             else:
                 shutil.copy2(source, target)
+            cls._notify_change()
             return True
         except Exception:
             return False
@@ -168,6 +185,7 @@ class FileOperations(QObject):
             folder_name = name if name else _("New Folder")
             target = cls.get_unique_name(parent_dir, folder_name)
             target.mkdir(parents=True, exist_ok=False)
+            cls._notify_change()
             return target
         except Exception:
             return None
@@ -183,6 +201,7 @@ class FileOperations(QObject):
             file_name = name if name else f"{_('New Document')}.txt"
             target = cls.get_unique_name(parent_dir, file_name)
             target.write_text(initial_content, encoding="utf-8")
+            cls._notify_change()
             return target
         except Exception:
             return None
@@ -225,14 +244,92 @@ class FileOperations(QObject):
             return False
 
     @classmethod
-    def open_in_terminal(cls, path: Path, bridge=None) -> bool:
-        """Launches terminal with working directory set to path."""
+    def open_in_terminal(cls, path: Path, bridge=None, as_admin: bool = False) -> bool:
+        """Launches terminal with working directory set to path. If as_admin, uses pkexec/runas."""
         try:
-            p_str = str(path.resolve() if path.is_dir() else path.parent.resolve())
+            p = path.resolve() if path.is_dir() else path.parent.resolve()
+            # Ensure directory exists; fallback to home
+            if not p.exists() or not p.is_dir():
+                p = Path.home()
+            p_str = str(p)
             if bridge and hasattr(bridge, "launch_app"):
-                bridge.launch_app(f"vitre-terminal --dir '{p_str}'")
+                if sys.platform == "win32":
+                    safe = p_str.replace('"', '\\"')
+                    cmd = f'vitre-terminal --working-directory \"{safe}\"'
+                else:
+                    import shlex
+
+                    cmd = f"vitre-terminal --working-directory {shlex.quote(p_str)}"
+                try:
+                    # Try as_admin aware launch
+                    bridge.launch_app(cmd, as_admin=as_admin)
+                except TypeError:
+                    # Fallback for old bridge without as_admin
+                    if as_admin:
+                        from src.vitre_shell.services.apps_manager import apps_manager
+
+                        apps_manager.launch(cmd, as_admin=True)
+                    else:
+                        bridge.launch_app(cmd)
+                return True
             else:
-                subprocess.Popen(["vitre-terminal", "--dir", p_str], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                # Direct launch without bridge
+                if as_admin:
+                    # Elevated launch via pkexec/runas
+                    try:
+                        from src.vitre_shell.services.apps_manager import apps_manager
+
+                        # Use apps_manager elevated helper
+                        cmd = f"vitre-terminal --working-directory \"{p_str}\"" if sys.platform == "win32" else f"vitre-terminal --working-directory {p_str}"
+                        # Use shlex for proper quoting on Linux
+                        if sys.platform != "win32":
+                            import shlex
+
+                            cmd = f"vitre-terminal --working-directory {shlex.quote(p_str)}"
+                        if apps_manager.launch(cmd, as_admin=True):
+                            return True
+                    except Exception:
+                        pass
+                # Try native binary first, fallback to python script for dev environment
+                try:
+                    if shutil.which("vitre-terminal"):
+                        subprocess.Popen(
+                            ["vitre-terminal", "--working-directory", p_str],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
+                    else:
+                        raise FileNotFoundError("vitre-terminal not in PATH")
+                except (FileNotFoundError, OSError):
+                    # Fallback: launch via python main.py
+                    try:
+                        _proj_root = Path(__file__).resolve().parent.parent.parent
+                        _term_script = _proj_root / "src" / "vitre_terminal" / "main.py"
+                        if _term_script.exists():
+                            base = [sys.executable, str(_term_script), "--working-directory", p_str]
+                            if as_admin:
+                                from src.vitre_shell.services.apps_manager import apps_manager
+
+                                if apps_manager._launch_elevated(base):
+                                    return True
+                            subprocess.Popen(
+                                base,
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                start_new_session=True,
+                            )
+                        else:
+                            subprocess.Popen(
+                                ["vitre-terminal", "--working-directory", p_str],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                            )
+                    except Exception:
+                        subprocess.Popen(
+                            ["vitre-terminal", "--working-directory", p_str],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                        )
             return True
         except Exception:
             return False
@@ -253,3 +350,49 @@ class FileOperations(QObject):
             if not cand.exists():
                 return cand
             counter += 1
+
+
+def ensure_default_user_folders(base_path: Optional[Path] = None) -> dict:
+    """
+    Ensures standard user directories exist:
+    - Belgeler (Documents)
+    - İndirilenler (Downloads)
+    - Müzik (Music)
+    - Resimler (Pictures)
+    - Videolar (Videos)
+    - Masaüstü (Desktop)
+    Creates them automatically if they do not exist.
+    """
+    home = (base_path or Path.home()).resolve()
+
+    dir_specs = {
+        "desktop": ("Masaüstü", "Desktop"),
+        "documents": ("Belgeler", "Documents"),
+        "downloads": ("İndirilenler", "Downloads"),
+        "music": ("Müzik", "Music"),
+        "pictures": ("Resimler", "Pictures"),
+        "videos": ("Videolar", "Videos"),
+    }
+
+    resolved = {}
+    for key, (tr_name, en_name) in dir_specs.items():
+        tr_path = home / tr_name
+        en_path = home / en_name
+
+        if tr_path.exists():
+            resolved[key] = tr_path
+        elif en_path.exists():
+            resolved[key] = en_path
+        else:
+            try:
+                from src.vitre_shell.i18n import _LANG
+                target = tr_path if _LANG == "tr" else en_path
+            except Exception:
+                target = tr_path
+            try:
+                target.mkdir(parents=True, exist_ok=True)
+                resolved[key] = target
+            except Exception:
+                resolved[key] = target
+
+    return resolved

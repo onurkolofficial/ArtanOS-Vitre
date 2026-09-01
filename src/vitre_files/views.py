@@ -13,10 +13,11 @@ from PySide6.QtWidgets import (
     QGridLayout, QMenu, QRubberBand, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QApplication, QStackedWidget, QLineEdit
 )
-from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect, QMimeData, QEvent, QUrl
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect, QMimeData, QEvent, QUrl, QItemSelection, QItemSelectionModel
 from PySide6.QtGui import (
     QPainter, QColor, QFont, QPen, QBrush, QCursor, QDrag, QMouseEvent,
-    QKeyEvent, QAction, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent
+    QKeyEvent, QAction, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent,
+    QContextMenuEvent
 )
 
 from src.vitre_shell.i18n import _
@@ -68,6 +69,7 @@ class FileGridCard(QFrame):
         self.setObjectName("fileGridCard")
         self.setFixedSize(100, 98)
         self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
         self.setToolTip(f"{file_info.name}\n{_('Type')}: {file_info.file_type}\n{_('Size')}: {file_info.size_str}\n{_('Modified')}: {file_info.modified_str}")
 
         self._is_selected = False
@@ -160,6 +162,10 @@ class FileGridCard(QFrame):
             super().mousePressEvent(event)
             return
 
+        self.setFocus()
+        if self.parent_view:
+            self.parent_view.setFocus()
+
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.pos()
             self.clicked.emit(self.file_info, event)
@@ -171,6 +177,23 @@ class FileGridCard(QFrame):
             event.accept()
             return
         super().mousePressEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent):
+        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
+            if not self._is_renaming:
+                if self.parent_view and hasattr(self.parent_view, "delete_requested"):
+                    self.parent_view.delete_requested.emit()
+                    event.accept()
+                    return
+        if event.key() == Qt.Key_F2 and not self._is_renaming:
+            self.start_rename()
+            event.accept()
+            return
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not self._is_renaming:
+            self.double_clicked.emit(self.file_info)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def contextMenuEvent(self, event):
         if self._is_renaming:
@@ -233,6 +256,8 @@ class FileGridCard(QFrame):
                 drag.setHotSpot(QPoint(18, 18))
                 drag.exec(Qt.CopyAction | Qt.MoveAction)
                 self._drag_start_pos = None
+                if self.parent_view and hasattr(self.parent_view, "request_refresh"):
+                    self.parent_view.request_refresh.emit()
                 return
         super().mouseMoveEvent(event)
 
@@ -368,6 +393,7 @@ class FilesGridView(QScrollArea):
     context_menu_requested = Signal(object) # (QPoint)
     request_refresh = Signal()
     items_moved = Signal(list, object)
+    delete_requested = Signal()
 
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
@@ -376,6 +402,7 @@ class FilesGridView(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setFocusPolicy(Qt.StrongFocus)
         self.no_drag_scroll = True
 
         if self.viewport():
@@ -436,12 +463,8 @@ class FilesGridView(QScrollArea):
             self.grid_layout.addWidget(card, i // cols, i % cols)
             self._cards.append(card)
 
-        if not files:
-            empty = QLabel(_("This folder is empty"), self.container)
-            empty.setObjectName("emptyLabel")
-            empty.setStyleSheet("color: rgba(255, 255, 255, 0.40); font-size: 13px; padding: 40px;")
-            empty.setAlignment(Qt.AlignCenter)
-            self.grid_layout.addWidget(empty, 0, 0, 1, max(1, cols))
+        # Empty state is now handled by centered overlay in FilesContentWidget
+        # (previous inline label removed to allow proper vertical centering)
 
     def _on_items_dropped(self, sources: List[Path], dest: Path):
         self.items_moved.emit(sources, dest)
@@ -501,6 +524,7 @@ class FilesGridView(QScrollArea):
             self._selected_items = [file_info]
 
         self._sync_card_selection()
+        self.setFocus()
         self.selection_changed.emit(self._selected_items)
 
     def _sync_card_selection(self):
@@ -565,7 +589,27 @@ class FilesGridView(QScrollArea):
                 self.context_menu_requested.emit(gp)
                 return True
 
+            elif et == QEvent.Type.KeyPress:
+                if event.key() == Qt.Key_Delete:
+                    # Don't delete while inline rename active
+                    if any(getattr(c, "_is_renaming", False) for c in self._cards):
+                        return super().eventFilter(watched, event)
+                    if self._selected_items:
+                        self.delete_requested.emit()
+                        return True
+
         return super().eventFilter(watched, event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
+            if any(getattr(c, "_is_renaming", False) for c in self._cards):
+                super().keyPressEvent(event)
+                return
+            if self._selected_items:
+                self.delete_requested.emit()
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
     def update_theme(self, theme=None):
         if theme:
@@ -595,30 +639,63 @@ class FilesGridView(QScrollArea):
 class FilesListView(QTableWidget):
     """
     Detailed column List View for files and folders.
-    Supports inline cell editing for rename and dragging files onto folders.
+    Supports inline cell editing for rename, resizable frosted header columns,
+    interactive column header sorting (Name, Type, Date, Size),
+    rubber band marquee multi-selection, right-click context menu, and drag-and-drop.
     """
     item_opened = Signal(object)          # (FileInfo)
     selection_changed = Signal(list)     # (List[FileInfo])
     context_menu_requested = Signal(object) # (QPoint)
+    sort_requested = Signal(object, object) # (SortField, SortOrder)
     request_refresh = Signal()
     items_moved = Signal(list, object)
+    delete_requested = Signal()
+
+    COLUMN_TO_SORT_FIELD = {
+        0: SortField.NAME,
+        1: SortField.TYPE,
+        2: SortField.DATE,
+        3: SortField.SIZE,
+    }
+    SORT_FIELD_TO_COLUMN = {
+        SortField.NAME: 0,
+        SortField.TYPE: 1,
+        SortField.DATE: 2,
+        SortField.SIZE: 3,
+    }
 
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("filesListView")
         self.setColumnCount(4)
-        self.setHorizontalHeaderLabels([_("Name"), _("Size"), _("Type"), _("Modified")])
-        self.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.setHorizontalHeaderLabels([_("Name"), _("Type"), _("Modified Date"), _("Size")])
+        
+        self._current_sort_field: SortField = SortField.NAME
+        self._current_sort_order: SortOrder = SortOrder.ASCENDING
+
+        header = self.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Interactive)
+        header.setSectionsMovable(True)
+        header.setStretchLastSection(False)
+        header.resizeSection(0, 280)
+        header.resizeSection(1, 140)
+        header.resizeSection(2, 170)
+        header.resizeSection(3, 110)
+        header.setAttribute(Qt.WA_StyledBackground, True)
+        header.setAttribute(Qt.WA_TranslucentBackground, True)
+        header.setSortIndicatorShown(True)
+        header.setSortIndicator(0, Qt.AscendingOrder)
+        header.sectionClicked.connect(self._on_header_section_clicked)
+
         self.verticalHeader().setVisible(False)
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setShowGrid(False)
         self.setFrameShape(QFrame.NoFrame)
+        self.setFocusPolicy(Qt.StrongFocus)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.no_drag_scroll = True
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
@@ -630,6 +707,11 @@ class FilesListView(QTableWidget):
             self.viewport().setAutoFillBackground(False)
             self.viewport().no_drag_scroll = True
             self.viewport().setAcceptDrops(True)
+            self.viewport().installEventFilter(self)
+
+        self.rubber_band = QRubberBand(QRubberBand.Rectangle, self.viewport())
+        self._marquee_active: bool = False
+        self._marquee_origin: QPoint = QPoint()
 
         self._files: List[FileInfo] = []
         self._drag_start_pos: Optional[QPoint] = None
@@ -639,8 +721,33 @@ class FilesListView(QTableWidget):
         self.itemSelectionChanged.connect(self._on_selection_changed)
         self.itemChanged.connect(self._on_item_changed)
 
-        self.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.customContextMenuRequested.connect(self._on_custom_context_menu)
+        self.update_theme(self.theme)
+
+    def _on_header_section_clicked(self, logical_index: int):
+        target_field = self.COLUMN_TO_SORT_FIELD.get(logical_index, SortField.NAME)
+        if target_field == self._current_sort_field:
+            if self._current_sort_order == SortOrder.ASCENDING:
+                self._current_sort_order = SortOrder.DESCENDING
+            else:
+                self._current_sort_order = SortOrder.ASCENDING
+        else:
+            self._current_sort_field = target_field
+            self._current_sort_order = SortOrder.ASCENDING
+
+        self.horizontalHeader().setSortIndicator(
+            logical_index,
+            Qt.AscendingOrder if self._current_sort_order == SortOrder.ASCENDING else Qt.DescendingOrder
+        )
+        self.sort_requested.emit(self._current_sort_field, self._current_sort_order)
+
+    def set_sorting(self, field: SortField, order: SortOrder):
+        self._current_sort_field = field
+        self._current_sort_order = order
+        col = self.SORT_FIELD_TO_COLUMN.get(field, 0)
+        self.horizontalHeader().setSortIndicator(
+            col,
+            Qt.AscendingOrder if order == SortOrder.ASCENDING else Qt.DescendingOrder
+        )
 
     def select_file_path(self, path: Path) -> bool:
         """Selects the row matching the given path."""
@@ -692,12 +799,170 @@ class FilesListView(QTableWidget):
                     selected.append(fi)
         return selected
 
+    def eventFilter(self, watched, event):
+        if watched == self.viewport():
+            et = event.type()
+            if et == QEvent.Type.MouseButtonPress:
+                epos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                if event.button() == Qt.LeftButton:
+                    item = self.itemAt(epos)
+                    if item is None:
+                        if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                            self.clearSelection()
+                        self._marquee_origin = epos
+                        self.rubber_band.setGeometry(QRect(self._marquee_origin, QSize()))
+                        self.rubber_band.show()
+                        self._marquee_active = True
+                        self._drag_start_pos = None
+                        return True
+                    else:
+                        self._drag_start_pos = epos
+                        self._marquee_active = False
+                elif event.button() == Qt.RightButton:
+                    item = self.itemAt(epos)
+                    if item:
+                        if not self.isItemSelected(item):
+                            self.clearSelection()
+                            self.selectRow(item.row())
+                    else:
+                        self.clearSelection()
+                    self._marquee_active = False
+                    return False
+
+            elif et == QEvent.Type.MouseMove:
+                epos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                if self._marquee_active and (event.buttons() & Qt.LeftButton):
+                    rect = QRect(self._marquee_origin, epos).normalized()
+                    self.rubber_band.setGeometry(rect)
+
+                    selection = QItemSelection()
+                    for r in range(self.rowCount()):
+                        row_item = self.item(r, 0)
+                        if row_item:
+                            row_rect = self.visualItemRect(row_item)
+                            full_row_rect = QRect(0, row_rect.y(), self.viewport().width(), row_rect.height())
+                            if rect.intersects(full_row_rect):
+                                top_left = self.model().index(r, 0)
+                                bottom_right = self.model().index(r, self.columnCount() - 1)
+                                selection.select(top_left, bottom_right)
+
+                    flags = QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+                    if (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                        flags = QItemSelectionModel.Select | QItemSelectionModel.Rows
+                    self.selectionModel().select(selection, flags)
+
+                    self.selection_changed.emit(self.get_selected_files())
+                    return True
+
+            elif et == QEvent.Type.MouseButtonRelease:
+                if self._marquee_active:
+                    self._marquee_active = False
+                    self.rubber_band.hide()
+                    self.selection_changed.emit(self.get_selected_files())
+                    return True
+
+            elif et == QEvent.Type.ContextMenu:
+                gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+                pos = self.viewport().mapFromGlobal(gp)
+                item = self.itemAt(pos)
+                if item:
+                    r = item.row()
+                    if not self.isItemSelected(item):
+                        self.clearSelection()
+                        self.selectRow(r)
+                else:
+                    self.clearSelection()
+                self.context_menu_requested.emit(gp)
+                return True
+
+            elif et == QEvent.Type.KeyPress:
+                if event.key() == Qt.Key_Delete:
+                    if getattr(self, "_is_editing", False):
+                        return super().eventFilter(watched, event)
+                    if self.get_selected_files():
+                        self.delete_requested.emit()
+                        return True
+
+        return super().eventFilter(watched, event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
+            if getattr(self, "_is_editing", False):
+                super().keyPressEvent(event)
+                return
+            if self.get_selected_files():
+                self.delete_requested.emit()
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    def contextMenuEvent(self, event: QContextMenuEvent):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        pos = self.viewport().mapFromGlobal(gp)
+        item = self.itemAt(pos)
+        if item:
+            r = item.row()
+            if not self.isItemSelected(item):
+                self.clearSelection()
+                self.selectRow(r)
+        else:
+            self.clearSelection()
+        self.context_menu_requested.emit(gp)
+        event.accept()
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
-            self._drag_start_pos = event.pos()
+            item = self.itemAt(event.pos())
+            if item is None:
+                if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                    self.clearSelection()
+                self._marquee_origin = event.pos()
+                self.rubber_band.setGeometry(QRect(self._marquee_origin, QSize()))
+                self.rubber_band.show()
+                self._marquee_active = True
+                self._drag_start_pos = None
+                event.accept()
+                return
+            else:
+                self._drag_start_pos = event.pos()
+                self._marquee_active = False
+        elif event.button() == Qt.RightButton:
+            item = self.itemAt(event.pos())
+            if item:
+                if not self.isItemSelected(item):
+                    self.clearSelection()
+                    self.selectRow(item.row())
+            else:
+                self.clearSelection()
+            self._marquee_active = False
+
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
+        if self._marquee_active and (event.buttons() & Qt.LeftButton):
+            rect = QRect(self._marquee_origin, event.pos()).normalized()
+            self.rubber_band.setGeometry(rect)
+
+            selection = QItemSelection()
+            for r in range(self.rowCount()):
+                row_item = self.item(r, 0)
+                if row_item:
+                    row_rect = self.visualItemRect(row_item)
+                    full_row_rect = QRect(0, row_rect.y(), self.viewport().width(), row_rect.height())
+                    if rect.intersects(full_row_rect):
+                        top_left = self.model().index(r, 0)
+                        bottom_right = self.model().index(r, self.columnCount() - 1)
+                        selection.select(top_left, bottom_right)
+
+            flags = QItemSelectionModel.ClearAndSelect | QItemSelectionModel.Rows
+            if (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                flags = QItemSelectionModel.Select | QItemSelectionModel.Rows
+            self.selectionModel().select(selection, flags)
+
+            self.selection_changed.emit(self.get_selected_files())
+            event.accept()
+            return
+
         if (event.buttons() & Qt.LeftButton) and self._drag_start_pos:
             if (event.pos() - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
                 sel = self.get_selected_files()
@@ -714,8 +979,18 @@ class FilesListView(QTableWidget):
                     drag.setHotSpot(QPoint(16, 16))
                     drag.exec(Qt.CopyAction | Qt.MoveAction)
                     self._drag_start_pos = None
+                    self.request_refresh.emit()
                     return
         super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        if self._marquee_active:
+            self._marquee_active = False
+            self.rubber_band.hide()
+            self.selection_changed.emit(self.get_selected_files())
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def _extract_drag_paths(self, mime: QMimeData) -> List[Path]:
         paths = []
@@ -776,18 +1051,6 @@ class FilesListView(QTableWidget):
                     return
         event.ignore()
 
-    def _on_custom_context_menu(self, pos: QPoint):
-        item = self.itemAt(pos)
-        if item:
-            r = item.row()
-            if not self.isItemSelected(item):
-                self.clearSelection()
-                self.selectRow(r)
-        else:
-            self.clearSelection()
-        gp = self.viewport().mapToGlobal(pos)
-        self.context_menu_requested.emit(gp)
-
     def set_files(self, files: List[FileInfo]):
         self._files = files
         self.setRowCount(len(files))
@@ -802,18 +1065,18 @@ class FilesListView(QTableWidget):
             name_item.setData(Qt.UserRole, fi)
             self.setItem(row, 0, name_item)
 
-            # 2. Size
+            # 2. Type
+            type_item = QTableWidgetItem(fi.file_type)
+            self.setItem(row, 1, type_item)
+
+            # 3. Modified Date
+            date_item = QTableWidgetItem(fi.modified_str)
+            self.setItem(row, 2, date_item)
+
+            # 4. Size
             size_item = QTableWidgetItem(fi.size_str)
             size_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            self.setItem(row, 1, size_item)
-
-            # 3. Type
-            type_item = QTableWidgetItem(fi.file_type)
-            self.setItem(row, 2, type_item)
-
-            # 4. Modified Date
-            date_item = QTableWidgetItem(fi.modified_str)
-            self.setItem(row, 3, date_item)
+            self.setItem(row, 3, size_item)
 
             self.setRowHeight(row, 32)
 
@@ -834,14 +1097,15 @@ class FilesListView(QTableWidget):
 
         bg_col = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(10, 16, 26, 0.35)"
         text = "#0f172a" if is_light else "#ffffff"
-        hdr_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
+        hdr_bg = "rgba(241, 245, 249, 0.75)" if is_light else "rgba(15, 23, 42, 0.55)"
+        hdr_hover_bg = "rgba(255, 255, 255, 0.90)" if is_light else "rgba(30, 41, 59, 0.70)"
         hdr_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
-        hdr_col = "rgba(15, 23, 42, 0.60)" if is_light else "rgba(255, 255, 255, 0.50)"
-        sel_bg = "rgba(56, 189, 248, 0.20)"
+        hdr_col = "rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.70)"
+        sel_bg = "rgba(2, 132, 199, 0.18)" if is_light else "rgba(56, 189, 248, 0.20)"
 
         self.setStyleSheet(f"""
             QTableWidget#filesListView {{
-                background: {bg_col};
+                background-color: {bg_col};
                 border: none;
                 color: {text};
                 font-size: 12.5px;
@@ -849,21 +1113,31 @@ class FilesListView(QTableWidget):
             QTableWidget#filesListView > QWidget > QWidget {{
                 background: transparent;
             }}
-            QHeaderView::section {{
-                background: {hdr_bg};
+            QHeaderView {{
+                background-color: {hdr_bg};
                 border: none;
                 border-bottom: 1px solid {hdr_border};
-                padding: 6px 10px;
+            }}
+            QHeaderView::section {{
+                background-color: {hdr_bg};
+                border: none;
+                border-bottom: 1px solid {hdr_border};
+                border-right: 1px solid {hdr_border};
+                padding: 6px 12px;
                 font-weight: 600;
                 font-size: 12px;
                 color: {hdr_col};
+            }}
+            QHeaderView::section:hover {{
+                background-color: {hdr_hover_bg};
+                color: {text};
             }}
             QTableWidget::item {{
                 padding: 2px 8px;
                 border-radius: 4px;
             }}
             QTableWidget::item:selected {{
-                background: {sel_bg};
+                background-color: {sel_bg};
                 color: {text};
             }}
         """)

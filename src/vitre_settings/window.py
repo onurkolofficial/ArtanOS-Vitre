@@ -104,6 +104,28 @@ class WallpaperBlurCache:
         frosted-glass efekti üretir; tüm altyapı (panel/menü/pencere) buna geçebilir.
         WSL'de yol dönüşümü de yapılır.
         """
+        # Fast path: Use pre-rendered SharedBlurProvider blurred wallpaper if available
+        try:
+            shared_pm = SharedBlurProvider.get_blurred_pixmap()
+            if shared_pm and not shared_pm.isNull():
+                if (
+                    self._cached_pixmap is not None
+                    and not self._cached_pixmap.isNull()
+                    and self._cached_screen_size == screen_size
+                ):
+                    return self._cached_pixmap
+                w = max(screen_size.width(), 320)
+                h = max(screen_size.height(), 240)
+                scaled = shared_pm.scaled(QSize(w, h), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                crop_x = max(0, (scaled.width() - w) // 2)
+                crop_y = max(0, (scaled.height() - h) // 2)
+                self._cached_pixmap = scaled.copy(crop_x, crop_y, w, h)
+                self._cached_path = "shared_blur_cache"
+                self._cached_screen_size = screen_size
+                return self._cached_pixmap
+        except Exception:
+            pass
+
         current_path = self._resolve_wsl_wallpaper_path(wallpaper_service.current_wallpaper)
         if not current_path or not Path(current_path).exists():
             # Son çare: wallpaper_service listesinden ilk geçerli dosya
@@ -722,22 +744,147 @@ class GlassCentralWidget(QWidget):
 class SettingsContentWidget(QWidget):
     """
     Vitre Settings Main Content Area (Sidebar + Search Bar + View Stack).
-    Can be hosted inside VitreWindowContainer or inside a standalone QMainWindow.
+    Loads views lazily on demand for instant startup.
     """
+    _TAB_INDEX = {
+        "home": 0,
+        "network": 1,
+        "bluetooth": 2,
+        "appearance": 3,
+        "desktop": 4,
+        "panels": 5,
+        "display": 6,
+        "mouse": 7,
+        "power": 8,
+        "sound": 9,
+        "language": 10,
+        "datetime": 11,
+        "users": 12,
+        "about": 13,
+    }
+
     def __init__(self, start_tab: str = "home", parent=None, theme=None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("settingsContentWidget")
         self.setStyleSheet("QWidget#settingsContentWidget { background: transparent; }")
-        self.current_tab = start_tab
+        self.current_tab = start_tab if start_tab in self._TAB_INDEX else "home"
         self._nav_buttons = {}
+        self._loaded_views = {}
+        self._scroll_containers = {}
         self._init_ui()
-        self._select_tab(start_tab)
+        self._select_tab(self.current_tab)
         bus.subscribe("theme_changed", self.update_theme)
 
     def contextMenuEvent(self, event):
         """Prevent unhandled context menu events from bubbling up to desktop."""
         event.accept()
+
+    def _get_or_create_view(self, tab_id: str) -> QWidget:
+        if tab_id in self._loaded_views:
+            return self._loaded_views[tab_id]
+
+        view = None
+        if tab_id == "home":
+            view = HomeView(theme=self.theme)
+            view.navigate_to_tab.connect(self._select_tab)
+        elif tab_id == "network":
+            view = NetworkView(theme=self.theme)
+        elif tab_id == "bluetooth":
+            view = BluetoothView(theme=self.theme)
+        elif tab_id == "appearance":
+            view = AppearanceView(theme=self.theme)
+            view.theme_changed.connect(self.update_theme)
+        elif tab_id == "desktop":
+            view = DesktopView(theme=self.theme)
+        elif tab_id == "panels":
+            view = PanelsView(theme=self.theme)
+        elif tab_id == "display":
+            view = DisplayView(theme=self.theme)
+        elif tab_id == "mouse":
+            view = MouseView(theme=self.theme)
+        elif tab_id == "power":
+            view = PowerView(theme=self.theme)
+        elif tab_id == "sound":
+            view = SoundView(theme=self.theme)
+        elif tab_id == "language":
+            view = LanguageView(theme=self.theme)
+            view.language_changed.connect(self.retranslate_ui)
+        elif tab_id == "datetime":
+            view = DatetimeView(theme=self.theme)
+        elif tab_id == "users":
+            view = UsersView(theme=self.theme)
+        elif tab_id == "about":
+            view = AboutView(theme=self.theme)
+
+        if view is not None:
+            self._loaded_views[tab_id] = view
+            if tab_id in self._scroll_containers:
+                self._scroll_containers[tab_id].setWidget(view)
+        return view
+
+    @property
+    def view_home(self):
+        return self._get_or_create_view("home")
+
+    @property
+    def view_network(self):
+        return self._get_or_create_view("network")
+
+    @property
+    def view_bluetooth(self):
+        return self._get_or_create_view("bluetooth")
+
+    @property
+    def view_appearance(self):
+        return self._get_or_create_view("appearance")
+
+    @property
+    def view_desktop(self):
+        return self._get_or_create_view("desktop")
+
+    @property
+    def view_panels(self):
+        return self._get_or_create_view("panels")
+
+    @property
+    def view_display(self):
+        return self._get_or_create_view("display")
+
+    @property
+    def view_mouse(self):
+        return self._get_or_create_view("mouse")
+
+    @property
+    def view_power(self):
+        return self._get_or_create_view("power")
+
+    @property
+    def view_sound(self):
+        return self._get_or_create_view("sound")
+
+    @property
+    def view_language(self):
+        return self._get_or_create_view("language")
+
+    @property
+    def view_datetime(self):
+        return self._get_or_create_view("datetime")
+
+    @property
+    def view_users(self):
+        return self._get_or_create_view("users")
+
+    @property
+    def view_about(self):
+        return self._get_or_create_view("about")
+
+    @property
+    def _tabs_map(self):
+        return {
+            tab_id: (idx, self._get_or_create_view(tab_id))
+            for tab_id, idx in self._TAB_INDEX.items()
+        }
 
     def _init_ui(self):
         body_layout = QHBoxLayout(self)
@@ -807,50 +954,15 @@ class SettingsContentWidget(QWidget):
         # Stacked Pages
         self.stack = QStackedWidget()
 
-        self.view_home = HomeView(theme=self.theme)
-        self.view_home.navigate_to_tab.connect(self._select_tab)
-        self.view_network = NetworkView(theme=self.theme)
-        self.view_bluetooth = BluetoothView(theme=self.theme)
-        self.view_appearance = AppearanceView(theme=self.theme)
-        self.view_appearance.theme_changed.connect(self.update_theme)
-        self.view_desktop = DesktopView(theme=self.theme)
-        self.view_panels = PanelsView(theme=self.theme)
-        self.view_display = DisplayView(theme=self.theme)
-        self.view_mouse = MouseView(theme=self.theme)
-        self.view_power = PowerView(theme=self.theme)
-        self.view_sound = SoundView(theme=self.theme)
-        self.view_language = LanguageView(theme=self.theme)
-        self.view_language.language_changed.connect(self.retranslate_ui)
-        self.view_datetime = DatetimeView(theme=self.theme)
-        self.view_users = UsersView(theme=self.theme)
-        self.view_about = AboutView(theme=self.theme)
-
-        self._tabs_map = {
-            "home": (0, self.view_home),
-            "network": (1, self.view_network),
-            "bluetooth": (2, self.view_bluetooth),
-            "appearance": (3, self.view_appearance),
-            "desktop": (4, self.view_desktop),
-            "panels": (5, self.view_panels),
-            "display": (6, self.view_display),
-            "mouse": (7, self.view_mouse),
-            "power": (8, self.view_power),
-            "sound": (9, self.view_sound),
-            "language": (10, self.view_language),
-            "datetime": (11, self.view_datetime),
-            "users": (12, self.view_users),
-            "about": (13, self.view_about),
-        }
-
-        for tab_id, (idx, view_widget) in self._tabs_map.items():
+        for tab_id in self._TAB_INDEX.keys():
             scroll = QScrollArea()
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.NoFrame)
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             scroll.setStyleSheet("background: transparent; border: none;")
-            scroll.setWidget(view_widget)
             enable_drag_scroll(scroll)
+            self._scroll_containers[tab_id] = scroll
             self.stack.addWidget(scroll)
 
         # Search Results Page (Index 14)
@@ -872,12 +984,9 @@ class SettingsContentWidget(QWidget):
         cw_layout.addWidget(self.stack, 1)
         body_layout.addWidget(content_wrap, 1)
 
-        self.update_theme(self.theme)
+        self._apply_static_theme()
 
-    def update_theme(self, theme=None):
-        """Live synchronization of light/dark theme styles across settings."""
-        if theme:
-            self.theme = theme
+    def _apply_static_theme(self):
         tokens = get_theme_tokens(self.theme)
         is_light = tokens["is_light"]
 
@@ -952,8 +1061,14 @@ class SettingsContentWidget(QWidget):
             }}
         """)
 
-        # Propagate theme to all view instances
-        for tab_id, (idx, view_widget) in self._tabs_map.items():
+    def update_theme(self, theme=None):
+        """Live synchronization of light/dark theme styles across settings."""
+        if theme:
+            self.theme = theme
+        self._apply_static_theme()
+
+        # Propagate theme only to already loaded views
+        for view_widget in self._loaded_views.values():
             if hasattr(view_widget, "update_theme"):
                 view_widget.update_theme(self.theme)
 
@@ -967,18 +1082,25 @@ class SettingsContentWidget(QWidget):
                 is_active = (tab_id == self.current_tab)
                 icon_color = tokens["sidebar_btn_active_fg"] if is_active else tokens["sidebar_btn_fg"]
                 self._nav_buttons[tab_id].setIcon(SvgIconHelper.icon(icon_name, icon_color, 16))
-        if hasattr(self.view_home, "_init_ui"):
-            self.view_home._init_ui()
+
+        for view_widget in self._loaded_views.values():
+            if hasattr(view_widget, "retranslate_ui"):
+                view_widget.retranslate_ui()
+            elif hasattr(view_widget, "_init_ui"):
+                view_widget._init_ui()
 
     def _select_tab(self, tab_id: str):
-        if tab_id not in self._tabs_map:
+        if tab_id not in self._TAB_INDEX:
             tab_id = "home"
         self.current_tab = tab_id
         self.search_input.blockSignals(True)
         self.search_input.clear()
         self.search_input.blockSignals(False)
 
-        idx, _ = self._tabs_map[tab_id]
+        # Load view on demand
+        self._get_or_create_view(tab_id)
+
+        idx = self._TAB_INDEX[tab_id]
         self.stack.setCurrentIndex(idx)
 
         tokens = get_theme_tokens(self.theme)

@@ -1,21 +1,29 @@
 """
 Vitre Terminal - Settings Modal & Configuration Center
 Provides an intuitive, live-updating interface for typography, themes, shell, and shortcuts.
+Now with frosted-glass translucent backdrop, theme-aware tokens and frameless design
+matching Artan Linux / Vitre Settings aesthetic.
 """
 
 from typing import Dict, Any
 from PySide6.QtWidgets import (
-    QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QDialog, QWidget, QMainWindow, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTabWidget, QComboBox, QSlider, QSpinBox, QCheckBox, QRadioButton,
     QButtonGroup, QScrollArea, QFrame, QGridLayout, QColorDialog,
     QLineEdit, QFileDialog, QGroupBox, QTableWidget, QTableWidgetItem, QHeaderView
 )
-from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtCore import Qt, QSize, QPoint, QRect, QEvent
+from PySide6.QtGui import QColor, QFont, QPalette, QPainter, QPainterPath, QPen, QBrush
 
 from src.vitre_terminal.config import terminal_config, DEFAULT_CONFIG
 from src.vitre_terminal.themes import BUILTIN_THEMES, ThemeResolver
 from src.vitre_terminal.icon_helper import IconHelper
+from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
+from src.vitre_settings.theme_helper import get_theme_tokens
+from src.vitre_shell.core.config import config as shell_config
+from src.vitre_shell.qvitre.dropdown import QVitreDropDown
+
+RESIZE_MARGIN = 8
 
 
 class ThemeCardWidget(QFrame):
@@ -90,150 +98,112 @@ class ThemeCardWidget(QFrame):
             """)
 
 
-class TerminalSettingsDialog(QDialog):
+class TerminalSettingsDialog(QMainWindow):
     """
-    Vitre Terminal Settings Dialog.
-    Enables configuring fonts, sizes, themes, acrylic opacity, cursor, shell, and shortcuts.
+    Vitre Terminal Settings — Frosted Glass / Theme-Aware.
+    Top-level Window (not Dialog) with SharedBlurProvider, custom titlebar,
+    8-direction resizing and live theme token styling. Non-modal so desktop
+    remains interactive and window doesn't hide on focus loss.
     """
     def __init__(self, parent=None):
         super().__init__(parent)
         self.config = terminal_config
         self.setWindowTitle("Vitre Terminal Ayarları")
-        self.resize(680, 520)
-        self.setModal(True)
-        self._init_theme_styling()
+        self.resize(740, 580)
+        self.setMinimumSize(620, 440)
+        self.setWindowModality(Qt.WindowModality.NonModal)
+        # Frameless translucent top-level Window — focus loss must NOT hide it
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+
+        # Window state
+        self._is_dragging = False
+        self._drag_start_pos: QPoint | None = None
+        self._window_start_pos: QPoint | None = None
+        self._resizing = False
+        self._resize_edge = 0
+        self._drag_pos: QPoint | None = None
+
+        # Blur & theme
+        self._blur_enabled = bool(self.config.blur_enabled)
+        try:
+            # also respect shell blur setting if available
+            self._blur_enabled = bool(shell_config.get("theme.blur", default=self._blur_enabled))
+        except Exception:
+            pass
+        self._tokens = get_theme_tokens()
+
         self._init_ui()
+        self._apply_theme_tokens()
+        self._update_preview_text()
 
-    def _init_theme_styling(self):
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #0b0f19;
-                color: #e2e8f0;
-                font-family: 'Inter', -apple-system, sans-serif;
-            }
-            QTabWidget::pane {
-                border: 1px solid rgba(56, 189, 248, 0.2);
-                border-radius: 8px;
-                background: rgba(15, 23, 42, 0.85);
-                top: -1px;
-            }
-            QTabBar::tab {
-                background: rgba(30, 41, 59, 0.5);
-                border: 1px solid rgba(255, 255, 255, 0.05);
-                color: #94a3b8;
-                padding: 8px 16px;
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-                font-size: 12px;
-                font-weight: 500;
-                margin-right: 2px;
-            }
-            QTabBar::tab:selected {
-                background: rgba(15, 23, 42, 0.95);
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                border-bottom: 2px solid #38bdf8;
-                color: #38bdf8;
-                font-weight: 600;
-            }
-            QLabel {
-                color: #e2e8f0;
-                font-size: 12px;
-            }
-            QComboBox, QSpinBox, QLineEdit {
-                background: rgba(30, 41, 59, 0.9);
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                border-radius: 6px;
-                color: #f8fafc;
-                padding: 6px 10px;
-                font-size: 12px;
-            }
-            QComboBox:focus, QSpinBox:focus, QLineEdit:focus {
-                border: 1px solid #38bdf8;
-            }
-            QComboBox::drop-down {
-                border: none;
-                width: 20px;
-            }
-            QSlider::groove:horizontal {
-                height: 6px;
-                background: rgba(30, 41, 59, 0.9);
-                border-radius: 3px;
-            }
-            QSlider::sub-page:horizontal {
-                background: #38bdf8;
-                border-radius: 3px;
-            }
-            QSlider::handle:horizontal {
-                background: #f8fafc;
-                border: 1px solid #38bdf8;
-                width: 16px;
-                margin-top: -5px;
-                margin-bottom: -5px;
-                border-radius: 8px;
-            }
-            QCheckBox, QRadioButton {
-                color: #e2e8f0;
-                font-size: 12px;
-                spacing: 8px;
-            }
-            QCheckBox::indicator, QRadioButton::indicator {
-                width: 16px;
-                height: 16px;
-                border-radius: 4px;
-                border: 1px solid rgba(56, 189, 248, 0.4);
-                background: rgba(30, 41, 59, 0.8);
-            }
-            QRadioButton::indicator {
-                border-radius: 8px;
-            }
-            QCheckBox::indicator:checked, QRadioButton::indicator:checked {
-                background: #38bdf8;
-                border-color: #38bdf8;
-            }
-            QPushButton {
-                background: rgba(30, 41, 59, 0.9);
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                border-radius: 6px;
-                color: #e2e8f0;
-                padding: 8px 16px;
-                font-size: 12px;
-                font-weight: 500;
-            }
-            QPushButton:hover {
-                background: rgba(56, 189, 248, 0.2);
-                border-color: #38bdf8;
-                color: #38bdf8;
-            }
-            QPushButton#primary_btn {
-                background: #0284c7;
-                border-color: #38bdf8;
-                color: #ffffff;
-                font-weight: 600;
-            }
-            QPushButton#primary_btn:hover {
-                background: #0369a1;
-            }
-        """)
+    # QDialog compatibility shims (now QWidget-based)
+    def accept(self):
+        self.close()
 
+    def reject(self):
+        self.close()
+
+    def exec(self):  # keep compat for old callers; non-blocking show
+        self.show()
+        return 0
+
+    # ------------------------------------------------------------------ #
+    # UI Construction
+    # ------------------------------------------------------------------ #
     def _init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 14, 16, 14)
-        main_layout.setSpacing(12)
+        # Root container that will be painted with frosted glass
+        self.root = QWidget(self)
+        self.root.setObjectName("settingsRoot")
+        self.root.setStyleSheet("QWidget#settingsRoot { background: transparent; }")
+        root_layout = QVBoxLayout(self.root)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
 
-        # Header Title Bar
-        header_layout = QHBoxLayout()
+        # ---- Custom Title Bar ----
+        self.titlebar = QFrame(self.root)
+        self.titlebar.setObjectName("customTitleBar")
+        self.titlebar.setFixedHeight(44)
+        tb_layout = QHBoxLayout(self.titlebar)
+        tb_layout.setContentsMargins(12, 0, 8, 0)
+        tb_layout.setSpacing(8)
+
         self.header_icon = QLabel()
         self.header_icon.setPixmap(IconHelper.pixmap("settings", "#38bdf8", 18))
         self.header_icon.setFixedSize(20, 20)
         self.header_icon.setScaledContents(True)
-        header_layout.addWidget(self.header_icon)
+        tb_layout.addWidget(self.header_icon)
 
-        icon_title = QLabel("Vitre Terminal Ayarları")
-        icon_title.setStyleSheet("font-size: 15px; font-weight: bold; color: #f8fafc;")
-        header_layout.addWidget(icon_title)
-        header_layout.addStretch(1)
+        self.header_title = QLabel("Vitre Terminal Ayarları")
+        self.header_title.setStyleSheet("font-size: 13.5px; font-weight: 700; background: transparent; border: none;")
+        tb_layout.addWidget(self.header_title)
 
-        main_layout.addLayout(header_layout)
+        self.header_badge = QLabel("Terminal")
+        self.header_badge.setStyleSheet("font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px;")
+        tb_layout.addWidget(self.header_badge)
+        tb_layout.addStretch(1)
+
+        # Window controls (only close for dialog, but keep minimize style)
+        self.btn_close = QPushButton()
+        self.btn_close.setFixedSize(28, 28)
+        self.btn_close.setIcon(IconHelper.icon("window_close", "#e2e8f0", 11))
+        self.btn_close.setIconSize(QSize(11, 11))
+        self.btn_close.setToolTip("Kapat")
+        self.btn_close.clicked.connect(self.accept)
+        self._style_title_btn(self.btn_close, is_close=True)
+        tb_layout.addWidget(self.btn_close)
+
+        root_layout.addWidget(self.titlebar)
+
+        # ---- Content area (tabs + buttons) ----
+        content = QWidget(self.root)
+        content.setObjectName("contentArea")
+        content.setStyleSheet("QWidget#contentArea { background: transparent; }")
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(14, 10, 14, 12)
+        content_layout.setSpacing(10)
 
         # Tabs Widget
         self.tabs = QTabWidget()
@@ -242,28 +212,199 @@ class TerminalSettingsDialog(QDialog):
         self.tabs.addTab(self._create_typography_tab(), IconHelper.icon("font", "#38bdf8", 16), "Yazı Tipi & Boyut")
         self.tabs.addTab(self._create_shell_tab(), IconHelper.icon("terminal", "#38bdf8", 16), "Kabuk & Davranış")
         self.tabs.addTab(self._create_shortcuts_tab(), IconHelper.icon("keyboard", "#38bdf8", 16), "Kısayollar")
-        main_layout.addWidget(self.tabs, 1)
+        content_layout.addWidget(self.tabs, 1)
 
         # Bottom Button Bar
         btn_layout = QHBoxLayout()
-        
         self.reset_btn = QPushButton("Varsayılanlara Sıfırla")
         self.reset_btn.setIcon(IconHelper.icon("refresh", "#e2e8f0", 14))
         self.reset_btn.setIconSize(QSize(14, 14))
         self.reset_btn.setToolTip("Tüm ayarları orijinal varsayılanlarına döndür")
         self.reset_btn.clicked.connect(self._reset_defaults)
         btn_layout.addWidget(self.reset_btn)
-
         btn_layout.addStretch(1)
-
         self.close_btn = QPushButton("Kapat")
         self.close_btn.setObjectName("primary_btn")
         self.close_btn.setIcon(IconHelper.icon("check", "#ffffff", 14))
         self.close_btn.setIconSize(QSize(14, 14))
         self.close_btn.clicked.connect(self.accept)
         btn_layout.addWidget(self.close_btn)
+        content_layout.addLayout(btn_layout)
 
-        main_layout.addLayout(btn_layout)
+        root_layout.addWidget(content, 1)
+
+        # QMainWindow central widget
+        self.setCentralWidget(self.root)
+
+        # Titlebar drag handling
+        self.titlebar.mousePressEvent = self._titlebar_mouse_press
+        self.titlebar.mouseMoveEvent = self._titlebar_mouse_move
+        self.titlebar.mouseReleaseEvent = self._titlebar_mouse_release
+        self.titlebar.mouseDoubleClickEvent = lambda e: None
+
+    def _style_title_btn(self, btn: QPushButton, is_close: bool = False):
+        if is_close:
+            btn.setStyleSheet("""
+                QPushButton {
+                    background: rgba(255,255,255,0.06);
+                    border: 1px solid rgba(255,255,255,0.10);
+                    border-radius: 6px;
+                }
+                QPushButton:hover { background: rgba(239,68,68,0.88); border-color: #ef4444; }
+                QPushButton:pressed { background: #dc2626; }
+            """)
+        else:
+            btn.setStyleSheet("""
+                QPushButton {
+                    background: rgba(255,255,255,0.06);
+                    border: 1px solid rgba(255,255,255,0.10);
+                    border-radius: 6px;
+                }
+                QPushButton:hover { background: rgba(255,255,255,0.14); }
+            """)
+
+    # ------------------------------------------------------------------ #
+    # Theme-aware styling
+    # ------------------------------------------------------------------ #
+    def _apply_theme_tokens(self):
+        tokens = get_theme_tokens()
+        self._tokens = tokens
+        is_light = tokens["is_light"]
+        # Titlebar
+        self.titlebar.setStyleSheet(f"""
+            QFrame#customTitleBar {{
+                background: {tokens['titlebar_bg']};
+                border-bottom: 1px solid {tokens['card_border']};
+                border-top-left-radius: 14px;
+                border-top-right-radius: 14px;
+            }}
+        """)
+        self.header_title.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.header_badge.setStyleSheet(f"""
+            background: {tokens['row_bg'] if tokens['row_bg']!='transparent' else tokens['card_bg']};
+            border: 1px solid {tokens['row_border']};
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-size: 11px; font-weight: 600; color: {tokens['text_secondary']};
+        """)
+        # Tab widget pane
+        self.setStyleSheet(f"""
+            QWidget {{ background: transparent; }}
+            TerminalSettingsDialog {{ background: transparent; }}
+            QTabWidget::pane {{
+                border: 1px solid {tokens['card_border']};
+                border-radius: 8px;
+                background: {tokens['card_bg'] if not is_light else 'rgba(255,255,255,0.55)'};
+                top: -1px;
+            }}
+            QTabBar::tab {{
+                background: {tokens['card_bg']};
+                border: 1px solid {tokens['card_border']};
+                color: {tokens['text_secondary']};
+                padding: 8px 16px;
+                border-top-left-radius: 6px;
+                border-top-right-radius: 6px;
+                font-size: 12px;
+                font-weight: 500;
+                margin-right: 2px;
+            }}
+            QTabBar::tab:selected {{
+                background: {tokens['card_hover_bg']};
+                border: 1px solid {tokens['accent']};
+                border-bottom: 2px solid {tokens['accent']};
+                color: {tokens['accent']};
+                font-weight: 600;
+            }}
+            QLabel {{ color: {tokens['text_main']}; font-size: 12px; background: transparent; border: none; }}
+            QSpinBox, QLineEdit {{
+                background: {tokens['input_bg']};
+                border: 1px solid {tokens['input_border']};
+                border-radius: 6px;
+                color: {tokens['input_text']};
+                padding: 6px 10px;
+                font-size: 12px;
+            }}
+            QSpinBox:focus, QLineEdit:focus {{ border: 1px solid {tokens['accent']}; }}
+            QSlider::groove:horizontal {{ height: 6px; background: {tokens['input_bg']}; border-radius: 3px; }}
+            QSlider::sub-page:horizontal {{ background: {tokens['accent']}; border-radius: 3px; }}
+            QSlider::handle:horizontal {{
+                background: {tokens['text_main'] if is_light else '#f8fafc'};
+                border: 1px solid {tokens['accent']};
+                width: 16px; margin-top: -5px; margin-bottom: -5px; border-radius: 8px;
+            }}
+            QCheckBox, QRadioButton {{ color: {tokens['text_main']}; font-size: 12px; spacing: 8px; background: transparent; }}
+            QCheckBox::indicator, QRadioButton::indicator {{
+                width: 16px; height: 16px; border-radius: 4px;
+                border: 1px solid {tokens['input_border']};
+                background: {tokens['input_bg']};
+            }}
+            QRadioButton::indicator {{ border-radius: 8px; }}
+            QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background: {tokens['accent']}; border-color: {tokens['accent']}; }}
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                border: 1px solid {tokens['btn_border']};
+                border-radius: 6px;
+                color: {tokens['btn_text']};
+                padding: 8px 16px;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+                border-color: {tokens['btn_hover_border']};
+                color: {tokens['btn_hover_text']};
+            }}
+            QPushButton#primary_btn {{
+                background: {tokens['accent']};
+                border-color: {tokens['accent']};
+                color: #ffffff;
+                font-weight: 600;
+            }}
+            QPushButton#primary_btn:hover {{ background: {tokens['accent_light']}; }}
+            QTableWidget {{
+                background: {tokens['card_bg']};
+                border: 1px solid {tokens['card_border']};
+                border-radius: 6px;
+                color: {tokens['text_main']};
+            }}
+            QHeaderView::section {{
+                background: {tokens['card_hover_bg']};
+                color: {tokens['accent']};
+                font-weight: bold;
+                border: none;
+                padding: 6px 12px;
+            }}
+            QTableWidget::item {{ padding: 6px 12px; border-bottom: 1px solid {tokens['separator']}; }}
+            QScrollBar:vertical {{
+                background: transparent; width: 8px; margin: 4px 2px 4px 0px; border-radius: 4px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {'rgba(0,0,0,0.18)' if is_light else 'rgba(255,255,255,0.18)'};
+                border-radius: 4px; min-height: 28px;
+            }}
+            QScrollBar::handle:vertical:hover {{ background: {tokens['accent']}; }}
+            QScrollBar:horizontal {{
+                background: transparent; height: 8px; margin: 0px 4px 2px 4px; border-radius: 4px;
+            }}
+            QScrollBar::handle:horizontal {{
+                background: {'rgba(0,0,0,0.18)' if is_light else 'rgba(255,255,255,0.18)'};
+                border-radius: 4px; min-width: 28px;
+            }}
+            QScrollBar::handle:horizontal:hover {{ background: {tokens['accent']}; }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical, QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                height: 0px; width: 0px; background: transparent; border: none;
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical, QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: transparent; }}
+        """)
+        # Update custom dropdowns to match Ayarlar design (frosted glass popup, checkmark etc.)
+        for _cb in [getattr(self, 'font_combo', None), getattr(self, 'line_combo', None), getattr(self, 'dir_combo', None), getattr(self, 'bell_combo', None)]:
+            try:
+                if _cb is not None and hasattr(_cb, 'update_theme'):
+                    _cb.update_theme()
+            except Exception:
+                pass
+        # Re-polish
+        self.update()
 
     # --------------------------------------------------------------------------- #
     # TAB 1: Themes & Appearance
@@ -274,7 +415,6 @@ class TerminalSettingsDialog(QDialog):
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(12)
 
-        # 1. Theme Selector Grid
         theme_title = QLabel("Renk Teması Seçin:")
         theme_title.setStyleSheet("font-weight: bold; color: #38bdf8;")
         layout.addWidget(theme_title)
@@ -305,7 +445,6 @@ class TerminalSettingsDialog(QDialog):
         scroll.setWidget(cards_container)
         layout.addWidget(scroll)
 
-        # 2. Window Opacity & Blur
         opacity_layout = QHBoxLayout()
         opacity_lbl = QLabel("Pencere Saydamlığı (%):")
         opacity_lbl.setFixedWidth(140)
@@ -322,13 +461,11 @@ class TerminalSettingsDialog(QDialog):
         opacity_layout.addWidget(self.opacity_val_lbl)
         layout.addLayout(opacity_layout)
 
-        # Frosted glass blur
         self.blur_cb = QCheckBox("Buzlu Cam (Frosted Glass Acrylic) Arka Plan Efekti")
         self.blur_cb.setChecked(self.config.blur_enabled)
         self.blur_cb.toggled.connect(lambda v: self.config.set("blur_enabled", v))
         layout.addWidget(self.blur_cb)
 
-        # 3. Cursor Shape & Blink
         cursor_layout = QHBoxLayout()
         cursor_lbl = QLabel("İmleç Stili:")
         cursor_lbl.setFixedWidth(100)
@@ -390,13 +527,12 @@ class TerminalSettingsDialog(QDialog):
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(12)
 
-        # 1. Font Family
         font_layout = QHBoxLayout()
         font_lbl = QLabel("Yazı Tipi (Font):")
         font_lbl.setFixedWidth(120)
         font_layout.addWidget(font_lbl)
 
-        self.font_combo = QComboBox()
+        self.font_combo = QVitreDropDown()
         font_options = [
             "JetBrains Mono, monospace",
             "Fira Code, monospace",
@@ -407,19 +543,15 @@ class TerminalSettingsDialog(QDialog):
             "monospace"
         ]
         self.font_combo.addItems(font_options)
-        
-        # Select current font
         curr_font = self.config.font_family
         for i, opt in enumerate(font_options):
             if opt.split(",")[0].strip().lower() in curr_font.lower():
                 self.font_combo.setCurrentIndex(i)
                 break
-
         self.font_combo.currentTextChanged.connect(self._on_font_family_changed)
         font_layout.addWidget(self.font_combo, 1)
         layout.addLayout(font_layout)
 
-        # 2. Font Size
         size_layout = QHBoxLayout()
         size_lbl = QLabel("Yazı Boyutu (pt):")
         size_lbl.setFixedWidth(120)
@@ -437,37 +569,33 @@ class TerminalSettingsDialog(QDialog):
         self.size_slider.setValue(self.config.font_size)
         self.size_slider.valueChanged.connect(self.size_spin.setValue)
         size_layout.addWidget(self.size_slider, 1)
-
         layout.addLayout(size_layout)
 
-        # 3. Line Height
         line_layout = QHBoxLayout()
         line_lbl = QLabel("Satır Aralığı:")
         line_lbl.setFixedWidth(120)
         line_layout.addWidget(line_lbl)
 
-        self.line_combo = QComboBox()
+        self.line_combo = QVitreDropDown()
         self.line_combo.addItem("Sıkı (1.0x)", 1.0)
         self.line_combo.addItem("Normal (1.2x)", 1.2)
         self.line_combo.addItem("Geniş (1.4x)", 1.4)
         self.line_combo.addItem("Çok Geniş (1.6x)", 1.6)
-
         curr_lh = self.config.line_height
         for i in range(self.line_combo.count()):
             if abs(self.line_combo.itemData(i) - curr_lh) < 0.05:
                 self.line_combo.setCurrentIndex(i)
                 break
-
         self.line_combo.currentIndexChanged.connect(self._on_line_height_changed)
         line_layout.addWidget(self.line_combo, 1)
         layout.addLayout(line_layout)
 
-        # 4. Live Preview Box
         preview_title = QLabel("Canlı Yazı Tipi Önizlemesi:")
         preview_title.setStyleSheet("font-weight: bold; color: #38bdf8; margin-top: 8px;")
         layout.addWidget(preview_title)
 
         self.preview_box = QLabel()
+        # Use theme-aware preview background
         self.preview_box.setStyleSheet("""
             background: #0f172a;
             border: 1px solid rgba(56, 189, 248, 0.3);
@@ -501,6 +629,18 @@ class TerminalSettingsDialog(QDialog):
     def _update_preview_text(self):
         family = self.config.font_family.split(",")[0].strip()
         size = self.config.font_size
+        # Update preview bg to reflect current theme tokens if available
+        try:
+            tokens = self._tokens
+            self.preview_box.setStyleSheet(f"""
+                background: {tokens['card_hover_bg']};
+                border: 1px solid {tokens['card_border']};
+                border-radius: 6px;
+                padding: 12px;
+                color: {tokens['text_main']};
+            """)
+        except Exception:
+            pass
         self.preview_box.setFont(QFont(family, size))
         self.preview_box.setText(
             f"user@linos:~$ sudo apt update && sudo apt upgrade\n"
@@ -517,7 +657,6 @@ class TerminalSettingsDialog(QDialog):
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(12)
 
-        # 1. Default Shell
         shell_layout = QHBoxLayout()
         shell_lbl = QLabel("Varsayılan Kabuk:")
         shell_lbl.setFixedWidth(130)
@@ -530,27 +669,23 @@ class TerminalSettingsDialog(QDialog):
         shell_layout.addWidget(self.shell_edit, 1)
         layout.addLayout(shell_layout)
 
-        # 2. Initial Working Directory
         dir_layout = QHBoxLayout()
         dir_lbl = QLabel("Başlangıç Dizini:")
         dir_lbl.setFixedWidth(130)
         dir_layout.addWidget(dir_lbl)
 
-        self.dir_combo = QComboBox()
+        self.dir_combo = QVitreDropDown()
         self.dir_combo.addItem("Kullanıcı Ev Dizini (~)", "home")
         self.dir_combo.addItem("Son Kullanılan Dizin", "last")
         self.dir_combo.addItem("Özel Belirtilen Dizin", "custom")
-
         mode = self.config.get("working_dir_mode", "home")
         idx = self.dir_combo.findData(mode)
         if idx >= 0:
             self.dir_combo.setCurrentIndex(idx)
-
         self.dir_combo.currentIndexChanged.connect(self._on_dir_mode_changed)
         dir_layout.addWidget(self.dir_combo, 1)
         layout.addLayout(dir_layout)
 
-        # Custom dir input
         self.custom_dir_layout = QHBoxLayout()
         self.custom_dir_lbl = QLabel("Özel Dizin Yolu:")
         self.custom_dir_lbl.setFixedWidth(130)
@@ -564,11 +699,9 @@ class TerminalSettingsDialog(QDialog):
         self.browse_dir_btn = QPushButton("Gözat...")
         self.browse_dir_btn.clicked.connect(self._browse_custom_dir)
         self.custom_dir_layout.addWidget(self.browse_dir_btn)
-
         layout.addLayout(self.custom_dir_layout)
         self._toggle_custom_dir_visibility(mode == "custom")
 
-        # 3. Scrollback History Lines
         scroll_layout = QHBoxLayout()
         scroll_lbl = QLabel("Geçmiş Tamponu:")
         scroll_lbl.setFixedWidth(130)
@@ -583,27 +716,23 @@ class TerminalSettingsDialog(QDialog):
         scroll_layout.addWidget(self.scroll_spin, 1)
         layout.addLayout(scroll_layout)
 
-        # 4. Bell Action
         bell_layout = QHBoxLayout()
         bell_lbl = QLabel("Zil / Uyarı Modu:")
         bell_lbl.setFixedWidth(130)
         bell_layout.addWidget(bell_lbl)
 
-        self.bell_combo = QComboBox()
+        self.bell_combo = QVitreDropDown()
         self.bell_combo.addItem("Görsel Flaş (Visual Flash)", "visual")
         self.bell_combo.addItem("Sesli Uyarı (Audio Beep)", "sound")
         self.bell_combo.addItem("Kapalı (None)", "none")
-
         bell_mode = self.config.bell_mode
         b_idx = self.bell_combo.findData(bell_mode)
         if b_idx >= 0:
             self.bell_combo.setCurrentIndex(b_idx)
-
         self.bell_combo.currentIndexChanged.connect(lambda i: self.config.set("bell_mode", self.bell_combo.itemData(i)))
         bell_layout.addWidget(self.bell_combo, 1)
         layout.addLayout(bell_layout)
 
-        # Checkboxes
         self.copy_sel_cb = QCheckBox("Metin seçildiğinde panoya otomatik kopyala (Copy on Select)")
         self.copy_sel_cb.setChecked(self.config.copy_on_select)
         self.copy_sel_cb.toggled.connect(lambda v: self.config.set("copy_on_select", v))
@@ -642,7 +771,7 @@ class TerminalSettingsDialog(QDialog):
         layout.setSpacing(8)
 
         desc = QLabel("Vitre Terminal klavye kısayolları ve komutları:")
-        desc.setStyleSheet("color: #94a3b8;")
+        desc.setStyleSheet(f"color: {self._tokens.get('text_muted', '#94a3b8')};")
         layout.addWidget(desc)
 
         table = QTableWidget()
@@ -652,25 +781,6 @@ class TerminalSettingsDialog(QDialog):
         table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         table.verticalHeader().setVisible(False)
         table.setShowGrid(False)
-        table.setStyleSheet("""
-            QTableWidget {
-                background: rgba(15, 23, 42, 0.7);
-                border: 1px solid rgba(56, 189, 248, 0.2);
-                border-radius: 6px;
-                color: #f8fafc;
-            }
-            QHeaderView::section {
-                background: rgba(30, 41, 59, 0.9);
-                color: #38bdf8;
-                font-weight: bold;
-                border: none;
-                padding: 6px 12px;
-            }
-            QTableWidget::item {
-                padding: 6px 12px;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            }
-        """)
 
         shortcuts = [
             ("Yeni Sekme Aç", "Ctrl + Shift + T"),
@@ -691,16 +801,14 @@ class TerminalSettingsDialog(QDialog):
             ("Çalışan Süreci Durdur (SIGINT)", "Ctrl + C"),
             ("Oturumu Kapat (EOF)", "Ctrl + D"),
         ]
-
         table.setRowCount(len(shortcuts))
         for r, (action, sc) in enumerate(shortcuts):
             item_act = QTableWidgetItem(action)
             item_sc = QTableWidgetItem(sc)
             item_sc.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            item_sc.setForeground(QColor("#38bdf8"))
+            item_sc.setForeground(QColor(self._tokens.get('accent', '#38bdf8')))
             table.setItem(r, 0, item_act)
             table.setItem(r, 1, item_sc)
-
         layout.addWidget(table, 1)
         return tab
 
@@ -717,3 +825,153 @@ class TerminalSettingsDialog(QDialog):
         self.radio_block.setChecked(True)
         self._select_theme("linos-dark")
         self._update_preview_text()
+
+    # ------------------------------------------------------------------ #
+    # Frosted glass painting & window chrome
+    # ------------------------------------------------------------------ #
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        tokens = self._tokens
+        is_light = tokens["is_light"]
+        # Corner radius 14 matches Settings window
+        radius = 14
+        if is_light:
+            tint = QColor(248, 250, 252, 210) if self._blur_enabled else QColor(241, 245, 249, 248)
+            border = QColor(0, 0, 0, 28) if is_light else QColor(56, 189, 248, 80)
+        else:
+            tint = QColor(16, 20, 32, 215) if self._blur_enabled else QColor(16, 18, 24, 252)
+            border = QColor(56, 189, 248, 70)
+        SharedBlurProvider.paint_frosted_glass(
+            painter=painter,
+            rect=self.rect(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
+            tint_color=tint,
+            border_color=border,
+            corner_radius=radius,
+            blur_enabled=self._blur_enabled
+        )
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._blur_enabled:
+            enable_window_blur(self, "vitre-terminal-settings")
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange:
+            # Keep window visible and repaint on focus change — do NOT hide
+            self.update()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        if self._blur_enabled:
+            self.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._blur_enabled:
+            self.update()
+
+    # Window drag & resize (8-direction)
+    def _titlebar_mouse_press(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            wh = self.windowHandle()
+            if wh and hasattr(wh, "startSystemMove") and wh.startSystemMove():
+                event.accept()
+                return
+            self._is_dragging = True
+            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._window_start_pos = self.pos()
+            event.accept()
+
+    def _titlebar_mouse_move(self, event):
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            delta = curr - self._drag_start_pos
+            new_pos = self._window_start_pos + delta
+            self.move(new_pos)
+            wh = self.windowHandle()
+            if wh:
+                wh.setPosition(new_pos)
+            event.accept()
+
+    def _titlebar_mouse_release(self, event):
+        self._is_dragging = False
+        event.accept()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.pos()
+            edge = self._get_resize_edge(pos)
+            if edge != 0:
+                self._resizing = True
+                self._resize_edge = edge
+                self._drag_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        pos = event.pos()
+        if self._resizing:
+            curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._perform_resize(curr)
+            event.accept()
+        else:
+            edge = self._get_resize_edge(pos)
+            self._update_cursor_for_edge(edge)
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._resizing = False
+        self._drag_pos = None
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        super().mouseReleaseEvent(event)
+
+    def _get_resize_edge(self, pos: QPoint) -> int:
+        if self.isMaximized():
+            return 0
+        edge = 0
+        w, h = self.width(), self.height()
+        if pos.x() <= RESIZE_MARGIN:
+            edge |= 1
+        elif pos.x() >= w - RESIZE_MARGIN:
+            edge |= 2
+        if pos.y() <= RESIZE_MARGIN:
+            edge |= 4
+        elif pos.y() >= h - RESIZE_MARGIN:
+            edge |= 8
+        return edge
+
+    def _update_cursor_for_edge(self, edge: int):
+        if edge in (1, 2):
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+        elif edge in (4, 8):
+            self.setCursor(Qt.CursorShape.SizeVerCursor)
+        elif edge in (1 | 4, 2 | 8):
+            self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+        elif edge in (2 | 4, 1 | 8):
+            self.setCursor(Qt.CursorShape.SizeBDiagCursor)
+        else:
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def _perform_resize(self, global_pos: QPoint):
+        if not self._drag_pos:
+            return
+        dx = global_pos.x() - self._drag_pos.x()
+        dy = global_pos.y() - self._drag_pos.y()
+        self._drag_pos = global_pos
+        geo = self.geometry()
+        min_w, min_h = self.minimumWidth(), self.minimumHeight()
+        if self._resize_edge & 1:
+            new_w = max(min_w, geo.width() - dx)
+            geo.setLeft(geo.right() - new_w)
+        elif self._resize_edge & 2:
+            geo.setWidth(max(min_w, geo.width() + dx))
+        if self._resize_edge & 4:
+            new_h = max(min_h, geo.height() - dy)
+            geo.setTop(geo.bottom() - new_h)
+        elif self._resize_edge & 8:
+            geo.setHeight(max(min_h, geo.height() + dy))
+        self.setGeometry(geo)

@@ -316,6 +316,124 @@ class TestVitreFiles(unittest.TestCase):
 
         widget.close()
 
+    def test_list_view_columns_resizable_marquee_and_context_menu(self):
+        """Tests that list view has Name/Type/Date/Size columns, interactive resizable header, marquee selection, and context menu."""
+        from PySide6.QtGui import QMouseEvent, QContextMenuEvent
+        from PySide6.QtCore import QPoint, QPointF, QEvent
+        from PySide6.QtWidgets import QHeaderView
+        from src.vitre_files.views import FilesListView
+
+        widget = create_files_widget(initial_path=self.temp_dir)
+        widget.resize(800, 600)
+        widget.stack.setCurrentWidget(widget.list_view)
+        widget.show()
+        QApplication.processEvents()
+
+        list_view: FilesListView = widget.list_view
+
+        # 1. Column header labels and count
+        self.assertEqual(list_view.columnCount(), 4)
+        h_labels = [list_view.horizontalHeaderItem(i).text() for i in range(4)]
+        self.assertEqual(len(h_labels), 4)
+
+        # 2. Header resizability
+        header = list_view.horizontalHeader()
+        self.assertEqual(header.sectionResizeMode(0), QHeaderView.Interactive)
+        self.assertEqual(header.sectionResizeMode(1), QHeaderView.Interactive)
+        self.assertEqual(header.sectionResizeMode(2), QHeaderView.Interactive)
+        self.assertEqual(header.sectionResizeMode(3), QHeaderView.Interactive)
+        self.assertTrue(header.sectionsMovable())
+
+        # 3. Marquee selection on List View viewport
+        self.assertTrue(list_view.no_drag_scroll)
+        self.assertEqual(list_view.rubber_band.parent(), list_view.viewport())
+
+        # Start marquee selection on empty space
+        press_event = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            QPointF(50, 450),
+            QPointF(50, 450),
+            Qt.LeftButton,
+            Qt.LeftButton,
+            Qt.NoModifier
+        )
+        list_view.eventFilter(list_view.viewport(), press_event)
+        self.assertTrue(list_view._marquee_active)
+        self.assertTrue(list_view.rubber_band.isVisible())
+
+        # Move to drag marquee covering multiple rows
+        move_event = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(500, 0),
+            QPointF(500, 0),
+            Qt.LeftButton,
+            Qt.LeftButton,
+            Qt.NoModifier
+        )
+        list_view.eventFilter(list_view.viewport(), move_event)
+        self.assertGreater(len(list_view.get_selected_files()), 1)
+
+        # Release marquee
+        release_event = QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            QPointF(500, 0),
+            QPointF(500, 0),
+            Qt.LeftButton,
+            Qt.NoButton,
+            Qt.NoModifier
+        )
+        list_view.eventFilter(list_view.viewport(), release_event)
+        self.assertFalse(list_view._marquee_active)
+        self.assertFalse(list_view.rubber_band.isVisible())
+        self.assertGreater(len(list_view.get_selected_files()), 1)
+
+        # 4. Context Menu on List View
+        list_view.context_menu_requested.disconnect()
+        context_emitted = []
+        list_view.context_menu_requested.connect(lambda p: context_emitted.append(p))
+        context_event = QContextMenuEvent(
+            QContextMenuEvent.Mouse,
+            QPoint(30, 30),
+            QPoint(30, 30)
+        )
+        list_view.eventFilter(list_view.viewport(), context_event)
+        self.assertGreaterEqual(len(context_emitted), 1)
+
+        # 5. Interactive Column Header Sorting
+        from src.vitre_files.file_model import SortField, SortOrder
+        
+        # Click Size (Col 3) -> Size Ascending
+        list_view._on_header_section_clicked(3)
+        self.assertEqual(widget.service.sort_field, SortField.SIZE)
+        self.assertEqual(widget.service.sort_order, SortOrder.ASCENDING)
+
+        # Click Size again (Col 3) -> Size Descending
+        list_view._on_header_section_clicked(3)
+        self.assertEqual(widget.service.sort_field, SortField.SIZE)
+        self.assertEqual(widget.service.sort_order, SortOrder.DESCENDING)
+
+        # Click Date (Col 2) -> Date Ascending
+        list_view._on_header_section_clicked(2)
+        self.assertEqual(widget.service.sort_field, SortField.DATE)
+        self.assertEqual(widget.service.sort_order, SortOrder.ASCENDING)
+
+        # Click Type (Col 1) -> Type Ascending
+        list_view._on_header_section_clicked(1)
+        self.assertEqual(widget.service.sort_field, SortField.TYPE)
+        self.assertEqual(widget.service.sort_order, SortOrder.ASCENDING)
+
+        # Click Name (Col 0) -> Name Ascending
+        list_view._on_header_section_clicked(0)
+        self.assertEqual(widget.service.sort_field, SortField.NAME)
+        self.assertEqual(widget.service.sort_order, SortOrder.ASCENDING)
+
+        # Click Name again (Col 0) -> Name Descending
+        list_view._on_header_section_clicked(0)
+        self.assertEqual(widget.service.sort_field, SortField.NAME)
+        self.assertEqual(widget.service.sort_order, SortOrder.DESCENDING)
+
+        widget.close()
+
     def test_tab_bar_and_multi_tabs(self):
         """Tests multi-tab file browsing lifecycle: create, switch, duplicate, close, navigate."""
         widget = create_files_widget(initial_path=self.temp_dir)

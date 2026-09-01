@@ -241,7 +241,7 @@ class AppsManager:
                 results.append(app)
         return results
 
-    def launch(self, app_id_or_exec: str) -> bool:
+    def launch(self, app_id_or_exec: str, as_admin: bool = False) -> bool:
         target_exec = app_id_or_exec
         for app in self._apps:
             if app["id"] == app_id_or_exec:
@@ -251,24 +251,88 @@ class AppsManager:
         if not target_exec:
             return False
 
-        # Smart fallback for internal Artan Linux apps
-        if target_exec == "vitre-settings" or app_id_or_exec == "vitre-settings":
-            settings_script = PROJECT_ROOT / "src" / "vitre_settings" / "main.py"
-            if settings_script.exists():
-                try:
-                    subprocess.Popen([sys.executable, str(settings_script)], start_new_session=True)
-                    return True
-                except Exception as e:
-                    logger.debug(f"Direct script launch failed, trying target_exec: {e}")
+        # Normalize for prefix checks (handle "vitre-terminal --working-directory ...")
+        target_stripped = target_exec.strip() if isinstance(target_exec, str) else ""
+        app_stripped = app_id_or_exec.strip() if isinstance(app_id_or_exec, str) else ""
 
-        if target_exec == "vitre-terminal" or app_id_or_exec == "vitre-terminal":
-            terminal_script = PROJECT_ROOT / "src" / "vitre_terminal" / "main.py"
-            if terminal_script.exists():
+        def _launch_python_script(script_rel: str, extra_args: list, elevated: bool = False) -> bool:
+            script_path = PROJECT_ROOT / script_rel
+            if script_path.exists():
                 try:
-                    subprocess.Popen([sys.executable, str(terminal_script)], start_new_session=True)
+                    base_cmd = [sys.executable, str(script_path)] + extra_args
+                    if elevated:
+                        return self._launch_elevated(base_cmd)
+                    subprocess.Popen(
+                        base_cmd,
+                        start_new_session=True,
+                    )
                     return True
                 except Exception as e:
                     logger.debug(f"Direct script launch failed, trying target_exec: {e}")
+            return False
+
+        # Smart fallback for internal Artan Linux apps (support args like --working-directory)
+        if target_stripped.startswith("vitre-settings") or app_stripped.startswith("vitre-settings"):
+            import shlex
+
+            try:
+                parts = shlex.split(target_exec, posix=False) if isinstance(target_exec, str) else []
+                extra = parts[1:] if len(parts) > 1 and parts[0].startswith("vitre-settings") else []
+            except Exception:
+                extra = []
+            if _launch_python_script("src/vitre_settings/main.py", extra, elevated=as_admin):
+                return True
+            if as_admin:
+                # Fallback to generic elevated launch
+                return self._launch_elevated(target_exec)
+
+        if target_stripped.startswith("vitre-terminal") or app_stripped.startswith("vitre-terminal"):
+            import shlex
+
+            try:
+                # shlex with posix=False keeps Windows paths intact; fallback to posix True
+                try:
+                    parts = shlex.split(target_exec, posix=True)
+                except Exception:
+                    parts = shlex.split(target_exec, posix=False)
+                extra = parts[1:] if len(parts) > 1 and parts[0] == "vitre-terminal" else []
+                # If no extra parsed (e.g. Windows quoted path with backslashes), try simple split
+                if not extra and " " in target_exec:
+                    # fallback: take everything after first space
+                    extra = [target_exec.strip().split(" ", 1)[1]] if " " in target_exec.strip() else []
+                    # shlex again for the remainder
+                    try:
+                        extra = shlex.split(extra[0], posix=True) if extra else []
+                    except Exception:
+                        pass
+            except Exception:
+                extra = []
+            if _launch_python_script("src/vitre_terminal/main.py", extra, elevated=as_admin):
+                return True
+            if as_admin:
+                return self._launch_elevated(target_exec)
+
+        # Generic Vitre apps (vitre-files, vitre-store, etc.)
+        if target_stripped.startswith("vitre-") or app_stripped.startswith("vitre-"):
+            import shlex
+
+            try:
+                parts = shlex.split(target_exec, posix=True)
+                app_name = parts[0] if parts else ""
+                extra = parts[1:] if len(parts) > 1 else []
+                # Map vitre-* to src path: vitre-files -> src/vitre_files/main.py
+                if app_name.startswith("vitre-"):
+                    mod = app_name.replace("-", "_")
+                    script_rel = f"src/{mod}/main.py"
+                    if _launch_python_script(script_rel, extra, elevated=as_admin):
+                        return True
+            except Exception:
+                pass
+            if as_admin:
+                return self._launch_elevated(target_exec)
+
+        if as_admin:
+            return self._launch_elevated(target_exec)
 
         try:
             subprocess.Popen(target_exec, shell=True, start_new_session=True)
@@ -276,6 +340,80 @@ class AppsManager:
         except Exception as e:
             logger.error(f"Failed to launch '{target_exec}': {e}")
             return False
+
+    def _launch_elevated(self, command) -> bool:
+        """Launches command with elevated privileges (pkexec on Linux, runas on Windows)."""
+        try:
+            if sys.platform.startswith("win"):
+                # Windows: use ShellExecuteW with runas verb
+                import ctypes
+
+                if isinstance(command, list):
+                    # For list: first element is executable, rest are args
+                    exe = command[0]
+                    args = " ".join(f'"{c}"' if " " in c else c for c in command[1:])
+                    # If exe is python, use sys.executable
+                    ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, args, None, 1)
+                    return int(ret) > 32
+                else:
+                    # String command - use cmd /c
+                    ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", f'/c {command}', None, 1)
+                    return int(ret) > 32
+            else:
+                # Linux: try pkexec, then sudo
+                import shutil
+
+                if isinstance(command, list):
+                    cmd_str = " ".join(command)
+                else:
+                    cmd_str = command
+
+                # Prefer pkexec for GUI polkit dialog
+                if shutil.which("pkexec"):
+                    # Preserve display env for GUI
+                    env_prefix = ""
+                    # pkexec already handles env, but we ensure DISPLAY/XAUTHORITY
+                    try:
+                        # Use pkexec with env preservation
+                        if isinstance(command, list):
+                            pk_cmd = ["pkexec"] + command
+                        else:
+                            # For string, use shell
+                            pk_cmd = f"pkexec {cmd_str}"
+                            return subprocess.Popen(pk_cmd, shell=True, start_new_session=True) is not None
+                        subprocess.Popen(pk_cmd, start_new_session=True)
+                        return True
+                    except Exception:
+                        pass
+                if shutil.which("sudo"):
+                    # Fallback to sudo - will prompt in terminal if needed, but try pkttyagent
+                    try:
+                        if isinstance(command, list):
+                            sudo_cmd = ["sudo", "-H"] + command
+                        else:
+                            sudo_cmd = f"sudo -H {cmd_str}"
+                            return subprocess.Popen(sudo_cmd, shell=True, start_new_session=True) is not None
+                        subprocess.Popen(sudo_cmd, start_new_session=True)
+                        return True
+                    except Exception:
+                        pass
+                # Last resort: try direct
+                if isinstance(command, list):
+                    subprocess.Popen(command, shell=False, start_new_session=True)
+                else:
+                    subprocess.Popen(command, shell=True, start_new_session=True)
+                return True
+        except Exception as e:
+            logger.error(f"Elevated launch failed for '{command}': {e}")
+            try:
+                # Fallback to normal launch
+                if isinstance(command, list):
+                    subprocess.Popen(command, start_new_session=True)
+                else:
+                    subprocess.Popen(command, shell=True, start_new_session=True)
+                return True
+            except Exception:
+                return False
 
 
 apps_manager = AppsManager()

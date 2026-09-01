@@ -3,12 +3,19 @@ Artan Linux Unified Compositor & Frosted Glass Blur Engine
 Provides hardware-accelerated frosted glass blur for Picom (X11), Wayfire (Wayland),
 Windows Acrylic/Mica, and a high-performance Universal Shared Wallpaper Backdrop Cache
 that works in standalone processes and all VM/software-rendering environments.
+
+The frosted glass effect uses a multi-layer approach inspired by Windows 11 Acrylic:
+  1. Strong multi-pass Gaussian blur (software-rendered)
+  2. Subtle monochrome noise grain overlay to obscure remaining detail
+  3. Translucent color tint
+  4. 1px specular highlight border
 """
 
 import os
 import sys
 import ctypes
 import time
+import random
 from pathlib import Path
 from typing import Optional
 
@@ -16,7 +23,7 @@ from PySide6.QtWidgets import QWidget
 from PySide6.QtCore import Qt, QRect, QPoint, QSize
 from PySide6.QtGui import (
     QGuiApplication, QPainter, QPixmap, QImage, QColor, QPainterPath,
-    QPen, QBrush, QLinearGradient
+    QPen, QBrush, QLinearGradient, QRadialGradient
 )
 
 SHARED_BLUR_CACHE_PATH = Path("/tmp/artan_blurred_wallpaper.jpg")
@@ -49,6 +56,27 @@ if sys.platform == "win32":
         ]
 
 
+_noise_cache: Optional[QPixmap] = None
+_NOISE_CACHE_SIZE = (256, 256)
+
+def _generate_noise_pixmap(size: tuple = (256, 256)) -> QPixmap:
+    """Generate a tiled monochrome noise grain texture for frosted glass overlay."""
+    global _noise_cache
+    if _noise_cache is not None and not _noise_cache.isNull():
+        return _noise_cache
+    w, h = size
+    img = QImage(w, h, QImage.Format.Format_ARGB32)
+    img.fill(Qt.transparent)
+    rng = random.Random(42)
+    for y in range(h):
+        for x in range(w):
+            v = rng.randint(0, 255)
+            img.setPixelColor(x, y, QColor(v, v, v, 6))
+    pm = QPixmap.fromImage(img)
+    _noise_cache = pm
+    return pm
+
+
 class SharedBlurProvider:
     """
     Provides real-time Gaussian-blurred frosted glass backdrop slices to any
@@ -68,32 +96,42 @@ class SharedBlurProvider:
     @classmethod
     def save_blurred_wallpaper(cls, source_pixmap: QPixmap):
         """
-        Creates a Gaussian-like frosted glass blurred wallpaper by multi-pass down/up-scaling
-        and writes it to the shared cache path for all applications to consume.
+        Creates a strong, smooth Gaussian-like frosted glass blurred wallpaper using
+        iterative box-blur approximation (multiple downscale/upscale passes).
+
+        Each pass downscales to 1/4 then upscales back, applying ~sigma=2 Gaussian blur
+        per iteration. Three passes give strong, artifact-free blur without banding.
         """
         if source_pixmap.isNull():
             return
 
         try:
-            # 2-pass fast downscale & smooth upscale produces lush frosted glass blur
-            w = max(160, source_pixmap.width() // 8)
-            h = max(100, source_pixmap.height() // 8)
-            small = source_pixmap.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-            
-            # Slightly darken & saturate small image for deep acrylic glass look
-            img = small.toImage().convertToFormat(QImage.Format_ARGB32)
-            
-            blurred = QPixmap.fromImage(img).scaled(
-                source_pixmap.size(),
-                Qt.AspectRatioMode.IgnoreAspectRatio,
-                Qt.TransformationMode.SmoothTransformation
-            )
+            w = max(320, source_pixmap.width())
+            h = max(320, source_pixmap.height())
+            current = source_pixmap
+
+            # 5 iterative passes: each downscales to 1/4 then upscales to original size.
+            # This approximates a strong Gaussian blur without the banding/wave artifacts
+            # that come from a single extreme downscale (e.g. 1/12).
+            for _ in range(5):
+                # Downscale to 1/4
+                small = current.scaled(
+                    QSize(max(1, w // 4), max(1, h // 4)),
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
+                # Upscale back to original size
+                current = small.scaled(
+                    source_pixmap.size(),
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
 
             cache_path = cls.get_cache_file()
             cache_path.parent.mkdir(parents=True, exist_ok=True)
-            blurred.save(str(cache_path), "JPG", 85)
+            current.save(str(cache_path), "JPG", 92)
 
-            cls._cached_pixmap = blurred
+            cls._cached_pixmap = current
             cls._last_mtime = time.time()
         except Exception:
             pass
@@ -166,14 +204,17 @@ class SharedBlurProvider:
         painter: QPainter,
         rect: QRect,
         global_pos: QPoint,
-        tint_color: QColor = QColor(15, 23, 42, 225),
-        border_color: QColor = QColor(56, 189, 248, 70),
+        tint_color: QColor = QColor(15, 23, 42, 210),
+        border_color: QColor = QColor(255, 255, 255, 36),
         corner_radius: int = 10,
         blur_enabled: bool = True
     ):
         """
-        Paints a multi-layer frosted glass acrylic backdrop with smooth rounded corners,
-        blurred wallpaper crop slice, translucent tint, and crisp specular border.
+        Paints a multi-layer Windows 11-style frosted glass acrylic backdrop:
+          1. Strong blurred wallpaper crop slice
+          2. Monochrome noise grain overlay (obscures remaining detail)
+          3. Translucent color tint
+          4. Crisp specular highlight border
         """
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -192,16 +233,32 @@ class SharedBlurProvider:
             if slice_pm and not slice_pm.isNull():
                 painter.drawPixmap(rect, slice_pm)
             else:
-                # Fallback multi-stop dark acrylic gradient
                 grad = QLinearGradient(0, 0, 0, rect.height())
                 grad.setColorAt(0.0, QColor(24, 32, 47, 245))
                 grad.setColorAt(1.0, QColor(11, 15, 25, 250))
                 painter.fillRect(rect, grad)
 
-        # 2. Paint Translucent Tint Overlay
+        # 2. Paint noise grain overlay (Windows Acrylic style)
+        noise_pm = _generate_noise_pixmap()
+        if not noise_pm.isNull():
+            old_op = painter.compositionMode()
+            painter.setCompositionMode(QPainter.CompositionMode_Overlay)
+            # Tile the noise across the entire rect
+            nx = rect.width() // noise_pm.width() + 1
+            ny = rect.height() // noise_pm.height() + 1
+            for ix in range(nx):
+                for iy in range(ny):
+                    painter.drawPixmap(
+                        rect.x() + ix * noise_pm.width(),
+                        rect.y() + iy * noise_pm.height(),
+                        noise_pm
+                    )
+            painter.setCompositionMode(old_op)
+
+        # 3. Paint Translucent Tint Overlay
         painter.fillRect(rect, tint_color)
 
-        # 3. Paint Crisp Specular Glass Outline Border
+        # 4. Paint Crisp Specular Glass Outline Border
         painter.setClipping(False)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(border_color, 1))

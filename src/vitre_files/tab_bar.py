@@ -14,6 +14,7 @@ from PySide6.QtGui import QMouseEvent
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.qvitre.menu import QVitreMenu
 
 
 class FilesTabItem(QFrame):
@@ -34,16 +35,16 @@ class FilesTabItem(QFrame):
         self.setObjectName("filesTabItem")
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(34)
-        self.setMinimumWidth(100)
-        self.setMaximumWidth(220)
-        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.setFixedWidth(185)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.setAttribute(Qt.WA_StyledBackground, True)
 
         self._init_ui()
         self.update_theme(self.theme)
 
     def _init_ui(self):
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 2, 6, 2)
+        layout.setContentsMargins(10, 0, 8, 0)
         layout.setSpacing(6)
 
         # Tab Icon (Folder / Home / Desktop icon)
@@ -73,7 +74,7 @@ class FilesTabItem(QFrame):
         self._title = title
         if path:
             self._path = path
-        display_title = title if len(title) <= 20 else title[:18] + "..."
+        display_title = title if len(title) <= 17 else title[:15] + "..."
         self.title_lbl.setText(display_title)
         self.setToolTip(str(self._path))
         self.update_theme(self.theme)
@@ -119,7 +120,7 @@ class FilesTabItem(QFrame):
         elif "picture" in p_str or "resimler" in p_str:
             icon_name = "image"
         elif "video" in p_str or "videolar" in p_str:
-            icon_name = "play"
+            icon_name = "video"
         else:
             icon_name = "folder"
 
@@ -129,32 +130,28 @@ class FilesTabItem(QFrame):
         self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#94a3b8" if is_light else "#cbd5e1", 10))
 
         if self.is_active:
-            bg = "rgba(255, 255, 255, 0.70)" if is_light else "rgba(30, 41, 59, 0.70)"
-            border = "rgba(2, 132, 199, 0.40)" if is_light else "rgba(56, 189, 248, 0.40)"
-            bottom_bar = accent_col
+            bg = "rgba(255, 255, 255, 0.85)" if is_light else "rgba(30, 41, 59, 0.75)"
+            border = "rgba(2, 132, 199, 0.40)" if is_light else "rgba(56, 189, 248, 0.45)"
             text_col = "#0f172a" if is_light else "#ffffff"
             font_weight = "600"
         else:
-            bg = "rgba(0, 0, 0, 0.03)" if is_light else "rgba(15, 23, 42, 0.35)"
-            border = "rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.05)"
-            bottom_bar = "transparent"
-            text_col = "rgba(15, 23, 42, 0.70)" if is_light else "rgba(255, 255, 255, 0.65)"
+            bg = "rgba(255, 255, 255, 0.45)" if is_light else "rgba(15, 23, 42, 0.40)"
+            border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
+            text_col = "rgba(15, 23, 42, 0.70)" if is_light else "rgba(255, 255, 255, 0.70)"
             font_weight = "500"
 
-        hover_bg = "rgba(255, 255, 255, 0.85)" if is_light else "rgba(30, 41, 59, 0.55)"
+        hover_bg = "rgba(255, 255, 255, 0.70)" if is_light else "rgba(30, 41, 59, 0.55)"
+        hover_border = "rgba(0, 0, 0, 0.14)" if is_light else "rgba(255, 255, 255, 0.16)"
 
         self.setStyleSheet(f"""
             QFrame#filesTabItem {{
-                background: {bg};
+                background-color: {bg};
                 border: 1px solid {border};
-                border-bottom: 2px solid {bottom_bar};
-                border-top-left-radius: 7px;
-                border-top-right-radius: 7px;
-                border-bottom-left-radius: 0px;
-                border-bottom-right-radius: 0px;
+                border-radius: 8px;
             }}
             QFrame#filesTabItem:hover {{
-                background: {hover_bg};
+                background-color: {hover_bg};
+                border: 1px solid {hover_border};
             }}
             QLabel#tabTitle {{
                 color: {text_col};
@@ -188,7 +185,7 @@ class FilesTabBar(QFrame):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("filesTabBar")
-        self.setFixedHeight(38)
+        self.setFixedHeight(42)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
         self._tabs: List[FilesTabItem] = []
@@ -199,19 +196,19 @@ class FilesTabBar(QFrame):
 
     def _init_ui(self):
         self.main_layout = QHBoxLayout(self)
-        self.main_layout.setContentsMargins(10, 4, 10, 0)
-        self.main_layout.setSpacing(4)
+        self.main_layout.setContentsMargins(10, 4, 10, 4)
+        self.main_layout.setSpacing(6)
 
         # Tabs Layout
         self.tabs_layout = QHBoxLayout()
         self.tabs_layout.setContentsMargins(0, 0, 0, 0)
-        self.tabs_layout.setSpacing(4)
+        self.tabs_layout.setSpacing(6)
         self.main_layout.addLayout(self.tabs_layout)
 
         # New Tab (+) Button
         self.btn_new_tab = QPushButton(self)
         self.btn_new_tab.setObjectName("newTabBtn")
-        self.btn_new_tab.setFixedSize(26, 26)
+        self.btn_new_tab.setFixedSize(28, 28)
         self.btn_new_tab.setIconSize(QSize(13, 13))
         self.btn_new_tab.setToolTip(_("New Tab (Ctrl+T)"))
         self.btn_new_tab.setCursor(Qt.PointingHandCursor)
@@ -263,46 +260,16 @@ class FilesTabBar(QFrame):
         super().mouseDoubleClickEvent(event)
 
     def _show_tab_context_menu(self, tab_id: str, global_pos: QPoint):
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-        bg_col = "rgba(255, 255, 255, 0.96)" if is_light else "rgba(15, 20, 30, 0.96)"
-        text_col = "#0f172a" if is_light else "#ffffff"
-        border_col = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
-        icon_col = "#0284c7" if is_light else "#38bdf8"
-
-        menu = QMenu(self)
+        menu = QVitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background: {bg_col};
-                border: 1px solid {border_col};
-                border-radius: 8px;
-                padding: 4px;
-                color: {text_col};
-                font-size: 12px;
-            }}
-            QMenu::item {{
-                padding: 6px 18px;
-                border-radius: 5px;
-            }}
-            QMenu::item:selected {{
-                background: rgba(56, 189, 248, 0.25);
-                color: {text_col};
-            }}
-            QMenu::separator {{
-                height: 1px;
-                background: rgba(255, 255, 255, 0.10);
-                margin: 4px 6px;
-            }}
-        """)
 
-        menu.addAction(SvgIconHelper.icon("plus", icon_col, 13), _("New Tab (Ctrl+T)"), self.new_tab_requested.emit)
-        menu.addAction(SvgIconHelper.icon("copy", icon_col, 13), _("Duplicate Tab"), lambda: self.duplicate_tab_requested.emit(tab_id))
+        menu.add_action(_("New Tab (Ctrl+T)"), self.new_tab_requested.emit, icon_name="plus")
+        menu.add_action(_("Duplicate Tab"), lambda: self.duplicate_tab_requested.emit(tab_id), icon_name="copy")
         menu.addSeparator()
-        menu.addAction(SvgIconHelper.icon("window_close", "#ef4444", 13), _("Close Tab (Ctrl+W)"), lambda: self.close_tab_requested.emit(tab_id))
+        menu.add_action(_("Close Tab (Ctrl+W)"), lambda: self.close_tab_requested.emit(tab_id), icon_name="window_close")
         
         if len(self._tabs) > 1:
-            menu.addAction(_("Close Other Tabs"), lambda: self.close_other_tabs_requested.emit(tab_id))
+            menu.add_action(_("Close Other Tabs"), lambda: self.close_other_tabs_requested.emit(tab_id))
 
         menu.exec(global_pos)
 

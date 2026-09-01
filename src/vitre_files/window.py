@@ -10,14 +10,17 @@ from typing import Optional, List
 
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-    QStackedWidget, QMenu, QApplication, QMessageBox
+    QStackedWidget, QMenu, QApplication, QMessageBox, QSizePolicy, QPushButton,
+    QDialog,
 )
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import QKeySequence, QAction, QShortcut, QCursor, QMouseEvent, QPainter, QColor
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.qvitre.menu import QVitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
+from src.vitre_shell.services.auth_service import is_running_as_admin
 from src.vitre_files.file_model import FileSystemService, FileInfo, ViewMode, SortField, SortOrder
 from src.vitre_files.tab_bar import FilesTabBar
 from src.vitre_files.sidebar import PlacesSidebar
@@ -59,6 +62,30 @@ class FilesContentWidget(QWidget):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
+        # Admin banner if running as root
+        if is_running_as_admin():
+            admin_banner = QFrame(self)
+            admin_banner.setObjectName("filesAdminBanner")
+            admin_banner.setFixedHeight(26)
+            admin_banner.setStyleSheet(
+                "QFrame#filesAdminBanner { background: #dc2626; border-bottom: 1px solid #991b1b; }"
+            )
+            b_layout = QHBoxLayout(admin_banner)
+            b_layout.setContentsMargins(12, 0, 12, 0)
+            b_layout.setSpacing(8)
+            sh = QLabel(admin_banner)
+            sh.setPixmap(SvgIconHelper.pixmap("shield", "#ffffff", 13))
+            sh.setFixedSize(13, 13)
+            b_layout.addWidget(sh)
+            lbl = QLabel(_("Yönetici Modu — Root yetkileriyle çalışıyor"), admin_banner)
+            lbl.setStyleSheet("color: #ffffff; font-weight: 600; font-size: 11px; background: transparent; border: none;")
+            b_layout.addWidget(lbl)
+            b_layout.addStretch(1)
+            hint = QLabel(_("Tüm dosyalara tam erişim"), admin_banner)
+            hint.setStyleSheet("color: rgba(255,255,255,0.85); font-size: 10px; background: transparent; border: none;")
+            b_layout.addWidget(hint)
+            root_layout.addWidget(admin_banner)
+
         # 0. Tab Bar
         self.tab_bar = FilesTabBar(theme=self.theme, parent=self)
         root_layout.addWidget(self.tab_bar)
@@ -87,31 +114,105 @@ class FilesContentWidget(QWidget):
         view_layout.setContentsMargins(0, 0, 0, 0)
         view_layout.setSpacing(0)
 
+        # Main stack: 0 = files views, 1 = empty, 2 = admin required
+        self.main_stack = QStackedWidget(view_container)
+        self.main_stack.setObjectName("filesMainStack")
+
+        # Page 0: Files views stack (grid / list)
         self.stack = QStackedWidget(view_container)
         self.stack.setObjectName("filesViewStack")
         self.grid_view = FilesGridView(theme=self.theme, parent=self.stack)
         self.list_view = FilesListView(theme=self.theme, parent=self.stack)
-
         self.stack.addWidget(self.grid_view)  # Index 0: Grid
         self.stack.addWidget(self.list_view)  # Index 1: List
-        view_layout.addWidget(self.stack, 1)
 
-        # 2c. Status Bar Footer
-        self.footer = QFrame(view_container)
+        stack_page = QWidget(view_container)
+        stack_page.setObjectName("stackPage")
+        stack_page.setStyleSheet("QWidget#stackPage { background: transparent; }")
+        stack_layout = QVBoxLayout(stack_page)
+        stack_layout.setContentsMargins(0, 0, 0, 0)
+        stack_layout.setSpacing(0)
+        stack_layout.addWidget(self.stack, 1)
+
+        # Page 1: Empty folder - centered
+        self.empty_widget = QWidget(view_container)
+        self.empty_widget.setObjectName("emptyStateWidget")
+        self.empty_widget.setStyleSheet("QWidget#emptyStateWidget { background: transparent; }")
+        empty_layout = QVBoxLayout(self.empty_widget)
+        empty_layout.setContentsMargins(24, 24, 24, 24)
+        empty_layout.setSpacing(12)
+        empty_layout.addStretch(1)
+        self.empty_icon = QLabel(self.empty_widget)
+        self.empty_icon.setAlignment(Qt.AlignCenter)
+        self.empty_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        empty_layout.addWidget(self.empty_icon)
+        self.empty_title = QLabel(_("Bu klasör boş"), self.empty_widget)
+        self.empty_title.setAlignment(Qt.AlignCenter)
+        self.empty_title.setWordWrap(True)
+        empty_layout.addWidget(self.empty_title)
+        self.empty_subtitle = QLabel(_("Bu konumda hiç dosya veya klasör yok"), self.empty_widget)
+        self.empty_subtitle.setAlignment(Qt.AlignCenter)
+        self.empty_subtitle.setWordWrap(True)
+        empty_layout.addWidget(self.empty_subtitle)
+        empty_layout.addStretch(1)
+
+        # Page 2: Admin required - centered with action
+        self.admin_widget = QWidget(view_container)
+        self.admin_widget.setObjectName("adminStateWidget")
+        self.admin_widget.setStyleSheet("QWidget#adminStateWidget { background: transparent; }")
+        admin_layout = QVBoxLayout(self.admin_widget)
+        admin_layout.setContentsMargins(24, 24, 24, 24)
+        admin_layout.setSpacing(14)
+        admin_layout.addStretch(1)
+        self.admin_icon = QLabel(self.admin_widget)
+        self.admin_icon.setAlignment(Qt.AlignCenter)
+        admin_layout.addWidget(self.admin_icon)
+        self.admin_title = QLabel(_("Bu klasör için yönetici izinleri gerekli"), self.admin_widget)
+        self.admin_title.setAlignment(Qt.AlignCenter)
+        self.admin_title.setWordWrap(True)
+        admin_layout.addWidget(self.admin_title)
+        self.admin_subtitle = QLabel(_("Bu klasöre erişmek için yönetici yetkileri gerekiyor"), self.admin_widget)
+        self.admin_subtitle.setAlignment(Qt.AlignCenter)
+        self.admin_subtitle.setWordWrap(True)
+        admin_layout.addWidget(self.admin_subtitle)
+        self.admin_btn = QPushButton(_("Yönetici olarak aç"), self.admin_widget)
+        self.admin_btn.setCursor(QCursor(Qt.PointingHandCursor))
+        self.admin_btn.setIcon(SvgIconHelper.icon("shield", "#ffffff", 14))
+        self.admin_btn.setIconSize(QSize(14, 14))
+        self.admin_btn.setFixedHeight(34)
+        self.admin_btn.setMinimumWidth(180)
+        self.admin_btn.clicked.connect(self._open_current_as_admin)
+        admin_btn_wrap = QHBoxLayout()
+        admin_btn_wrap.addStretch(1)
+        admin_btn_wrap.addWidget(self.admin_btn)
+        admin_btn_wrap.addStretch(1)
+        admin_layout.addLayout(admin_btn_wrap)
+        admin_layout.addStretch(1)
+
+        self.main_stack.addWidget(stack_page)  # 0
+        self.main_stack.addWidget(self.empty_widget)  # 1
+        self.main_stack.addWidget(self.admin_widget)  # 2
+        self.main_stack.setCurrentIndex(0)
+
+        view_layout.addWidget(self.main_stack, 1)
+
+        body_layout.addWidget(view_container, 1)
+        root_layout.addWidget(body, 1)
+
+        # 3. Status Bar Footer (Permanently pinned to the bottom of the window)
+        self.footer = QFrame(self)
         self.footer.setObjectName("filesFooter")
         self.footer.setFixedHeight(28)
+        self.footer.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         footer_layout = QHBoxLayout(self.footer)
-        footer_layout.setContentsMargins(12, 0, 12, 0)
+        footer_layout.setContentsMargins(14, 0, 14, 0)
         
         self.status_lbl = QLabel(_("0 items"), self.footer)
         self.status_lbl.setObjectName("filesStatusText")
         footer_layout.addWidget(self.status_lbl)
         footer_layout.addStretch(1)
 
-        view_layout.addWidget(self.footer)
-        body_layout.addWidget(view_container, 1)
-
-        root_layout.addWidget(body, 1)
+        root_layout.addWidget(self.footer)
 
     def create_tab(self, initial_path: Optional[Path] = None, switch_to: bool = True) -> str:
         """Creates a new file browsing tab. Defaults to Home directory (~)."""
@@ -175,6 +276,7 @@ class FilesContentWidget(QWidget):
                 self.service.directory_changed.disconnect(self._on_dir_changed)
                 self.service.files_updated.disconnect(self._on_files_updated)
                 self.service.history_changed.disconnect(self.toolbar.update_history_state)
+                self.service.permission_denied.disconnect(self._on_permission_denied)
             except Exception:
                 pass
 
@@ -184,6 +286,7 @@ class FilesContentWidget(QWidget):
         self.service.directory_changed.connect(self._on_dir_changed)
         self.service.files_updated.connect(self._on_files_updated)
         self.service.history_changed.connect(self.toolbar.update_history_state)
+        self.service.permission_denied.connect(self._on_permission_denied)
 
         self.tab_bar.select_tab(tab_id, emit_signal=False)
         self.toolbar.set_path(self.service.current_path)
@@ -252,6 +355,11 @@ class FilesContentWidget(QWidget):
         self.list_view.context_menu_requested.connect(self.show_context_menu)
         self.grid_view.items_moved.connect(self._on_items_moved)
         self.list_view.items_moved.connect(self._on_items_moved)
+        self.grid_view.request_refresh.connect(lambda: self.service.refresh() if self.service else None)
+        self.list_view.request_refresh.connect(lambda: self.service.refresh() if self.service else None)
+        self.list_view.sort_requested.connect(lambda f, o: self.service.set_sorting(f, o) if self.service else None)
+        self.grid_view.delete_requested.connect(self._action_delete)
+        self.list_view.delete_requested.connect(self._action_delete)
 
     def _setup_shortcuts(self):
         # Tabs Shortcuts
@@ -276,7 +384,11 @@ class FilesContentWidget(QWidget):
         QShortcut(QKeySequence("Ctrl+X"), self, self._action_cut)
         QShortcut(QKeySequence("Ctrl+V"), self, self._action_paste)
         QShortcut(QKeySequence("F2"), self, self._action_rename)
-        QShortcut(QKeySequence("Delete"), self, self._action_delete)
+        for seq in ("Delete", "Del"):
+            sc = QShortcut(QKeySequence(seq), self, self._action_delete)
+            sc.setContext(Qt.ShortcutContext.WindowShortcut)
+        sc_k = QShortcut(QKeySequence(Qt.Key.Key_Delete), self, self._action_delete)
+        sc_k.setContext(Qt.ShortcutContext.WindowShortcut)
         QShortcut(QKeySequence("Alt+Return"), self, self._action_properties)
 
     def _set_view_mode(self, mode: ViewMode):
@@ -292,10 +404,53 @@ class FilesContentWidget(QWidget):
         self.toolbar.set_path(path)
         self.sidebar.set_current_path(path)
         self.path_changed.emit(path)
+        # Reset view while loading new directory
+        try:
+            if hasattr(self, "main_stack"):
+                self.main_stack.setCurrentIndex(0)
+        except Exception:
+            pass
+
+    def _on_permission_denied(self, path: Path):
+        try:
+            if not is_running_as_admin():
+                self.main_stack.setCurrentWidget(self.admin_widget)
+                self.status_lbl.setText(_("Yönetici izinleri gerekli"))
+        except Exception:
+            pass
 
     def _on_files_updated(self, files: List[FileInfo]):
         self.grid_view.set_files(files)
         self.list_view.set_files(files)
+        if self.service:
+            self.list_view.set_sorting(self.service.sort_field, self.service.sort_order)
+
+        # Handle centered empty / admin states via main_stack
+        try:
+            # Check permission denied first (not admin)
+            if self.service and getattr(self.service, "last_permission_denied", False) and not is_running_as_admin():
+                self.main_stack.setCurrentWidget(self.admin_widget)
+                # Update admin widget details for current path
+                try:
+                    cur_name = self.service.current_path.name or str(self.service.current_path)
+                    self.admin_title.setText(_("Bu klasör için yönetici izinleri gerekli"))
+                    self.admin_subtitle.setText(f"'{cur_name}' " + _("için erişim reddedildi"))
+                except Exception:
+                    pass
+                self.status_lbl.setText(_("Yönetici izinleri gerekli"))
+                return
+            if not files:
+                # Truly empty folder
+                self.main_stack.setCurrentWidget(self.empty_widget)
+                self.status_lbl.setText(f"0 {_('items')}")
+                return
+            # Normal files
+            # Ensure the stack page is visible and inner stack shows correct view mode
+            if hasattr(self, "main_stack"):
+                # Find the stack_page (index 0)
+                self.main_stack.setCurrentIndex(0)
+        except Exception:
+            pass
         self.status_lbl.setText(f"{len(files)} {_('items')}")
 
     def _on_item_opened(self, file_info: FileInfo):
@@ -351,9 +506,63 @@ class FilesContentWidget(QWidget):
         if ok:
             self.service.refresh()
 
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
+            fw = QApplication.focusWidget()
+            if fw is not None and isinstance(fw, QLineEdit) and fw.hasFocus() and not fw.isReadOnly():
+                if getattr(fw, "objectName", lambda: "")() in ("cardNameEdit", "desktopShortcutEdit"):
+                    super().keyPressEvent(event)
+                    return
+                # Toolbar search or breadcrumb typing
+                if fw.parent() and fw.parent().__class__.__name__ in ("ToolbarWidget", "BreadcrumbBar"):
+                    super().keyPressEvent(event)
+                    return
+            sel = self._get_current_selection()
+            if sel:
+                self._action_delete()
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
     def _action_delete(self):
+        # Don't delete while inline rename is active (DEL should edit text, not delete file)
+        try:
+            if any(getattr(c, "_is_renaming", False) for c in getattr(self.grid_view, "_cards", [])):
+                return
+            if getattr(self.list_view, "_is_editing", False):
+                return
+            fw = QApplication.focusWidget()
+            if fw is not None and isinstance(fw, QLineEdit) and fw.hasFocus() and not fw.isReadOnly():
+                if getattr(fw, "objectName", lambda: "")() in ("cardNameEdit", "desktopShortcutEdit"):
+                    return
+                if fw.parent() and fw.parent().__class__.__name__ in ("FileGridCard", "FilesListView", "InlineRenameEdit"):
+                    return
+        except Exception:
+            pass
         sel = self._get_current_selection()
         if sel:
+            try:
+                from src.vitre_files.dialogs import DeleteConfirmDialog
+                is_desktop = False
+                try:
+                    cur = self.service.current_path.resolve() if self.service else None
+                    desk = (Path.home() / "Desktop").resolve()
+                    desk_tr = (Path.home() / "Masaüstü").resolve()
+                    if cur and cur in (desk, desk_tr):
+                        is_desktop = True
+                except Exception:
+                    is_desktop = False
+                dlg = DeleteConfirmDialog(sel, theme=self.theme, parent=self.window() or self, is_desktop=is_desktop)
+                if dlg.exec() != QDialog.Accepted:
+                    return
+            except Exception as e:
+                # Fallback: if dialog fails, use simple confirm
+                try:
+                    from PySide6.QtWidgets import QMessageBox
+                    if QMessageBox.question(self, _("Sil"), _("Seçili öğeleri silmek istiyor musunuz?"), QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+                        return
+                except Exception:
+                    pass
             ok = FileOperations.trash_or_delete_items([s.path for s in sel])
             if ok:
                 self.service.refresh()
@@ -403,10 +612,47 @@ class FilesContentWidget(QWidget):
                     self.list_view.start_rename_selected()
         QTimer.singleShot(60, _do_rename)
 
-    def _action_open_terminal(self):
+    def _request_admin_auth(self, action_text: str = "") -> bool:
+        """Shows the frosted AdminAuthDialog. Returns True if PAM verification succeeded."""
+        if is_running_as_admin():
+            return True
+        try:
+            from src.vitre_files.dialogs import AdminAuthDialog
+            dlg = AdminAuthDialog(theme=self.theme, parent=self.window() or self, action_text=action_text)
+            return dlg.exec() == QDialog.Accepted and dlg.is_authenticated()
+        except Exception:
+            return True  # fallback: allow without prompt if dialog fails
+
+    def _action_open_terminal(self, as_admin: bool = False):
         sel = self._get_current_selection()
         target_path = sel[0].path if (sel and sel[0].is_dir) else self.service.current_path
-        FileOperations.open_in_terminal(target_path)
+        # If already running as admin, normal launch is already elevated
+        if is_running_as_admin():
+            as_admin = False
+        if as_admin:
+            if not self._request_admin_auth(_("Terminal için yönetici yetkisi gerekiyor")):
+                return
+        FileOperations.open_in_terminal(target_path, as_admin=as_admin)
+
+    def _open_current_as_admin(self):
+        """Relaunch file manager at current path with elevated privileges (with auth dialog)."""
+        if not self._request_admin_auth(_("Bu klasöre erişmek için yönetici şifrenizi girin")):
+            return
+        try:
+            cur = self.service.current_path if self.service else Path.home()
+            p_str = str(cur.resolve())
+            from src.vitre_shell.services.apps_manager import apps_manager
+
+            if sys.platform == "win32":
+                safe = p_str.replace('"', '\\"')
+                cmd = f'vitre-files "{safe}"'
+            else:
+                import shlex
+
+                cmd = f"vitre-files {shlex.quote(p_str)}"
+            apps_manager.launch(cmd, as_admin=True)
+        except Exception:
+            pass
 
     def _action_properties(self):
         sel = self._get_current_selection()
@@ -419,85 +665,64 @@ class FilesContentWidget(QWidget):
         self.show_context_menu(gp)
         event.accept()
 
-    def create_context_menu(self) -> QMenu:
-        """Builds and returns the configured QMenu for the current selection."""
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-        bg_col = "rgba(255, 255, 255, 0.96)" if is_light else "rgba(15, 20, 30, 0.96)"
-        text_col = "#0f172a" if is_light else "#ffffff"
-        border_col = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
-        sep_col = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.10)"
-        icon_col = "#0284c7" if is_light else "#38bdf8"
-
-        menu = QMenu(self)
+    def create_context_menu(self) -> QVitreMenu:
+        """Builds and returns the configured QVitreMenu for the current selection."""
+        menu = QVitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background: {bg_col};
-                border: 1px solid {border_col};
-                border-radius: 8px;
-                padding: 4px;
-                color: {text_col};
-                font-size: 12.5px;
-            }}
-            QMenu::item {{
-                padding: 6px 20px;
-                border-radius: 5px;
-            }}
-            QMenu::item:selected {{
-                background: rgba(56, 189, 248, 0.25);
-                color: {text_col};
-            }}
-            QMenu::separator {{
-                height: 1px;
-                background: {sep_col};
-                margin: 4px 6px;
-            }}
-        """)
 
         sel = self._get_current_selection()
         if sel:
             # Item context menu
             if len(sel) == 1:
-                menu.addAction(SvgIconHelper.icon("play", icon_col, 14), _("Open"), lambda: self._on_item_opened(sel[0]))
+                menu.add_action(_("Open"), lambda: self._on_item_opened(sel[0]), icon_name="play")
                 if sel[0].is_dir:
-                    menu.addAction(SvgIconHelper.icon("plus", icon_col, 14), _("Open in New Tab"), lambda: self.create_tab(initial_path=sel[0].path))
-                    menu.addAction(SvgIconHelper.icon("terminal", icon_col, 14), _("Open in Terminal"), self._action_open_terminal)
+                    menu.add_action(_("Open in New Tab"), lambda: self.create_tab(initial_path=sel[0].path), icon_name="plus")
+                    menu.add_action(_("Open in Terminal"), self._action_open_terminal, icon_name="terminal")
+                    menu.add_action(
+                        _("Yönetici olarak aç"),
+                        lambda: self._action_open_terminal(as_admin=True),
+                        icon_name="shield",
+                    )
                 menu.addSeparator()
 
-            menu.addAction(SvgIconHelper.icon("copy", icon_col, 14), _("Copy (Ctrl+C)"), self._action_copy)
-            menu.addAction(SvgIconHelper.icon("split_horizontal", icon_col, 14), _("Cut (Ctrl+X)"), self._action_cut)
+            menu.add_action(_("Copy (Ctrl+C)"), self._action_copy, icon_name="copy")
+            menu.add_action(_("Cut (Ctrl+X)"), self._action_cut, icon_name="split_horizontal")
             
             if len(sel) == 1:
-                menu.addAction(_("Duplicate"), lambda: FileOperations.duplicate_item(sel[0].path) and self.service.refresh())
-                menu.addAction(_("Rename (F2)"), self._action_rename)
+                menu.add_action(_("Duplicate"), lambda: FileOperations.duplicate_item(sel[0].path) and self.service.refresh(), icon_name="copy")
+                menu.add_action(_("Rename (F2)"), self._action_rename, icon_name="edit")
 
             menu.addSeparator()
-            menu.addAction(SvgIconHelper.icon("trash", "#ef4444", 14), _("Move to Trash (Delete)"), self._action_delete)
+            menu.add_action(_("Move to Trash (Delete)"), self._action_delete, icon_name="trash")
             menu.addSeparator()
-            menu.addAction(SvgIconHelper.icon("info", icon_col, 14), _("Properties"), self._action_properties)
+            menu.add_action(_("Properties"), self._action_properties, icon_name="info")
         else:
             # Background context menu
-            menu.addAction(SvgIconHelper.icon("plus", icon_col, 14), _("New Tab (Ctrl+T)"), lambda: self.create_tab())
+            menu.add_action(_("New Tab (Ctrl+T)"), lambda: self.create_tab(), icon_name="plus")
             menu.addSeparator()
-            menu.addAction(SvgIconHelper.icon("folder_plus", icon_col, 14), _("New Folder (Ctrl+Shift+N)"), self._action_new_folder)
-            menu.addAction(SvgIconHelper.icon("file_plus", icon_col, 14), _("New Document"), self._action_new_file)
+            menu.add_action(_("New Folder (Ctrl+Shift+N)"), self._action_new_folder, icon_name="folder_plus")
+            menu.add_action(_("New Document"), self._action_new_file, icon_name="file_plus")
             menu.addSeparator()
 
-            act_paste = menu.addAction(SvgIconHelper.icon("paste", icon_col, 14), _("Paste (Ctrl+V)"), self._action_paste)
+            act_paste = menu.add_action(_("Paste (Ctrl+V)"), self._action_paste, icon_name="paste")
             act_paste.setEnabled(clipboard.has_items())
 
             menu.addSeparator()
-            act_hidden = menu.addAction(SvgIconHelper.icon("dark_mode", icon_col, 14), _("Show Hidden Files (Ctrl+H)"))
+            act_hidden = menu.add_action(_("Show Hidden Files (Ctrl+H)"), icon_name="dark_mode")
             act_hidden.setCheckable(True)
             act_hidden.setChecked(self.service.show_hidden if self.service else False)
             act_hidden.toggled.connect(self._toggle_hidden_files)
 
             menu.addSeparator()
-            menu.addAction(SvgIconHelper.icon("terminal", icon_col, 14), _("Open in Terminal"), self._action_open_terminal)
-            menu.addAction(SvgIconHelper.icon("refresh", icon_col, 14), _("Refresh (F5)"), lambda: self.service.refresh() if self.service else None)
+            menu.add_action(_("Open in Terminal"), self._action_open_terminal, icon_name="terminal")
+            menu.add_action(
+                _("Yönetici olarak aç"),
+                lambda: self._action_open_terminal(as_admin=True),
+                icon_name="shield",
+            )
+            menu.add_action(_("Refresh (F5)"), lambda: self.service.refresh() if self.service else None, icon_name="refresh")
             menu.addSeparator()
-            menu.addAction(SvgIconHelper.icon("info", icon_col, 14), _("Folder Properties"), self._action_properties)
+            menu.add_action(_("Folder Properties"), self._action_properties, icon_name="info")
 
         return menu
 
@@ -526,6 +751,7 @@ class FilesContentWidget(QWidget):
         footer_bg = "rgba(0, 0, 0, 0.02)" if is_light else "rgba(255, 255, 255, 0.02)"
         footer_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         status_col = "rgba(15, 23, 42, 0.60)" if is_light else "rgba(255, 255, 255, 0.50)"
+        text_muted = "#64748b" if is_light else "#94a3b8"
         view_bg = "rgba(255, 255, 255, 0.35)" if is_light else "rgba(10, 16, 26, 0.28)"
         view_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.06)"
 
@@ -538,6 +764,9 @@ class FilesContentWidget(QWidget):
                 border-left: 1px solid {view_border};
             }}
             QStackedWidget#filesViewStack {{
+                background: transparent;
+            }}
+            QStackedWidget#filesMainStack {{
                 background: transparent;
             }}
         """)
@@ -554,6 +783,41 @@ class FilesContentWidget(QWidget):
                 background: transparent;
             }}
         """)
+
+        # Empty state
+        try:
+            empty_icon_col = "#64748b" if is_light else "#94a3b8"
+            self.empty_icon.setPixmap(SvgIconHelper.pixmap("folder", empty_icon_col, 52))
+            self.empty_title.setStyleSheet(f"color: {status_col}; font-size: 15px; font-weight: 700; background: transparent; border: none;")
+            self.empty_subtitle.setStyleSheet(f"color: {text_muted}; font-size: 12px; background: transparent; border: none;")
+        except Exception:
+            pass
+
+        # Admin required state
+        try:
+            self.admin_icon.setPixmap(SvgIconHelper.pixmap("shield", "#ef4444", 48))
+            self.admin_title.setStyleSheet("color: #ef4444; font-size: 15px; font-weight: 700; background: transparent; border: none;")
+            self.admin_subtitle.setStyleSheet(f"color: {status_col}; font-size: 12px; background: transparent; border: none;")
+            self.admin_btn.setStyleSheet("""
+                QPushButton {
+                    background: #dc2626;
+                    border: 1px solid #b91c1c;
+                    border-radius: 7px;
+                    color: #ffffff;
+                    font-weight: 600;
+                    font-size: 12.5px;
+                    padding: 6px 18px;
+                }
+                QPushButton:hover {
+                    background: #b91c1c;
+                    border-color: #7f1d1d;
+                }
+                QPushButton:pressed {
+                    background: #991b1b;
+                }
+            """)
+        except Exception:
+            pass
 
         self.tab_bar.update_theme(self.theme)
         self.toolbar.update_theme(self.theme)
@@ -573,13 +837,22 @@ class VitreFilesWindow(QMainWindow):
     """
     def __init__(self, initial_path: Optional[Path] = None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(_("Files") + " - Vitre")
+        _is_admin = is_running_as_admin()
+        base_title = _("Files") + " - Vitre"
+        if _is_admin:
+            base_title += "  [" + _("Yönetici") + "]"
+        self.setWindowTitle(base_title)
         self.setMinimumSize(880, 560)
         self.resize(1020, 640)
 
-        # Central Widget
+        # Central Widget (admin banner is inside FilesContentWidget)
         self.content_widget = FilesContentWidget(initial_path=initial_path, parent=self)
-        self.content_widget.path_changed.connect(lambda p: self.setWindowTitle(f"{p.name or str(p)} - {_('Files')}"))
+        if _is_admin:
+            self.content_widget.path_changed.connect(
+                lambda p: self.setWindowTitle(f"{p.name or str(p)} - {_('Files')}  [{_('Yönetici')}]")
+            )
+        else:
+            self.content_widget.path_changed.connect(lambda p: self.setWindowTitle(f"{p.name or str(p)} - {_('Files')}"))
         self.setCentralWidget(self.content_widget)
 
     def showEvent(self, event):

@@ -33,7 +33,7 @@ from src.vitre_shell.i18n import _, set_language, is_rtl  # noqa: E402
 from src.vitre_shell.widgets import (  # noqa: E402
     WallpaperLayer, DesktopShortcutsLayer, Dock, Launcher, FullscreenBlurOverlay,
     NotificationStack, OSD, SystemTrayFlyout, QuickSettingsFlyout, CalendarFlyout,
-    NotificationCenterFlyout,
+    NotificationCenterFlyout, _extract_drag_paths,
 )
 from src.vitre_shell.core.blur import SharedBlurProvider  # noqa: E402
 from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContainer, WindowState  # noqa: E402
@@ -256,40 +256,11 @@ class Desktop(QWidget):
         crop_y = max(0, (scaled.height() - h) // 2)
         scaled_cropped = scaled.copy(crop_x, crop_y, w, h)
 
-        # Downscale first: cheaper to blur and yields a stronger apparent frosted effect.
-        sw = max(1, w // 4)
-        sh = max(1, h // 4)
-        small = scaled_cropped.scaled(QSize(sw, sh), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-
-        blurred_small = None
-        try:
-            # Preferred: a true Gaussian blur via QGraphicsBlurEffect.
-            scene = QGraphicsScene()
-            item = QGraphicsPixmapItem(small)
-            blur = QGraphicsBlurEffect()
-            blur.setBlurRadius(30)
-            item.setGraphicsEffect(blur)
-            scene.addItem(item)
-
-            small_blurred = QPixmap(sw, sh)
-            small_blurred.fill(Qt.transparent)
-            painter = QPainter(small_blurred)
-            scene.render(painter, QRectF(0, 0, sw, sh), QRectF(0, 0, sw, sh))
-            painter.end()
-            blurred_small = small_blurred
-        except Exception as exc:
-            # Fallback: cheap multi-pass box blur (downscale/upscale) if the
-            # graphics-effect path is unavailable/crashes on this platform.
-            logger.warning("QGraphicsBlurEffect unavailable, using fallback blur: %s", exc)
-            s1 = small.scaled(QSize(max(1, sw // 5), max(1, sh // 5)),
-                               Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-            s2 = s1.scaled(QSize(max(1, sw // 2), max(1, sh // 2)),
-                           Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-            blurred_small = s2.scaled(QSize(sw, sh), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-
-        self.blurred_wallpaper = blurred_small.scaled(
-            QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation
-        )
+        # High-quality edge-preserving progressive Gaussian blur (100% full alpha coverage)
+        s1 = scaled_cropped.scaled(QSize(max(1, w // 16), max(1, h // 16)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        s2 = s1.scaled(QSize(max(1, w // 8), max(1, h // 8)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        s3 = s2.scaled(QSize(max(1, w // 4), max(1, h // 4)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        self.blurred_wallpaper = s3.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
         try:
             if hasattr(self, "blurred_wallpaper") and self.blurred_wallpaper and not self.blurred_wallpaper.isNull():
@@ -548,6 +519,13 @@ class Desktop(QWidget):
         if except_flyout != getattr(self, "tray_flyout", None):
             self._set_tray_icon_open(False)
         self._update_background_blur()
+
+    def _hide_flyouts_and_launcher(self):
+        """Hides all active flyouts and closes launcher smoothly on desktop background click."""
+        self._hide_flyouts()
+        if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
+            if not getattr(self.launcher, "_is_closing", False):
+                self.launcher.animate_close()
 
     def _apply_rubber_band_style(self):
         self.rubber_band.setStyleSheet("""
@@ -1069,20 +1047,23 @@ class Desktop(QWidget):
         self.show_desktop_context_menu(gpos)
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
-            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-linos-shortcut"):
+            raw = mime.data("application/x-linos-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
             except Exception:
@@ -1094,6 +1075,45 @@ class Desktop(QWidget):
                 self.shortcuts.add_shortcut_at(app_info, layer_pos)
                 event.acceptProposedAction()
                 return
+
+        sources = _extract_drag_paths(mime)
+        if sources:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            gpos = self.mapToGlobal(pos)
+            layer_pos = self.shortcuts.mapFromGlobal(gpos)
+            desktop_res = self.shortcuts.desktop_dir.resolve()
+            all_internal = all(s.resolve().parent == desktop_res for s in sources)
+
+            if all_internal:
+                source_set = {s.resolve() for s in sources}
+                moved_buttons = [b for b in self.shortcuts.buttons if b.file_path and b.file_path.resolve() in source_set]
+                if moved_buttons:
+                    base_btn = moved_buttons[0]
+                    base_offset = layer_pos - QPoint(44, 41)
+                    orig_base_pos = base_btn.pos()
+                    for btn in moved_buttons:
+                        delta = btn.pos() - orig_base_pos
+                        new_x = max(8, min(self.shortcuts.width() - btn.width() - 8, base_offset.x() + delta.x()))
+                        new_y = max(8, min(self.shortcuts.height() - btn.height() - 8, base_offset.y() + delta.y()))
+                        btn.move(new_x, new_y)
+                    self.shortcuts.snap_buttons_to_grid(moved_buttons)
+                event.acceptProposedAction()
+                return
+            else:
+                valid_sources = [
+                    s for s in sources
+                    if s.resolve() != desktop_res
+                    and not desktop_res.is_relative_to(s.resolve())
+                    and s.resolve().parent != desktop_res
+                ]
+                if valid_sources:
+                    from src.vitre_files.operations import FileOperations
+                    ok = FileOperations.move_items(valid_sources, self.shortcuts.desktop_dir)
+                    if ok:
+                        self.shortcuts.load_desktop_items()
+                    event.acceptProposedAction()
+                    return
+
         super().dropEvent(event)
 
     def _layout_floating_widgets(self):
@@ -1178,6 +1198,23 @@ class Desktop(QWidget):
                 p.update_alignment()
         if getattr(self, "dock", None) and hasattr(self.dock, "update_alignment"):
             self.dock.update_alignment()
+
+    def mousePressEvent(self, event):
+        self._hide_flyouts_and_launcher()
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
+            if hasattr(self, "shortcuts") and self.shortcuts:
+                if any(getattr(b, "_is_renaming", False) for b in getattr(self.shortcuts, "buttons", [])):
+                    super().keyPressEvent(event)
+                    return
+                sel = self.shortcuts.selected_buttons()
+                if sel:
+                    self.shortcuts._handle_delete_key()
+                    event.accept()
+                    return
+        super().keyPressEvent(event)
 
 
 def main():

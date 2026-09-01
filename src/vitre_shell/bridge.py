@@ -70,10 +70,14 @@ class ServiceBridge(QObject):
     def clear_notifications(self):
         notification_service.clear_all()
 
-    def launch_app(self, app_id_or_exec: str) -> bool:
+    def launch_app(self, app_id_or_exec: str, as_admin: bool = False) -> bool:
         from src.vitre_shell.services.cursor_service import cursor_service
         cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
-        return apps_manager.launch(app_id_or_exec)
+        return apps_manager.launch(app_id_or_exec, as_admin=as_admin)
+
+    def launch_app_as_admin(self, app_id_or_exec: str) -> bool:
+        """Convenience for elevated launch."""
+        return self.launch_app(app_id_or_exec, as_admin=True)
 
     def power_action(self, action: str):
         from src.vitre_shell.services.session import session_service

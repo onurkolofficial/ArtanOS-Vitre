@@ -72,6 +72,8 @@ class SvgIconHelper:
         "play": '<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "trash": '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="11" x2="14" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "lock": '<svg viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+        "shield": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>',
+        "shield_key": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="14" r="2" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M12 16v2"/></svg>',
         "log_out": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="21" y1="12" x2="9" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "refresh": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>',
         "window_minimize": '<svg viewBox="0 0 24 24"><line x1="5" y1="14" x2="19" y2="14" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -99,10 +101,22 @@ class SvgIconHelper:
         "mouse": '<svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="6" x2="12" y2="10" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "touchpad": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="3" y1="15" x2="21" y2="15" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="15" x2="12" y2="21" stroke="{stroke}" stroke-width="2"/></svg>',
         "usb": '<svg viewBox="0 0 24 24"><circle cx="10" cy="7" r="1.5" fill="{fill}"/><circle cx="4" cy="20" r="2" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.7 19.3 19 5M21 3l-3 1 2 2zM9.2 6.2 5.7 9.7a2 2 0 0 0 0 2.8l3.8 3.8a2 2 0 0 0 2.8 0l3.5-3.5"/></svg>',
+        "video": '<svg viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "film": '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.18" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="7" y1="2" x2="7" y2="22" stroke="{stroke}" stroke-width="2"/><line x1="17" y1="2" x2="17" y2="22" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="12" x2="22" y2="12" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="7" x2="7" y2="7" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="17" x2="7" y2="17" stroke="{stroke}" stroke-width="2"/><line x1="17" y1="17" x2="22" y2="17" stroke="{stroke}" stroke-width="2"/><line x1="17" y1="7" x2="22" y2="7" stroke="{stroke}" stroke-width="2"/></svg>',
+        "menu": '<svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="18" x2="21" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "list": '<svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="18" x2="21" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="3.01" y2="6" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="3" y1="12" x2="3.01" y2="12" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="3" y1="18" x2="3.01" y2="18" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
+        "grid": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
     }
 
     # Common aliases & Standard XDG Desktop icon mappings
     ALIASES = {
+        "video": "video",
+        "videos": "video",
+        "film": "film",
+        "list": "list",
+        "menu": "menu",
+        "grid": "grid",
+        "edit": "file_plus",
         "quick_cmd": "zap",
         "bolt": "zap",
         "lightning": "zap",

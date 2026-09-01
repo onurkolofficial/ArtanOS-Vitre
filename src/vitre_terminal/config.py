@@ -20,7 +20,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "theme": "linos-dark",
     "opacity": 0.78,
     "blur_enabled": True,
-    "cursor_shape": "block",  # "block", "beam", "underline"
+    "cursor_shape": "beam",  # "block", "beam", "underline" — thin beam default
     "cursor_blink": True,
     
     # Shell & Environment
@@ -86,6 +86,10 @@ class TerminalConfig:
                                 self._data["custom_theme"].update(v)
                             else:
                                 self._data[k] = v
+                # Migrate legacy thick block cursor to thin beam per new spec
+                if self._data.get("cursor_shape") == "block":
+                    self._data["cursor_shape"] = "beam"
+                    self.save()
             else:
                 self.save()
         except Exception as err:
@@ -172,7 +176,7 @@ class TerminalConfig:
 
     @property
     def cursor_shape(self) -> str:
-        return str(self.get("cursor_shape", "block"))
+        return str(self.get("cursor_shape", "beam"))
 
     @property
     def cursor_blink(self) -> bool:

@@ -6,6 +6,7 @@ High-performance file listing, MIME mapping, sorting, filtering, and watcher.
 import os
 import sys
 import stat
+import logging
 import mimetypes
 from pathlib import Path
 from datetime import datetime
@@ -15,6 +16,20 @@ from typing import List, Optional, Dict, Any
 from PySide6.QtCore import QObject, Signal, QFileSystemWatcher, QTimer
 
 from src.vitre_shell.i18n import _
+
+logger = logging.getLogger("Artan Linux.Files")
+
+try:
+    from src.vitre_shell.services.auth_service import is_running_as_admin
+except Exception:
+    def is_running_as_admin() -> bool:
+        try:
+            if sys.platform.startswith("win"):
+                import ctypes
+                return ctypes.windll.shell32.IsUserAnAdmin() != 0
+            return os.geteuid() == 0
+        except Exception:
+            return False
 
 
 class SortField(Enum):
@@ -139,6 +154,7 @@ class FileSystemService(QObject):
     files_updated = Signal(list)  # List[FileInfo]
     history_changed = Signal(bool, bool)  # (can_back, can_forward)
     error_occurred = Signal(str)
+    permission_denied = Signal(Path)
 
     def __init__(self, initial_path: Optional[Path] = None, parent=None):
         super().__init__(parent)
@@ -157,7 +173,22 @@ class FileSystemService(QObject):
         self.watcher = QFileSystemWatcher(self)
         self.watcher.directoryChanged.connect(self._on_dir_changed_externally)
 
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            if bus:
+                bus.on("files_changed", lambda data: self.refresh())
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_files.operations import ensure_default_user_folders
+            ensure_default_user_folders()
+        except Exception:
+            pass
+
         self._cached_files: List[FileInfo] = []
+        self.last_error: Optional[Exception] = None
+        self.last_permission_denied: bool = False
 
     def set_path(self, path: Path, add_to_history: bool = True) -> bool:
         """Navigates to a specific directory path."""
@@ -214,12 +245,46 @@ class FileSystemService(QObject):
         self.history_changed.emit(self.can_go_back(), self.can_go_forward())
 
     def _update_watcher(self):
-        # Remove old directories and watch current
-        watched = self.watcher.directories()
-        if watched:
-            self.watcher.removePaths(watched)
-        if self.current_path.exists():
-            self.watcher.addPath(str(self.current_path))
+        # Remove old directories and watch current — robust against PermissionError / invalid pointer
+        try:
+            watched = []
+            try:
+                watched = list(self.watcher.directories())
+            except Exception:
+                watched = []
+            if watched:
+                try:
+                    self.watcher.removePaths(watched)
+                except Exception as e:
+                    logger.debug(f"Watcher removePaths failed: {e}")
+            # Guard against sensitive / unreadable paths (e.g. /root when not admin)
+            try:
+                p_str = str(self.current_path)
+                if not self.current_path.exists():
+                    return
+                # Skip root-sensitive paths for non-admin users
+                if p_str in ("/", "/root") and not is_running_as_admin():
+                    logger.debug(f"Watcher skip privileged path {p_str} (not admin)")
+                    return
+                if not os.access(p_str, os.R_OK | os.X_OK):
+                    logger.debug(f"Watcher skip unreadable path {p_str}")
+                    return
+                if p_str in watched:
+                    return
+                # QFileSystemWatcher.addPath returns bool; handle permission denied gracefully
+                ok = False
+                try:
+                    ok = self.watcher.addPath(p_str)
+                except Exception as e:
+                    # Qt may print inotify_add_watch error to stderr; swallow
+                    logger.debug(f"Watcher addPath exception for {p_str}: {e}")
+                    ok = False
+                if not ok:
+                    logger.debug(f"Watcher addPath returned False for {p_str} (permission denied or limit)")
+            except Exception as e:
+                logger.debug(f"Watcher update error for {self.current_path}: {e}")
+        except Exception as e:
+            logger.debug(f"Watcher outer error: {e}")
 
     def _on_dir_changed_externally(self, path: str):
         if Path(path) == self.current_path:
@@ -235,9 +300,19 @@ class FileSystemService(QObject):
                     raw_items.append(FileInfo(p))
 
             self._cached_files = raw_items
+            self.last_error = None
+            self.last_permission_denied = False
             filtered = self._apply_filters_and_sort(raw_items)
             self.files_updated.emit(filtered)
         except Exception as e:
+            self.last_error = e
+            is_perm = isinstance(e, PermissionError) or getattr(e, "errno", None) == 13 or "Permission denied" in str(e) or "Access is denied" in str(e)
+            self.last_permission_denied = bool(is_perm and not is_running_as_admin())
+            if self.last_permission_denied:
+                try:
+                    self.permission_denied.emit(self.current_path)
+                except Exception:
+                    pass
             self.error_occurred.emit(f"{_('Error reading directory')}: {e}")
             self.files_updated.emit([])
 

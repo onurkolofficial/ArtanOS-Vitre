@@ -8,6 +8,7 @@ Synchronized with screenshots and .BackupWeb/src/vitre_shell/ui/index.html & css
 """
 
 import json
+import sys
 from pathlib import Path
 from typing import Union, Optional, List, Dict, Any, Callable, Tuple
 from PySide6.QtWidgets import (
@@ -18,16 +19,42 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QPointF,
     QEvent, QMimeData, Property, QEasingCurve, QPropertyAnimation, QFileSystemWatcher,
+    QUrl,
 )
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont,
-    QPen, QBrush, QAction, QDrag,
+    QPen, QBrush, QAction, QDrag, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent,
+    QShortcut, QKeySequence,
 )
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper, HAS_SVG
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll
 from src.vitre_shell.qvitre.animation import WidgetAnimator
+from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
+
+
+def _extract_drag_paths(mime: QMimeData) -> List[Path]:
+    """Helper to safely extract existing Path list from QMimeData."""
+    paths = []
+    if mime.hasFormat("application/x-vitre-files"):
+        try:
+            raw = mime.data("application/x-vitre-files").data().decode("utf-8")
+            paths = [Path(p) for p in json.loads(raw)]
+        except Exception:
+            pass
+    elif mime.hasUrls():
+        paths = [Path(u.toLocalFile()) for u in mime.urls() if u.toLocalFile()]
+    elif mime.hasText():
+        try:
+            parsed = json.loads(mime.text())
+            if isinstance(parsed, list):
+                paths = [Path(p) for p in parsed]
+            else:
+                paths = [Path(mime.text())]
+        except Exception:
+            paths = [Path(mime.text())]
+    return [p for p in paths if p.exists()]
 
 
 # --------------------------------------------------------------------------- #
@@ -67,34 +94,79 @@ def _rgba_to_qcolor(value: str, fallback: str = "#000000") -> QColor:
 
 
 def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0):
-    """Paints real-time frosted glass backdrop blur slice + translucent tint + crisp 1px border."""
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setRenderHint(QPainter.SmoothPixmapTransform)
+    """Paints Windows 11-style frosted glass:
+      1. Blurred wallpaper crop slice
+      2. Noise grain overlay (obscures remaining wallpaper detail)
+      3. Translucent tint overlay
+      4. 1px specular highlight border
+    """
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+    w_w = widget.width()
+    w_h = widget.height()
+    if w_w <= 0 or w_h <= 0:
+        return
 
     path = QPainterPath()
-    path.addRoundedRect(QRectF(0, 0, widget.width(), widget.height()), radius, radius)
+    path.addRoundedRect(QRectF(0, 0, w_w, w_h), radius, radius)
     painter.setClipPath(path)
 
-    # 1. Paint blurred crop slice from desktop
+    # 1. Paint blurred crop slice from desktop or SharedBlurProvider
     desktop = widget.window()
-    if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper:
+    bw = None
+    if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
         bw = desktop.blurred_wallpaper
-        if not bw.isNull() and bw.width() > 0:
-            pos = widget.mapTo(desktop, QPoint(0, 0))
-            crop = bw.copy(pos.x(), pos.y(), widget.width(), widget.height())
-            painter.drawPixmap(0, 0, crop)
+    elif hasattr(SharedBlurProvider, "_cached_pixmap") and SharedBlurProvider._cached_pixmap and not SharedBlurProvider._cached_pixmap.isNull():
+        bw = SharedBlurProvider._cached_pixmap
+    else:
+        bw = SharedBlurProvider.get_blurred_pixmap()
 
-    # 2. Paint semi-transparent glass surface tint
+    if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
+        pos = widget.mapTo(desktop, QPoint(0, 0)) if desktop else widget.mapToGlobal(QPoint(0, 0))
+        d_w = max(1, desktop.width() if desktop else bw.width())
+        d_h = max(1, desktop.height() if desktop else bw.height())
+
+        scale_x = bw.width() / float(d_w)
+        scale_y = bw.height() / float(d_h)
+
+        sx = int(pos.x() * scale_x)
+        sy = int(pos.y() * scale_y)
+        sw = int(w_w * scale_x)
+        sh = int(w_h * scale_y)
+
+        sx = max(0, min(sx, bw.width() - 1))
+        sy = max(0, min(sy, bw.height() - 1))
+        sw = max(1, min(sw, bw.width() - sx))
+        sh = max(1, min(sh, bw.height() - sy))
+
+        crop = bw.copy(sx, sy, sw, sh)
+        if not crop.isNull():
+            painter.drawPixmap(QRect(0, 0, w_w, w_h), crop)
+
+    # 2. Noise grain overlay (Windows Acrylic style — obscures remaining wallpaper detail)
+    noise_pm = _generate_noise_pixmap()
+    if not noise_pm.isNull():
+        old_op = painter.compositionMode()
+        painter.setCompositionMode(QPainter.CompositionMode_Overlay)
+        nx = w_w // noise_pm.width() + 1
+        ny = w_h // noise_pm.height() + 1
+        for ix in range(nx):
+            for iy in range(ny):
+                painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+        painter.setCompositionMode(old_op)
+
+    # 3. Paint semi-transparent glass surface tint
     theme = getattr(widget, "theme", None)
-    surf_color = theme.surface if theme else "rgba(18, 18, 18, 0.45)"
-    border_color = theme.border if theme else "rgba(255, 255, 255, 0.12)"
+    surf_color = theme.surface if theme else "rgba(18, 18, 18, 0.55)"
+    border_color = theme.border if theme else "rgba(255, 255, 255, 0.14)"
     painter.fillPath(path, QBrush(_rgba_to_qcolor(surf_color, "#121212")))
 
-    # 3. Paint 1px highlight border
+    # 4. Paint 1px highlight border
     painter.setClipping(False)
     painter.setPen(QPen(_rgba_to_qcolor(border_color, "#ffffff"), 1.0))
     painter.setBrush(Qt.NoBrush)
-    painter.drawRoundedRect(QRectF(0.5, 0.5, widget.width() - 1, widget.height() - 1), radius, radius)
+    painter.drawRoundedRect(QRectF(0.5, 0.5, w_w - 1, w_h - 1), radius, radius)
 
 
 # --------------------------------------------------------------------------- #
@@ -130,6 +202,16 @@ class WallpaperLayer(QLabel):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._rescale()
+
+    def mousePressEvent(self, event):
+        desktop = self.window()
+        if desktop and hasattr(desktop, "_hide_flyouts_and_launcher"):
+            desktop._hide_flyouts_and_launcher()
+        elif desktop and hasattr(desktop, "_hide_flyouts"):
+            desktop._hide_flyouts()
+            if hasattr(desktop, "launcher") and desktop.launcher and desktop.launcher.isVisible():
+                desktop.launcher.animate_close()
+        super().mousePressEvent(event)
 
     def contextMenuEvent(self, event):
         desktop = self.window()
@@ -186,12 +268,12 @@ class DesktopShortcutItem(QToolButton):
         self.setIconSize(QSize(44, 44))
         self.setFixedSize(88, 82)
         self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAcceptDrops(True)
 
         self._drag_start_global_pos = None
-        self._is_dragging = False
         self._ctrl_at_press = False
         self._was_selected_at_press = False
-        self._initial_positions = {}
         self._is_renaming = False
 
         # Inline Rename Editor
@@ -232,6 +314,11 @@ class DesktopShortcutItem(QToolButton):
                 background-color: {self.theme.translucent(accent, 0.35)};
                 color: {text_color};
             }}
+            QToolButton#desktopShortcut[drag_over="true"] {{
+                border: 1.5px dashed {accent};
+                background-color: {self.theme.translucent(accent, 0.35)};
+                color: {text_color};
+            }}
             QLineEdit#desktopShortcutEdit {{
                 background: rgba(15, 23, 42, 0.95);
                 border: 1.5px solid #38bdf8;
@@ -246,13 +333,83 @@ class DesktopShortcutItem(QToolButton):
         self.style().polish(self)
         self.update()
 
+    def _can_accept_drop(self, mime: QMimeData) -> bool:
+        if not self.file_path or not self.file_path.is_dir():
+            return False
+        sources = _extract_drag_paths(mime)
+        if not sources:
+            return False
+        target_res = self.file_path.resolve()
+        for src in sources:
+            src_res = src.resolve()
+            if src_res == target_res or target_res.is_relative_to(src_res) or src_res.parent == target_res:
+                return False
+        return True
+
+    def dragEnterEvent(self, event: QDragEnterEvent):
+        if self._can_accept_drop(event.mimeData()):
+            self.setProperty("drag_over", True)
+            self.style().unpolish(self)
+            self.style().polish(self)
+            self.update()
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent):
+        if self._can_accept_drop(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent):
+        self.setProperty("drag_over", False)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QDropEvent):
+        self.setProperty("drag_over", False)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+
+        if self._can_accept_drop(event.mimeData()):
+            sources = _extract_drag_paths(event.mimeData())
+            target_res = self.file_path.resolve()
+            valid_sources = [
+                s for s in sources
+                if s.resolve() != target_res
+                and not target_res.is_relative_to(s.resolve())
+                and s.resolve().parent != target_res
+            ]
+            if valid_sources:
+                from src.vitre_files.operations import FileOperations
+                ok = FileOperations.move_items(valid_sources, self.file_path)
+                if ok:
+                    if self.layer:
+                        self.layer.load_desktop_items()
+                    if self.bridge and hasattr(self.bridge, "show_notification"):
+                        self.bridge.show_notification({
+                            "app_name": "Artan Linux",
+                            "summary": _("Files Moved"),
+                            "body": _("Moved to {folder}").format(folder=self.file_path.name),
+                            "timeout_ms": 2500,
+                        })
+                event.acceptProposedAction()
+                return
+        super().dropEvent(event)
+
     def mousePressEvent(self, event):
         desktop = self.window()
         if desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
             desktop.window_manager.clear_active_focus()
+        self.setFocus()
+        if self.layer:
+            self.layer.setFocus()
         if event.button() == Qt.LeftButton:
             self._drag_start_global_pos = event.globalPosition().toPoint()
-            self._is_dragging = False
             self._ctrl_at_press = bool(event.modifiers() & Qt.ControlModifier)
             self._was_selected_at_press = self.property("selected") is True
 
@@ -261,50 +418,67 @@ class DesktopShortcutItem(QToolButton):
                     self.layer.clear_selection()
                     self.layer.select_button(self)
 
-            selected_btns = self.layer.selected_buttons()
-            if self not in selected_btns:
-                selected_btns.append(self)
-            self._initial_positions = {b: b.pos() for b in selected_btns}
-
             event.accept()
             return
         elif event.button() == Qt.RightButton:
+            self.setFocus()
+            if self.layer:
+                self.layer.setFocus()
             if not (self.property("selected") is True) and not (event.modifiers() & Qt.ControlModifier):
                 self.layer.clear_selection()
                 self.layer.select_button(self)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self._is_renaming:
+            super().mouseMoveEvent(event)
+            return
+
         if (event.buttons() & Qt.LeftButton) and self._drag_start_global_pos is not None:
             cur_global = event.globalPosition().toPoint()
             delta = cur_global - self._drag_start_global_pos
-            if not self._is_dragging:
-                if delta.manhattanLength() >= QApplication.startDragDistance():
-                    self._is_dragging = True
+            if delta.manhattanLength() >= QApplication.startDragDistance():
+                self._drag_start_global_pos = None
 
-            if self._is_dragging:
-                for btn, init_pos in self._initial_positions.items():
-                    new_x = max(8, min(self.layer.width() - btn.width() - 8, init_pos.x() + delta.x()))
-                    new_y = max(8, min(self.layer.height() - btn.height() - 8, init_pos.y() + delta.y()))
-                    btn.move(new_x, new_y)
-                event.accept()
+                selected_btns = self.layer.selected_buttons() if self.layer else []
+                if self not in selected_btns:
+                    selected_btns = [self]
+
+                paths = [str(b.file_path.resolve()) for b in selected_btns if b.file_path and b.file_path.exists()]
+                if not paths:
+                    super().mouseMoveEvent(event)
+                    return
+
+                drag = QDrag(self)
+                mime = QMimeData()
+                mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+                mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+                mime.setText(json.dumps(paths))
+                drag.setMimeData(mime)
+
+                # Icon preview & badge
+                if len(selected_btns) > 1:
+                    pix = SvgIconHelper.pixmap("package", "#38bdf8", 44)
+                    p = QPainter(pix)
+                    p.setBrush(QBrush(QColor("#0284c7")))
+                    p.setPen(QPen(QColor("#ffffff"), 1))
+                    p.drawEllipse(24, 0, 20, 20)
+                    p.setFont(QFont("Segoe UI", 9, QFont.Bold))
+                    p.setPen(QColor("#ffffff"))
+                    p.drawText(QRect(24, 0, 20, 20), Qt.AlignCenter, str(len(selected_btns)))
+                    p.end()
+                else:
+                    pix = SvgIconHelper.pixmap(self.icon_name, "#38bdf8", 44)
+
+                drag.setPixmap(pix)
+                drag.setHotSpot(QPoint(22, 22))
+                drag.exec(Qt.MoveAction | Qt.CopyAction)
                 return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton:
-            if self._is_dragging:
-                self._is_dragging = False
-                self._drag_start_global_pos = None
-                moved_buttons = list(self._initial_positions.keys())
-                self._initial_positions = {}
-                self.layer.snap_buttons_to_grid(moved_buttons)
-                event.accept()
-                return
-
             self._drag_start_global_pos = None
-            self._initial_positions = {}
-
             if self._ctrl_at_press:
                 self.layer.toggle_button(self)
             else:
@@ -331,6 +505,95 @@ class DesktopShortcutItem(QToolButton):
         else:
             if self.bridge:
                 self.bridge.launch_app(self.exec_cmd)
+
+    def _request_admin_auth(self, action_text: str = "") -> bool:
+        """Shows frosted AdminAuthDialog for desktop shortcut elevation."""
+        try:
+            from src.vitre_shell.services.auth_service import is_running_as_admin as _is_admin
+            if _is_admin():
+                return True
+        except Exception:
+            pass
+        try:
+            from src.vitre_files.dialogs import AdminAuthDialog
+            dlg = AdminAuthDialog(theme=self.theme, parent=self.window() or self, action_text=action_text or _("Yönetici olarak çalıştırmak için şifrenizi girin"))
+            from PySide6.QtWidgets import QDialog as _QDialog
+            return dlg.exec() == _QDialog.Accepted and dlg.is_authenticated()
+        except Exception:
+            return True
+
+    def _launch_item_as_admin(self):
+        """Launch the same shortcut with elevated privileges (with auth dialog)."""
+        if not self._request_admin_auth():
+            return
+        try:
+            from src.vitre_shell.services.auth_service import is_running_as_admin
+        except Exception:
+            is_running_as_admin = lambda: False
+
+        # If already running as admin, just launch normally (already elevated)
+        desktop = self.window()
+        if self.file_path and self.file_path.is_dir():
+            target = f"vitre-files '{self.file_path}'"
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(target, as_admin=True)
+                    return
+                except TypeError:
+                    self.bridge.launch_app(target)
+            # Fallback via apps_manager directly
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(target, as_admin=True)
+            except Exception:
+                pass
+            return
+        elif self.file_path and self.file_path.suffix.lower() == ".desktop":
+            # For .desktop, use the stored Exec. Terminal and Files will be elevated via pkexec/runas
+            exec_cmd = self.exec_cmd or ""
+            # Heuristic: ensure vitre-terminal / vitre-files are launched elevated
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(exec_cmd, as_admin=True)
+                    return
+                except TypeError:
+                    self.bridge.launch_app(exec_cmd)
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(exec_cmd, as_admin=True)
+            except Exception:
+                pass
+            return
+        elif self.file_path and self.file_path.is_file():
+            # For regular files, open parent folder as admin or file with admin handler?
+            # Fallback: open parent folder in admin file manager
+            parent = str(self.file_path.parent) if self.file_path else ""
+            target = f"vitre-files '{parent}'" if parent else "vitre-files"
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(target, as_admin=True)
+                    return
+                except TypeError:
+                    pass
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(target, as_admin=True)
+            except Exception:
+                pass
+            return
+        else:
+            exec_cmd = self.exec_cmd or ""
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(exec_cmd, as_admin=True)
+                    return
+                except TypeError:
+                    self.bridge.launch_app(exec_cmd)
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(exec_cmd, as_admin=True)
+            except Exception:
+                pass
 
     def start_rename(self):
         """Starts inline rename directly over the desktop shortcut item."""
@@ -405,13 +668,12 @@ class DesktopShortcutItem(QToolButton):
         menu = QVitreMenu(theme=self.theme, parent=self)
 
         menu.add_action(_("Open"), self._launch_item, icon_name="play")
+        # Admin launch for app shortcuts (.desktop) — Terminal and Files will be elevated
+        if self.file_path and self.file_path.suffix.lower() == ".desktop":
+            menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
         menu.addSeparator()
         if self.file_path and self.file_path.is_dir():
-            menu.add_action(
-                _("Open in Terminal"),
-                lambda: self.bridge.launch_app(f"vitre-terminal --dir '{self.file_path}'") if self.bridge else None,
-                icon_name="terminal"
-            )
+            menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
             menu.addSeparator()
         menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
         menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
@@ -428,10 +690,11 @@ class DesktopShortcutItem(QToolButton):
             self._rename_item()
             event.accept()
             return
-        elif event.key() == Qt.Key_Delete:
-            self.layer.remove_shortcut(self)
-            event.accept()
-            return
+        elif event.key() in (Qt.Key_Delete, Qt.Key_Back):
+            if not getattr(self, "_is_renaming", False):
+                self.layer.remove_shortcut(self)
+                event.accept()
+                return
         super().keyPressEvent(event)
 
 
@@ -454,15 +717,97 @@ class DesktopShortcutsLayer(QWidget):
         self._initial_placed = False
 
         self.desktop_dir = (Path.home() / "Desktop").resolve()
-        self.desktop_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            self.desktop_dir.mkdir(parents=True, exist_ok=True)
+        except PermissionError:
+            # Fallback for privileged /root without permission (non-root watching /root)
+            try:
+                import logging as _lg
+                _lg.getLogger("Artan Linux.Desktop").debug(f"Desktop dir not creatable {self.desktop_dir}")
+            except Exception:
+                pass
 
         self.watcher = QFileSystemWatcher(self)
         if self.desktop_dir.exists():
-            self.watcher.addPath(str(self.desktop_dir))
-        self.watcher.directoryChanged.connect(self._on_desktop_dir_changed)
+            try:
+                import os as _os
+                p_str = str(self.desktop_dir)
+                # Skip privileged unreadable dirs
+                if _os.access(p_str, _os.R_OK | _os.X_OK):
+                    ok = False
+                    try:
+                        ok = self.watcher.addPath(p_str)
+                    except Exception:
+                        ok = False
+                    if not ok:
+                        try:
+                            import logging as _lg2
+                            _lg2.getLogger("Artan Linux.Desktop").debug(f"Watcher skip {p_str}")
+                        except Exception:
+                            pass
+                else:
+                    try:
+                        import logging as _lg3
+                        _lg3.getLogger("Artan Linux.Desktop").debug(f"Watcher skipped unreadable {p_str}")
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        try:
+            self.watcher.directoryChanged.connect(self._on_desktop_dir_changed)
+        except Exception:
+            pass
 
         self.ensure_default_shortcuts()
         self.load_desktop_items()
+
+        # DEL key for desktop selection (when no item has focus, layer handles it)
+        try:
+            self.setFocusPolicy(Qt.StrongFocus)
+            for seq in ("Delete", "Del"):
+                sc = QShortcut(QKeySequence(seq), self, self._handle_delete_key)
+                sc.setContext(Qt.ShortcutContext.WindowShortcut)
+            sc_k = QShortcut(QKeySequence(Qt.Key.Key_Delete), self, self._handle_delete_key)
+            sc_k.setContext(Qt.ShortcutContext.WindowShortcut)
+        except Exception:
+            pass
+
+    def _handle_delete_key(self):
+        """Global DEL handler for desktop — shows confirmation for selected shortcuts."""
+        try:
+            sel = self.selected_buttons()
+            if not sel:
+                return
+            # Check if any rename edit is active — don't delete while editing
+            for b in sel:
+                if getattr(b, "_is_renaming", False):
+                    return
+            # Trigger confirmation for first selected (handles multi internally)
+            self.remove_shortcut(sel[0])
+        except Exception:
+            pass
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                self.clear_selection()
+            self.setFocus()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
+            # Don't interfere with inline rename
+            if any(getattr(b, "_is_renaming", False) for b in self.buttons):
+                super().keyPressEvent(event)
+                return
+            sel = self.selected_buttons()
+            if sel:
+                self._handle_delete_key()
+                event.accept()
+                return
+        super().keyPressEvent(event)
 
     def _on_desktop_dir_changed(self, path_str: str):
         self.load_desktop_items()
@@ -650,6 +995,22 @@ class DesktopShortcutsLayer(QWidget):
         elif self.width() > 100 and self.height() > 100:
             self.snap_buttons_to_grid(self.buttons)
 
+    def mousePressEvent(self, event):
+        desktop = self.window()
+        if desktop and hasattr(desktop, "_hide_flyouts_and_launcher"):
+            desktop._hide_flyouts_and_launcher()
+        elif desktop and hasattr(desktop, "_hide_flyouts"):
+            desktop._hide_flyouts()
+            if hasattr(desktop, "launcher") and desktop.launcher and desktop.launcher.isVisible():
+                desktop.launcher.animate_close()
+        if event.button() == Qt.LeftButton:
+            if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                self.clear_selection()
+            self.setFocus()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
     def selected_buttons(self):
         return [b for b in self.buttons if b.property("selected") is True]
 
@@ -685,29 +1046,69 @@ class DesktopShortcutsLayer(QWidget):
         return btn.property("selected") is True
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
-            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+        mime = event.mimeData()
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+
+        if mime.hasFormat("application/x-linos-shortcut"):
+            raw = mime.data("application/x-linos-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
             except Exception:
                 app_info = {}
             if app_info:
-                pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
                 self.add_shortcut_at(app_info, pos)
                 event.acceptProposedAction()
                 return
+
+        sources = _extract_drag_paths(mime)
+        if sources:
+            desktop_res = self.desktop_dir.resolve()
+            all_internal = all(s.resolve().parent == desktop_res for s in sources)
+
+            if all_internal:
+                source_set = {s.resolve() for s in sources}
+                moved_buttons = [b for b in self.buttons if b.file_path and b.file_path.resolve() in source_set]
+                if moved_buttons:
+                    base_btn = moved_buttons[0]
+                    base_offset = pos - QPoint(44, 41)
+                    orig_base_pos = base_btn.pos()
+                    for btn in moved_buttons:
+                        delta = btn.pos() - orig_base_pos
+                        new_x = max(8, min(self.width() - btn.width() - 8, base_offset.x() + delta.x()))
+                        new_y = max(8, min(self.height() - btn.height() - 8, base_offset.y() + delta.y()))
+                        btn.move(new_x, new_y)
+                    self.snap_buttons_to_grid(moved_buttons)
+                event.acceptProposedAction()
+                return
+            else:
+                valid_sources = [
+                    s for s in sources
+                    if s.resolve() != desktop_res
+                    and not desktop_res.is_relative_to(s.resolve())
+                    and s.resolve().parent != desktop_res
+                ]
+                if valid_sources:
+                    from src.vitre_files.operations import FileOperations
+                    ok = FileOperations.move_items(valid_sources, self.desktop_dir)
+                    if ok:
+                        self.load_desktop_items()
+                    event.acceptProposedAction()
+                    return
+
         super().dropEvent(event)
 
     def add_shortcut_at(self, app_info: dict, drop_pos: QPoint):
@@ -764,6 +1165,40 @@ class DesktopShortcutsLayer(QWidget):
             })
 
     def remove_shortcut(self, btn: DesktopShortcutItem):
+        # Show frosted delete confirmation before trashing — matches File Manager flow
+        try:
+            # If multiple shortcuts selected, confirm all selected instead of single
+            targets = []
+            selected = self.selected_buttons()
+            if btn in selected and len(selected) > 1:
+                targets = [b.file_path for b in selected if b.file_path and b.file_path.exists()]
+            else:
+                targets = [btn.file_path] if btn.file_path and btn.file_path.exists() else []
+
+            if targets:
+                from pathlib import Path as _Path
+                from PySide6.QtWidgets import QDialog as _QDialog
+                from src.vitre_files.dialogs import DeleteConfirmDialog
+                # Build FileInfo-like list from paths for richer chips
+                dlg = DeleteConfirmDialog(targets, theme=self.theme, parent=self.window() or self, is_desktop=True)
+                if dlg.exec() != _QDialog.Accepted:
+                    return
+                # After confirmation, trash all targets
+                from src.vitre_files.operations import FileOperations
+                FileOperations.trash_or_delete_items(targets)
+                # Remove corresponding buttons
+                remaining = []
+                for b in list(self.buttons):
+                    if b.file_path and b.file_path.resolve() in {p.resolve() for p in targets}:
+                        b.deleteLater()
+                    else:
+                        remaining.append(b)
+                self.buttons = remaining
+                self.update()
+                return
+        except Exception:
+            pass
+        # Fallback single trash
         if btn.file_path and btn.file_path.exists():
             from src.vitre_files.operations import FileOperations
             FileOperations.trash_or_delete_items([btn.file_path])
@@ -2485,8 +2920,7 @@ class FullscreenBlurOverlay(QWidget):
         self.theme = theme
         self.setObjectName("fullscreenBlurOverlay")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        # Tıklama flyout'u kapatmak için Desktop'a geçsin
-        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
         self._blur_opacity = 0.0
         self._anim = None
         self.hide()
@@ -2499,6 +2933,18 @@ class FullscreenBlurOverlay(QWidget):
         self.update()
 
     blur_opacity = Property(float, get_blur_opacity, set_blur_opacity)
+
+    def mousePressEvent(self, event):
+        desktop = self.window()
+        if desktop is None:
+            desktop = self.parentWidget()
+        if desktop and hasattr(desktop, "_hide_flyouts_and_launcher"):
+            desktop._hide_flyouts_and_launcher()
+        elif desktop and hasattr(desktop, "_hide_flyouts"):
+            desktop._hide_flyouts()
+            if hasattr(desktop, "launcher") and desktop.launcher and desktop.launcher.isVisible():
+                desktop.launcher.animate_close()
+        event.accept()
 
     def fade_in(self, duration: int = 200):
         if self._anim:
@@ -2549,15 +2995,31 @@ class FullscreenBlurOverlay(QWidget):
         blurred = None
         if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
             blurred = getattr(desktop, "blurred_wallpaper", None)
+        if blurred is None or blurred.isNull():
+            blurred = SharedBlurProvider.get_blurred_pixmap()
+
         if blurred is not None and not blurred.isNull() and blurred.width() > 0:
             if blurred.size() != self.size():
                 scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
                 p.drawPixmap(0, 0, scaled)
             else:
                 p.drawPixmap(0, 0, blurred)
-            p.fillRect(self.rect(), QColor(0, 0, 0, 70))
-        else:
-            p.fillRect(self.rect(), QColor(0, 0, 0, 160))
+
+        # Noise grain overlay (Windows Acrylic style)
+        noise_pm = _generate_noise_pixmap()
+        if not noise_pm.isNull():
+            old_op = p.compositionMode()
+            p.setCompositionMode(QPainter.CompositionMode_Overlay)
+            nx = self.width() // noise_pm.width() + 1
+            ny = self.height() // noise_pm.height() + 1
+            for ix in range(nx):
+                for iy in range(ny):
+                    p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+            p.setCompositionMode(old_op)
+
+        # Subtle contrast veil
+        is_light = getattr(self.theme, "mode", "dark") == "light"
+        p.fillRect(self.rect(), QColor(255, 255, 255, 25) if is_light else QColor(0, 0, 0, 40))
         p.end()
 
 
@@ -2622,6 +3084,7 @@ class Launcher(QWidget):
         self._center_wrap = QWidget(self)
         self._center_wrap.setObjectName("launcherWrap")
         self._center_wrap.setStyleSheet("background: transparent;")
+        self._center_wrap.mousePressEvent = self.mousePressEvent
         self._wrap_lay = QVBoxLayout(self._center_wrap)
         self._wrap_lay.setContentsMargins(0, 0, 0, 0)
         self._wrap_lay.setAlignment(Qt.AlignCenter)
@@ -3201,8 +3664,8 @@ class Launcher(QWidget):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         gpos = self.mapToGlobal(pos)
         if not self._fullscreen:
-            wrap_geo = self._center_wrap.geometry()
-            abs_rect = self.container.geometry().translated(wrap_geo.topLeft())
+            c_pos = self.container.mapTo(self, QPoint(0, 0))
+            abs_rect = QRect(c_pos, self.container.size())
             if not abs_rect.contains(pos):
                 self.animate_close()
                 event.accept()
@@ -3331,6 +3794,19 @@ class Launcher(QWidget):
                 p.drawPixmap(0, 0, scaled)
             else:
                 p.drawPixmap(0, 0, blurred)
+
+            # Noise grain overlay (Windows Acrylic style)
+            noise_pm = _generate_noise_pixmap()
+            if not noise_pm.isNull():
+                old_op = p.compositionMode()
+                p.setCompositionMode(QPainter.CompositionMode_Overlay)
+                nx = self.width() // noise_pm.width() + 1
+                ny = self.height() // noise_pm.height() + 1
+                for ix in range(nx):
+                    for iy in range(ny):
+                        p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+                p.setCompositionMode(old_op)
+
             p.fillRect(self.rect(), QColor(0, 0, 0, 70))
         else:
             p.fillRect(self.rect(), QColor(0, 0, 0, 160))

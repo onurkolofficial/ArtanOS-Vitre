@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QScrollBar, QLineEdit,
     QPushButton, QLabel, QMenu, QApplication, QToolTip
 )
-from PySide6.QtCore import Qt, QRect, QPoint, QSize, QTimer, Signal, QUrl
+from PySide6.QtCore import Qt, QRect, QPoint, QSize, QTimer, Signal, QUrl, QEvent
 from PySide6.QtGui import (
     QPainter, QFont, QFontMetrics, QColor, QPen, QBrush,
     QKeyEvent, QMouseEvent, QWheelEvent, QClipboard, QCursor, QDesktopServices
@@ -199,8 +199,9 @@ class TerminalWidget(QWidget):
         self.flash_timer = QTimer(self)
         self.flash_timer.timeout.connect(self._fade_flash)
 
-        # Start PTY session
-        self.pty.start(self.buffer.cols, self.buffer.rows)
+        # Defer PTY start until widget has valid geometry (fixes top-gap / welcome hidden in history)
+        self._pty_started = False
+        self._pending_start = True
         self.config.subscribe(self._on_config_changed)
 
     def _init_ui(self):
@@ -213,7 +214,7 @@ class TerminalWidget(QWidget):
         self.search_bar.hide()
         self.search_bar.find_next.connect(self._search_next)
         self.search_bar.find_prev.connect(self._search_prev)
-        self.search_bar.closed.connect(self.setFocus)
+        self.search_bar.closed.connect(self._on_search_closed)
         self.main_layout.addWidget(self.search_bar)
 
         # Content area + Scrollbar
@@ -260,6 +261,47 @@ class TerminalWidget(QWidget):
 
         self.main_layout.addWidget(self.content_widget, 1)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._recalc_grid()
+        # Start PTY after first valid geometry is known — ensures initial
+        # banner / prompt is rendered at correct columns and not pushed
+        # into scrollback history (which caused the empty top gap).
+        if self._pending_start and not self._pty_started:
+            # If widget is now visible and has sane grid, start PTY
+            if self.buffer.cols >= 10 and self.buffer.rows >= 4 and self.width() >= 100:
+                self.pty.start(self.buffer.cols, self.buffer.rows)
+                self._pty_started = True
+                self._pending_start = False
+            else:
+                # Fallback: try again shortly
+                QTimer.singleShot(50, self._try_start_pty)
+
+    def _try_start_pty(self):
+        if self._pty_started or not self._pending_start:
+            return
+        if self.width() < 100 or self.height() < 60:
+            QTimer.singleShot(50, self._try_start_pty)
+            return
+        self._recalc_grid()
+        self.pty.start(self.buffer.cols, self.buffer.rows)
+        self._pty_started = True
+        self._pending_start = False
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._recalc_grid()
+
+    def open_search(self):
+        """Opens search bar and sets focus to search input."""
+        self.search_bar.show_and_focus()
+        self._recalc_grid()
+
+    def _on_search_closed(self):
+        self.search_bar.hide()
+        self._recalc_grid()
+        self.setFocus()
+
     def _load_theme(self):
         """Loads active color theme."""
         theme_def = ThemeResolver.get_theme(self.config.theme_name, self.config.get("custom_theme"))
@@ -293,15 +335,32 @@ class TerminalWidget(QWidget):
 
     def _recalc_grid(self):
         """Recalculates cols and rows from current widget dimensions."""
-        padding_x = 12
-        padding_y = 8
-        available_w = max(100, self.width() - padding_x - self.scrollbar.width())
-        available_h = max(60, self.height() - padding_y - (self.search_bar.height() if self.search_bar.isVisible() else 0))
+        # Guard against premature sizing during construction / offscreen init
+        if self.width() <= 0 or self.height() <= 0:
+            return
+        if not hasattr(self, 'char_width') or self.char_width <= 1 or self.char_height <= 1:
+            return
+        # Defer calculation while widget is still at placeholder size (pre-show)
+        if self.width() < 100 or self.height() < 60:
+            return
+        padding_x = 8
+        padding_y = 6
+        search_h = (self.search_bar.height() if self.search_bar.isVisible() else 0)
+        available_w = max(100, self.width() - padding_x - self.scrollbar.width() - 4)
+        available_h = max(60, self.height() - padding_y - search_h - 4)
 
         cols = max(10, available_w // self.char_width)
         rows = max(4, available_h // self.char_height)
 
         self.buffer.resize(cols, rows)
+        # Spurious empty history created during initial placeholder sizing
+        # would appear as scrollable blank gap at the top — remove it
+        if len(self.buffer.history) > 0:
+            if all(not line.get_text().strip() for line in self.buffer.history):
+                # Only clear if content is still essentially empty (no real output yet beyond banner)
+                # Keep at least banner if present - check if screen also mostly empty
+                # For fully empty history, it is artificial placeholder
+                self.buffer.history.clear()
         self.pty.resize(cols, rows)
         self._update_scrollbar()
         self.update()
@@ -346,8 +405,38 @@ class TerminalWidget(QWidget):
         self.update()
 
     def _toggle_cursor(self):
+        # Only blink when widget has focus and window is active
+        if not self.hasFocus() or not self.window().isActiveWindow():
+            self.cursor_state = False
+            self.blink_timer.stop()
+            return
         self.cursor_state = not self.cursor_state
         self.update()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.cursor_state = True
+        if self.config.cursor_blink and self.window().isActiveWindow():
+            self.blink_timer.start(500)
+        self.update()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.blink_timer.stop()
+        self.cursor_state = False
+        self.update()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        # Handle window activation change propagated via parent
+        if event.type() == QEvent.Type.ActivationChange:
+            if self.hasFocus() and self.window().isActiveWindow() and self.config.cursor_blink:
+                self.blink_timer.start(500)
+                self.cursor_state = True
+            else:
+                self.blink_timer.stop()
+                self.cursor_state = False
+            self.update()
 
     def _on_config_changed(self, key: str, value):
         if key in ("font_family", "font_size", "line_height"):
@@ -426,13 +515,14 @@ class TerminalWidget(QWidget):
                 if bg:
                     painter.fillRect(QRect(x, y, self.char_width, self.char_height), bg)
 
-                # Draw Cursor
+                # Draw Cursor — only when widget/window has focus
+                has_focus = self.hasFocus() and self.window().isActiveWindow()
                 is_cursor_pos = (
                     line_idx == (total_lines - visible_rows + self.buffer.cursor_y)
                     and col_idx == self.buffer.cursor_x
                     and self.buffer.cursor_visible
                 )
-                if is_cursor_pos and self.cursor_state:
+                if is_cursor_pos and self.cursor_state and has_focus:
                     self._draw_cursor(painter, x, y)
                     cursor_drawn = True
 
@@ -601,6 +691,10 @@ class TerminalWidget(QWidget):
     # User Input & Keyboard Handling
     # --------------------------------------------------------------------------- #
     def keyPressEvent(self, event: QKeyEvent):
+        # Ignore input when terminal or window not focused
+        if not self.hasFocus() or not self.window().isActiveWindow():
+            event.ignore()
+            return
         key = event.key()
         modifiers = event.modifiers()
         text = event.text()
@@ -712,8 +806,10 @@ class TerminalWidget(QWidget):
 
             self.is_selecting = True
             cell = self._pos_to_cell(event.pos())
+            # Clear previous selection; start new drag — no square highlight on single click
             self.selection_start = cell
-            self.selection_end = cell
+            self.selection_end = None
+            self.setFocus()
             self.update()
 
     def mouseMoveEvent(self, event: QMouseEvent):
@@ -732,6 +828,11 @@ class TerminalWidget(QWidget):
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
             self.is_selecting = False
+            # Single click without drag → clear square selection
+            if self.selection_end is None or self.selection_start == self.selection_end:
+                self.clear_selection()
+                self.update()
+                return
             if self.config.copy_on_select and self.selection_start != self.selection_end:
                 self.copy_selection()
 

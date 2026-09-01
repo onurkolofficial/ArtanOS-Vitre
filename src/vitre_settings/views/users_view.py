@@ -595,14 +595,26 @@ class UsersView(QWidget):
                 QMessageBox.warning(self, "Uyarı", msg)
 
     def _delete_user(self, username: str):
-        reply = QMessageBox.question(
-            self, "Kullanıcıyı Sil",
-            f"'{username}' kullanıcısını ve ev dizinini silmek istediğinize emin misiniz?",
-            QMessageBox.Yes | QMessageBox.No
-        )
-        if reply == QMessageBox.Yes:
-            ok, msg = auth_service.delete_user(username, remove_home=True)
-            if ok:
-                self.reload_users()
-            else:
-                QMessageBox.warning(self, "Hata", msg)
+        try:
+            from src.vitre_files.dialogs import DeleteConfirmDialog
+            dlg = DeleteConfirmDialog([f"@{username}"], theme=getattr(self, "theme", None), parent=self.window() or self)
+            dlg.lbl_title.setText(f"'{username}' Kullanıcısını Sil")
+            dlg.lbl_desc.setText(f"'{username}' kullanıcısını ve ev dizinini silmek istediğinize emin misiniz? Bu işlem geri alınamaz.")
+            dlg.btn_delete.setText("Kullanıcıyı Sil")
+            from PySide6.QtWidgets import QDialog
+            if dlg.exec() != QDialog.Accepted:
+                return
+        except Exception:
+            reply = QMessageBox.question(
+                self, "Kullanıcıyı Sil",
+                f"'{username}' kullanıcısını ve ev dizinini silmek istediğinize emin misiniz?",
+                QMessageBox.Yes | QMessageBox.No
+            )
+            if reply != QMessageBox.Yes:
+                return
+
+        ok, msg = auth_service.delete_user(username, remove_home=True)
+        if ok:
+            self.reload_users()
+        else:
+            QMessageBox.warning(self, "Hata", msg)

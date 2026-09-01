@@ -1,12 +1,14 @@
 """
 Artan Linux QArtan Linux* Kit — Base Window
 Tüm frosted-glass pencerelerin atası. Translucent + rounded + border.
-Mevcut widgets.py:144 paint_frosted_glass mantığını reuse eder.
+Windows 11-style frosted glass: blurred wallpaper + noise grain + tint + border.
 """
 
 from PySide6.QtWidgets import QFrame
 from PySide6.QtCore import Qt, QPoint, QRectF, QEvent
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QBrush
+
+from src.vitre_shell.core.blur import _generate_noise_pixmap
 
 
 def _rgba_to_qcolor(value: str, fallback: str = "#000000") -> QColor:
@@ -59,8 +61,9 @@ class QVitreWindow(QFrame):
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
         radius = self._effective_radius()
+        w_w, w_h = self.width(), self.height()
         path = QPainterPath()
-        path.addRoundedRect(QRectF(0, 0, self.width(), self.height()), radius, radius)
+        path.addRoundedRect(QRectF(0, 0, w_w, w_h), radius, radius)
         painter.setClipPath(path)
 
         # 1) blurred crop slice (Desktop.blurred_wallpaper varsa)
@@ -69,17 +72,29 @@ class QVitreWindow(QFrame):
             bw = desktop.blurred_wallpaper
             if not bw.isNull() and bw.width() > 0:
                 pos = self.mapTo(desktop, QPoint(0, 0))
-                crop = bw.copy(pos.x(), pos.y(), self.width(), self.height())
+                crop = bw.copy(pos.x(), pos.y(), w_w, w_h)
                 painter.drawPixmap(0, 0, crop)
 
-        # 2) tint
+        # 2) noise grain overlay (Windows Acrylic style)
+        noise_pm = _generate_noise_pixmap()
+        if not noise_pm.isNull():
+            old_op = painter.compositionMode()
+            painter.setCompositionMode(QPainter.CompositionMode_Overlay)
+            nx = w_w // noise_pm.width() + 1
+            ny = w_h // noise_pm.height() + 1
+            for ix in range(nx):
+                for iy in range(ny):
+                    painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+            painter.setCompositionMode(old_op)
+
+        # 3) tint
         surf = getattr(self.theme, "surface", "rgba(18, 18, 18, 0.65)") if self.theme else "rgba(18, 18, 18, 0.65)"
         border = getattr(self.theme, "border", "rgba(255, 255, 255, 0.12)") if self.theme else "rgba(255, 255, 255, 0.12)"
         painter.fillPath(path, QBrush(_rgba_to_qcolor(surf, "#121212")))
 
-        # 3) border
+        # 4) border
         painter.setClipping(False)
         painter.setPen(QPen(_rgba_to_qcolor(border, "#ffffff"), 1.0))
         painter.setBrush(Qt.NoBrush)
-        painter.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), radius, radius)
+        painter.drawRoundedRect(QRectF(0.5, 0.5, w_w - 1, w_h - 1), radius, radius)
         painter.end()

@@ -157,6 +157,9 @@ class VitreTabBar(QWidget):
     duplicate_tab_requested = Signal(str)
     close_other_tabs_requested = Signal(str)
     close_right_tabs_requested = Signal(str)
+    search_requested = Signal()
+    quick_commands_requested = Signal()
+    settings_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -168,6 +171,24 @@ class VitreTabBar(QWidget):
         self._drag_start_pos: Optional[QPoint] = None
 
         self._init_ui()
+
+    def _style_btn(self, btn: QPushButton):
+        btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(30, 41, 59, 0.55);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(56, 189, 248, 0.20);
+                border-color: rgba(56, 189, 248, 0.45);
+            }
+            QPushButton:pressed {
+                background: rgba(56, 189, 248, 0.35);
+                border-color: #38bdf8;
+            }
+        """)
 
     def _init_ui(self):
         self.main_layout = QHBoxLayout(self)
@@ -186,22 +207,45 @@ class VitreTabBar(QWidget):
         self.new_tab_btn.setIcon(IconHelper.icon("plus", "#e2e8f0", 12))
         self.new_tab_btn.setIconSize(QSize(12, 12))
         self.new_tab_btn.setToolTip("Yeni Sekme Aç (Ctrl+Shift+T)")
-        self.new_tab_btn.setStyleSheet("""
-            QPushButton {
-                background: rgba(30, 41, 59, 0.6);
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 6px;
-                padding: 0px;
-            }
-            QPushButton:hover {
-                background: rgba(56, 189, 248, 0.2);
-                border-color: rgba(56, 189, 248, 0.4);
-            }
-        """)
+        self._style_btn(self.new_tab_btn)
         self.new_tab_btn.clicked.connect(self.new_tab_requested.emit)
         self.main_layout.addWidget(self.new_tab_btn)
 
         self.main_layout.addStretch(1)
+
+        # Kept for compatibility (split feature removed per request)
+        self.split_h_btn = None
+        self.split_v_btn = None
+
+        # Search Button
+        self.search_btn = QPushButton()
+        self.search_btn.setFixedSize(28, 28)
+        self.search_btn.setIcon(IconHelper.icon("search", "#e2e8f0", 13))
+        self.search_btn.setIconSize(QSize(13, 13))
+        self.search_btn.setToolTip("Terminalde Ara (Ctrl+Shift+F)")
+        self._style_btn(self.search_btn)
+        self.search_btn.clicked.connect(self.search_requested.emit)
+        self.main_layout.addWidget(self.search_btn)
+
+        # Quick Commands Button
+        self.quick_cmd_btn = QPushButton()
+        self.quick_cmd_btn.setFixedSize(28, 28)
+        self.quick_cmd_btn.setIcon(IconHelper.icon("zap", "#e2e8f0", 13))
+        self.quick_cmd_btn.setIconSize(QSize(13, 13))
+        self.quick_cmd_btn.setToolTip("Hızlı Komutlar Menüsü")
+        self._style_btn(self.quick_cmd_btn)
+        self.quick_cmd_btn.clicked.connect(self.quick_commands_requested.emit)
+        self.main_layout.addWidget(self.quick_cmd_btn)
+
+        # Settings Button (⚙️)
+        self.settings_btn = QPushButton()
+        self.settings_btn.setFixedSize(28, 28)
+        self.settings_btn.setIcon(IconHelper.icon("settings", "#e2e8f0", 14))
+        self.settings_btn.setIconSize(QSize(14, 14))
+        self.settings_btn.setToolTip("Terminal Ayarları (Ctrl+,)")
+        self._style_btn(self.settings_btn)
+        self.settings_btn.clicked.connect(self.settings_requested.emit)
+        self.main_layout.addWidget(self.settings_btn)
 
     def add_tab(self, tab_id: str, title: str = "Terminal") -> TabItemWidget:
         """Adds a new tab pill to the tab bar."""

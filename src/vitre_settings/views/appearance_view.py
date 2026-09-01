@@ -18,6 +18,51 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 
 
+_WALLPAPER_THUMB_CACHE = {}
+
+
+def get_wallpaper_thumbnail(path_str: str) -> QPixmap:
+    """Fast wallpaper thumbnail decoding and caching."""
+    if path_str in _WALLPAPER_THUMB_CACHE and not _WALLPAPER_THUMB_CACHE[path_str].isNull():
+        return _WALLPAPER_THUMB_CACHE[path_str]
+
+    p = Path(path_str)
+    if not p.exists():
+        return SvgIconHelper.pixmap("image", "#94a3b8", 24)
+
+    try:
+        from PySide6.QtGui import QImageReader
+        reader = QImageReader(path_str)
+        orig_sz = reader.size()
+        if orig_sz.isValid() and orig_sz.width() > 0 and orig_sz.height() > 0:
+            scale = max(136.0 / orig_sz.width(), 81.0 / orig_sz.height())
+            reader.setScaledSize(QSize(max(1, int(orig_sz.width() * scale)), max(1, int(orig_sz.height() * scale))))
+            img = reader.read()
+            if not img.isNull():
+                pm = QPixmap.fromImage(img)
+                crop_x = max(0, (pm.width() - 136) // 2)
+                crop_y = max(0, (pm.height() - 81) // 2)
+                cropped = pm.copy(crop_x, crop_y, 136, 81)
+                _WALLPAPER_THUMB_CACHE[path_str] = cropped
+                return cropped
+    except Exception:
+        pass
+
+    try:
+        pm = QPixmap(path_str)
+        if not pm.isNull():
+            pm_scaled = pm.scaled(QSize(136, 81), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            crop_x = max(0, (pm_scaled.width() - 136) // 2)
+            crop_y = max(0, (pm_scaled.height() - 81) // 2)
+            cropped = pm_scaled.copy(crop_x, crop_y, 136, 81)
+            _WALLPAPER_THUMB_CACHE[path_str] = cropped
+            return cropped
+    except Exception:
+        pass
+
+    return SvgIconHelper.pixmap("image", "#94a3b8", 24)
+
+
 class WallpaperThumbWidget(QFrame):
     """
     Clickable wallpaper thumbnail box with active border highlight.
@@ -42,14 +87,8 @@ class WallpaperThumbWidget(QFrame):
         self.img_lbl.setAlignment(Qt.AlignCenter)
         self.img_lbl.setStyleSheet("border-radius: 4px; background: transparent; border: none;")
 
-        # Load pixmap
-        if Path(self.path).exists():
-            pm = QPixmap(self.path).scaled(QSize(136, 81), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-            crop_x = max(0, (pm.width() - 136) // 2)
-            crop_y = max(0, (pm.height() - 81) // 2)
-            self.img_lbl.setPixmap(pm.copy(crop_x, crop_y, 136, 81))
-        else:
-            self.img_lbl.setPixmap(SvgIconHelper.pixmap("image", "#94a3b8", 24))
+        # Load pixmap using high-speed thumbnail cache
+        self.img_lbl.setPixmap(get_wallpaper_thumbnail(self.path))
 
         layout.addWidget(self.img_lbl)
         self.set_active(self.is_active)
