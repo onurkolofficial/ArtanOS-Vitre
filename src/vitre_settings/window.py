@@ -1264,12 +1264,13 @@ class SettingsWindow(QMainWindow):
 
         self._blur_enabled = True
         try:
-            self._blur_enabled = bool(config.get("theme", "blur", default=True))
+            self._blur_enabled = bool(config.get("theme.blurEnabled", True))
         except Exception:
             self._blur_enabled = True
 
         self._init_ui()
         bus.subscribe("theme_changed", self.update_theme)
+        config.subscribe(self._on_config_changed)
         self.setMinimumSize(400, 300)
         self.resize(1120, 720)
 
@@ -1299,6 +1300,12 @@ class SettingsWindow(QMainWindow):
         self.title_bar.update_theme(self.theme)
         self.central_widget.update_theme(self.theme)
         self.content_widget.update_theme(self.theme)
+
+    def _on_config_changed(self, key_path: str, value):
+        if key_path == "theme.blurEnabled":
+            self._blur_enabled = bool(value)
+            self.apply_blur_setting(self._blur_enabled)
+            self.update()
 
     @property
     def stack(self):

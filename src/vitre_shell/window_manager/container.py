@@ -848,6 +848,11 @@ class VitreWindowContainer(QWidget):
                 border_col = QColor(56, 189, 248, 110) if self._is_active else QColor(255, 255, 255, 30)
 
         desktop_pos = self.pos()
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
         SharedBlurProvider.paint_frosted_glass(
             painter=painter,
             rect=self.rect(),
@@ -855,7 +860,7 @@ class VitreWindowContainer(QWidget):
             tint_color=tint,
             border_color=border_col,
             corner_radius=radius,
-            blur_enabled=True
+            blur_enabled=blur_on
         )
 
 

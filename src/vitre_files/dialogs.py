@@ -513,50 +513,57 @@ class DialogBackdropBlurOverlay(QWidget):
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         p.setOpacity(self._blur_opacity)
 
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
         is_light = self._tokens.get("is_light", False) if hasattr(self, "_tokens") else False
 
-        # 1. Paint blurred wallpaper / backdrop crop
-        desktop = None
-        for w in QApplication.topLevelWidgets():
-            if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
-                try:
-                    bw = w.blurred_wallpaper
-                    if bw and not bw.isNull() and bw.width() > 0:
-                        desktop = w
-                        break
-                except Exception:
-                    continue
+        if blur_on:
+            # 1. Paint blurred wallpaper / backdrop crop
+            desktop = None
+            for w in QApplication.topLevelWidgets():
+                if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
+                    try:
+                        bw = w.blurred_wallpaper
+                        if bw and not bw.isNull() and bw.width() > 0:
+                            desktop = w
+                            break
+                    except Exception:
+                        continue
 
-        drew_wallpaper = False
-        if desktop and hasattr(desktop, "blurred_wallpaper"):
-            bw = desktop.blurred_wallpaper
-            if bw and not bw.isNull():
+            drew_wallpaper = False
+            if desktop and hasattr(desktop, "blurred_wallpaper"):
+                bw = desktop.blurred_wallpaper
+                if bw and not bw.isNull():
+                    try:
+                        gpos = self.mapToGlobal(QPoint(0, 0))
+                        dpos = desktop.mapFromGlobal(gpos)
+                        crop = bw.copy(dpos.x(), dpos.y(), self.width(), self.height())
+                        if not crop.isNull():
+                            p.drawPixmap(0, 0, crop)
+                            drew_wallpaper = True
+                    except Exception:
+                        pass
+
+            if not drew_wallpaper:
                 try:
-                    gpos = self.mapToGlobal(QPoint(0, 0))
-                    dpos = desktop.mapFromGlobal(gpos)
-                    crop = bw.copy(dpos.x(), dpos.y(), self.width(), self.height())
-                    if not crop.isNull():
-                        p.drawPixmap(0, 0, crop)
+                    from src.vitre_shell.core.blur import SharedBlurProvider
+                    slice_pm = SharedBlurProvider.get_slice(self.geometry())
+                    if slice_pm and not slice_pm.isNull():
+                        p.drawPixmap(0, 0, slice_pm)
                         drew_wallpaper = True
                 except Exception:
                     pass
 
-        if not drew_wallpaper:
-            try:
-                from src.vitre_shell.core.blur import SharedBlurProvider
-                slice_pm = SharedBlurProvider.get_slice(self.geometry())
-                if slice_pm and not slice_pm.isNull():
-                    p.drawPixmap(0, 0, slice_pm)
-                    drew_wallpaper = True
-            except Exception:
-                pass
-
-        # 2. Paint smooth frosted dimming tint
-        if is_light:
-            dim = QColor(241, 245, 249, 135) if drew_wallpaper else QColor(226, 232, 240, 185)
-        else:
-            dim = QColor(0, 0, 0, 95) if drew_wallpaper else QColor(10, 14, 23, 175)
-        p.fillRect(self.rect(), dim)
+            # 2. Paint smooth frosted dimming tint
+            if is_light:
+                dim = QColor(241, 245, 249, 135) if drew_wallpaper else QColor(226, 232, 240, 185)
+            else:
+                dim = QColor(0, 0, 0, 95) if drew_wallpaper else QColor(10, 14, 23, 175)
+            p.fillRect(self.rect(), dim)
         p.end()
 
 

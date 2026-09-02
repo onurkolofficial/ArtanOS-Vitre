@@ -79,6 +79,9 @@ class Desktop(QWidget):
         self.press_over_button = False
 
         self.blurred_wallpaper = None
+        self._blur_updating = False
+        self._power_saver_disabled_blur = False
+        self._power_saver_disabled_shadows = False
 
         # 3. Overlays & Flyouts
         self.launcher = Launcher(bridge, theme, self)
@@ -104,6 +107,7 @@ class Desktop(QWidget):
         self.window_manager.window_opened.connect(lambda aid, c: self._update_dock_indicators())
         self.window_manager.window_closed.connect(lambda aid: self._update_dock_indicators())
         self.window_manager.window_count_changed.connect(lambda aid, count: self._update_dock_indicators())
+        self.window_manager.active_window_changed.connect(self._update_dock_active_app)
 
         # Override bridge.launch_app with smart in-process launcher
         self._orig_bridge_launch = self.bridge.launch_app
@@ -117,6 +121,7 @@ class Desktop(QWidget):
         config.subscribe(self._on_config_changed)
         bus.on("lock_screen", self._on_bus_lock_screen)
         bus.on("session_logout", lambda d: self.close())
+        bus.on("battery_changed", self._on_battery_changed)
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
@@ -209,7 +214,18 @@ class Desktop(QWidget):
 
     def _on_config_changed(self, key_path: str, value: Any):
         """Live reaction to any config modification (from Ayarlar or external)."""
-        if key_path.startswith("theme."):
+        if self._blur_updating:
+            return
+        if key_path == "theme.blurEnabled":
+            self._blur_updating = True
+            try:
+                self._update_blurred_backdrop()
+                self._force_repaint_all()
+            finally:
+                self._blur_updating = False
+        elif key_path == "theme.shadowsEnabled":
+            self._force_repaint_all()
+        elif key_path == "theme.mode":
             self.theme.__init__(self.theme.config)
             self.theme.apply(QApplication.instance())
             self._apply_rubber_band_style()
@@ -223,7 +239,18 @@ class Desktop(QWidget):
             if hasattr(self, "window_manager") and self.window_manager:
                 self.window_manager.update_theme(self.theme)
             self._update_blurred_backdrop()
-            self.update()
+            self._force_repaint_all()
+        elif key_path.startswith("theme."):
+            self.theme.__init__(self.theme.config)
+            self.theme.apply(QApplication.instance())
+            self._force_repaint_all()
+        elif key_path in ("wallpaper.current", "wallpaper.blurIntensity"):
+            if key_path == "wallpaper.current":
+                wp = str(value) if value else config.get("wallpaper.current", "")
+                if wp:
+                    self.wallpaper.set_wallpaper(wp)
+            self._update_blurred_backdrop()
+            self._force_repaint_all()
         elif key_path == "panel.mode":
             self._rebuild_panels()
         elif key_path in ("panel.dockWidth", "panel.dockFloating", "panel.topFloating", "panel.appAlign", "panel.panelPos", "panel.height", "dock.size", "dock.enabled"):
@@ -234,15 +261,67 @@ class Desktop(QWidget):
                 self.top_panel.clock._tick()
             if self.bottom_panel and hasattr(self.bottom_panel, "clock"):
                 self.bottom_panel.clock._tick()
-        elif key_path == "wallpaper.current":
-            wp = str(value) if value else config.get("wallpaper.current", "")
-            if wp:
-                self.wallpaper.set_wallpaper(wp)
-                self._update_blurred_backdrop()
+
+    def _on_battery_changed(self, data):
+        """Auto-disable blur and shadows when power-saver mode is activated.
+        Only re-enable them on power-saver exit if they were auto-disabled
+        (not if the user manually toggled them off)."""
+        if not isinstance(data, dict):
+            return
+        profile = data.get("profile", "")
+        is_saver = (profile == "power-saver")
+        current_blur = bool(config.get("theme.blurEnabled", True))
+        current_shadows = bool(config.get("theme.shadowsEnabled", True))
+        self._blur_updating = True
+        try:
+            if is_saver:
+                if current_blur:
+                    self._power_saver_disabled_blur = True
+                    config.set("theme.blurEnabled", False, auto_save=False)
+                if current_shadows:
+                    self._power_saver_disabled_shadows = True
+                    config.set("theme.shadowsEnabled", False, auto_save=False)
+            else:
+                if self._power_saver_disabled_blur and not current_blur:
+                    config.set("theme.blurEnabled", True, auto_save=False)
+                if self._power_saver_disabled_shadows and not current_shadows:
+                    config.set("theme.shadowsEnabled", True, auto_save=False)
+                self._power_saver_disabled_blur = False
+                self._power_saver_disabled_shadows = False
+        finally:
+            self._blur_updating = False
+            config.save()
+        self._update_blurred_backdrop()
+        self._force_repaint_all()
+
+    def _force_repaint_all(self):
+        """Force repaint on all panels, flyouts, dock and windows after blur changes."""
+        for p in self.panels:
+            p.update()
+        if hasattr(self, "dock") and self.dock:
+            self.dock.update()
+        if self.tray_flyout.isVisible():
+            self.tray_flyout.update()
+        if self.quick_settings.isVisible():
+            self.quick_settings.update()
+        if self.calendar.isVisible():
+            self.calendar.update()
+        if self.notif_center.isVisible():
+            self.notif_center.update()
+        if hasattr(self, "launcher") and self.launcher.isVisible():
+            self.launcher.update()
+        if hasattr(self, "window_manager") and self.window_manager:
+            for win in self.window_manager.windows.values():
+                win.update()
 
 
     def _update_blurred_backdrop(self):
         """Generates a real Gaussian-blurred (QGraphicsBlurEffect) frosted glass backdrop."""
+        blur_enabled = bool(config.get("theme.blurEnabled", True))
+        if not blur_enabled:
+            self.blurred_wallpaper = None
+            return
+
         wp_path = getattr(self.wallpaper, "_path", "")
         if not wp_path or not Path(wp_path).exists():
             return
@@ -256,17 +335,30 @@ class Desktop(QWidget):
         crop_y = max(0, (scaled.height() - h) // 2)
         scaled_cropped = scaled.copy(crop_x, crop_y, w, h)
 
-        # High-quality edge-preserving progressive Gaussian blur (100% full alpha coverage)
-        s1 = scaled_cropped.scaled(QSize(max(1, w // 16), max(1, h // 16)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        s2 = s1.scaled(QSize(max(1, w // 8), max(1, h // 8)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        s3 = s2.scaled(QSize(max(1, w // 4), max(1, h // 4)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        self.blurred_wallpaper = s3.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        blur_intensity = config.get("wallpaper.blurIntensity", "very_high")
+
+        intensity_steps = {
+            "low":       [(16, 12), (8, 6)],
+            "medium":    [(16, 12), (8, 8), (4, 4)],
+            "high":      [(32, 24), (16, 12), (8, 8), (4, 4)],
+            "very_high": [(32, 24), (16, 12), (8, 6), (4, 3), (2, 2)],
+            "ultra":     [(64, 48), (32, 24), (16, 12), (8, 8), (4, 4), (2, 2)],
+        }
+
+        steps = intensity_steps.get(blur_intensity, intensity_steps["very_high"])
+        current = scaled_cropped
+        for step_w, step_h in steps:
+            current = current.scaled(
+                QSize(max(1, w // step_w), max(1, h // step_h)),
+                Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+            )
+        self.blurred_wallpaper = current.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
 
         try:
             if hasattr(self, "blurred_wallpaper") and self.blurred_wallpaper and not self.blurred_wallpaper.isNull():
                 SharedBlurProvider._cached_pixmap = self.blurred_wallpaper
             if hasattr(self.wallpaper, "_pixmap") and not self.wallpaper._pixmap.isNull():
-                SharedBlurProvider.save_blurred_wallpaper(self.wallpaper._pixmap)
+                SharedBlurProvider.save_blurred_wallpaper(self.wallpaper._pixmap, intensity=blur_intensity)
         except Exception:
             pass
 
@@ -775,6 +867,11 @@ class Desktop(QWidget):
                 for app_id, btn in p.app_buttons.items():
                     btn.set_running(get_count_for_id(app_id))
 
+    def _update_dock_active_app(self, app_id):
+        """Highlights the active app in the dock."""
+        if self.dock and hasattr(self.dock, "update_active_app"):
+            self.dock.update_active_app(app_id)
+
     def _create_desktop_folder(self):
         desktop_dir = Path.home() / "Desktop"
         desktop_dir.mkdir(parents=True, exist_ok=True)
@@ -933,8 +1030,8 @@ class Desktop(QWidget):
                     event.accept()
                     return
 
-        # 5. Empty Desktop click: hide flyouts and clear window focus
-        self._hide_flyouts()
+        # 5. Empty Desktop click: hide flyouts, close launcher and clear window focus
+        self._hide_flyouts_and_launcher()
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.clear_active_focus()
 
@@ -1198,10 +1295,6 @@ class Desktop(QWidget):
                 p.update_alignment()
         if getattr(self, "dock", None) and hasattr(self.dock, "update_alignment"):
             self.dock.update_alignment()
-
-    def mousePressEvent(self, event):
-        self._hide_flyouts_and_launcher()
-        super().mousePressEvent(event)
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):

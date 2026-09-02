@@ -4,7 +4,7 @@ Vitre Settings - Appearance & Wallpaper View (Görünüm & Tema)
 
 from pathlib import Path
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame, QPushButton, QFileDialog
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame, QPushButton, QFileDialog, QComboBox
 )
 from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QPixmap, QCursor
@@ -220,6 +220,65 @@ class AppearanceView(QWidget):
         card_fx.add_widget(row_blur)
         card_fx.add_separator()
 
+        intensity_frame = QFrame()
+        intensity_frame.setStyleSheet("background: transparent; border: none;")
+        int_layout = QHBoxLayout(intensity_frame)
+        int_layout.setContentsMargins(0, 0, 0, 0)
+        int_layout.setSpacing(10)
+
+        int_desc = QLabel("Bulanıklık Yoğunluğu")
+        int_desc.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        int_desc.setMinimumWidth(180)
+        int_layout.addWidget(int_desc, 0, Qt.AlignVCenter)
+
+        self.combo_blur_intensity = QComboBox()
+        self.combo_blur_intensity.setFixedWidth(220)
+        self.combo_blur_intensity.addItems([
+            "Hafif (Low)",
+            "Orta (Medium)",
+            "Güçlü (High)",
+            "Çok Güçlü (Very High)",
+            "Maksimum (Ultra)"
+        ])
+        intensity_keys = ["low", "medium", "high", "very_high", "ultra"]
+        current_intensity = config.get("wallpaper.blurIntensity", "very_high")
+        current_idx = intensity_keys.index(current_intensity) if current_intensity in intensity_keys else 3
+        self.combo_blur_intensity.setCurrentIndex(current_idx)
+        self.combo_blur_intensity.setEnabled(is_blur and not is_power_saver)
+        self.combo_blur_intensity.currentIndexChanged.connect(self._on_change_blur_intensity)
+        self.combo_blur_intensity.setStyleSheet(f"""
+            QComboBox {{
+                background: {tokens['input_bg']};
+                border: 1px solid {tokens['input_border']};
+                color: {tokens['text_main']};
+                border-radius: 6px;
+                padding: 5px 10px;
+                font-size: 12.5px;
+            }}
+            QComboBox:hover {{
+                border-color: {tokens['accent']};
+            }}
+            QComboBox::drop-down {{
+                border: none;
+                width: 24px;
+            }}
+            QComboBox::down-arrow {{
+                image: none;
+                border: none;
+            }}
+            QComboBox QAbstractItemView {{
+                background: {tokens['card_bg']};
+                border: 1px solid {tokens['card_border']};
+                color: {tokens['text_main']};
+                selection-background-color: {tokens['accent']};
+                border-radius: 6px;
+                padding: 4px;
+            }}
+        """)
+        int_layout.addWidget(self.combo_blur_intensity, 0, Qt.AlignVCenter)
+
+        card_fx.add_widget(intensity_frame)
+
         is_shadows = bool(config.get("theme.shadowsEnabled", True))
         self.sw_shadows = ToggleSwitch(is_shadows)
         self.sw_shadows.setEnabled(not is_power_saver)
@@ -311,6 +370,13 @@ class AppearanceView(QWidget):
 
     def _on_toggle_blur(self, checked: bool):
         config.set("theme.blurEnabled", checked)
+        if hasattr(self, "combo_blur_intensity"):
+            self.combo_blur_intensity.setEnabled(checked)
+
+    def _on_change_blur_intensity(self, index: int):
+        intensity_keys = ["low", "medium", "high", "very_high", "ultra"]
+        if 0 <= index < len(intensity_keys):
+            config.set("wallpaper.blurIntensity", intensity_keys[index])
 
     def _on_toggle_shadows(self, checked: bool):
         config.set("theme.shadowsEnabled", checked)

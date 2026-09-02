@@ -32,7 +32,7 @@ class QVitreMenu(QMenu):
         # Blur state — read from config
         try:
             from ..core.config import config as _cfg
-            self._blur_enabled = bool(_cfg.get("theme.blur", True))
+            self._blur_enabled = bool(_cfg.get("theme.blurEnabled", True))
         except Exception:
             self._blur_enabled = True
         self._apply_style()
@@ -42,7 +42,7 @@ class QVitreMenu(QMenu):
         # Refresh blur flag from config (live toggle)
         try:
             from ..core.config import config as _cfg
-            new_blur = bool(_cfg.get("theme.blur", True))
+            new_blur = bool(_cfg.get("theme.blurEnabled", True))
             if new_blur != getattr(self, "_blur_enabled", True):
                 self._blur_enabled = new_blur
                 self._apply_style()

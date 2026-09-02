@@ -24,7 +24,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont,
     QPen, QBrush, QAction, QDrag, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent,
-    QShortcut, QKeySequence,
+    QShortcut, QKeySequence, QGuiApplication,
 )
 
 from src.vitre_shell.i18n import _
@@ -95,10 +95,11 @@ def _rgba_to_qcolor(value: str, fallback: str = "#000000") -> QColor:
 
 def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0):
     """Paints Windows 11-style frosted glass:
-      1. Blurred wallpaper crop slice
+      1. Blurred wallpaper crop slice (disabled when blurEnabled=False)
       2. Noise grain overlay (obscures remaining wallpaper detail)
       3. Translucent tint overlay
       4. 1px specular highlight border
+    When blurEnabled is False, only a solid opaque surface color is drawn.
     """
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
@@ -112,53 +113,63 @@ def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0)
     path.addRoundedRect(QRectF(0, 0, w_w, w_h), radius, radius)
     painter.setClipPath(path)
 
-    # 1. Paint blurred crop slice from desktop or SharedBlurProvider
-    desktop = widget.window()
-    bw = None
-    if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
-        bw = desktop.blurred_wallpaper
-    elif hasattr(SharedBlurProvider, "_cached_pixmap") and SharedBlurProvider._cached_pixmap and not SharedBlurProvider._cached_pixmap.isNull():
-        bw = SharedBlurProvider._cached_pixmap
-    else:
-        bw = SharedBlurProvider.get_blurred_pixmap()
+    try:
+        from src.vitre_shell.core.config import config as _cfg
+        blur_on = bool(_cfg.get("theme.blurEnabled", True))
+    except Exception:
+        blur_on = True
 
-    if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
-        pos = widget.mapTo(desktop, QPoint(0, 0)) if desktop else widget.mapToGlobal(QPoint(0, 0))
-        d_w = max(1, desktop.width() if desktop else bw.width())
-        d_h = max(1, desktop.height() if desktop else bw.height())
+    if blur_on:
+        # 1. Paint blurred crop slice from desktop or SharedBlurProvider
+        desktop = widget.window()
+        bw = None
+        if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
+            bw = desktop.blurred_wallpaper
+        elif hasattr(SharedBlurProvider, "_cached_pixmap") and SharedBlurProvider._cached_pixmap and not SharedBlurProvider._cached_pixmap.isNull():
+            bw = SharedBlurProvider._cached_pixmap
+        else:
+            bw = SharedBlurProvider.get_blurred_pixmap()
 
-        scale_x = bw.width() / float(d_w)
-        scale_y = bw.height() / float(d_h)
+        if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
+            pos = widget.mapTo(desktop, QPoint(0, 0)) if desktop else widget.mapToGlobal(QPoint(0, 0))
+            d_w = max(1, desktop.width() if desktop else bw.width())
+            d_h = max(1, desktop.height() if desktop else bw.height())
 
-        sx = int(pos.x() * scale_x)
-        sy = int(pos.y() * scale_y)
-        sw = int(w_w * scale_x)
-        sh = int(w_h * scale_y)
+            scale_x = bw.width() / float(d_w)
+            scale_y = bw.height() / float(d_h)
 
-        sx = max(0, min(sx, bw.width() - 1))
-        sy = max(0, min(sy, bw.height() - 1))
-        sw = max(1, min(sw, bw.width() - sx))
-        sh = max(1, min(sh, bw.height() - sy))
+            sx = int(pos.x() * scale_x)
+            sy = int(pos.y() * scale_y)
+            sw = int(w_w * scale_x)
+            sh = int(w_h * scale_y)
 
-        crop = bw.copy(sx, sy, sw, sh)
-        if not crop.isNull():
-            painter.drawPixmap(QRect(0, 0, w_w, w_h), crop)
+            sx = max(0, min(sx, bw.width() - 1))
+            sy = max(0, min(sy, bw.height() - 1))
+            sw = max(1, min(sw, bw.width() - sx))
+            sh = max(1, min(sh, bw.height() - sy))
 
-    # 2. Noise grain overlay (Windows Acrylic style — obscures remaining wallpaper detail)
-    noise_pm = _generate_noise_pixmap()
-    if not noise_pm.isNull():
-        old_op = painter.compositionMode()
-        painter.setCompositionMode(QPainter.CompositionMode_Overlay)
-        nx = w_w // noise_pm.width() + 1
-        ny = w_h // noise_pm.height() + 1
-        for ix in range(nx):
-            for iy in range(ny):
-                painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
-        painter.setCompositionMode(old_op)
+            crop = bw.copy(sx, sy, sw, sh)
+            if not crop.isNull():
+                painter.drawPixmap(QRect(0, 0, w_w, w_h), crop)
 
-    # 3. Paint semi-transparent glass surface tint
+        # 2. Noise grain overlay (Windows Acrylic style)
+        noise_pm = _generate_noise_pixmap()
+        if not noise_pm.isNull():
+            old_op = painter.compositionMode()
+            painter.setCompositionMode(QPainter.CompositionMode_Overlay)
+            nx = w_w // noise_pm.width() + 1
+            ny = w_h // noise_pm.height() + 1
+            for ix in range(nx):
+                for iy in range(ny):
+                    painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+            painter.setCompositionMode(old_op)
+
+    # 3. Paint semi-transparent glass surface tint (always drawn, higher alpha when blur off)
     theme = getattr(widget, "theme", None)
-    surf_color = theme.surface if theme else "rgba(18, 18, 18, 0.55)"
+    if blur_on:
+        surf_color = theme.surface if theme else "rgba(18, 18, 18, 0.55)"
+    else:
+        surf_color = theme.surface_solid if theme else "#121212"
     border_color = theme.border if theme else "rgba(255, 255, 255, 0.14)"
     painter.fillPath(path, QBrush(_rgba_to_qcolor(surf_color, "#121212")))
 
@@ -787,15 +798,6 @@ class DesktopShortcutsLayer(QWidget):
         except Exception:
             pass
 
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
-                self.clear_selection()
-            self.setFocus()
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Delete, Qt.Key_Back):
             # Don't interfere with inline rename
@@ -1004,11 +1006,20 @@ class DesktopShortcutsLayer(QWidget):
             if hasattr(desktop, "launcher") and desktop.launcher and desktop.launcher.isVisible():
                 desktop.launcher.animate_close()
         if event.button() == Qt.LeftButton:
-            if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
-                self.clear_selection()
-            self.setFocus()
-            event.accept()
-            return
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            over_button = False
+            for btn in self.buttons:
+                if btn.geometry().contains(pos):
+                    over_button = True
+                    break
+            if not over_button:
+                if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                    self.clear_selection()
+                event.ignore()
+                return
+            else:
+                event.ignore()
+                return
         super().mousePressEvent(event)
 
     def selected_buttons(self):
@@ -1570,6 +1581,128 @@ def create_app_drag_pixmap(app: dict, theme) -> tuple[QPixmap, QPoint]:
 
 
 # --------------------------------------------------------------------------- #
+# Window Preview Popup (shown on dock hover)
+# --------------------------------------------------------------------------- #
+class _PreviewCard(QFrame):
+    """Clickable, hoverable card inside the window preview popup."""
+    clicked = Signal(object)
+
+    def __init__(self, container, theme, parent=None):
+        super().__init__(parent)
+        self.container = container
+        self.theme = theme
+        self.setObjectName("previewCard")
+        self.setFixedSize(180, 140)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setMouseTracking(True)
+        self._hovered = False
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setSpacing(4)
+
+        title_lbl = QLabel(container.windowTitle() or container.app_id, self)
+        title_lbl.setObjectName("previewTitle")
+        title_lbl.setStyleSheet("color: #e2e8f0; font-size: 11px; font-weight: 600;")
+        title_lbl.setAlignment(Qt.AlignCenter)
+        fm = title_lbl.fontMetrics()
+        title_lbl.setText(fm.elidedText(title_lbl.text(), Qt.ElideRight, 160))
+        lay.addWidget(title_lbl)
+
+        self._thumb = QLabel(self)
+        self._thumb.setFixedSize(164, 100)
+        self._thumb.setAlignment(Qt.AlignCenter)
+        self._thumb.setStyleSheet("background: rgba(255,255,255,0.06); border-radius: 6px;")
+        try:
+            pixmap = container.grab()
+            scaled = pixmap.scaled(164, 100, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            cropped = scaled.copy(
+                max(0, (scaled.width() - 164) // 2),
+                max(0, (scaled.height() - 100) // 2),
+                164, 100,
+            )
+            self._thumb.setPixmap(cropped)
+        except Exception:
+            self._thumb.setText("...")
+        lay.addWidget(self._thumb, 0, Qt.AlignCenter)
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.setStyleSheet(
+            "#previewCard { background: rgba(255,255,255,0.12); border-radius: 8px; }"
+        )
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.setStyleSheet("")
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit(self.container)
+        super().mousePressEvent(event)
+
+
+class WindowPreviewPopup(QFrame):
+    """Popup that shows live window previews when hovering a dock icon."""
+    window_clicked = Signal(object)
+
+    def __init__(self, theme, parent=None):
+        super().__init__(parent, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        self.theme = theme
+        self.setObjectName("windowPreviewPopup")
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self._cards = []
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(10, 10, 10, 10)
+        self._layout.setSpacing(6)
+
+    def show_previews(self, windows, anchor_pos: QPoint):
+        for c in self._cards:
+            c.deleteLater()
+        self._cards.clear()
+        while self._layout.count():
+            child = self._layout.takeAt(0)
+            w = child.widget()
+            if w:
+                w.deleteLater()
+
+        for win in windows:
+            card = _PreviewCard(win, self.theme, self)
+            card.clicked.connect(self._on_card_clicked)
+            self._cards.append(card)
+            self._layout.addWidget(card)
+
+        self.hide()
+        self.adjustSize()
+        px = anchor_pos.x() - self.width() // 2
+        py = anchor_pos.y() - self.height() - 16
+        screen = QGuiApplication.primaryScreen()
+        if screen:
+            sg = screen.availableGeometry()
+            px = max(sg.left() + 4, min(px, sg.right() - self.width() - 4))
+            py = max(sg.top() + 4, py)
+        self.move(int(px), int(py))
+        self.show()
+        self.raise_()
+        self.update()
+
+    def _on_card_clicked(self, container):
+        self.hide()
+        self.window_clicked.emit(container)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(30, 30, 40, 235))
+        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 10, 10)
+        painter.end()
+
+
+# --------------------------------------------------------------------------- #
 # Dock App Icon Button (42x42px with active running indicator dot)
 # --------------------------------------------------------------------------- #
 class DockAppButton(QPushButton):
@@ -1580,30 +1713,92 @@ class DockAppButton(QPushButton):
         self.setObjectName("dockAppBtn")
         self.running = False
         self.instance_count = 0
+        self._is_active = False
         self.setFixedSize(42, 42)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setToolTip(app.get("name", ""))
+        self.setMouseTracking(True)
 
         icon_name = app.get("icon", "") or app.get("exec", "") or app.get("name", "")
         self.qicon = SvgIconHelper.icon(icon_name, "#38bdf8", 28)
         self._drag_start_pos = None
+        self._preview_popup = None
+        self._preview_visible = False
 
     def set_running(self, running_or_count: Union[bool, int]):
         if isinstance(running_or_count, bool):
             count = 1 if running_or_count else 0
         else:
             count = max(0, int(running_or_count))
-
         if self.instance_count != count or self.running != (count > 0):
             self.instance_count = count
             self.running = (count > 0)
             self.update()
 
+    def set_active_app(self, active: bool):
+        if self._is_active != active:
+            self._is_active = active
+            self.update()
+
+    def enterEvent(self, event):
+        if self.instance_count > 0:
+            self._show_window_preview()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._schedule_hide_preview()
+        super().leaveEvent(event)
+
+    def _show_window_preview(self):
+        desktop = self.window()
+        if not desktop or not hasattr(desktop, "window_manager"):
+            return
+        wm = desktop.window_manager
+        app_id = self.app.get("id", "")
+        all_containers = wm.containers if hasattr(wm, "containers") else []
+        windows = []
+        aid_clean = app_id.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+        for c in all_containers:
+            w_clean = (c.app_id or "").lower()
+            if (aid_clean in w_clean or w_clean in aid_clean or
+                ("terminal" in aid_clean and "terminal" in w_clean) or
+                ("files" in aid_clean and "files" in w_clean) or
+                ("nautilus" in aid_clean and "files" in w_clean) or
+                ("settings" in aid_clean and "settings" in w_clean) or
+                ("store" in aid_clean and "store" in w_clean)):
+                windows.append(c)
+        if not windows:
+            return
+        if self._preview_popup is None:
+            self._preview_popup = WindowPreviewPopup(self.theme, desktop)
+            self._preview_popup.window_clicked.connect(self._on_preview_clicked)
+        anchor = self.mapToGlobal(QPoint(self.width() // 2, 0))
+        self._preview_popup.show_previews(windows, anchor)
+        self._preview_visible = True
+
+    def _schedule_hide_preview(self):
+        if self._preview_popup is not None:
+            QTimer.singleShot(400, self._really_hide_preview)
+
+    def _really_hide_preview(self):
+        if self._preview_popup is not None and not self.underMouse():
+            popup = self._preview_popup
+            if popup and not popup.underMouse():
+                popup.hide()
+                self._preview_visible = False
+
+    def _on_preview_clicked(self, container):
+        if container:
+            container.activate()
+
+    def _base_exec(self):
+        exec_name = self.app.get("exec", "")
+        return exec_name.split()[0] if exec_name else exec_name
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         elif event.button() == Qt.MiddleButton:
-            # Middle click launches a fresh new window instance!
             desktop = self.window()
             exec_name = self.app.get("exec", "")
             if hasattr(desktop, "open_embedded_app"):
@@ -1633,7 +1828,6 @@ class DockAppButton(QPushButton):
                 drag.setPixmap(pix)
                 drag.setHotSpot(hotspot)
                 self.setDown(False)
-
                 drag.exec(Qt.CopyAction | Qt.MoveAction)
                 self._drag_start_pos = None
                 return
@@ -1670,13 +1864,19 @@ class DockAppButton(QPushButton):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
+        if self._is_active:
+            painter.setPen(Qt.NoPen)
+            accent = QColor(self.theme.accent)
+            accent.setAlpha(40)
+            painter.setBrush(QBrush(accent))
+            painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), 8, 8)
+
         icon_size = 28
         pixmap = self.qicon.pixmap(icon_size, icon_size)
         x = (self.width() - icon_size) // 2
         y = (self.height() - icon_size) // 2 - (2 if self.instance_count > 0 else 0)
         painter.drawPixmap(x, y, pixmap)
 
-        # Multi-instance dynamic accent dots indicator
         if self.instance_count > 0:
             painter.setPen(Qt.NoPen)
             accent_col = QColor(self.theme.accent)
@@ -1696,7 +1896,7 @@ class DockAppButton(QPushButton):
                 start_x = (self.width() - total_w) / 2.0
                 painter.drawEllipse(QRectF(start_x, dot_y, dot_w, dot_h))
                 painter.drawEllipse(QRectF(start_x + dot_w + spacing, dot_y, dot_w, dot_h))
-            else:  # 3 or more instances
+            else:
                 dot_w = 3.2
                 dot_h = 3.2
                 spacing = 2.5
@@ -1735,7 +1935,7 @@ class Dock(QFrame):
         self.app_buttons = {}
         for app in self._all_apps():
             btn = DockAppButton(app, theme, self)
-            btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
+            btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self._on_app_clicked(e))
             self.dock_layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
 
@@ -1756,6 +1956,32 @@ class Dock(QFrame):
         else:
             self.main_layout.setStretch(0, 0)
             self.main_layout.setStretch(2, 0)
+
+    def _on_app_clicked(self, exec_name: str):
+        base_exec = exec_name.split()[0] if exec_name else exec_name
+        desktop = self.window()
+        if desktop and hasattr(desktop, "toggle_embedded_app"):
+            if desktop.toggle_embedded_app(base_exec):
+                return
+            if desktop.toggle_embedded_app(exec_name):
+                return
+        if desktop and hasattr(desktop, "bridge"):
+            desktop.bridge.launch_app(exec_name)
+
+    def update_active_app(self, app_id):
+        if not app_id:
+            for btn in self.app_buttons.values():
+                btn.set_active_app(False)
+            return
+        aid = app_id.lower()
+        for btn_id, btn in self.app_buttons.items():
+            bid = btn_id.lower()
+            match = (bid in aid or aid in bid or
+                     ("terminal" in bid and "terminal" in aid) or
+                     ("files" in bid and "files" in aid) or
+                     ("settings" in bid and "settings" in aid) or
+                     ("store" in bid and "store" in aid))
+            btn.set_active_app(match)
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat("application/x-linos-shortcut"):
@@ -2989,37 +3215,52 @@ class FullscreenBlurOverlay(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         p.setOpacity(self._blur_opacity)
 
-        desktop = self.window()
-        if desktop is None:
-            desktop = self.parentWidget()
-        blurred = None
-        if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
-            blurred = getattr(desktop, "blurred_wallpaper", None)
-        if blurred is None or blurred.isNull():
-            blurred = SharedBlurProvider.get_blurred_pixmap()
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
 
-        if blurred is not None and not blurred.isNull() and blurred.width() > 0:
-            if blurred.size() != self.size():
-                scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-                p.drawPixmap(0, 0, scaled)
+        if blur_on:
+            desktop = self.window()
+            if desktop is None:
+                desktop = self.parentWidget()
+            blurred = None
+            if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
+                blurred = getattr(desktop, "blurred_wallpaper", None)
+            if blurred is None or blurred.isNull():
+                blurred = SharedBlurProvider.get_blurred_pixmap()
+
+            if blurred is not None and not blurred.isNull() and blurred.width() > 0:
+                if blurred.size() != self.size():
+                    scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                    p.drawPixmap(0, 0, scaled)
+                else:
+                    p.drawPixmap(0, 0, blurred)
+
+            # Noise grain overlay (Windows Acrylic style)
+            noise_pm = _generate_noise_pixmap()
+            if not noise_pm.isNull():
+                old_op = p.compositionMode()
+                p.setCompositionMode(QPainter.CompositionMode_Overlay)
+                nx = self.width() // noise_pm.width() + 1
+                ny = self.height() // noise_pm.height() + 1
+                for ix in range(nx):
+                    for iy in range(ny):
+                        p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+                p.setCompositionMode(old_op)
+
+            # Subtle contrast veil
+            is_light = getattr(self.theme, "mode", "dark") == "light"
+            p.fillRect(self.rect(), QColor(255, 255, 255, 25) if is_light else QColor(0, 0, 0, 40))
+        else:
+            # Blur disabled: semi-transparent dark/light overlay (same as launcher fallback)
+            is_light = getattr(self.theme, "mode", "dark") == "light"
+            if is_light:
+                p.fillRect(self.rect(), QColor(255, 255, 255, 160))
             else:
-                p.drawPixmap(0, 0, blurred)
+                p.fillRect(self.rect(), QColor(10, 10, 14, 160))
 
-        # Noise grain overlay (Windows Acrylic style)
-        noise_pm = _generate_noise_pixmap()
-        if not noise_pm.isNull():
-            old_op = p.compositionMode()
-            p.setCompositionMode(QPainter.CompositionMode_Overlay)
-            nx = self.width() // noise_pm.width() + 1
-            ny = self.height() // noise_pm.height() + 1
-            for ix in range(nx):
-                for iy in range(ny):
-                    p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
-            p.setCompositionMode(old_op)
-
-        # Subtle contrast veil
-        is_light = getattr(self.theme, "mode", "dark") == "light"
-        p.fillRect(self.rect(), QColor(255, 255, 255, 25) if is_light else QColor(0, 0, 0, 40))
         p.end()
 
 

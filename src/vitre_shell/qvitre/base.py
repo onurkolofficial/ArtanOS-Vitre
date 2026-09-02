@@ -66,29 +66,39 @@ class QVitreWindow(QFrame):
         path.addRoundedRect(QRectF(0, 0, w_w, w_h), radius, radius)
         painter.setClipPath(path)
 
-        # 1) blurred crop slice (Desktop.blurred_wallpaper varsa)
-        desktop = self.window()
-        if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper:
-            bw = desktop.blurred_wallpaper
-            if not bw.isNull() and bw.width() > 0:
-                pos = self.mapTo(desktop, QPoint(0, 0))
-                crop = bw.copy(pos.x(), pos.y(), w_w, w_h)
-                painter.drawPixmap(0, 0, crop)
+        try:
+            from ..core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
 
-        # 2) noise grain overlay (Windows Acrylic style)
-        noise_pm = _generate_noise_pixmap()
-        if not noise_pm.isNull():
-            old_op = painter.compositionMode()
-            painter.setCompositionMode(QPainter.CompositionMode_Overlay)
-            nx = w_w // noise_pm.width() + 1
-            ny = w_h // noise_pm.height() + 1
-            for ix in range(nx):
-                for iy in range(ny):
-                    painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
-            painter.setCompositionMode(old_op)
+        if blur_on:
+            # 1) blurred crop slice (Desktop.blurred_wallpaper varsa)
+            desktop = self.window()
+            if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper:
+                bw = desktop.blurred_wallpaper
+                if not bw.isNull() and bw.width() > 0:
+                    pos = self.mapTo(desktop, QPoint(0, 0))
+                    crop = bw.copy(pos.x(), pos.y(), w_w, w_h)
+                    painter.drawPixmap(0, 0, crop)
 
-        # 3) tint
-        surf = getattr(self.theme, "surface", "rgba(18, 18, 18, 0.65)") if self.theme else "rgba(18, 18, 18, 0.65)"
+            # 2) noise grain overlay (Windows Acrylic style)
+            noise_pm = _generate_noise_pixmap()
+            if not noise_pm.isNull():
+                old_op = painter.compositionMode()
+                painter.setCompositionMode(QPainter.CompositionMode_Overlay)
+                nx = w_w // noise_pm.width() + 1
+                ny = w_h // noise_pm.height() + 1
+                for ix in range(nx):
+                    for iy in range(ny):
+                        painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+                painter.setCompositionMode(old_op)
+
+        # 3) tint (always drawn, solid when blur off)
+        if blur_on:
+            surf = getattr(self.theme, "surface", "rgba(18, 18, 18, 0.65)") if self.theme else "rgba(18, 18, 18, 0.65)"
+        else:
+            surf = getattr(self.theme, "surface_solid", "#141414") if self.theme else "#141414"
         border = getattr(self.theme, "border", "rgba(255, 255, 255, 0.12)") if self.theme else "rgba(255, 255, 255, 0.12)"
         painter.fillPath(path, QBrush(_rgba_to_qcolor(surf, "#121212")))
 
