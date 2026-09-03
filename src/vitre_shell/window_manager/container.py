@@ -20,7 +20,10 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect, QApplication, QSizePolicy, QScrollArea,
     QLineEdit, QTextEdit, QPlainTextEdit
 )
-from PySide6.QtCore import Qt, QPoint, QSize, QRect, Signal, QEvent
+from PySide6.QtCore import (
+    Qt, QPoint, QSize, QRect, QRectF, Signal, QEvent,
+    QPropertyAnimation, QParallelAnimationGroup, QEasingCurve, Property, QThread
+)
 from PySide6.QtGui import (
     QPainter, QColor, QFont, QPen, QBrush, QCursor, QMouseEvent,
     QPainterPath, QLinearGradient, QPixmap
@@ -38,6 +41,99 @@ class WindowState(Enum):
     NORMAL = "normal"
     MAXIMIZED = "maximized"
     MINIMIZED = "minimized"
+
+
+class WindowAnimationOverlay(QWidget):
+    """
+    Lightweight, frameless snapshot overlay for buttery-smooth 60 FPS
+    minimize and un-minimize (restore) animations to/from the dock.
+    Draws a captured pixmap with rounded corners and opacity interpolation.
+    """
+    finished = Signal()
+
+    def __init__(self, pixmap: QPixmap, parent: Optional[QWidget] = None):
+        super().__init__(parent)
+        self.pixmap = pixmap
+        self._opacity: float = 1.0
+        self._anim_group: Optional[QParallelAnimationGroup] = None
+        self._geom_anim: Optional[QPropertyAnimation] = None
+        self._opacity_anim: Optional[QPropertyAnimation] = None
+
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def get_opacity(self) -> float:
+        return self._opacity
+
+    def set_opacity(self, val: float):
+        self._opacity = max(0.0, min(1.0, float(val)))
+        self.update()
+
+    opacity = Property(float, get_opacity, set_opacity)
+
+    def stop(self):
+        if self._anim_group:
+            self._anim_group.stop()
+            self._anim_group = None
+
+    def animate(
+        self,
+        start_rect: QRect,
+        end_rect: QRect,
+        start_opacity: float,
+        end_opacity: float,
+        duration: int = 220,
+        easing: QEasingCurve.Type = QEasingCurve.Type.OutCubic,
+        on_finished: Optional[Callable[[], None]] = None
+    ):
+        self.stop()
+        self.setGeometry(start_rect)
+        self.set_opacity(start_opacity)
+        self.show()
+        self.raise_()
+
+        self._anim_group = QParallelAnimationGroup(self)
+
+        self._geom_anim = QPropertyAnimation(self, b"geometry", self._anim_group)
+        self._geom_anim.setDuration(duration)
+        self._geom_anim.setStartValue(start_rect)
+        self._geom_anim.setEndValue(end_rect)
+        self._geom_anim.setEasingCurve(easing)
+        self._anim_group.addAnimation(self._geom_anim)
+
+        self._opacity_anim = QPropertyAnimation(self, b"opacity", self._anim_group)
+        self._opacity_anim.setDuration(duration)
+        self._opacity_anim.setStartValue(start_opacity)
+        self._opacity_anim.setEndValue(end_opacity)
+        self._opacity_anim.setEasingCurve(easing)
+        self._anim_group.addAnimation(self._opacity_anim)
+
+        def _cleanup():
+            self._anim_group = None
+            if on_finished:
+                on_finished()
+            self.finished.emit()
+            self.deleteLater()
+
+        self._anim_group.finished.connect(_cleanup)
+        self._anim_group.start()
+
+    def paintEvent(self, event):
+        if not self.pixmap or self.pixmap.isNull() or self.width() <= 0 or self.height() <= 0:
+            return
+
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        painter.setOpacity(self._opacity)
+
+        path = QPainterPath()
+        r = min(14.0, max(2.0, self.height() * 0.03))
+        path.addRoundedRect(QRectF(self.rect()), r, r)
+
+        painter.setClipPath(path)
+        painter.drawPixmap(self.rect(), self.pixmap)
 
 
 class VitreTitleBar(QFrame):
@@ -90,7 +186,7 @@ class VitreTitleBar(QFrame):
         self.btn_min.setIconSize(QSize(12, 12))
         self.btn_min.setToolTip("Simge Durumuna Küçült")
         self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_min.clicked.connect(self.container.minimize)
+        self.btn_min.clicked.connect(lambda _=False: self.container.minimize())
         layout.addWidget(self.btn_min)
 
         self.btn_max = QPushButton()
@@ -98,7 +194,7 @@ class VitreTitleBar(QFrame):
         self.btn_max.setIconSize(QSize(12, 12))
         self.btn_max.setToolTip("Ekranı Kapla")
         self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_max.clicked.connect(self.container.toggle_maximize)
+        self.btn_max.clicked.connect(lambda _=False: self.container.toggle_maximize())
         layout.addWidget(self.btn_max)
 
         self.btn_close = QPushButton()
@@ -106,7 +202,7 @@ class VitreTitleBar(QFrame):
         self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setToolTip("Kapat (Alt+F4)")
         self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_close.clicked.connect(self.container.close_window)
+        self.btn_close.clicked.connect(lambda _=False: self.container.close_window())
         layout.addWidget(self.btn_close)
 
         self.update_theme(self.theme)
@@ -141,6 +237,12 @@ class VitreTitleBar(QFrame):
             icon_col = "#64748b" if is_light else "rgba(255, 255, 255, 0.50)"
 
         self.set_icon(self.container.icon_name, icon_col)
+
+        is_max = (self.container.window_state == WindowState.MAXIMIZED)
+        btn_icon_col = "#334155" if is_light else "#e2e8f0"
+        max_icon_name = "window_restore" if is_max else "window_maximize"
+        self.btn_max.setIcon(SvgIconHelper.icon(max_icon_name, btn_icon_col, 12))
+        self.btn_max.setToolTip("Önceki Boyut" if is_max else "Ekranı Kapla")
 
     def update_theme(self, theme=None):
         if theme:
@@ -201,6 +303,7 @@ class VitreTitleBar(QFrame):
         self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", icon_col, 12))
         max_icon_name = "window_restore" if is_max else "window_maximize"
         self.btn_max.setIcon(SvgIconHelper.icon(max_icon_name, icon_col, 12))
+        self.btn_max.setToolTip("Önceki Boyut" if is_max else "Ekranı Kapla")
         self.btn_close.setIcon(SvgIconHelper.icon("window_close", icon_col, 12))
 
         self.btn_close.setStyleSheet(f"""
@@ -250,6 +353,16 @@ class VitreTitleBar(QFrame):
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
+            modal_dlgs = self.container.get_modal_dialogs()
+            if modal_dlgs:
+                top_dlg = modal_dlgs[-1]
+                self.container.activate()
+                top_dlg.raise_()
+                if hasattr(top_dlg, "activateWindow"):
+                    top_dlg.activateWindow()
+                event.accept()
+                return
+
             self.container.activate()
             gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             # If clicking in top or corner resize margin of container, let container resize
@@ -283,7 +396,7 @@ class VitreTitleBar(QFrame):
                 max_w = max(1, self.container.width())
                 ratio_x = max(0.1, min(0.9, (curr_pos.x() - self.container.x()) / max_w))
 
-                self.container.restore()
+                self.container.restore(animate=False)
 
                 restored_w = self.container.width()
                 new_x = int(curr_pos.x() - (restored_w * ratio_x))
@@ -327,9 +440,13 @@ class VitreTitleBar(QFrame):
             self.container._drag_pos = None
             self.container.setCursor(Qt.CursorShape.ArrowCursor)
             self.unsetCursor()
+            if self.container.window_state == WindowState.NORMAL:
+                self.container._normal_geometry = self.container.geometry()
             event.accept()
             return
         self._is_dragging = False
+        if self.container.window_state == WindowState.NORMAL:
+            self.container._normal_geometry = self.container.geometry()
         event.accept()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent):
@@ -365,11 +482,26 @@ class VitreWindowContainer(QWidget):
         self._normal_geometry = QRect(120, 80, initial_size.width(), initial_size.height())
         self._is_active = True
         self._content_widget: Optional[QWidget] = None
+        self.child_dialogs: list = []
+        self._minimized_child_dialogs: list = []
 
         # Resizing state
         self._resizing = False
         self._resize_edge = 0
         self._drag_pos: Optional[QPoint] = None
+
+        # Animations state
+        self.animations_enabled: bool = True
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            self.animations_enabled = bool(_cfg.get("theme.animationsEnabled", True))
+        except Exception:
+            self.animations_enabled = True
+        self._anim_duration_ms: int = 220
+        self._geom_anim: Optional[QPropertyAnimation] = None
+        self._current_overlay: Optional[WindowAnimationOverlay] = None
+        self._is_animating_geometry: bool = False
+        self._was_maximized_before_minimize: bool = False
 
         self.setObjectName(f"linosWindowContainer_{app_id}")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
@@ -423,10 +555,35 @@ class VitreWindowContainer(QWidget):
         for child in widget.findChildren(QWidget):
             child.installEventFilter(self)
 
+    def register_child_dialog(self, dlg: QWidget, is_modal: bool = True):
+        """Registers a child/secondary dialog associated with this window."""
+        if dlg and dlg not in self.child_dialogs:
+            self.child_dialogs.append(dlg)
+            setattr(dlg, "_is_modal", is_modal)
+            setattr(dlg, "_parent_container", self)
+            try:
+                dlg.destroyed.connect(lambda: self.unregister_child_dialog(dlg))
+            except Exception:
+                pass
+
+    def unregister_child_dialog(self, dlg: QWidget):
+        """Unregisters a child dialog when closed."""
+        if dlg in self.child_dialogs:
+            self.child_dialogs.remove(dlg)
+        if hasattr(self, "_minimized_child_dialogs") and dlg in self._minimized_child_dialogs:
+            self._minimized_child_dialogs.remove(dlg)
+
+    def get_modal_dialogs(self) -> list:
+        """Returns all visible modal dialogs belonging to this container."""
+        return [d for d in self.child_dialogs if getattr(d, "_is_modal", True) and (d.isVisible() or not d.isHidden())]
+
     def childEvent(self, event):
         super().childEvent(event)
         if event.type() == QEvent.Type.ChildAdded and event.child().isWidgetType():
             child = event.child()
+            from PySide6.QtWidgets import QDialog
+            if isinstance(child, QDialog) or (hasattr(child, "isWindow") and child.isWindow()):
+                self.register_child_dialog(child)
             self._install_focus_filter_recursive(child)
             if isinstance(child, QScrollArea):
                 enable_drag_scroll(child)
@@ -452,6 +609,20 @@ class VitreWindowContainer(QWidget):
                 return True
 
         if et in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
+            modal_dlgs = self.get_modal_dialogs()
+            if modal_dlgs:
+                top_dlg = modal_dlgs[-1]
+                if et == QEvent.Type.MouseButtonPress:
+                    gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                    dlg_geo = QRect(top_dlg.mapToGlobal(QPoint(0, 0)), top_dlg.size())
+                    if not dlg_geo.contains(gp) and hasattr(top_dlg, "reject"):
+                        top_dlg.reject()
+                        return True
+                self.activate()
+                top_dlg.raise_()
+                if hasattr(top_dlg, "activateWindow"):
+                    top_dlg.activateWindow()
+                return True
             if not getattr(self, "_is_active", False):
                 self.activate()
 
@@ -650,21 +821,109 @@ class VitreWindowContainer(QWidget):
 
         self.update()
 
-    def activate(self):
+        # Keep open child dialogs cleanly drawn on top so container's repaint/shadow never overwrites them
+        for dlg in list(getattr(self, "child_dialogs", [])):
+            if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                dlg.raise_()
+                dlg.update()
+
+    def _should_animate(self, animate: Optional[bool] = None) -> bool:
+        if animate is not None:
+            return bool(animate)
+        if not getattr(self, "animations_enabled", True):
+            return False
+        if not self.parentWidget():
+            return False
+        # If running in a synchronous/test thread without an active event loop, skip animations
+        try:
+            if QThread.currentThread().loopLevel() == 0:
+                return False
+        except Exception:
+            pass
+        return True
+
+    def _stop_animations(self):
+        self._is_animating_geometry = False
+        if hasattr(self, "_geom_anim") and self._geom_anim:
+            self._geom_anim.stop()
+            self._geom_anim = None
+        if hasattr(self, "_current_overlay") and self._current_overlay:
+            self._current_overlay.stop()
+            self._current_overlay.deleteLater()
+            self._current_overlay = None
+
+    def _apply_content_area_style(self, is_maximized: bool):
+        radius = "0px" if is_maximized else "12px"
+        self.content_area.setStyleSheet(f"""
+            QWidget#linosWindowContentArea {{
+                background: transparent;
+                border-bottom-left-radius: {radius};
+                border-bottom-right-radius: {radius};
+            }}
+        """)
+
+    def _raise_child_dialogs(self):
+        for dlg in list(getattr(self, "child_dialogs", [])):
+            if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                dlg.raise_()
+                dlg.update()
+                if getattr(dlg, "_is_modal", True) and hasattr(dlg, "activateWindow"):
+                    dlg.activateWindow()
+
+    def _restore_child_dialogs(self):
+        to_restore = list(getattr(self, "_minimized_child_dialogs", []))
+        self._minimized_child_dialogs = []
+        for dlg in to_restore:
+            if dlg in getattr(self, "child_dialogs", []):
+                dlg.show()
+                dlg.raise_()
+                dlg.update()
+                if getattr(dlg, "_is_modal", True) and hasattr(dlg, "activateWindow"):
+                    dlg.activateWindow()
+
+    def get_dock_target_rect(self) -> QRect:
+        """Returns the geometry of the target dock button or center-bottom dock area in desktop coordinates."""
+        parent = self.parentWidget()
+        if parent:
+            if hasattr(parent, "window_manager") and hasattr(parent.window_manager, "get_dock_app_rect"):
+                return parent.window_manager.get_dock_app_rect(self.app_id)
+            dock = getattr(parent, "dock", None)
+            if dock and dock.isVisible():
+                dock_p = dock.mapTo(parent, QPoint(0, 0))
+                center_x = dock_p.x() + dock.width() // 2
+                center_y = dock_p.y() + dock.height() // 2
+                return QRect(center_x - 24, center_y - 24, 48, 48)
+            d_w = parent.width() if parent.width() > 0 else 1280
+            d_h = parent.height() if parent.height() > 0 else 720
+            return QRect(d_w // 2 - 24, d_h - 48, 48, 48)
+        return QRect(640 - 24, 672, 48, 48)
+
+    def activate(self, *args, animate: Optional[bool] = None):
         """Brings this window to the top and sets active focus."""
+        if self.window_state == WindowState.MINIMIZED:
+            self.restore_from_minimized(animate=animate)
+            return
+
         self.raise_()
         self.set_active(True)
         self.activated.emit()
+        self._raise_child_dialogs()
 
-    def toggle_maximize(self):
+    def toggle_maximize(self, *args, animate: Optional[bool] = None):
         if self.window_state == WindowState.MAXIMIZED:
-            self.restore()
+            self.restore(animate=animate)
         else:
-            self.maximize()
+            self.maximize(animate=animate)
 
-    def maximize(self):
-        self._normal_geometry = self.geometry()
+    def maximize(self, *args, animate: Optional[bool] = None):
+        if self.window_state == WindowState.MAXIMIZED and not getattr(self, "_is_animating_geometry", False):
+            return
+
+        if self.window_state == WindowState.NORMAL:
+            self._normal_geometry = self.geometry()
+
         self.window_state = WindowState.MAXIMIZED
+        self._was_maximized_before_minimize = False
 
         parent = self.parentWidget()
         if parent:
@@ -685,52 +944,260 @@ class VitreWindowContainer(QWidget):
                     parent.width(),
                     max(200, parent.height() - top_inset - bottom_inset)
                 )
+        else:
+            safe_rect = QRect(0, 0, 1280, 720)
+
+        should_anim = self._should_animate(animate)
+
+        if not should_anim:
+            self._stop_animations()
             self.setGeometry(safe_rect)
-        else:
-            self.setGeometry(QRect(0, 0, 1280, 720))
+            self.titlebar.update_active_state(self._is_active)
+            self.titlebar._apply_style(is_maximized=True)
+            self._apply_content_area_style(is_maximized=True)
+            self.state_changed.emit(self.window_state)
+            self.update()
+            self._raise_child_dialogs()
+            return
 
-        self.titlebar._apply_style(is_maximized=True)
-        self.content_area.setStyleSheet("""
-            QWidget#linosWindowContentArea {
-                background: transparent;
-                border-bottom-left-radius: 0px;
-                border-bottom-right-radius: 0px;
-            }
-        """)
-        self.state_changed.emit(self.window_state)
-        self.update()
+        # Animated maximize
+        self._stop_animations()
+        self._is_animating_geometry = True
+        start_rect = self.geometry()
 
-    def restore(self):
+        self.titlebar.update_active_state(self._is_active)
+
+        self._geom_anim = QPropertyAnimation(self, b"geometry", self)
+        self._geom_anim.setDuration(self._anim_duration_ms)
+        self._geom_anim.setStartValue(start_rect)
+        self._geom_anim.setEndValue(safe_rect)
+        self._geom_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def _on_max_finished():
+            self._is_animating_geometry = False
+            self._geom_anim = None
+            self.setGeometry(safe_rect)
+            self.titlebar._apply_style(is_maximized=True)
+            self._apply_content_area_style(is_maximized=True)
+            self.state_changed.emit(self.window_state)
+            self.update()
+            self._raise_child_dialogs()
+
+        self._geom_anim.finished.connect(_on_max_finished)
+        self._geom_anim.start()
+
+    def restore(self, *args, animate: Optional[bool] = None):
+        if self.window_state == WindowState.MINIMIZED:
+            self.restore_from_minimized(animate=animate)
+            return
+
+        if self.window_state == WindowState.NORMAL and not self.isHidden() and not getattr(self, "_is_animating_geometry", False):
+            return
+
         self.window_state = WindowState.NORMAL
-        if hasattr(self, "_normal_geometry") and self._normal_geometry.isValid():
-            self.setGeometry(self._normal_geometry)
-        else:
-            self.setGeometry(120, 80, 960, 620)
+        self._was_maximized_before_minimize = False
+        if self.isHidden():
+            self.show()
 
+        target_rect = (
+            self._normal_geometry
+            if hasattr(self, "_normal_geometry") and self._normal_geometry.isValid()
+            else QRect(120, 80, 960, 620)
+        )
+
+        should_anim = self._should_animate(animate)
+
+        if not should_anim:
+            self._stop_animations()
+            self.setGeometry(target_rect)
+            self.titlebar.update_active_state(self._is_active)
+            self.titlebar._apply_style(is_maximized=False)
+            self._apply_content_area_style(is_maximized=False)
+            self.state_changed.emit(self.window_state)
+            self.update()
+            self._restore_child_dialogs()
+            return
+
+        # Animated restore
+        self._stop_animations()
+        self._is_animating_geometry = True
+        start_rect = self.geometry()
+
+        self.titlebar.update_active_state(self._is_active)
         self.titlebar._apply_style(is_maximized=False)
-        self.content_area.setStyleSheet("""
-            QWidget#linosWindowContentArea {
-                background: transparent;
-                border-bottom-left-radius: 12px;
-                border-bottom-right-radius: 12px;
-            }
-        """)
-        self.state_changed.emit(self.window_state)
-        self.update()
+        self._apply_content_area_style(is_maximized=False)
 
-    def minimize(self):
+        self._geom_anim = QPropertyAnimation(self, b"geometry", self)
+        self._geom_anim.setDuration(self._anim_duration_ms)
+        self._geom_anim.setStartValue(start_rect)
+        self._geom_anim.setEndValue(target_rect)
+        self._geom_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        def _on_restore_finished():
+            self._is_animating_geometry = False
+            self._geom_anim = None
+            self.setGeometry(target_rect)
+            self.state_changed.emit(self.window_state)
+            self.update()
+            self._restore_child_dialogs()
+
+        self._geom_anim.finished.connect(_on_restore_finished)
+        self._geom_anim.start()
+
+    def minimize(self, *args, animate: Optional[bool] = None):
+        if self.window_state == WindowState.MINIMIZED:
+            return
+
+        if self.window_state == WindowState.MAXIMIZED:
+            self._was_maximized_before_minimize = True
+        elif self.window_state == WindowState.NORMAL:
+            self._was_maximized_before_minimize = False
+            if not getattr(self, "_is_animating_geometry", False):
+                self._normal_geometry = self.geometry()
+
+        try:
+            if self.isVisible() and self.width() > 0 and self.height() > 0:
+                self._cached_preview_pixmap = self.grab()
+        except Exception:
+            pass
+
+        self._stop_animations()
         self.window_state = WindowState.MINIMIZED
+
+        # Also hide open child dialogs when minimizing parent application, remembering only the visible ones
+        self._minimized_child_dialogs = []
+        for dlg in list(getattr(self, "child_dialogs", [])):
+            if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                self._minimized_child_dialogs.append(dlg)
+                dlg.hide()
+
+        start_rect = self.geometry()
+        target_rect = self.get_dock_target_rect()
+
+        should_anim = (
+            self._should_animate(animate)
+            and bool(self._cached_preview_pixmap and not self._cached_preview_pixmap.isNull())
+        )
+
         self.hide()
         self.state_changed.emit(self.window_state)
 
+        if should_anim:
+            parent = self.parentWidget()
+            if parent:
+                overlay = WindowAnimationOverlay(self._cached_preview_pixmap, parent=parent)
+                self._current_overlay = overlay
+                overlay.animate(
+                    start_rect=start_rect,
+                    end_rect=target_rect,
+                    start_opacity=1.0,
+                    end_opacity=0.0,
+                    duration=self._anim_duration_ms,
+                    easing=QEasingCurve.Type.InQuad,
+                    on_finished=lambda: setattr(self, "_current_overlay", None)
+                )
+
+    def restore_from_minimized(self, *args, animate: Optional[bool] = None):
+        """Restores a minimized window with smooth zoom-up animation from dock."""
+        self._stop_animations()
+
+        was_max = getattr(self, "_was_maximized_before_minimize", False)
+        if was_max:
+            self.window_state = WindowState.MAXIMIZED
+            parent = self.parentWidget()
+            if parent and hasattr(parent, "window_manager") and hasattr(parent.window_manager, "get_safe_work_area"):
+                target_rect = parent.window_manager.get_safe_work_area()
+            else:
+                target_rect = getattr(self, "_normal_geometry", QRect(0, 42, 1280, 678))
+        else:
+            self.window_state = WindowState.NORMAL
+            target_rect = getattr(self, "_normal_geometry", QRect(120, 80, 960, 620))
+
+        should_anim = (
+            self._should_animate(animate)
+            and bool(self._cached_preview_pixmap and not self._cached_preview_pixmap.isNull())
+        )
+
+        if not should_anim:
+            self.setGeometry(target_rect)
+            self.show()
+            self.raise_()
+            self.set_active(True)
+            self.titlebar.update_active_state(True)
+            self.titlebar._apply_style(is_maximized=was_max)
+            self._apply_content_area_style(is_maximized=was_max)
+            self.state_changed.emit(self.window_state)
+            self.activated.emit()
+            self._restore_child_dialogs()
+            self.update()
+            return
+
+        # Animated restore from dock
+        start_rect = self.get_dock_target_rect()
+        parent = self.parentWidget()
+
+        self.setGeometry(target_rect)
+        self.titlebar.update_active_state(True)
+        self.titlebar._apply_style(is_maximized=was_max)
+        self._apply_content_area_style(is_maximized=was_max)
+
+        def _on_restore_finished():
+            self._current_overlay = None
+            self.show()
+            self.raise_()
+            self.set_active(True)
+            self.state_changed.emit(self.window_state)
+            self.activated.emit()
+            self._restore_child_dialogs()
+            self.update()
+
+        overlay = WindowAnimationOverlay(self._cached_preview_pixmap, parent=parent)
+        self._current_overlay = overlay
+        overlay.animate(
+            start_rect=start_rect,
+            end_rect=target_rect,
+            start_opacity=0.15,
+            end_opacity=1.0,
+            duration=self._anim_duration_ms,
+            easing=QEasingCurve.Type.OutCubic,
+            on_finished=_on_restore_finished
+        )
+
     def close_window(self):
+        self._stop_animations()
         self.closed.emit()
         self.deleteLater()
 
     # --------------------------------------------------------------------------- #
     # 8-Direction Window Resizing
     # --------------------------------------------------------------------------- #
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Back, Qt.Key_Delete):
+            # Forward DEL to content widget if it supports _action_delete
+            if hasattr(self, "_content_widget") and self._content_widget:
+                if hasattr(self._content_widget, "_action_delete"):
+                    self._content_widget._action_delete()
+                    event.accept()
+                    return
+        super().keyPressEvent(event)
+
     def mousePressEvent(self, event: QMouseEvent):
+        modal_dlgs = self.get_modal_dialogs()
+        if modal_dlgs:
+            top_dlg = modal_dlgs[-1]
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            dlg_geo = QRect(top_dlg.mapToGlobal(QPoint(0, 0)), top_dlg.size())
+            if not dlg_geo.contains(gp) and hasattr(top_dlg, "reject"):
+                top_dlg.reject()
+                event.accept()
+                return
+            self.activate()
+            top_dlg.raise_()
+            if hasattr(top_dlg, "activateWindow"):
+                top_dlg.activateWindow()
+            event.accept()
+            return
+
         self.activate()
         if event.button() == Qt.MouseButton.LeftButton:
             pos = event.pos()
@@ -811,11 +1278,13 @@ class VitreWindowContainer(QWidget):
 
     def moveEvent(self, event):
         super().moveEvent(event)
+        if self.window_state == WindowState.NORMAL:
+            self._normal_geometry = self.geometry()
         self.update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self.window_state == WindowState.NORMAL:
+        if self.window_state == WindowState.NORMAL and not getattr(self, "_is_animating_geometry", False):
             self._normal_geometry = self.geometry()
         self.update()
 
@@ -837,15 +1306,19 @@ class VitreWindowContainer(QWidget):
             tint = QColor(248, 250, 252, 170)
             if is_max:
                 border_col = QColor(0, 0, 0, 15) if self.y() > 0 else QColor(0, 0, 0, 0)
+                border_w = 1.0
             else:
                 accent_hex = getattr(self.theme, "accent", "#3b82f6") if self.theme else "#3b82f6"
                 border_col = QColor(accent_hex) if self._is_active else QColor(0, 0, 0, 25)
+                border_w = 2.0 if self._is_active else 1.0
         else:
             tint = QColor(15, 20, 30, 160)
             if is_max:
                 border_col = QColor(255, 255, 255, 20) if self.y() > 0 else QColor(0, 0, 0, 0)
+                border_w = 1.0
             else:
-                border_col = QColor(56, 189, 248, 110) if self._is_active else QColor(255, 255, 255, 30)
+                border_col = QColor(56, 189, 248, 210) if self._is_active else QColor(255, 255, 255, 30)
+                border_w = 2.0 if self._is_active else 1.0
 
         desktop_pos = self.pos()
         try:
@@ -860,8 +1333,9 @@ class VitreWindowContainer(QWidget):
             tint_color=tint,
             border_color=border_col,
             corner_radius=radius,
-            blur_enabled=blur_on
+            blur_enabled=blur_on,
+            border_width=border_w
         )
 
 
-__all__ = ["VitreWindowContainer", "VitreTitleBar", "WindowState"]
+__all__ = ["VitreWindowContainer", "VitreTitleBar", "WindowState", "WindowAnimationOverlay"]

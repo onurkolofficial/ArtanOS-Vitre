@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QWidget, QScrollArea, QSizePolicy, QApplication,
     QGraphicsDropShadowEffect
 )
-from PySide6.QtCore import Qt, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect, Property
+from PySide6.QtCore import Qt, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect, Property, QEvent
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QFont, QPen, QBrush
 
 from src.vitre_shell.i18n import _
@@ -25,15 +25,39 @@ class FilePropertiesDialog(QDialog):
     Detailed file / folder properties — frosted glass, theme-aware, matching Vitre design.
     """
     def __init__(self, file_info: FileInfo, theme=None, parent=None):
-        super().__init__(parent)
+        # Resolve desktop and container
+        desktop = None
+        parent_container = None
+        curr = parent
+        while curr:
+            try:
+                from src.vitre_shell.window_manager.container import VitreWindowContainer
+                if isinstance(curr, VitreWindowContainer):
+                    parent_container = curr
+                    desktop = curr.parentWidget()
+                    break
+                if hasattr(curr, "window_manager") or hasattr(curr, "bridge"):
+                    desktop = curr
+                    break
+            except Exception:
+                pass
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+
+        if not desktop and parent:
+            desktop = parent.window()
+
+        super().__init__(desktop or parent)
+        self._parent_container = parent_container
         self.file_info = file_info
         self.theme = theme
         self.setWindowTitle(f"{file_info.name} - {_('Properties')}")
         self.setFixedSize(420, 460)
-        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+        self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_StyledBackground, False)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
         self.setModal(True)
+        self._initial_positioned = False
 
         # Blur & theme
         try:
@@ -53,6 +77,9 @@ class FilePropertiesDialog(QDialog):
 
         self._init_ui()
         self._apply_style()
+
+        if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
+            self._parent_container.register_child_dialog(self, is_modal=True)
 
     def _init_ui(self):
         # Root with frosted glass will be painted in paintEvent, content is transparent
@@ -93,7 +120,7 @@ class FilePropertiesDialog(QDialog):
             "QPushButton { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 6px; }"
             "QPushButton:hover { background: rgba(239,68,68,0.88); border-color: #ef4444; }"
         )
-        btn_close_tb.clicked.connect(self.accept)
+        btn_close_tb.clicked.connect(self.close)
         tb_layout.addWidget(btn_close_tb)
         layout.addWidget(titlebar)
 
@@ -193,23 +220,26 @@ class FilePropertiesDialog(QDialog):
 
     def _titlebar_mouse_press(self, event):
         if event.button() == Qt.LeftButton:
-            wh = self.windowHandle()
-            if wh and hasattr(wh, "startSystemMove") and wh.startSystemMove():
-                event.accept()
-                return
             self._is_dragging = True
             self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self._window_start_pos = self.pos()
+            self.raise_()
+            self.activateWindow()
             event.accept()
 
     def _titlebar_mouse_move(self, event):
         if self._is_dragging and (event.buttons() & Qt.LeftButton):
             curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             delta = curr - self._drag_start_pos
-            self.move(self._window_start_pos + delta)
-            wh = self.windowHandle()
-            if wh:
-                wh.setPosition(self.pos() + delta)
+            new_pos = self._window_start_pos + delta
+            p = self.parentWidget()
+            if p:
+                new_x = max(0, min(new_pos.x(), p.width() - self.width()))
+                new_y = max(32, min(new_pos.y(), p.height() - self.height()))
+                self.move(new_x, new_y)
+            else:
+                self.move(new_pos)
+            self.update()
             event.accept()
 
     def _titlebar_mouse_release(self, event):
@@ -217,33 +247,66 @@ class FilePropertiesDialog(QDialog):
         event.accept()
 
     def paintEvent(self, event):
-        from PySide6.QtGui import QPainter, QColor, QPainterPath
+        from PySide6.QtGui import QPainter, QColor
         from src.vitre_shell.core.blur import SharedBlurProvider
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         is_light = self._tokens.get("is_light", False)
-        tint = QColor(248, 250, 252, 212) if is_light else QColor(16, 20, 32, 218)
-        if not self._blur_enabled:
-            tint = QColor(241, 245, 249, 248) if is_light else QColor(16, 18, 24, 252)
-        border = QColor(0, 0, 0, 28) if is_light else QColor(255, 255, 255, 28)
+        tint = QColor(248, 250, 252, 170) if is_light else QColor(15, 20, 30, 160)
+        is_active = self.isActiveWindow()
+        border_w = 2.0 if is_active else 1.0
+        if is_light:
+            border = QColor(2, 132, 199, 220) if is_active else QColor(0, 0, 0, 25)
+        else:
+            border = QColor(56, 189, 248, 210) if is_active else QColor(255, 255, 255, 30)
         SharedBlurProvider.paint_frosted_glass(
             painter=painter,
             rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
+            global_pos=self.pos(),
             tint_color=tint,
             border_color=border,
             corner_radius=14,
             blur_enabled=self._blur_enabled,
+            border_width=border_w
         )
 
     def showEvent(self, event):
         super().showEvent(event)
-        if self._blur_enabled:
-            try:
-                from src.vitre_shell.core.blur import enable_window_blur
-                enable_window_blur(self, "vitre-files-props")
-            except Exception:
-                pass
+        if not getattr(self, "_initial_positioned", False):
+            self._initial_positioned = True
+            p = self.parentWidget()
+            if self._parent_container:
+                cg = self._parent_container.geometry()
+                cx = cg.x() + (cg.width() - self.width()) // 2
+                cy = cg.y() + (cg.height() - self.height()) // 2
+                self.move(max(10, cx), max(40, cy))
+            elif p:
+                cx = (p.width() - self.width()) // 2
+                cy = (p.height() - self.height()) // 2
+                self.move(max(10, cx), max(40, cy))
+        self.raise_()
+        self.update()
+        if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
+            self._parent_container.register_child_dialog(self, is_modal=True)
+
+    def _unregister_from_container(self):
+        try:
+            if self._parent_container and hasattr(self._parent_container, "unregister_child_dialog"):
+                self._parent_container.unregister_child_dialog(self)
+        except Exception:
+            pass
+
+    def done(self, r):
+        self._unregister_from_container()
+        super().done(r)
+
+    def hideEvent(self, event):
+        self._unregister_from_container()
+        super().hideEvent(event)
+
+    def closeEvent(self, event):
+        self._unregister_from_container()
+        super().closeEvent(event)
 
     def _apply_style(self):
         try:
@@ -566,19 +629,33 @@ class DialogBackdropBlurOverlay(QWidget):
             p.fillRect(self.rect(), dim)
         p.end()
 
+    def mousePressEvent(self, event):
+        if hasattr(self, "_active_dialog") and self._active_dialog:
+            try:
+                dlg = self._active_dialog
+                self._active_dialog = None
+                if dlg and hasattr(dlg, "reject"):
+                    dlg.reject()
+                event.accept()
+                return
+            except Exception:
+                pass
+        super().mousePressEvent(event)
+
 
 # ---------------------------------------------------------------------------
-# Delete Confirmation Dialog — screenshot-accurate frosted glass
+# Delete Confirmation Dialog — screenshot-accurate frosted glass Lightbox
 # ---------------------------------------------------------------------------
 class DeleteConfirmDialog(QDialog):
     """
-    Frosted glass delete confirmation, pixel-matching the provided screenshot:
+    Frosted glass delete confirmation lightbox, pixel-matching the design:
+    - Lightbox overlay covering parent window/desktop, dismissing on empty space click
     - Trash icon in red translucent badge
     - Bold title like "3 Kısayolu Sil"
     - Muted description
     - Horizontally scrollable file chips with subtle scrollbar
     - Two buttons: Vazgeç (ghost) + destructive red action
-    - Canlı arka plan bulanıklığı (Modal Backdrop Blur Overlay) desteği
+    - Seamless frosted glass backdrop dismissable on backdrop click without lingering blur
     """
     def __init__(self, files: List, theme=None, parent=None, is_desktop: bool = False):
         super().__init__(parent)
@@ -589,14 +666,9 @@ class DeleteConfirmDialog(QDialog):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setModal(True)
-        # Fixed width like screenshot, height grows with content but clamped
-        self.setFixedWidth(482)
-        self.setMinimumHeight(184)
-        self.setMaximumHeight(320)
 
-        self._backdrop = None
-        self._parent_win = None
-        self._used_desktop_overlay = False
+        self._parent_win = self._resolve_target_window(parent)
+        self._sync_lightbox_geometry()
 
         try:
             from src.vitre_shell.core.config import config as shell_config
@@ -611,9 +683,161 @@ class DeleteConfirmDialog(QDialog):
 
         self._is_dragging = False
         self._drag_start_pos = None
-        self._window_start_pos = None
+        self._card_start_pos = None
+        self._blurred_backdrop = None
+        self._backdrop_opacity = 1.0
+        self._anim = None
+
         self._init_ui()
         self._apply_style()
+        self._reposition_card()
+
+        if self._parent_win and self._parent_win != self:
+            try:
+                self._parent_win.installEventFilter(self)
+            except Exception:
+                pass
+
+    def _capture_and_blur_backdrop(self):
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        if not blur_on:
+            self._blurred_backdrop = None
+            return
+
+        # 1. Match panel, date, quick settings & notifications: use desktop blurred wallpaper crop slice
+        desktop = None
+        for w in QApplication.topLevelWidgets():
+            if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
+                desktop = w
+                break
+        if desktop is None and self._parent_win and hasattr(self._parent_win, "window"):
+            cand = self._parent_win.window()
+            if hasattr(cand, "blurred_wallpaper") and cand.blurred_wallpaper:
+                desktop = cand
+
+        bw = None
+        if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
+            bw = desktop.blurred_wallpaper
+        else:
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                if hasattr(SharedBlurProvider, "_cached_pixmap") and SharedBlurProvider._cached_pixmap and not SharedBlurProvider._cached_pixmap.isNull():
+                    bw = SharedBlurProvider._cached_pixmap
+                else:
+                    bw = SharedBlurProvider.get_blurred_pixmap()
+            except Exception:
+                pass
+
+        if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
+            d_w = max(1, desktop.width() if desktop else bw.width())
+            d_h = max(1, desktop.height() if desktop else bw.height())
+            gpos = self.mapToGlobal(QPoint(0, 0))
+            dpos = desktop.mapFromGlobal(gpos) if desktop else gpos
+
+            scale_x = bw.width() / float(d_w)
+            scale_y = bw.height() / float(d_h)
+
+            w_w = max(1, self.width())
+            w_h = max(1, self.height())
+
+            sx = int(dpos.x() * scale_x)
+            sy = int(dpos.y() * scale_y)
+            sw = int(w_w * scale_x)
+            sh = int(w_h * scale_y)
+
+            sx = max(0, min(sx, bw.width() - 1))
+            sy = max(0, min(sy, bw.height() - 1))
+            sw = max(1, min(sw, bw.width() - sx))
+            sh = max(1, min(sh, bw.height() - sy))
+
+            crop = bw.copy(sx, sy, sw, sh)
+            if not crop.isNull():
+                self._blurred_backdrop = crop
+                return
+
+        # 2. Fallback: blur target window using the exact blur intensity from Settings
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            intensity = _cfg.get("wallpaper.blurIntensity", "very_high")
+        except Exception:
+            intensity = "very_high"
+
+        intensity_steps = {
+            "low":       [(16, 12), (8, 6)],
+            "medium":    [(16, 12), (8, 8), (4, 4)],
+            "high":      [(32, 24), (16, 12), (8, 8), (4, 4)],
+            "very_high": [(32, 24), (16, 12), (8, 6), (4, 3), (2, 2)],
+            "ultra":     [(64, 48), (32, 24), (16, 12), (8, 8), (4, 4), (2, 2)],
+        }
+        steps = intensity_steps.get(intensity, intensity_steps["very_high"])
+
+        try:
+            p = self._parent_win
+            if p and p.isVisible():
+                snap = p.grab()
+                if snap and not snap.isNull():
+                    w, h = snap.width(), snap.height()
+                    current = snap
+                    for step_w, step_h in steps:
+                        current = current.scaled(
+                            QSize(max(1, w // step_w), max(1, h // step_h)),
+                            Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+                        )
+                    self._blurred_backdrop = current.scaled(snap.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                    return
+        except Exception:
+            pass
+
+        self._blurred_backdrop = None
+
+    def get_backdrop_opacity(self) -> float:
+        return getattr(self, "_backdrop_opacity", 1.0)
+
+    def set_backdrop_opacity(self, val: float):
+        self._backdrop_opacity = max(0.0, min(1.0, float(val)))
+        self.update()
+
+    backdrop_opacity = Property(float, get_backdrop_opacity, set_backdrop_opacity)
+
+    def _resolve_target_window(self, parent):
+        curr = parent
+        while curr:
+            from src.vitre_shell.window_manager.container import VitreWindowContainer
+            if isinstance(curr, VitreWindowContainer):
+                return curr
+            if hasattr(curr, "isWindow") and curr.isWindow():
+                return curr
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+        return parent.window() if (parent and hasattr(parent, "window")) else parent
+
+    def _sync_lightbox_geometry(self):
+        p = self._parent_win
+        if p and p.isVisible():
+            if hasattr(p, "isWindow") and p.isWindow():
+                self.setGeometry(p.geometry())
+            else:
+                gpos = p.mapToGlobal(QPoint(0, 0))
+                self.setGeometry(QRect(gpos, p.size()))
+        else:
+            try:
+                screen = QApplication.primaryScreen()
+                if screen:
+                    self.setGeometry(screen.geometry())
+                else:
+                    self.resize(1024, 768)
+            except Exception:
+                self.resize(1024, 768)
+
+    def _reposition_card(self):
+        if hasattr(self, "root") and self.root:
+            cx = (self.width() - self.root.width()) // 2
+            cy = (self.height() - self.root.height()) // 2
+            self.root.move(max(10, cx), max(10, cy))
 
     def _norm_files(self):
         """Returns list of (display_name, Path/icon) tuples."""
@@ -624,7 +848,6 @@ class DeleteConfirmDialog(QDialog):
                 name = p.name or str(p)
                 out.append((name, p))
             elif hasattr(f, "name") and hasattr(f, "path"):
-                # FileInfo
                 out.append((f.name, f.path))
             elif isinstance(f, str):
                 p = Path(f)
@@ -634,25 +857,19 @@ class DeleteConfirmDialog(QDialog):
         return out
 
     def _init_ui(self):
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-
         self.root = QWidget(self)
         self.root.setObjectName("deleteRoot")
+        self.root.setFixedWidth(482)
         self.root.setStyleSheet("QWidget#deleteRoot { background: transparent; }")
-        outer.addWidget(self.root, 1)
 
         layout = QVBoxLayout(self.root)
         layout.setContentsMargins(20, 20, 20, 18)
         layout.setSpacing(14)
 
-        # Header: icon + title/desc
         header = QHBoxLayout()
         header.setSpacing(14)
         header.setAlignment(Qt.AlignTop)
 
-        # Icon badge — red translucent like screenshot
         icon_box = QLabel(self.root)
         icon_box.setFixedSize(44, 44)
         icon_box.setAlignment(Qt.AlignCenter)
@@ -669,9 +886,9 @@ class DeleteConfirmDialog(QDialog):
         text_col.setContentsMargins(0, 0, 0, 0)
 
         count = len(self.files)
+        norm = self._norm_files()
         if count == 1:
             title_text = _("1 öğeyi sil")
-            norm = self._norm_files()
             if self.is_desktop:
                 title_text = _("1 Kısayolu Sil")
         else:
@@ -694,10 +911,9 @@ class DeleteConfirmDialog(QDialog):
                 desc_text = _("Seçili {n} adet kısayolu masaüstünden kaldırmak istediğinize emin misiniz?").format(n=count)
         else:
             if count == 1:
-                desc_text = _("Bu öğeyi Çöp Kutusu'na taşımak istediğinize emin misiniz? Bu işlem geri alınabilir.")
+                desc_text = _("Bu öğeyi çöp kutusuna taşımak istediğinize emin misiniz?")
             else:
-                desc_text = _("{n} öğeyi Çöp Kutusu'na taşımak istediğinize emin misiniz? Bu işlem geri alınabilir.").format(n=count)
-
+                desc_text = _("Bu {n} öğeyi çöp kutusuna taşımak istediğinize emin misiniz?").format(n=count)
         self.lbl_desc = QLabel(desc_text, self.root)
         self.lbl_desc.setObjectName("deleteDesc")
         self.lbl_desc.setWordWrap(True)
@@ -706,51 +922,61 @@ class DeleteConfirmDialog(QDialog):
         header.addLayout(text_col, 1)
         layout.addLayout(header)
 
-        # Chips scroll area — translucent pill chips
-        norm = self._norm_files()
         if norm:
             scroll_wrap = QFrame(self.root)
             scroll_wrap.setObjectName("chipsWrap")
+            scroll_wrap.setFixedHeight(54)
             wrap_layout = QVBoxLayout(scroll_wrap)
-            wrap_layout.setContentsMargins(0, 0, 0, 0)
-            wrap_layout.setSpacing(0)
+            wrap_layout.setContentsMargins(6, 6, 6, 6)
 
             self.scroll = QScrollArea(scroll_wrap)
             self.scroll.setObjectName("chipsScroll")
             self.scroll.setWidgetResizable(True)
-            self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            self.scroll.setFixedHeight(52)
+            self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             self.scroll.setFrameShape(QFrame.NoFrame)
-            try:
-                from src.vitre_shell.qvitre.scroll import enable_drag_scroll
-                enable_drag_scroll(self.scroll)
-            except Exception:
-                pass
 
             container = QWidget()
-            container.setObjectName("chipsContainer")
-            container.setStyleSheet("QWidget#chipsContainer { background: transparent; }")
+            container.setStyleSheet("background: transparent;")
             hbox = QHBoxLayout(container)
-            hbox.setContentsMargins(6, 6, 6, 6)
-            hbox.setSpacing(8)
-            hbox.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+            hbox.setContentsMargins(2, 2, 2, 2)
+            hbox.setSpacing(6)
 
-            for name, p in norm:
-                chip = QFrame(container)
-                chip.setObjectName("chipFrame")
+            for name, path in norm:
+                chip = QWidget(container)
+                chip.setObjectName("fileChip")
+                chip.setFixedHeight(34)
                 chip_layout = QHBoxLayout(chip)
-                chip_layout.setContentsMargins(10, 6, 10, 6)
-                chip_layout.setSpacing(8)
-                icon_lbl = QLabel(chip)
-                icon_lbl.setFixedSize(16, 16)
-                icon_lbl.setPixmap(SvgIconHelper.pixmap(_icon_name_for_path(p), "#d6a074", 14))
-                icon_lbl.setStyleSheet("background: transparent; border: none;")
-                chip_layout.addWidget(icon_lbl)
-                name_lbl = QLabel(name, chip)
-                name_lbl.setObjectName("chipLabel")
-                name_lbl.setStyleSheet("background: transparent; border: none;")
-                chip_layout.addWidget(name_lbl)
+                chip_layout.setContentsMargins(8, 2, 8, 2)
+                chip_layout.setSpacing(6)
+
+                c_icon = QLabel(chip)
+                c_icon.setFixedSize(16, 16)
+                c_icon.setScaledContents(True)
+                is_dir = path.is_dir() if (isinstance(path, Path) and path.exists()) else False
+                icon_name = "folder" if is_dir else "file"
+                c_icon.setPixmap(SvgIconHelper.pixmap(icon_name, "#38bdf8", 16))
+                chip_layout.addWidget(c_icon)
+
+                c_lbl = QLabel(name, chip)
+                c_lbl.setObjectName("chipName")
+                chip_layout.addWidget(c_lbl)
+
+                if not is_dir and isinstance(path, Path) and path.exists():
+                    try:
+                        sz_bytes = path.stat().st_size
+                        if sz_bytes < 1024:
+                            sz_txt = f"{sz_bytes} B"
+                        elif sz_bytes < 1024 * 1024:
+                            sz_txt = f"{sz_bytes / 1024:.1f} KB"
+                        else:
+                            sz_txt = f"{sz_bytes / (1024 * 1024):.1f} MB"
+                        sz_lbl = QLabel(sz_txt, chip)
+                        sz_lbl.setObjectName("chipSize")
+                        chip_layout.addWidget(sz_lbl)
+                    except Exception:
+                        pass
+
                 hbox.addWidget(chip)
 
             hbox.addStretch(1)
@@ -760,7 +986,6 @@ class DeleteConfirmDialog(QDialog):
 
         layout.addStretch(1)
 
-        # Footer buttons — right aligned, matching screenshot
         footer = QHBoxLayout()
         footer.setSpacing(10)
         footer.addStretch(1)
@@ -780,8 +1005,6 @@ class DeleteConfirmDialog(QDialog):
                 action_text = _("{n} Kısayolu Sil").format(n=count)
             else:
                 action_text = _("{n} öğeyi sil").format(n=count)
-            if len(norm) == 0:
-                action_text = _("Sil")
 
         self.btn_delete = QPushButton(action_text, self.root)
         self.btn_delete.setObjectName("deleteActionBtn")
@@ -797,6 +1020,13 @@ class DeleteConfirmDialog(QDialog):
         self.btn_cancel.setAutoDefault(False)
         self.btn_delete.setAutoDefault(True)
 
+        try:
+            self.root.adjustSize()
+            if self.root.height() > 340:
+                self.root.setFixedHeight(340)
+        except Exception:
+            pass
+
     def _apply_style(self):
         try:
             from src.vitre_settings.theme_helper import get_theme_tokens
@@ -808,32 +1038,27 @@ class DeleteConfirmDialog(QDialog):
         text = tokens.get("text_main", "#ffffff" if not is_light else "#0f172a")
         text_muted = tokens.get("text_muted", "#94a3b8")
         text_sec = tokens.get("text_secondary", "#94a3b8")
-        border = tokens.get("card_border", "rgba(255,255,255,0.14)")
-        card_bg = tokens.get("card_bg", "rgba(255,255,255,0.05)")
         chips_bg = "rgba(0,0,0,0.22)" if not is_light else "rgba(0,0,0,0.04)"
         chip_bg = "rgba(255,255,255,0.07)" if not is_light else "rgba(255,255,255,0.85)"
-        chip_border = "rgba(255,255,255,0.10)" if not is_light else "rgba(0,0,0,0.08)"
+        blue_border = "rgba(56, 189, 248, 0.45)" if not is_light else "rgba(2, 132, 199, 0.45)"
+        chip_border = "rgba(56, 189, 248, 0.22)" if not is_light else "rgba(2, 132, 199, 0.22)"
         chip_text = text if not is_light else "#1e293b"
-        danger = tokens.get("danger", "#ef4444")
         self.update()
         self.setStyleSheet(f"""
             QLabel#deleteTitle {{
                 font-size: 17px;
                 font-weight: 700;
                 color: {text};
-                background: transparent;
                 border: none;
             }}
             QLabel#deleteDesc {{
                 font-size: 12.5px;
                 color: {text_sec};
-                background: transparent;
                 border: none;
-                line-height: 1.3;
             }}
             QFrame#chipsWrap {{
                 background: {chips_bg};
-                border: 1px solid {border};
+                border: 1.2px solid {blue_border};
                 border-radius: 10px;
             }}
             QScrollArea#chipsScroll {{
@@ -843,41 +1068,43 @@ class DeleteConfirmDialog(QDialog):
             QScrollArea#chipsScroll QWidget {{
                 background: transparent;
             }}
-            QFrame#chipFrame {{
+            QWidget#fileChip {{
                 background: {chip_bg};
                 border: 1px solid {chip_border};
-                border-radius: 8px;
+                border-radius: 6px;
             }}
-            QLabel#chipLabel {{
-                font-size: 12.5px;
-                font-weight: 500;
+            QLabel#chipName {{
                 color: {chip_text};
-                background: transparent;
-                border: none;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QLabel#chipSize {{
+                color: {text_muted};
+                font-size: 11px;
             }}
             QPushButton#deleteCancelBtn {{
-                background: {tokens.get('btn_bg', 'rgba(255,255,255,0.08)')};
-                border: 1px solid {tokens.get('btn_border', 'rgba(255,255,255,0.14)')};
+                background: rgba(255,255,255,0.06);
+                border: 1px solid rgba(255,255,255,0.12);
                 border-radius: 8px;
-                color: {tokens.get('btn_text', text)};
-                font-weight: 600;
+                color: {text};
                 font-size: 13px;
+                font-weight: 600;
                 padding: 0 16px;
             }}
             QPushButton#deleteCancelBtn:hover {{
-                background: rgba(255,255,255,0.14);
+                background: rgba(255,255,255,0.12);
                 border-color: rgba(255,255,255,0.22);
             }}
             QPushButton#deleteCancelBtn:pressed {{
-                background: rgba(255,255,255,0.08);
+                background: rgba(255,255,255,0.04);
             }}
             QPushButton#deleteActionBtn {{
-                background: {danger};
-                border: 1px solid {danger};
+                background: #ef4444;
+                border: 1px solid #dc2626;
                 border-radius: 8px;
                 color: #ffffff;
-                font-weight: 700;
                 font-size: 13px;
+                font-weight: 700;
                 padding: 0 18px;
             }}
             QPushButton#deleteActionBtn:hover {{
@@ -885,228 +1112,169 @@ class DeleteConfirmDialog(QDialog):
                 border-color: #b91c1c;
             }}
             QPushButton#deleteActionBtn:pressed {{
-                background: #991b1b;
+                background: #b91c1c;
             }}
             QScrollBar:horizontal {{
-                background: transparent;
                 height: 6px;
+                background: transparent;
                 margin: 0;
                 border: none;
             }}
             QScrollBar::handle:horizontal {{
                 background: rgba(120,130,150,0.45);
                 border-radius: 3px;
-                min-width: 24px;
-            }}
-            QScrollBar::handle:horizontal:hover {{
-                background: rgba(120,130,150,0.65);
-            }}
-            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
-                width: 0; height: 0; background: transparent; border: none;
             }}
             QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
                 background: transparent;
             }}
         """)
-        try:
-            self.adjustSize()
-            if self.height() > 300:
-                self.setFixedHeight(300)
-        except Exception:
-            pass
 
-    def _show_backdrop_overlay(self):
-        try:
-            p = self.parent()
-            parent_win = p.window() if (p and hasattr(p, "window")) else p
-            if parent_win and parent_win != self:
-                self._parent_win = parent_win
-                if hasattr(parent_win, "blur_overlay") and getattr(parent_win, "blur_overlay") is not None:
-                    try:
-                        parent_win.blur_overlay.setGeometry(parent_win.rect())
-                        parent_win.blur_overlay.fade_in(180)
-                        parent_win.blur_overlay.raise_()
-                        self._used_desktop_overlay = True
-                    except Exception:
-                        self._used_desktop_overlay = False
-                else:
-                    self._used_desktop_overlay = False
-
-                if not getattr(self, "_used_desktop_overlay", False):
-                    if not getattr(self, "_backdrop", None) or self._backdrop.parent() != parent_win:
-                        self._backdrop = DialogBackdropBlurOverlay(parent=parent_win, theme=self.theme)
-                    self._backdrop.setGeometry(parent_win.rect())
-                    self._backdrop.fade_in(180)
-                    self._backdrop.raise_()
-        except Exception:
-            pass
-
-    def _hide_backdrop_overlay(self):
-        try:
-            if getattr(self, "_used_desktop_overlay", False) and getattr(self, "_parent_win", None):
-                if hasattr(self._parent_win, "blur_overlay") and self._parent_win.blur_overlay:
-                    self._parent_win.blur_overlay.fade_out(150)
-            if getattr(self, "_backdrop", None):
-                self._backdrop.fade_out(150)
-        except Exception:
-            pass
-
-    def done(self, r):
-        self._hide_backdrop_overlay()
-        super().done(r)
-
-    def closeEvent(self, event):
-        self._hide_backdrop_overlay()
-        super().closeEvent(event)
-
-    def hideEvent(self, event):
-        self._hide_backdrop_overlay()
-        super().hideEvent(event)
-
-    def paintEvent(self, event):
-        from PySide6.QtGui import QPainter as _QP, QColor as _QC, QPainterPath as _QPP
-        from PySide6.QtCore import QRectF as _QRF, QRect as _QR, QPoint as _QPnt
-        from PySide6.QtWidgets import QApplication as _QApp
-        painter = _QP(self)
-        painter.setRenderHint(_QP.Antialiasing, True)
-        painter.setRenderHint(_QP.SmoothPixmapTransform, True)
-        is_light = self._tokens.get("is_light", False)
-        tint = _QC(248, 250, 252, 205) if is_light else _QC(16, 20, 32, 215)
-        if not self._blur_enabled:
-            tint = _QC(241, 245, 249, 250) if is_light else _QC(14, 16, 22, 250)
-        border = _QC(0, 0, 0, 30) if is_light else _QC(255, 255, 255, 38)
-        
-        drew = False
-        if self._blur_enabled:
-            try:
-                desktop = None
-                for w in _QApp.topLevelWidgets():
-                    if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
-                        try:
-                            bw = w.blurred_wallpaper
-                            if bw and not bw.isNull() and bw.width() > 0:
-                                desktop = w
-                                break
-                        except Exception:
-                            continue
-                if desktop is None:
-                    p = self.parent()
-                    for _ in range(5):
-                        if p and hasattr(p, "blurred_wallpaper"):
-                            try:
-                                bw = p.blurred_wallpaper
-                                if bw and not bw.isNull():
-                                    desktop = p.window() if hasattr(p, "window") else p
-                                    break
-                            except Exception:
-                                pass
-                        if p:
-                            try:
-                                p = p.parent()
-                            except Exception:
-                                break
-                        else:
-                            break
-                if desktop and hasattr(desktop, "blurred_wallpaper"):
-                    bw = desktop.blurred_wallpaper
-                    if bw and not bw.isNull():
-                        try:
-                            gpos = self.mapToGlobal(_QPnt(0, 0))
-                            dpos = desktop.mapFromGlobal(gpos)
-                            crop = bw.copy(dpos.x(), dpos.y(), self.width(), self.height())
-                            if not crop.isNull():
-                                path = _QPP()
-                                path.addRoundedRect(_QRF(0, 0, self.width(), self.height()), 14, 14)
-                                painter.setClipPath(path)
-                                painter.drawPixmap(0, 0, crop)
-                                painter.setClipping(False)
-                                drew = True
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-        if drew:
-            try:
-                path = _QPP()
-                path.addRoundedRect(_QRF(0.5, 0.5, self.width()-1, self.height()-1), 14, 14)
-                painter.setClipPath(path)
-                painter.fillPath(path, tint)
-                painter.setClipping(False)
-                painter.setPen(QPen(border, 1.0))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRoundedRect(_QRF(0.5, 0.5, self.width()-1, self.height()-1), 14, 14)
-                painter.end()
-                return
-            except Exception:
-                try:
-                    painter.end()
-                except Exception:
-                    pass
-                pass
-        try:
-            painter.end()
-        except Exception:
-            pass
-        try:
-            from src.vitre_shell.core.blur import SharedBlurProvider
-            painter2 = _QP(self)
-            painter2.setRenderHint(_QP.Antialiasing, True)
-            painter2.setRenderHint(_QP.SmoothPixmapTransform, True)
-            SharedBlurProvider.paint_frosted_glass(
-                painter=painter2,
-                rect=self.rect(),
-                global_pos=self.mapToGlobal(_QPnt(0, 0)),
-                tint_color=tint,
-                border_color=border,
-                corner_radius=14,
-                blur_enabled=self._blur_enabled,
-            )
-            painter2.end()
-        except Exception:
-            pass
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reposition_card()
 
     def showEvent(self, event):
+        if getattr(self, "_blurred_backdrop", None) is None:
+            self._capture_and_blur_backdrop()
         super().showEvent(event)
-        if self._blur_enabled:
-            try:
-                from src.vitre_shell.core.blur import enable_window_blur
-                enable_window_blur(self, "vitre-delete-confirm")
-            except Exception:
-                pass
-        self._show_backdrop_overlay()
+        self._sync_lightbox_geometry()
+        self._reposition_card()
         try:
-            if self.parent():
-                p = self.parent().window() if hasattr(self.parent(), "window") else self.parent()
-                pr = p.geometry()
-                x = pr.center().x() - self.width() // 2
-                y = pr.center().y() - self.height() // 2
-                self.move(max(0, x), max(0, y))
+            self._anim = QPropertyAnimation(self, b"backdrop_opacity", self)
+            self._anim.setDuration(160)
+            self._anim.setStartValue(0.0)
+            self._anim.setEndValue(1.0)
+            self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._anim.start()
         except Exception:
-            pass
+            self._backdrop_opacity = 1.0
         self.raise_()
         self.activateWindow()
 
+    def paintEvent(self, event):
+        from PySide6.QtGui import QPainter as _QP, QColor as _QC
+        from PySide6.QtCore import QRectF as _QRF
+        painter = _QP(self)
+        painter.setRenderHint(_QP.Antialiasing, True)
+        painter.setRenderHint(_QP.SmoothPixmapTransform, True)
+        op = getattr(self, "_backdrop_opacity", 1.0)
+        painter.setOpacity(op)
+
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        is_light = self._tokens.get("is_light", False)
+        tint = _QC(248, 250, 252, 230) if is_light else _QC(15, 20, 30, 235)
+        border = _QC(2, 132, 199, 210) if is_light else _QC(56, 189, 248, 210)
+
+        # 1. Paint frosted glass blurred backdrop (matching panel, date, quick settings, notifications)
+        if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
+            painter.drawPixmap(self.rect(), self._blurred_backdrop)
+
+            # 2. Acrylic noise grain overlay (exact same overlay used in panel & flyouts)
+            try:
+                from src.vitre_shell.core.blur import _generate_noise_pixmap
+                noise_pm = _generate_noise_pixmap()
+                if noise_pm and not noise_pm.isNull():
+                    old_op = painter.compositionMode()
+                    painter.setCompositionMode(_QP.CompositionMode_Overlay)
+                    nw = noise_pm.width()
+                    nh = noise_pm.height()
+                    for x in range(0, self.width(), nw):
+                        for y in range(0, self.height(), nh):
+                            painter.drawPixmap(x, y, noise_pm)
+                    painter.setCompositionMode(old_op)
+            except Exception:
+                pass
+
+            # 3. Translucent frosted surface tint
+            surf_color = _QC(241, 245, 249, 110) if is_light else _QC(10, 14, 23, 135)
+            painter.fillRect(self.rect(), surf_color)
+        else:
+            # Blur off or fallback
+            surf_color = _QC(241, 245, 249, 210) if is_light else _QC(10, 14, 23, 215)
+            painter.fillRect(self.rect(), surf_color)
+
+        # 4. Draw frosted glass card behind self.root
+        if hasattr(self, "root") and self.root and self.root.isVisible():
+            rg = self.root.geometry()
+            try:
+                from src.vitre_shell.core.blur import draw_window_background
+                draw_window_background(
+                    painter,
+                    rg,
+                    self.theme,
+                    is_active=True,
+                    tint_color=tint,
+                    border_color=border,
+                    corner_radius=14,
+                    blur_enabled=self._blur_enabled,
+                    border_width=1.5
+                )
+            except Exception:
+                painter.setPen(QPen(border, 1.5))
+                painter.setBrush(tint)
+                painter.drawRoundedRect(_QRF(rg.x() + 0.5, rg.y() + 0.5, rg.width() - 1, rg.height() - 1), 14, 14)
+        painter.end()
+
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            wh = self.windowHandle()
-            if wh and hasattr(wh, "startSystemMove") and wh.startSystemMove():
-                event.accept()
-                return
-            self._is_dragging = True
-            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            self._window_start_pos = self.pos()
-            event.accept()
+        if event.button() == Qt.MouseButton.LeftButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if hasattr(self, "root") and self.root:
+                root_geo = QRect(self.root.mapToGlobal(QPoint(0, 0)), self.root.size())
+                if not root_geo.contains(gp):
+                    # Click on empty area / backdrop -> close dialog
+                    self.reject()
+                    event.accept()
+                    return
+                else:
+                    self._is_dragging = True
+                    self._drag_start_pos = gp
+                    self._card_start_pos = self.root.pos()
+                    event.accept()
+                    return
+        super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._is_dragging and (event.buttons() & Qt.LeftButton):
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
             curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             delta = curr - self._drag_start_pos
-            self.move(self._window_start_pos + delta)
+            self.root.move(self._card_start_pos + delta)
+            self.update()
             event.accept()
+            return
+        super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         self._is_dragging = False
-        event.accept()
+        super().mouseReleaseEvent(event)
+
+    def eventFilter(self, watched, event):
+        if watched == self._parent_win:
+            if event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+                self._sync_lightbox_geometry()
+                self._reposition_card()
+                self.update()
+        return super().eventFilter(watched, event)
+
+    def done(self, r):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().done(r)
+
+    def closeEvent(self, event):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().closeEvent(event)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
@@ -1510,33 +1678,20 @@ class AdminAuthDialog(QDialog):
             parent_win = p.window() if (p and hasattr(p, "window")) else p
             if parent_win and parent_win != self:
                 self._parent_win = parent_win
-                if hasattr(parent_win, "blur_overlay") and getattr(parent_win, "blur_overlay") is not None:
-                    try:
-                        parent_win.blur_overlay.setGeometry(parent_win.rect())
-                        parent_win.blur_overlay.fade_in(180)
-                        parent_win.blur_overlay.raise_()
-                        self._used_desktop_overlay = True
-                    except Exception:
-                        self._used_desktop_overlay = False
-                else:
-                    self._used_desktop_overlay = False
-
-                if not getattr(self, "_used_desktop_overlay", False):
-                    if not getattr(self, "_backdrop", None) or self._backdrop.parent() != parent_win:
-                        self._backdrop = DialogBackdropBlurOverlay(parent=parent_win, theme=self.theme)
-                    self._backdrop.setGeometry(parent_win.rect())
-                    self._backdrop.fade_in(180)
-                    self._backdrop.raise_()
+                if not getattr(self, "_backdrop", None) or self._backdrop.parent() != parent_win:
+                    self._backdrop = DialogBackdropBlurOverlay(parent=parent_win, theme=self.theme)
+                self._backdrop._active_dialog = self
+                self._backdrop.setGeometry(parent_win.rect())
+                self._backdrop.fade_in(180)
+                self._backdrop.raise_()
         except Exception:
             pass
 
     def _hide_backdrop_overlay(self):
         try:
-            if getattr(self, "_used_desktop_overlay", False) and getattr(self, "_parent_win", None):
-                if hasattr(self._parent_win, "blur_overlay") and self._parent_win.blur_overlay:
-                    self._parent_win.blur_overlay.fade_out(150)
             if getattr(self, "_backdrop", None):
-                self._backdrop.fade_out(150)
+                self._backdrop.hide()
+                self._backdrop._blur_opacity = 0.0
         except Exception:
             pass
 

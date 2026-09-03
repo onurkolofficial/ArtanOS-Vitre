@@ -17,7 +17,7 @@ import ctypes
 import time
 import random
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtCore import Qt, QRect, QPoint, QSize
@@ -219,14 +219,15 @@ class SharedBlurProvider:
         border_color: QColor = QColor(255, 255, 255, 36),
         corner_radius: int = 10,
         blur_enabled: bool = True,
-        intensity: str = "high"
+        intensity: str = "high",
+        border_width: Union[int, float] = 1
     ):
         """
         Paints a multi-layer Windows 11-style frosted glass acrylic backdrop:
           1. Strong blurred wallpaper crop slice
           2. Monochrome noise grain overlay (obscures remaining detail)
           3. Translucent color tint
-          4. Crisp specular highlight border
+          4. Crisp specular highlight border (thickness customizable for active window focus)
         """
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -258,15 +259,10 @@ class SharedBlurProvider:
                 old_op = painter.compositionMode()
                 painter.setCompositionMode(QPainter.CompositionMode_Overlay)
                 # Tile the noise across the entire rect
-                nx = rect.width() // noise_pm.width() + 1
-                ny = rect.height() // noise_pm.height() + 1
-                for ix in range(nx):
-                    for iy in range(ny):
-                        painter.drawPixmap(
-                            rect.x() + ix * noise_pm.width(),
-                            rect.y() + iy * noise_pm.height(),
-                            noise_pm
-                        )
+                noise_w, noise_h = noise_pm.width(), noise_pm.height()
+                for y in range(0, rect.height(), noise_h):
+                    for x in range(0, rect.width(), noise_w):
+                        painter.drawPixmap(rect.x() + x, rect.y() + y, noise_pm)
                 painter.setCompositionMode(old_op)
 
         # 3. Paint Translucent Tint Overlay
@@ -275,11 +271,17 @@ class SharedBlurProvider:
             tint_color.setAlpha(255)
         painter.fillRect(rect, tint_color)
 
-        # 4. Paint Crisp Specular Glass Outline Border
+        # 4. Paint Crisp Specular Glass Outline Border (Dynamic width on focus)
         painter.setClipping(False)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(border_color, 1))
-        painter.drawRoundedRect(adj_rect, r, r)
+        bw = float(border_width)
+        painter.setPen(QPen(border_color, bw))
+        if bw > 1.0:
+            bw_offset = int(bw / 2)
+            border_rect = rect.adjusted(bw_offset, bw_offset, -bw_offset - 1, -bw_offset - 1)
+        else:
+            border_rect = adj_rect
+        painter.drawRoundedRect(border_rect, r, r)
 
         painter.restore()
 

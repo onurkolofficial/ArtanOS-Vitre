@@ -97,20 +97,38 @@ class VitreWindowManager(QObject):
         self.window_count_changed.emit(app_id, self.get_window_count_for_app(app_id))
         return container
 
-    def activate_window(self, container: VitreWindowContainer):
-        """Sets active focus to container and de-activates other windows."""
-        if container.window_state == WindowState.MINIMIZED:
-            container.show()
-            container.restore()
+    def activate_window(self, container: Union[VitreWindowContainer, QWidget], *args, animate: Optional[bool] = None):
+        """Sets active focus to container or dialog, bringing both to front in correct order."""
+        parent_container = getattr(container, "_parent_container", None)
+        target_container = parent_container if parent_container else container
 
-        for win in self.containers:
-            if win != container:
-                win.set_active(False)
+        if isinstance(target_container, VitreWindowContainer):
+            if target_container.window_state == WindowState.MINIMIZED:
+                target_container.restore_from_minimized(animate=animate)
+            else:
+                target_container.activate(animate=animate)
 
-        container.raise_()
-        container.set_active(True)
-        self.active_window = container
-        self.active_window_changed.emit(container.app_id)
+            for win in self.containers:
+                if win != target_container:
+                    win.set_active(False)
+
+            self.active_window = target_container
+            self.active_window_changed.emit(target_container.app_id)
+
+            # Ensure child dialogs stay in front
+            for dlg in getattr(target_container, "child_dialogs", []):
+                if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                    dlg.show()
+                    dlg.raise_()
+                    dlg.update()
+                    if getattr(dlg, "_is_modal", True) and hasattr(dlg, "activateWindow"):
+                        dlg.activateWindow()
+
+        # If a specific child dialog was the target, focus it directly
+        if container != target_container and hasattr(container, "raise_"):
+            container.raise_()
+            if hasattr(container, "activateWindow"):
+                container.activateWindow()
 
     def clear_active_focus(self):
         """Clears active focus from all windows when clicking desktop wallpaper or empty area."""
@@ -119,21 +137,21 @@ class VitreWindowManager(QObject):
         self.active_window = None
         self.active_window_changed.emit(None)
 
-    def minimize_app(self, target: Union[str, VitreWindowContainer]):
+    def minimize_app(self, target: Union[str, VitreWindowContainer], *args, animate: Optional[bool] = None):
         """Minimizes a specific container or the active window of an app."""
         if isinstance(target, VitreWindowContainer):
-            target.minimize()
+            target.minimize(animate=animate)
         else:
             wins = self.get_windows_for_app(str(target))
             if self.active_window in wins:
-                self.active_window.minimize()
+                self.active_window.minimize(animate=animate)
             elif wins:
-                wins[-1].minimize()
+                wins[-1].minimize(animate=animate)
 
         # Activate next available window
         visible_windows = [w for w in self.containers if w.window_state != WindowState.MINIMIZED]
         if visible_windows:
-            self.activate_window(visible_windows[-1])
+            self.activate_window(visible_windows[-1], animate=animate)
         else:
             self.active_window = None
             self.active_window_changed.emit(None)
@@ -249,6 +267,38 @@ class VitreWindowManager(QObject):
         safe_h = max(200, d_h - top_inset - bottom_inset)
         return QRect(0, top_inset, d_w, safe_h)
 
+    def get_dock_app_rect(self, app_id: str) -> QRect:
+        """Returns the geometry of the dock icon for app_id in desktop coordinates."""
+        if self.desktop:
+            dock = getattr(self.desktop, "dock", None)
+            if dock and dock.isVisible():
+                btn = getattr(dock, "app_buttons", {}).get(app_id)
+                if not btn:
+                    aid = (app_id or "").lower()
+                    for b_id, b_widget in getattr(dock, "app_buttons", {}).items():
+                        bid = (b_id or "").lower()
+                        if (bid in aid or aid in bid or
+                            ("terminal" in bid and "terminal" in aid) or
+                            ("files" in bid and "files" in aid) or
+                            ("settings" in bid and "settings" in aid) or
+                            ("store" in bid and "store" in aid)):
+                            btn = b_widget
+                            break
+                if btn and btn.isVisible():
+                    p = btn.mapTo(self.desktop, QPoint(0, 0))
+                    return QRect(p, btn.size())
+
+                dock_p = dock.mapTo(self.desktop, QPoint(0, 0))
+                center_x = dock_p.x() + dock.width() // 2
+                center_y = dock_p.y() + dock.height() // 2
+                return QRect(center_x - 24, center_y - 24, 48, 48)
+
+            d_w = self.desktop.width() if self.desktop.width() > 0 else 1280
+            d_h = self.desktop.height() if self.desktop.height() > 0 else 720
+            return QRect(d_w // 2 - 24, d_h - 48, 48, 48)
+
+        return QRect(640 - 24, 672, 48, 48)
+
     def update_theme(self, theme):
         """Propagates theme change to all embedded windows."""
         for container in self.containers:
@@ -257,6 +307,17 @@ class VitreWindowManager(QObject):
     def get_windows_for_app(self, app_id: str) -> List[VitreWindowContainer]:
         """Returns all open window containers for the given app_id."""
         return [c for c in self.containers if c.app_id == app_id]
+
+    def get_all_windows_and_dialogs_for_app(self, app_id: str) -> List[QWidget]:
+        """Returns all open window containers and their visible child dialogs for the given app_id."""
+        result = []
+        containers = self.get_windows_for_app(app_id)
+        for c in containers:
+            result.append(c)
+            for dlg in getattr(c, "child_dialogs", []):
+                if dlg and (dlg.isVisible() or not dlg.isHidden()) and dlg not in result:
+                    result.append(dlg)
+        return result
 
     def get_window_count_for_app(self, app_id: str) -> int:
         """Returns the number of open window instances for the given app_id."""

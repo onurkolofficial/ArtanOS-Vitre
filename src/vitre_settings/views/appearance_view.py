@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QPixmap, QCursor
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
+from src.vitre_settings.widgets import QVitreSelectBox
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
@@ -231,50 +232,24 @@ class AppearanceView(QWidget):
         int_desc.setMinimumWidth(180)
         int_layout.addWidget(int_desc, 0, Qt.AlignVCenter)
 
-        self.combo_blur_intensity = QComboBox()
-        self.combo_blur_intensity.setFixedWidth(220)
+        self.combo_blur_intensity = QVitreSelectBox(theme=self.theme)
+        self.combo_blur_intensity.setFixedWidth(200)
         self.combo_blur_intensity.addItems([
-            "Hafif (Low)",
-            "Orta (Medium)",
-            "Güçlü (High)",
-            "Çok Güçlü (Very High)",
-            "Maksimum (Ultra)"
+            "Hafif",
+            "Güçlü",
+            "Ultra"
         ])
-        intensity_keys = ["low", "medium", "high", "very_high", "ultra"]
-        current_intensity = config.get("wallpaper.blurIntensity", "very_high")
-        current_idx = intensity_keys.index(current_intensity) if current_intensity in intensity_keys else 3
+        intensity_keys = ["low", "high", "ultra"]
+        current_intensity = config.get("wallpaper.blurIntensity", "high")
+        if current_intensity in ("very_high", "high"):
+            current_idx = 1
+        elif current_intensity == "ultra":
+            current_idx = 2
+        else:
+            current_idx = 0
         self.combo_blur_intensity.setCurrentIndex(current_idx)
         self.combo_blur_intensity.setEnabled(is_blur and not is_power_saver)
         self.combo_blur_intensity.currentIndexChanged.connect(self._on_change_blur_intensity)
-        self.combo_blur_intensity.setStyleSheet(f"""
-            QComboBox {{
-                background: {tokens['input_bg']};
-                border: 1px solid {tokens['input_border']};
-                color: {tokens['text_main']};
-                border-radius: 6px;
-                padding: 5px 10px;
-                font-size: 12.5px;
-            }}
-            QComboBox:hover {{
-                border-color: {tokens['accent']};
-            }}
-            QComboBox::drop-down {{
-                border: none;
-                width: 24px;
-            }}
-            QComboBox::down-arrow {{
-                image: none;
-                border: none;
-            }}
-            QComboBox QAbstractItemView {{
-                background: {tokens['card_bg']};
-                border: 1px solid {tokens['card_border']};
-                color: {tokens['text_main']};
-                selection-background-color: {tokens['accent']};
-                border-radius: 6px;
-                padding: 4px;
-            }}
-        """)
         int_layout.addWidget(self.combo_blur_intensity, 0, Qt.AlignVCenter)
 
         card_fx.add_widget(intensity_frame)
@@ -374,7 +349,7 @@ class AppearanceView(QWidget):
             self.combo_blur_intensity.setEnabled(checked)
 
     def _on_change_blur_intensity(self, index: int):
-        intensity_keys = ["low", "medium", "high", "very_high", "ultra"]
+        intensity_keys = ["low", "high", "ultra"]
         if 0 <= index < len(intensity_keys):
             config.set("wallpaper.blurIntensity", intensity_keys[index])
 
@@ -387,7 +362,8 @@ class AppearanceView(QWidget):
             t.set_active(t.path == path)
 
     def _on_browse_wallpaper(self):
-        file_path, _ = QFileDialog.getOpenFileName(
+        from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+        file_path, _ = QVitreFileDialog.getOpenFileName(
             self, "Duvar Kağıdı Seç", "", "Resim Dosyaları (*.jpg *.jpeg *.png *.webp)"
         )
         if file_path:

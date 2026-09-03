@@ -96,7 +96,7 @@ class ConfigManager:
                 "slideshow": False,
                 "slideshowIntervalMinutes": 15,
                 "blurOnWorkspaceOverview": True,
-                "blurIntensity": "very_high"
+                "blurIntensity": "high"
             },
             "launcher": {
                 "style": "grid",

@@ -584,7 +584,8 @@ class UsersView(QWidget):
             self.reload_users()
 
     def _change_avatar(self, username: str):
-        file_path, _ = QFileDialog.getOpenFileName(
+        from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+        file_path, _ = QVitreFileDialog.getOpenFileName(
             self, "Avatar Görseli Seç", str(Path.home()), "Görseller (*.png *.jpg *.jpeg *.webp)"
         )
         if file_path:

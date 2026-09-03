@@ -74,6 +74,8 @@ PACKAGES = [
             ("config/bin/vitre-terminal", "usr/bin", True),
             ("config/bin/vitre-files", "usr/bin", True),
             ("config/bin/vitre-store", "usr/bin", True),
+            ("config/bin/artanfetch", "usr/bin", True),
+            ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
             ("config/grub/themes/artan", "boot/grub/themes/artan", False),
             ("config/grub/artan-theme.cfg", "etc/default/grub.d", False),

@@ -14,7 +14,7 @@ from typing import Union, Optional, List, Dict, Any, Callable, Tuple
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLineEdit, QMenu, QToolButton, QFrame, QSlider, QScrollArea, QApplication,
-    QGraphicsOpacityEffect,
+    QGraphicsOpacityEffect, QToolTip,
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QPointF,
@@ -24,13 +24,14 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont,
     QPen, QBrush, QAction, QDrag, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent,
-    QShortcut, QKeySequence, QGuiApplication,
+    QShortcut, QKeySequence, QGuiApplication, QKeyEvent,
 )
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper, HAS_SVG
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll
 from src.vitre_shell.qvitre.animation import WidgetAnimator
+from src.vitre_shell.qvitre.slider import QVitreSlider
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 
 
@@ -417,8 +418,6 @@ class DesktopShortcutItem(QToolButton):
         if desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
             desktop.window_manager.clear_active_focus()
         self.setFocus()
-        if self.layer:
-            self.layer.setFocus()
         if event.button() == Qt.LeftButton:
             self._drag_start_global_pos = event.globalPosition().toPoint()
             self._ctrl_at_press = bool(event.modifiers() & Qt.ControlModifier)
@@ -433,8 +432,6 @@ class DesktopShortcutItem(QToolButton):
             return
         elif event.button() == Qt.RightButton:
             self.setFocus()
-            if self.layer:
-                self.layer.setFocus()
             if not (self.property("selected") is True) and not (event.modifiers() & Qt.ControlModifier):
                 self.layer.clear_selection()
                 self.layer.select_button(self)
@@ -723,6 +720,7 @@ class DesktopShortcutsLayer(QWidget):
         self.bridge = bridge
         self.theme = theme
         self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAcceptDrops(True)
         self.buttons: List[DesktopShortcutItem] = []
         self._initial_placed = False
@@ -775,11 +773,8 @@ class DesktopShortcutsLayer(QWidget):
         # DEL key for desktop selection (when no item has focus, layer handles it)
         try:
             self.setFocusPolicy(Qt.StrongFocus)
-            for seq in ("Delete", "Del"):
-                sc = QShortcut(QKeySequence(seq), self, self._handle_delete_key)
-                sc.setContext(Qt.ShortcutContext.WindowShortcut)
-            sc_k = QShortcut(QKeySequence(Qt.Key.Key_Delete), self, self._handle_delete_key)
-            sc_k.setContext(Qt.ShortcutContext.WindowShortcut)
+            self._del_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Delete), self, self._handle_delete_key)
+            self._del_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         except Exception:
             pass
 
@@ -1175,16 +1170,29 @@ class DesktopShortcutsLayer(QWidget):
                 "timeout_ms": 2500,
             })
 
-    def remove_shortcut(self, btn: DesktopShortcutItem):
+    def keyPressEvent(self, event: QKeyEvent):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
+            selected = self.selected_buttons()
+            if selected:
+                self.remove_shortcut(selected[0])
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    def remove_shortcut(self, btn: Optional[DesktopShortcutItem] = None):
         # Show frosted delete confirmation before trashing — matches File Manager flow
         try:
             # If multiple shortcuts selected, confirm all selected instead of single
             targets = []
             selected = self.selected_buttons()
+            if btn is None and selected:
+                btn = selected[0]
             if btn in selected and len(selected) > 1:
                 targets = [b.file_path for b in selected if b.file_path and b.file_path.exists()]
+            elif btn and btn.file_path and btn.file_path.exists():
+                targets = [btn.file_path]
             else:
-                targets = [btn.file_path] if btn.file_path and btn.file_path.exists() else []
+                targets = []
 
             if targets:
                 from pathlib import Path as _Path
@@ -1586,56 +1594,118 @@ def create_app_drag_pixmap(app: dict, theme) -> tuple[QPixmap, QPoint]:
 class _PreviewCard(QFrame):
     """Clickable, hoverable card inside the window preview popup."""
     clicked = Signal(object)
+    closed = Signal(object)
 
     def __init__(self, container, theme, parent=None):
         super().__init__(parent)
         self.container = container
         self.theme = theme
         self.setObjectName("previewCard")
-        self.setFixedSize(180, 140)
+        self.setFixedSize(184, 142)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setMouseTracking(True)
         self._hovered = False
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 6, 6, 6)
+        lay.setContentsMargins(8, 6, 8, 8)
         lay.setSpacing(4)
 
-        title_lbl = QLabel(container.windowTitle() or container.app_id, self)
-        title_lbl.setObjectName("previewTitle")
-        title_lbl.setStyleSheet("color: #e2e8f0; font-size: 11px; font-weight: 600;")
-        title_lbl.setAlignment(Qt.AlignCenter)
-        fm = title_lbl.fontMetrics()
-        title_lbl.setText(fm.elidedText(title_lbl.text(), Qt.ElideRight, 160))
-        lay.addWidget(title_lbl)
+        # Header: Mini Icon + Title + Close Button
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.setSpacing(4)
 
+        icon_name = getattr(container, "icon_name", "") or getattr(container, "app_id", "app")
+        mini_icon = QLabel(self)
+        mini_icon.setFixedSize(14, 14)
+        mini_icon.setPixmap(SvgIconHelper.icon(icon_name, "#38bdf8", 14).pixmap(14, 14))
+        header.addWidget(mini_icon)
+
+        card_title = getattr(container, "title", None) or container.windowTitle() or getattr(container, "app_id", "Window")
+        title_lbl = QLabel(card_title, self)
+        title_lbl.setObjectName("previewTitle")
+        title_lbl.setStyleSheet("color: #f1f5f9; font-size: 11px; font-weight: 600;")
+        fm = title_lbl.fontMetrics()
+        title_lbl.setText(fm.elidedText(title_lbl.text(), Qt.ElideRight, 130))
+        header.addWidget(title_lbl, 1)
+
+        self.close_btn = QPushButton("✕", self)
+        self.close_btn.setFixedSize(16, 16)
+        self.close_btn.setCursor(QCursor(Qt.PointingHandCursor))
+        self.close_btn.setToolTip(_("Close Window") if "_" in globals() else "Close Window")
+        self.close_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(255, 255, 255, 0.08);
+                color: #94a3b8;
+                border: none;
+                border-radius: 8px;
+                font-size: 9px;
+                font-weight: bold;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: #ef4444;
+                color: #ffffff;
+            }
+        """)
+        self.close_btn.clicked.connect(self._on_close_clicked)
+        header.addWidget(self.close_btn)
+
+        lay.addLayout(header)
+
+        # Thumbnail preview
         self._thumb = QLabel(self)
-        self._thumb.setFixedSize(164, 100)
+        self._thumb.setFixedSize(168, 104)
         self._thumb.setAlignment(Qt.AlignCenter)
-        self._thumb.setStyleSheet("background: rgba(255,255,255,0.06); border-radius: 6px;")
-        try:
-            pixmap = container.grab()
-            scaled = pixmap.scaled(164, 100, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        self._thumb.setStyleSheet("background: rgba(0, 0, 0, 0.25); border-radius: 6px;")
+
+        pixmap = getattr(container, "_cached_preview_pixmap", None)
+        if pixmap is None or pixmap.isNull():
+            try:
+                if container.isVisible() and container.width() > 0 and container.height() > 0:
+                    pixmap = container.grab()
+            except Exception:
+                pixmap = None
+
+        if pixmap and not pixmap.isNull() and pixmap.width() > 0:
+            scaled = pixmap.scaled(168, 104, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
             cropped = scaled.copy(
-                max(0, (scaled.width() - 164) // 2),
-                max(0, (scaled.height() - 100) // 2),
-                164, 100,
+                max(0, (scaled.width() - 168) // 2),
+                max(0, (scaled.height() - 104) // 2),
+                168, 104,
             )
             self._thumb.setPixmap(cropped)
-        except Exception:
-            self._thumb.setText("...")
+        else:
+            fallback_icon = SvgIconHelper.icon(icon_name, "#38bdf8", 36)
+            self._thumb.setPixmap(fallback_icon.pixmap(36, 36))
+
         lay.addWidget(self._thumb, 0, Qt.AlignCenter)
+
+        self.setStyleSheet(
+            "#previewCard { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; }"
+        )
+
+    def _on_close_clicked(self):
+        self.closed.emit(self.container)
+        if hasattr(self.container, "close_window"):
+            self.container.close_window()
+        elif hasattr(self.container, "reject"):
+            self.container.reject()
+        elif hasattr(self.container, "close"):
+            self.container.close()
 
     def enterEvent(self, event):
         self._hovered = True
         self.setStyleSheet(
-            "#previewCard { background: rgba(255,255,255,0.12); border-radius: 8px; }"
+            "#previewCard { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px; }"
         )
         super().enterEvent(event)
 
     def leaveEvent(self, event):
         self._hovered = False
-        self.setStyleSheet("")
+        self.setStyleSheet(
+            "#previewCard { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; }"
+        )
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -1645,60 +1715,153 @@ class _PreviewCard(QFrame):
 
 
 class WindowPreviewPopup(QFrame):
-    """Popup that shows live window previews when hovering a dock icon."""
+    """Floating popup that shows live window previews positioned directly above the dockbar icon."""
     window_clicked = Signal(object)
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        super().__init__(parent)
         self.theme = theme
         self.setObjectName("windowPreviewPopup")
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+        self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
         self._cards = []
+        self._anchor_widget = None
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.timeout.connect(self._check_hide)
+
         self._layout = QHBoxLayout(self)
         self._layout.setContentsMargins(10, 10, 10, 10)
-        self._layout.setSpacing(6)
+        self._layout.setSpacing(8)
+        self.hide()
 
-    def show_previews(self, windows, anchor_pos: QPoint):
+    def show_previews(self, windows, anchor: Union[QWidget, QPoint]):
+        self._hide_timer.stop()
+
+        if isinstance(anchor, QWidget):
+            self._anchor_widget = anchor
+        else:
+            self._anchor_widget = None
+
         for c in self._cards:
+            c.hide()
+            c.setParent(None)
             c.deleteLater()
         self._cards.clear()
         while self._layout.count():
             child = self._layout.takeAt(0)
             w = child.widget()
             if w:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
+
+        if not windows:
+            self.hide()
+            return
 
         for win in windows:
             card = _PreviewCard(win, self.theme, self)
             card.clicked.connect(self._on_card_clicked)
+            card.closed.connect(lambda c=win: self._on_card_closed(c))
             self._cards.append(card)
             self._layout.addWidget(card)
 
-        self.hide()
-        self.adjustSize()
-        px = anchor_pos.x() - self.width() // 2
-        py = anchor_pos.y() - self.height() - 16
-        screen = QGuiApplication.primaryScreen()
-        if screen:
-            sg = screen.availableGeometry()
-            px = max(sg.left() + 4, min(px, sg.right() - self.width() - 4))
-            py = max(sg.top() + 4, py)
-        self.move(int(px), int(py))
+        num_cards = len(windows)
+        pop_w = 20 + num_cards * 184 + max(0, num_cards - 1) * 8
+        pop_h = 162
+        self.setFixedSize(pop_w, pop_h)
+        self._layout.activate()
+
+        desktop = self.parent() or (self._anchor_widget.window() if self._anchor_widget else None)
+
+        if isinstance(anchor, QWidget) and desktop:
+            btn_pos = anchor.mapTo(desktop, QPoint(0, 0))
+            icon_center_x = btn_pos.x() + anchor.width() // 2
+            icon_top_y = btn_pos.y()
+
+            # Center horizontally on the dock app icon
+            px = icon_center_x - pop_w // 2
+            margin = 8
+            max_x = max(margin, desktop.width() - pop_w - margin)
+            px = max(margin, min(px, max_x))
+
+            # Position directly above the dockbar
+            spacing = 8
+            py = icon_top_y - pop_h - spacing
+            if py < margin:
+                # Dock is at top or not enough space above: position below icon
+                py = icon_top_y + anchor.height() + spacing
+
+            self.move(int(px), int(py))
+        elif isinstance(anchor, QPoint):
+            px = anchor.x() - pop_w // 2
+            py = anchor.y() - pop_h - 8
+            if desktop:
+                margin = 8
+                px = max(margin, min(px, desktop.width() - pop_w - margin))
+                py = max(margin, min(py, desktop.height() - pop_h - margin))
+            self.move(int(px), int(py))
+        elif self._anchor_widget:
+            g_pos = self._anchor_widget.mapToGlobal(QPoint(self._anchor_widget.width() // 2, 0))
+            px = g_pos.x() - pop_w // 2
+            py = g_pos.y() - pop_h - 8
+            self.move(int(px), int(py))
+
         self.show()
         self.raise_()
         self.update()
+
+    def _on_card_closed(self, container):
+        desktop = self.parent() or (self._anchor_widget.window() if self._anchor_widget else None)
+        if desktop and hasattr(desktop, "window_manager") and self._anchor_widget:
+            remaining = [
+                c for c in desktop.window_manager.containers
+                if c != container and hasattr(self._anchor_widget, "_matches_app") and self._anchor_widget._matches_app(c.app_id or "")
+            ]
+            if remaining:
+                self.show_previews(remaining, self._anchor_widget)
+                return
+        self.hide()
 
     def _on_card_clicked(self, container):
         self.hide()
         self.window_clicked.emit(container)
 
+    def enterEvent(self, event):
+        self._hide_timer.stop()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.schedule_hide(250)
+        super().leaveEvent(event)
+
+    def schedule_hide(self, delay_ms: int = 300):
+        self._hide_timer.start(delay_ms)
+
+    def _check_hide(self):
+        if not self.isVisible():
+            return
+        if self.underMouse():
+            return
+        if self._anchor_widget is not None and self._anchor_widget.underMouse():
+            return
+        self.hide()
+        if self._anchor_widget and hasattr(self._anchor_widget, "_preview_visible"):
+            self._anchor_widget._preview_visible = False
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(30, 30, 40, 235))
-        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 10, 10)
+
+        # Frosted dark acrylic glass container
+        bg_color = QColor(18, 20, 28, 240)
+        border_color = QColor(255, 255, 255, 30)
+
+        painter.setPen(QPen(border_color, 1))
+        painter.setBrush(QBrush(bg_color))
+        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 12, 12)
         painter.end()
 
 
@@ -1740,56 +1903,96 @@ class DockAppButton(QPushButton):
             self._is_active = active
             self.update()
 
+    def event(self, event):
+        if event.type() == QEvent.ToolTip:
+            # If app has running windows or preview is visible, do not show native tooltip
+            if self.instance_count > 0 or getattr(self, "_preview_visible", False):
+                event.accept()
+                return True
+        return super().event(event)
+
     def enterEvent(self, event):
         if self.instance_count > 0:
             self._show_window_preview()
+        else:
+            desktop = self.window()
+            popup = getattr(desktop, "_dock_preview_popup", None)
+            if popup and popup.isVisible():
+                popup.hide()
         super().enterEvent(event)
 
     def leaveEvent(self, event):
         self._schedule_hide_preview()
         super().leaveEvent(event)
 
+    def _matches_app(self, check_id: str) -> bool:
+        if not check_id:
+            return False
+        app_id = self.app.get("id", "")
+        aid_clean = app_id.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+        w_clean = check_id.lower()
+        return (
+            aid_clean in w_clean or w_clean in aid_clean or
+            ("terminal" in aid_clean and "terminal" in w_clean) or
+            ("files" in aid_clean and "files" in w_clean) or
+            ("nautilus" in aid_clean and "files" in w_clean) or
+            ("settings" in aid_clean and "settings" in w_clean) or
+            ("store" in aid_clean and "store" in w_clean)
+        )
+
     def _show_window_preview(self):
+        # Hide any existing tooltip bubble immediately
+        QToolTip.hideText()
+
         desktop = self.window()
         if not desktop or not hasattr(desktop, "window_manager"):
             return
         wm = desktop.window_manager
-        app_id = self.app.get("id", "")
         all_containers = wm.containers if hasattr(wm, "containers") else []
-        windows = []
-        aid_clean = app_id.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
-        for c in all_containers:
-            w_clean = (c.app_id or "").lower()
-            if (aid_clean in w_clean or w_clean in aid_clean or
-                ("terminal" in aid_clean and "terminal" in w_clean) or
-                ("files" in aid_clean and "files" in w_clean) or
-                ("nautilus" in aid_clean and "files" in w_clean) or
-                ("settings" in aid_clean and "settings" in w_clean) or
-                ("store" in aid_clean and "store" in w_clean)):
-                windows.append(c)
-        if not windows:
+        matched_containers = [c for c in all_containers if self._matches_app(c.app_id or "")]
+        if not matched_containers:
             return
-        if self._preview_popup is None:
-            self._preview_popup = WindowPreviewPopup(self.theme, desktop)
-            self._preview_popup.window_clicked.connect(self._on_preview_clicked)
-        anchor = self.mapToGlobal(QPoint(self.width() // 2, 0))
-        self._preview_popup.show_previews(windows, anchor)
+
+        windows = []
+        for c in matched_containers:
+            windows.append(c)
+            for dlg in getattr(c, "child_dialogs", []):
+                if dlg and (dlg.isVisible() or not dlg.isHidden()) and dlg not in windows:
+                    windows.append(dlg)
+
+        # Shared popup per desktop instance
+        popup = getattr(desktop, "_dock_preview_popup", None)
+        if popup is None:
+            popup = WindowPreviewPopup(self.theme, desktop)
+            desktop._dock_preview_popup = popup
+
+        self._preview_popup = popup
+        try:
+            self._preview_popup.window_clicked.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        self._preview_popup.window_clicked.connect(self._on_preview_clicked)
+        self._preview_popup.show_previews(windows, self)
         self._preview_visible = True
 
     def _schedule_hide_preview(self):
         if self._preview_popup is not None:
-            QTimer.singleShot(400, self._really_hide_preview)
+            self._preview_popup.schedule_hide(250)
 
     def _really_hide_preview(self):
-        if self._preview_popup is not None and not self.underMouse():
-            popup = self._preview_popup
-            if popup and not popup.underMouse():
-                popup.hide()
-                self._preview_visible = False
+        if self._preview_popup is not None:
+            self._preview_popup._check_hide()
 
     def _on_preview_clicked(self, container):
         if container:
-            container.activate()
+            desktop = self.window()
+            if desktop and hasattr(desktop, "window_manager"):
+                desktop.window_manager.activate_window(container)
+            elif hasattr(container, "activate"):
+                container.activate()
+            elif hasattr(container, "activateWindow"):
+                container.activateWindow()
+                container.raise_()
 
     def _base_exec(self):
         exec_name = self.app.get("exec", "")
@@ -1798,6 +2001,7 @@ class DockAppButton(QPushButton):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            self.update()
         elif event.button() == Qt.MiddleButton:
             desktop = self.window()
             exec_name = self.app.get("exec", "")
@@ -1828,6 +2032,7 @@ class DockAppButton(QPushButton):
                 drag.setPixmap(pix)
                 drag.setHotSpot(hotspot)
                 self.setDown(False)
+                self.update()
                 drag.exec(Qt.CopyAction | Qt.MoveAction)
                 self._drag_start_pos = None
                 return
@@ -1835,6 +2040,7 @@ class DockAppButton(QPushButton):
 
     def mouseReleaseEvent(self, event):
         self._drag_start_pos = None
+        self.update()
         super().mouseReleaseEvent(event)
 
     def contextMenuEvent(self, event):
@@ -1864,17 +2070,25 @@ class DockAppButton(QPushButton):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
+        is_pressed = self.isDown()
+
         if self._is_active:
             painter.setPen(Qt.NoPen)
             accent = QColor(self.theme.accent)
-            accent.setAlpha(40)
+            accent.setAlpha(50 if is_pressed else 40)
             painter.setBrush(QBrush(accent))
-            painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), 8, 8)
+            margin_adj = 4 if is_pressed else 2
+            painter.drawRoundedRect(self.rect().adjusted(margin_adj, margin_adj, -margin_adj, -margin_adj), 7 if is_pressed else 8, 7 if is_pressed else 8)
+        elif is_pressed:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(255, 255, 255, 25))
+            painter.drawRoundedRect(self.rect().adjusted(3, 3, -3, -3), 7, 7)
 
-        icon_size = 28
+        # Scale down slightly when mouse is held down for tactile click feedback
+        icon_size = 23 if is_pressed else 28
         pixmap = self.qicon.pixmap(icon_size, icon_size)
         x = (self.width() - icon_size) // 2
-        y = (self.height() - icon_size) // 2 - (2 if self.instance_count > 0 else 0)
+        y = (self.height() - icon_size) // 2 - (2 if self.instance_count > 0 else 0) + (1 if is_pressed else 0)
         painter.drawPixmap(x, y, pixmap)
 
         if self.instance_count > 0:
@@ -1882,7 +2096,7 @@ class DockAppButton(QPushButton):
             accent_col = QColor(self.theme.accent)
             painter.setBrush(QBrush(accent_col))
 
-            dot_y = self.height() - 5.0
+            dot_y = self.height() - (4.0 if is_pressed else 5.0)
             if self.instance_count == 1:
                 dot_w = 4.0
                 dot_h = 4.0
@@ -2480,7 +2694,7 @@ class QuickSettingsFlyout(QFrame):
         self.vol_icon = QLabel()
         self.vol_icon.setFixedSize(18, 18)
         self.vol_icon.setPixmap(SvgIconHelper.pixmap("volume_high", theme.text, 16))
-        self.vol_slider = QSlider(Qt.Horizontal)
+        self.vol_slider = QVitreSlider(Qt.Horizontal, theme=theme)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(65)
         self.vol_label = QLabel("%65")
@@ -2496,7 +2710,7 @@ class QuickSettingsFlyout(QFrame):
         self.bright_icon = QLabel()
         self.bright_icon.setFixedSize(18, 18)
         self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", theme.text, 16))
-        self.bright_slider = QSlider(Qt.Horizontal)
+        self.bright_slider = QVitreSlider(Qt.Horizontal, theme=theme)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(80)
         self.bright_label = QLabel("%80")
@@ -3161,6 +3375,16 @@ class FullscreenBlurOverlay(QWidget):
     blur_opacity = Property(float, get_blur_opacity, set_blur_opacity)
 
     def mousePressEvent(self, event):
+        if hasattr(self, "_active_dialog") and self._active_dialog:
+            try:
+                dlg = self._active_dialog
+                self._active_dialog = None
+                if dlg and hasattr(dlg, "reject"):
+                    dlg.reject()
+                event.accept()
+                return
+            except Exception:
+                pass
         desktop = self.window()
         if desktop is None:
             desktop = self.parentWidget()

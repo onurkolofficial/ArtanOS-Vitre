@@ -16,7 +16,9 @@ app = QApplication.instance()
 if not app:
     app = QApplication(sys.argv)
 
-from src.vitre_shell.window_manager.container import VitreWindowContainer, VitreTitleBar, WindowState
+from src.vitre_shell.window_manager.container import (
+    VitreWindowContainer, VitreTitleBar, WindowState, WindowAnimationOverlay
+)
 from src.vitre_shell.window_manager.manager import VitreWindowManager
 
 
@@ -447,6 +449,124 @@ class TestVitreWindowManager(unittest.TestCase):
         self.assertEqual(btn.instance_count, 3)
 
         btn.deleteLater()
+
+    def test_maximize_and_restore_animation(self):
+        """Tests explicit maximize and restore animation initiation and completion."""
+        container = self.wm.open_app(
+            app_id="test-anim-max",
+            title="Anim Max Test",
+            content_factory=lambda: QLabel("Content"),
+            initial_size=QSize(700, 450)
+        )
+
+        # Trigger animated maximize
+        container.maximize(animate=True)
+        self.assertEqual(container.window_state, WindowState.MAXIMIZED)
+        self.assertIsNotNone(container._geom_anim)
+        self.assertEqual(container._geom_anim.duration(), container._anim_duration_ms)
+        self.assertTrue(container._is_animating_geometry)
+
+        # Fast forward animation to finish
+        container._geom_anim.setCurrentTime(container._anim_duration_ms)
+        expected_y = 36 + 6
+        self.assertEqual(container.y(), expected_y)
+        self.assertEqual(container.width(), self.mock_desktop.width())
+        self.assertEqual(container.titlebar.btn_max.toolTip(), "Önceki Boyut")
+
+        # Trigger animated restore
+        container.restore(animate=True)
+        self.assertIsNotNone(container._geom_anim)
+        container._geom_anim.setCurrentTime(container._anim_duration_ms)
+        self.assertEqual(container.window_state, WindowState.NORMAL)
+        self.assertEqual(container.width(), 700)
+        self.assertEqual(container.height(), 450)
+        self.assertEqual(container.titlebar.btn_max.toolTip(), "Ekranı Kapla")
+
+    def test_minimize_and_restore_overlay_animation(self):
+        """Tests snapshot overlay creation and animation during minimize and un-minimize."""
+        from PySide6.QtGui import QPixmap
+        container = self.wm.open_app(
+            app_id="test-anim-min",
+            title="Anim Min Test",
+            content_factory=lambda: QLabel("Content"),
+            initial_size=QSize(600, 400)
+        )
+
+        dummy_pix = QPixmap(600, 400)
+        dummy_pix.fill(Qt.blue)
+        container._cached_preview_pixmap = dummy_pix
+
+        # Minimize with animation
+        container.minimize(animate=True)
+        self.assertEqual(container.window_state, WindowState.MINIMIZED)
+        self.assertTrue(container.isHidden())
+        self.assertIsNotNone(container._current_overlay)
+        self.assertIsInstance(container._current_overlay, WindowAnimationOverlay)
+
+        # Restore from minimized with animation
+        container.restore_from_minimized(animate=True)
+        self.assertIsNotNone(container._current_overlay)
+
+        # Stop animation and clean up
+        container._stop_animations()
+
+    def test_window_animation_overlay_properties(self):
+        """Tests WindowAnimationOverlay opacity properties and stop functionality."""
+        from PySide6.QtGui import QPixmap
+        pix = QPixmap(200, 150)
+        pix.fill(Qt.red)
+        overlay = WindowAnimationOverlay(pix, parent=self.mock_desktop)
+        self.assertEqual(overlay.get_opacity(), 1.0)
+
+        overlay.set_opacity(0.4)
+        self.assertAlmostEqual(overlay.get_opacity(), 0.4, places=2)
+
+        overlay.stop()
+        self.assertIsNone(overlay._anim_group)
+        overlay.deleteLater()
+
+    def test_get_dock_target_rect_fallback(self):
+        """Tests fallback dock rectangle calculation in container and window manager."""
+        rect = self.wm.get_dock_app_rect("unknown-app")
+        self.assertTrue(rect.isValid())
+        self.assertGreater(rect.y(), 0)
+
+    def test_titlebar_buttons_animation_trigger(self):
+        """Tests that clicking titlebar buttons btn_max and btn_min properly triggers animations without being overridden by Qt signal boolean."""
+        from PySide6.QtGui import QPixmap
+        container = self.wm.open_app(
+            app_id="test-btn-trigger",
+            title="Btn Trigger Test",
+            content_factory=lambda: QLabel("Content"),
+            initial_size=QSize(640, 420)
+        )
+
+        dummy_pix = QPixmap(640, 420)
+        dummy_pix.fill(Qt.green)
+        container._cached_preview_pixmap = dummy_pix
+
+        # Enable animations explicitly for this test
+        container.animations_enabled = True
+
+        # Ensure _should_animate returns True
+        orig_should = container._should_animate
+        container._should_animate = lambda anim=None: True
+
+        # Click maximize button
+        container.titlebar.btn_max.click()
+        self.assertEqual(container.window_state, WindowState.MAXIMIZED)
+        self.assertIsNotNone(container._geom_anim)
+        self.assertTrue(container._is_animating_geometry)
+        container._geom_anim.setCurrentTime(container._anim_duration_ms)
+
+        # Click minimize button
+        container.titlebar.btn_min.click()
+        self.assertEqual(container.window_state, WindowState.MINIMIZED)
+        self.assertTrue(container.isHidden())
+        self.assertIsNotNone(container._current_overlay)
+
+        container._stop_animations()
+        container._should_animate = orig_should
 
 
 if __name__ == "__main__":

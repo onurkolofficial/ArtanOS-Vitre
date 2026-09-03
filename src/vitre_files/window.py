@@ -384,11 +384,9 @@ class FilesContentWidget(QWidget):
         QShortcut(QKeySequence("Ctrl+X"), self, self._action_cut)
         QShortcut(QKeySequence("Ctrl+V"), self, self._action_paste)
         QShortcut(QKeySequence("F2"), self, self._action_rename)
-        for seq in ("Delete", "Del"):
-            sc = QShortcut(QKeySequence(seq), self, self._action_delete)
-            sc.setContext(Qt.ShortcutContext.WindowShortcut)
-        sc_k = QShortcut(QKeySequence(Qt.Key.Key_Delete), self, self._action_delete)
-        sc_k.setContext(Qt.ShortcutContext.WindowShortcut)
+        self.del_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Delete), self)
+        self.del_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.del_shortcut.activated.connect(self._action_delete)
         QShortcut(QKeySequence("Alt+Return"), self, self._action_properties)
 
     def _set_view_mode(self, mode: ViewMode):
@@ -507,7 +505,7 @@ class FilesContentWidget(QWidget):
             self.service.refresh()
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
             fw = QApplication.focusWidget()
             if fw is not None and isinstance(fw, QLineEdit) and fw.hasFocus() and not fw.isReadOnly():
                 if getattr(fw, "objectName", lambda: "")() in ("cardNameEdit", "desktopShortcutEdit"):

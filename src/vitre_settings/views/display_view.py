@@ -11,6 +11,7 @@ from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
 from src.vitre_settings.widgets.display_canvas import DisplayArrangementCanvas
 from src.vitre_settings.widgets.dropdown import QVitreDropDown
+from src.vitre_settings.widgets import QVitreSlider
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.brightness import brightness_service
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
@@ -278,7 +279,7 @@ class DisplayView(QWidget):
 
         # Brightness Slider
         bright_box = QHBoxLayout()
-        bright_slider = QSlider(Qt.Horizontal)
+        bright_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
         bright_slider.setRange(10, 100)
         bright_slider.setValue(brightness_service.brightness)
         bright_slider.setStyleSheet("min-width: 200px;")
@@ -303,7 +304,7 @@ class DisplayView(QWidget):
 
         if is_nl_on:
             temp_box = QHBoxLayout()
-            temp_slider = QSlider(Qt.Horizontal)
+            temp_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
             temp_slider.setRange(20, 90)
             temp_slider.setValue(self.night_light_temp)
             temp_slider.setStyleSheet("min-width: 200px;")

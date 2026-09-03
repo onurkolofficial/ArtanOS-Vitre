@@ -1,21 +1,465 @@
 """
 Vitre Settings - About Artan Linux View (Artan Linux Hakkında)
+Features an authentic, modern Neofetch dashboard alongside detailed OS, hardware, and developer sections.
 """
 
+import os
+import subprocess
+from pathlib import Path
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QGridLayout
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
+    QGridLayout, QProgressBar, QApplication
 )
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QTimer
+from PySide6.QtGui import QPainter, QPainterPath, QLinearGradient, QColor, QPen, QBrush
 from src.vitre_settings.widgets.cards import SettingCard, StatusBadge
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.system_info import system_info_service
+from src.vitre_shell.services.neofetch import neofetch_service
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 
 
+class ArtanPrismLogoWidget(QWidget):
+    """Renders a high-resolution vector Artan Linux delta prism with smooth glowing gradient."""
+    def __init__(self, size: int = 110, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(size, size)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        w = float(self.width())
+        h = float(self.height())
+
+        path = QPainterPath()
+        # Outer triangle
+        path.moveTo(w * 0.5, h * 0.08)
+        path.lineTo(w * 0.08, h * 0.88)
+        path.lineTo(w * 0.92, h * 0.88)
+        path.closeSubpath()
+
+        # Inner triangle
+        path.moveTo(w * 0.5, h * 0.30)
+        path.lineTo(w * 0.76, h * 0.76)
+        path.lineTo(w * 0.24, h * 0.76)
+        path.closeSubpath()
+        path.setFillRule(Qt.FillRule.OddEvenFill)
+
+        grad = QLinearGradient(0, 0, w, h)
+        grad.setColorAt(0.0, QColor("#38bdf8"))
+        grad.setColorAt(0.5, QColor("#2563eb"))
+        grad.setColorAt(1.0, QColor("#6366f1"))
+
+        painter.setBrush(QBrush(grad))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.drawPath(path)
+
+
+class NeofetchPaletteWidget(QWidget):
+    """Displays 16 terminal color blocks in two rows matching classic Neofetch output."""
+    COLORS_STD = ["#1e293b", "#ef4444", "#10b981", "#f59e0b", "#3b82f6", "#a855f7", "#06b6d4", "#cbd5e1"]
+    COLORS_BRIGHT = ["#64748b", "#f87171", "#34d399", "#fbbf24", "#60a5fa", "#c084fc", "#22d3ee", "#ffffff"]
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedHeight(34)
+        self.setFixedWidth(160)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        size = 14
+        spacing = 5
+        start_x = 4
+
+        # Row 1: Standard ANSI
+        for i, hex_c in enumerate(self.COLORS_STD):
+            x = start_x + i * (size + spacing)
+            y = 2
+            painter.setBrush(QBrush(QColor(hex_c)))
+            painter.setPen(QPen(QColor(255, 255, 255, 30), 1))
+            painter.drawRoundedRect(x, y, size, size, 3, 3)
+
+        # Row 2: Bright ANSI
+        for i, hex_c in enumerate(self.COLORS_BRIGHT):
+            x = start_x + i * (size + spacing)
+            y = 18
+            painter.setBrush(QBrush(QColor(hex_c)))
+            painter.setPen(QPen(QColor(255, 255, 255, 30), 1))
+            painter.drawRoundedRect(x, y, size, size, 3, 3)
+
+
+class NeofetchCard(QFrame):
+    """
+    Modern frosted glass Neofetch dashboard featuring Artan Linux prism logo,
+    system specifications grid, terminal color swatches, RAM bar, and quick action buttons.
+    """
+    def __init__(self, theme=None, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self._init_ui()
+        self.refresh_data()
+
+    def _init_ui(self):
+        tokens = get_theme_tokens(self.theme)
+        self.setObjectName("neofetchCard")
+        self.setStyleSheet(f"""
+            QFrame#neofetchCard {{
+                background: {tokens['card_bg']};
+                border: 1px solid {tokens['card_border']};
+                border-radius: 14px;
+            }}
+        """)
+
+        main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(16, 14, 16, 16)
+        main_layout.setSpacing(12)
+
+        # 1. Terminal Window Header Bar (dots + title + actions)
+        term_bar = QHBoxLayout()
+        term_bar.setContentsMargins(0, 0, 0, 4)
+        term_bar.setSpacing(8)
+
+        # Terminal Dots (● ● ●)
+        dots_layout = QHBoxLayout()
+        dots_layout.setSpacing(6)
+        for dot_color in ["#ef4444", "#f59e0b", "#10b981"]:
+            dot = QLabel()
+            dot.setFixedSize(10, 10)
+            dot.setStyleSheet(f"background: {dot_color}; border-radius: 5px; border: none;")
+            dots_layout.addWidget(dot)
+        term_bar.addLayout(dots_layout)
+
+        # Prompt Title: user@hostname: ~ (artanfetch)
+        self.lbl_term_title = QLabel("artan@artan-desktop: ~ (artanfetch)")
+        self.lbl_term_title.setStyleSheet(f"""
+            font-family: monospace, "Fira Code", "Courier New";
+            font-size: 11.5px;
+            font-weight: 600;
+            color: {tokens.get('accent', '#38bdf8')};
+            background: transparent;
+            border: none;
+            margin-left: 6px;
+        """)
+        term_bar.addWidget(self.lbl_term_title)
+        term_bar.addStretch(1)
+
+        # Action: Copy Text Output Button
+        self.btn_copy = QPushButton("  Çıktıyı Kopyala")
+        self.btn_copy.setCursor(Qt.PointingHandCursor)
+        self.btn_copy.setIcon(SvgIconHelper.icon("copy", tokens['btn_text'], 13))
+        self.btn_copy.setIconSize(QSize(13, 13))
+        self.btn_copy.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                border: 1px solid {tokens['btn_border']};
+                color: {tokens['btn_text']};
+                padding: 4px 10px;
+                border-radius: 6px;
+                font-size: 11.5px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+                border-color: {tokens['btn_hover_border']};
+                color: {tokens['btn_hover_text']};
+            }}
+        """)
+        self.btn_copy.clicked.connect(self._on_copy_text)
+        term_bar.addWidget(self.btn_copy)
+
+        # Action: Open in Terminal Button
+        self.btn_open_term = QPushButton("  Terminalde Aç")
+        self.btn_open_term.setCursor(Qt.PointingHandCursor)
+        self.btn_open_term.setIcon(SvgIconHelper.icon("terminal", tokens['btn_text'], 13))
+        self.btn_open_term.setIconSize(QSize(13, 13))
+        self.btn_open_term.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                border: 1px solid {tokens['btn_border']};
+                color: {tokens['btn_text']};
+                padding: 4px 10px;
+                border-radius: 6px;
+                font-size: 11.5px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+                border-color: {tokens['btn_hover_border']};
+                color: {tokens['btn_hover_text']};
+            }}
+        """)
+        self.btn_open_term.clicked.connect(self._on_open_in_terminal)
+        term_bar.addWidget(self.btn_open_term)
+
+        # Action: Refresh Button
+        self.btn_refresh = QPushButton()
+        self.btn_refresh.setFixedSize(26, 26)
+        self.btn_refresh.setToolTip("Bilgileri Yenile")
+        self.btn_refresh.setCursor(Qt.PointingHandCursor)
+        self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", tokens['btn_text'], 13))
+        self.btn_refresh.setIconSize(QSize(13, 13))
+        self.btn_refresh.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['btn_bg']};
+                border: 1px solid {tokens['btn_border']};
+                border-radius: 6px;
+            }}
+            QPushButton:hover {{
+                background: {tokens['btn_hover_bg']};
+                border-color: {tokens['btn_hover_border']};
+            }}
+        """)
+        self.btn_refresh.clicked.connect(self.refresh_data)
+        term_bar.addWidget(self.btn_refresh)
+
+        main_layout.addLayout(term_bar)
+
+        # Horizontal separator
+        sep = QFrame()
+        sep.setFrameShape(QFrame.HLine)
+        sep.setStyleSheet(f"background: {tokens['card_border']}; max-height: 1px; border: none;")
+        main_layout.addWidget(sep)
+
+        # 2. Content Row (Left: Logo + Palette | Right: Neofetch Specs)
+        content_row = QHBoxLayout()
+        content_row.setSpacing(24)
+        content_row.setContentsMargins(4, 8, 4, 4)
+
+        # Left Column: Logo + Brand + Palette
+        left_col = QVBoxLayout()
+        left_col.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
+        left_col.setSpacing(8)
+
+        self.logo_widget = ArtanPrismLogoWidget(110)
+        left_col.addWidget(self.logo_widget, 0, Qt.AlignHCenter)
+
+        self.lbl_brand_name = QLabel("Artan Linux 1.0")
+        self.lbl_brand_name.setStyleSheet(f"""
+            font-size: 13.5px;
+            font-weight: 700;
+            color: {tokens['text_main']};
+            background: transparent;
+            border: none;
+        """)
+        left_col.addWidget(self.lbl_brand_name, 0, Qt.AlignHCenter)
+
+        self.lbl_brand_sub = QLabel("Vitre Desktop Environment")
+        self.lbl_brand_sub.setStyleSheet(f"""
+            font-size: 11px;
+            color: {tokens['text_secondary']};
+            background: transparent;
+            border: none;
+        """)
+        left_col.addWidget(self.lbl_brand_sub, 0, Qt.AlignHCenter)
+
+        left_col.addSpacing(6)
+        self.palette_widget = NeofetchPaletteWidget()
+        left_col.addWidget(self.palette_widget, 0, Qt.AlignHCenter)
+        left_col.addStretch(1)
+
+        content_row.addLayout(left_col, 0)
+
+        # Right Column: Neofetch Specs Grid
+        right_col = QVBoxLayout()
+        right_col.setSpacing(8)
+
+        # Header user@host
+        self.lbl_user_host = QLabel("artan@artan-desktop")
+        self.lbl_user_host.setStyleSheet(f"""
+            font-size: 14px;
+            font-weight: 700;
+            color: {tokens.get('accent', '#38bdf8')};
+            background: transparent;
+            border: none;
+        """)
+        right_col.addWidget(self.lbl_user_host)
+
+        # Spec Rows Grid
+        self.grid = QGridLayout()
+        self.grid.setHorizontalSpacing(14)
+        self.grid.setVerticalSpacing(6)
+
+        self.spec_labels = {}
+        fields = [
+            ("os", "İşletim Sistemi (OS):"),
+            ("host", "Cihaz (Host):"),
+            ("kernel", "Linux Çekirdeği:"),
+            ("uptime", "Çalışma Süresi:"),
+            ("packages", "Paketler:"),
+            ("shell", "Kabuk (Shell):"),
+            ("resolution", "Çözünürlük:"),
+            ("de", "Masaüstü (DE):"),
+            ("wm", "Pencere Yöneticisi:"),
+            ("theme", "Tema:"),
+            ("cpu", "İşlemci (CPU):"),
+            ("gpu", "Grafik (GPU):"),
+            ("memory", "Bellek (RAM):"),
+            ("disk", "Depolama Alanı:"),
+        ]
+
+        tokens_sec = tokens['text_secondary']
+        tokens_main = tokens['text_main']
+
+        for row, (key, label_text) in enumerate(fields):
+            lbl_key = QLabel(f"<b>{label_text}</b>")
+            lbl_key.setStyleSheet(f"font-size: 11.5px; color: {tokens_sec}; background: transparent; border: none;")
+            
+            lbl_val = QLabel("—")
+            lbl_val.setStyleSheet(f"font-size: 11.5px; color: {tokens_main}; background: transparent; border: none;")
+            lbl_val.setTextInteractionFlags(Qt.TextSelectableByMouse)
+
+            self.grid.addWidget(lbl_key, row, 0)
+            self.grid.addWidget(lbl_val, row, 1)
+            self.spec_labels[key] = lbl_val
+
+        # RAM visual mini progress bar
+        self.mem_bar = QProgressBar()
+        self.mem_bar.setFixedHeight(6)
+        self.mem_bar.setTextVisible(False)
+        self.mem_bar.setStyleSheet(f"""
+            QProgressBar {{
+                background: {tokens['card_border']};
+                border: none;
+                border-radius: 3px;
+            }}
+            QProgressBar::chunk {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #38bdf8, stop:1 #2563eb);
+                border-radius: 3px;
+            }}
+        """)
+        # Insert mem_bar right after memory row (row 12)
+        mem_row = 12
+        self.grid.addWidget(self.mem_bar, mem_row, 2)
+
+        right_col.addLayout(self.grid)
+        content_row.addLayout(right_col, 1)
+
+        main_layout.addLayout(content_row)
+
+    def refresh_data(self):
+        """Re-queries neofetch service and updates GUI labels."""
+        info = neofetch_service.get_info()
+
+        user = info.get("user", "artan")
+        host = info.get("hostname", "artan-pc")
+        self.lbl_term_title.setText(f"{user}@{host}: ~ (artanfetch)")
+        self.lbl_user_host.setText(f"{user}@{host}")
+
+        # Update spec values
+        if "os" in self.spec_labels:
+            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0 (Vitre DE)"))
+        if "host" in self.spec_labels:
+            self.spec_labels["host"].setText(info.get("host", "Artan Linux Desktop PC"))
+        if "kernel" in self.spec_labels:
+            self.spec_labels["kernel"].setText(info.get("kernel", "6.18.33-linos-amd64"))
+        if "uptime" in self.spec_labels:
+            self.spec_labels["uptime"].setText(info.get("uptime", "4s 12dk"))
+        if "packages" in self.spec_labels:
+            self.spec_labels["packages"].setText(info.get("packages", "1420 (dpkg)"))
+        if "shell" in self.spec_labels:
+            self.spec_labels["shell"].setText(info.get("shell", "bash 5.2"))
+        if "resolution" in self.spec_labels:
+            self.spec_labels["resolution"].setText(info.get("resolution", "1920x1080"))
+        if "de" in self.spec_labels:
+            self.spec_labels["de"].setText(info.get("de", "Vitre Shell (Qt6 Acrylic)"))
+        if "wm" in self.spec_labels:
+            self.spec_labels["wm"].setText(info.get("wm", "Labwc (Wayland Compositor)"))
+        if "theme" in self.spec_labels:
+            self.spec_labels["theme"].setText(info.get("theme", "Vitre Acrylic Glass [Dark]"))
+        if "cpu" in self.spec_labels:
+            self.spec_labels["cpu"].setText(info.get("cpu", "Intel Core i7-13700H"))
+        if "gpu" in self.spec_labels:
+            self.spec_labels["gpu"].setText(info.get("gpu", "Intel Iris Xe Graphics"))
+
+        # Memory
+        mem_used = info.get("mem_used_mb", 2100)
+        mem_total = info.get("mem_total_mb", 16384)
+        mem_pct = info.get("mem_percent", 18)
+        if "memory" in self.spec_labels:
+            self.spec_labels["memory"].setText(f"{mem_used} MiB / {mem_total} MiB (%{mem_pct})")
+        self.mem_bar.setValue(min(100, max(0, mem_pct)))
+
+        # Disk
+        disk_tot = info.get("disk_total_gb", 512)
+        disk_free = info.get("disk_free_gb", 214)
+        disk_used = disk_tot - disk_free
+        if "disk" in self.spec_labels:
+            self.spec_labels["disk"].setText(f"{disk_free} GB Boş / {disk_tot} GB ({disk_used} GB Kullanılıyor)")
+
+    def _on_copy_text(self):
+        """Copies plain text Neofetch output to system clipboard."""
+        plain_text = neofetch_service.render_plain_text()
+        clipboard = QApplication.clipboard()
+        if clipboard:
+            clipboard.setText(plain_text)
+
+        tokens = get_theme_tokens(self.theme)
+        self.btn_copy.setText("  ✓ Kopyalandı!")
+        self.btn_copy.setIcon(SvgIconHelper.icon("check", "#10b981", 13))
+        self.btn_copy.setStyleSheet(f"""
+            QPushButton {{
+                background: rgba(16, 185, 129, 0.15);
+                border: 1px solid #10b981;
+                color: #10b981;
+                padding: 4px 10px;
+                border-radius: 6px;
+                font-size: 11.5px;
+                font-weight: 600;
+            }}
+        """)
+
+        def _reset_btn():
+            self.btn_copy.setText("  Çıktıyı Kopyala")
+            self.btn_copy.setIcon(SvgIconHelper.icon("copy", tokens['btn_text'], 13))
+            self.btn_copy.setStyleSheet(f"""
+                QPushButton {{
+                    background: {tokens['btn_bg']};
+                    border: 1px solid {tokens['btn_border']};
+                    color: {tokens['btn_text']};
+                    padding: 4px 10px;
+                    border-radius: 6px;
+                    font-size: 11.5px;
+                    font-weight: 500;
+                }}
+                QPushButton:hover {{
+                    background: {tokens['btn_hover_bg']};
+                    border-color: {tokens['btn_hover_border']};
+                    color: {tokens['btn_hover_text']};
+                }}
+            """)
+
+        QTimer.singleShot(2200, _reset_btn)
+
+    def _on_open_in_terminal(self):
+        """Launches terminal application executing artanfetch."""
+        try:
+            # 1. Look for vitre-terminal
+            if os.name != "nt":
+                if os.path.exists("/usr/bin/vitre-terminal"):
+                    subprocess.Popen(["/usr/bin/vitre-terminal", "-e", "artanfetch"])
+                    return
+                elif os.path.exists("/usr/bin/x-terminal-emulator"):
+                    subprocess.Popen(["/usr/bin/x-terminal-emulator", "-e", "artanfetch"])
+                    return
+            # Development fallback
+            cur_dir = Path(__file__).resolve().parent.parent.parent.parent
+            script_path = cur_dir / "src" / "vitre_shell" / "services" / "neofetch.py"
+            if os.name == "nt":
+                subprocess.Popen(f'start cmd /k python "{script_path}"', shell=True)
+            else:
+                subprocess.Popen(["python3", str(script_path)])
+        except Exception:
+            pass
+
+
 class AboutView(QWidget):
     """
-    About Artan Linux view: OS version, kernel, hardware specifications, developer credentials, and update checker.
+    About Artan Linux view:
+    Modern Neofetch dashboard, operating system specifications, developer credentials, and update checker.
     """
     def __init__(self, parent=None, theme=None):
         super().__init__(parent)
@@ -64,7 +508,15 @@ class AboutView(QWidget):
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
-        # 2. Operating System & Software Info
+        # 2. Modern Neofetch System Information Dashboard
+        self.sec_neofetch = QLabel("Sistem Özeti (Neofetch)")
+        self.sec_neofetch.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_neofetch)
+
+        self.neofetch_card = NeofetchCard(theme=self.theme, parent=self)
+        layout.addWidget(self.neofetch_card)
+
+        # 3. Operating System & Software Info (Preserved for compatibility)
         self.sec_os = QLabel("İşletim Sistemi ve Masaüstü Yazılımları")
         self.sec_os.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_os)
@@ -92,7 +544,7 @@ class AboutView(QWidget):
         card_os.add_widget(self._wrap_layout(os_grid))
         layout.addWidget(card_os)
 
-        # 3. Hardware Specifications
+        # 4. Hardware Specifications (Preserved for compatibility)
         self.sec_hw = QLabel("Donanım ve Sistem Özellikleri")
         self.sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_hw)
@@ -122,7 +574,7 @@ class AboutView(QWidget):
         card_hw.add_widget(self._wrap_layout(hw_grid))
         layout.addWidget(card_hw)
 
-        # 4. Developer and Legal Credits
+        # 5. Developer and Legal Credits
         self.sec_dev = QLabel("Geliştirici ve Telif Hakları")
         self.sec_dev.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_dev)
@@ -166,7 +618,7 @@ class AboutView(QWidget):
         card_dev.add_widget(self._wrap_layout(dev_layout))
         layout.addWidget(card_dev)
 
-        # 5. Artificial Intelligence Notice (Yapay Zeka Bildirimi)
+        # 6. Artificial Intelligence Notice (Yapay Zeka Bildirimi)
         self.sec_ai = QLabel("Yapay Zeka")
         self.sec_ai.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_ai)
@@ -178,7 +630,7 @@ class AboutView(QWidget):
 
         ai_icon_lbl = QLabel()
         ai_icon_lbl.setFixedSize(36, 36)
-        ai_icon_lbl.setStyleSheet(f"background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px;")
+        ai_icon_lbl.setStyleSheet("background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px;")
         ai_icon_lbl.setAlignment(Qt.AlignCenter)
         ai_icon_lbl.setPixmap(SvgIconHelper.pixmap("zap", "#38bdf8", 18))
         ai_layout.addWidget(ai_icon_lbl, 0, Qt.AlignVCenter)
@@ -216,4 +668,3 @@ class AboutView(QWidget):
             self.btn_report.setStyleSheet("background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #10b981; padding: 6px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;")
         except Exception as e:
             self.btn_report.setText("Hata")
-

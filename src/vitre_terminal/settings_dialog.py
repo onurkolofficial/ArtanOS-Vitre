@@ -22,6 +22,7 @@ from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, di
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config as shell_config
 from src.vitre_shell.qvitre.dropdown import QVitreDropDown
+from src.vitre_shell.qvitre.slider import QVitreSlider
 
 RESIZE_MARGIN = 8
 
@@ -106,14 +107,31 @@ class TerminalSettingsDialog(QMainWindow):
     remains interactive and window doesn't hide on focus loss.
     """
     def __init__(self, parent=None):
-        super().__init__(parent)
+        # Resolve desktop parent so settings dialog lives on the desktop canvas and never hides behind it
+        desktop = None
+        curr = parent
+        while curr:
+            try:
+                from src.vitre_shell.window_manager.container import VitreWindowContainer
+                if isinstance(curr, VitreWindowContainer):
+                    desktop = curr.parentWidget()
+                    break
+                if hasattr(curr, "window_manager") or hasattr(curr, "bridge"):
+                    desktop = curr
+                    break
+            except Exception:
+                pass
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+        if not desktop and parent:
+            desktop = parent.window()
+
+        super().__init__(desktop or parent)
         self.config = terminal_config
         self.setWindowTitle("Vitre Terminal Ayarları")
         self.resize(740, 580)
         self.setMinimumSize(620, 440)
         self.setWindowModality(Qt.WindowModality.NonModal)
-        # Frameless translucent top-level Window — focus loss must NOT hide it
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        self.setWindowFlags(Qt.WindowType.SubWindow | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
@@ -125,6 +143,7 @@ class TerminalSettingsDialog(QMainWindow):
         self._resizing = False
         self._resize_edge = 0
         self._drag_pos: QPoint | None = None
+        self._initial_positioned = False
 
         # Blur & theme
         self._blur_enabled = bool(self.config.blur_enabled)
@@ -134,10 +153,23 @@ class TerminalSettingsDialog(QMainWindow):
         except Exception:
             pass
         self._tokens = get_theme_tokens()
-
         self._init_ui()
         self._apply_theme_tokens()
         self._update_preview_text()
+
+        # Connect to parent VitreWindowContainer
+        self._parent_container = None
+        curr = parent
+        while curr:
+            try:
+                from src.vitre_shell.window_manager.container import VitreWindowContainer
+                if isinstance(curr, VitreWindowContainer):
+                    self._parent_container = curr
+                    curr.register_child_dialog(self, is_modal=False)
+                    break
+            except Exception:
+                pass
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
 
     # QDialog compatibility shims (now QWidget-based)
     def accept(self):
@@ -450,7 +482,7 @@ class TerminalSettingsDialog(QMainWindow):
         opacity_lbl.setFixedWidth(140)
         opacity_layout.addWidget(opacity_lbl)
 
-        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider = QVitreSlider(Qt.Orientation.Horizontal)
         self.opacity_slider.setRange(50, 100)
         self.opacity_slider.setValue(int(self.config.opacity * 100))
         self.opacity_slider.valueChanged.connect(self._on_opacity_slider)
@@ -564,7 +596,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.size_spin.valueChanged.connect(self._on_font_size_changed)
         size_layout.addWidget(self.size_spin)
 
-        self.size_slider = QSlider(Qt.Orientation.Horizontal)
+        self.size_slider = QVitreSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(8, 36)
         self.size_slider.setValue(self.config.font_size)
         self.size_slider.valueChanged.connect(self.size_spin.setValue)
@@ -975,3 +1007,49 @@ class TerminalSettingsDialog(QMainWindow):
         elif self._resize_edge & 8:
             geo.setHeight(max(min_h, geo.height() + dy))
         self.setGeometry(geo)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, "_initial_positioned", False):
+            self._initial_positioned = True
+            p = self.parentWidget()
+            if self._parent_container:
+                cg = self._parent_container.geometry()
+                cx = cg.x() + (cg.width() - self.width()) // 2
+                cy = cg.y() + (cg.height() - self.height()) // 2
+                self.move(max(10, cx), max(40, cy))
+            elif p:
+                cx = (p.width() - self.width()) // 2
+                cy = (p.height() - self.height()) // 2
+                self.move(max(10, cx), max(40, cy))
+        self.raise_()
+        self.update()
+        if hasattr(self, "_parent_container") and self._parent_container:
+            self._parent_container.register_child_dialog(self, is_modal=False)
+
+    def closeEvent(self, event):
+        if hasattr(self, "_parent_container") and self._parent_container:
+            self._parent_container.unregister_child_dialog(self)
+        super().closeEvent(event)
+
+    def paintEvent(self, event):
+        from src.vitre_shell.core.blur import SharedBlurProvider
+        painter = QPainter(self)
+        is_light = self._tokens.get("is_light", False)
+        tint = QColor(248, 250, 252, 170) if is_light else QColor(15, 20, 30, 160)
+        is_active = self.isActiveWindow()
+        border_w = 2.0 if is_active else 1.0
+        if is_light:
+            border_col = QColor(2, 132, 199, 220) if is_active else QColor(0, 0, 0, 25)
+        else:
+            border_col = QColor(56, 189, 248, 210) if is_active else QColor(255, 255, 255, 30)
+        SharedBlurProvider.paint_frosted_glass(
+            painter=painter,
+            rect=self.rect(),
+            global_pos=self.pos(),
+            tint_color=tint,
+            border_color=border_col,
+            corner_radius=14,
+            blur_enabled=self._blur_enabled,
+            border_width=border_w
+        )

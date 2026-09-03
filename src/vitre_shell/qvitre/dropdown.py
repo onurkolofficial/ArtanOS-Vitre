@@ -426,5 +426,6 @@ class QVitreDropDown(QComboBox):
 
 
 # Aliases for convenience
+QVitreSelectBox = QVitreDropDown
 VitreSelectBox = QVitreDropDown
 VitreComboBox = QVitreDropDown

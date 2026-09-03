@@ -10,6 +10,7 @@ from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
 from src.vitre_settings.widgets.vu_meter import LiveVuMeter
 from src.vitre_settings.widgets.dropdown import QVitreDropDown
+from src.vitre_settings.widgets import QVitreSlider
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.audio import audio_service
 from src.vitre_shell.services.apps_manager import apps_manager
@@ -151,7 +152,7 @@ class SoundView(QWidget):
         lbl_v_low = QLabel()
         lbl_v_low.setPixmap(SvgIconHelper.pixmap("volume_low", tokens['text_secondary'], 16))
         vol_slider_row.addWidget(lbl_v_low)
-        self.slider_master = QSlider(Qt.Horizontal)
+        self.slider_master = QVitreSlider(Qt.Horizontal, theme=self.theme)
         self.slider_master.setRange(0, 100)
         self.slider_master.setValue(vol)
         self.slider_master.valueChanged.connect(self._on_master_volume_changed)
@@ -223,7 +224,7 @@ class SoundView(QWidget):
         lbl_mic = QLabel()
         lbl_mic.setPixmap(SvgIconHelper.pixmap("volume_high", tokens['text_secondary'], 16))
         in_slider_row.addWidget(lbl_mic)
-        self.slider_in = QSlider(Qt.Horizontal)
+        self.slider_in = QVitreSlider(Qt.Horizontal, theme=self.theme)
         self.slider_in.setRange(0, 100)
         self.slider_in.setValue(audio_service.input_volume)
         self.slider_in.valueChanged.connect(self._on_input_volume_changed)
@@ -401,7 +402,7 @@ class SoundView(QWidget):
             lbl_app_vol = QLabel()
             lbl_app_vol.setPixmap(SvgIconHelper.pixmap("volume_high", tokens['text_secondary'], 16))
             sl_row.addWidget(lbl_app_vol)
-            app_slider = QSlider(Qt.Horizontal)
+            app_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
             app_slider.setRange(0, 100)
             app_slider.setValue(80 - idx * 10)
             val_lbl = QLabel(f"%{80 - idx * 10}")

@@ -179,7 +179,7 @@ class FileGridCard(QFrame):
         super().mousePressEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent):
-        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
             if not self._is_renaming:
                 if self.parent_view and hasattr(self.parent_view, "delete_requested"):
                     self.parent_view.delete_requested.emit()
@@ -590,7 +590,7 @@ class FilesGridView(QScrollArea):
                 return True
 
             elif et == QEvent.Type.KeyPress:
-                if event.key() == Qt.Key_Delete:
+                if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
                     # Don't delete while inline rename active
                     if any(getattr(c, "_is_renaming", False) for c in self._cards):
                         return super().eventFilter(watched, event)
@@ -601,7 +601,7 @@ class FilesGridView(QScrollArea):
         return super().eventFilter(watched, event)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
             if any(getattr(c, "_is_renaming", False) for c in self._cards):
                 super().keyPressEvent(event)
                 return
@@ -876,7 +876,7 @@ class FilesListView(QTableWidget):
                 return True
 
             elif et == QEvent.Type.KeyPress:
-                if event.key() == Qt.Key_Delete:
+                if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
                     if getattr(self, "_is_editing", False):
                         return super().eventFilter(watched, event)
                     if self.get_selected_files():
@@ -886,7 +886,7 @@ class FilesListView(QTableWidget):
         return super().eventFilter(watched, event)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
             if getattr(self, "_is_editing", False):
                 super().keyPressEvent(event)
                 return

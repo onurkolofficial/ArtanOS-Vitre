@@ -18,6 +18,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QCursor
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
 from src.vitre_settings.widgets.dropdown import QVitreDropDown
+from src.vitre_settings.widgets import QVitreSlider
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.input_service import input_service
 from src.vitre_shell.services.cursor_service import cursor_service, CursorThemeType
@@ -324,7 +325,7 @@ class MouseView(QWidget):
 
         card_mouse.add_widget(self._wrap_layout(speed_box))
 
-        self.slider_mouse_speed = QSlider(Qt.Horizontal)
+        self.slider_mouse_speed = QVitreSlider(Qt.Horizontal, theme=self.theme)
         self.slider_mouse_speed.setRange(10, 100)
         self.slider_mouse_speed.setValue(input_service.mouse_speed)
         self.slider_mouse_speed.valueChanged.connect(self._on_mouse_speed_changed)
@@ -383,7 +384,7 @@ class MouseView(QWidget):
 
         card_mouse.add_widget(self._wrap_layout(dc_box))
 
-        self.slider_dc_speed = QSlider(Qt.Horizontal)
+        self.slider_dc_speed = QVitreSlider(Qt.Horizontal, theme=self.theme)
         self.slider_dc_speed.setRange(200, 800)
         self.slider_dc_speed.setValue(input_service.double_click_speed)
         self.slider_dc_speed.valueChanged.connect(self._on_dc_speed_changed)
@@ -433,7 +434,7 @@ class MouseView(QWidget):
 
         self.tp_sub_layout.addWidget(self._wrap_layout(tp_speed_box))
 
-        self.slider_tp_speed = QSlider(Qt.Horizontal)
+        self.slider_tp_speed = QVitreSlider(Qt.Horizontal, theme=self.theme)
         self.slider_tp_speed.setRange(10, 100)
         self.slider_tp_speed.setValue(input_service.touchpad_speed)
         self.slider_tp_speed.valueChanged.connect(self._on_tp_speed_changed)
@@ -524,7 +525,7 @@ class MouseView(QWidget):
 
         card_cursor.add_widget(self._wrap_layout(cur_size_box))
 
-        self.slider_cur_size = QSlider(Qt.Horizontal)
+        self.slider_cur_size = QVitreSlider(Qt.Horizontal, theme=self.theme)
         self.slider_cur_size.setRange(20, 48)
         self.slider_cur_size.setValue(cursor_service.size)
         self.slider_cur_size.valueChanged.connect(self._on_cursor_size_changed)
@@ -766,37 +767,12 @@ class MouseView(QWidget):
         track_col = "rgba(0, 0, 0, 0.14)" if tokens["is_light"] else "rgba(255, 255, 255, 0.16)"
         active_col = tokens["accent"]
 
-        slider_style = f"""
-            QSlider::groove:horizontal {{
-                height: 6px;
-                background: {track_col};
-                border-radius: 3px;
-            }}
-            QSlider::sub-page:horizontal {{
-                background: {active_col};
-                border-radius: 3px;
-            }}
-            QSlider::handle:horizontal {{
-                background: #ffffff;
-                border: 2px solid {tokens['accent']};
-                width: 16px;
-                margin-top: -5px;
-                margin-bottom: -5px;
-                border-radius: 8px;
-            }}
-            QSlider::handle:horizontal:hover {{
-                background: {tokens['accent']};
-                border-color: #ffffff;
-            }}
-        """
-        if hasattr(self, "slider_mouse_speed"):
-            self.slider_mouse_speed.setStyleSheet(slider_style)
-        if hasattr(self, "slider_dc_speed"):
-            self.slider_dc_speed.setStyleSheet(slider_style)
-        if hasattr(self, "slider_tp_speed"):
-            self.slider_tp_speed.setStyleSheet(slider_style)
-        if hasattr(self, "slider_cur_size"):
-            self.slider_cur_size.setStyleSheet(slider_style)
+        for sl in (getattr(self, "slider_mouse_speed", None),
+                   getattr(self, "slider_dc_speed", None),
+                   getattr(self, "slider_tp_speed", None),
+                   getattr(self, "slider_cur_size", None)):
+            if sl and hasattr(sl, "update_theme"):
+                sl.update_theme(self.theme)
 
         if hasattr(self, "test_widget"):
             self.test_widget.update_theme(self.theme)

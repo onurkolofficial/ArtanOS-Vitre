@@ -49,7 +49,57 @@ class TestVitreServices(unittest.TestCase):
         self.assertIsNotNone(desktop)
         self.assertIsNotNone(desktop.wallpaper)
         self.assertIsNotNone(desktop.launcher)
-        desktop.close()
+    def test_neofetch_service(self):
+        from src.vitre_shell.services.neofetch import neofetch_service
+        info = neofetch_service.get_info()
+        self.assertIsInstance(info, dict)
+        self.assertIn("user", info)
+        self.assertIn("hostname", info)
+        self.assertIn("os", info)
+        self.assertIn("kernel", info)
+        self.assertIn("de", info)
+        self.assertIn("wm", info)
+        self.assertIn("cpu", info)
+        self.assertIn("gpu", info)
+        self.assertIn("mem_used_mb", info)
+        self.assertIn("mem_total_mb", info)
+
+        plain = neofetch_service.render_plain_text()
+        self.assertIn("Artan Linux", plain)
+        self.assertIn("Kernel:", plain)
+        self.assertNotIn("\033[", plain)
+
+        colored = neofetch_service.render_cli(colorize=True)
+        self.assertIn("\033[", colored)
+        self.assertIn("OS", colored)
+
+    def test_neofetch_card_widget(self):
+        from PySide6.QtWidgets import QApplication
+        from src.vitre_settings.views.about_view import NeofetchCard, ArtanPrismLogoWidget, NeofetchPaletteWidget
+        app = QApplication.instance()
+        if not app:
+            app = QApplication(sys.argv)
+
+        card = NeofetchCard()
+        self.assertIsNotNone(card)
+        self.assertIsNotNone(card.lbl_user_host)
+        self.assertIsNotNone(card.mem_bar)
+        self.assertGreaterEqual(card.mem_bar.value(), 0)
+
+        # Test copy action
+        card._on_copy_text()
+        clipboard = QApplication.clipboard()
+        if clipboard:
+            self.assertIn("Artan Linux", clipboard.text())
+
+        # Test refresh
+        card.refresh_data()
+        self.assertTrue(bool(card.lbl_user_host.text()))
+
+        logo = ArtanPrismLogoWidget(80)
+        self.assertEqual(logo.width(), 80)
+        palette = NeofetchPaletteWidget()
+        self.assertEqual(palette.height(), 34)
 
 
 if __name__ == "__main__":

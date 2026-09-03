@@ -210,7 +210,21 @@ class Desktop(QWidget):
                     self.on_snapshot(snap)
             except Exception:
                 pass
+        # Desktop shortcut key for Delete
+        self.del_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Delete), self)
+        self.del_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.del_shortcut.activated.connect(self._on_desktop_delete_key)
+
         self._update_blurred_backdrop()
+
+    def _on_desktop_delete_key(self):
+        """Triggers delete confirmation for selected desktop shortcuts."""
+        if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
+            return
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            selected = self.shortcuts.selected_buttons()
+            if selected:
+                self.shortcuts.remove_shortcut(selected[0])
 
     def _on_config_changed(self, key_path: str, value: Any):
         """Live reaction to any config modification (from Ayarlar or external)."""
