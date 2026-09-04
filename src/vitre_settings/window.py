@@ -27,7 +27,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_settings.views import (
-    HomeView, NetworkView, BluetoothView, AppearanceView,
+    HomeView, NetworkView, BluetoothView, AppearanceView, IconsView,
     DesktopView, PanelsView, DisplayView, MouseView, ShortcutsView,
     PowerView, SoundView, LanguageView, DatetimeView, UsersView, AboutView
 )
@@ -751,17 +751,18 @@ class SettingsContentWidget(QWidget):
         "network": 1,
         "bluetooth": 2,
         "appearance": 3,
-        "desktop": 4,
-        "panels": 5,
-        "display": 6,
-        "mouse": 7,
-        "shortcuts": 8,
-        "power": 9,
-        "sound": 10,
-        "language": 11,
-        "datetime": 12,
-        "users": 13,
-        "about": 14,
+        "icons": 4,
+        "desktop": 5,
+        "panels": 6,
+        "display": 7,
+        "mouse": 8,
+        "shortcuts": 9,
+        "power": 10,
+        "sound": 11,
+        "language": 12,
+        "datetime": 13,
+        "users": 14,
+        "about": 15,
     }
 
     def __init__(self, start_tab: str = "home", parent=None, theme=None):
@@ -796,6 +797,8 @@ class SettingsContentWidget(QWidget):
         elif tab_id == "appearance":
             view = AppearanceView(theme=self.theme)
             view.theme_changed.connect(self.update_theme)
+        elif tab_id == "icons":
+            view = IconsView(theme=self.theme)
         elif tab_id == "desktop":
             view = DesktopView(theme=self.theme)
         elif tab_id == "panels":
@@ -841,6 +844,10 @@ class SettingsContentWidget(QWidget):
     @property
     def view_appearance(self):
         return self._get_or_create_view("appearance")
+
+    @property
+    def view_icons(self):
+        return self._get_or_create_view("icons")
 
     @property
     def view_desktop(self):
@@ -912,6 +919,7 @@ class SettingsContentWidget(QWidget):
             ("network", "wifi", _("Network & Internet")),
             ("bluetooth", "bluetooth", _("Bluetooth")),
             ("appearance", "palette", _("Appearance & Theme")),
+            ("icons", "app", _("Icons")),
             ("desktop", "layout", _("Desktop & Panel")),
             ("panels", "sliders", _("Quick Settings & Notifications")),
             ("display", "display", _("Display & Resolution")),
@@ -1150,6 +1158,7 @@ class SettingsContentWidget(QWidget):
             ("network", _("Network & Internet"), "Wi-Fi, Ethernet, IP, DNS, VPN, Hotspot", "wifi"),
             ("bluetooth", _("Bluetooth"), "Bluetooth, Pairing, BlueZ", "bluetooth"),
             ("appearance", _("Appearance & Theme"), "Dark Theme, Light Theme, Wallpaper, Blur", "palette"),
+            ("icons", _("Icons"), "Simgeler, Simge Teması, Icon Themes, Vitre Modern, Vitre Neon, Vitre Pastel, Klasör Simgeleri, Folder Icons, Desktop Icons", "app"),
             ("desktop", _("Desktop & Panel"), "Single Panel, Dual Panel, Dock, Taskbar", "layout"),
             ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings", "sliders"),
             ("display", _("Display & Resolution"), "Monitor, Resolution, Hz, Scale, Night Light, HDR", "display"),

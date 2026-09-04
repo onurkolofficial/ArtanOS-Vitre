@@ -288,7 +288,9 @@ class Desktop(QWidget):
                 if wp:
                     self.wallpaper.set_wallpaper(wp)
             self._update_blurred_backdrop()
-            self._force_repaint_all()
+        elif key_path.startswith("desktop."):
+            if hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_on_config_changed"):
+                self.shortcuts._on_config_changed(key_path, value)
         elif key_path == "panel.mode":
             self._rebuild_panels()
         elif key_path in ("panel.dockWidth", "panel.dockFloating", "panel.topFloating", "panel.appAlign", "panel.panelPos", "panel.height", "dock.size", "dock.enabled"):

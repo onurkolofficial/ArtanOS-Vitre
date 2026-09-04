@@ -5,6 +5,7 @@ Frosted glass, theme-aware, matching Vitre desktop aesthetics.
 """
 
 import os
+import sys
 from pathlib import Path
 from typing import List, Optional
 from PySide6.QtWidgets import (
@@ -476,25 +477,14 @@ class NewItemDialog(QDialog):
 # Helpers
 # ---------------------------------------------------------------------------
 def _icon_name_for_path(path: Path) -> str:
-    """Maps a file path to a Vitre icon name."""
-    if path.is_dir():
-        return "folder"
-    ext = path.suffix.lower()
-    if ext in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif", ".ico"):
-        return "image"
-    if ext in (".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv"):
-        return "video"
-    if ext in (".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"):
-        return "volume_high"
-    if ext in (".zip", ".tar", ".gz", ".xz", ".bz2", ".7z", ".rar", ".deb", ".rpm"):
-        return "package"
-    if ext in (".txt", ".md", ".log", ".csv", ".ini", ".conf", ".yaml", ".yml", ".py", ".sh", ".js", ".json"):
-        return "file_plus"
-    if ext in (".pdf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ppt", ".pptx"):
-        return "file_plus"
-    if ext in (".desktop",):
-        return "zap"
-    return "file_plus"
+    """Maps a file path to an accurate Vitre icon name."""
+    try:
+        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+        return get_icon_for_file(path)
+    except Exception:
+        if path.is_dir():
+            return "folder"
+        return "file_plain"
 
 
 # ---------------------------------------------------------------------------
@@ -633,6 +623,10 @@ class DialogBackdropBlurOverlay(QWidget):
         if hasattr(self, "_active_dialog") and self._active_dialog:
             try:
                 dlg = self._active_dialog
+                # Admin auth dialog should never be dismissed by clicking on empty space
+                if dlg and (dlg.__class__.__name__ == "AdminAuthDialog" or getattr(dlg, "_ignore_backdrop_click", False)):
+                    event.accept()
+                    return
                 self._active_dialog = None
                 if dlg and hasattr(dlg, "reject"):
                     dlg.reject()
@@ -1288,13 +1282,15 @@ class DeleteConfirmDialog(QDialog):
 # ---------------------------------------------------------------------------
 class AdminAuthDialog(QDialog):
     """
-    Yönetici yetkisi şifre ekranı — DeleteConfirm ile aynı cam dilinden:
+    Yönetici yetkisi şifre ekranı — DeleteConfirm ile aynı cam lightbox dilinden:
     - Shield badge (amber) + başlık
     - Kullanıcı özeti (avatar + isim)
-    - Kilitli şifre alanı (lock icon, eye toggle, submit arrow)
+    - Kilitli şifre alanı (lock icon, eye toggle, submit arrow — tam hizalı)
     - Hata / CapsLock uyarısı
     - Vazgeç + Doğrula (accent) butonları
-    - PAM doğrulaması, shake animasyonu
+    - İnce Vitre imza mavisi kart kenarlığı (#38bdf8)
+    - Boş alana tıklamalar işlevsiz kalarak pencerenin kaybolmasını/gizlenmesini engeller
+    - PAM doğrulaması, kart shake animasyonu
     """
     def __init__(self, theme=None, parent=None, action_text: str = "", username: Optional[str] = None, display_name: Optional[str] = None):
         super().__init__(parent)
@@ -1307,12 +1303,9 @@ class AdminAuthDialog(QDialog):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setModal(True)
-        self.setFixedWidth(420)
-        self.setMinimumHeight(280)
 
-        self._backdrop = None
-        self._parent_win = None
-        self._used_desktop_overlay = False
+        self._parent_win = self._resolve_target_window(parent)
+        self._sync_lightbox_geometry()
 
         try:
             from src.vitre_shell.core.config import config as shell_config
@@ -1354,25 +1347,161 @@ class AdminAuthDialog(QDialog):
 
         self._is_dragging = False
         self._drag_start_pos = None
-        self._window_start_pos = None
+        self._card_start_pos = None
+        self._blurred_backdrop = None
+        self._backdrop_opacity = 1.0
+        self._anim = None
+
         self._init_ui()
         self._apply_style()
+        self._reposition_card()
+
+        if self._parent_win and self._parent_win != self:
+            try:
+                self._parent_win.installEventFilter(self)
+            except Exception:
+                pass
+
+    def _resolve_target_window(self, parent):
+        curr = parent
+        while curr:
+            from src.vitre_shell.window_manager.container import VitreWindowContainer
+            if isinstance(curr, VitreWindowContainer):
+                return curr
+            if hasattr(curr, "isWindow") and curr.isWindow():
+                return curr
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+        return parent.window() if (parent and hasattr(parent, "window")) else parent
+
+    def _sync_lightbox_geometry(self):
+        p = self._parent_win
+        if p and p.isVisible():
+            if hasattr(p, "isWindow") and p.isWindow():
+                self.setGeometry(p.geometry())
+            else:
+                gpos = p.mapToGlobal(QPoint(0, 0))
+                self.setGeometry(QRect(gpos, p.size()))
+        else:
+            try:
+                screen = QApplication.primaryScreen()
+                if screen:
+                    self.setGeometry(screen.geometry())
+                else:
+                    self.resize(1024, 768)
+            except Exception:
+                self.resize(1024, 768)
+
+    def _reposition_card(self):
+        if hasattr(self, "root") and self.root:
+            cx = (self.width() - self.root.width()) // 2
+            cy = (self.height() - self.root.height()) // 2
+            self.root.move(max(10, cx), max(10, cy))
+
+    def _capture_and_blur_backdrop(self):
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        if not blur_on:
+            self._blurred_backdrop = None
+            return
+
+        # 1. Desktop blurred wallpaper crop slice
+        desktop = None
+        for w in QApplication.topLevelWidgets():
+            if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
+                desktop = w
+                break
+        if desktop is None and self._parent_win and hasattr(self._parent_win, "window"):
+            cand = self._parent_win.window()
+            if hasattr(cand, "blurred_wallpaper") and cand.blurred_wallpaper:
+                desktop = cand
+
+        bw = None
+        if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
+            bw = desktop.blurred_wallpaper
+        else:
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                if hasattr(SharedBlurProvider, "_cached_pixmap") and SharedBlurProvider._cached_pixmap and not SharedBlurProvider._cached_pixmap.isNull():
+                    bw = SharedBlurProvider._cached_pixmap
+                else:
+                    bw = SharedBlurProvider.get_blurred_pixmap()
+            except Exception:
+                pass
+
+        if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
+            d_w = max(1, desktop.width() if desktop else bw.width())
+            d_h = max(1, desktop.height() if desktop else bw.height())
+            gpos = self.mapToGlobal(QPoint(0, 0))
+            dpos = desktop.mapFromGlobal(gpos) if desktop else gpos
+
+            scale_x = bw.width() / float(d_w)
+            scale_y = bw.height() / float(d_h)
+
+            w_w = max(1, self.width())
+            w_h = max(1, self.height())
+
+            sx = int(dpos.x() * scale_x)
+            sy = int(dpos.y() * scale_y)
+            sw = int(w_w * scale_x)
+            sh = int(w_h * scale_y)
+
+            sx = max(0, min(sx, bw.width() - 1))
+            sy = max(0, min(sy, bw.height() - 1))
+            sw = max(1, min(sw, bw.width() - sx))
+            sh = max(1, min(sh, bw.height() - sy))
+
+            crop = bw.copy(sx, sy, sw, sh)
+            if not crop.isNull():
+                self._blurred_backdrop = crop
+                return
+
+        # 2. Fallback: blur target window using blur steps
+        intensity_steps = [
+            (32, 24), (16, 12), (8, 6), (4, 3), (2, 2)
+        ]
+        try:
+            p = self._parent_win
+            if p and p.isVisible():
+                snap = p.grab()
+                if snap and not snap.isNull():
+                    w, h = snap.width(), snap.height()
+                    current = snap
+                    for step_w, step_h in intensity_steps:
+                        current = current.scaled(
+                            QSize(max(1, w // step_w), max(1, h // step_h)),
+                            Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+                        )
+                    self._blurred_backdrop = current.scaled(snap.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                    return
+        except Exception:
+            pass
+
+        self._blurred_backdrop = None
+
+    def get_backdrop_opacity(self) -> float:
+        return getattr(self, "_backdrop_opacity", 1.0)
+
+    def set_backdrop_opacity(self, val: float):
+        self._backdrop_opacity = max(0.0, min(1.0, float(val)))
+        self.update()
+
+    backdrop_opacity = Property(float, get_backdrop_opacity, set_backdrop_opacity)
 
     def _init_ui(self):
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-
         self.root = QWidget(self)
         self.root.setObjectName("adminRoot")
+        self.root.setFixedWidth(420)
         self.root.setStyleSheet("QWidget#adminRoot { background: transparent; }")
-        outer.addWidget(self.root, 1)
 
         layout = QVBoxLayout(self.root)
         layout.setContentsMargins(22, 20, 22, 18)
         layout.setSpacing(14)
 
-        # Header: shield badge + title/desc — mirrored from DeleteConfirm
+        # Header: shield badge + title/desc
         header = QHBoxLayout()
         header.setSpacing(14)
         header.setAlignment(Qt.AlignTop)
@@ -1405,7 +1534,7 @@ class AdminAuthDialog(QDialog):
         header.addLayout(text_col, 1)
         layout.addLayout(header)
 
-        # User pill — compact row like screenshot chips but for user
+        # User pill
         user_row = QFrame(self.root)
         user_row.setObjectName("adminUserRow")
         user_layout = QHBoxLayout(user_row)
@@ -1420,14 +1549,11 @@ class AdminAuthDialog(QDialog):
             "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #3b82f6, stop:1 #8b5cf6);"
             "border-radius: 18px; color: #ffffff; font-weight: 700; font-size: 14px;"
         )
-        # Try to load avatar pixmap, else initial
         initial = (self._target_display[0] if self._target_display else self._target_user[0]).upper() if self._target_display else "A"
         has_avatar = False
         try:
             if getattr(self, "_avatar_path", None) and Path(self._avatar_path).exists():
                 pm = SvgIconHelper.pixmap(self._avatar_path, "#ffffff", 36)
-                # Circular clip via stylesheet is enough — just set pixmap scaled
-                # Fallback to initial if null
                 if not pm.isNull():
                     self.avatar_lbl.setPixmap(pm.scaled(36, 36, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
                     has_avatar = True
@@ -1456,34 +1582,36 @@ class AdminAuthDialog(QDialog):
 
         layout.addWidget(user_row)
 
-        # Password field — same container as lock_screen
+        # Password field — exactly aligned height, margin & icons
         self.pw_container = QFrame(self.root)
         self.pw_container.setObjectName("adminPwContainer")
+        self.pw_container.setFixedHeight(42)
         pw_layout = QHBoxLayout(self.pw_container)
-        pw_layout.setContentsMargins(12, 4, 6, 4)
+        pw_layout.setContentsMargins(12, 0, 5, 0)
         pw_layout.setSpacing(6)
+        pw_layout.setAlignment(Qt.AlignVCenter)
 
         lock_lbl = QLabel(self.pw_container)
         lock_lbl.setFixedSize(16, 16)
         lock_lbl.setPixmap(SvgIconHelper.pixmap("lock", "#94a3b8", 14))
         lock_lbl.setStyleSheet("background: transparent; border: none;")
-        pw_layout.addWidget(lock_lbl)
+        pw_layout.addWidget(lock_lbl, 0, Qt.AlignVCenter)
 
         self.txt_password = QLineEdit(self.pw_container)
         self.txt_password.setEchoMode(QLineEdit.Password)
         self.txt_password.setPlaceholderText(_("Şifrenizi girin..."))
         self.txt_password.setObjectName("adminPwInput")
         self.txt_password.returnPressed.connect(self._attempt_auth)
-        pw_layout.addWidget(self.txt_password, 1)
+        pw_layout.addWidget(self.txt_password, 1, Qt.AlignVCenter)
 
         self.btn_eye = QPushButton(self.pw_container)
-        self.btn_eye.setFixedSize(28, 28)
+        self.btn_eye.setFixedSize(32, 32)
         self.btn_eye.setCursor(Qt.PointingHandCursor)
         self.btn_eye.setObjectName("adminEyeBtn")
         self.btn_eye.setIcon(SvgIconHelper.icon("eye", "#94a3b8", 16))
         self.btn_eye.setIconSize(QSize(16, 16))
         self.btn_eye.clicked.connect(self._toggle_visibility)
-        pw_layout.addWidget(self.btn_eye)
+        pw_layout.addWidget(self.btn_eye, 0, Qt.AlignVCenter)
 
         self.btn_submit = QPushButton(self.pw_container)
         self.btn_submit.setFixedSize(32, 32)
@@ -1492,7 +1620,7 @@ class AdminAuthDialog(QDialog):
         self.btn_submit.setIcon(SvgIconHelper.icon("arrow_right", "#ffffff", 16))
         self.btn_submit.setIconSize(QSize(16, 16))
         self.btn_submit.clicked.connect(self._attempt_auth)
-        pw_layout.addWidget(self.btn_submit)
+        pw_layout.addWidget(self.btn_submit, 0, Qt.AlignVCenter)
 
         layout.addWidget(self.pw_container)
 
@@ -1572,6 +1700,7 @@ class AdminAuthDialog(QDialog):
         border = tokens.get("card_border", "rgba(255,255,255,0.12)")
         accent = tokens.get("accent", "#3b82f6")
         accent_light = tokens.get("accent_light", "#60a5fa")
+        blue_focus = "#0284c7" if is_light else "#38bdf8"
         self.update()
         self.setStyleSheet(f"""
             QLabel#adminTitle {{
@@ -1610,29 +1739,43 @@ class AdminAuthDialog(QDialog):
                 border: 1.2px solid {border};
                 border-radius: 10px;
             }}
+            QFrame#adminPwContainer:focus-within {{
+                border: 1.2px solid {blue_focus};
+            }}
             QLineEdit#adminPwInput {{
                 background: transparent;
                 border: none;
                 color: {text};
                 font-size: 13.5px;
-                padding: 6px 0px;
+                padding: 0px 4px;
             }}
             QPushButton#adminEyeBtn {{
                 background: transparent;
                 border: none;
+                border-radius: 6px;
+                padding: 0px;
+                margin: 0px;
+                min-width: 32px;
+                max-width: 32px;
+                min-height: 32px;
+                max-height: 32px;
                 color: {text_muted};
-                font-size: 13px;
             }}
             QPushButton#adminEyeBtn:hover {{
                 color: {text};
+                background: {"rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"};
             }}
             QPushButton#adminSubmitBtn {{
                 background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {accent}, stop:1 #2563eb);
                 border: none;
                 border-radius: 8px;
+                padding: 0px;
+                margin: 0px;
+                min-width: 32px;
+                max-width: 32px;
+                min-height: 32px;
+                max-height: 32px;
                 color: #ffffff;
-                font-size: 15px;
-                font-weight: 700;
             }}
             QPushButton#adminSubmitBtn:hover {{
                 background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 {accent_light}, stop:1 {accent});
@@ -1690,196 +1833,161 @@ class AdminAuthDialog(QDialog):
             }}
         """)
 
-    def _show_backdrop_overlay(self):
-        try:
-            p = self.parent()
-            parent_win = p.window() if (p and hasattr(p, "window")) else p
-            if parent_win and parent_win != self:
-                self._parent_win = parent_win
-                if not getattr(self, "_backdrop", None) or self._backdrop.parent() != parent_win:
-                    self._backdrop = DialogBackdropBlurOverlay(parent=parent_win, theme=self.theme)
-                self._backdrop._active_dialog = self
-                self._backdrop.setGeometry(parent_win.rect())
-                self._backdrop.fade_in(180)
-                self._backdrop.raise_()
-        except Exception:
-            pass
-
-    def _hide_backdrop_overlay(self):
-        try:
-            if getattr(self, "_backdrop", None):
-                self._backdrop.hide()
-                self._backdrop._blur_opacity = 0.0
-        except Exception:
-            pass
-
-    def done(self, r):
-        self._hide_backdrop_overlay()
-        super().done(r)
-
-    def closeEvent(self, event):
-        self._hide_backdrop_overlay()
-        super().closeEvent(event)
-
-    def hideEvent(self, event):
-        self._hide_backdrop_overlay()
-        super().hideEvent(event)
-
-    def paintEvent(self, event):
-        from PySide6.QtGui import QPainter as _QP2, QColor as _QC2, QPainterPath as _QPP2
-        from PySide6.QtCore import QRectF as _QRF2, QPoint as _QPnt2
-        from PySide6.QtWidgets import QApplication as _QApp2
-        painter = _QP2(self)
-        painter.setRenderHint(_QP2.Antialiasing, True)
-        painter.setRenderHint(_QP2.SmoothPixmapTransform, True)
-        is_light = self._tokens.get("is_light", False)
-        tint = _QC2(248, 250, 252, 205) if is_light else _QC2(16, 20, 32, 215)
-        if not self._blur_enabled:
-            tint = _QC2(241, 245, 249, 250) if is_light else _QC2(14, 16, 22, 250)
-        border = _QC2(0, 0, 0, 30) if is_light else _QC2(255, 255, 255, 38)
-        drew = False
-        if self._blur_enabled:
-            try:
-                desktop = None
-                for w in _QApp2.topLevelWidgets():
-                    if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
-                        try:
-                            bw = w.blurred_wallpaper
-                            if bw and not bw.isNull() and bw.width() > 0:
-                                desktop = w
-                                break
-                        except Exception:
-                            continue
-                if desktop is None:
-                    p = self.parent()
-                    for _ in range(5):
-                        if p and hasattr(p, "blurred_wallpaper"):
-                            try:
-                                bw = p.blurred_wallpaper
-                                if bw and not bw.isNull():
-                                    desktop = p.window() if hasattr(p, "window") else p
-                                    break
-                            except Exception:
-                                pass
-                        if p:
-                            try:
-                                p = p.parent()
-                            except Exception:
-                                break
-                        else:
-                            break
-                if desktop and hasattr(desktop, "blurred_wallpaper"):
-                    bw = desktop.blurred_wallpaper
-                    if bw and not bw.isNull():
-                        try:
-                            gpos = self.mapToGlobal(_QPnt2(0, 0))
-                            dpos = desktop.mapFromGlobal(gpos)
-                            crop = bw.copy(dpos.x(), dpos.y(), self.width(), self.height())
-                            if not crop.isNull():
-                                path = _QPP2()
-                                path.addRoundedRect(_QRF2(0, 0, self.width(), self.height()), 14, 14)
-                                painter.setClipPath(path)
-                                painter.drawPixmap(0, 0, crop)
-                                painter.setClipping(False)
-                                drew = True
-                        except Exception:
-                            pass
-            except Exception:
-                pass
-        if drew:
-            try:
-                path = _QPP2()
-                path.addRoundedRect(_QRF2(0.5, 0.5, self.width()-1, self.height()-1), 14, 14)
-                painter.setClipPath(path)
-                painter.fillPath(path, tint)
-                painter.setClipping(False)
-                painter.setPen(QPen(border, 1.0))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRoundedRect(_QRF2(0.5, 0.5, self.width()-1, self.height()-1), 14, 14)
-                painter.end()
-                return
-            except Exception:
-                try:
-                    painter.end()
-                except Exception:
-                    pass
-                pass
-        try:
-            painter.end()
-        except Exception:
-            pass
-        try:
-            from src.vitre_shell.core.blur import SharedBlurProvider
-            painter2 = _QP2(self)
-            painter2.setRenderHint(_QP2.Antialiasing, True)
-            painter2.setRenderHint(_QP2.SmoothPixmapTransform, True)
-            SharedBlurProvider.paint_frosted_glass(
-                painter=painter2,
-                rect=self.rect(),
-                global_pos=self.mapToGlobal(QPoint(0, 0)),
-                tint_color=tint,
-                border_color=border,
-                corner_radius=14,
-                blur_enabled=self._blur_enabled,
-            )
-            painter2.end()
-        except Exception:
-            pass
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reposition_card()
 
     def showEvent(self, event):
+        if getattr(self, "_blurred_backdrop", None) is None:
+            self._capture_and_blur_backdrop()
         super().showEvent(event)
-        if self._blur_enabled:
+        self._sync_lightbox_geometry()
+        self._reposition_card()
+        try:
+            self._anim = QPropertyAnimation(self, b"backdrop_opacity", self)
+            self._anim.setDuration(160)
+            self._anim.setStartValue(0.0)
+            self._anim.setEndValue(1.0)
+            self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._anim.start()
+        except Exception:
+            self._backdrop_opacity = 1.0
+
+        if sys.platform == "win32":
             try:
-                from src.vitre_shell.core.blur import enable_window_blur
-                enable_window_blur(self, "vitre-admin-auth")
+                import ctypes
+                hwnd = int(self.winId())
+                # DWMWA_BORDER_COLOR = 34: 0x00f8bd38 for #38bdf8 (COLORREF format 0x00BBGGRR)
+                border_color = ctypes.c_int(0x00f8bd38)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_color), ctypes.sizeof(border_color))
             except Exception:
                 pass
-        self._show_backdrop_overlay()
-        try:
-            if self.parent():
-                p = self.parent().window() if hasattr(self.parent(), "window") else self.parent()
-                pr = p.geometry()
-                x = pr.center().x() - self.width() // 2
-                y = pr.center().y() - self.height() // 2
-                self.move(max(0, x), max(0, y))
-        except Exception:
-            pass
+
         self.raise_()
         self.activateWindow()
         self.txt_password.setFocus()
 
+    def paintEvent(self, event):
+        from PySide6.QtGui import QPainter as _QP2, QColor as _QC2, QPainterPath as _QPP2, QPen as _QPen2
+        from PySide6.QtCore import QRectF as _QRF2
+        painter = _QP2(self)
+        painter.setRenderHint(_QP2.RenderHint.Antialiasing, True)
+        painter.setRenderHint(_QP2.RenderHint.SmoothPixmapTransform, True)
+        op = getattr(self, "_backdrop_opacity", 1.0)
+        painter.setOpacity(op)
+
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        is_light = self._tokens.get("is_light", False)
+        tint = _QC2(248, 250, 252, 230) if is_light else _QC2(15, 20, 30, 235)
+        # Signature Vitre blue border (#38bdf8 in dark mode, #0284c7 in light mode)
+        border = _QC2(2, 132, 199, 220) if is_light else _QC2(56, 189, 248, 210)
+
+        # 1. Paint frosted glass blurred backdrop
+        if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
+            painter.drawPixmap(self.rect(), self._blurred_backdrop)
+
+            # Acrylic noise grain overlay
+            try:
+                from src.vitre_shell.core.blur import _generate_noise_pixmap
+                noise_pm = _generate_noise_pixmap()
+                if noise_pm and not noise_pm.isNull():
+                    old_op = painter.compositionMode()
+                    painter.setCompositionMode(_QP2.CompositionMode_Overlay)
+                    nw = noise_pm.width()
+                    nh = noise_pm.height()
+                    for x in range(0, self.width(), nw):
+                        for y in range(0, self.height(), nh):
+                            painter.drawPixmap(x, y, noise_pm)
+                    painter.setCompositionMode(old_op)
+            except Exception:
+                pass
+
+            # Translucent frosted surface dimming tint
+            surf_color = _QC2(241, 245, 249, 110) if is_light else _QC2(10, 14, 23, 135)
+            painter.fillRect(self.rect(), surf_color)
+        else:
+            surf_color = _QC2(241, 245, 249, 210) if is_light else _QC2(10, 14, 23, 215)
+            painter.fillRect(self.rect(), surf_color)
+
+        # 2. Draw frosted glass card behind self.root with crisp blue border
+        if hasattr(self, "root") and self.root and self.root.isVisible():
+            rg = self.root.geometry()
+            path = _QPP2()
+            path.addRoundedRect(_QRF2(rg.x() + 0.5, rg.y() + 0.5, rg.width() - 1, rg.height() - 1), 14, 14)
+            painter.setClipPath(path)
+            painter.fillPath(path, tint)
+            painter.setClipping(False)
+            painter.setPen(_QPen2(border, 1.2))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRoundedRect(_QRF2(rg.x() + 0.5, rg.y() + 0.5, rg.width() - 1, rg.height() - 1), 14, 14)
+
+        painter.end()
+
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            wh = self.windowHandle()
-            if wh and hasattr(wh, "startSystemMove") and wh.startSystemMove():
-                event.accept()
-                return
-            self._is_dragging = True
-            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            self._window_start_pos = self.pos()
-            event.accept()
+        if event.button() == Qt.MouseButton.LeftButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if hasattr(self, "root") and self.root:
+                root_geo = QRect(self.root.mapToGlobal(QPoint(0, 0)), self.root.size())
+                if not root_geo.contains(gp):
+                    # Click on empty area / backdrop -> INACTIVE!
+                    # Yönetici yetki ekranı olduğu için boş alana tıklamalar işlevsiz kalır.
+                    event.accept()
+                    return
+                else:
+                    self._is_dragging = True
+                    self._drag_start_pos = gp
+                    self._card_start_pos = self.root.pos()
+                    event.accept()
+                    return
+        super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._is_dragging and (event.buttons() & Qt.LeftButton):
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
             curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             delta = curr - self._drag_start_pos
-            self.move(self._window_start_pos + delta)
+            self.root.move(self._card_start_pos + delta)
+            self.update()
             event.accept()
+            return
+        super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         self._is_dragging = False
-        event.accept()
+        super().mouseReleaseEvent(event)
+
+    def eventFilter(self, watched, event):
+        if watched == self._parent_win:
+            if event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+                self._sync_lightbox_geometry()
+                self._reposition_card()
+                self.update()
+        return super().eventFilter(watched, event)
+
+    def done(self, r):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().done(r)
+
+    def closeEvent(self, event):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().closeEvent(event)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
             self.reject()
             return
-        # Caps detection
-        try:
-            # Simple heuristic: if Shift not pressed but text is upper? Use key event
-            pass
-        except Exception:
-            pass
         super().keyPressEvent(event)
 
     def _toggle_visibility(self):
@@ -1891,10 +1999,11 @@ class AdminAuthDialog(QDialog):
             self.btn_eye.setIcon(SvgIconHelper.icon("eye", "#94a3b8", 16))
 
     def _shake(self):
-        orig = self.pos()
-        anim = QPropertyAnimation(self, b"pos", self)
+        target = self.root if (hasattr(self, "root") and self.root) else self
+        orig = target.pos()
+        anim = QPropertyAnimation(target, b"pos", self)
         anim.setDuration(340)
-        anim.setEasingCurve(QEasingCurve.OutQuad)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuad)
         x, y = orig.x(), orig.y()
         anim.setKeyValueAt(0.0, QPoint(x, y))
         anim.setKeyValueAt(0.15, QPoint(x - 12, y))
@@ -1903,7 +2012,6 @@ class AdminAuthDialog(QDialog):
         anim.setKeyValueAt(0.75, QPoint(x + 8, y))
         anim.setKeyValueAt(0.90, QPoint(x - 3, y))
         anim.setKeyValueAt(1.0, QPoint(x, y))
-        # Keep reference to avoid GC
         self._shake_anim = anim
         anim.start()
 

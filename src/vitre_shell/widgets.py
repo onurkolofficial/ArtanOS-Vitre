@@ -241,44 +241,44 @@ class WallpaperLayer(QLabel):
 # Desktop Shortcut Item (Movable, Selectable, Double-Click Launchable)
 # --------------------------------------------------------------------------- #
 def _get_icon_for_desktop_file(path: Path) -> str:
-    if path.is_dir():
-        return "folder"
-    ext = path.suffix.lower()
-    if ext in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif", ".ico"):
-        return "image"
-    elif ext in (".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv"):
-        return "video"
-    elif ext in (".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"):
-        return "volume_high"
-    elif ext in (".zip", ".tar", ".gz", ".xz", ".bz2", ".7z", ".rar", ".deb", ".rpm"):
-        return "package"
-    elif ext in (".txt", ".md", ".log", ".csv", ".ini", ".conf", ".yaml", ".yml", ".py", ".sh", ".js", ".json"):
-        return "file_plus"
-    elif ext in (".pdf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ppt", ".pptx"):
-        return "file_plus"
-    elif ext in (".desktop", ".bin", ".run"):
-        return "zap"
-    return "file_plus"
+    from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+    return get_icon_for_file(path)
 
 
 class DesktopShortcutItem(QToolButton):
-    def __init__(self, name: str, icon_name: str, exec_cmd: str, bridge, theme, layer, file_path: Optional[Path] = None, parent=None):
+    def __init__(
+        self,
+        name: str,
+        icon_name: str,
+        exec_cmd: str,
+        bridge=None,
+        theme=None,
+        layer=None,
+        file_path: Optional[Path] = None,
+        parent=None,
+        is_special: bool = False,
+        special_id: Optional[str] = None,
+    ):
         super().__init__(parent or layer)
+        if theme is None:
+            from src.vitre_shell.theme import Theme
+            from src.vitre_shell.core.config import config as app_config
+            theme = Theme(app_config)
         self.file_path = Path(file_path).resolve() if file_path else None
         self.exec_cmd = exec_cmd
         self.bridge = bridge
         self.theme = theme
         self.layer = layer
         self.icon_name = icon_name
+        self.is_special = is_special
+        self.special_id = special_id
 
         self.setObjectName("desktopShortcut")
         self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         self.setText(name)
 
-        icon = SvgIconHelper.icon(icon_name, "#38bdf8", 44)
-        self.setIcon(icon)
-        self.setIconSize(QSize(44, 44))
-        self.setFixedSize(88, 82)
+        from src.vitre_shell.core.config import config as app_config
+        self.icon_size = getattr(layer, "current_icon_size", int(app_config.get("desktop.iconSize", 44)))
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAcceptDrops(True)
@@ -295,20 +295,49 @@ class DesktopShortcutItem(QToolButton):
         self.name_edit.hide()
         self.name_edit.installEventFilter(self)
 
+        self.set_icon_size(self.icon_size)
+
+    def set_icon_size(self, size: int):
+        """Dynamically scales icon, button dimensions, font size, and geometry."""
+        self.icon_size = size
+        if size <= 36:
+            btn_w, btn_h = 76, 72
+        elif size >= 56:
+            btn_w, btn_h = 104, 96
+        else:
+            btn_w, btn_h = 88, 82
+
+        self.setIconSize(QSize(size, size))
+        self.setFixedSize(btn_w, btn_h)
+        if hasattr(self, "name_edit"):
+            self.name_edit.setGeometry(2, max(0, btn_h - 26), max(10, btn_w - 4), 24)
         self.update_theme()
+        self.update_icon()
+
+    def update_icon(self):
+        """Refreshes shortcut icon honoring the active icon theme and icon size."""
+        if self.file_path and not getattr(self, "is_special", False):
+            self.icon_name = _get_icon_for_desktop_file(self.file_path)
+        icon_sz = getattr(self, "icon_size", 44)
+        icon_col = SvgIconHelper.get_theme_color(self.icon_name, "#38bdf8")
+        icon = SvgIconHelper.icon(self.icon_name, icon_col, icon_sz)
+        self.setIcon(icon)
+        self.update()
 
     def update_theme(self):
         accent = self.theme.accent
         accent_trans = self.theme.translucent(accent, 0.25)
         accent_hover = self.theme.translucent(accent, 0.12)
         text_color = "#ffffff"
+        size = getattr(self, "icon_size", 44)
+        font_px = 11 if size <= 36 else (13 if size >= 56 else 12)
         self.setStyleSheet(f"""
             QToolButton#desktopShortcut {{
                 color: {text_color};
                 background-color: transparent;
                 border: 1.5px solid transparent;
                 border-radius: 8px;
-                font-size: 12px;
+                font-size: {font_px}px;
                 font-weight: 600;
                 padding: 4px;
             }}
@@ -346,6 +375,9 @@ class DesktopShortcutItem(QToolButton):
         self.update()
 
     def _can_accept_drop(self, mime: QMimeData) -> bool:
+        if getattr(self, "special_id", None) == "trash":
+            sources = _extract_drag_paths(mime)
+            return bool(sources)
         if not self.file_path or not self.file_path.is_dir():
             return False
         sources = _extract_drag_paths(mime)
@@ -389,6 +421,27 @@ class DesktopShortcutItem(QToolButton):
 
         if self._can_accept_drop(event.mimeData()):
             sources = _extract_drag_paths(event.mimeData())
+            if getattr(self, "special_id", None) == "trash":
+                from src.vitre_files.operations import FileOperations
+                ok = FileOperations.trash_or_delete_items(sources)
+                if ok:
+                    if self.layer:
+                        self.layer.load_desktop_items()
+                    if self.bridge:
+                        try:
+                            self.bridge.play_sound("trash")
+                        except Exception:
+                            pass
+                        if hasattr(self.bridge, "show_notification"):
+                            self.bridge.show_notification({
+                                "app_name": "Artan Linux",
+                                "summary": _("Files Moved to Trash"),
+                                "body": _("{count} öğe çöp kutusuna taşındı").format(count=len(sources)),
+                                "timeout_ms": 2500,
+                            })
+                event.acceptProposedAction()
+                return
+
             target_res = self.file_path.resolve()
             valid_sources = [
                 s for s in sources
@@ -465,21 +518,22 @@ class DesktopShortcutItem(QToolButton):
                 drag.setMimeData(mime)
 
                 # Icon preview & badge
+                sz = getattr(self, "icon_size", 44)
                 if len(selected_btns) > 1:
-                    pix = SvgIconHelper.pixmap("package", "#38bdf8", 44)
+                    pix = SvgIconHelper.pixmap("package", "#38bdf8", sz)
                     p = QPainter(pix)
                     p.setBrush(QBrush(QColor("#0284c7")))
                     p.setPen(QPen(QColor("#ffffff"), 1))
-                    p.drawEllipse(24, 0, 20, 20)
+                    p.drawEllipse(sz // 2, 0, 20, 20)
                     p.setFont(QFont("Segoe UI", 9, QFont.Bold))
                     p.setPen(QColor("#ffffff"))
-                    p.drawText(QRect(24, 0, 20, 20), Qt.AlignCenter, str(len(selected_btns)))
+                    p.drawText(QRect(sz // 2, 0, 20, 20), Qt.AlignCenter, str(len(selected_btns)))
                     p.end()
                 else:
-                    pix = SvgIconHelper.pixmap(self.icon_name, "#38bdf8", 44)
+                    pix = SvgIconHelper.pixmap(self.icon_name, "#38bdf8", sz)
 
                 drag.setPixmap(pix)
-                drag.setHotSpot(QPoint(22, 22))
+                drag.setHotSpot(QPoint(sz // 2, sz // 2))
                 drag.exec(Qt.MoveAction | Qt.CopyAction)
                 return
         super().mouseMoveEvent(event)
@@ -605,6 +659,8 @@ class DesktopShortcutItem(QToolButton):
 
     def start_rename(self):
         """Starts inline rename directly over the desktop shortcut item."""
+        if getattr(self, "is_special", False):
+            return
         if not self.file_path or not self.file_path.exists():
             curr_name = self.text()
             is_dir = False
@@ -671,20 +727,56 @@ class DesktopShortcutItem(QToolButton):
             return
         super().mouseDoubleClickEvent(event)
 
+    def _empty_trash(self):
+        if not self.file_path or not self.file_path.exists():
+            return
+        import shutil
+        cleared = 0
+        try:
+            for item in list(self.file_path.iterdir()):
+                try:
+                    if item.is_dir() and not item.is_symlink():
+                        shutil.rmtree(item, ignore_errors=True)
+                    else:
+                        item.unlink(missing_ok=True)
+                    cleared += 1
+                except Exception:
+                    pass
+            if self.bridge:
+                try:
+                    self.bridge.play_sound("trash")
+                except Exception:
+                    pass
+                if hasattr(self.bridge, "show_notification"):
+                    self.bridge.show_notification({
+                        "app_name": "Artan Linux",
+                        "summary": _("Trash Emptied"),
+                        "body": _("Çöp kutusu boşaltıldı") if cleared > 0 else _("Trash is empty"),
+                        "timeout_ms": 2500,
+                    })
+        except Exception:
+            pass
+
     def contextMenuEvent(self, event):
         from src.vitre_shell.qvitre import QVitreMenu
         menu = QVitreMenu(theme=self.theme, parent=self)
 
         menu.add_action(_("Open"), self._launch_item, icon_name="play")
-        # Admin launch for app shortcuts (.desktop) — Terminal and Files will be elevated
-        if self.file_path and self.file_path.suffix.lower() == ".desktop":
-            menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
-        menu.addSeparator()
-        if self.file_path and self.file_path.is_dir():
-            menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
+        if getattr(self, "is_special", False):
+            if getattr(self, "special_id", None) == "trash":
+                menu.add_action(_("Empty Trash"), self._empty_trash, icon_name="trash")
             menu.addSeparator()
-        menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
-        menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
+            menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
+        else:
+            # Admin launch for app shortcuts (.desktop) — Terminal and Files will be elevated
+            if self.file_path and self.file_path.suffix.lower() == ".desktop":
+                menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
+            menu.addSeparator()
+            if self.file_path and self.file_path.is_dir():
+                menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
+                menu.addSeparator()
+            menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
+            menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
 
         gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         menu.exec(gpos)
@@ -714,6 +806,29 @@ class DesktopShortcutsLayer(QWidget):
     GRID_START_Y = 60
     GRID_CELL_W = 96
     GRID_CELL_H = 92
+
+    @property
+    def current_icon_size(self) -> int:
+        from src.vitre_shell.core.config import config
+        return int(config.get("desktop.iconSize", 44))
+
+    @property
+    def cell_width(self) -> int:
+        s = self.current_icon_size
+        if s <= 36:
+            return 84
+        elif s >= 56:
+            return 114
+        return self.GRID_CELL_W
+
+    @property
+    def cell_height(self) -> int:
+        s = self.current_icon_size
+        if s <= 36:
+            return 80
+        elif s >= 56:
+            return 106
+        return self.GRID_CELL_H
 
     def __init__(self, bridge, theme, parent=None):
         super().__init__(parent)
@@ -770,13 +885,126 @@ class DesktopShortcutsLayer(QWidget):
         self.ensure_default_shortcuts()
         self.load_desktop_items()
 
-        # DEL key for desktop selection (when no item has focus, layer handles it)
+        # Subscribe to icon theme and desktop config changes for live reactivity
         try:
-            self.setFocusPolicy(Qt.StrongFocus)
-            self._del_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Delete), self, self._handle_delete_key)
-            self._del_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("icon_theme_changed", self._on_icon_theme_changed)
+            bus.subscribe("desktop_icon_size_changed", self._on_desktop_icon_size_changed)
+            bus.subscribe("desktop_show_home_changed", self._on_show_home_changed)
+            bus.subscribe("desktop_show_trash_changed", self._on_show_trash_changed)
         except Exception:
             pass
+
+        try:
+            from src.vitre_shell.core.config import config
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_icon_theme_changed(self, theme_id=None):
+        """Live updates all desktop shortcuts when icon theme changes."""
+        for btn in self.buttons:
+            if hasattr(btn, "update_icon"):
+                btn.update_icon()
+
+    def _on_desktop_icon_size_changed(self, size: int):
+        for btn in self.buttons:
+            if hasattr(btn, "set_icon_size"):
+                btn.set_icon_size(size)
+        self.arrange_default_grid()
+        self.update()
+
+    def _on_show_home_changed(self, show: bool):
+        self.sync_special_shortcuts()
+
+    def _on_show_trash_changed(self, show: bool):
+        self.sync_special_shortcuts()
+
+    def _on_config_changed(self, key_path: str, value: Any):
+        if key_path == "desktop.iconSize":
+            try:
+                self._on_desktop_icon_size_changed(int(value))
+            except Exception:
+                pass
+        elif key_path in ("desktop.showHome", "desktop.showTrash"):
+            self.sync_special_shortcuts()
+
+    def sync_special_shortcuts(self):
+        """Synchronizes virtual system desktop shortcuts (Home, Trash) with config."""
+        from src.vitre_shell.core.config import config
+        show_home = bool(config.get("desktop.showHome", True))
+        show_trash = bool(config.get("desktop.showTrash", True))
+        needs_layout = False
+
+        # --- 1. Home Folder ---
+        home_btn = next((b for b in self.buttons if getattr(b, "special_id", None) == "home"), None)
+        if show_home:
+            if not home_btn:
+                home_path = Path.home()
+                home_btn = DesktopShortcutItem(
+                    name=_("Home Folder"),
+                    icon_name="home",
+                    exec_cmd=f"vitre-files '{home_path}'",
+                    bridge=self.bridge,
+                    theme=self.theme,
+                    layer=self,
+                    file_path=home_path,
+                    parent=self,
+                    is_special=True,
+                    special_id="home",
+                )
+                home_btn.show()
+                self.buttons.insert(0, home_btn)
+                needs_layout = True
+            else:
+                if not home_btn.isVisible():
+                    home_btn.show()
+        else:
+            if home_btn:
+                self.buttons.remove(home_btn)
+                home_btn.hide()
+                home_btn.deleteLater()
+                needs_layout = True
+
+        # --- 2. Trash ---
+        trash_btn = next((b for b in self.buttons if getattr(b, "special_id", None) == "trash"), None)
+        if show_trash:
+            if not trash_btn:
+                import os
+                trash_path = Path(os.path.expanduser("~/.local/share/Trash/files"))
+                try:
+                    trash_path.mkdir(parents=True, exist_ok=True)
+                except Exception:
+                    pass
+                trash_btn = DesktopShortcutItem(
+                    name=_("Trash"),
+                    icon_name="trash",
+                    exec_cmd=f"vitre-files '{trash_path}'",
+                    bridge=self.bridge,
+                    theme=self.theme,
+                    layer=self,
+                    file_path=trash_path,
+                    parent=self,
+                    is_special=True,
+                    special_id="trash",
+                )
+                trash_btn.show()
+                idx = 1 if (show_home and any(getattr(b, "special_id", None) == "home" for b in self.buttons)) else 0
+                self.buttons.insert(idx, trash_btn)
+                needs_layout = True
+            else:
+                if not trash_btn.isVisible():
+                    trash_btn.show()
+        else:
+            if trash_btn:
+                self.buttons.remove(trash_btn)
+                trash_btn.hide()
+                trash_btn.deleteLater()
+                needs_layout = True
+
+        if needs_layout:
+            self.arrange_default_grid()
+        self.update()
 
     def _handle_delete_key(self):
         """Global DEL handler for desktop — shows confirmation for selected shortcuts."""
@@ -835,8 +1063,9 @@ class DesktopShortcutsLayer(QWidget):
             pass
 
     def _parse_desktop_file(self, path: Path) -> Tuple[str, str, str]:
+        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
         name = path.stem
-        icon = "zap"
+        icon = get_icon_for_file(path)
         exec_cmd = path.stem
         try:
             content = path.read_text(encoding="utf-8", errors="ignore")
@@ -864,10 +1093,13 @@ class DesktopShortcutsLayer(QWidget):
 
         current_paths = {p.resolve() for p in raw_entries}
 
-        # Remove buttons for files that no longer exist
+        # Remove buttons for files that no longer exist (skip special buttons)
         for btn in list(self.buttons):
+            if getattr(btn, "is_special", False):
+                continue
             if btn.file_path and btn.file_path not in current_paths:
                 self.buttons.remove(btn)
+                btn.hide()
                 btn.deleteLater()
 
         existing_btn_paths = {b.file_path for b in self.buttons if b.file_path}
@@ -889,6 +1121,9 @@ class DesktopShortcutsLayer(QWidget):
                             btn.setText(name)
                         if btn.exec_cmd != exec_cmd:
                             btn.exec_cmd = exec_cmd
+                        if getattr(btn, "icon_name", None) != icon:
+                            btn.icon_name = icon
+                            btn.update_icon()
                 continue
 
             if p.suffix.lower() == ".desktop":
@@ -916,6 +1151,8 @@ class DesktopShortcutsLayer(QWidget):
             self.buttons.append(btn)
             new_buttons.append(btn)
 
+        self.sync_special_shortcuts()
+
         if not self._initial_placed:
             self.arrange_default_grid()
         elif new_buttons:
@@ -924,8 +1161,10 @@ class DesktopShortcutsLayer(QWidget):
         self.update()
 
     def arrange_default_grid(self):
+        cw = self.cell_width
+        ch = self.cell_height
         max_h = max(200, self.height() - 80)
-        max_rows = max(1, (max_h - self.GRID_START_Y) // self.GRID_CELL_H)
+        max_rows = max(1, (max_h - self.GRID_START_Y) // ch)
 
         cur_col = 0
         cur_row = 0
@@ -934,8 +1173,8 @@ class DesktopShortcutsLayer(QWidget):
             if cur_row >= max_rows and cur_row > 0:
                 cur_row = 0
                 cur_col += 1
-            target_x = self.GRID_START_X + cur_col * self.GRID_CELL_W
-            target_y = self.GRID_START_Y + cur_row * self.GRID_CELL_H
+            target_x = self.GRID_START_X + cur_col * cw
+            target_y = self.GRID_START_Y + cur_row * ch
             btn.move(target_x, target_y)
             cur_row += 1
         self._initial_placed = True
@@ -944,26 +1183,31 @@ class DesktopShortcutsLayer(QWidget):
         if not moved_buttons:
             moved_buttons = self.buttons
 
+        cw = self.cell_width
+        ch = self.cell_height
+        btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
+
         max_w = max(100, self.width())
         max_h = max(100, self.height())
-        max_cols = max(1, (max_w - self.GRID_START_X - 88) // self.GRID_CELL_W + 1)
-        max_rows = max(1, (max_h - self.GRID_START_Y - 82) // self.GRID_CELL_H + 1)
+        max_cols = max(1, (max_w - self.GRID_START_X - btn_w) // cw + 1)
+        max_rows = max(1, (max_h - self.GRID_START_Y - btn_h) // ch + 1)
 
         occupied = {}
         for btn in self.buttons:
             if btn not in moved_buttons:
-                col = max(0, round((btn.x() - self.GRID_START_X) / self.GRID_CELL_W))
-                row = max(0, round((btn.y() - self.GRID_START_Y) / self.GRID_CELL_H))
+                col = max(0, round((btn.x() - self.GRID_START_X) / cw))
+                row = max(0, round((btn.y() - self.GRID_START_Y) / ch))
                 occupied[(col, row)] = btn
 
         for btn in moved_buttons:
-            ideal_col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / self.GRID_CELL_W)))
-            ideal_row = max(0, min(max_rows - 1, round((btn.y() - self.GRID_START_Y) / self.GRID_CELL_H)))
+            ideal_col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / cw)))
+            ideal_row = max(0, min(max_rows - 1, round((btn.y() - self.GRID_START_Y) / ch)))
 
             if (ideal_col, ideal_row) not in occupied:
                 occupied[(ideal_col, ideal_row)] = btn
-                target_x = self.GRID_START_X + ideal_col * self.GRID_CELL_W
-                target_y = self.GRID_START_Y + ideal_row * self.GRID_CELL_H
+                target_x = self.GRID_START_X + ideal_col * cw
+                target_y = self.GRID_START_Y + ideal_row * ch
                 btn.move(target_x, target_y)
             else:
                 best_cell = None
@@ -977,12 +1221,12 @@ class DesktopShortcutsLayer(QWidget):
                                 best_cell = (c, r)
                 if best_cell:
                     occupied[best_cell] = btn
-                    target_x = self.GRID_START_X + best_cell[0] * self.GRID_CELL_W
-                    target_y = self.GRID_START_Y + best_cell[1] * self.GRID_CELL_H
+                    target_x = self.GRID_START_X + best_cell[0] * cw
+                    target_y = self.GRID_START_Y + best_cell[1] * ch
                     btn.move(target_x, target_y)
                 else:
-                    target_x = self.GRID_START_X + ideal_col * self.GRID_CELL_W
-                    target_y = self.GRID_START_Y + ideal_row * self.GRID_CELL_H
+                    target_x = self.GRID_START_X + ideal_col * cw
+                    target_y = self.GRID_START_Y + ideal_row * ch
                     btn.move(target_x, target_y)
 
     def resizeEvent(self, event):
@@ -1083,14 +1327,15 @@ class DesktopShortcutsLayer(QWidget):
         sources = _extract_drag_paths(mime)
         if sources:
             desktop_res = self.desktop_dir.resolve()
-            all_internal = all(s.resolve().parent == desktop_res for s in sources)
+            source_set = {s.resolve() for s in sources}
+            existing_btn_paths = {b.file_path.resolve() for b in self.buttons if b.file_path}
+            all_internal = all(s.resolve() in existing_btn_paths for s in sources)
 
             if all_internal:
-                source_set = {s.resolve() for s in sources}
                 moved_buttons = [b for b in self.buttons if b.file_path and b.file_path.resolve() in source_set]
                 if moved_buttons:
                     base_btn = moved_buttons[0]
-                    base_offset = pos - QPoint(44, 41)
+                    base_offset = pos - QPoint(base_btn.width() // 2, base_btn.height() // 2)
                     orig_base_pos = base_btn.pos()
                     for btn in moved_buttons:
                         delta = btn.pos() - orig_base_pos
@@ -1106,6 +1351,7 @@ class DesktopShortcutsLayer(QWidget):
                     if s.resolve() != desktop_res
                     and not desktop_res.is_relative_to(s.resolve())
                     and s.resolve().parent != desktop_res
+                    and s.resolve() not in existing_btn_paths
                 ]
                 if valid_sources:
                     from src.vitre_files.operations import FileOperations
@@ -1155,7 +1401,7 @@ class DesktopShortcutsLayer(QWidget):
             file_path=desktop_file,
             parent=self,
         )
-        btn.move(drop_pos.x() - 44, drop_pos.y() - 41)
+        btn.move(drop_pos.x() - btn.width() // 2, drop_pos.y() - btn.height() // 2)
         btn.show()
         self.buttons.append(btn)
         self.snap_buttons_to_grid([btn])
@@ -1171,7 +1417,7 @@ class DesktopShortcutsLayer(QWidget):
             })
 
     def keyPressEvent(self, event: QKeyEvent):
-        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Back):
             selected = self.selected_buttons()
             if selected:
                 self.remove_shortcut(selected[0])
@@ -1180,16 +1426,29 @@ class DesktopShortcutsLayer(QWidget):
         super().keyPressEvent(event)
 
     def remove_shortcut(self, btn: Optional[DesktopShortcutItem] = None):
+        selected = self.selected_buttons()
+        if btn is None and selected:
+            btn = selected[0]
+
+        # Safety check: if removing a special shortcut, toggle setting off instead of trashing path!
+        if btn and getattr(btn, "is_special", False):
+            from src.vitre_shell.core.config import config
+            from src.vitre_shell.core.event_bus import bus
+            if btn.special_id == "home":
+                config.set("desktop.showHome", False)
+                bus.emit("desktop_show_home_changed", False)
+            elif btn.special_id == "trash":
+                config.set("desktop.showTrash", False)
+                bus.emit("desktop_show_trash_changed", False)
+            return
+
         # Show frosted delete confirmation before trashing — matches File Manager flow
         try:
             # If multiple shortcuts selected, confirm all selected instead of single
             targets = []
-            selected = self.selected_buttons()
-            if btn is None and selected:
-                btn = selected[0]
             if btn in selected and len(selected) > 1:
-                targets = [b.file_path for b in selected if b.file_path and b.file_path.exists()]
-            elif btn and btn.file_path and btn.file_path.exists():
+                targets = [b.file_path for b in selected if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
+            elif btn and btn.file_path and btn.file_path.exists() and not getattr(btn, "is_special", False):
                 targets = [btn.file_path]
             else:
                 targets = []
@@ -1211,6 +1470,7 @@ class DesktopShortcutsLayer(QWidget):
                 remaining = []
                 for b in list(self.buttons):
                     if b.file_path and b.file_path.resolve() in {p.resolve() for p in targets}:
+                        b.hide()
                         b.deleteLater()
                     else:
                         remaining.append(b)
@@ -1227,6 +1487,7 @@ class DesktopShortcutsLayer(QWidget):
                 self.bridge.play_sound("trash")
         if btn in self.buttons:
             self.buttons.remove(btn)
+            btn.hide()
             btn.deleteLater()
             self.update()
 
@@ -1883,10 +2144,15 @@ class WindowPreviewPopup(QFrame):
 # Dock App Icon Button (42x42px with active running indicator dot)
 # --------------------------------------------------------------------------- #
 class DockAppButton(QPushButton):
-    def __init__(self, app: dict, theme, parent=None):
+    def __init__(self, app: dict, theme=None, parent=None, icon_size: int = 28):
         super().__init__(parent)
         self.app = app
+        if theme is None:
+            from src.vitre_shell.theme import Theme
+            from src.vitre_shell.core.config import config as app_config
+            theme = Theme(app_config)
         self.theme = theme
+        self.icon_size = icon_size
         self.setObjectName("dockAppBtn")
         self.running = False
         self.instance_count = 0
@@ -1896,11 +2162,22 @@ class DockAppButton(QPushButton):
         self.setToolTip(app.get("name", ""))
         self.setMouseTracking(True)
 
-        icon_name = app.get("icon", "") or app.get("exec", "") or app.get("name", "")
-        self.qicon = SvgIconHelper.icon(icon_name, "#38bdf8", 28)
         self._drag_start_pos = None
         self._preview_popup = None
         self._preview_visible = False
+        self.update_icon(icon_size)
+
+    def update_icon(self, size: Optional[int] = None):
+        """Refreshes dock icon honoring the active icon theme."""
+        if size is not None:
+            self.icon_size = size
+        sz = getattr(self, "icon_size", 28)
+        icon_name = self.app.get("icon", "") or self.app.get("exec", "") or self.app.get("name", "")
+        icon_col = SvgIconHelper.get_theme_color(icon_name, "#38bdf8")
+        self.qicon = SvgIconHelper.icon(icon_name, icon_col, sz)
+        self.setIcon(self.qicon)
+        self.setIconSize(QSize(sz, sz))
+        self.update()
 
     def set_running(self, running_or_count: Union[bool, int]):
         if isinstance(running_or_count, bool):
@@ -2180,8 +2457,19 @@ class Dock(QFrame):
         self.main_layout.addStretch(1)
         self.main_layout.addWidget(self.container)
         self.main_layout.addStretch(1)
-
         self.update_alignment()
+
+        # Subscribe to icon theme changes for live dock update
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("icon_theme_changed", self._on_icon_theme_changed)
+        except Exception:
+            pass
+
+    def _on_icon_theme_changed(self, theme_id=None):
+        """Live updates dock buttons when icon theme changes."""
+        for btn in self.findChildren(DockAppButton):
+            btn.update_icon()
 
     def update_alignment(self):
         dock_width = self.theme.config.get("panel.dockWidth", "full") if hasattr(self.theme, "config") else "full"
@@ -3728,6 +4016,13 @@ class Launcher(QWidget):
         self._sync_controls()
         self._apply_mode_geometry()
         self._rebuild()
+
+        # Live updates when icon theme changes
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("icon_theme_changed", lambda _: self._rebuild())
+        except Exception:
+            pass
 
     # -- helpers --
     def _icon_px(self) -> int:

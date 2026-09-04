@@ -148,6 +148,11 @@ class FileGridCard(QFrame):
         if new_name and new_name != self.file_info.name:
             ok = FileOperations.rename_item(self.file_info.path, new_name)
             if ok:
+                new_path = self.file_info.path.parent / new_name
+                self.file_info.path = new_path
+                self.file_info.name = new_name
+                self.file_info._resolve_type_and_icon()
+                self.update_theme(self.theme)
                 self.renamed.emit(self.file_info, new_name)
 
     def _cancel_rename(self):

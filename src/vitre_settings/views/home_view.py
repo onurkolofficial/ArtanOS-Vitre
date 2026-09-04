@@ -66,6 +66,7 @@ class HomeView(QWidget):
             ("network", "wifi", _("Network & Internet"), "Wi-Fi, Ethernet, VPN, Hotspot"),
             ("bluetooth", "bluetooth", _("Bluetooth"), "BlueZ, Devices, Audio"),
             ("appearance", "palette", _("Appearance & Theme"), "Dark/Light, Wallpaper, Glass, Blur"),
+            ("icons", "app", _("Icons"), "Vitre Modern, Neon, Pastel simge temaları"),
             ("desktop", "layout", _("Desktop & Panel"), "Single/Dual panel, Dock sizing"),
             ("panels", "sliders", _("Quick Settings & Notifications"), "Fullscreen, Columns"),
             ("display", "display", _("Display & Resolution"), "Monitors, Resolution, Hz, Scale, Night Light"),

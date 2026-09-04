@@ -57,6 +57,22 @@ class FilesContentWidget(QWidget):
         self.create_tab(initial_path=init_p, switch_to=True)
         self.update_theme(self.theme)
 
+        # Subscribe to icon theme changes for live file manager updates
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("icon_theme_changed", self._on_icon_theme_changed)
+        except Exception:
+            pass
+
+    def _on_icon_theme_changed(self, theme_id=None):
+        """Refreshes active file manager view when icon theme changes."""
+        if self.service:
+            self.service.refresh()
+        if hasattr(self, "sidebar") and hasattr(self.sidebar, "update_theme"):
+            self.sidebar.update_theme(self.theme)
+        if hasattr(self, "tab_bar") and hasattr(self.tab_bar, "update_theme"):
+            self.tab_bar.update_theme(self.theme)
+
     def _init_ui(self):
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)

@@ -54,7 +54,13 @@ class ConfigManager:
                 "textSecondary": "#a1a1aa",
                 "fontFamily": "Inter, Ubuntu, Cantarell, sans-serif",
                 "blurEnabled": True,
-                "borderRadius": 6
+                "borderRadius": 6,
+                "iconTheme": "vitre-default"
+            },
+            "desktop": {
+                "iconSize": 44,
+                "showHome": True,
+                "showTrash": True
             },
             "panel": {
                 "mode": "dual",

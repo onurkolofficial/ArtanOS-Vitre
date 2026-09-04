@@ -6,6 +6,7 @@ from .home_view import HomeView
 from .network_view import NetworkView
 from .bluetooth_view import BluetoothView
 from .appearance_view import AppearanceView
+from .icons_view import IconsView
 from .desktop_view import DesktopView
 from .panels_view import PanelsView
 from .display_view import DisplayView
@@ -23,6 +24,7 @@ __all__ = [
     "NetworkView",
     "BluetoothView",
     "AppearanceView",
+    "IconsView",
     "DesktopView",
     "PanelsView",
     "DisplayView",

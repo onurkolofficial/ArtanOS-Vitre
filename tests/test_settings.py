@@ -23,7 +23,7 @@ from src.vitre_settings.widgets import (
     LiveVuMeter, VisualKeyboardWidget
 )
 from src.vitre_settings.views import (
-    HomeView, NetworkView, BluetoothView, AppearanceView,
+    HomeView, NetworkView, BluetoothView, AppearanceView, IconsView,
     DesktopView, PanelsView, DisplayView, MouseView, PowerView,
     SoundView, LanguageView, DatetimeView, UsersView, AboutView,
     ShortcutsView
@@ -42,10 +42,10 @@ class TestVitreSettings(unittest.TestCase):
 
     def test_window_creation(self):
         self.assertIsNotNone(self.window)
-        self.assertEqual(self.window.stack.count(), 16)  # 15 tabs + 1 search results page
+        self.assertEqual(self.window.stack.count(), 17)  # 16 tabs + 1 search results page
 
     def test_tab_switching(self):
-        tabs = ["network", "bluetooth", "appearance", "desktop", "panels", "display", "mouse", "shortcuts", "power", "sound", "language", "datetime", "users", "about", "home"]
+        tabs = ["network", "bluetooth", "appearance", "icons", "desktop", "panels", "display", "mouse", "shortcuts", "power", "sound", "language", "datetime", "users", "about", "home"]
         for tab_id in tabs:
             self.window._select_tab(tab_id)
             self.assertEqual(self.window.current_tab, tab_id)
@@ -55,17 +55,22 @@ class TestVitreSettings(unittest.TestCase):
     def test_search_filtering(self):
         # Search for "wifi"
         self.window.search_input.setText("wifi")
-        self.assertEqual(self.window.stack.currentIndex(), 15)  # Index 15 is search results
+        self.assertEqual(self.window.stack.currentIndex(), 16)  # Index 16 is search results
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "mouse" / "fare"
         self.window.search_input.setText("fare")
-        self.assertEqual(self.window.stack.currentIndex(), 15)
+        self.assertEqual(self.window.stack.currentIndex(), 16)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "kısayol" / "shortcut"
         self.window.search_input.setText("kısayol")
-        self.assertEqual(self.window.stack.currentIndex(), 15)
+        self.assertEqual(self.window.stack.currentIndex(), 16)
+        self.assertGreater(self.window.search_results_layout.count(), 0)
+
+        # Search for "simgeler" / "icons"
+        self.window.search_input.setText("simgeler")
+        self.assertEqual(self.window.stack.currentIndex(), 16)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Clear search
@@ -196,7 +201,7 @@ class TestVitreSettings(unittest.TestCase):
 
     def test_all_views_instantiation(self):
         views = [
-            HomeView(), NetworkView(), BluetoothView(), AppearanceView(),
+            HomeView(), NetworkView(), BluetoothView(), AppearanceView(), IconsView(),
             DesktopView(), PanelsView(), DisplayView(), MouseView(), PowerView(),
             SoundView(), LanguageView(), DatetimeView(), UsersView(), AboutView()
         ]

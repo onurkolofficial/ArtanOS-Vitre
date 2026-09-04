@@ -211,13 +211,142 @@ def test_issue_3_properties_dialog_minimize_restore():
     print("[PASS] Active dialog minimizes/restores properly, and once closed never reopens")
 
 
+def test_issue_4_admin_auth_dialog_fixes():
+    print("\n--- Test Issue 4: AdminAuthDialog border, empty space click inactive, and button alignment ---")
+    from src.vitre_shell.theme import Theme
+    from src.vitre_shell.core.config import config
+    from src.vitre_files.dialogs import AdminAuthDialog
+
+    theme = Theme(config)
+    win = QWidget()
+    win.resize(900, 700)
+    win.show()
+    app.processEvents()
+
+    dlg = AdminAuthDialog(theme=theme, parent=win, action_text="Yönetici yetkisi testi")
+    dlg.show()
+    app.processEvents()
+
+    # 1. Test Lightbox Geometry
+    assert dlg.isVisible(), "Dialog must be visible"
+    assert dlg.geometry() == win.geometry(), f"Dialog must cover parent window. Dlg: {dlg.geometry()}, Win: {win.geometry()}"
+    print("[PASS] Lightbox covers parent window geometry")
+
+    # 2. Test Empty Area Click is INACTIVE (does NOT close or hide dialog)
+    # Click at (15, 15) which is well outside the centered card
+    QTest.mouseClick(dlg, Qt.MouseButton.LeftButton, pos=QPoint(15, 15))
+    app.processEvents()
+    assert dlg.isVisible(), "AdminAuthDialog must remain visible when clicking empty area!"
+    print("[PASS] Clicking empty space is inactive; AdminAuthDialog remains visible and focused")
+
+    # 3. Test Password Box Alignments
+    c = dlg.pw_container
+    eye_geo = dlg.btn_eye.geometry()
+    submit_geo = dlg.btn_submit.geometry()
+    assert c.height() == 42, f"pw_container height must be 42, got {c.height()}"
+    assert eye_geo.height() == 32, f"btn_eye height must be 32, got {eye_geo.height()}"
+    assert submit_geo.height() == 32, f"btn_submit height must be 32, got {submit_geo.height()}"
+    assert eye_geo.y() == submit_geo.y(), f"Eye and submit buttons must be aligned on y: {eye_geo.y()} vs {submit_geo.y()}"
+    assert submit_geo.y() + submit_geo.height() < c.height(), "Submit button must not overflow container bottom"
+    print(f"[PASS] Eye ({eye_geo}) and submit ({submit_geo}) buttons are perfectly aligned inside {c.height()}px container")
+
+    # 4. Test Dismiss via Escape / Cancel
+    QTest.keyClick(dlg, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert not dlg.isVisible(), "Escape should close AdminAuthDialog cleanly"
+    print("[PASS] Escape closes AdminAuthDialog cleanly")
+
+
+def test_issue_5_users_dialogs_theme_styling():
+    print("\n--- Test Issue 5: ChangePasswordDialog & AddUserDialog Frosted Glass Theme Styling ---")
+    from PySide6.QtWidgets import QLineEdit
+    from src.vitre_settings.views.users_view import ChangePasswordDialog, AddUserDialog
+
+    win = QWidget()
+    win.resize(900, 700)
+    win.show()
+    app.processEvents()
+
+    # 1. Test ChangePasswordDialog
+    pwd_dlg = ChangePasswordDialog("testuser", is_current_user=True, parent=win, theme="dark")
+    pwd_dlg.show()
+    app.processEvents()
+
+    assert pwd_dlg.testAttribute(Qt.WA_TranslucentBackground), "ChangePasswordDialog must have WA_TranslucentBackground"
+    assert pwd_dlg.windowFlags() & Qt.FramelessWindowHint, "ChangePasswordDialog must be frameless"
+    assert hasattr(pwd_dlg, "card"), "ChangePasswordDialog must have frosted card"
+    assert pwd_dlg.card.graphicsEffect() is not None, "ChangePasswordDialog card must have shadow effect"
+
+    # Password eye toggles
+    assert pwd_dlg.txt_new.echoMode() == QLineEdit.Password
+    pwd_dlg.btn_eye_new.click()
+    app.processEvents()
+    assert pwd_dlg.txt_new.echoMode() == QLineEdit.Normal
+    pwd_dlg.btn_eye_new.click()
+    app.processEvents()
+    assert pwd_dlg.txt_new.echoMode() == QLineEdit.Password
+    print("[PASS] ChangePasswordDialog eye toggle switches echoMode between Password and Normal")
+
+    # Error handling & shake
+    pwd_dlg._save_password()
+    app.processEvents()
+    assert pwd_dlg.lbl_msg.isVisible(), "Validation error must show when password is empty"
+    print("[PASS] ChangePasswordDialog validation error triggers properly")
+
+    # Close with Escape
+    QTest.keyClick(pwd_dlg, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert not pwd_dlg.isVisible(), "Escape must dismiss ChangePasswordDialog"
+    print("[PASS] ChangePasswordDialog dismissed cleanly via Escape")
+
+    # 2. Test AddUserDialog
+    add_dlg = AddUserDialog(parent=win, theme="dark")
+    add_dlg.show()
+    app.processEvents()
+
+    assert add_dlg.testAttribute(Qt.WA_TranslucentBackground), "AddUserDialog must have WA_TranslucentBackground"
+    assert add_dlg.windowFlags() & Qt.FramelessWindowHint, "AddUserDialog must be frameless"
+    assert hasattr(add_dlg, "card"), "AddUserDialog must have frosted card"
+
+    # Sudo frame toggle
+    initial_checked = add_dlg.chk_admin.isChecked()
+    QTest.mouseClick(add_dlg.sudo_frame, Qt.MouseButton.LeftButton)
+    app.processEvents()
+    assert add_dlg.chk_admin.isChecked() != initial_checked, "Clicking sudo_frame must toggle chk_admin"
+    print("[PASS] AddUserDialog sudo_frame click toggles admin checkbox")
+
+    # Eye toggle in AddUser
+    assert add_dlg.txt_password.echoMode() == QLineEdit.Password
+    add_dlg.btn_eye_password.click()
+    app.processEvents()
+    assert add_dlg.txt_password.echoMode() == QLineEdit.Normal
+    add_dlg.btn_eye_password.click()
+    app.processEvents()
+    assert add_dlg.txt_password.echoMode() == QLineEdit.Password
+    print("[PASS] AddUserDialog eye toggle switches password visibility")
+
+    # Error on empty user
+    add_dlg._create_user()
+    app.processEvents()
+    assert add_dlg.lbl_msg.isVisible(), "Validation error must show when username is empty"
+    print("[PASS] AddUserDialog validation error triggers properly")
+
+    # Close with Escape
+    QTest.keyClick(add_dlg, Qt.Key.Key_Escape)
+    app.processEvents()
+    assert not add_dlg.isVisible(), "Escape must dismiss AddUserDialog"
+    print("[PASS] AddUserDialog dismissed cleanly via Escape")
+
+
 if __name__ == "__main__":
     try:
         test_issue_1_backdrop_click_closes_dialog()
         test_issue_2_del_key_triggers_delete()
         test_issue_3_properties_dialog_minimize_restore()
+        test_issue_4_admin_auth_dialog_fixes()
+        test_issue_5_users_dialogs_theme_styling()
         print("\n==========================================")
-        print("ALL TESTS PASSED SUCCESSFULLY! (3/3)")
+        print("ALL TESTS PASSED SUCCESSFULLY! (5/5)")
         print("==========================================")
     except Exception as e:
         traceback.print_exc()

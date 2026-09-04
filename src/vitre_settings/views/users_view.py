@@ -6,131 +6,430 @@ configuring administrative privileges, avatars, and login behavior.
 
 from pathlib import Path
 from typing import Optional, Dict, Any, List
+import sys
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
     QLineEdit, QDialog, QCheckBox, QFileDialog, QMessageBox, QGridLayout,
-    QSizePolicy
+    QSizePolicy, QGraphicsDropShadowEffect, QApplication
 )
-from PySide6.QtCore import Qt, Signal, QSize
-from PySide6.QtGui import QFont, QCursor
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect
+from PySide6.QtGui import QFont, QCursor, QColor, QPainter, QPixmap
 
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.auth_service import auth_service
 from src.vitre_shell.lock_screen import UserAvatar
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.core.config import config
 from src.vitre_shell.i18n import _
 
 
+class _FrostedDialogCard(QFrame):
+    """
+    Frosted glass card container that renders live Gaussian blurred backdrop,
+    subtle acrylic noise texture, and Vitre's signature blue border.
+    """
+    def __init__(self, parent_dialog: QDialog, tokens: dict, blur_enabled: bool = True):
+        super().__init__(parent_dialog)
+        self.dialog = parent_dialog
+        self.tokens = tokens
+        self.blur_enabled = blur_enabled
+        self.setAttribute(Qt.WA_StyledBackground, False)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        is_light = self.tokens.get("is_light", False)
+        tint = QColor(248, 250, 252, 230) if is_light else QColor(15, 20, 30, 235)
+        border = QColor(2, 132, 199, 230) if is_light else QColor(56, 189, 248, 220)
+
+        SharedBlurProvider.paint_frosted_glass(
+            painter=painter,
+            rect=self.rect(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
+            tint_color=tint,
+            border_color=border,
+            corner_radius=14,
+            blur_enabled=self.blur_enabled,
+            border_width=1.2
+        )
+
+
+def _create_modern_input_field(
+    tokens: dict,
+    icon_name: str,
+    placeholder: str,
+    is_password: bool = False
+) -> tuple[QFrame, QLineEdit, Optional[QPushButton]]:
+    """
+    Builds a modern 42px input container with icon, borderless QLineEdit,
+    and optional eye toggle button.
+    """
+    is_light = tokens.get("is_light", False)
+    text_col = tokens.get("text_main", "#ffffff" if not is_light else "#0f172a")
+    text_muted = tokens.get("text_muted", "#94a3b8")
+    border_col = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
+    bg_col = "rgba(0, 0, 0, 0.03)" if is_light else "rgba(0, 0, 0, 0.32)"
+    focus_border = "#0284c7" if is_light else "#38bdf8"
+    focus_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(0, 0, 0, 0.45)"
+
+    container = QFrame()
+    container.setFixedHeight(42)
+    container.setObjectName("modernInputContainer")
+    container.setStyleSheet(f"""
+        QFrame#modernInputContainer {{
+            background: {bg_col};
+            border: 1.2px solid {border_col};
+            border-radius: 10px;
+        }}
+        QFrame#modernInputContainer:focus-within {{
+            border: 1.2px solid {focus_border};
+            background: {focus_bg};
+        }}
+    """)
+
+    lay = QHBoxLayout(container)
+    lay.setContentsMargins(12, 0, 10, 0)
+    lay.setSpacing(8)
+
+    icon_lbl = QLabel()
+    icon_lbl.setFixedSize(16, 16)
+    icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, text_muted, 16))
+    icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+    lay.addWidget(icon_lbl)
+
+    txt = QLineEdit()
+    txt.setPlaceholderText(placeholder)
+    txt.setStyleSheet(f"""
+        QLineEdit {{
+            background: transparent;
+            border: none;
+            color: {text_col};
+            font-size: 13px;
+            padding: 0px;
+        }}
+    """)
+    lay.addWidget(txt, 1)
+
+    btn_eye = None
+    if is_password:
+        txt.setEchoMode(QLineEdit.Password)
+        btn_eye = QPushButton()
+        btn_eye.setFixedSize(28, 28)
+        btn_eye.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_eye.setIcon(SvgIconHelper.icon("eye", text_muted, 15))
+        btn_eye.setIconSize(QSize(15, 15))
+        btn_eye.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }}
+            QPushButton:hover {{
+                background: {"rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"};
+            }}
+        """)
+
+        def _toggle_pw():
+            if txt.echoMode() == QLineEdit.Password:
+                txt.setEchoMode(QLineEdit.Normal)
+                btn_eye.setIcon(SvgIconHelper.icon("eye_off", focus_border, 15))
+            else:
+                txt.setEchoMode(QLineEdit.Password)
+                btn_eye.setIcon(SvgIconHelper.icon("eye", text_muted, 15))
+
+        btn_eye.clicked.connect(_toggle_pw)
+        lay.addWidget(btn_eye)
+
+    def _on_press(ev):
+        txt.setFocus()
+        QFrame.mousePressEvent(container, ev)
+
+    container.mousePressEvent = _on_press
+    return container, txt, btn_eye
+
+
 class ChangePasswordDialog(QDialog):
-    """Modal dialog for changing user password."""
+    """Modal dialog for changing user password with Vitre frosted glass styling."""
 
     def __init__(self, username: str, is_current_user: bool = True, parent=None, theme=None):
         super().__init__(parent)
         self.username = username
         self.is_current_user = is_current_user
         self.theme = theme
-        tokens = get_theme_tokens(self.theme)
-        is_light = tokens["is_light"]
+        self.tokens = get_theme_tokens(self.theme)
+        is_light = self.tokens["is_light"]
+
+        try:
+            from src.vitre_shell.core.config import config as shell_cfg
+            self._blur_enabled = bool(shell_cfg.get("theme.blur", True))
+        except Exception:
+            self._blur_enabled = True
 
         self.setWindowTitle("Şifre Değiştir")
-        self.setFixedWidth(380)
-        self.setStyleSheet(f"""
-            QDialog {{
-                background: {'#ffffff' if is_light else '#0f172a'};
-                border: 1px solid {tokens['card_border']};
-                border-radius: 12px;
-            }}
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_StyledBackground, False)
+        self.setModal(True)
+        self.setFixedWidth(430)
+
+        self._is_dragging = False
+        self._drag_start_pos = QPoint()
+        self._positioned = False
+
+        self._init_ui()
+
+    def _init_ui(self):
+        tokens = self.tokens
+        is_light = tokens["is_light"]
+        text_col = tokens["text_main"]
+        text_muted = tokens["text_muted"]
+        accent_blue = "#0284c7" if is_light else "#38bdf8"
+        accent_gradient_start = "#0284c7" if is_light else "#38bdf8"
+        accent_gradient_end = "#1d4ed8" if is_light else "#2563eb"
+        accent_hover_start = "#38bdf8" if is_light else "#60a5fa"
+        accent_hover_end = "#2563eb" if is_light else "#3b82f6"
+
+        main_lay = QVBoxLayout(self)
+        main_lay.setContentsMargins(16, 16, 16, 16)
+
+        # Frosted glass acrylic card
+        self.card = _FrostedDialogCard(self, tokens, self._blur_enabled)
+        shadow = QGraphicsDropShadowEffect(self.card)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(0, 0, 0, 80 if is_light else 140))
+        self.card.setGraphicsEffect(shadow)
+
+        card_lay = QVBoxLayout(self.card)
+        card_lay.setContentsMargins(22, 20, 22, 20)
+        card_lay.setSpacing(12)
+
+        # 1. Header with icon badge, title, subtitle, and close button
+        hdr = QHBoxLayout()
+        hdr.setSpacing(12)
+
+        badge = QLabel()
+        badge.setFixedSize(40, 40)
+        badge.setStyleSheet(f"""
             QLabel {{
-                color: {tokens['text_main']};
-                font-size: 13px;
-                background: transparent;
-                border: none;
-            }}
-            QLineEdit {{
-                background: {tokens['input_bg']};
-                border: 1px solid {tokens['input_border']};
-                border-radius: 8px;
-                padding: 8px 12px;
-                color: {tokens['text_main']};
-                font-size: 13px;
-            }}
-            QLineEdit:focus {{
-                border-color: {tokens['accent']};
+                background: {'rgba(2, 132, 199, 0.12)' if is_light else 'rgba(56, 189, 248, 0.15)'};
+                border-radius: 10px;
+                border: 1px solid {'rgba(2, 132, 199, 0.25)' if is_light else 'rgba(56, 189, 248, 0.25)'};
             }}
         """)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setPixmap(SvgIconHelper.pixmap("lock", accent_blue, 20))
+        hdr.addWidget(badge)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(14)
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
+        t1 = QLabel("Şifre Değiştir")
+        t1.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {text_col}; background: transparent; border: none;")
+        sub_text = f"@{self.username} • Şifrenizi yenileyin" if self.is_current_user else f"@{self.username} • Kullanıcı şifresini yenileyin"
+        t2 = QLabel(sub_text)
+        t2.setStyleSheet(f"font-size: 11.5px; color: {text_muted}; background: transparent; border: none;")
+        t2.setWordWrap(True)
+        titles.addWidget(t1)
+        titles.addWidget(t2)
+        hdr.addLayout(titles, 1)
 
-        title = QLabel(f"'{self.username}' İçin Şifre Değiştir")
-        title.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {tokens['text_main']};")
-        layout.addWidget(title)
+        btn_cls = QPushButton()
+        btn_cls.setFixedSize(28, 28)
+        btn_cls.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_cls.setIcon(SvgIconHelper.icon("window_close", text_muted, 11))
+        btn_cls.setIconSize(QSize(11, 11))
+        btn_cls.setStyleSheet(f"""
+            QPushButton {{
+                background: {'rgba(0, 0, 0, 0.05)' if is_light else 'rgba(255, 255, 255, 0.06)'};
+                border: 1px solid {'rgba(0, 0, 0, 0.08)' if is_light else 'rgba(255, 255, 255, 0.10)'};
+                border-radius: 6px;
+            }}
+            QPushButton:hover {{
+                background: rgba(239, 68, 68, 0.85);
+                border-color: #ef4444;
+            }}
+        """)
+        btn_cls.clicked.connect(self.reject)
+        hdr.addWidget(btn_cls, 0, Qt.AlignTop)
 
+        card_lay.addLayout(hdr)
+        card_lay.addSpacing(4)
+
+        # 2. Password inputs
         if self.is_current_user:
-            layout.addWidget(QLabel("Mevcut Şifre:"))
-            self.txt_current = QLineEdit()
-            self.txt_current.setEchoMode(QLineEdit.Password)
-            self.txt_current.setPlaceholderText("Mevcut şifrenizi girin...")
-            layout.addWidget(self.txt_current)
+            lbl_cur = QLabel("Mevcut Şifre")
+            lbl_cur.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {text_muted}; background: transparent; border: none;")
+            card_lay.addWidget(lbl_cur)
+            self.cnt_current, self.txt_current, self.btn_eye_current = _create_modern_input_field(
+                tokens, "lock", "Mevcut şifrenizi girin...", is_password=True
+            )
+            self.txt_current.returnPressed.connect(self._save_password)
+            card_lay.addWidget(self.cnt_current)
         else:
             self.txt_current = None
+            self.cnt_current = None
+            self.btn_eye_current = None
 
-        layout.addWidget(QLabel("Yeni Şifre:"))
-        self.txt_new = QLineEdit()
-        self.txt_new.setEchoMode(QLineEdit.Password)
-        self.txt_new.setPlaceholderText("Yeni şifre...")
-        layout.addWidget(self.txt_new)
+        lbl_new = QLabel("Yeni Şifre")
+        lbl_new.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {text_muted}; background: transparent; border: none;")
+        card_lay.addWidget(lbl_new)
+        self.cnt_new, self.txt_new, self.btn_eye_new = _create_modern_input_field(
+            tokens, "lock", "Yeni şifre...", is_password=True
+        )
+        self.txt_new.returnPressed.connect(self._save_password)
+        card_lay.addWidget(self.cnt_new)
 
-        layout.addWidget(QLabel("Yeni Şifre (Tekrar):"))
-        self.txt_confirm = QLineEdit()
-        self.txt_confirm.setEchoMode(QLineEdit.Password)
-        self.txt_confirm.setPlaceholderText("Yeni şifreyi tekrar girin...")
-        layout.addWidget(self.txt_confirm)
+        lbl_confirm = QLabel("Yeni Şifre (Tekrar)")
+        lbl_confirm.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {text_muted}; background: transparent; border: none;")
+        card_lay.addWidget(lbl_confirm)
+        self.cnt_confirm, self.txt_confirm, self.btn_eye_confirm = _create_modern_input_field(
+            tokens, "lock", "Yeni şifreyi tekrar girin...", is_password=True
+        )
+        self.txt_confirm.returnPressed.connect(self._save_password)
+        card_lay.addWidget(self.cnt_confirm)
 
+        # 3. Message / Error display
         self.lbl_msg = QLabel("")
-        self.lbl_msg.setStyleSheet(f"color: {tokens['danger']}; font-size: 12px; font-weight: 600;")
+        self.lbl_msg.setStyleSheet(f"color: {'#dc2626' if is_light else '#f87171'}; font-size: 12px; font-weight: 600; background: transparent; border: none;")
+        self.lbl_msg.setWordWrap(True)
         self.lbl_msg.hide()
-        layout.addWidget(self.lbl_msg)
+        card_lay.addWidget(self.lbl_msg)
 
+        # 4. Action buttons
+        card_lay.addSpacing(4)
         btn_box = QHBoxLayout()
         btn_box.setSpacing(10)
         btn_box.addStretch(1)
 
-        btn_cancel = QPushButton("İptal")
-        btn_cancel.setStyleSheet(f"""
+        self.btn_cancel = QPushButton("İptal")
+        self.btn_cancel.setFixedHeight(36)
+        self.btn_cancel.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_cancel.setStyleSheet(f"""
             QPushButton {{
-                background: {tokens['btn_bg']};
-                color: {tokens['btn_text']};
-                border: 1px solid {tokens['btn_border']};
-                border-radius: 6px;
-                padding: 6px 16px;
+                background: {'rgba(0, 0, 0, 0.05)' if is_light else 'rgba(255, 255, 255, 0.06)'};
+                border: 1px solid {'rgba(0, 0, 0, 0.12)' if is_light else 'rgba(255, 255, 255, 0.12)'};
+                border-radius: 8px;
+                color: {text_col};
                 font-weight: 600;
+                font-size: 13px;
+                padding: 0 16px;
             }}
-            QPushButton:hover {{ background: {tokens['btn_hover_bg']}; color: {tokens['btn_hover_text']}; }}
+            QPushButton:hover {{
+                background: {'rgba(0, 0, 0, 0.09)' if is_light else 'rgba(255, 255, 255, 0.12)'};
+            }}
         """)
-        btn_cancel.clicked.connect(self.reject)
-        btn_box.addWidget(btn_cancel)
+        self.btn_cancel.clicked.connect(self.reject)
+        btn_box.addWidget(self.btn_cancel)
 
-        btn_save = QPushButton("Şifreyi Güncelle")
-        btn_save.setStyleSheet(f"""
+        self.btn_save = QPushButton("Şifreyi Güncelle")
+        self.btn_save.setFixedHeight(36)
+        self.btn_save.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_save.setStyleSheet(f"""
             QPushButton {{
-                background: {tokens['accent']};
-                color: #ffffff;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {accent_gradient_start}, stop:1 {accent_gradient_end});
                 border: none;
-                border-radius: 6px;
-                padding: 6px 18px;
+                border-radius: 8px;
+                color: #ffffff;
                 font-weight: 700;
+                font-size: 13px;
+                padding: 0 18px;
             }}
-            QPushButton:hover {{ background: {tokens['accent_light']}; }}
+            QPushButton:hover {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {accent_hover_start}, stop:1 {accent_hover_end});
+            }}
         """)
-        btn_save.clicked.connect(self._save_password)
-        btn_box.addWidget(btn_save)
+        self.btn_save.clicked.connect(self._save_password)
+        btn_box.addWidget(self.btn_save)
 
-        layout.addLayout(btn_box)
+        card_lay.addLayout(btn_box)
+        main_lay.addWidget(self.card)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            card_geo = QRect(self.card.mapToGlobal(QPoint(0, 0)), self.card.size())
+            if not card_geo.contains(gp):
+                event.accept()
+                return
+            # Allow dragging by clicking header area (top 60px of the card)
+            header_rect = QRect(card_geo.x(), card_geo.y(), card_geo.width(), 60)
+            if header_rect.contains(gp):
+                self._is_dragging = True
+                self._drag_start_pos = gp - self.pos()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.move(gp - self._drag_start_pos)
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._is_dragging = False
+        super().mouseReleaseEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._positioned:
+            self._positioned = True
+            p = self.parentWidget()
+            if p:
+                p_geo = p.rect()
+                p_center = p.mapToGlobal(p_geo.center())
+                self.move(p_center.x() - self.width() // 2, p_center.y() - self.height() // 2)
+            else:
+                screen = QApplication.primaryScreen()
+                if screen:
+                    sg = screen.availableGeometry()
+                    self.move(sg.center().x() - self.width() // 2, sg.center().y() - self.height() // 2)
+
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                hwnd = int(self.winId())
+                border_color = ctypes.c_int(0x00f8bd38)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_color), ctypes.sizeof(border_color))
+            except Exception:
+                pass
+
+        self.raise_()
+        self.activateWindow()
+        if self.txt_current:
+            self.txt_current.setFocus()
+        else:
+            self.txt_new.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.reject()
+            return
+        super().keyPressEvent(event)
+
+    def _shake(self):
+        target = getattr(self, "card", self)
+        orig = target.pos()
+        anim = QPropertyAnimation(target, b"pos", self)
+        anim.setDuration(340)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuad)
+        x, y = orig.x(), orig.y()
+        anim.setKeyValueAt(0.0, QPoint(x, y))
+        anim.setKeyValueAt(0.15, QPoint(x - 10, y))
+        anim.setKeyValueAt(0.35, QPoint(x + 10, y))
+        anim.setKeyValueAt(0.55, QPoint(x - 6, y))
+        anim.setKeyValueAt(0.75, QPoint(x + 6, y))
+        anim.setKeyValueAt(0.90, QPoint(x - 2, y))
+        anim.setKeyValueAt(1.0, QPoint(x, y))
+        self._shake_anim = anim
+        anim.start()
 
     def _save_password(self):
         cur_pw = self.txt_current.text() if self.txt_current else ""
@@ -140,11 +439,13 @@ class ChangePasswordDialog(QDialog):
         if not new_pw:
             self.lbl_msg.setText("Yeni şifre boş olamaz.")
             self.lbl_msg.show()
+            self._shake()
             return
 
         if new_pw != conf_pw:
             self.lbl_msg.setText("Yeni şifreler birbiriyle eşleşmiyor.")
             self.lbl_msg.show()
+            self._shake()
             return
 
         bypass = not self.is_current_user
@@ -154,122 +455,355 @@ class ChangePasswordDialog(QDialog):
         else:
             self.lbl_msg.setText(msg)
             self.lbl_msg.show()
+            self._shake()
 
 
 class AddUserDialog(QDialog):
-    """Dialog for creating a new Linux user account."""
+    """Dialog for creating a new Linux user account with Vitre frosted glass styling."""
 
     def __init__(self, parent=None, theme=None):
         super().__init__(parent)
         self.theme = theme
-        tokens = get_theme_tokens(self.theme)
-        is_light = tokens["is_light"]
+        self.tokens = get_theme_tokens(self.theme)
+        is_light = self.tokens["is_light"]
+
+        try:
+            from src.vitre_shell.core.config import config as shell_cfg
+            self._blur_enabled = bool(shell_cfg.get("theme.blur", True))
+        except Exception:
+            self._blur_enabled = True
 
         self.setWindowTitle("Yeni Kullanıcı Ekle")
-        self.setFixedWidth(400)
-        self.setStyleSheet(f"""
-            QDialog {{
-                background: {'#ffffff' if is_light else '#0f172a'};
-                border: 1px solid {tokens['card_border']};
-                border-radius: 12px;
-            }}
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_StyledBackground, False)
+        self.setModal(True)
+        self.setFixedWidth(470)
+
+        self._is_dragging = False
+        self._drag_start_pos = QPoint()
+        self._positioned = False
+
+        self._init_ui()
+
+    def _init_ui(self):
+        tokens = self.tokens
+        is_light = tokens["is_light"]
+        text_col = tokens["text_main"]
+        text_muted = tokens["text_muted"]
+        accent_blue = "#0284c7" if is_light else "#38bdf8"
+        accent_gradient_start = "#0284c7" if is_light else "#38bdf8"
+        accent_gradient_end = "#1d4ed8" if is_light else "#2563eb"
+        accent_hover_start = "#38bdf8" if is_light else "#60a5fa"
+        accent_hover_end = "#2563eb" if is_light else "#3b82f6"
+
+        main_lay = QVBoxLayout(self)
+        main_lay.setContentsMargins(16, 16, 16, 16)
+
+        # Frosted glass acrylic card
+        self.card = _FrostedDialogCard(self, tokens, self._blur_enabled)
+        shadow = QGraphicsDropShadowEffect(self.card)
+        shadow.setBlurRadius(24)
+        shadow.setOffset(0, 8)
+        shadow.setColor(QColor(0, 0, 0, 80 if is_light else 140))
+        self.card.setGraphicsEffect(shadow)
+
+        card_lay = QVBoxLayout(self.card)
+        card_lay.setContentsMargins(22, 20, 22, 20)
+        card_lay.setSpacing(10)
+
+        # 1. Header
+        hdr = QHBoxLayout()
+        hdr.setSpacing(12)
+
+        badge = QLabel()
+        badge.setFixedSize(40, 40)
+        badge.setStyleSheet(f"""
             QLabel {{
-                color: {tokens['text_main']};
-                font-size: 13px;
-                background: transparent;
-                border: none;
-            }}
-            QLineEdit {{
-                background: {tokens['input_bg']};
-                border: 1px solid {tokens['input_border']};
-                border-radius: 8px;
-                padding: 8px 12px;
-                color: {tokens['text_main']};
-                font-size: 13px;
-            }}
-            QLineEdit:focus {{
-                border-color: {tokens['accent']};
-            }}
-            QCheckBox {{
-                color: {tokens['text_main']};
-                font-size: 13px;
-                font-weight: 500;
+                background: {'rgba(2, 132, 199, 0.12)' if is_light else 'rgba(56, 189, 248, 0.15)'};
+                border-radius: 10px;
+                border: 1px solid {'rgba(2, 132, 199, 0.25)' if is_light else 'rgba(56, 189, 248, 0.25)'};
             }}
         """)
+        badge.setAlignment(Qt.AlignCenter)
+        badge.setPixmap(SvgIconHelper.pixmap("user_plus", accent_blue, 20))
+        hdr.addWidget(badge)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(12)
+        titles = QVBoxLayout()
+        titles.setSpacing(1)
+        t1 = QLabel("Yeni Kullanıcı Ekle")
+        t1.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {text_col}; background: transparent; border: none;")
+        t2 = QLabel("Sisteme giriş yapabilen yeni bir kullanıcı hesabı tanımlayın.")
+        t2.setStyleSheet(f"font-size: 11.5px; color: {text_muted}; background: transparent; border: none;")
+        t2.setWordWrap(True)
+        titles.addWidget(t1)
+        titles.addWidget(t2)
+        hdr.addLayout(titles, 1)
 
-        title = QLabel("Yeni Kullanıcı Hesabı Ekle")
-        title.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {tokens['text_main']};")
-        layout.addWidget(title)
+        btn_cls = QPushButton()
+        btn_cls.setFixedSize(28, 28)
+        btn_cls.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_cls.setIcon(SvgIconHelper.icon("window_close", text_muted, 11))
+        btn_cls.setIconSize(QSize(11, 11))
+        btn_cls.setStyleSheet(f"""
+            QPushButton {{
+                background: {'rgba(0, 0, 0, 0.05)' if is_light else 'rgba(255, 255, 255, 0.06)'};
+                border: 1px solid {'rgba(0, 0, 0, 0.08)' if is_light else 'rgba(255, 255, 255, 0.10)'};
+                border-radius: 6px;
+            }}
+            QPushButton:hover {{
+                background: rgba(239, 68, 68, 0.85);
+                border-color: #ef4444;
+            }}
+        """)
+        btn_cls.clicked.connect(self.reject)
+        hdr.addWidget(btn_cls, 0, Qt.AlignTop)
 
-        layout.addWidget(QLabel("Kullanıcı Adı (Giriş için, küçük harf):"))
-        self.txt_username = QLineEdit()
-        self.txt_username.setPlaceholderText("örnek: ahmet")
-        layout.addWidget(self.txt_username)
+        card_lay.addLayout(hdr)
+        card_lay.addSpacing(2)
 
-        layout.addWidget(QLabel("Görünen Ad (Ad Soyad):"))
-        self.txt_name = QLineEdit()
-        self.txt_name.setPlaceholderText("örnek: Ahmet Yılmaz")
-        layout.addWidget(self.txt_name)
+        # 2. Username
+        lbl_u = QLabel("Kullanıcı Adı (Giriş için, küçük harf)")
+        lbl_u.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {text_muted}; background: transparent; border: none;")
+        card_lay.addWidget(lbl_u)
+        self.cnt_username, self.txt_username, _ = _create_modern_input_field(
+            tokens, "user", "örnek: ahmet"
+        )
+        self.txt_username.returnPressed.connect(self._create_user)
+        card_lay.addWidget(self.cnt_username)
 
-        layout.addWidget(QLabel("Şifre:"))
-        self.txt_password = QLineEdit()
-        self.txt_password.setEchoMode(QLineEdit.Password)
-        self.txt_password.setPlaceholderText("Hesap şifresi...")
-        layout.addWidget(self.txt_password)
+        # 3. Display Name
+        lbl_n = QLabel("Görünen Ad (Ad Soyad)")
+        lbl_n.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {text_muted}; background: transparent; border: none;")
+        card_lay.addWidget(lbl_n)
+        self.cnt_name, self.txt_name, _ = _create_modern_input_field(
+            tokens, "user_check", "örnek: Ahmet Yılmaz"
+        )
+        self.txt_name.returnPressed.connect(self._create_user)
+        card_lay.addWidget(self.cnt_name)
 
-        layout.addWidget(QLabel("Şifre (Tekrar):"))
-        self.txt_confirm = QLineEdit()
-        self.txt_confirm.setEchoMode(QLineEdit.Password)
-        self.txt_confirm.setPlaceholderText("Şifreyi tekrar girin...")
-        layout.addWidget(self.txt_confirm)
+        # 4. Passwords
+        lbl_p = QLabel("Şifre")
+        lbl_p.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {text_muted}; background: transparent; border: none;")
+        card_lay.addWidget(lbl_p)
+        self.cnt_password, self.txt_password, self.btn_eye_password = _create_modern_input_field(
+            tokens, "lock", "Hesap şifresi...", is_password=True
+        )
+        self.txt_password.returnPressed.connect(self._create_user)
+        card_lay.addWidget(self.cnt_password)
 
-        self.chk_admin = QCheckBox("Bu kullanıcıya Yönetici (Sudo) yetkisi ver")
-        layout.addWidget(self.chk_admin)
+        lbl_c = QLabel("Şifre (Tekrar)")
+        lbl_c.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {text_muted}; background: transparent; border: none;")
+        card_lay.addWidget(lbl_c)
+        self.cnt_confirm, self.txt_confirm, self.btn_eye_confirm = _create_modern_input_field(
+            tokens, "lock", "Şifreyi tekrar girin...", is_password=True
+        )
+        self.txt_confirm.returnPressed.connect(self._create_user)
+        card_lay.addWidget(self.cnt_confirm)
 
+        # 5. Sudo Permission Card Row
+        card_lay.addSpacing(4)
+        self.sudo_frame = QFrame()
+        self.sudo_frame.setCursor(QCursor(Qt.PointingHandCursor))
+        self.sudo_frame.setStyleSheet(f"""
+            QFrame {{
+                background: {'rgba(0, 0, 0, 0.03)' if is_light else 'rgba(255, 255, 255, 0.04)'};
+                border: 1px solid {'rgba(0, 0, 0, 0.10)' if is_light else 'rgba(255, 255, 255, 0.10)'};
+                border-radius: 10px;
+            }}
+            QFrame:hover {{
+                background: {'rgba(0, 0, 0, 0.06)' if is_light else 'rgba(255, 255, 255, 0.06)'};
+                border-color: {'rgba(0, 0, 0, 0.16)' if is_light else 'rgba(255, 255, 255, 0.16)'};
+            }}
+        """)
+        sudo_lay = QHBoxLayout(self.sudo_frame)
+        sudo_lay.setContentsMargins(12, 10, 12, 10)
+        sudo_lay.setSpacing(12)
+
+        s_badge = QLabel()
+        s_badge.setFixedSize(32, 32)
+        s_badge.setStyleSheet(f"""
+            QLabel {{
+                background: rgba(251, 191, 36, 0.14);
+                border-radius: 8px;
+                border: 1px solid rgba(251, 191, 36, 0.25);
+            }}
+        """)
+        s_badge.setAlignment(Qt.AlignCenter)
+        s_badge.setPixmap(SvgIconHelper.pixmap("shield", "#fbbf24", 16))
+        sudo_lay.addWidget(s_badge)
+
+        s_info = QVBoxLayout()
+        s_info.setSpacing(2)
+        s_t1 = QLabel("Yönetici (Sudo) İzni")
+        s_t1.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {text_col}; background: transparent; border: none;")
+        s_t2 = QLabel("Bu kullanıcı sistem yapılandırmasını yönetebilir.")
+        s_t2.setStyleSheet(f"font-size: 11px; color: {text_muted}; background: transparent; border: none;")
+        s_info.addWidget(s_t1)
+        s_info.addWidget(s_t2)
+        sudo_lay.addLayout(s_info, 1)
+
+        self.chk_admin = QCheckBox()
+        self.chk_admin.setCursor(QCursor(Qt.PointingHandCursor))
+        self.chk_admin.setStyleSheet(f"""
+            QCheckBox::indicator {{
+                width: 18px;
+                height: 18px;
+                border-radius: 5px;
+                border: 1.2px solid {'rgba(0, 0, 0, 0.22)' if is_light else 'rgba(255, 255, 255, 0.22)'};
+                background: {'rgba(0, 0, 0, 0.04)' if is_light else 'rgba(255, 255, 255, 0.06)'};
+            }}
+            QCheckBox::indicator:hover {{
+                border-color: {accent_blue};
+            }}
+            QCheckBox::indicator:checked {{
+                background: {accent_blue};
+                border-color: {accent_blue};
+            }}
+        """)
+        sudo_lay.addWidget(self.chk_admin)
+        card_lay.addWidget(self.sudo_frame)
+
+        def _toggle_sudo_click(ev):
+            self.chk_admin.setChecked(not self.chk_admin.isChecked())
+            QFrame.mousePressEvent(self.sudo_frame, ev)
+
+        self.sudo_frame.mousePressEvent = _toggle_sudo_click
+
+        # 6. Message / Error display
         self.lbl_msg = QLabel("")
-        self.lbl_msg.setStyleSheet(f"color: {tokens['danger']}; font-size: 12px; font-weight: 600;")
+        self.lbl_msg.setStyleSheet(f"color: {'#dc2626' if is_light else '#f87171'}; font-size: 12px; font-weight: 600; background: transparent; border: none;")
+        self.lbl_msg.setWordWrap(True)
         self.lbl_msg.hide()
-        layout.addWidget(self.lbl_msg)
+        card_lay.addWidget(self.lbl_msg)
 
+        # 7. Action buttons
+        card_lay.addSpacing(4)
         btn_box = QHBoxLayout()
         btn_box.setSpacing(10)
         btn_box.addStretch(1)
 
-        btn_cancel = QPushButton("İptal")
-        btn_cancel.setStyleSheet(f"""
+        self.btn_cancel = QPushButton("İptal")
+        self.btn_cancel.setFixedHeight(36)
+        self.btn_cancel.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_cancel.setStyleSheet(f"""
             QPushButton {{
-                background: {tokens['btn_bg']};
-                color: {tokens['btn_text']};
-                border: 1px solid {tokens['btn_border']};
-                border-radius: 6px;
-                padding: 6px 16px;
+                background: {'rgba(0, 0, 0, 0.05)' if is_light else 'rgba(255, 255, 255, 0.06)'};
+                border: 1px solid {'rgba(0, 0, 0, 0.12)' if is_light else 'rgba(255, 255, 255, 0.12)'};
+                border-radius: 8px;
+                color: {text_col};
                 font-weight: 600;
+                font-size: 13px;
+                padding: 0 16px;
             }}
-            QPushButton:hover {{ background: {tokens['btn_hover_bg']}; color: {tokens['btn_hover_text']}; }}
+            QPushButton:hover {{
+                background: {'rgba(0, 0, 0, 0.09)' if is_light else 'rgba(255, 255, 255, 0.12)'};
+            }}
         """)
-        btn_cancel.clicked.connect(self.reject)
-        btn_box.addWidget(btn_cancel)
+        self.btn_cancel.clicked.connect(self.reject)
+        btn_box.addWidget(self.btn_cancel)
 
-        btn_save = QPushButton("Kullanıcıyı Oluştur")
-        btn_save.setStyleSheet(f"""
+        self.btn_save = QPushButton("Kullanıcıyı Oluştur")
+        self.btn_save.setFixedHeight(36)
+        self.btn_save.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_save.setStyleSheet(f"""
             QPushButton {{
-                background: {tokens['accent']};
-                color: #ffffff;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {accent_gradient_start}, stop:1 {accent_gradient_end});
                 border: none;
-                border-radius: 6px;
-                padding: 6px 18px;
+                border-radius: 8px;
+                color: #ffffff;
                 font-weight: 700;
+                font-size: 13px;
+                padding: 0 18px;
             }}
-            QPushButton:hover {{ background: {tokens['accent_light']}; }}
+            QPushButton:hover {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {accent_hover_start}, stop:1 {accent_hover_end});
+            }}
         """)
-        btn_save.clicked.connect(self._create_user)
-        btn_box.addWidget(btn_save)
+        self.btn_save.clicked.connect(self._create_user)
+        btn_box.addWidget(self.btn_save)
 
-        layout.addLayout(btn_box)
+        card_lay.addLayout(btn_box)
+        main_lay.addWidget(self.card)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            card_geo = QRect(self.card.mapToGlobal(QPoint(0, 0)), self.card.size())
+            if not card_geo.contains(gp):
+                event.accept()
+                return
+            header_rect = QRect(card_geo.x(), card_geo.y(), card_geo.width(), 60)
+            if header_rect.contains(gp):
+                self._is_dragging = True
+                self._drag_start_pos = gp - self.pos()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.move(gp - self._drag_start_pos)
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._is_dragging = False
+        super().mouseReleaseEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._positioned:
+            self._positioned = True
+            p = self.parentWidget()
+            if p:
+                p_geo = p.rect()
+                p_center = p.mapToGlobal(p_geo.center())
+                self.move(p_center.x() - self.width() // 2, p_center.y() - self.height() // 2)
+            else:
+                screen = QApplication.primaryScreen()
+                if screen:
+                    sg = screen.availableGeometry()
+                    self.move(sg.center().x() - self.width() // 2, sg.center().y() - self.height() // 2)
+
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                hwnd = int(self.winId())
+                border_color = ctypes.c_int(0x00f8bd38)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_color), ctypes.sizeof(border_color))
+            except Exception:
+                pass
+
+        self.raise_()
+        self.activateWindow()
+        self.txt_username.setFocus()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.reject()
+            return
+        super().keyPressEvent(event)
+
+    def _shake(self):
+        target = getattr(self, "card", self)
+        orig = target.pos()
+        anim = QPropertyAnimation(target, b"pos", self)
+        anim.setDuration(340)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuad)
+        x, y = orig.x(), orig.y()
+        anim.setKeyValueAt(0.0, QPoint(x, y))
+        anim.setKeyValueAt(0.15, QPoint(x - 10, y))
+        anim.setKeyValueAt(0.35, QPoint(x + 10, y))
+        anim.setKeyValueAt(0.55, QPoint(x - 6, y))
+        anim.setKeyValueAt(0.75, QPoint(x + 6, y))
+        anim.setKeyValueAt(0.90, QPoint(x - 2, y))
+        anim.setKeyValueAt(1.0, QPoint(x, y))
+        self._shake_anim = anim
+        anim.start()
 
     def _create_user(self):
         uname = self.txt_username.text().strip().lower()
@@ -281,11 +815,13 @@ class AddUserDialog(QDialog):
         if not uname:
             self.lbl_msg.setText("Kullanıcı adı boş olamaz.")
             self.lbl_msg.show()
+            self._shake()
             return
 
         if pw != conf:
             self.lbl_msg.setText("Şifreler eşleşmiyor.")
             self.lbl_msg.show()
+            self._shake()
             return
 
         ok, msg = auth_service.create_user(uname, dname, pw, is_admin=is_admin)
@@ -294,6 +830,7 @@ class AddUserDialog(QDialog):
         else:
             self.lbl_msg.setText(msg)
             self.lbl_msg.show()
+            self._shake()
 
 
 class UsersView(QWidget):
@@ -572,13 +1109,13 @@ class UsersView(QWidget):
             self.card_all_users.add_widget(urow)
 
     def _open_change_password(self, username: str, is_current: bool):
-        dlg = ChangePasswordDialog(username, is_current_user=is_current, parent=self, theme=self.theme)
+        dlg = ChangePasswordDialog(username, is_current_user=is_current, parent=self.window() or self, theme=self.theme)
         if dlg.exec():
             QMessageBox.information(self, "Başarılı", f"'{username}' için şifre başarıyla güncellendi.")
             self.reload_users()
 
     def _open_add_user(self):
-        dlg = AddUserDialog(parent=self, theme=self.theme)
+        dlg = AddUserDialog(parent=self.window() or self, theme=self.theme)
         if dlg.exec():
             QMessageBox.information(self, "Başarılı", "Yeni kullanıcı başarıyla oluşturuldu.")
             self.reload_users()

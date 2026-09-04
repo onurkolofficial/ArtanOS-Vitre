@@ -62,7 +62,8 @@ class FileInfo:
         self.modified_time: Optional[datetime] = None
         self.modified_str = "—"
         self.file_type = _("File")
-        self.icon_name = "file_plus"
+        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+        self.icon_name = get_icon_for_file(self.path)
         self.permissions = "—"
         self.mime_type = "application/octet-stream"
 
@@ -98,9 +99,9 @@ class FileInfo:
             # Permissions string
             self.permissions = stat.filemode(st.st_mode)
         except Exception:
-            # Inaccessible / special file
+            # Inaccessible / special file — preserve resolved icon and filename
             self.file_type = _("Special File")
-            self.icon_name = "file_plus"
+            self._resolve_type_and_icon()
 
     def _format_size(self, b: int) -> str:
         if b < 1024:
@@ -114,36 +115,38 @@ class FileInfo:
 
     def _resolve_type_and_icon(self):
         ext = self.path.suffix.lower()
-        mime, _ = mimetypes.guess_type(str(self.path))
+        mime, _enc = mimetypes.guess_type(str(self.path))
         self.mime_type = mime or "application/octet-stream"
+
+        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+        self.icon_name = get_icon_for_file(self.path)
 
         if ext in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif", ".ico"):
             self.file_type = _("Image")
-            self.icon_name = "image"
         elif ext in (".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv"):
             self.file_type = _("Video")
-            self.icon_name = "video"
         elif ext in (".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"):
             self.file_type = _("Audio")
-            self.icon_name = "volume_high"
-        elif ext in (".zip", ".tar", ".gz", ".xz", ".bz2", ".7z", ".rar", ".deb", ".rpm"):
+        elif ext in (".zip", ".tar", ".gz", ".xz", ".bz2", ".7z", ".rar", ".deb", ".rpm", ".iso"):
             self.file_type = _("Archive")
-            self.icon_name = "package"
-        elif ext in (".py", ".sh", ".bash", ".js", ".ts", ".html", ".css", ".json", ".c", ".cpp", ".h", ".rs", ".go"):
+        elif ext == ".pdf":
+            self.file_type = _("PDF Document")
+        elif ext in (".doc", ".docx", ".odt", ".rtf"):
+            self.file_type = _("Word Document")
+        elif ext in (".xls", ".xlsx", ".ods", ".csv"):
+            self.file_type = _("Spreadsheet")
+        elif ext in (".ppt", ".pptx", ".odp"):
+            self.file_type = _("Presentation")
+        elif ext in (".py", ".sh", ".bash", ".zsh", ".js", ".ts", ".html", ".htm", ".css", ".json", ".c", ".cpp", ".h", ".hpp", ".rs", ".go", ".sql", ".php"):
             self.file_type = _("Source Code")
-            self.icon_name = "file_plus"
-        elif ext in (".txt", ".md", ".log", ".csv", ".ini", ".conf", ".yaml", ".yml"):
+        elif ext in (".txt", ".md", ".log", ".ini", ".conf", ".cfg", ".yaml", ".yml", ".toml"):
             self.file_type = _("Text Document")
-            self.icon_name = "file_plus"
-        elif ext in (".pdf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ppt", ".pptx"):
-            self.file_type = _("Document")
-            self.icon_name = "file_plus"
-        elif ext in (".desktop", ".bin", ".run") or (self.permissions and "x" in self.permissions):
+        elif ext == ".desktop":
+            self.file_type = _("Desktop Shortcut")
+        elif ext in (".bin", ".run") or (self.permissions and "x" in self.permissions):
             self.file_type = _("Executable")
-            self.icon_name = "zap"
         else:
             self.file_type = _("File")
-            self.icon_name = "file_plus"
 
 
 class FileSystemService(QObject):

@@ -28,7 +28,8 @@ from src.vitre_shell.widgets import (
     Dock,
 )
 from src.vitre_shell.qvitre import QVitrePanel
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QMimeData
+import json
 
 
 class TestNativeWidgets(unittest.TestCase):
@@ -359,8 +360,8 @@ class TestNativeWidgets(unittest.TestCase):
             layer.desktop_dir = tmppath
             layer.load_desktop_items()
 
-            self.assertEqual(len(layer.buttons), 1)
-            item = layer.buttons[0]
+            item = next((b for b in layer.buttons if b.file_path and b.file_path.name == "Belge.txt"), None)
+            self.assertIsNotNone(item)
             item.show()
 
             # Trigger inline rename
@@ -376,10 +377,134 @@ class TestNativeWidgets(unittest.TestCase):
             self.assertFalse(doc_file.exists())
 
             # Verify layer refreshed with new item
-            self.assertEqual(len(layer.buttons), 1)
-            self.assertEqual(layer.buttons[0].text(), "YeniBelge.txt")
+            renamed_item = next((b for b in layer.buttons if b.file_path and b.file_path.name == "YeniBelge.txt"), None)
+            self.assertIsNotNone(renamed_item)
+            self.assertEqual(renamed_item.text(), "YeniBelge.txt")
 
             layer.deleteLater()
+
+    def test_desktop_shortcut_icon_size_change(self):
+        from src.vitre_shell.widgets import DesktopShortcutItem, DesktopShortcutsLayer
+        layer = DesktopShortcutsLayer(self.bridge, self.theme)
+        item = DesktopShortcutItem("Terminal", "terminal", "vitre-terminal", self.bridge, self.theme, layer)
+
+        # Test small size (36)
+        item.set_icon_size(36)
+        self.assertEqual(item.icon_size, 36)
+        self.assertEqual(item.iconSize().width(), 36)
+        self.assertEqual(item.width(), 76)
+        self.assertEqual(item.height(), 72)
+
+        # Test standard size (44)
+        item.set_icon_size(44)
+        self.assertEqual(item.icon_size, 44)
+        self.assertEqual(item.iconSize().width(), 44)
+        self.assertEqual(item.width(), 88)
+        self.assertEqual(item.height(), 82)
+
+        # Test large size (56)
+        item.set_icon_size(56)
+        self.assertEqual(item.icon_size, 56)
+        self.assertEqual(item.iconSize().width(), 56)
+        self.assertEqual(item.width(), 104)
+        self.assertEqual(item.height(), 96)
+
+        # Test layer cell size reactivity
+        config.set("desktop.iconSize", 36)
+        self.assertEqual(layer.cell_width, 84)
+        self.assertEqual(layer.cell_height, 80)
+
+        config.set("desktop.iconSize", 56)
+        self.assertEqual(layer.cell_width, 114)
+        self.assertEqual(layer.cell_height, 106)
+
+        config.set("desktop.iconSize", 44)
+        self.assertEqual(layer.cell_width, 96)
+        self.assertEqual(layer.cell_height, 92)
+
+        layer.deleteLater()
+
+    def test_desktop_shortcuts_layer_home_and_trash_toggle(self):
+        from src.vitre_shell.widgets import DesktopShortcutsLayer
+        from src.vitre_shell.core.event_bus import bus
+        layer = DesktopShortcutsLayer(self.bridge, self.theme)
+
+        # Both enabled by default
+        config.set("desktop.showHome", True)
+        config.set("desktop.showTrash", True)
+        layer.sync_special_shortcuts()
+
+        home_btn = next((b for b in layer.buttons if getattr(b, "special_id", None) == "home"), None)
+        trash_btn = next((b for b in layer.buttons if getattr(b, "special_id", None) == "trash"), None)
+        self.assertIsNotNone(home_btn)
+        self.assertIsNotNone(trash_btn)
+        self.assertTrue(home_btn.is_special)
+        self.assertTrue(trash_btn.is_special)
+
+        # Special buttons should not allow inline rename
+        home_btn.start_rename()
+        self.assertTrue(home_btn.name_edit.isHidden())
+
+        # Test toggling home off via event
+        config.set("desktop.showHome", False)
+        bus.emit("desktop_show_home_changed", False)
+        home_btn_after = next((b for b in layer.buttons if getattr(b, "special_id", None) == "home"), None)
+        self.assertIsNone(home_btn_after)
+
+        # Test toggling trash off via event
+        config.set("desktop.showTrash", False)
+        bus.emit("desktop_show_trash_changed", False)
+        trash_btn_after = next((b for b in layer.buttons if getattr(b, "special_id", None) == "trash"), None)
+        self.assertIsNone(trash_btn_after)
+
+        # Test removing via remove_shortcut toggles config safely without deleting user folder
+        config.set("desktop.showHome", True)
+        layer.sync_special_shortcuts()
+        new_home = next((b for b in layer.buttons if getattr(b, "special_id", None) == "home"), None)
+        self.assertIsNotNone(new_home)
+        layer.remove_shortcut(new_home)
+        self.assertFalse(config.get("desktop.showHome"))
+
+        # Restore defaults
+        config.set("desktop.showHome", True)
+        config.set("desktop.showTrash", True)
+        layer.deleteLater()
+
+    def test_desktop_trash_can_drop_and_empty(self):
+        import tempfile
+        from src.vitre_shell.widgets import DesktopShortcutsLayer, DesktopShortcutItem
+        layer = DesktopShortcutsLayer(self.bridge, self.theme)
+
+        with tempfile.TemporaryDirectory() as tmp_trash:
+            trash_path = Path(tmp_trash)
+            trash_btn = DesktopShortcutItem(
+                name="Çöp Kutusu",
+                icon_name="trash",
+                exec_cmd="vitre-files",
+                bridge=self.bridge,
+                theme=self.theme,
+                layer=layer,
+                file_path=trash_path,
+                is_special=True,
+                special_id="trash",
+            )
+
+            # Test can accept drop for trash
+            mime = QMimeData()
+            test_file = trash_path / "dummy_outside.txt"
+            test_file.write_text("trash me", encoding="utf-8")
+            mime.setData("application/x-vitre-files", json.dumps([str(test_file)]).encode("utf-8"))
+            self.assertTrue(trash_btn._can_accept_drop(mime))
+
+            # Test emptying trash
+            trash_file = trash_path / "trashed_file.txt"
+            trash_file.write_text("in trash", encoding="utf-8")
+            self.assertTrue(trash_file.exists())
+            trash_btn._empty_trash()
+            self.assertFalse(trash_file.exists())
+
+            trash_btn.deleteLater()
+        layer.deleteLater()
 
 
 if __name__ == "__main__":
