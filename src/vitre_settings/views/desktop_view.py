@@ -154,7 +154,7 @@ class DesktopView(QWidget):
         panel_pos = config.get("panel.panelPos", "center")
 
         # 1. Panel Mode Section
-        self.sec_mode = QLabel("Panel Davranışı")
+        self.sec_mode = QLabel("Panel Davranışları")
         self.sec_mode.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         layout.addWidget(self.sec_mode)
 
@@ -183,13 +183,29 @@ class DesktopView(QWidget):
 
         layout.addLayout(mode_grid)
 
+        # Panel behaviors card
+        card_behaviors = SettingCard(theme=self.theme)
+
         # Panel seconds toggle
-        card_sec = SettingCard(theme=self.theme)
         self.sw_seconds = ToggleSwitch(show_seconds, theme=self.theme)
         self.sw_seconds.toggled.connect(self._on_toggle_seconds)
         row_sec = SettingRow("Panel saatinde saniyeyi göster", "Sistem saatinde saniyeyi gerçek zamanlı gösterir", self.sw_seconds, theme=self.theme)
-        card_sec.add_widget(row_sec)
-        layout.addWidget(card_sec)
+        card_behaviors.add_widget(row_sec)
+        card_behaviors.add_separator()
+
+        # Hide workspaces toggle: "Masaüstü alanlarını gizle"
+        hide_workspaces = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+        self.sw_hide_workspaces = ToggleSwitch(hide_workspaces, theme=self.theme)
+        self.sw_hide_workspaces.toggled.connect(self._on_toggle_hide_workspaces)
+        row_hide_ws = SettingRow(
+            "Masaüstü alanlarını gizle",
+            "Üst menüdeki masaüstü alanlarını gizler",
+            self.sw_hide_workspaces,
+            theme=self.theme
+        )
+        card_behaviors.add_widget(row_hide_ws)
+
+        layout.addWidget(card_behaviors)
 
         # 2. Bottom Panel Section
         self.sec_dock = QLabel("Alt Panel (Dock)")
@@ -256,28 +272,9 @@ class DesktopView(QWidget):
     def _on_toggle_seconds(self, checked: bool):
         config.set("panel.showSeconds", checked)
 
-    def _on_dock_width_changed(self, val: str):
-        config.set("panel.dockWidth", val)
-        self._init_ui()
-
-    def _on_toggle_dock_float(self, checked: bool):
-        config.set("panel.dockFloating", checked)
-
-    def _on_app_align_changed(self, val: str):
-        config.set("panel.appAlign", val)
-
-    def _on_panel_pos_changed(self, val: str):
-        config.set("panel.panelPos", val)
-
-    def _on_toggle_top_float(self, checked: bool):
-        config.set("panel.topFloating", checked)
-
-    def _on_select_panel_mode(self, mode_id: str):
-        config.set("panel.mode", mode_id)
-        self._init_ui()
-
-    def _on_toggle_seconds(self, checked: bool):
-        config.set("panel.showSeconds", checked)
+    def _on_toggle_hide_workspaces(self, checked: bool):
+        config.set("panel.hideWorkspaces", checked)
+        config.set("panel.showWorkspaces", not checked)
 
     def _on_dock_width_changed(self, val: str):
         config.set("panel.dockWidth", val)

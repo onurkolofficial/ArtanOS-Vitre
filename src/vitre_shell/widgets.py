@@ -1205,6 +1205,8 @@ class DesktopShortcutsLayer(QWidget):
                 # After confirmation, trash all targets
                 from src.vitre_files.operations import FileOperations
                 FileOperations.trash_or_delete_items(targets)
+                if hasattr(self, "bridge") and self.bridge:
+                    self.bridge.play_sound("trash")
                 # Remove corresponding buttons
                 remaining = []
                 for b in list(self.buttons):
@@ -1221,6 +1223,8 @@ class DesktopShortcutsLayer(QWidget):
         if btn.file_path and btn.file_path.exists():
             from src.vitre_files.operations import FileOperations
             FileOperations.trash_or_delete_items([btn.file_path])
+            if hasattr(self, "bridge") and self.bridge:
+                self.bridge.play_sound("trash")
         if btn in self.buttons:
             self.buttons.remove(btn)
             btn.deleteLater()
@@ -1256,7 +1260,11 @@ class WorkspaceBar(QFrame):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("workspaceBar")
-        self._active_ws = 0
+        try:
+            from src.vitre_shell.core.config import config
+            self._active_ws = int(config.get("workspaces.active", 0))
+        except Exception:
+            self._active_ws = 0
         self.buttons = []
 
         layout = QHBoxLayout(self)
@@ -1276,6 +1284,12 @@ class WorkspaceBar(QFrame):
         if self._active_ws != idx:
             self._active_ws = idx
             self.workspace_changed.emit(idx)
+            self._refresh()
+
+    def set_active_index(self, idx: int):
+        """Updates the active button indicator without emitting the workspace_changed signal."""
+        if self._active_ws != idx and 0 <= idx < len(self.buttons):
+            self._active_ws = idx
             self._refresh()
 
     def _refresh(self):
@@ -1949,7 +1963,11 @@ class DockAppButton(QPushButton):
             return
         wm = desktop.window_manager
         all_containers = wm.containers if hasattr(wm, "containers") else []
-        matched_containers = [c for c in all_containers if self._matches_app(c.app_id or "")]
+        active_ws = getattr(wm, "active_workspace", 0)
+        matched_containers = [
+            c for c in all_containers
+            if self._matches_app(c.app_id or "") and getattr(c, "workspace", 0) == active_ws
+        ]
         if not matched_containers:
             return
 
@@ -1987,6 +2005,9 @@ class DockAppButton(QPushButton):
         if container:
             desktop = self.window()
             if desktop and hasattr(desktop, "window_manager"):
+                target_ws = getattr(container, "workspace", None)
+                if target_ws is not None and getattr(desktop.window_manager, "active_workspace", 0) != target_ws:
+                    desktop.window_manager.set_workspace(target_ws)
                 desktop.window_manager.activate_window(container)
             elif hasattr(container, "activate"):
                 container.activate()
@@ -2058,7 +2079,10 @@ class DockAppButton(QPushButton):
 
         if self.instance_count > 0:
             act_close = menu.addAction(f"✕  {_('Close All') if self.instance_count > 1 else _('Close Window')}")
-            act_close.triggered.connect(lambda: desktop.window_manager.close_app(app_id) if hasattr(desktop, "window_manager") else None)
+            act_close.triggered.connect(lambda: desktop.window_manager.close_app(
+                app_id,
+                workspace=getattr(desktop.window_manager, "active_workspace", None)
+            ) if hasattr(desktop, "window_manager") else None)
 
         gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
         menu.exec(gp)
@@ -2356,6 +2380,12 @@ class Panel(QFrame):
         if variant == "top":
             self.workspaces = WorkspaceBar(theme, self)
             layout.addWidget(self.workspaces)
+            try:
+                from src.vitre_shell.core.config import config
+                hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+                self.workspaces.setVisible(not hide_ws)
+            except Exception:
+                pass
 
         # ==================== CENTER SECTION ====================
         layout.addStretch(1)
@@ -3704,30 +3734,45 @@ class Launcher(QWidget):
         return self.SIZE_MAP[self._size_key][0]
 
     def _sync_controls(self):
+        icon_color = "#94a3b8"
         # Fullscreen button
         if self._fullscreen:
             # In fullscreen, button shows "Panel Modu" to go back
-            self.btn_fullscreen.setText("  ◫  Panel Modu")
+            self.btn_fullscreen.setIcon(SvgIconHelper.icon("minimize_screen", icon_color, 14))
+            self.btn_fullscreen.setText(" Panel Modu")
         else:
-            self.btn_fullscreen.setText("  ⛶  Tam Ekran")
+            self.btn_fullscreen.setIcon(SvgIconHelper.icon("fullscreen", icon_color, 14))
+            self.btn_fullscreen.setText(" Tam Ekran")
+        self.btn_fullscreen.setIconSize(QSize(14, 14))
+
         # Size button — cycles Küçük/Orta/Büyük
         label = self.SIZE_LABEL_TR.get(self._size_key, "Orta")
-        # Use a small triangle glyph to match screenshot
-        self.btn_size.setText(f"  ◢  {label}")
+        self.btn_size.setIcon(SvgIconHelper.icon("icon_size", icon_color, 14))
+        self.btn_size.setIconSize(QSize(14, 14))
+        self.btn_size.setText(f" {label}")
+
         # View toggle button
         if self._view == "grid":
-            self.btn_view.setText("  ⊞  Izgara")
+            self.btn_view.setIcon(SvgIconHelper.icon("grid", icon_color, 14))
+            self.btn_view.setText(" Izgara")
         else:
-            self.btn_view.setText("  ☰  Liste")
+            self.btn_view.setIcon(SvgIconHelper.icon("list", icon_color, 14))
+            self.btn_view.setText(" Liste")
+        self.btn_view.setIconSize(QSize(14, 14))
+
         # Sort button only visible in Liste mode
         if self._view == "list":
             self.btn_sort.show()
             if self._group == "alphabet":
-                self.btn_sort.setText("  🔤  A-Z Harfleri")
+                self.btn_sort.setIcon(SvgIconHelper.icon("sort_alpha", icon_color, 14))
+                self.btn_sort.setText(" A-Z Harfleri")
             else:
-                self.btn_sort.setText("  ≡  Düz Sıralı")
+                self.btn_sort.setIcon(SvgIconHelper.icon("sort_flat", icon_color, 14))
+                self.btn_sort.setText(" Düz Sıralı")
+            self.btn_sort.setIconSize(QSize(14, 14))
         else:
             self.btn_sort.hide()
+
         # Refresh styles
         for b in (self.btn_fullscreen, self.btn_sort, self.btn_size, self.btn_view):
             b.style().unpolish(b)
@@ -4071,13 +4116,13 @@ class Launcher(QWidget):
                 background: #2563eb;
             }
         """)
-        a_lock = menu.addAction("🔒 Ekranı Kilitle (Super+L)")
-        a_switch = menu.addAction("👤 Kullanıcı Değiştir")
-        a_logout = menu.addAction("🚪 Oturumu Kapat")
+        a_lock = menu.addAction(SvgIconHelper.icon("lock", "#ffffff", 16), "Ekranı Kilitle (Super+L)")
+        a_switch = menu.addAction(SvgIconHelper.icon("user", "#ffffff", 16), "Kullanıcı Değiştir")
+        a_logout = menu.addAction(SvgIconHelper.icon("log_out", "#ffffff", 16), "Oturumu Kapat")
         menu.addSeparator()
-        a_suspend = menu.addAction("💤 Uyku Modu (Suspend)")
-        a_reboot = menu.addAction("🔄 Yeniden Başlat")
-        a_power = menu.addAction("⏻ Bilgisayarı Kapat")
+        a_suspend = menu.addAction(SvgIconHelper.icon("moon", "#ffffff", 16), "Uyku Modu (Suspend)")
+        a_reboot = menu.addAction(SvgIconHelper.icon("refresh", "#ffffff", 16), "Yeniden Başlat")
+        a_power = menu.addAction(SvgIconHelper.icon("power", "#f87171", 16), "Bilgisayarı Kapat")
 
         pos = self.power_btn.mapToGlobal(QPoint(0, -180))
         act = menu.exec(pos)

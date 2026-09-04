@@ -380,8 +380,42 @@ class VitreTitleBar(QFrame):
             self._drag_start_pos = gp
             self._container_start_pos = self.container.pos()
             event.accept()
+        elif event.button() == Qt.MouseButton.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._show_titlebar_context_menu(gp)
+            event.accept()
         else:
             super().mousePressEvent(event)
+
+    def _show_titlebar_context_menu(self, global_pos: QPoint):
+        """Right-click titlebar context menu for window & workspace controls."""
+        try:
+            from src.vitre_shell.qvitre import QVitreMenu
+            from src.vitre_shell.i18n import _
+            menu = QVitreMenu(theme=self.theme, parent=self)
+
+            is_max = (self.container.window_state == WindowState.MAXIMIZED)
+            if is_max:
+                menu.add_action(_("Restore"), lambda: self.container.restore(), icon_name="window_restore")
+            else:
+                menu.add_action(_("Maximize"), lambda: self.container.maximize(), icon_name="window_maximize")
+
+            menu.add_action(_("Minimize"), lambda: self.container.minimize(), icon_name="window_minimize")
+            menu.add_separator()
+
+            ws_submenu = menu.add_submenu(_("Move to Workspace"), icon_name="layers")
+            current_ws = getattr(self.container, "workspace", 0)
+            for i in range(4):
+                ws_name = f"{_('Workspace')} {i + 1}"
+                if i == current_ws:
+                    ws_name = f"✓  {ws_name}"
+                ws_submenu.add_action(ws_name, lambda idx=i: self.container.set_workspace(idx))
+
+            menu.add_separator()
+            menu.add_action(_("Close"), lambda: self.container.close_window(), icon_name="x")
+            menu.exec(global_pos)
+        except Exception as e:
+            print(f"[TitleBar] context menu error: {e}")
 
     def mouseMoveEvent(self, event: QMouseEvent):
         curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
@@ -442,11 +476,17 @@ class VitreTitleBar(QFrame):
             self.unsetCursor()
             if self.container.window_state == WindowState.NORMAL:
                 self.container._normal_geometry = self.container.geometry()
+            wm = getattr(self.container.parentWidget(), "window_manager", None)
+            if wm:
+                wm.save_workspaces_state()
             event.accept()
             return
         self._is_dragging = False
         if self.container.window_state == WindowState.NORMAL:
             self.container._normal_geometry = self.container.geometry()
+        wm = getattr(self.container.parentWidget(), "window_manager", None)
+        if wm:
+            wm.save_workspaces_state()
         event.accept()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent):
@@ -462,6 +502,7 @@ class VitreWindowContainer(QWidget):
     closed = Signal()
     state_changed = Signal(WindowState)
     activated = Signal()
+    workspace_changed = Signal(int)
 
     def __init__(
         self,
@@ -484,6 +525,7 @@ class VitreWindowContainer(QWidget):
         self._content_widget: Optional[QWidget] = None
         self.child_dialogs: list = []
         self._minimized_child_dialogs: list = []
+        self.workspace: int = 0
 
         # Resizing state
         self._resizing = False
@@ -576,6 +618,43 @@ class VitreWindowContainer(QWidget):
     def get_modal_dialogs(self) -> list:
         """Returns all visible modal dialogs belonging to this container."""
         return [d for d in self.child_dialogs if getattr(d, "_is_modal", True) and (d.isVisible() or not d.isHidden())]
+
+    def set_workspace(self, ws: int):
+        """Assigns this container to a workspace (0..3) and synchronizes visibility."""
+        if getattr(self, "workspace", 0) != ws:
+            self.workspace = ws
+            self.workspace_changed.emit(ws)
+            parent = self.parentWidget()
+            wm = getattr(self, "_window_manager", None) or getattr(parent, "window_manager", None)
+            if wm:
+                if wm.active_workspace == ws:
+                    if self.window_state != WindowState.MINIMIZED:
+                        self.show()
+                        self.raise_()
+                        if hasattr(self, "_raise_child_dialogs"):
+                            self._raise_child_dialogs()
+                else:
+                    self.hide()
+                    for dlg in getattr(self, "child_dialogs", []):
+                        if dlg and hasattr(dlg, "hide"):
+                            dlg.hide()
+                    if wm.active_window == self:
+                        ws_wins = [w for w in wm.containers if getattr(w, "workspace", 0) == wm.active_workspace and w != self and w.window_state != WindowState.MINIMIZED]
+                        if ws_wins:
+                            wm.activate_window(ws_wins[-1])
+                        else:
+                            wm.clear_active_focus()
+                wm.save_workspaces_state()
+                if hasattr(wm, "desktop") and wm.desktop and hasattr(wm.desktop, "_update_dock_indicators"):
+                    try:
+                        wm.desktop._update_dock_indicators()
+                    except Exception:
+                        pass
+                    try:
+                        active_app = wm.active_window.app_id if wm.active_window else None
+                        wm.desktop._update_dock_active_app(active_app)
+                    except Exception:
+                        pass
 
     def childEvent(self, event):
         super().childEvent(event)

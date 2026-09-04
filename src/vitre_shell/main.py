@@ -108,6 +108,11 @@ class Desktop(QWidget):
         self.window_manager.window_closed.connect(lambda aid: self._update_dock_indicators())
         self.window_manager.window_count_changed.connect(lambda aid, count: self._update_dock_indicators())
         self.window_manager.active_window_changed.connect(self._update_dock_active_app)
+        self.window_manager.workspace_changed.connect(self._on_workspace_changed_by_wm)
+
+        # Sync top panel workspace index
+        if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
+            self.top_panel.workspaces.set_active_index(self.window_manager.active_workspace)
 
         # Override bridge.launch_app with smart in-process launcher
         self._orig_bridge_launch = self.bridge.launch_app
@@ -130,7 +135,21 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: self.bridge.launch_app("vitre-terminal"))
         QShortcut(QKeySequence("Meta+I"), self, lambda: self.open_embedded_app("vitre-settings"))
 
-        # 6b. Klavye ses/parlaklık kısayolları — sadece klavyede OSD gösterilir
+        # 6a. Workspace switching shortcuts (Meta+1..4, Ctrl+Alt+Left/Right)
+        for ws_i in range(4):
+            QShortcut(QKeySequence(f"Meta+{ws_i + 1}"), self, lambda idx=ws_i: self.set_workspace(idx))
+        QShortcut(QKeySequence("Ctrl+Alt+Left"), self, self._prev_workspace)
+        QShortcut(QKeySequence("Ctrl+Alt+Right"), self, self._next_workspace)
+
+        # 6b. Window management & utility shortcuts (Alt+F4, Meta+D, PrintScreen)
+        QShortcut(QKeySequence("Alt+F4"), self, self._close_active_window)
+        QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop)
+        def _take_screenshot():
+            self.bridge.play_sound("notification")
+            self.bridge.launch_app("linos-screenshot")
+        QShortcut(QKeySequence("Print"), self, _take_screenshot)
+
+        # 6c. Klavye ses/parlaklık kısayolları — sadece klavyede OSD gösterilir
         for seq in ("VolumeUp", "VolumeDown", "VolumeMute", "MonBrightnessUp", "MonBrightnessDown", "BrightnessUp", "BrightnessDown"):
             try:
                 QShortcut(QKeySequence(seq), self, getattr(self, f"_on_{seq.lower()}", lambda: None))
@@ -152,6 +171,7 @@ class Desktop(QWidget):
             self.resize(screen.size())
         else:
             self.resize(1280, 800)
+        self._shell_ready = True
 
     def _build_panels(self):
         panel_mode = self.theme.config.get("panel.mode", "dual")
@@ -170,6 +190,8 @@ class Desktop(QWidget):
             self.top_panel.toggle_quick_settings.connect(self.toggle_quick_settings)
             self.top_panel.toggle_calendar.connect(self.toggle_calendar)
             self.top_panel.toggle_notifications.connect(self.toggle_notifications)
+            if hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
+                self.top_panel.workspaces.workspace_changed.connect(self.set_workspace)
             self.panels.append(self.top_panel)
             if dock_enabled:
                 self.dock = Dock(self.bridge, self.theme, parent=self)
@@ -181,6 +203,8 @@ class Desktop(QWidget):
             self.bottom_panel.toggle_quick_settings.connect(self.toggle_quick_settings)
             self.bottom_panel.toggle_calendar.connect(self.toggle_calendar)
             self.bottom_panel.toggle_notifications.connect(self.toggle_notifications)
+            if hasattr(self.bottom_panel, "workspaces") and self.bottom_panel.workspaces:
+                self.bottom_panel.workspaces.workspace_changed.connect(self.set_workspace)
             self.panels.append(self.bottom_panel)
 
     def _rebuild_panels(self):
@@ -275,6 +299,95 @@ class Desktop(QWidget):
                 self.top_panel.clock._tick()
             if self.bottom_panel and hasattr(self.bottom_panel, "clock"):
                 self.bottom_panel.clock._tick()
+        elif key_path in ("panel.showWorkspaces", "panel.hideWorkspaces"):
+            hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+            show_ws = not hide_ws
+            for p in self.panels:
+                if hasattr(p, "workspaces") and p.workspaces:
+                    p.workspaces.setVisible(show_ws)
+            if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
+                self.top_panel.workspaces.setVisible(show_ws)
+            if self.bottom_panel and hasattr(self.bottom_panel, "workspaces") and self.bottom_panel.workspaces:
+                self.bottom_panel.workspaces.setVisible(show_ws)
+            self._force_repaint_all()
+
+    def set_workspace(self, ws_idx: int):
+        """Switches to the requested desktop workspace index (0..3)."""
+        if hasattr(self, "window_manager") and self.window_manager:
+            self.window_manager.set_workspace(ws_idx)
+
+    def _prev_workspace(self):
+        if hasattr(self, "window_manager") and self.window_manager:
+            curr = self.window_manager.active_workspace
+            self.set_workspace((curr - 1) % 4)
+
+    def _next_workspace(self):
+        if hasattr(self, "window_manager") and self.window_manager:
+            curr = self.window_manager.active_workspace
+            self.set_workspace((curr + 1) % 4)
+
+    def _close_active_window(self):
+        """Closes the currently active window (Alt+F4)."""
+        if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
+            self.window_manager.active_window.close_window()
+
+    def _toggle_show_desktop(self):
+        """Toggles minimize all open windows on current workspace to reveal desktop (Meta+D)."""
+        if not hasattr(self, "window_manager") or not self.window_manager:
+            return
+        from src.vitre_shell.window_manager.container import WindowState
+        active_ws = self.window_manager.active_workspace
+        ws_wins = [
+            w for w in self.window_manager.containers
+            if getattr(w, "workspace", 0) == active_ws and w.window_state != WindowState.MINIMIZED
+        ]
+        if ws_wins:
+            self._show_desktop_minimized = ws_wins
+            for w in ws_wins:
+                w.minimize()
+            self.window_manager.clear_active_focus()
+        else:
+            prev = getattr(self, "_show_desktop_minimized", [])
+            for w in prev:
+                if w in self.window_manager.containers and getattr(w, "workspace", 0) == active_ws:
+                    w.show()
+                    w.restore()
+            self._show_desktop_minimized = []
+
+    def _on_workspace_changed_by_wm(self, ws_idx: int):
+        """Synchronizes workspace bar buttons across panels, updates dock indicators & active app, and notifies user."""
+        for p in self.panels:
+            if hasattr(p, "workspaces") and p.workspaces:
+                p.workspaces.set_active_index(ws_idx)
+        if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
+            self.top_panel.workspaces.set_active_index(ws_idx)
+        if self.bottom_panel and hasattr(self.bottom_panel, "workspaces") and self.bottom_panel.workspaces:
+            self.bottom_panel.workspaces.set_active_index(ws_idx)
+
+        # Update dock running indicators and active window highlight for current workspace
+        self._update_dock_indicators()
+        active_app = (
+            self.window_manager.active_window.app_id
+            if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window
+            else None
+        )
+        self._update_dock_active_app(active_app)
+
+        # Hide any open dock thumbnail preview
+        popup = getattr(self, "_dock_preview_popup", None)
+        if popup and popup.isVisible():
+            popup.hide()
+
+        # Show notification popup
+        if getattr(self, "_shell_ready", False) and self.bridge and hasattr(self.bridge, "show_notification"):
+            ws_num = ws_idx + 1
+            self.bridge.show_notification({
+                "app_name": "Artan Linux",
+                "summary": _("Workspace Switched"),
+                "body": _("Switched to Workspace {num}").format(num=ws_num),
+                "icon": "layers",
+                "timeout_ms": 2000,
+            })
 
     def _on_battery_changed(self, data):
         """Auto-disable blur and shadows when power-saver mode is activated.
@@ -854,7 +967,7 @@ class Desktop(QWidget):
         """Updates active running dots (with multi-window count) on Dock and Panel items."""
         if not hasattr(self, "window_manager") or not self.window_manager:
             return
-        counts = self.window_manager.get_app_window_counts()
+        counts = self.window_manager.get_app_window_counts(current_workspace_only=True)
 
         def get_count_for_id(aid: str) -> int:
             if not aid:
@@ -1342,6 +1455,12 @@ def main():
 
     desktop = Desktop(bridge, theme)
     desktop.showFullScreen()
+
+    # Play system startup greeting chime
+    try:
+        bridge.play_sound("startup")
+    except Exception:
+        pass
 
     bridge.poll()
 

@@ -25,7 +25,8 @@ from src.vitre_settings.widgets import (
 from src.vitre_settings.views import (
     HomeView, NetworkView, BluetoothView, AppearanceView,
     DesktopView, PanelsView, DisplayView, MouseView, PowerView,
-    SoundView, LanguageView, DatetimeView, UsersView, AboutView
+    SoundView, LanguageView, DatetimeView, UsersView, AboutView,
+    ShortcutsView
 )
 from src.vitre_shell.services.input_service import input_service
 from src.vitre_shell.core.config import config
@@ -41,10 +42,10 @@ class TestVitreSettings(unittest.TestCase):
 
     def test_window_creation(self):
         self.assertIsNotNone(self.window)
-        self.assertEqual(self.window.stack.count(), 15)  # 14 tabs + 1 search results page
+        self.assertEqual(self.window.stack.count(), 16)  # 15 tabs + 1 search results page
 
     def test_tab_switching(self):
-        tabs = ["network", "bluetooth", "appearance", "desktop", "panels", "display", "mouse", "power", "sound", "language", "datetime", "users", "about", "home"]
+        tabs = ["network", "bluetooth", "appearance", "desktop", "panels", "display", "mouse", "shortcuts", "power", "sound", "language", "datetime", "users", "about", "home"]
         for tab_id in tabs:
             self.window._select_tab(tab_id)
             self.assertEqual(self.window.current_tab, tab_id)
@@ -54,12 +55,17 @@ class TestVitreSettings(unittest.TestCase):
     def test_search_filtering(self):
         # Search for "wifi"
         self.window.search_input.setText("wifi")
-        self.assertEqual(self.window.stack.currentIndex(), 14)  # Index 14 is search results
+        self.assertEqual(self.window.stack.currentIndex(), 15)  # Index 15 is search results
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "mouse" / "fare"
         self.window.search_input.setText("fare")
-        self.assertEqual(self.window.stack.currentIndex(), 14)
+        self.assertEqual(self.window.stack.currentIndex(), 15)
+        self.assertGreater(self.window.search_results_layout.count(), 0)
+
+        # Search for "kısayol" / "shortcut"
+        self.window.search_input.setText("kısayol")
+        self.assertEqual(self.window.stack.currentIndex(), 15)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Clear search
@@ -495,6 +501,53 @@ class TestVitreSettings(unittest.TestCase):
         texts = [lbl.text() for lbl in all_labels]
         self.assertTrue(any("yapay zeka modelleri kullanılmıştır" in t.lower() for t in texts))
 
+    def test_desktop_view_hide_workspaces_toggle(self):
+        """Tests that DesktopView provides 'Masaüstü alanlarını gizle' toggle and syncs with config."""
+        desktop = DesktopView(theme=self.window.theme)
+        self.assertIsNotNone(desktop)
+        self.assertEqual(desktop.sec_mode.text(), "Panel Davranışları")
+        self.assertTrue(hasattr(desktop, "sw_hide_workspaces"))
+
+        # Test toggle ON
+        desktop.sw_hide_workspaces.setChecked(True)
+        self.assertTrue(config.get("panel.hideWorkspaces"))
+        self.assertFalse(config.get("panel.showWorkspaces"))
+
+        # Test toggle OFF
+        desktop.sw_hide_workspaces.setChecked(False)
+        self.assertFalse(config.get("panel.hideWorkspaces"))
+        self.assertTrue(config.get("panel.showWorkspaces"))
+        desktop.deleteLater()
+
+    def test_shortcuts_view(self):
+        """Tests ShortcutsView component, category filters, and live search."""
+        shortcuts = ShortcutsView(theme=self.window.theme)
+        self.assertIsNotNone(shortcuts)
+        self.assertGreater(len(shortcuts._shortcut_rows), 10)
+
+        # Test category filter
+        shortcuts._set_category_filter("workspaces")
+        self.assertFalse(shortcuts._section_cards["workspaces"].isHidden())
+        self.assertTrue(shortcuts._section_cards["system"].isHidden())
+
+        # Test reset to all
+        shortcuts._set_category_filter("all")
+        self.assertFalse(shortcuts._section_cards["system"].isHidden())
+
+        # Test live search filter
+        shortcuts.search_input.setText("terminal")
+        self.assertFalse(shortcuts._section_cards["system"].isHidden())
+        self.assertTrue(shortcuts._section_cards["sound"].isHidden())
+
+        # Test clearing search
+        shortcuts.search_input.setText("")
+        self.assertFalse(shortcuts._section_cards["sound"].isHidden())
+
+        # Test theme update
+        shortcuts.update_theme(self.window.theme)
+        shortcuts.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()
+

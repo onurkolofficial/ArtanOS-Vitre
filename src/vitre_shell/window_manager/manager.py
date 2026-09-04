@@ -4,6 +4,8 @@ Central management of embedded in-process desktop windows with multi-instance su
 """
 
 import uuid
+import json
+from pathlib import Path
 from typing import Dict, Optional, List, Callable, Union
 from PySide6.QtCore import QObject, Signal, QSize, QPoint, QRect
 from PySide6.QtWidgets import QWidget
@@ -24,6 +26,7 @@ class VitreWindowManager(QObject):
     window_count_changed = Signal(str, int)             # (app_id, count)
     active_window_changed = Signal(object)              # (app_id or None)
     window_state_changed = Signal(str, object)          # (app_id, state)
+    workspace_changed = Signal(int)                     # (workspace_idx 0..3)
 
     def __init__(self, desktop_widget: QWidget):
         super().__init__(desktop_widget)
@@ -32,6 +35,13 @@ class VitreWindowManager(QObject):
         self.windows: Dict[str, VitreWindowContainer] = {}
         self.active_window: Optional[VitreWindowContainer] = None
         self._instance_counter: int = 0
+        self.active_workspace: int = 0
+        try:
+            from src.vitre_shell.core.config import config
+            self.active_workspace = int(config.get("workspaces.active", 0))
+        except Exception:
+            self.active_workspace = 0
+        self._active_window_per_ws: Dict[int, Optional[VitreWindowContainer]] = {}
 
     def open_app(
         self,
@@ -52,6 +62,8 @@ class VitreWindowManager(QObject):
         # Single-instance apps rule (Ayarlar ve Mağaza hariç diğerleri çoklu açılır)
         if not force_new and app_id in SINGLE_INSTANCE_APPS and existing_windows:
             container = existing_windows[-1]
+            if getattr(container, "workspace", 0) != self.active_workspace:
+                self.set_workspace(getattr(container, "workspace", 0))
             if container.window_state == WindowState.MINIMIZED:
                 container.show()
                 container.restore()
@@ -75,6 +87,8 @@ class VitreWindowManager(QObject):
             theme=getattr(self.desktop, "theme", None)
         )
         container.instance_id = instance_id
+        container.workspace = self.active_workspace
+        container._window_manager = self
         container.move(offset_x, offset_y)
 
         # Build content widget
@@ -84,7 +98,7 @@ class VitreWindowManager(QObject):
         # Connect signals
         container.closed.connect(lambda: self._on_window_closed(container))
         container.activated.connect(lambda: self._on_window_activated(container))
-        container.state_changed.connect(lambda state: self.window_state_changed.emit(app_id, state))
+        container.state_changed.connect(lambda state: (self.window_state_changed.emit(app_id, state), self.save_workspaces_state()))
 
         self.containers.append(container)
         self.windows[instance_id] = container
@@ -95,6 +109,7 @@ class VitreWindowManager(QObject):
 
         self.window_opened.emit(app_id, container)
         self.window_count_changed.emit(app_id, self.get_window_count_for_app(app_id))
+        self.save_workspaces_state()
         return container
 
     def activate_window(self, container: Union[VitreWindowContainer, QWidget], *args, animate: Optional[bool] = None):
@@ -156,6 +171,114 @@ class VitreWindowManager(QObject):
             self.active_window = None
             self.active_window_changed.emit(None)
 
+    def set_workspace(self, ws_idx: int):
+        """Switches active workspace (0..3), toggles window visibility, and restores state."""
+        ws_idx = max(0, min(3, int(ws_idx)))
+        if self.active_workspace == ws_idx:
+            return
+
+        old_ws = self.active_workspace
+        self._active_window_per_ws[old_ws] = self.active_window
+
+        # Hide windows not in target workspace; show windows in target workspace
+        for win in self.containers:
+            win_ws = getattr(win, "workspace", 0)
+            if win_ws == ws_idx:
+                if win.window_state != WindowState.MINIMIZED:
+                    win.show()
+                    win.raise_()
+                    if hasattr(win, "_raise_child_dialogs"):
+                        win._raise_child_dialogs()
+            else:
+                win.hide()
+                for dlg in getattr(win, "child_dialogs", []):
+                    if dlg and hasattr(dlg, "hide"):
+                        dlg.hide()
+
+        self.active_workspace = ws_idx
+
+        # Restore focus for the target workspace
+        cand = self._active_window_per_ws.get(ws_idx)
+        if cand and cand in self.containers and getattr(cand, "workspace", 0) == ws_idx and cand.window_state != WindowState.MINIMIZED:
+            self.activate_window(cand)
+        else:
+            ws_wins = [w for w in self.containers if getattr(w, "workspace", 0) == ws_idx and w.window_state != WindowState.MINIMIZED]
+            if ws_wins:
+                self.activate_window(ws_wins[-1])
+            else:
+                self.clear_active_focus()
+
+        self.workspace_changed.emit(ws_idx)
+        self.save_workspaces_state()
+
+        if hasattr(self.desktop, "_update_dock_indicators"):
+            try:
+                self.desktop._update_dock_indicators()
+            except Exception:
+                pass
+        if hasattr(self.desktop, "_update_dock_active_app"):
+            try:
+                active_app = self.active_window.app_id if self.active_window else None
+                self.desktop._update_dock_active_app(active_app)
+            except Exception:
+                pass
+
+    def save_workspaces_state(self):
+        """Persists the layout, geometry, states, and open windows of all 4 workspaces."""
+        try:
+            from src.vitre_shell.core.config import USER_CONFIG_DIR, config
+            USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            state_file = USER_CONFIG_DIR / "workspaces_state.json"
+
+            ws_data = {str(i): {"windows": []} for i in range(4)}
+            for win in self.containers:
+                w_idx = getattr(win, "workspace", 0)
+                if 0 <= w_idx < 4:
+                    geo = win.geometry()
+                    norm_geo = getattr(win, "_normal_geometry", geo)
+                    state_str = win.window_state.value if hasattr(win.window_state, "value") else str(win.window_state)
+                    win_info = {
+                        "app_id": win.app_id,
+                        "instance_id": getattr(win, "instance_id", win.app_id),
+                        "title": win.title,
+                        "icon_name": win.icon_name,
+                        "geometry": [geo.x(), geo.y(), geo.width(), geo.height()],
+                        "normal_geometry": [norm_geo.x(), norm_geo.y(), norm_geo.width(), norm_geo.height()],
+                        "state": state_str,
+                        "is_active": (win == self.active_window)
+                    }
+                    ws_data[str(w_idx)]["windows"].append(win_info)
+
+            payload = {
+                "active_workspace": self.active_workspace,
+                "workspaces": ws_data
+            }
+            with open(state_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+
+            config.set("workspaces.active", self.active_workspace, auto_save=False)
+            config.set("workspaces.saved_state", ws_data, auto_save=True)
+        except Exception as e:
+            print(f"[WindowManager] Failed to save workspace state: {e}")
+
+    def load_workspaces_state(self) -> dict:
+        """Loads the saved workspace state from disk or config."""
+        try:
+            from src.vitre_shell.core.config import USER_CONFIG_DIR, config
+            state_file = USER_CONFIG_DIR / "workspaces_state.json"
+            if state_file.exists():
+                with open(state_file, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            saved = config.get("workspaces.saved_state", {})
+            if saved:
+                return {
+                    "active_workspace": int(config.get("workspaces.active", 0)),
+                    "workspaces": saved
+                }
+        except Exception as e:
+            print(f"[WindowManager] Failed to load workspace state: {e}")
+        return {}
+
     def toggle_app(
         self,
         app_id: str,
@@ -166,40 +289,55 @@ class VitreWindowManager(QObject):
     ):
         """
         Toggles or cycles application window(s) when clicking dock icon:
-        - If 0 windows open: opens 1st window.
-        - If 1 window open: minimizes if active, or restores/activates.
-        - If 2+ windows open: cycles focus through all open windows of that app.
+        - If windows exist on current workspace: cycles/minimizes/restores.
+        - If single-instance app on another workspace: switches workspace & focuses.
+        - If 0 windows on current workspace: opens a new instance on current workspace.
         """
-        app_windows = self.get_windows_for_app(app_id)
-        if not app_windows:
+        app_windows_current = self.get_windows_for_app(app_id, workspace=self.active_workspace)
+        all_app_windows = self.get_windows_for_app(app_id)
+
+        if not app_windows_current and all_app_windows:
+            if app_id in SINGLE_INSTANCE_APPS:
+                target_container = all_app_windows[-1]
+                target_ws = getattr(target_container, "workspace", 0)
+                self.set_workspace(target_ws)
+                if target_container.window_state == WindowState.MINIMIZED:
+                    target_container.show()
+                    target_container.restore()
+                self.activate_window(target_container)
+                return
+            # For multi-instance apps, open on current workspace
             self.open_app(app_id, title, content_factory, icon_name, initial_size)
             return
 
-        if len(app_windows) == 1:
-            container = app_windows[0]
+        if not app_windows_current:
+            self.open_app(app_id, title, content_factory, icon_name, initial_size)
+            return
+
+        if len(app_windows_current) == 1:
+            container = app_windows_current[0]
             if container == self.active_window and container.window_state != WindowState.MINIMIZED:
                 self.minimize_app(container)
             else:
                 self.activate_window(container)
         else:
-            # Multi-window: cycle focus through the windows
-            if self.active_window in app_windows:
-                idx = app_windows.index(self.active_window)
-                next_win = app_windows[(idx + 1) % len(app_windows)]
+            if self.active_window in app_windows_current:
+                idx = app_windows_current.index(self.active_window)
+                next_win = app_windows_current[(idx + 1) % len(app_windows_current)]
                 self.activate_window(next_win)
             else:
-                # Find most recently active or visible window
-                for win in reversed(app_windows):
+                for win in reversed(app_windows_current):
                     if win.window_state != WindowState.MINIMIZED:
                         self.activate_window(win)
                         return
-                self.activate_window(app_windows[-1])
+                self.activate_window(app_windows_current[-1])
 
-    def close_app(self, app_id_or_instance_id: str):
-        """Closes all matching windows for an app_id or a specific instance_id."""
+    def close_app(self, app_id_or_instance_id: str, workspace: Optional[int] = None):
+        """Closes all matching windows for an app_id or a specific instance_id, optionally filtered by workspace."""
         targets = [
             c for c in list(self.containers)
-            if c.app_id == app_id_or_instance_id or getattr(c, "instance_id", "") == app_id_or_instance_id
+            if (c.app_id == app_id_or_instance_id or getattr(c, "instance_id", "") == app_id_or_instance_id)
+            and (workspace is None or getattr(c, "workspace", 0) == workspace)
         ]
         for c in targets:
             c.close_window()
@@ -220,7 +358,7 @@ class VitreWindowManager(QObject):
                 del self.windows[app_id]
 
         if self.active_window == container:
-            visible_windows = [w for w in self.containers if w.window_state != WindowState.MINIMIZED]
+            visible_windows = [w for w in self.containers if getattr(w, "workspace", 0) == self.active_workspace and w.window_state != WindowState.MINIMIZED]
             if visible_windows:
                 self.activate_window(visible_windows[-1])
             else:
@@ -229,13 +367,16 @@ class VitreWindowManager(QObject):
 
         self.window_closed.emit(app_id)
         self.window_count_changed.emit(app_id, self.get_window_count_for_app(app_id))
+        self.save_workspaces_state()
 
     def _on_window_activated(self, container: VitreWindowContainer):
         for win in self.containers:
             if win != container:
                 win.set_active(False)
         self.active_window = container
+        self._active_window_per_ws[self.active_workspace] = container
         self.active_window_changed.emit(container.app_id)
+        self.save_workspaces_state()
 
     def get_safe_work_area(self) -> QRect:
         """Calculates safe work area for maximized windows."""
@@ -304,14 +445,16 @@ class VitreWindowManager(QObject):
         for container in self.containers:
             container.update_theme(theme)
 
-    def get_windows_for_app(self, app_id: str) -> List[VitreWindowContainer]:
-        """Returns all open window containers for the given app_id."""
+    def get_windows_for_app(self, app_id: str, workspace: Optional[int] = None) -> List[VitreWindowContainer]:
+        """Returns all open window containers for the given app_id, optionally filtered by workspace."""
+        if workspace is not None:
+            return [c for c in self.containers if c.app_id == app_id and getattr(c, "workspace", 0) == workspace]
         return [c for c in self.containers if c.app_id == app_id]
 
-    def get_all_windows_and_dialogs_for_app(self, app_id: str) -> List[QWidget]:
+    def get_all_windows_and_dialogs_for_app(self, app_id: str, workspace: Optional[int] = None) -> List[QWidget]:
         """Returns all open window containers and their visible child dialogs for the given app_id."""
         result = []
-        containers = self.get_windows_for_app(app_id)
+        containers = self.get_windows_for_app(app_id, workspace=workspace)
         for c in containers:
             result.append(c)
             for dlg in getattr(c, "child_dialogs", []):
@@ -319,14 +462,16 @@ class VitreWindowManager(QObject):
                     result.append(dlg)
         return result
 
-    def get_window_count_for_app(self, app_id: str) -> int:
+    def get_window_count_for_app(self, app_id: str, workspace: Optional[int] = None) -> int:
         """Returns the number of open window instances for the given app_id."""
-        return len([c for c in self.containers if c.app_id == app_id])
+        return len(self.get_windows_for_app(app_id, workspace=workspace))
 
-    def get_app_window_counts(self) -> Dict[str, int]:
+    def get_app_window_counts(self, current_workspace_only: bool = False) -> Dict[str, int]:
         """Returns a mapping of app_id to open window count."""
         counts: Dict[str, int] = {}
         for c in self.containers:
+            if current_workspace_only and getattr(c, "workspace", 0) != self.active_workspace:
+                continue
             counts[c.app_id] = counts.get(c.app_id, 0) + 1
         return counts
 

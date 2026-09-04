@@ -70,6 +70,25 @@ class ServiceBridge(QObject):
     def clear_notifications(self):
         notification_service.clear_all()
 
+    def show_notification(self, data: dict):
+        """Shows a desktop notification popup."""
+        if not isinstance(data, dict):
+            return
+        app_name = data.get("app_name", "Artan Linux")
+        summary = data.get("summary", "")
+        body = data.get("body", "")
+        icon = data.get("icon", "")
+        timeout_ms = data.get("timeout_ms", 3000)
+        urgency = data.get("urgency", 1)
+        notification_service.notify(
+            app_name=app_name,
+            summary=summary,
+            body=body,
+            icon=icon,
+            timeout_ms=timeout_ms,
+            urgency=urgency
+        )
+
     def launch_app(self, app_id_or_exec: str, as_admin: bool = False) -> bool:
         from src.vitre_shell.services.cursor_service import cursor_service
         cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
@@ -78,6 +97,10 @@ class ServiceBridge(QObject):
     def launch_app_as_admin(self, app_id_or_exec: str) -> bool:
         """Convenience for elevated launch."""
         return self.launch_app(app_id_or_exec, as_admin=True)
+
+    def play_sound(self, sound_type: str) -> bool:
+        """Plays a synthesized system sound tone (startup, notification, alert, trash, click, device, chime)."""
+        return audio_service.play_sound(sound_type)
 
     def power_action(self, action: str):
         from src.vitre_shell.services.session import session_service
@@ -166,6 +189,14 @@ class ServiceBridge(QObject):
 
     def _on_popup(self, notif: dict):
         self.notification_popup.emit(notif)
+        try:
+            urgency = notif.get("urgency", 1)
+            if urgency == 2:
+                self.play_sound("alert")
+            else:
+                self.play_sound("notification")
+        except Exception:
+            pass
 
     def _on_osd(self, data: dict):
         self.osd_show.emit(data)

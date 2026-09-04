@@ -28,8 +28,8 @@ from PySide6.QtGui import (
 
 from src.vitre_settings.views import (
     HomeView, NetworkView, BluetoothView, AppearanceView,
-    DesktopView, PanelsView, DisplayView, MouseView, PowerView,
-    SoundView, LanguageView, DatetimeView, UsersView, AboutView
+    DesktopView, PanelsView, DisplayView, MouseView, ShortcutsView,
+    PowerView, SoundView, LanguageView, DatetimeView, UsersView, AboutView
 )
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
@@ -755,12 +755,13 @@ class SettingsContentWidget(QWidget):
         "panels": 5,
         "display": 6,
         "mouse": 7,
-        "power": 8,
-        "sound": 9,
-        "language": 10,
-        "datetime": 11,
-        "users": 12,
-        "about": 13,
+        "shortcuts": 8,
+        "power": 9,
+        "sound": 10,
+        "language": 11,
+        "datetime": 12,
+        "users": 13,
+        "about": 14,
     }
 
     def __init__(self, start_tab: str = "home", parent=None, theme=None):
@@ -803,6 +804,8 @@ class SettingsContentWidget(QWidget):
             view = DisplayView(theme=self.theme)
         elif tab_id == "mouse":
             view = MouseView(theme=self.theme)
+        elif tab_id == "shortcuts":
+            view = ShortcutsView(theme=self.theme)
         elif tab_id == "power":
             view = PowerView(theme=self.theme)
         elif tab_id == "sound":
@@ -854,6 +857,10 @@ class SettingsContentWidget(QWidget):
     @property
     def view_mouse(self):
         return self._get_or_create_view("mouse")
+
+    @property
+    def view_shortcuts(self):
+        return self._get_or_create_view("shortcuts")
 
     @property
     def view_power(self):
@@ -909,6 +916,7 @@ class SettingsContentWidget(QWidget):
             ("panels", "sliders", _("Quick Settings & Notifications")),
             ("display", "display", _("Display & Resolution")),
             ("mouse", "mouse", _("Mouse & Touchpad")),
+            ("shortcuts", "keyboard", _("Shortcuts")),
             ("power", "battery", _("Power Settings")),
             ("sound", "volume_high", _("Sound & PipeWire")),
             ("language", "language", _("Language & Input")),
@@ -1146,6 +1154,7 @@ class SettingsContentWidget(QWidget):
             ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings", "sliders"),
             ("display", _("Display & Resolution"), "Monitor, Resolution, Hz, Scale, Night Light, HDR", "display"),
             ("mouse", _("Mouse & Touchpad"), "Fare, Dokunmatik Alan, Touchpad, Mouse, Trackpad, Hassasiyet, Sensitivity, Pointer, USB Fare, Sol El, Sağ El, Çift Tıklama, Tap to Click, Natural Scrolling", "mouse"),
+            ("shortcuts", _("Shortcuts"), "Kısayollar, Klavye Kısayolları, Tuşlar, Shortcuts, Hotkeys, Keybindings, Super, Alt+Tab, Alt+F4, Ctrl+Alt+T, Workspaces, Pencereler, Tuş Kombinasyonları", "keyboard"),
             ("power", _("Power Settings"), "Battery, Power Saver, Balanced, Performance", "battery"),
             ("sound", _("Sound & PipeWire"), "Volume, Speakers, Microphone, VU-Meter, PipeWire", "volume_high"),
             ("language", _("Language & Input"), "Language, Keyboard, Locale, TR-Q, TR-F", "language"),

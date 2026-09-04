@@ -140,6 +140,12 @@ class QVitrePanel(QVitreWindow):
         if self.variant == "top":
             self.workspaces = WorkspaceBar(theme, self)
             layout.addWidget(self.workspaces)
+            try:
+                from ..core.config import config
+                hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+                self.workspaces.setVisible(not hide_ws)
+            except Exception:
+                pass
 
         layout.addStretch(1)
 

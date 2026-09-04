@@ -67,6 +67,22 @@ QLineEdit:focus {
     border: 1px solid var(--accent-primary);
 }
 
+/* Standard Dialog & Window Action Buttons */
+QDialog QPushButton, QMessageBox QPushButton, QPushButton.action-btn {
+    min-height: 30px;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* Panel button safety to avoid panel overflow */
+QFrame#topPanel QPushButton,
+QFrame#singleBottomPanel QPushButton,
+QFrame#bottomDock QPushButton {
+    min-height: 0px;
+}
+
 QSlider::groove:horizontal {
     height: 4px;
     background: var(--surface-active);
@@ -470,16 +486,16 @@ QLineEdit#launcherSearch:hover {
     border: 1px solid var(--surface-border-bright);
 }
 
-/* Control pill buttons — Tam Ekran / Küçük/Orta/Büyük / Izgara/Liste / A-Z — yüksek arttırıldı */
+/* Control pill buttons — Tam Ekran / Küçük/Orta/Büyük / Izgara/Liste / A-Z — kompakt yükseklik */
 QPushButton#launcherCtrlBtn {
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--surface-border);
-    border-radius: 8px;
-    padding: 8px 14px;
-    min-height: 18px;
+    border-radius: 6px;
+    padding: 3px 10px;
+    min-height: 24px;
     color: var(--text-main);
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 500;
 }
 QPushButton#launcherCtrlBtn:hover {
     background: var(--surface-hover);
@@ -493,10 +509,11 @@ QPushButton#launcherCtrlBtn:pressed {
 QPushButton#launcherCatBtn {
     background: var(--pill-bg);
     border: 1px solid transparent;
-    border-radius: 4px;
-    padding: 4px 12px;
+    border-radius: 5px;
+    padding: 3px 10px;
+    min-height: 24px;
     color: var(--text-secondary);
-    font-weight: 600;
+    font-weight: 500;
 }
 QPushButton#launcherCatBtn:hover {
     background: var(--surface-hover);
@@ -655,7 +672,7 @@ QComboBox {
     color: var(--text-main);
     font-size: 13px;
     font-weight: 500;
-    min-height: 24px;
+    min-height: 32px;
 }
 
 QComboBox:hover {

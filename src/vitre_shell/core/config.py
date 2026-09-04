@@ -70,6 +70,7 @@ class ConfigManager:
                 "clockFormat": "24h",
                 "showSeconds": False,
                 "showWorkspaces": True,
+                "hideWorkspaces": False,
                 "showBattery": True,
                 "showNetwork": True,
                 "showVolume": True,
@@ -119,6 +120,12 @@ class ConfigManager:
             "quickSettings": {
                 "fullscreen": False,
                 "columns": 2
+            },
+            "workspaces": {
+                "count": 4,
+                "active": 0,
+                "names": ["1", "2", "3", "4"],
+                "saved_state": {}
             }
         }
 

@@ -54,9 +54,34 @@ class TestNativeWidgets(unittest.TestCase):
 
     def test_workspace_bar(self):
         ws = WorkspaceBar(self.theme)
+        ws._active_ws = 0
         self.assertEqual(len(ws.buttons), 4)
+        received = []
+        ws.workspace_changed.connect(lambda idx: received.append(idx))
         ws.set_workspace(2)
         self.assertEqual(ws._active_ws, 2)
+        self.assertEqual(received, [2])
+
+        # Test set_active_index (does not emit signal, updates index)
+        ws.set_active_index(3)
+        self.assertEqual(ws._active_ws, 3)
+        self.assertEqual(received, [2])  # no new emission
+
+    def test_workspace_hide_toggle_config(self):
+        from src.vitre_shell.core.config import config
+        from src.vitre_shell.qvitre.panel import QVitrePanel
+        config.set("panel.hideWorkspaces", True)
+        config.set("panel.showWorkspaces", False)
+        panel = QVitrePanel(self.bridge, self.theme, variant="top")
+        self.assertTrue(hasattr(panel, "workspaces"))
+        self.assertTrue(panel.workspaces.isHidden())
+
+        config.set("panel.hideWorkspaces", False)
+        config.set("panel.showWorkspaces", True)
+        panel2 = QVitrePanel(self.bridge, self.theme, variant="top")
+        self.assertFalse(panel2.workspaces.isHidden())
+        panel.deleteLater()
+        panel2.deleteLater()
 
     def test_clock_widget(self):
         clock = ClockWidget(self.theme)

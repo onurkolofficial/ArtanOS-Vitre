@@ -49,6 +49,17 @@ class TestVitreServices(unittest.TestCase):
         self.assertIsNotNone(desktop)
         self.assertIsNotNone(desktop.wallpaper)
         self.assertIsNotNone(desktop.launcher)
+
+        # Test workspace switch triggers notification
+        notifs = []
+        desktop.bridge.notification_popup.connect(lambda n: notifs.append(n))
+        target_ws = (desktop.window_manager.active_workspace + 1) % 4
+        desktop.set_workspace(target_ws)
+        self.assertEqual(desktop.window_manager.active_workspace, target_ws)
+        self.assertTrue(len(notifs) > 0)
+        self.assertIn(str(target_ws + 1), notifs[-1]["body"])
+
+
     def test_neofetch_service(self):
         from src.vitre_shell.services.neofetch import neofetch_service
         info = neofetch_service.get_info()
@@ -101,6 +112,28 @@ class TestVitreServices(unittest.TestCase):
         palette = NeofetchPaletteWidget()
         self.assertEqual(palette.height(), 34)
 
+    def test_bridge_show_notification(self):
+        from src.vitre_shell.bridge import ServiceBridge
+        from src.vitre_shell.services.notifications import notification_service
+
+        bridge = ServiceBridge(poll_ms=10000)
+        received_popups = []
+        bridge.notification_popup.connect(lambda n: received_popups.append(n))
+
+        bridge.show_notification({
+            "app_name": "Test App",
+            "summary": "Workspace Switched",
+            "body": "Switched to Workspace 2",
+            "timeout_ms": 2000
+        })
+
+        self.assertTrue(len(received_popups) > 0)
+        last_popup = received_popups[-1]
+        self.assertEqual(last_popup["app_name"], "Test App")
+        self.assertEqual(last_popup["summary"], "Workspace Switched")
+        self.assertEqual(last_popup["body"], "Switched to Workspace 2")
+
 
 if __name__ == "__main__":
     unittest.main()
+

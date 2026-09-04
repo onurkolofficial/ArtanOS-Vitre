@@ -81,6 +81,34 @@ class TestQVitreSelectBox(unittest.TestCase):
 
         combo.deleteLater()
 
+    def test_emoji_sanitization_and_auto_icon(self):
+        """Verify emojis are stripped from itemText and automatically converted to SVG QIcons."""
+        combo = QVitreSelectBox(theme=self.theme, parent=self.parent_widget)
+        combo.addItem("🎤 Dahili Mikrofon Dizisi (Realtek Audio)", "mic-1")
+        combo.addItem("🔊 Hoparlör", "spk-1")
+        combo.addItem("🎧 Kulaklık", "hp-1")
+
+        self.assertEqual(combo.count(), 3)
+        self.assertEqual(combo.itemText(0), "Dahili Mikrofon Dizisi (Realtek Audio)")
+        self.assertFalse(combo.itemIcon(0).isNull())
+        self.assertEqual(combo.itemText(1), "Hoparlör")
+        self.assertFalse(combo.itemIcon(1).isNull())
+        self.assertEqual(combo.itemText(2), "Kulaklık")
+        self.assertFalse(combo.itemIcon(2).isNull())
+        combo.deleteLater()
+
+    def test_explicit_icon_support(self):
+        """Verify explicitly provided QIcons are preserved and leading emojis stripped."""
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+        combo = QVitreSelectBox(theme=self.theme, parent=self.parent_widget)
+        ic = SvgIconHelper.icon("display", "#38bdf8", 16)
+        combo.addItem(ic, "🖥️ HDMI Audio", "hdmi-1")
+
+        self.assertEqual(combo.count(), 1)
+        self.assertEqual(combo.itemText(0), "HDMI Audio")
+        self.assertFalse(combo.itemIcon(0).isNull())
+        combo.deleteLater()
+
 
 class TestAppearanceBlurIntensity(unittest.TestCase):
     def setUp(self):

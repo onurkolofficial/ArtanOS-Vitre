@@ -1480,14 +1480,17 @@ class AdminAuthDialog(QDialog):
         self.btn_eye.setFixedSize(28, 28)
         self.btn_eye.setCursor(Qt.PointingHandCursor)
         self.btn_eye.setObjectName("adminEyeBtn")
-        self.btn_eye.setText("👁")
+        self.btn_eye.setIcon(SvgIconHelper.icon("eye", "#94a3b8", 16))
+        self.btn_eye.setIconSize(QSize(16, 16))
         self.btn_eye.clicked.connect(self._toggle_visibility)
         pw_layout.addWidget(self.btn_eye)
 
-        self.btn_submit = QPushButton("➔", self.pw_container)
+        self.btn_submit = QPushButton(self.pw_container)
         self.btn_submit.setFixedSize(32, 32)
         self.btn_submit.setCursor(Qt.PointingHandCursor)
         self.btn_submit.setObjectName("adminSubmitBtn")
+        self.btn_submit.setIcon(SvgIconHelper.icon("arrow_right", "#ffffff", 16))
+        self.btn_submit.setIconSize(QSize(16, 16))
         self.btn_submit.clicked.connect(self._attempt_auth)
         pw_layout.addWidget(self.btn_submit)
 
@@ -1501,9 +1504,24 @@ class AdminAuthDialog(QDialog):
         self.lbl_error.hide()
         layout.addWidget(self.lbl_error)
 
-        self.lbl_caps = QLabel(_("⇪ Caps Lock Açık"), self.root)
+        self.lbl_caps = QFrame(self.root)
         self.lbl_caps.setObjectName("adminCaps")
-        self.lbl_caps.setAlignment(Qt.AlignCenter)
+        self.lbl_caps.setStyleSheet("background: transparent; border: none;")
+        caps_layout = QHBoxLayout(self.lbl_caps)
+        caps_layout.setContentsMargins(0, 0, 0, 0)
+        caps_layout.setSpacing(6)
+        caps_layout.setAlignment(Qt.AlignCenter)
+
+        caps_icon = QLabel(self.lbl_caps)
+        caps_icon.setFixedSize(14, 14)
+        caps_icon.setPixmap(SvgIconHelper.pixmap("caps_lock", "#fbbf24", 14))
+        caps_icon.setStyleSheet("background: transparent; border: none;")
+        caps_layout.addWidget(caps_icon)
+
+        caps_text = QLabel(_("Caps Lock Açık"), self.lbl_caps)
+        caps_text.setStyleSheet("color: #fbbf24; font-size: 11px; font-weight: bold; background: transparent; border: none;")
+        caps_layout.addWidget(caps_text)
+
         self.lbl_caps.hide()
         layout.addWidget(self.lbl_caps)
 
@@ -1867,10 +1885,10 @@ class AdminAuthDialog(QDialog):
     def _toggle_visibility(self):
         if self.txt_password.echoMode() == QLineEdit.Password:
             self.txt_password.setEchoMode(QLineEdit.Normal)
-            self.btn_eye.setText("🙈")
+            self.btn_eye.setIcon(SvgIconHelper.icon("eye_off", "#38bdf8", 16))
         else:
             self.txt_password.setEchoMode(QLineEdit.Password)
-            self.btn_eye.setText("👁")
+            self.btn_eye.setIcon(SvgIconHelper.icon("eye", "#94a3b8", 16))
 
     def _shake(self):
         orig = self.pos()

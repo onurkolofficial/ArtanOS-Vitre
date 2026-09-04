@@ -237,7 +237,7 @@ class NeofetchCard(QFrame):
         self.logo_widget = ArtanPrismLogoWidget(110)
         left_col.addWidget(self.logo_widget, 0, Qt.AlignHCenter)
 
-        self.lbl_brand_name = QLabel("Artan Linux 1.0")
+        self.lbl_brand_name = QLabel("Artan Linux 1.0.0.202609")
         self.lbl_brand_name.setStyleSheet(f"""
             font-size: 13.5px;
             font-weight: 700;

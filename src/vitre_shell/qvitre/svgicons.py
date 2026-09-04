@@ -106,6 +106,19 @@ class SvgIconHelper:
         "menu": '<svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="18" x2="21" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "list": '<svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="18" x2="21" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="3.01" y2="6" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="3" y1="12" x2="3.01" y2="12" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="3" y1="18" x2="3.01" y2="18" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
         "grid": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "eye": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "eye_off": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "battery_charging": '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="16" height="12" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="21" y1="10" x2="21" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><path d="M11 9l-3 4h4l-1 4" fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "caps_lock": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m18 13-6-6-6 6"/><rect width="12" height="2.5" x="6" y="17" rx="1" fill="{stroke}" stroke="none"/></svg>',
+        "user_switch": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4-4 4"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12H13"/></svg>',
+        "fullscreen": '<svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="9 21 3 21 3 15" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="21 15 21 21 15 21" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="3 9 3 3 9 3" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "minimize_screen": '<svg viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="20 10 14 10 14 4" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="14" y1="10" x2="21" y2="3" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="14" x2="3" y2="21" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "icon_size": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><polyline points="8 16 16 16 16 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "sort_alpha": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3 8 3-4 3 4M6 4v16m8-8h5m-5 4h5.5M15 8h4.5a2 2 0 0 1 0 4H15V4h4.5a2 2 0 0 1 0 4"/></svg>',
+        "sort_flat": '<svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="4" y1="12" x2="16" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="4" y1="18" x2="12" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "mic": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="22" x2="16" y2="22" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "headphones": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 18v-6a9 9 0 0 1 18 0v6"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
+        "speaker": '<svg viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="12" cy="14" r="4" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="6" x2="12.01" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
     }
 
     # Common aliases & Standard XDG Desktop icon mappings
@@ -405,6 +418,26 @@ class SvgIconHelper:
             p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawRoundedRect(QRectF(3 * scale, 3 * scale, 18 * scale, 18 * scale), 2 * scale, 2 * scale)
             p.drawLine(QPointF(3 * scale, 12 * scale), QPointF(21 * scale, 12 * scale))
+        elif name == "eye":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawEllipse(QRectF(9 * scale, 9 * scale), 6 * scale, 6 * scale)
+            p.drawArc(QRectF(2 * scale, 6 * scale), 20 * scale, 12 * scale, 30 * 16, 120 * 16)
+            p.drawArc(QRectF(2 * scale, 6 * scale), 20 * scale, 12 * scale, 210 * 16, 120 * 16)
+        elif name == "eye_off":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawEllipse(QRectF(9 * scale, 9 * scale), 6 * scale, 6 * scale)
+            p.drawLine(QPointF(3 * scale, 3 * scale), QPointF(21 * scale, 21 * scale))
+        elif name == "caps_lock":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPolyline([QPointF(6 * scale, 13 * scale), QPointF(12 * scale, 7 * scale), QPointF(18 * scale, 13 * scale)])
+            p.setBrush(QBrush(c))
+            p.drawRoundedRect(QRectF(6 * scale, 16 * scale), 12 * scale, 3 * scale, 1 * scale, 1 * scale)
+        elif name == "chevron_left":
+            p.setPen(QPen(c, 2.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPolyline([QPointF(15 * scale, 18 * scale), QPointF(9 * scale, 12 * scale), QPointF(15 * scale, 6 * scale)])
+        elif name == "chevron_right":
+            p.setPen(QPen(c, 2.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPolyline([QPointF(9 * scale, 18 * scale), QPointF(15 * scale, 12 * scale), QPointF(9 * scale, 6 * scale)])
         else:
             # Universal modern squircle app tile with subtle gradient
             from PySide6.QtGui import QLinearGradient

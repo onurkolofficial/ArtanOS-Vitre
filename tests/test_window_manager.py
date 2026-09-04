@@ -30,6 +30,8 @@ class TestVitreWindowManager(unittest.TestCase):
         self.mock_desktop.bottom_inset = 68
         self.mock_desktop.show()
         self.wm = VitreWindowManager(self.mock_desktop)
+        self.mock_desktop.window_manager = self.wm
+        self.wm.active_workspace = 0
 
     def tearDown(self):
         for app_id in list(self.wm.windows.keys()):
@@ -568,6 +570,214 @@ class TestVitreWindowManager(unittest.TestCase):
         container._stop_animations()
         container._should_animate = orig_should
 
+    def test_workspace_switching(self):
+        """Tests multi-workspace switching and window visibility isolation."""
+        container_a = self.wm.open_app(
+            app_id="ws-app-a",
+            title="App A",
+            content_factory=lambda: QLabel("A"),
+            initial_size=QSize(600, 400)
+        )
+        self.assertEqual(container_a.workspace, 0)
+        self.assertTrue(container_a.isVisible())
+
+        # Switch to workspace 1
+        ws_signal_received = []
+        self.wm.workspace_changed.connect(lambda idx: ws_signal_received.append(idx))
+        self.wm.set_workspace(1)
+
+        self.assertEqual(self.wm.active_workspace, 1)
+        self.assertEqual(ws_signal_received, [1])
+        self.assertFalse(container_a.isVisible())
+
+        # Open App B on workspace 1
+        container_b = self.wm.open_app(
+            app_id="ws-app-b",
+            title="App B",
+            content_factory=lambda: QLabel("B"),
+            initial_size=QSize(600, 400)
+        )
+        self.assertEqual(container_b.workspace, 1)
+        self.assertTrue(container_b.isVisible())
+
+        # Switch back to workspace 0
+        self.wm.set_workspace(0)
+        self.assertEqual(self.wm.active_workspace, 0)
+        self.assertTrue(container_a.isVisible())
+        self.assertFalse(container_b.isVisible())
+
+    def test_move_window_to_workspace(self):
+        """Tests moving a window container to another workspace."""
+        self.wm.set_workspace(0)
+        container = self.wm.open_app(
+            app_id="ws-move-app",
+            title="Move App",
+            content_factory=lambda: QLabel("Content"),
+            initial_size=QSize(500, 350)
+        )
+        self.assertEqual(container.workspace, 0)
+        self.assertTrue(container.isVisible())
+
+        # Move to workspace 2
+        container.set_workspace(2)
+        self.assertEqual(container.workspace, 2)
+        # Should be hidden on workspace 0
+        self.assertFalse(container.isVisible())
+
+        # Switch to workspace 2 -> should be visible
+        self.wm.set_workspace(2)
+        self.assertTrue(container.isVisible())
+
+    def test_workspace_persistence(self):
+        """Tests saving and loading workspaces state."""
+        self.wm.set_workspace(2)
+        container = self.wm.open_app(
+            app_id="persist-app",
+            title="Persist App",
+            content_factory=lambda: QLabel("Content"),
+            initial_size=QSize(550, 380)
+        )
+
+        self.wm.save_workspaces_state()
+        state = self.wm.load_workspaces_state()
+        self.assertIn("workspaces", state)
+        self.assertEqual(state.get("active_workspace"), 2)
+
+        ws2_wins = state["workspaces"].get("2", {}).get("windows", [])
+        self.assertTrue(any(w.get("app_id") == "persist-app" for w in ws2_wins))
+
+    def test_workspace_filtering(self):
+        """Tests get_windows_for_app and get_app_window_counts with workspace filters."""
+        self.wm.set_workspace(0)
+        self.wm.open_app("shared-app", "Shared 1", lambda: QLabel("1"), force_new=True)
+
+        self.wm.set_workspace(1)
+        self.wm.open_app("shared-app", "Shared 2", lambda: QLabel("2"), force_new=True)
+
+        # All windows
+        all_wins = self.wm.get_windows_for_app("shared-app")
+        self.assertEqual(len(all_wins), 2)
+
+        # Filter by workspace
+        ws0_wins = self.wm.get_windows_for_app("shared-app", workspace=0)
+        self.assertEqual(len(ws0_wins), 1)
+        ws1_wins = self.wm.get_windows_for_app("shared-app", workspace=1)
+        self.assertEqual(len(ws1_wins), 1)
+        ws2_wins = self.wm.get_windows_for_app("shared-app", workspace=2)
+        self.assertEqual(len(ws2_wins), 0)
+
+        # Current workspace window counts
+        current_counts = self.wm.get_app_window_counts(current_workspace_only=True)
+        self.assertEqual(current_counts.get("shared-app"), 1)
+
+    def test_single_instance_app_workspace_switch(self):
+        """Tests that opening a single-instance app on another workspace automatically switches to its workspace."""
+        self.wm.set_workspace(0)
+        settings_win = self.wm.open_app("vitre-settings", "Settings", lambda: QLabel("Settings"))
+        self.assertEqual(self.wm.active_workspace, 0)
+        self.assertEqual(settings_win.workspace, 0)
+
+        # Switch to workspace 3
+        self.wm.set_workspace(3)
+        self.assertEqual(self.wm.active_workspace, 3)
+
+        # Toggle or open Settings from workspace 3 -> should switch to workspace 0!
+        self.wm.toggle_app("vitre-settings", "Settings", lambda: QLabel("Settings"))
+        self.assertEqual(self.wm.active_workspace, 0)
+        self.assertEqual(self.wm.active_window, settings_win)
+
+    def test_workspace_dock_indicators_isolation(self):
+        """Tests that dock indicator counts only show windows belonging to the active workspace."""
+        self.wm.set_workspace(0)
+        win0 = self.wm.open_app("terminal-app", "Terminal", lambda: QLabel("T0"), force_new=True)
+
+        # On workspace 0: terminal-app count is 1
+        counts_ws0 = self.wm.get_app_window_counts(current_workspace_only=True)
+        self.assertEqual(counts_ws0.get("terminal-app"), 1)
+
+        # Switch to workspace 1
+        self.wm.set_workspace(1)
+        # On workspace 1: terminal-app should have 0 windows
+        counts_ws1 = self.wm.get_app_window_counts(current_workspace_only=True)
+        self.assertEqual(counts_ws1.get("terminal-app", 0), 0)
+
+        # Open files-app on workspace 1
+        win1 = self.wm.open_app("files-app", "Files", lambda: QLabel("F1"), force_new=True)
+        counts_ws1_after = self.wm.get_app_window_counts(current_workspace_only=True)
+        self.assertEqual(counts_ws1_after.get("terminal-app", 0), 0)
+        self.assertEqual(counts_ws1_after.get("files-app"), 1)
+
+        # Switch back to workspace 0
+        self.wm.set_workspace(0)
+        counts_ws0_again = self.wm.get_app_window_counts(current_workspace_only=True)
+        self.assertEqual(counts_ws0_again.get("terminal-app"), 1)
+        self.assertEqual(counts_ws0_again.get("files-app", 0), 0)
+
+    def test_container_move_updates_dock(self):
+        """Tests that moving a container across workspaces triggers dock indicator updates."""
+        self.wm.set_workspace(0)
+        win = self.wm.open_app("move-app", "Move", lambda: QLabel("M"), force_new=True)
+        self.assertEqual(self.wm.get_app_window_counts(current_workspace_only=True).get("move-app"), 1)
+
+        # Move to workspace 2 while active workspace is 0
+        win.set_workspace(2)
+        self.assertEqual(self.wm.get_app_window_counts(current_workspace_only=True).get("move-app", 0), 0)
+
+        # Switch to workspace 2
+        self.wm.set_workspace(2)
+        self.assertEqual(self.wm.get_app_window_counts(current_workspace_only=True).get("move-app"), 1)
+
+    def test_close_app_with_workspace_filter(self):
+        """Tests that close_app with workspace parameter only closes windows on that workspace."""
+        self.wm.set_workspace(0)
+        win0 = self.wm.open_app("close-test", "Close 0", lambda: QLabel("0"), force_new=True)
+
+        self.wm.set_workspace(1)
+        win1 = self.wm.open_app("close-test", "Close 1", lambda: QLabel("1"), force_new=True)
+
+        self.assertEqual(len(self.wm.get_windows_for_app("close-test")), 2)
+
+        # Close on workspace 0 only
+        self.wm.close_app("close-test", workspace=0)
+        remaining = self.wm.get_windows_for_app("close-test")
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0].workspace, 1)
+
+    def test_desktop_shortcuts_close_and_show_desktop(self):
+        """Tests Alt+F4 active window close and Meta+D show desktop logic."""
+        from src.vitre_shell.window_manager.container import WindowState
+        from src.vitre_shell.main import Desktop
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.bridge import ServiceBridge
+        from src.vitre_shell.core.config import config
+
+        bridge = ServiceBridge(poll_ms=10000)
+        theme = Theme(config)
+        real_desktop = Desktop(bridge, theme)
+        real_desktop.show()
+
+        try:
+            real_desktop.set_workspace(0)
+            win = real_desktop.window_manager.open_app("shortcut-win", "Shortcut Win", lambda: QLabel("Content"), force_new=True)
+            self.assertEqual(real_desktop.window_manager.active_window, win)
+
+            # Test toggle show desktop (minimize all)
+            real_desktop._toggle_show_desktop()
+            self.assertEqual(win.window_state, WindowState.MINIMIZED)
+
+            # Toggle again to restore
+            real_desktop._toggle_show_desktop()
+            self.assertNotEqual(win.window_state, WindowState.MINIMIZED)
+
+            # Test close active window (Alt+F4)
+            real_desktop.window_manager.activate_window(win)
+            real_desktop._close_active_window()
+            self.assertNotIn(win, real_desktop.window_manager.containers)
+        finally:
+            real_desktop.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()
+
+

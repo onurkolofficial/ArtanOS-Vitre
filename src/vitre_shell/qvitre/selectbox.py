@@ -10,12 +10,104 @@ Features:
 """
 
 import sys
+import re
 from typing import Union, Optional, List, Dict, Any, Tuple
 from PySide6.QtWidgets import (
     QComboBox, QListView, QStyledItemDelegate, QStyle, QApplication, QWidget, QFrame
 )
 from PySide6.QtCore import Qt, QPoint, QRect, QRectF, QSize, Signal
-from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QBrush, QPixmap, QCursor
+from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QBrush, QPixmap, QCursor, QIcon
+
+
+EMOJI_TO_SVG_MAP = {
+    "🎤": "mic",
+    "🎙️": "mic",
+    "🎙": "mic",
+    "🔊": "volume_high",
+    "🔈": "volume_low",
+    "🔉": "volume_medium",
+    "🔇": "volume_mute",
+    "🎧": "headphones",
+    "🖥️": "display",
+    "🖥": "display",
+    "💻": "display",
+    "📺": "display",
+    "⚙️": "settings",
+    "⚙": "settings",
+    "📁": "folder",
+    "📂": "folder",
+    "🔒": "lock",
+    "🔓": "lock",
+    "👤": "user",
+    "👥": "user",
+    "🌐": "globe",
+    "🌙": "moon",
+    "☀️": "sun",
+    "🔋": "battery",
+    "📶": "wifi",
+    "📡": "wifi",
+}
+
+EMOJI_LEADING_PATTERN = re.compile(
+    r"^[\s\u200b]*"
+    r"([\U00010000-\U0010ffff]|\u2600-\u27bf|[\u2300-\u23ff]|[\u2b50-\u2b55]|[\ufe00-\ufe0f]|[\u200d])+"
+    r"[\s\u200b]*",
+    re.UNICODE
+)
+
+
+def _sanitize_item_args(args):
+    """
+    Sanitizes addItem / insertItem arguments to eliminate tofu box characters (emojis),
+    extracting them into high-res vector SVG QIcons if no icon was explicitly supplied.
+    """
+    if not args:
+        return args
+
+    first = args[0]
+    has_icon = isinstance(first, (QIcon, QPixmap))
+
+    if has_icon:
+        icon = first
+        text = str(args[1]) if len(args) > 1 else ""
+        userData = args[2] if len(args) > 2 else None
+
+        # Clean any leading emoji from text
+        match = EMOJI_LEADING_PATTERN.match(text)
+        if match:
+            text = text[match.end():]
+
+        if len(args) > 2:
+            return (icon, text, userData)
+        return (icon, text)
+    else:
+        text = str(first)
+        userData = args[1] if len(args) > 1 else None
+
+        # Check if text starts with an emoji
+        match = EMOJI_LEADING_PATTERN.match(text)
+        found_icon_name = None
+        if match:
+            emoji_str = match.group(0).strip()
+            for em, icon_name in EMOJI_TO_SVG_MAP.items():
+                if em in emoji_str:
+                    found_icon_name = icon_name
+                    break
+            text = text[match.end():]
+
+        if found_icon_name:
+            try:
+                from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+                icon = SvgIconHelper.icon(found_icon_name, "#38bdf8", 16)
+                if len(args) > 1:
+                    return (icon, text, userData)
+                return (icon, text)
+            except Exception:
+                pass
+
+        if len(args) > 1:
+            return (text, userData)
+        return (text,)
 
 
 def _parse_rgba(s: str) -> QColor:
@@ -110,12 +202,17 @@ class QVitreComboDelegate(QStyledItemDelegate):
         icon = index.data(Qt.DecorationRole)
         if icon:
             icon_rect = QRect(rect.left() + 10, rect.top() + (rect.height() - 18) // 2, 18, 18)
-            if isinstance(icon, QPixmap):
+            if isinstance(icon, QIcon) and not icon.isNull():
+                icon.paint(painter, icon_rect, Qt.AlignCenter)
+                icon_w = 26
+            elif isinstance(icon, QPixmap) and not icon.isNull():
                 painter.drawPixmap(icon_rect, icon)
                 icon_w = 26
             elif hasattr(icon, "pixmap"):
-                painter.drawPixmap(icon_rect, icon.pixmap(18, 18))
-                icon_w = 26
+                pm = icon.pixmap(18, 18)
+                if not pm.isNull():
+                    painter.drawPixmap(icon_rect, pm)
+                    icon_w = 26
 
         # 3. Text
         text = str(index.data(Qt.DisplayRole) or "")
@@ -233,6 +330,14 @@ class QVitreSelectBox(QComboBox):
     def _on_bus_theme_changed(self, mode):
         self.update_theme(mode)
 
+    def addItem(self, *args):
+        sanitized = _sanitize_item_args(args)
+        super().addItem(*sanitized)
+
+    def insertItem(self, index: int, *args):
+        sanitized = _sanitize_item_args(args)
+        super().insertItem(index, *sanitized)
+
     def paintEvent(self, event):
         # Fully custom paintEvent: zero native box artifacts, crisp antialiased vector chevron
         painter = QPainter(self)
@@ -281,8 +386,17 @@ class QVitreSelectBox(QComboBox):
             icon = self.itemIcon(cur_idx)
             if icon and not icon.isNull():
                 icon_rect = QRect(12, (self.height() - 18) // 2, 18, 18)
-                painter.drawPixmap(icon_rect, icon.pixmap(18, 18))
-                icon_w = 26
+                if isinstance(icon, QIcon):
+                    icon.paint(painter, icon_rect, Qt.AlignCenter)
+                    icon_w = 26
+                elif isinstance(icon, QPixmap):
+                    painter.drawPixmap(icon_rect, icon)
+                    icon_w = 26
+                elif hasattr(icon, "pixmap"):
+                    pm = icon.pixmap(18, 18)
+                    if not pm.isNull():
+                        painter.drawPixmap(icon_rect, pm)
+                        icon_w = 26
 
         text_rect = self.rect().adjusted(12 + icon_w, 0, -34, 0)
         cur_text = self.currentText()

@@ -85,7 +85,9 @@ class SoundView(QWidget):
         combo_out = QVitreDropDown(theme=self.theme)
         sinks = audio_service.get_sinks()
         for s in sinks:
-            combo_out.addItem(s.get("label", s.get("name")), s.get("id"))
+            icon_name = s.get("icon", "volume_high")
+            ic = SvgIconHelper.icon(icon_name, "#38bdf8", 16)
+            combo_out.addItem(ic, s.get("label", s.get("name")), s.get("id"))
         combo_out.currentIndexChanged.connect(lambda idx: audio_service.set_default_sink(combo_out.itemData(idx)))
         row_out = SettingRow(_("Output Device"), _("Sound & PipeWire"), combo_out, theme=self.theme)
         card_out.add_widget(row_out)
@@ -178,7 +180,9 @@ class SoundView(QWidget):
         combo_in = QVitreDropDown(theme=self.theme)
         sources = audio_service.get_sources()
         for src in sources:
-            combo_in.addItem(src.get("label", src.get("name")), src.get("id"))
+            icon_name = src.get("icon", "mic")
+            ic = SvgIconHelper.icon(icon_name, "#38bdf8", 16)
+            combo_in.addItem(ic, src.get("label", src.get("name")), src.get("id"))
         combo_in.currentIndexChanged.connect(lambda idx: audio_service.set_default_source(combo_in.itemData(idx)))
         row_in = SettingRow(_("Input Device"), "Mikrofon ve giriş kaynakları", combo_in, theme=self.theme)
         card_in.add_widget(row_in)
@@ -280,8 +284,8 @@ class SoundView(QWidget):
         card_fx.add_widget(row_events)
         card_fx.add_separator()
 
-        sw_feedback = ToggleSwitch(True, theme=self.theme)
-        row_feedback = SettingRow("Ses Seviyesi Değişim Geri Bildirimi", "Ses açılıp kısılırken anlık bip sesi çal", sw_feedback, theme=self.theme)
+        self.sw_feedback = ToggleSwitch(True, theme=self.theme)
+        row_feedback = SettingRow("Ses Seviyesi Değişim Geri Bildirimi", "Ses açılıp kısılırken anlık bip sesi çal", self.sw_feedback, theme=self.theme)
         card_fx.add_widget(row_feedback)
         card_fx.add_separator()
 
@@ -293,26 +297,32 @@ class SoundView(QWidget):
         sound_theme_box.addStretch(1)
 
         combo_st = QVitreDropDown(theme=self.theme)
-        combo_st.addItem("Artan Linux Modern Glass (Varsayılan)", "linos-glass")
-        combo_st.addItem("Freedesktop Standard", "freedesktop")
+        combo_st.addItem("Artan Linux Modern Sentezleyici (app.js Dahili)", "linos-synth")
+        combo_st.addItem("Freedesktop Standart (.oga)", "freedesktop")
         combo_st.addItem("Sessiz / Minimal", "minimal")
         sound_theme_box.addWidget(combo_st)
         card_fx.add_widget(self._wrap_layout(sound_theme_box))
         card_fx.add_separator()
 
-        # Audio Sound Event Preview list
+        # Audio Sound Event Preview list - all 7 app.js sound types
         sound_events = [
-            ("Giriş Sesi (Startup)", "desktop-login.oga", "Oturum açıldığında çalınan karşılama melodisi"),
-            ("Bildirim Sesi (Message)", "message-new-instant.oga", "Yeni mesaj veya hızlı ayar bildirim sesi"),
-            ("Hata Uyarısı (Alert)", "dialog-warning.oga", "Kritik sistem uyarısı veya geçersiz işlem sesi"),
+            ("Giriş Sesi (Startup)", "startup", "Oturum açıldığında çalınan 5-nota akor melodisi (E4-A5)"),
+            ("Bildirim Sesi (Notification)", "notification", "Yeni bildirim ve mesajlar için çift tonlu çan (D5-A5)"),
+            ("Zil & Test Melodisi (Chime)", "chime", "C5-E5-G5 3-nota arpej test melodisi"),
+            ("Hata ve İkaz Uyarısı (Alert)", "alert", "Sawtooth dalgalı çift tonlu işlem ve hata uyarısı"),
+            ("Çöp Kutusu & Silme (Trash)", "trash", "Frekans düşüşlü (pitch-sweep) silme ve çöp efekti"),
+            ("Aygıt Bağlantısı (Device)", "device", "A4-C#5-E5 hızlı donanım ve aygıt bağlantı sesi"),
+            ("Dokunsal Tıklama (Click)", "click", "Hızlı mikro-klik dokunsal ses geri bildirimi"),
         ]
-        for s_title, s_file, s_desc in sound_events:
+        for s_idx, (s_title, s_type, s_desc) in enumerate(sound_events):
+            if s_idx > 0:
+                card_fx.add_separator()
             sd_row = QHBoxLayout()
             sd_info = QVBoxLayout()
             sd_info.setSpacing(1)
             st_lbl = QLabel(s_title)
             st_lbl.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-            sd_lbl = QLabel(f"Dosya: {s_file} | {s_desc}")
+            sd_lbl = QLabel(f"Ton: {s_type} | {s_desc}")
             sd_lbl.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             sd_info.addWidget(st_lbl)
             sd_info.addWidget(sd_lbl)
@@ -338,7 +348,7 @@ class SoundView(QWidget):
             btn_prev.setIcon(SvgIconHelper.icon("play", tokens['btn_text'], 12))
             btn_prev.setIconSize(QSize(12, 12))
             btn_prev.setCursor(Qt.PointingHandCursor)
-            btn_prev.clicked.connect(lambda _, f=s_file: self._play_preview_sound(f))
+            btn_prev.clicked.connect(lambda _, st=s_type: self._play_preview_sound(st))
             sd_row.addWidget(btn_prev)
             card_fx.add_widget(self._wrap_layout(sd_row))
 
@@ -503,6 +513,8 @@ class SoundView(QWidget):
     def _on_master_volume_changed(self, val: int):
         self.lbl_master_val.setText(f"%{val}")
         audio_service.set_volume(val)
+        if getattr(self, "sw_feedback", None) and self.sw_feedback.isChecked():
+            audio_service.play_sound("click")
 
     def _on_input_volume_changed(self, val: int):
         self.lbl_in_val.setText(f"%{val}")
@@ -517,13 +529,14 @@ class SoundView(QWidget):
         self._init_ui()
 
     def _on_test_speaker(self):
-        audio_service.play_test_sound()
+        audio_service.play_sound("test")
 
     def _on_test_microphone(self):
         audio_service.start_mic_test()
 
-    def _play_preview_sound(self, sound_file: str):
-        audio_service.play_sound_file(sound_file)
+    def _play_preview_sound(self, sound_type: str):
+        audio_service.play_sound(sound_type)
+
 
     def _on_restart_pipewire(self):
         audio_service.restart_pipewire()

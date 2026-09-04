@@ -16,6 +16,7 @@ from .language_view import LanguageView
 from .datetime_view import DatetimeView
 from .users_view import UsersView
 from .about_view import AboutView
+from .shortcuts_view import ShortcutsView
 
 __all__ = [
     "HomeView",
@@ -32,4 +33,5 @@ __all__ = [
     "DatetimeView",
     "UsersView",
     "AboutView",
+    "ShortcutsView",
 ]

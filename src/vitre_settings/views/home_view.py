@@ -70,6 +70,7 @@ class HomeView(QWidget):
             ("panels", "sliders", _("Quick Settings & Notifications"), "Fullscreen, Columns"),
             ("display", "display", _("Display & Resolution"), "Monitors, Resolution, Hz, Scale, Night Light"),
             ("mouse", "mouse", _("Mouse & Touchpad"), "Fare hassasiyeti, Dokunmatik alan, USB işaretçiler"),
+            ("shortcuts", "keyboard", _("Shortcuts"), _("Keyboard shortcuts & hotkeys")),
             ("power", "battery", _("Power Settings"), "Battery, Power Saver, Balanced, Performance"),
             ("sound", "volume_high", _("Sound & PipeWire"), "Output, Microphone, VU-Meter, PipeWire"),
             ("language", "language", _("Language & Input"), "Language, Keyboard layouts, Locale"),
