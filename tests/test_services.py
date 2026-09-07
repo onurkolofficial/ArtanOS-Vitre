@@ -51,6 +51,7 @@ class TestVitreServices(unittest.TestCase):
         self.assertIsNotNone(desktop.launcher)
 
         # Test workspace switch triggers notification
+        config.set("notifications.allEvents", True)
         notifs = []
         desktop.bridge.notification_popup.connect(lambda n: notifs.append(n))
         target_ws = (desktop.window_manager.active_workspace + 1) % 4

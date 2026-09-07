@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QGraphicsScene, QGraphicsPixmapItem, QGraphicsBlurEffect,
     QRubberBand,
 )
-from PySide6.QtCore import Qt, QSize, QPoint, QRectF, QRect
+from PySide6.QtCore import Qt, QSize, QPoint, QRectF, QRect, QEvent, QObject
 from PySide6.QtGui import QGuiApplication, QShortcut, QKeySequence, QPixmap, QImage, QAction, QPainter
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -42,6 +42,95 @@ from src.vitre_shell.lock_screen import LockScreenOverlay  # noqa: E402
 from src.vitre_shell.services.session import session_service  # noqa: E402
 from src.vitre_shell.services.cursor_service import cursor_service  # noqa: E402
 from src.vitre_shell.core.event_bus import bus  # noqa: E402
+from src.vitre_shell.window_switcher import AltTabSwitcherOverlay  # noqa: E402
+
+
+class AltTabEventFilter(QObject):
+    """
+    Global event filter for Alt+Tab window switching.
+    Captures Alt+Tab and navigation keys across all in-process windows and dialogs,
+    and commits window activation as soon as the Alt key is released.
+    """
+    def __init__(self, desktop: "Desktop"):
+        super().__init__(desktop)
+        self.desktop = desktop
+
+    def eventFilter(self, watched, event):
+        etype = event.type()
+        ws = getattr(self.desktop, "window_switcher", None)
+
+        if etype == QEvent.Type.ShortcutOverride:
+            key = event.key()
+            mods = event.modifiers()
+            is_alt = bool(mods & Qt.KeyboardModifier.AltModifier)
+            is_ctrl = bool(mods & Qt.KeyboardModifier.ControlModifier)
+            is_meta = bool(mods & Qt.KeyboardModifier.MetaModifier)
+
+            # Preemptively accept Alt+Tab, Ctrl+Tab, Meta+Tab, F6 so child widgets / shortcuts cannot steal them
+            if ((is_alt or is_ctrl or is_meta) and key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab)) or key == Qt.Key.Key_F6:
+                event.accept()
+                return True
+
+            # If switcher overlay is currently visible, also override navigation keys
+            if ws and ws.isVisible():
+                if key in (
+                    Qt.Key.Key_Left, Qt.Key.Key_Up,
+                    Qt.Key.Key_Right, Qt.Key.Key_Down,
+                    Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space,
+                    Qt.Key.Key_Escape, Qt.Key.Key_Tab, Qt.Key.Key_Backtab
+                ):
+                    event.accept()
+                    return True
+
+        elif etype == QEvent.Type.KeyPress:
+            key = event.key()
+            mods = event.modifiers()
+            is_alt = bool(mods & Qt.KeyboardModifier.AltModifier)
+            is_ctrl = bool(mods & Qt.KeyboardModifier.ControlModifier)
+            is_meta = bool(mods & Qt.KeyboardModifier.MetaModifier)
+
+            # Alt+Tab, Ctrl+Tab (Windows testinde host Alt+Tab'ı yakaladığında), Meta+Tab, F6
+            if ((is_alt or is_ctrl or is_meta) and key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab)) or key == Qt.Key.Key_F6:
+                is_reverse = bool(mods & Qt.KeyboardModifier.ShiftModifier) or (key == Qt.Key.Key_Backtab)
+                if ws and ws.isVisible():
+                    if is_reverse:
+                        ws.cycle_prev()
+                    else:
+                        ws.cycle_next()
+                else:
+                    if ws:
+                        ws.show_switcher(reverse=is_reverse)
+                return True
+
+            # If switcher overlay is visible, intercept switcher navigation keys
+            if ws and ws.isVisible():
+                if key in (Qt.Key.Key_Left, Qt.Key.Key_Up):
+                    ws.cycle_prev()
+                    return True
+                elif key in (Qt.Key.Key_Right, Qt.Key.Key_Down):
+                    ws.cycle_next()
+                    return True
+                elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+                    ws.commit_selection()
+                    return True
+                elif key == Qt.Key.Key_Escape:
+                    ws.cancel()
+                    return True
+
+        elif etype == QEvent.Type.KeyRelease:
+            key = event.key()
+            ws = getattr(self.desktop, "window_switcher", None)
+            if ws and ws.isVisible():
+                # Only commit selection when a modifier key (Alt, Ctrl, Meta) is released
+                released_mod = key in (
+                    Qt.Key.Key_Alt, Qt.Key.Key_AltGr,
+                    Qt.Key.Key_Control, Qt.Key.Key_Meta
+                )
+                if released_mod:
+                    ws.commit_selection()
+                    return True
+
+        return super().eventFilter(watched, event)
 
 
 class Desktop(QWidget):
@@ -111,6 +200,11 @@ class Desktop(QWidget):
         self.window_manager.active_window_changed.connect(self._update_dock_active_app)
         self.window_manager.workspace_changed.connect(self._on_workspace_changed_by_wm)
 
+        # 4c. Alt+Tab Window Switcher Overlay & Global Event Filter
+        self.window_switcher = AltTabSwitcherOverlay(self.theme, self.window_manager, self)
+        self._alt_tab_filter = AltTabEventFilter(self)
+        QApplication.instance().installEventFilter(self._alt_tab_filter)
+
         # Sync top panel workspace index
         if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
             self.top_panel.workspaces.set_active_index(self.window_manager.active_workspace)
@@ -124,8 +218,12 @@ class Desktop(QWidget):
         bridge.notification_popup.connect(self.notif_stack.add)
         bridge.notification_popup.connect(self.notif_center.add_notification)
         bridge.osd_show.connect(self.osd.show_osd)
+        self.notif_center.content_changed.connect(self._sync_notif_center_geometry)
         config.subscribe(self._on_config_changed)
         bus.on("lock_screen", self._on_bus_lock_screen)
+        bus.on("notification_fullscreen_changed", lambda val: self._sync_notif_center_geometry())
+        bus.on("quick_settings_fullscreen_changed", lambda val: self._sync_quick_settings_geometry())
+        bus.on("quick_settings_columns_changed", self._on_quick_settings_columns_changed)
         bus.on("session_logout", lambda d: self.close())
         bus.on("battery_changed", self._on_battery_changed)
 
@@ -166,6 +264,14 @@ class Desktop(QWidget):
             QShortcut(QKeySequence(_Qt.Key_MonBrightnessDown), self, self._on_monbrightnessdown)
         except Exception:
             pass
+
+        # 6d. Alt+Tab / Ctrl+Tab Window Switcher shortcuts
+        QShortcut(QKeySequence("Alt+Tab"), self, lambda: self._handle_alt_tab(reverse=False))
+        QShortcut(QKeySequence("Alt+Shift+Tab"), self, lambda: self._handle_alt_tab(reverse=True))
+        QShortcut(QKeySequence("Ctrl+Tab"), self, lambda: self._handle_alt_tab(reverse=False))
+        QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, lambda: self._handle_alt_tab(reverse=True))
+        QShortcut(QKeySequence("F6"), self, lambda: self._handle_alt_tab(reverse=False))
+        bus.on("toggle_window_switcher", lambda d=None: self._handle_alt_tab(reverse=False))
 
         screen = QGuiApplication.primaryScreen() or QApplication.primaryScreen()
         if screen and screen.geometry().width() > 0 and screen.geometry().height() > 0:
@@ -292,6 +398,12 @@ class Desktop(QWidget):
         elif key_path.startswith("desktop."):
             if hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_on_config_changed"):
                 self.shortcuts._on_config_changed(key_path, value)
+        elif key_path in ("notifications.fullscreen", "notifications.allEvents"):
+            self._sync_notif_center_geometry()
+        elif key_path in ("quickSettings.fullscreen", "quickSettings.columns"):
+            if getattr(self, "quick_settings", None) and key_path == "quickSettings.columns":
+                self.quick_settings.set_columns(int(value))
+            self._sync_quick_settings_geometry()
         elif key_path == "panel.mode":
             self._rebuild_panels()
         elif key_path in ("panel.dockWidth", "panel.dockFloating", "panel.topFloating", "panel.appAlign", "panel.panelPos", "panel.height", "dock.size", "dock.enabled"):
@@ -333,6 +445,17 @@ class Desktop(QWidget):
         """Closes the currently active window (Alt+F4)."""
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
             self.window_manager.active_window.close_window()
+
+    def _handle_alt_tab(self, reverse: bool = False):
+        """Toggles or cycles windows in the Alt+Tab switcher."""
+        if hasattr(self, "window_switcher") and self.window_switcher:
+            if self.window_switcher.isVisible():
+                if reverse:
+                    self.window_switcher.cycle_prev()
+                else:
+                    self.window_switcher.cycle_next()
+            else:
+                self.window_switcher.show_switcher(reverse=reverse)
 
     def _toggle_show_desktop(self):
         """Toggles minimize all open windows on current workspace to reveal desktop (Meta+D)."""
@@ -657,15 +780,66 @@ class Desktop(QWidget):
             target = self.top_panel if self.top_panel else self.bottom_panel
             if target and hasattr(target, "tray_btn"):
                 pos = target.tray_btn.mapTo(self, QPoint(0, 0))
-                x = min(self.width() - self.tray_flyout.width() - 8, max(8, pos.x() - 100))
+                btn_w = max(32, target.tray_btn.width())
+                x = pos.x() + (btn_w - self.tray_flyout.width()) // 2
                 y = target.geometry().bottom() + 8 if self.top_panel else target.geometry().top() - self.tray_flyout.height() - 8
             else:
                 x = self.width() - self.tray_flyout.width() - 12
                 y = 60
+            x = max(8, min(self.width() - self.tray_flyout.width() - 8, x))
             start_y = y - 12 if self.top_panel else y + 12
             self.tray_flyout.animate_show(QPoint(x, start_y), QPoint(x, y))
             self._set_tray_icon_open(True)
         self._update_background_blur()
+
+    def _calculate_quick_settings_geometry(self):
+        """Computes (x, y, w, h) for quick settings flyout based on fullscreen config, columns, and panel mode."""
+        is_fullscreen = bool(config.get("quickSettings.fullscreen", False))
+        cols = int(config.get("quickSettings.columns", 2))
+        self.quick_settings.set_columns(cols)
+
+        top_limit, bottom_limit = self._get_flyout_vertical_bounds()
+        max_h = max(240, bottom_limit - top_limit)
+
+        if is_fullscreen:
+            target_h = max_h
+        else:
+            target_h = self.quick_settings.calculate_height(max_h)
+
+        w = self.quick_settings.width()
+        target = self.top_panel if self.top_panel else self.bottom_panel
+        if target and hasattr(target, "status_pill"):
+            pos = target.status_pill.mapTo(self, QPoint(0, 0))
+            pill_w = max(40, target.status_pill.width())
+            x = pos.x() + (pill_w - w) // 2
+        else:
+            x = self.width() - w - 12
+
+        x = max(8, min(self.width() - w - 8, x))
+
+        if self.top_panel:
+            y = top_limit
+        else:
+            y = bottom_limit - target_h
+
+        return x, y, w, target_h
+
+    def _sync_quick_settings_geometry(self):
+        if not getattr(self, "quick_settings", None) or not self.quick_settings.isVisible():
+            return
+        if getattr(self.quick_settings.animator, "is_closing", False):
+            return
+        x, y, w, h = self._calculate_quick_settings_geometry()
+        self.quick_settings.setFixedSize(w, h)
+        self.quick_settings.move(x, y)
+        if hasattr(self.quick_settings, "_ensure_bottom_anchored"):
+            self.quick_settings._ensure_bottom_anchored()
+        self.quick_settings.update()
+
+    def _on_quick_settings_columns_changed(self, cols: int):
+        if getattr(self, "quick_settings", None):
+            self.quick_settings.set_columns(int(cols))
+            self._sync_quick_settings_geometry()
 
     def toggle_quick_settings(self):
         if self.quick_settings.isVisible() and not getattr(self.quick_settings.animator, "is_closing", False):
@@ -673,17 +847,10 @@ class Desktop(QWidget):
             self.quick_settings.animate_hide(end_pos=QPoint(self.quick_settings.x(), self.quick_settings.y() + slide))
         else:
             self._hide_flyouts(except_flyout=self.quick_settings)
-            if self.top_panel:
-                pos = self.top_panel.status_pill.mapTo(self, QPoint(0, 0))
-                x = min(self.width() - self.quick_settings.width() - 8, max(8, pos.x() - 120))
-                y = self.top_panel.geometry().bottom() + 8
-            elif self.bottom_panel:
-                pos = self.bottom_panel.status_pill.mapTo(self, QPoint(0, 0))
-                x = min(self.width() - self.quick_settings.width() - 8, max(8, pos.x() - 120))
-                y = self.bottom_panel.geometry().top() - self.quick_settings.height() - 8
-            else:
-                x = self.width() - self.quick_settings.width() - 12
-                y = 60
+            x, y, w, h = self._calculate_quick_settings_geometry()
+            self.quick_settings.setFixedSize(w, h)
+            if hasattr(self.quick_settings, "_ensure_bottom_anchored"):
+                self.quick_settings._ensure_bottom_anchored()
             start_y = y - 12 if self.top_panel else y + 12
             self.quick_settings.animate_show(QPoint(x, start_y), QPoint(x, y))
         self._update_background_blur()
@@ -706,20 +873,72 @@ class Desktop(QWidget):
             self.calendar.animate_show(QPoint(x, start_y), QPoint(x, y))
         self._update_background_blur()
 
+    def _get_flyout_vertical_bounds(self):
+        """Returns (top_limit, bottom_limit) for flyouts based on single/dual panel modes."""
+        top_limit = (self.top_panel.geometry().bottom() + 8) if self.top_panel else 8
+        if self.bottom_panel:
+            bottom_limit = self.bottom_panel.geometry().top() - 8
+        elif getattr(self, "dock", None) and self.dock.isVisible():
+            dock_geo = self.dock.geometry()
+            if dock_geo.right() >= (self.width() - 400):
+                bottom_limit = dock_geo.top() - 8
+            else:
+                bottom_limit = self.height() - 8
+        else:
+            bottom_limit = self.height() - 8
+        return top_limit, bottom_limit
+
+    def _calculate_notif_center_geometry(self):
+        """Computes (x, y, w, h) for notification center based on fullscreen config and mode."""
+        is_fullscreen = bool(config.get("notifications.fullscreen", False))
+        top_limit, bottom_limit = self._get_flyout_vertical_bounds()
+        max_h = max(160, bottom_limit - top_limit)
+
+        if is_fullscreen:
+            target_h = max_h
+        else:
+            target_h = self.notif_center.calculate_height(max_h)
+
+        w = self.notif_center.width()
+        target = self.top_panel if self.top_panel else self.bottom_panel
+        if target and hasattr(target, "notif_btn"):
+            pos = target.notif_btn.mapTo(self, QPoint(0, 0))
+            if self.bottom_panel:
+                # Alt panel modunda bildirim butonunu ortalar
+                btn_w = max(32, target.notif_btn.width())
+                x = pos.x() + (btn_w - w) // 2
+            else:
+                x = min(self.width() - w - 8, max(8, pos.x() - 320))
+        else:
+            x = self.width() - w - 12
+
+        x = max(8, min(self.width() - w - 8, x))
+
+        if self.top_panel:
+            y = top_limit
+        else:
+            y = bottom_limit - target_h
+
+        return x, y, w, target_h
+
+    def _sync_notif_center_geometry(self):
+        if not getattr(self, "notif_center", None) or not self.notif_center.isVisible():
+            return
+        if getattr(self.notif_center.animator, "is_closing", False):
+            return
+        x, y, w, h = self._calculate_notif_center_geometry()
+        self.notif_center.setFixedSize(w, h)
+        self.notif_center.move(x, y)
+        self.notif_center.update()
+
     def toggle_notifications(self):
         if self.notif_center.isVisible() and not getattr(self.notif_center.animator, "is_closing", False):
             slide = -12 if self.top_panel else 12
             self.notif_center.animate_hide(end_pos=QPoint(self.notif_center.x(), self.notif_center.y() + slide))
         else:
             self._hide_flyouts(except_flyout=self.notif_center)
-            target = self.top_panel if self.top_panel else self.bottom_panel
-            if target and hasattr(target, "notif_btn"):
-                pos = target.notif_btn.mapTo(self, QPoint(0, 0))
-                x = min(self.width() - self.notif_center.width() - 8, max(8, pos.x() - 320))
-                y = target.geometry().bottom() + 8 if self.top_panel else target.geometry().top() - self.notif_center.height() - 8
-            else:
-                x = self.width() - self.notif_center.width() - 12
-                y = 60
+            x, y, w, h = self._calculate_notif_center_geometry()
+            self.notif_center.setFixedSize(w, h)
             start_y = y - 12 if self.top_panel else y + 12
             self.notif_center.animate_show(QPoint(x, start_y), QPoint(x, y))
         self._update_background_blur()
@@ -1052,6 +1271,8 @@ class Desktop(QWidget):
             self.blur_overlay.setGeometry(self.rect())
         if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
             self.lock_screen_overlay.setGeometry(self.rect())
+        if hasattr(self, "window_switcher") and self.window_switcher:
+            self.window_switcher.setGeometry(self.rect())
         self._update_blurred_backdrop()
         self._layout_floating_widgets()
         self._update_background_blur()
@@ -1069,6 +1290,8 @@ class Desktop(QWidget):
             self.blur_overlay.update()
         if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
             self.lock_screen_overlay.setGeometry(self.rect())
+        if hasattr(self, "window_switcher") and self.window_switcher:
+            self.window_switcher.setGeometry(self.rect())
         self._update_blurred_backdrop()
         self._layout_floating_widgets()
 
@@ -1427,6 +1650,14 @@ class Desktop(QWidget):
                 p.update_alignment()
         if getattr(self, "dock", None) and hasattr(self.dock, "update_alignment"):
             self.dock.update_alignment()
+
+        # 7. Resync notification center geometry if currently open
+        if hasattr(self, "notif_center") and self.notif_center.isVisible():
+            self._sync_notif_center_geometry()
+
+        # 8. Resync quick settings geometry if currently open
+        if hasattr(self, "quick_settings") and self.quick_settings.isVisible():
+            self._sync_quick_settings_geometry()
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):

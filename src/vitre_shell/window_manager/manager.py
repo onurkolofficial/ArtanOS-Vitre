@@ -32,6 +32,7 @@ class VitreWindowManager(QObject):
         super().__init__(desktop_widget)
         self.desktop = desktop_widget
         self.containers: List[VitreWindowContainer] = []
+        self._mru_containers: List[VitreWindowContainer] = []
         self.windows: Dict[str, VitreWindowContainer] = {}
         self.active_window: Optional[VitreWindowContainer] = None
         self._instance_counter: int = 0
@@ -74,14 +75,18 @@ class VitreWindowManager(QObject):
         """
         existing_windows = self.get_windows_for_app(app_id, workspace=self.active_workspace)
 
-        # Single-instance per-workspace apps rule (Ayarlar ve Mağaza her çalışma alanında en fazla bir adet açılır)
-        if not force_new and app_id in SINGLE_INSTANCE_APPS and existing_windows:
-            container = existing_windows[-1]
-            if container.window_state == WindowState.MINIMIZED:
-                container.show()
-                container.restore()
-            self.activate_window(container)
-            return container
+        # Single-instance apps rule (Ayarlar ve Mağaza: varsa o çalışma alanına geçilir ve odaklanır)
+        if not force_new and app_id in SINGLE_INSTANCE_APPS:
+            all_existing = self.get_windows_for_app(app_id)
+            if all_existing:
+                container = all_existing[-1]
+                if getattr(container, "workspace", 0) != self.active_workspace:
+                    self.set_workspace(getattr(container, "workspace", 0))
+                if container.window_state == WindowState.MINIMIZED:
+                    container.show()
+                    container.restore()
+                self.activate_window(container)
+                return container
 
         # Calculate staggered initial position
         count = len(self.containers)
@@ -141,6 +146,9 @@ class VitreWindowManager(QObject):
                     win.set_active(False)
 
             self.active_window = target_container
+            if target_container in self._mru_containers:
+                self._mru_containers.remove(target_container)
+            self._mru_containers.insert(0, target_container)
             self.active_window_changed.emit(target_container.app_id)
 
             # Ensure child dialogs stay in front
@@ -350,6 +358,8 @@ class VitreWindowManager(QObject):
         app_id = container.app_id
         if container in self.containers:
             self.containers.remove(container)
+        if container in self._mru_containers:
+            self._mru_containers.remove(container)
 
         inst_id = getattr(container, "instance_id", None)
         if inst_id and inst_id in self.windows:
@@ -379,6 +389,9 @@ class VitreWindowManager(QObject):
                 win.set_active(False)
         self.active_window = container
         self._active_window_per_ws[self.active_workspace] = container
+        if container in self._mru_containers:
+            self._mru_containers.remove(container)
+        self._mru_containers.insert(0, container)
         self.active_window_changed.emit(container.app_id)
         self.save_workspaces_state()
 
@@ -489,6 +502,16 @@ class VitreWindowManager(QObject):
     def get_app_window(self, app_id: str) -> Optional[VitreWindowContainer]:
         wins = self.get_windows_for_app(app_id)
         return wins[-1] if wins else None
+
+    def get_mru_windows(self, workspace: Optional[int] = None) -> List[VitreWindowContainer]:
+        """Returns open window containers ordered by Most Recently Used (MRU), optionally filtered by workspace."""
+        mru = [c for c in self._mru_containers if c in self.containers]
+        for c in self.containers:
+            if c not in mru:
+                mru.append(c)
+        if workspace is not None:
+            return [c for c in mru if getattr(c, "workspace", 0) == workspace]
+        return list(mru)
 
 
 __all__ = ["VitreWindowManager", "SINGLE_INSTANCE_APPS"]

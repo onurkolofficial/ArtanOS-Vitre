@@ -145,7 +145,7 @@ class StoreSidebar(QFrame):
             col = "#0284c7" if (is_light and is_active) else ("#38bdf8" if is_active else ("#475569" if is_light else "#94a3b8"))
             icon_lbl = btn.findChild(QLabel, "btnIcon")
             if icon_lbl:
-                icon_lbl.setPixmap(SvgIconHelper.pixmap(cat.icon_name, col, 15))
+                icon_lbl.setPixmap(SvgIconHelper.fixed_pixmap(cat.icon_name, col, 16))
 
     def update_theme(self, theme=None):
         if theme:

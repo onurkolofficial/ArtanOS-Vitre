@@ -31,6 +31,11 @@ class UpdatesView(QScrollArea):
         self.setObjectName("updatesView")
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("QScrollArea#updatesView { background: transparent; border: none; }")
+        self.viewport().setAutoFillBackground(False)
+        self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+        self.viewport().setStyleSheet("background: transparent;")
 
         self._rows: List[AppListRow] = []
 

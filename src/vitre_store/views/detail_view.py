@@ -31,6 +31,11 @@ class AppDetailView(QScrollArea):
         self.setObjectName("appDetailView")
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("QScrollArea#appDetailView { background: transparent; border: none; }")
+        self.viewport().setAutoFillBackground(False)
+        self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+        self.viewport().setStyleSheet("background: transparent;")
 
         self._app: Optional[AppItem] = None
 
@@ -142,18 +147,34 @@ class AppDetailView(QScrollArea):
         metrics_row = QHBoxLayout()
         metrics_row.setSpacing(12)
 
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+
         def add_metric(title: str, val: str, icon_name: str = ""):
             card = QFrame(self.container)
             card.setObjectName("metricCard")
             cl = QVBoxLayout(card)
             cl.setContentsMargins(14, 10, 14, 10)
-            cl.setSpacing(2)
+            cl.setSpacing(4)
             cl.setAlignment(Qt.AlignCenter)
+
+            val_row = QHBoxLayout()
+            val_row.setContentsMargins(0, 0, 0, 0)
+            val_row.setSpacing(6)
+            val_row.setAlignment(Qt.AlignCenter)
+
+            if icon_name:
+                ic_lbl = QLabel(card)
+                ic_lbl.setFixedSize(16, 16)
+                ic_lbl.setAlignment(Qt.AlignCenter)
+                ic_col = "#f59e0b" if icon_name == "star" else ("#0284c7" if is_light else "#38bdf8")
+                ic_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, ic_col, 15))
+                val_row.addWidget(ic_lbl)
 
             vl = QLabel(val, card)
             vl.setObjectName("metricVal")
-            vl.setAlignment(Qt.AlignCenter)
-            cl.addWidget(vl)
+            val_row.addWidget(vl)
+            cl.addLayout(val_row)
 
             tl = QLabel(title, card)
             tl.setObjectName("metricTitle")
@@ -161,10 +182,10 @@ class AppDetailView(QScrollArea):
             cl.addWidget(tl)
             metrics_row.addWidget(card)
 
-        add_metric(_("Rating"), f"★ {app.rating:.1f} ({app.reviews_count:,})")
-        add_metric(_("Downloads"), app.downloads)
-        add_metric(_("Download Size"), app.size_str)
-        add_metric(_("License"), app.license)
+        add_metric(_("Rating"), f"{app.rating:.1f} ({app.reviews_count:,})", "star")
+        add_metric(_("Downloads"), app.downloads, "download")
+        add_metric(_("Download Size"), app.size_str, "package")
+        add_metric(_("License"), app.license, "shield")
         self.layout.addLayout(metrics_row)
 
         # 3. Screenshot Preview Carousel / Gallery

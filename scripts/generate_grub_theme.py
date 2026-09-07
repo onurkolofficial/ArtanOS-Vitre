@@ -431,7 +431,7 @@ fi
     system_dir.mkdir(parents=True, exist_ok=True)
 
     os_release = """NAME="Artan Linux"
-PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"
+PRETTY_NAME="Artan Linux 1.0.0.202609 (Vitre DE)"
 ID=artan
 ID_LIKE=debian
 VERSION_ID="1.0.0.202609"
@@ -451,7 +451,7 @@ DISTRIB_DESCRIPTION="Artan Linux 1.0 (Vitre Edition)"
 """
     (system_dir / "lsb-release").write_text(lsb_release, encoding="utf-8")
 
-    issue = "Artan Linux 1.0 (Vitre DE) \\n \\l\n\n"
+    issue = "Artan Linux 1.0.0.202609 (Vitre DE) \\n \\l\n\n"
     (system_dir / "issue").write_text(issue, encoding="utf-8")
     (system_dir / "issue.net").write_text(issue, encoding="utf-8")
     (system_dir / "hostname").write_text("artan\n", encoding="utf-8")

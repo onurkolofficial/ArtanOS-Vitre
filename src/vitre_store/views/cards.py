@@ -2,7 +2,7 @@ from typing import Optional, List
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-    QProgressBar, QSizePolicy
+    QProgressBar, QSizePolicy, QLineEdit
 )
 from PySide6.QtCore import Qt, Signal, QSize, QPoint
 from PySide6.QtGui import QPainter, QColor, QCursor, QFont, QLinearGradient
@@ -15,6 +15,7 @@ from src.vitre_store.models import AppItem
 class AppGridCard(QFrame):
     """
     Medium/Large card widget for grid presentations in Store.
+    Supports responsive width adjustment while maintaining fixed height.
     """
     card_clicked = Signal(object)      # (AppItem)
     action_clicked = Signal(object)    # (AppItem)
@@ -24,7 +25,9 @@ class AppGridCard(QFrame):
         self.app = app
         self.theme = theme
         self.setObjectName("appGridCard")
-        self.setFixedSize(176, 200)
+        self.setFixedHeight(204)
+        self.setMinimumWidth(150)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setCursor(Qt.PointingHandCursor)
 
         self._init_ui()
@@ -36,11 +39,20 @@ class AppGridCard(QFrame):
         layout.setSpacing(6)
         layout.setAlignment(Qt.AlignTop)
 
-        # 1. App Icon
-        self.icon_lbl = QLabel(self)
-        self.icon_lbl.setFixedSize(48, 48)
+        # 1. App Icon Badge (squircle tile)
+        self.icon_badge = QFrame(self)
+        self.icon_badge.setObjectName("cardIconBadge")
+        self.icon_badge.setFixedSize(54, 54)
+        badge_layout = QVBoxLayout(self.icon_badge)
+        badge_layout.setContentsMargins(0, 0, 0, 0)
+        badge_layout.setAlignment(Qt.AlignCenter)
+
+        self.icon_lbl = QLabel(self.icon_badge)
+        self.icon_lbl.setFixedSize(34, 34)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.icon_lbl, 0, Qt.AlignCenter)
+        badge_layout.addWidget(self.icon_lbl)
+
+        layout.addWidget(self.icon_badge, 0, Qt.AlignCenter)
 
         # 2. App Name
         self.name_lbl = QLabel(self.app.name, self)
@@ -107,6 +119,8 @@ class AppGridCard(QFrame):
         card_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         card_hover_bg = "rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"
         card_hover_border = "rgba(0, 0, 0, 0.16)" if is_light else "rgba(56, 189, 248, 0.40)"
+        badge_bg = "rgba(2, 132, 199, 0.10)" if is_light else "rgba(56, 189, 248, 0.12)"
+        badge_border = "rgba(2, 132, 199, 0.22)" if is_light else "rgba(56, 189, 248, 0.25)"
         name_col = "#0f172a" if is_light else "#ffffff"
         sub_col = "#64748b" if is_light else "#94a3b8"
         icon_col = "#0284c7" if is_light else "#38bdf8"
@@ -119,11 +133,16 @@ class AppGridCard(QFrame):
             QFrame#appGridCard {{
                 background: {card_bg};
                 border: 1px solid {card_border};
-                border-radius: 10px;
+                border-radius: 12px;
             }}
             QFrame#appGridCard:hover {{
                 background: {card_hover_bg};
                 border: 1px solid {card_hover_border};
+            }}
+            QFrame#cardIconBadge {{
+                background: {badge_bg};
+                border: 1px solid {badge_border};
+                border-radius: 14px;
             }}
             QLabel#cardAppName {{
                 font-size: 12.5px;
@@ -153,7 +172,7 @@ class AppGridCard(QFrame):
             }}
         """)
 
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.app.icon, icon_col, 42))
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.app.icon, icon_col, 34))
 
 
 class AppListRow(QFrame):
@@ -389,3 +408,86 @@ class HeroBannerCard(QFrame):
         """)
 
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.app.icon, badge_col, 84))
+
+
+class FixedSearchHeader(QFrame):
+    """
+    Pinned, full-width top search bar header for Store views (Discover and Category).
+    Remains stationary at the top while content scrolls underneath.
+    """
+    search_changed = Signal(str)
+    search_submitted = Signal(str)
+
+    def __init__(self, placeholder: str = "", theme=None, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("fixedSearchHeader")
+        self.setFixedHeight(54)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(18, 8, 18, 8)
+        layout.setSpacing(10)
+
+        self.search_input = QLineEdit(self)
+        self.search_input.setObjectName("topFixedSearchInput")
+        self.search_input.setPlaceholderText(placeholder or _("Search apps, games, tools..."))
+        self.search_input.setFixedHeight(36)
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.search_input.textChanged.connect(self.search_changed.emit)
+        self.search_input.returnPressed.connect(lambda: self.search_submitted.emit(self.search_input.text()))
+        
+        # Add search icon action
+        self.search_input.addAction(
+            SvgIconHelper.fixed_icon("search", "#94a3b8", 14),
+            QLineEdit.LeadingPosition
+        )
+
+        layout.addWidget(self.search_input)
+        self.update_theme(self.theme)
+
+    def text(self) -> str:
+        return self.search_input.text()
+
+    def setText(self, text: str):
+        self.search_input.setText(text)
+
+    def clear(self):
+        self.search_input.clear()
+
+    def update_theme(self, theme=None):
+        if theme:
+            self.theme = theme
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+
+        hdr_bg = "rgba(0, 0, 0, 0.02)" if is_light else "rgba(255, 255, 255, 0.02)"
+        hdr_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
+        input_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.05)"
+        input_border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"
+        text_col = "#0f172a" if is_light else "#ffffff"
+        focus_border = "#0284c7" if is_light else "#38bdf8"
+        focus_bg = "rgba(2, 132, 199, 0.06)" if is_light else "rgba(56, 189, 248, 0.08)"
+
+        self.setStyleSheet(f"""
+            QFrame#fixedSearchHeader {{
+                background: {hdr_bg};
+                border-bottom: 1px solid {hdr_border};
+            }}
+            QLineEdit#topFixedSearchInput {{
+                background: {input_bg};
+                border: 1px solid {input_border};
+                border-radius: 8px;
+                padding: 2px 12px 2px 8px;
+                color: {text_col};
+                font-size: 13px;
+                font-weight: 500;
+            }}
+            QLineEdit#topFixedSearchInput:hover {{
+                border-color: rgba(56, 189, 248, 0.35);
+            }}
+            QLineEdit#topFixedSearchInput:focus {{
+                border: 1px solid {focus_border};
+                background: {focus_bg};
+            }}
+        """)

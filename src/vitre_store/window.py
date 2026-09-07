@@ -85,6 +85,7 @@ class StoreContentWidget(QWidget):
         # 2b. View Stack
         self.stack = QStackedWidget(body)
         self.stack.setObjectName("storeViewStack")
+        self.stack.setAttribute(Qt.WA_TranslucentBackground, True)
         self.stack.setStyleSheet("QStackedWidget#storeViewStack { background: transparent; }")
 
         self.view_discover = DiscoverView(self.catalog, theme=self.theme, parent=self.stack)
@@ -106,8 +107,11 @@ class StoreContentWidget(QWidget):
         # Toolbar signals
         self.toolbar.back_requested.connect(self.go_back)
         self.toolbar.forward_requested.connect(self.go_forward)
-        self.toolbar.search_changed.connect(self._on_search_changed)
         self.toolbar.refresh_requested.connect(self._on_refresh_catalog)
+
+        # Fixed Top Search Bar Signals
+        self.view_discover.search_changed.connect(self._on_discover_search)
+        self.view_category.search_changed.connect(self._on_category_search)
 
         # Sidebar navigation
         self.sidebar.category_selected.connect(self._navigate_to_category)
@@ -136,8 +140,17 @@ class StoreContentWidget(QWidget):
     def _setup_shortcuts(self):
         QShortcut(QKeySequence("Alt+Left"), self, self.go_back)
         QShortcut(QKeySequence("Alt+Right"), self, self.go_forward)
-        QShortcut(QKeySequence("Ctrl+F"), self, self.toolbar.search_input.setFocus)
+        QShortcut(QKeySequence("Ctrl+F"), self, self._focus_search)
         QShortcut(QKeySequence("F5"), self, self._on_refresh_catalog)
+
+    def _focus_search(self):
+        idx = self.stack.currentIndex()
+        if idx == 0:
+            self.view_discover.search_header.search_input.setFocus()
+            self.view_discover.search_header.search_input.selectAll()
+        elif idx == 1:
+            self.view_category.search_header.search_input.setFocus()
+            self.view_category.search_header.search_input.selectAll()
 
     def _navigate_to_category(self, category: StoreCategory, add_history: bool = True):
         self.sidebar.set_active_category(category)
@@ -160,6 +173,13 @@ class StoreContentWidget(QWidget):
                 self._push_history(3, category.title, category)
         else:
             self.stack.setCurrentIndex(1)
+            # Reset search input in category view when switching categories
+            self.view_category.search_header.search_input.blockSignals(True)
+            self.view_category.search_header.clear()
+            self.view_category.search_header.search_input.setPlaceholderText(
+                f"{_('Search in')} {category.title}..."
+            )
+            self.view_category.search_header.search_input.blockSignals(False)
             apps = self.catalog.get_by_category(category)
             self.view_category.set_apps(apps)
             if add_history:
@@ -204,14 +224,33 @@ class StoreContentWidget(QWidget):
         can_forward = self._history_index < len(self._nav_history) - 1
         self.toolbar.set_nav_state(can_back, can_forward)
 
-    def _on_search_changed(self, query: str):
-        if query.strip():
-            results = self.catalog.search_apps(query)
-            self.toolbar.set_title(f"{_('Search')}: '{query}'")
+    def _on_discover_search(self, query: str):
+        q = query.strip()
+        if q:
+            results = self.catalog.search_apps(q)
+            self.toolbar.set_title(f"{_('Search')}: '{q}'")
             self.stack.setCurrentIndex(1)
+            self.view_category.search_header.search_input.blockSignals(True)
+            self.view_category.search_header.setText(query)
+            self.view_category.search_header.search_input.blockSignals(False)
+            self.view_category.set_apps(results)
+
+    def _on_category_search(self, query: str):
+        q = query.strip()
+        if q:
+            # Search across current category or all
+            cat = self.sidebar._current_category
+            if cat in (StoreCategory.DISCOVER, StoreCategory.INSTALLED, StoreCategory.UPDATES):
+                results = self.catalog.search_apps(q)
+            else:
+                results = self.catalog.search_apps(q, cat)
+            self.toolbar.set_title(f"{_('Search')}: '{q}'")
             self.view_category.set_apps(results)
         else:
-            self._navigate_to_category(self.sidebar._current_category, add_history=False)
+            cat = self.sidebar._current_category
+            self.toolbar.set_title(cat.title)
+            apps = self.catalog.get_by_category(cat)
+            self.view_category.set_apps(apps)
 
     def _on_app_action(self, app: AppItem):
         if app.is_installed:
@@ -266,6 +305,7 @@ class VitreStoreWindow(QMainWindow):
         self.setWindowTitle(_("Vitre Store") + " - Software Center")
         self.setMinimumSize(920, 600)
         self.resize(1080, 680)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
 
         self.content_widget = StoreContentWidget(start_app_id=start_app_id, parent=self)
         self.setCentralWidget(self.content_widget)

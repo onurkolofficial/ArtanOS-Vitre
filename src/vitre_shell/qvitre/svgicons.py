@@ -5,7 +5,7 @@ Pixel-crisp vector icons, rich Emoji rendering, and image/pixmap loading.
 
 import os
 from pathlib import Path
-from typing import Union
+from typing import Union, Optional, List, Dict, Tuple
 from PySide6.QtGui import QPixmap, QIcon, QPainter, QPainterPath, QColor, QPen, QBrush, QFont
 from PySide6.QtCore import Qt, QPointF, QRectF
 
@@ -14,8 +14,6 @@ try:
     HAS_SVG = True
 except ImportError:
     HAS_SVG = False
-
-from typing import List, Dict
 
 
 def get_installed_system_icon_themes() -> List[Dict[str, str]]:
@@ -289,6 +287,18 @@ class SvgIconHelper:
         "audio": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="18" cy="16" r="3" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
         "layers": '<svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="2 17 12 22 22 17" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="2 12 12 17 22 12" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "download": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="15" x2="12" y2="3" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "globe": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="12" x2="22" y2="12" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+        "gamepad": '<svg viewBox="0 0 24 24"><line x1="6" y1="12" x2="10" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="10" x2="8" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="15" y1="13" x2="15.01" y2="13" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="18" y1="11" x2="18.01" y2="11" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><rect width="20" height="12" x="2" y="6" rx="6" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "music": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="18" cy="16" r="3" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "message": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+        "code": '<svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="8 6 2 12 8 18" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "cpu": '<svg viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="6" height="6" x="9" y="9" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><path stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>',
+        "compass": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="{stroke}" stroke-width="2"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="{fill}" fill-opacity="0.3" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "star": '<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="{fill}" fill-opacity="0.25" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "flame": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.25" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 3z"/></svg>',
+        "briefcase": '<svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2" fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><line x1="12" y1="12" x2="12" y2="12.01" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
+        "clipboard": '<svg viewBox="0 0 24 24"><rect width="16" height="18" x="4" y="4" rx="2" fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 4V2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><line x1="8" y1="11" x2="16" y2="11" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="15" x2="13" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "check_circle": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     }
 
     # Common aliases & Standard XDG Desktop icon mappings
@@ -349,18 +359,28 @@ class SvgIconHelper:
         "org.gnome.Settings": "settings",
         "gnome-control-center": "settings",
         "system-search": "search",
-        "web-browser": "network",
-        "internet-web-browser": "network",
-        "firefox": "network",
-        "google-chrome": "network",
-        "chromium": "network",
+        "web-browser": "globe",
+        "internet-web-browser": "globe",
+        "browser": "globe",
+        "internet": "globe",
+        "firefox": "globe",
+        "google-chrome": "globe",
+        "chromium": "globe",
         "text-editor": "file_plus",
         "accessories-text-editor": "file_plus",
         "gedit": "file_plus",
         "kate": "file_plus",
-        "multimedia-audio-player": "volume_high",
-        "audio-player": "volume_high",
-        "music": "volume_high",
+        "multimedia-audio-player": "music",
+        "audio-player": "music",
+        "music": "music",
+        "games": "gamepad",
+        "gaming": "gamepad",
+        "game": "gamepad",
+        "steam": "gamepad",
+        "chat": "message",
+        "discord": "message",
+        "telegram": "message",
+        "code-editor": "code",
         "image-viewer": "image",
         "eog": "image",
         "gwenview": "image",
@@ -399,7 +419,8 @@ class SvgIconHelper:
         "ppt": "file_slide",
         "pptx": "file_slide",
         "file_code": "file_code",
-        "code": "file_code",
+        "fire": "flame",
+        "productivity": "briefcase",
         "py": "file_code",
         "js": "file_code",
         "ts": "file_code",
@@ -739,21 +760,51 @@ class SvgIconHelper:
         return fallback
 
     @classmethod
-    def _normalize_svg_color(cls, color: str) -> str:
-        """Converts rgba/rgb or invalid CSS colors to valid SVG hex color string."""
+    def _parse_color_and_opacity(cls, color: str) -> tuple:
+        """Parses hex, rgb, or rgba color into a standard hex string and an alpha opacity float (0.0 - 1.0)."""
         if not color or not isinstance(color, str):
-            return "#ffffff"
+            return "#ffffff", 1.0
         c_str = color.strip()
         if c_str.startswith("#"):
-            return c_str
-        if c_str.startswith("rgba") or c_str.startswith("rgb"):
+            if len(c_str) == 9:  # #rrggbbaa
+                try:
+                    r = int(c_str[1:3], 16)
+                    g = int(c_str[3:5], 16)
+                    b = int(c_str[5:7], 16)
+                    a = int(c_str[7:9], 16) / 255.0
+                    return f"#{r:02x}{g:02x}{b:02x}", a
+                except Exception:
+                    pass
+            return c_str, 1.0
+        if c_str.startswith("rgba"):
             try:
-                qc = QColor(c_str)
-                if qc.isValid():
-                    return qc.name()
+                inner = c_str[c_str.find("(") + 1 : c_str.find(")")].split(",")
+                r = max(0, min(255, int(float(inner[0].strip()))))
+                g = max(0, min(255, int(float(inner[1].strip()))))
+                b = max(0, min(255, int(float(inner[2].strip()))))
+                a = max(0.0, min(1.0, float(inner[3].strip()))) if len(inner) > 3 else 1.0
+                return f"#{r:02x}{g:02x}{b:02x}", a
             except Exception:
-                return "#ffffff"
-        return c_str
+                return "#ffffff", 1.0
+        if c_str.startswith("rgb"):
+            try:
+                inner = c_str[c_str.find("(") + 1 : c_str.find(")")].split(",")
+                r = max(0, min(255, int(float(inner[0].strip()))))
+                g = max(0, min(255, int(float(inner[1].strip()))))
+                b = max(0, min(255, int(float(inner[2].strip()))))
+                return f"#{r:02x}{g:02x}{b:02x}", 1.0
+            except Exception:
+                return "#ffffff", 1.0
+        qc = QColor(c_str)
+        if qc.isValid():
+            return qc.name(), qc.alphaF()
+        return "#ffffff", 1.0
+
+    @classmethod
+    def _normalize_svg_color(cls, color: str) -> str:
+        """Converts rgba/rgb or invalid CSS colors to valid SVG hex color string."""
+        hex_col, _ = cls._parse_color_and_opacity(color)
+        return hex_col
 
     @classmethod
     def _is_emoji(cls, s: str) -> bool:
@@ -804,12 +855,11 @@ class SvgIconHelper:
             return cls._create_fallback_pixmap(size, color)
 
         source = name_or_source.strip()
-        svg_color = cls._normalize_svg_color(color)
+        svg_color, svg_alpha = cls._parse_color_and_opacity(color)
 
         # Fast fixed SVG lookup (bypasses system themes, candidate themes, and category colors)
         if fixed:
-            norm_fixed = cls.ALIASES.get(source.lower(), source.lower())
-            raw_fixed = cls.SVGS.get(norm_fixed)
+            raw_fixed = cls.SVGS.get(source.lower()) or cls.SVGS.get(cls.ALIASES.get(source.lower(), source.lower()))
             if HAS_SVG and raw_fixed:
                 svg_content = raw_fixed.replace("{fill}", svg_color).replace("{stroke}", svg_color).encode("utf-8")
                 renderer = QSvgRenderer(svg_content)
@@ -817,6 +867,8 @@ class SvgIconHelper:
                 pixmap.fill(Qt.transparent)
                 painter = QPainter(pixmap)
                 painter.setRenderHint(QPainter.Antialiasing)
+                if svg_alpha < 1.0:
+                    painter.setOpacity(svg_alpha)
                 renderer.render(painter)
                 painter.end()
                 return pixmap
@@ -921,6 +973,8 @@ class SvgIconHelper:
             pixmap.fill(Qt.transparent)
             painter = QPainter(pixmap)
             painter.setRenderHint(QPainter.Antialiasing)
+            if svg_alpha < 1.0:
+                painter.setOpacity(svg_alpha)
             renderer.render(painter)
             painter.end()
             return pixmap
@@ -940,9 +994,14 @@ class SvgIconHelper:
         return cls._draw_vector_fallback(norm_name, size, effective_color)
 
     @classmethod
-    def icon(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16, fixed: bool = False) -> QIcon:
-        """Returns a QIcon wrapping the resolved pixmap."""
-        return QIcon(cls.pixmap(name_or_source, color, size, fixed=fixed))
+    def icon(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16, fixed: bool = False, disabled_color: Optional[str] = None) -> QIcon:
+        """Returns a QIcon wrapping the resolved pixmap with distinct normal and disabled states."""
+        pm = cls.pixmap(name_or_source, color, size, fixed=fixed)
+        qic = QIcon(pm)
+        dis_col = disabled_color or "rgba(255, 255, 255, 0.28)"
+        dis_pm = cls.pixmap(name_or_source, dis_col, size, fixed=True)
+        qic.addPixmap(dis_pm, QIcon.Disabled)
+        return qic
 
     @classmethod
     def fixed_pixmap(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16) -> QPixmap:

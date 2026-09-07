@@ -273,8 +273,8 @@ class TerminalWindow(QMainWindow):
         """Registers window-level accelerators."""
         QShortcut(QKeySequence("Ctrl+Shift+T"), self, lambda: self.tab_view.create_tab())
         QShortcut(QKeySequence("Ctrl+Shift+W"), self, lambda: self.tab_view.close_tab(self.tab_view.tab_bar.active_tab_id))
-        QShortcut(QKeySequence("Ctrl+Tab"), self, self.tab_view.switch_next_tab)
-        QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, self.tab_view.switch_prev_tab)
+        QShortcut(QKeySequence("Ctrl+Page_Down"), self, self.tab_view.switch_next_tab)
+        QShortcut(QKeySequence("Ctrl+Page_Up"), self, self.tab_view.switch_prev_tab)
         QShortcut(QKeySequence("Ctrl+,"), self, self.open_settings)
         QShortcut(QKeySequence("Ctrl+Shift+F"), self, self._trigger_search)
         QShortcut(QKeySequence("Alt+F10"), self, self._toggle_maximize)

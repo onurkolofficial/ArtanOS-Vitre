@@ -311,46 +311,55 @@ QFrame#quickSettingsPanel {
     border: none;
 }
 
-QFrame#quickTile, QPushButton#quickTile {
+QFrame#slidersCapsule {
     background: var(--btn-bg);
     border: 1px solid var(--surface-border);
-    border-radius: 6px;
+    border-radius: 12px;
+}
+
+QFrame#quickTile, QPushButton#quickTile {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
     padding: 0px;
     text-align: left;
 }
 
 QFrame#quickTile:hover, QPushButton#quickTile:hover {
-    background: var(--surface-hover);
-    border: 1px solid var(--surface-border-bright);
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 QFrame#quickTile:pressed, QPushButton#quickTile:pressed {
-    background: var(--surface-active);
+    background: rgba(255, 255, 255, 0.20);
 }
 
 QFrame#quickTileActive, QPushButton#quickTileActive {
-    background: var(--accent-gradient);
-    border: 1px solid transparent;
-    border-radius: 6px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2563eb, stop:1 #1d4ed8);
+    border: 1px solid #60a5fa;
+    border-radius: 10px;
     padding: 0px;
     text-align: left;
 }
 
 QFrame#quickTileActive:hover, QPushButton#quickTileActive:hover {
-    background: var(--accent-gradient);
-    border: 1px solid var(--surface-border-bright);
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #3b82f6, stop:1 #2563eb);
+    border: 1px solid #93c5fd;
 }
 
 QFrame#quickTileActive:pressed, QPushButton#quickTileActive:pressed {
-    background: var(--accent-primary);
+    background: #1e40af;
+    border: 1px solid #3b82f6;
 }
 
 QFrame#quickTileActive QLabel, QPushButton#quickTileActive QLabel {
+    background: transparent;
     color: #ffffff;
 }
 
 QFrame#quickTileActive QLabel#tileSub, QPushButton#quickTileActive QLabel#tileSub {
-    color: rgba(255, 255, 255, 0.85);
+    background: transparent;
+    color: rgba(255, 255, 255, 0.90);
 }
 
 QFrame#quickTile QLabel, QPushButton#quickTile QLabel {
@@ -359,6 +368,7 @@ QFrame#quickTile QLabel, QPushButton#quickTile QLabel {
 }
 
 QFrame#quickTile QLabel#tileSub, QPushButton#quickTile QLabel#tileSub {
+    background: transparent;
     color: var(--text-secondary);
 }
 

@@ -124,6 +124,8 @@ class PanelsView(QWidget):
 
     def _on_toggle_notif_full(self, checked: bool):
         config.set("notifications.fullscreen", checked)
+        from src.vitre_shell.core.event_bus import bus
+        bus.emit("notification_fullscreen_changed", checked)
 
     def _on_toggle_all_events(self, checked: bool):
         config.set("notifications.allEvents", checked)
@@ -132,6 +134,11 @@ class PanelsView(QWidget):
 
     def _on_toggle_qs_full(self, checked: bool):
         config.set("quickSettings.fullscreen", checked)
+        from src.vitre_shell.core.event_bus import bus
+        bus.emit("quick_settings_fullscreen_changed", checked)
 
     def _on_cols_changed(self, val: str):
-        config.set("quickSettings.columns", int(val))
+        c = int(val)
+        config.set("quickSettings.columns", c)
+        from src.vitre_shell.core.event_bus import bus
+        bus.emit("quick_settings_columns_changed", c)

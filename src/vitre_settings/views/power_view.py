@@ -5,7 +5,7 @@ Vitre Settings - Power & Battery View (Güç Ayarları)
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout
 )
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QTimer
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.widgets.switches import ToggleSwitch
 from src.vitre_settings.widgets.battery_graph import BatteryHistoryGraph
@@ -90,9 +90,9 @@ class PowerModeCard(QFrame):
         self.update_theme(self.theme)
 
     def mousePressEvent(self, event):
+        super().mousePressEvent(event)
         if event.button() == Qt.LeftButton:
             self.selected.emit(self.mode_id)
-        super().mousePressEvent(event)
 
 
 class PowerView(QWidget):
@@ -330,4 +330,7 @@ class PowerView(QWidget):
 
     def _on_select_profile(self, profile: str):
         battery_service.set_profile(profile)
-        self._init_ui()
+        if hasattr(self, "card_saver") and hasattr(self, "card_balanced") and hasattr(self, "card_perf"):
+            self.card_saver.set_selected(profile == "power-saver")
+            self.card_balanced.set_selected(profile == "balanced")
+            self.card_perf.set_selected(profile == "performance")

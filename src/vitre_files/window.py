@@ -381,8 +381,6 @@ class FilesContentWidget(QWidget):
         # Tabs Shortcuts
         QShortcut(QKeySequence("Ctrl+T"), self, lambda: self.create_tab())
         QShortcut(QKeySequence("Ctrl+W"), self, lambda: self.close_tab(self._active_tab_id))
-        QShortcut(QKeySequence("Ctrl+Tab"), self, self.next_tab)
-        QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, self.prev_tab)
         QShortcut(QKeySequence("Ctrl+Page_Down"), self, self.next_tab)
         QShortcut(QKeySequence("Ctrl+Page_Up"), self, self.prev_tab)
 

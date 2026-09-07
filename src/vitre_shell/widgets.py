@@ -14,7 +14,7 @@ from typing import Union, Optional, List, Dict, Any, Callable, Tuple
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLineEdit, QMenu, QToolButton, QFrame, QSlider, QScrollArea, QApplication,
-    QGraphicsOpacityEffect, QToolTip, QStackedWidget,
+    QGraphicsOpacityEffect, QToolTip, QStackedWidget, QSizePolicy,
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QPointF,
@@ -3120,52 +3120,140 @@ class SystemTrayFlyout(QFrame):
 # Quick Settings Tile Component (Icon + Title + Subtitle)
 # --------------------------------------------------------------------------- #
 class QuickTile(QPushButton):
-    def __init__(self, icon_name: str, title: str, subtitle: str, active: bool, theme, parent=None):
+    def __init__(self, icon_name: str, title: str, subtitle: str, active: bool, theme, parent=None, cols: int = 2):
         super().__init__(parent)
         self.theme = theme
         self.icon_name = icon_name
         self.title = title
+        self.subtitle = subtitle
         self.active = active
-        self.setFixedSize(148, 50)
+        self.cols = cols
         self.setCursor(QCursor(Qt.PointingHandCursor))
-        self._apply_style()
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 4, 10, 4)
-        layout.setSpacing(8)
 
         self.icon_lbl = QLabel()
-        self.icon_lbl.setFixedSize(20, 20)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self._refresh_icon()
-        layout.addWidget(self.icon_lbl)
-
-        txt_box = QVBoxLayout()
-        txt_box.setSpacing(1)
-        txt_box.setAlignment(Qt.AlignVCenter)
 
         self.title_lbl = QLabel(title)
         self.title_lbl.setObjectName("tileTitle")
-        self.title_lbl.setStyleSheet("font-size: 12px; font-weight: 700; background: transparent;")
         self.title_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        txt_box.addWidget(self.title_lbl)
 
         self.sub_lbl = QLabel(subtitle)
         self.sub_lbl.setObjectName("tileSub")
-        self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent;")
         self.sub_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        txt_box.addWidget(self.sub_lbl)
 
-        layout.addLayout(txt_box)
+        self.set_columns(cols)
+        self._apply_style()
+
+    def set_columns(self, cols: int):
+        self.cols = cols
+        old_l = self.layout()
+        if old_l is not None:
+            def _detach(layout):
+                while layout.count():
+                    it = layout.takeAt(0)
+                    if it.widget():
+                        it.widget().setParent(self)
+                    elif it.layout():
+                        _detach(it.layout())
+            _detach(old_l)
+            dummy = QWidget()
+            dummy.setLayout(old_l)
+            del dummy
+
+        self._refresh_icon()
+
+        if cols == 1:
+            # 1. Liste Modu: Liste gibi alt alta
+            self.setFixedHeight(44)
+            self.setMinimumWidth(0)
+            self.setMaximumWidth(16777215)
+            self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+
+            layout = QHBoxLayout(self)
+            layout.setContentsMargins(12, 4, 14, 4)
+            layout.setSpacing(10)
+
+            self.icon_lbl.setFixedSize(22, 22)
+            layout.addWidget(self.icon_lbl)
+
+            self.title_lbl.setMaximumWidth(16777215)
+            self.sub_lbl.setMaximumWidth(16777215)
+            self.title_lbl.setWordWrap(False)
+            self.title_lbl.setStyleSheet("font-size: 12.5px; font-weight: 700; background: transparent;")
+            self.title_lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            layout.addWidget(self.title_lbl)
+
+            layout.addStretch(1)
+
+            self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent;")
+            self.sub_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            layout.addWidget(self.sub_lbl)
+
+        elif cols == 3:
+            # 3. Kare Modu: Kare biçiminde ızgarada ayarlar
+            self.setFixedSize(112, 84)
+            self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+            layout = QVBoxLayout(self)
+            layout.setContentsMargins(4, 6, 4, 6)
+            layout.setSpacing(2)
+            layout.setAlignment(Qt.AlignCenter)
+
+            self.icon_lbl.setFixedSize(22, 22)
+            layout.addWidget(self.icon_lbl, 0, Qt.AlignCenter)
+
+            self.title_lbl.setMaximumWidth(104)
+            self.sub_lbl.setMaximumWidth(104)
+            self.title_lbl.setWordWrap(True)
+            self.title_lbl.setStyleSheet("font-size: 11px; font-weight: 700; background: transparent;")
+            self.title_lbl.setAlignment(Qt.AlignCenter)
+            layout.addWidget(self.title_lbl, 0, Qt.AlignCenter)
+
+            self.sub_lbl.setStyleSheet("font-size: 10px; background: transparent;")
+            self.sub_lbl.setAlignment(Qt.AlignCenter)
+            layout.addWidget(self.sub_lbl, 0, Qt.AlignCenter)
+
+        else:
+            # 2. Dikdörtgen Modu (Standart 2 sütunlu ızgara)
+            self.setFixedSize(170, 50)
+            self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+            layout = QHBoxLayout(self)
+            layout.setContentsMargins(10, 4, 10, 4)
+            layout.setSpacing(8)
+
+            self.icon_lbl.setFixedSize(20, 20)
+            layout.addWidget(self.icon_lbl)
+
+            txt_box = QVBoxLayout()
+            txt_box.setSpacing(1)
+            txt_box.setAlignment(Qt.AlignVCenter)
+
+            self.title_lbl.setMaximumWidth(16777215)
+            self.sub_lbl.setMaximumWidth(16777215)
+            self.title_lbl.setWordWrap(False)
+            self.title_lbl.setStyleSheet("font-size: 12px; font-weight: 700; background: transparent;")
+            self.title_lbl.setAlignment(Qt.AlignLeft)
+            txt_box.addWidget(self.title_lbl)
+
+            self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent;")
+            self.sub_lbl.setAlignment(Qt.AlignLeft)
+            txt_box.addWidget(self.sub_lbl)
+
+            layout.addLayout(txt_box)
+
+        self._apply_style()
 
     def _refresh_icon(self):
         icon_color = "#ffffff" if self.active else self.theme.text
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.icon_name, icon_color, 18))
+        size = 22 if self.cols == 3 else 20
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.icon_name, icon_color, size, fixed=True))
 
     def set_active(self, active: bool, subtitle: str = None):
         self.active = active
         if subtitle is not None:
+            self.subtitle = subtitle
             self.sub_lbl.setText(subtitle)
         self._refresh_icon()
         self._apply_style()
@@ -3176,8 +3264,9 @@ class QuickTile(QPushButton):
 
     def _apply_style(self):
         self.setObjectName("quickTileActive" if self.active else "quickTile")
-        # Repolish tile and its labels so descendant QSS (QFrame#quickTile QLabel) güncellenir
-        for w in (self, getattr(self, "title_lbl", None), getattr(self, "sub_lbl", None), getattr(self, "icon_lbl", None)):
+        self.style().unpolish(self)
+        self.style().polish(self)
+        for w in (getattr(self, "title_lbl", None), getattr(self, "sub_lbl", None), getattr(self, "icon_lbl", None)):
             if w is not None:
                 w.style().unpolish(w)
                 w.style().polish(w)
@@ -3194,68 +3283,105 @@ class QuickSettingsFlyout(QFrame):
         self.theme = theme
         self.setObjectName("quickSettingsPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(380, 460)
+        self.setFixedWidth(380)
+        self.setFixedHeight(460)
         self.animator = WidgetAnimator(self)
         self.hide()
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(12, 12, 12, 12)
+        root.setContentsMargins(14, 12, 14, 12)
         root.setSpacing(10)
 
-        # 2-column Grid of 10 Tiles
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        root.addLayout(grid)
+        # 1. Scroll area containing the grid of tiles
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("quickScroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setAlignment(Qt.AlignBottom)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.scroll.setStyleSheet("QScrollArea#quickScroll { background: transparent; border: none; }")
 
+        self.tiles_container = QWidget()
+        self.tiles_container.setObjectName("tilesContainer")
+        self.tiles_container.setStyleSheet("QWidget#tilesContainer { background: transparent; }")
+
+        # Container vertical layout: stretch at top pushes grid to the bottom (alt kısıma yaslı)
+        container_vbox = QVBoxLayout(self.tiles_container)
+        container_vbox.setContentsMargins(0, 0, 0, 0)
+        container_vbox.setSpacing(0)
+        self.top_spacer = container_vbox.addStretch(1)
+
+        self.grid_widget = QWidget()
+        self.grid_widget.setObjectName("gridWidget")
+        self.grid_widget.setStyleSheet("QWidget#gridWidget { background: transparent; }")
+        self.grid = QGridLayout(self.grid_widget)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(8)
+        container_vbox.addWidget(self.grid_widget, 0)
+
+        self.scroll.setWidget(self.tiles_container)
+        root.addWidget(self.scroll, 1)
+
+        # Initialize the 10 quick tiles
         self.tile_wifi = QuickTile("wifi", _("Wi-Fi"), "Artan Linux-Secure-5G", True, theme, self)
         self.tile_wifi.clicked.connect(self._toggle_wifi)
-        grid.addWidget(self.tile_wifi, 0, 0)
 
         self.tile_bt = QuickTile("bluetooth", _("Bluetooth"), _("On (2 Devices)"), True, theme, self)
         self.tile_bt.clicked.connect(self._toggle_bt)
-        grid.addWidget(self.tile_bt, 0, 1)
 
         self.tile_airplane = QuickTile("airplane", _("Airplane Mode"), _("Off"), False, theme, self)
         self.tile_airplane.clicked.connect(self._toggle_airplane)
-        grid.addWidget(self.tile_airplane, 1, 0)
 
         self.tile_night = QuickTile("moon", _("Night Light"), _("Off"), False, theme, self)
         self.tile_night.clicked.connect(self._toggle_night)
-        grid.addWidget(self.tile_night, 1, 1)
 
         self.tile_power = QuickTile("leaf", _("Power Saver"), _("Off"), False, theme, self)
         self.tile_power.clicked.connect(self._toggle_power_saver)
-        grid.addWidget(self.tile_power, 2, 0)
 
         self.tile_dark = QuickTile("dark_mode", _("Dark Mode"), _("Dark") if theme.mode == "dark" else _("Light"), theme.mode == "dark", theme, self)
         self.tile_dark.clicked.connect(self._toggle_dark_mode)
-        grid.addWidget(self.tile_dark, 2, 1)
 
         self.tile_hotspot = QuickTile("hotspot", _("Hotspot"), _("Off"), False, theme, self)
         self.tile_hotspot.clicked.connect(self._toggle_hotspot)
-        grid.addWidget(self.tile_hotspot, 3, 0)
 
         self.tile_mirror = QuickTile("screen_mirror", _("Screen Mirroring"), _("Off"), False, theme, self)
         self.tile_mirror.clicked.connect(self._toggle_mirror)
-        grid.addWidget(self.tile_mirror, 3, 1)
 
         self.tile_rec = QuickTile("record", _("Screen Recording"), _("Off"), False, theme, self)
         self.tile_rec.clicked.connect(self._toggle_rec)
-        grid.addWidget(self.tile_rec, 4, 0)
 
         self.tile_shot = QuickTile("screenshot", _("Screenshot"), _("Capture"), False, theme, self)
         self.tile_shot.clicked.connect(self._take_screenshot)
-        grid.addWidget(self.tile_shot, 4, 1)
 
-        # Volume & Brightness
-        sliders_wrap = QVBoxLayout()
-        sliders_wrap.setSpacing(0)
-        sliders_wrap.setContentsMargins(0, 2, 0, 0)
+        self.tiles = [
+            self.tile_wifi,
+            self.tile_bt,
+            self.tile_airplane,
+            self.tile_night,
+            self.tile_power,
+            self.tile_dark,
+            self.tile_hotspot,
+            self.tile_mirror,
+            self.tile_rec,
+            self.tile_shot
+        ]
+
+        from src.vitre_shell.core.config import config
+        init_cols = int(config.get("quickSettings.columns", 2))
+        self.set_columns(init_cols)
+
+        # 2. Volume & Brightness Sliders Capsule (Alt kısımdaki ses ve parlaklık kaydırmalarını bir kapsül içine aldık)
+        self.sliders_capsule = QFrame()
+        self.sliders_capsule.setObjectName("slidersCapsule")
+        capsule_layout = QVBoxLayout(self.sliders_capsule)
+        capsule_layout.setContentsMargins(10, 8, 12, 8)
+        capsule_layout.setSpacing(4)  # Mesafeyi düşürdük
 
         self._muted = False
 
+        # Volume row
         vol_box = QHBoxLayout()
-        vol_box.setSpacing(6)
+        vol_box.setSpacing(8)
         self.vol_icon = ClickableIconLabel()
         self.vol_icon.setObjectName("volMuteBtn")
         self.vol_icon.setFixedSize(26, 26)
@@ -3283,10 +3409,11 @@ class QuickSettingsFlyout(QFrame):
         vol_box.addWidget(self.vol_icon)
         vol_box.addWidget(self.vol_slider)
         vol_box.addWidget(self.vol_label)
-        sliders_wrap.addLayout(vol_box)
+        capsule_layout.addLayout(vol_box)
 
+        # Brightness row
         bright_box = QHBoxLayout()
-        bright_box.setSpacing(6)
+        bright_box.setSpacing(8)
         self.bright_icon = QLabel()
         self.bright_icon.setFixedSize(26, 26)
         self.bright_icon.setAlignment(Qt.AlignCenter)
@@ -3300,10 +3427,80 @@ class QuickSettingsFlyout(QFrame):
         bright_box.addWidget(self.bright_icon)
         bright_box.addWidget(self.bright_slider)
         bright_box.addWidget(self.bright_label)
-        sliders_wrap.addLayout(bright_box)
+        capsule_layout.addLayout(bright_box)
 
-        root.addLayout(sliders_wrap)
+        root.addWidget(self.sliders_capsule, 0)
         self._update_volume_display(65)
+
+    def _ensure_bottom_anchored(self):
+        """Ensures grid tiles stay strictly anchored at the bottom right above sliders capsule."""
+        vp_w = self.scroll.viewport().width() if self.scroll.viewport().width() > 0 else (self.width() - 28)
+        vp_h = self.scroll.viewport().height() if self.scroll.viewport().height() > 0 else max(200, self.height() - 110)
+        if vp_w <= 0 or vp_h <= 0:
+            return
+        content_h = self.grid_widget.sizeHint().height()
+        target_h = max(vp_h, content_h)
+        self.tiles_container.resize(vp_w, target_h)
+        if self.tiles_container.layout():
+            self.tiles_container.layout().invalidate()
+            self.tiles_container.layout().activate()
+        vbar = self.scroll.verticalScrollBar()
+        if vbar and vbar.maximum() > 0:
+            vbar.setValue(vbar.maximum())
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._ensure_bottom_anchored()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._ensure_bottom_anchored()
+
+    def set_columns(self, cols: int, force: bool = False):
+        cols = max(1, min(3, int(cols)))
+        if getattr(self, "current_cols", None) == cols and not force and getattr(self, "grid", None) and self.grid.count() > 0:
+            self._ensure_bottom_anchored()
+            return
+        self.current_cols = cols
+
+        while self.grid.count():
+            item = self.grid.takeAt(0)
+            if item.widget():
+                item.widget().setParent(self.grid_widget)
+
+        dummy = QWidget()
+        dummy.setLayout(self.grid_widget.layout())
+        del dummy
+
+        self.grid = QGridLayout(self.grid_widget)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(8)
+
+        for idx, tile in enumerate(self.tiles):
+            tile.set_columns(cols)
+            if cols == 1:
+                self.grid.addWidget(tile, idx, 0)
+            elif cols == 3:
+                self.grid.addWidget(tile, idx // 3, idx % 3)
+            else:
+                self.grid.addWidget(tile, idx // 2, idx % 2)
+
+        self.grid_widget.adjustSize()
+        self._ensure_bottom_anchored()
+
+    def calculate_height(self, max_height: int = 1000) -> int:
+        cols = getattr(self, "current_cols", 2)
+        if cols == 1:
+            tiles_h = 10 * 52 - 8
+        elif cols == 3:
+            tiles_h = 4 * 92 - 8
+        else:
+            tiles_h = 5 * 58 - 8
+
+        capsule_h = 80
+        chrome_h = 34
+        needed = tiles_h + capsule_h + chrome_h
+        return max(240, min(max_height, needed))
 
     def _toggle_mute(self):
         self.bridge.toggle_mute(show_osd=False)
@@ -3409,6 +3606,7 @@ class QuickSettingsFlyout(QFrame):
 
     def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
         self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
+        QTimer.singleShot(10, lambda: self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum()))
 
     def animate_hide(self, end_pos: QPoint = None, duration: int = 160, callback=None):
         self.animator.animate_hide(end_pos=end_pos, duration=duration, callback=callback)
@@ -3795,12 +3993,45 @@ class NotifCardItem(QFrame):
         icon_box.setAlignment(Qt.AlignCenter)
         icon_box.setStyleSheet(f"""
             background: {theme.accent_gradient if hasattr(theme, 'accent_gradient') else 'qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2563eb, stop:1 #4f46e5)'};
-            border-radius: 6px;
-            font-size: 18px;
+            border-radius: 8px;
         """)
-        icon_sym = "🚀" if "1.0" in notif.get("summary", "") or "Artan Linux" in notif.get("app_name", "") else "🛍️"
-        icon_box.setText(icon_sym)
-        layout.addWidget(icon_box)
+
+        # Resolve icon dynamically from notif icon or content keywords
+        raw_icon = str(notif.get("icon", "")).strip()
+        if not raw_icon or raw_icon == "preferences-system-notifications":
+            summary_lower = str(notif.get("summary", "")).lower()
+            app_lower = str(notif.get("app_name", "")).lower()
+            if "artan" in app_lower or "artan" in summary_lower or "1.0" in summary_lower:
+                raw_icon = "artan"
+            elif "store" in app_lower or "mağaza" in summary_lower or "store" in summary_lower:
+                raw_icon = "store"
+            elif "panel" in summary_lower:
+                raw_icon = "layout"
+            elif "ayar" in summary_lower or "setting" in summary_lower:
+                raw_icon = "settings"
+            elif "wifi" in summary_lower or "ağ" in summary_lower or "network" in summary_lower:
+                raw_icon = "wifi"
+            elif "bluetooth" in summary_lower:
+                raw_icon = "bluetooth"
+            elif "pil" in summary_lower or "battery" in summary_lower:
+                raw_icon = "battery"
+            elif "ses" in summary_lower or "volume" in summary_lower:
+                raw_icon = "volume_high"
+            elif "terminal" in summary_lower or "terminal" in app_lower:
+                raw_icon = "terminal"
+            else:
+                raw_icon = "bell"
+
+        pm = SvgIconHelper.pixmap(raw_icon, "#ffffff", 20, fixed=True)
+        if pm is None or pm.isNull():
+            pm = SvgIconHelper.pixmap("bell", "#ffffff", 20, fixed=True)
+
+        if pm and not pm.isNull():
+            icon_box.setPixmap(pm)
+        else:
+            icon_box.setText("🔔")
+
+        layout.addWidget(icon_box, 0, Qt.AlignTop)
 
         # Text Content
         txt_box = QVBoxLayout()
@@ -3836,13 +4067,16 @@ class NotifCardItem(QFrame):
 # Notification Center Flyout (#notification-center - Matching Screenshot 4)
 # --------------------------------------------------------------------------- #
 class NotificationCenterFlyout(QFrame):
+    content_changed = Signal()
+
     def __init__(self, bridge, theme, parent=None):
         super().__init__(parent)
         self.bridge = bridge
         self.theme = theme
         self.setObjectName("notifCenterPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(380, 400)
+        self.setFixedWidth(380)
+        self.setFixedHeight(160)
         self.animator = WidgetAnimator(self)
         self.hide()
 
@@ -3858,7 +4092,18 @@ class NotificationCenterFlyout(QFrame):
         hdr.addStretch(1)
 
         self.btn_clear = QPushButton(_("Clear All"))
-        self.btn_clear.setStyleSheet(f"background: transparent; border: none; color: {theme.accent}; font-weight: 600; font-size: 12px;")
+        self.btn_clear.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent;
+                border: none;
+                color: {theme.accent};
+                font-weight: 600;
+                font-size: 12px;
+            }}
+            QPushButton:disabled {{
+                color: {theme.text_muted};
+            }}
+        """)
         self.btn_clear.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_clear.clicked.connect(self._clear_all)
         hdr.addWidget(self.btn_clear)
@@ -3873,6 +4118,8 @@ class NotificationCenterFlyout(QFrame):
         # Scroll Area for notifications
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.scroll.setStyleSheet("background: transparent; border: none;")
         self.container = QWidget()
         self.container.setStyleSheet("background: transparent;")
@@ -3886,18 +4133,36 @@ class NotificationCenterFlyout(QFrame):
         self._empty_label = QLabel(_("No new notifications"), alignment=Qt.AlignCenter)
         self._empty_label.setWordWrap(True)
         self._empty_label.setAlignment(Qt.AlignCenter)
-        self._empty_label.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; padding: 32px 16px;")
+        self._empty_label.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12.5px; padding: 20px 16px;")
         from PySide6.QtWidgets import QSizePolicy
         self._empty_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        root.addWidget(self._empty_label, 0, Qt.AlignCenter)
+        root.addWidget(self._empty_label, 1, Qt.AlignCenter)
         root.addWidget(self.scroll, 1)
-        # Başlangıçta boş — scroll gizli, etiket ortada (seed sonrası tersine dönecek)
         self._empty_label.show()
         self.scroll.hide()
         enable_drag_scroll(self.scroll)
 
         # Populate default welcome notifications matching Screenshot 4
         self._seed_default_notifications()
+        self._check_empty()
+
+    def card_count(self) -> int:
+        count = 0
+        for i in range(self.list_layout.count()):
+            item = self.list_layout.itemAt(i)
+            w = item.widget()
+            if w and isinstance(w, NotifCardItem):
+                count += 1
+        return count
+
+    def calculate_height(self, max_height: int = 1000) -> int:
+        min_h = 160
+        if self.card_count() == 0:
+            return min_h
+        container_h = self.container.sizeHint().height()
+        chrome_h = 75
+        needed = container_h + chrome_h
+        return max(min_h, min(max_height, needed))
 
     def _seed_default_notifications(self):
         defaults = [
@@ -3906,29 +4171,38 @@ class NotificationCenterFlyout(QFrame):
                 "summary": "Artan Linux 1.0 Başlatıldı",
                 "body": "Debian tabanlı Vitre Masaüstü Ortamı hazır.",
                 "time_str": _("Just now"),
+                "icon": "artan",
             },
             {
                 "app_name": "Store",
                 "summary": "Vitre Mağaza Hazır",
                 "body": "Yeni yazılımları keşfedin veya güncellemeleri kontrol edin.",
                 "time_str": _("Just now"),
+                "icon": "store",
             }
         ]
         for notif in reversed(defaults):
             self.add_notification(notif)
 
     def _clear_all(self):
-        self.bridge.clear_notifications()
+        if self.bridge:
+            try:
+                self.bridge.clear_notifications()
+            except Exception:
+                pass
         while self.list_layout.count() > 1:
             item = self.list_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
         self._empty_label.show()
         self.scroll.hide()
+        self.btn_clear.setEnabled(False)
+        self.content_changed.emit()
 
     def add_notification(self, notif: dict):
         self._empty_label.hide()
         self.scroll.show()
+        self.btn_clear.setEnabled(True)
         card = NotifCardItem(notif, self.theme, self)
         card.dismissed.connect(lambda: self._remove_card(card))
         self.list_layout.insertWidget(0, card)
@@ -3936,18 +4210,23 @@ class NotificationCenterFlyout(QFrame):
             enable_drag_scroll(self.scroll)
         except Exception:
             pass
+        self.content_changed.emit()
 
     def _remove_card(self, card):
+        self.list_layout.removeWidget(card)
         card.deleteLater()
-        QTimer.singleShot(100, self._check_empty)
+        self._check_empty()
 
     def _check_empty(self):
-        if self.list_layout.count() <= 1:
+        if self.card_count() == 0:
             self._empty_label.show()
             self.scroll.hide()
+            self.btn_clear.setEnabled(False)
         else:
             self._empty_label.hide()
             self.scroll.show()
+            self.btn_clear.setEnabled(True)
+        self.content_changed.emit()
 
     def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
         self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)

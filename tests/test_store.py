@@ -144,6 +144,53 @@ class TestVitreStore(unittest.TestCase):
         self.assertIsNotNone(win)
         self.assertTrue("Store" in win.windowTitle() or "Vitre" in win.windowTitle())
 
+    def test_search_header_and_responsive_grid(self):
+        """Tests pinned search header, transparency, and responsive fixed-spacing grid."""
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+        widget = create_store_widget()
+        widget.resize(1080, 680)
+        widget.show()
+        self.app.processEvents()
+
+        # 1. Verify pinned top search headers exist
+        self.assertTrue(hasattr(widget.view_discover, "search_header"))
+        self.assertTrue(hasattr(widget.view_category, "search_header"))
+        self.assertFalse(widget.view_discover.search_header.search_input.isReadOnly())
+
+        # 2. Test search trigger from Discover View
+        widget.view_discover.search_header.setText("Code")
+        self.app.processEvents()
+        self.assertEqual(widget.stack.currentIndex(), 1)
+        self.assertGreater(len(widget.view_category._cards), 0)
+
+        # 3. Test responsive grid fixed spacing
+        widget.resize(900, 600)
+        self.app.processEvents()
+        widget.stack.setCurrentIndex(0)
+        widget.view_discover._relayout_grids()
+        card_w_900 = widget.view_discover._trending_cards[0].width()
+        cols_900 = widget.view_discover._trending_grid.columnCount()
+
+        widget.resize(1400, 600)
+        self.app.processEvents()
+        widget.view_discover._relayout_grids()
+        card_w_1400 = widget.view_discover._trending_cards[0].width()
+        cols_1400 = widget.view_discover._trending_grid.columnCount()
+
+        self.assertGreaterEqual(cols_1400, cols_900)
+        self.assertEqual(widget.view_discover._trending_grid.spacing(), 14)
+
+        # 4. Test transparency
+        self.assertFalse(widget.view_discover.scroll_area.viewport().autoFillBackground())
+        self.assertFalse(widget.view_category.scroll_area.viewport().autoFillBackground())
+        self.assertFalse(widget.view_detail.viewport().autoFillBackground())
+
+        # 5. Test icons
+        for cat in StoreCategory:
+            pm = SvgIconHelper.pixmap(cat.icon_name, "#38bdf8", 24)
+            self.assertFalse(pm.isNull(), f"Missing icon for {cat}")
+
 
 if __name__ == "__main__":
     unittest.main()
+

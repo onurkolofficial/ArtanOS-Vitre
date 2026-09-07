@@ -5,7 +5,7 @@ Vitre Settings - Desktop & Panel View (Masaüstü & Panel)
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout
 )
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QTimer
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
@@ -88,9 +88,9 @@ class PanelModeCard(QFrame):
         self.update_theme(self.theme)
 
     def mousePressEvent(self, event):
+        super().mousePressEvent(event)
         if event.button() == Qt.LeftButton:
             self.selected.emit(self.mode_id)
-        super().mousePressEvent(event)
 
 
 class DesktopView(QWidget):
@@ -274,7 +274,13 @@ class DesktopView(QWidget):
 
     def _on_select_panel_mode(self, mode_id: str):
         config.set("panel.mode", mode_id)
-        self._init_ui()
+        is_double = (mode_id in ("dual", "double"))
+        if hasattr(self, "card_bottom"):
+            self.card_bottom.set_selected(not is_double)
+        if hasattr(self, "card_double"):
+            self.card_double.set_selected(is_double)
+        if hasattr(self, "sw_top_float"):
+            self.sw_top_float.setEnabled(is_double)
 
     def _on_toggle_seconds(self, checked: bool):
         config.set("panel.showSeconds", checked)
@@ -285,7 +291,11 @@ class DesktopView(QWidget):
 
     def _on_dock_width_changed(self, val: str):
         config.set("panel.dockWidth", val)
-        self._init_ui()
+        is_full = (val == "full")
+        if hasattr(self, "btn_app_align"):
+            self.btn_app_align.setEnabled(is_full)
+        if hasattr(self, "btn_panel_pos"):
+            self.btn_panel_pos.setEnabled(not is_full)
 
     def _on_toggle_dock_float(self, checked: bool):
         config.set("panel.dockFloating", checked)

@@ -3,13 +3,16 @@
 
 PYTHON ?= python3
 
-.PHONY: help preview deb test test-services test-build iso iso-clean qemu qemu-uefi qemu-disk clean
+.PHONY: help preview preview-switcher deb test test-services test-build iso iso-clean qemu qemu-uefi qemu-disk clean
 
 help: ## Kullanılabilir hedefleri listele
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
 
 preview: ## Native (PySide6) masaüstü kabuğunu önizleme olarak başlat
 	$(PYTHON) src/vitre_shell/main.py
+
+preview-switcher: ## Alt+Tab pencere değiştirici ekranını test pencereleriyle doğrudan başlat
+	$(PYTHON) scripts/preview_switcher.py
 
 deb: ## Tüm Debian (.deb) paketlerini dist/ klasörüne derle
 	$(PYTHON) scripts/build_deb.py
@@ -28,6 +31,12 @@ iso: ## Boot edilebilir Debian Live ISO imajını derle (root gerektirir)
 
 iso-clean: ## ISO derleme çalışma alanını ve çıktıları temizle
 	cd build-iso && sudo ./build.sh clean
+
+generate-boot: ## Boot üretim
+	$(PYTHON) scripts/generate_boot_splash.py
+
+generate-grub: ## Grub üretim
+	$(PYTHON) scripts/generate_grub_theme.py
 
 qemu: ## Derlenen ISO'yu QEMU'da başlat
 	./scripts/run_qemu.sh
