@@ -38,7 +38,7 @@ class NotificationService:
             "dnd": self._dnd_enabled
         })
 
-    def notify(self, app_name: str, summary: str, body: str = "", icon: str = "", timeout_ms: int = 5000, urgency: int = 1) -> int:
+    def notify(self, app_name: str, summary: str, body: str = "", icon: str = "", timeout_ms: int = 10000, urgency: int = 1) -> int:
         nid = self._next_id
         self._next_id += 1
 

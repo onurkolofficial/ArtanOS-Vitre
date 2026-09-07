@@ -63,10 +63,18 @@ class ToggleSwitch(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
+            try:
+                event.accept()
+            except Exception:
+                pass
             self.toggle()
-            event.accept()
         else:
-            super().mousePressEvent(event)
+            try:
+                from shiboken6 import isValid
+                if isValid(self):
+                    super().mousePressEvent(event)
+            except Exception:
+                pass
 
     def paintEvent(self, event):
         painter = QPainter(self)

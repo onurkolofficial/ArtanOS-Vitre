@@ -182,28 +182,31 @@ class VitreTitleBar(QFrame):
 
         # Window Controls (—, □, ✕)
         self.btn_min = QPushButton()
+        self.btn_min.setObjectName("windowMinBtn")
         self.btn_min.setFixedSize(28, 28)
         self.btn_min.setIconSize(QSize(12, 12))
         self.btn_min.setToolTip("Simge Durumuna Küçült")
         self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_min.clicked.connect(lambda _=False: self.container.minimize())
-        layout.addWidget(self.btn_min)
+        layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
         self.btn_max = QPushButton()
+        self.btn_max.setObjectName("windowMaxBtn")
         self.btn_max.setFixedSize(28, 28)
         self.btn_max.setIconSize(QSize(12, 12))
         self.btn_max.setToolTip("Ekranı Kapla")
         self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_max.clicked.connect(lambda _=False: self.container.toggle_maximize())
-        layout.addWidget(self.btn_max)
+        layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         self.btn_close = QPushButton()
+        self.btn_close.setObjectName("windowCloseBtn")
         self.btn_close.setFixedSize(28, 28)
         self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setToolTip("Kapat (Alt+F4)")
         self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_close.clicked.connect(lambda _=False: self.container.close_window())
-        layout.addWidget(self.btn_close)
+        layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         self.update_theme(self.theme)
 
@@ -307,17 +310,17 @@ class VitreTitleBar(QFrame):
         self.btn_close.setIcon(SvgIconHelper.icon("window_close", icon_col, 12))
 
         self.btn_close.setStyleSheet(f"""
-            QPushButton {{
+            QPushButton#windowCloseBtn, QPushButton {{
                 background: {btn_bg};
                 border: 1px solid {btn_border};
                 border-radius: 6px;
                 padding: 0px;
             }}
-            QPushButton:hover {{
+            QPushButton#windowCloseBtn:hover, QPushButton:hover {{
                 background: rgba(239, 68, 68, 0.88);
                 border-color: #ef4444;
             }}
-            QPushButton:pressed {{
+            QPushButton#windowCloseBtn:pressed, QPushButton:pressed {{
                 background: #dc2626;
                 border-color: #b91c1c;
             }}
@@ -531,6 +534,7 @@ class VitreWindowContainer(QWidget):
         self._resizing = False
         self._resize_edge = 0
         self._drag_pos: Optional[QPoint] = None
+        self._edge_cursor_widget: Optional[QWidget] = None
 
         # Animations state
         self.animations_enabled: bool = True
@@ -551,12 +555,29 @@ class VitreWindowContainer(QWidget):
         self.setGeometry(self._normal_geometry)
 
         # Setup drop shadow for rich desktop depth
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            self._shadows_enabled: bool = bool(_cfg.get("theme.shadowsEnabled", True))
+        except Exception:
+            self._shadows_enabled: bool = True
+
         self.shadow = QGraphicsDropShadowEffect(self)
         self.shadow.setOffset(0, 8)
+        self.shadow.setEnabled(self._shadows_enabled)
         self.setGraphicsEffect(self.shadow)
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("shadows_changed", self.set_shadow_enabled)
+        except Exception:
+            pass
 
         self._init_ui()
         self.update_theme(self.theme)
+        try:
+            cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
+        except Exception:
+            pass
 
     def _init_ui(self):
         self.root_layout = QVBoxLayout(self)
@@ -586,7 +607,14 @@ class VitreWindowContainer(QWidget):
 
         self.root_layout.addWidget(self.scroll_area, 1)
 
-        enable_drag_scroll(self.scroll_area)
+        self._has_internal_scroll = False
+        def _container_scroll_wheel(ev):
+            if getattr(self, "_has_internal_scroll", False):
+                ev.ignore()
+            else:
+                QScrollArea.wheelEvent(self.scroll_area, ev)
+        self.scroll_area.wheelEvent = _container_scroll_wheel
+
         self._install_focus_filter_recursive(self.titlebar)
         self._install_focus_filter_recursive(self.scroll_area)
 
@@ -679,12 +707,18 @@ class VitreWindowContainer(QWidget):
             elif et == QEvent.Type.MouseButtonRelease:
                 self._resizing = False
                 self._drag_pos = None
-                self.setCursor(Qt.CursorShape.ArrowCursor)
+                if getattr(self, "_edge_cursor_widget", None) is not None:
+                    try:
+                        self._edge_cursor_widget.unsetCursor()
+                    except Exception:
+                        pass
+                    self._edge_cursor_widget = None
                 if isinstance(watched, QWidget):
                     try:
                         watched.unsetCursor()
                     except Exception:
                         pass
+                self._update_cursor_for_edge(0)
                 return True
 
         if et in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
@@ -721,7 +755,9 @@ class VitreWindowContainer(QWidget):
                     if et == QEvent.Type.MouseMove:
                         if not (event.buttons() & Qt.MouseButton.LeftButton):
                             self._update_cursor_for_edge(edge)
-                            watched.setCursor(self.cursor())
+                            if watched is not self:
+                                watched.setCursor(self.cursor())
+                                self._edge_cursor_widget = watched
                             return False
                     elif et == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
                         self.activate()
@@ -731,14 +767,35 @@ class VitreWindowContainer(QWidget):
                         return True
                 else:
                     if et == QEvent.Type.MouseMove and not self._resizing:
-                        if watched.cursor().shape() in (
-                            Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeVerCursor,
-                            Qt.CursorShape.SizeFDiagCursor, Qt.CursorShape.SizeBDiagCursor
-                        ):
+                        if getattr(self, "_edge_cursor_widget", None) is not None:
+                            try:
+                                self._edge_cursor_widget.unsetCursor()
+                            except Exception:
+                                pass
+                            self._edge_cursor_widget = None
+                        if cursor_service.is_resize_cursor(watched.cursor()):
                             try:
                                 watched.unsetCursor()
                             except Exception:
                                 pass
+                        if cursor_service.is_resize_cursor(self.cursor()):
+                            self._update_cursor_for_edge(0)
+
+            # Clean up on mouse leaving or focus lost
+            if et in (QEvent.Type.Leave, QEvent.Type.FocusOut) and not self._resizing:
+                if getattr(self, "_edge_cursor_widget", None) is not None:
+                    try:
+                        self._edge_cursor_widget.unsetCursor()
+                    except Exception:
+                        pass
+                    self._edge_cursor_widget = None
+                if cursor_service.is_resize_cursor(watched.cursor()):
+                    try:
+                        watched.unsetCursor()
+                    except Exception:
+                        pass
+                if cursor_service.is_resize_cursor(self.cursor()):
+                    self._update_cursor_for_edge(0)
 
         return super().eventFilter(watched, event)
 
@@ -759,22 +816,36 @@ class VitreWindowContainer(QWidget):
 
         # Check if the content widget itself or its descendants manage their own scroll areas
         has_internal_scroll = isinstance(widget, QScrollArea) or len(widget.findChildren(QScrollArea)) > 0
+        self._has_internal_scroll = has_internal_scroll
         if has_internal_scroll:
             self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self.scroll_area.verticalScrollBar().setEnabled(False)
+            self.scroll_area.horizontalScrollBar().setEnabled(False)
+            self.scroll_area.verticalScrollBar().setValue(0)
+            self.scroll_area.horizontalScrollBar().setValue(0)
         else:
             self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
             self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            self.scroll_area.verticalScrollBar().setEnabled(True)
+            self.scroll_area.horizontalScrollBar().setEnabled(True)
 
         # Enable drag-scroll across window container and all nested QScrollAreas in the app
         enable_window_drag_scroll(widget)
-        enable_drag_scroll(self.scroll_area)
+        if not has_internal_scroll:
+            enable_drag_scroll(self.scroll_area)
 
         if hasattr(widget, "update_theme") and self.theme:
             try:
                 self._content_widget.update_theme(self.theme)
             except Exception:
                 pass
+    def set_shadow_enabled(self, enabled: bool):
+        """Toggles window drop shadow on or off in response to system settings."""
+        self._shadows_enabled = bool(enabled)
+        is_max = (self.window_state == WindowState.MAXIMIZED)
+        if hasattr(self, "shadow") and self.shadow:
+            self.shadow.setEnabled(self._shadows_enabled and not is_max)
         self.update()
 
     def update_theme(self, theme=None):
@@ -801,6 +872,15 @@ class VitreWindowContainer(QWidget):
             sb_handle_hover = "rgba(56, 189, 248, 0.65)"
             sb_handle_pressed = "#38bdf8"
             content_radius = "0px" if is_max else "12px"
+
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            self._shadows_enabled = bool(_cfg.get("theme.shadowsEnabled", True))
+        except Exception:
+            self._shadows_enabled = True
+
+        if hasattr(self, "shadow") and self.shadow:
+            self.shadow.setEnabled(self._shadows_enabled and not is_max)
 
         self.scroll_area.setStyleSheet(f"""
             QScrollArea#linosWindowScrollArea {{
@@ -895,6 +975,11 @@ class VitreWindowContainer(QWidget):
             self.shadow.setBlurRadius(36 if active else 20)
             self.shadow.setOffset(0, 8 if active else 4)
 
+        if hasattr(self, "shadow") and self.shadow:
+            is_max = (self.window_state == WindowState.MAXIMIZED)
+            shadows_on = getattr(self, "_shadows_enabled", True)
+            self.shadow.setEnabled(shadows_on and not is_max)
+
         if hasattr(self, "titlebar"):
             self.titlebar.update_active_state(active)
 
@@ -977,6 +1062,11 @@ class VitreWindowContainer(QWidget):
             return QRect(d_w // 2 - 24, d_h - 48, 48, 48)
         return QRect(640 - 24, 672, 48, 48)
 
+    def _notify_desktop_raise(self):
+        desktop = self.parentWidget() or getattr(self, "desktop", None)
+        if desktop and hasattr(desktop, "raise_notifications"):
+            desktop.raise_notifications()
+
     def activate(self, *args, animate: Optional[bool] = None):
         """Brings this window to the top and sets active focus."""
         if self.window_state == WindowState.MINIMIZED:
@@ -987,6 +1077,7 @@ class VitreWindowContainer(QWidget):
         self.set_active(True)
         self.activated.emit()
         self._raise_child_dialogs()
+        self._notify_desktop_raise()
 
     def toggle_maximize(self, *args, animate: Optional[bool] = None):
         if self.window_state == WindowState.MAXIMIZED:
@@ -1034,6 +1125,8 @@ class VitreWindowContainer(QWidget):
             self.titlebar.update_active_state(self._is_active)
             self.titlebar._apply_style(is_maximized=True)
             self._apply_content_area_style(is_maximized=True)
+            if hasattr(self, "shadow") and self.shadow:
+                self.shadow.setEnabled(False)
             self.state_changed.emit(self.window_state)
             self.update()
             self._raise_child_dialogs()
@@ -1058,6 +1151,8 @@ class VitreWindowContainer(QWidget):
             self.setGeometry(safe_rect)
             self.titlebar._apply_style(is_maximized=True)
             self._apply_content_area_style(is_maximized=True)
+            if hasattr(self, "shadow") and self.shadow:
+                self.shadow.setEnabled(False)
             self.state_changed.emit(self.window_state)
             self.update()
             self._raise_child_dialogs()
@@ -1092,6 +1187,8 @@ class VitreWindowContainer(QWidget):
             self.titlebar.update_active_state(self._is_active)
             self.titlebar._apply_style(is_maximized=False)
             self._apply_content_area_style(is_maximized=False)
+            if hasattr(self, "shadow") and self.shadow:
+                self.shadow.setEnabled(getattr(self, "_shadows_enabled", True))
             self.state_changed.emit(self.window_state)
             self.update()
             self._restore_child_dialogs()
@@ -1116,6 +1213,8 @@ class VitreWindowContainer(QWidget):
             self._is_animating_geometry = False
             self._geom_anim = None
             self.setGeometry(target_rect)
+            if hasattr(self, "shadow") and self.shadow:
+                self.shadow.setEnabled(getattr(self, "_shadows_enabled", True))
             self.state_changed.emit(self.window_state)
             self.update()
             self._restore_child_dialogs()
@@ -1208,6 +1307,7 @@ class VitreWindowContainer(QWidget):
             self.state_changed.emit(self.window_state)
             self.activated.emit()
             self._restore_child_dialogs()
+            self._notify_desktop_raise()
             self.update()
             return
 
@@ -1228,6 +1328,7 @@ class VitreWindowContainer(QWidget):
             self.state_changed.emit(self.window_state)
             self.activated.emit()
             self._restore_child_dialogs()
+            self._notify_desktop_raise()
             self.update()
 
         overlay = WindowAnimationOverlay(self._cached_preview_pixmap, parent=parent)
@@ -1243,9 +1344,22 @@ class VitreWindowContainer(QWidget):
         )
 
     def close_window(self):
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.unsubscribe("shadows_changed", self.set_shadow_enabled)
+        except Exception:
+            pass
         self._stop_animations()
         self.closed.emit()
         self.deleteLater()
+
+    def closeEvent(self, event):
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.unsubscribe("shadows_changed", self.set_shadow_enabled)
+        except Exception:
+            pass
+        super().closeEvent(event)
 
     # --------------------------------------------------------------------------- #
     # 8-Direction Window Resizing
@@ -1301,8 +1415,26 @@ class VitreWindowContainer(QWidget):
     def mouseReleaseEvent(self, event: QMouseEvent):
         self._resizing = False
         self._drag_pos = None
-        self.setCursor(Qt.CursorShape.ArrowCursor)
+        if getattr(self, "_edge_cursor_widget", None) is not None:
+            try:
+                self._edge_cursor_widget.unsetCursor()
+            except Exception:
+                pass
+            self._edge_cursor_widget = None
+        self._update_cursor_for_edge(0)
         event.accept()
+
+    def leaveEvent(self, event):
+        if not self._resizing:
+            if getattr(self, "_edge_cursor_widget", None) is not None:
+                try:
+                    self._edge_cursor_widget.unsetCursor()
+                except Exception:
+                    pass
+                self._edge_cursor_widget = None
+            if cursor_service.is_resize_cursor(self.cursor()):
+                self._update_cursor_for_edge(0)
+        super().leaveEvent(event)
 
     def _get_resize_edge(self, pos: QPoint) -> int:
         if self.window_state == WindowState.MAXIMIZED:
@@ -1381,6 +1513,8 @@ class VitreWindowContainer(QWidget):
         else:
             radius = 14
 
+        is_shadow_on = getattr(self, "_shadows_enabled", True)
+
         if is_light:
             tint = QColor(248, 250, 252, 170)
             if is_max:
@@ -1388,16 +1522,24 @@ class VitreWindowContainer(QWidget):
                 border_w = 1.0
             else:
                 accent_hex = getattr(self.theme, "accent", "#3b82f6") if self.theme else "#3b82f6"
-                border_col = QColor(accent_hex) if self._is_active else QColor(0, 0, 0, 25)
-                border_w = 2.0 if self._is_active else 1.0
+                if self._is_active:
+                    border_col = QColor(accent_hex)
+                    border_w = 2.0
+                else:
+                    border_col = QColor(0, 0, 0, 50) if not is_shadow_on else QColor(0, 0, 0, 25)
+                    border_w = 1.0
         else:
             tint = QColor(15, 20, 30, 160)
             if is_max:
                 border_col = QColor(255, 255, 255, 20) if self.y() > 0 else QColor(0, 0, 0, 0)
                 border_w = 1.0
             else:
-                border_col = QColor(56, 189, 248, 210) if self._is_active else QColor(255, 255, 255, 30)
-                border_w = 2.0 if self._is_active else 1.0
+                if self._is_active:
+                    border_col = QColor(56, 189, 248, 220)
+                    border_w = 2.0
+                else:
+                    border_col = QColor(255, 255, 255, 60) if not is_shadow_on else QColor(255, 255, 255, 30)
+                    border_w = 1.0
 
         desktop_pos = self.pos()
         try:

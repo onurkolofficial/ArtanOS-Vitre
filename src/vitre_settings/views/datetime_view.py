@@ -82,12 +82,26 @@ class DatetimeView(QWidget):
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_box.addWidget(self.title_lbl)
 
-        self.lbl_live_time = QLabel()
-        self.lbl_live_time.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['banner_subtext']}; background: transparent; border: none;")
-        info_box.addWidget(self.lbl_live_time)
+        self.sub_lbl = QLabel(_("Saat dilimi, otomatik ağ saati eşitleme (NTP) ve saat biçimleri"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_box.addWidget(self.sub_lbl)
         b_layout.addLayout(info_box)
 
         b_layout.addStretch(1)
+
+        self.lbl_live_time = QLabel()
+        self.lbl_live_time.setStyleSheet(f"""
+            QLabel {{
+                font-size: 13px;
+                font-weight: 600;
+                color: {tokens['banner_text']};
+                background: {tokens['banner_icon_bg']};
+                padding: 6px 14px;
+                border-radius: 8px;
+                border: none;
+            }}
+        """)
+        b_layout.addWidget(self.lbl_live_time, 0, Qt.AlignVCenter)
         layout.addWidget(self.banner)
 
 
@@ -159,7 +173,7 @@ class DatetimeView(QWidget):
                 }}
             """)
             btn_apply_manual.setCursor(Qt.PointingHandCursor)
-            btn_apply_manual.setIcon(SvgIconHelper.icon("check", "#ffffff", 13))
+            btn_apply_manual.setIcon(SvgIconHelper.fixed_icon("check", "#ffffff", 13))
             btn_apply_manual.setIconSize(QSize(13, 13))
             btn_apply_manual.clicked.connect(self._on_apply_manual_time)
             manual_box.addWidget(btn_apply_manual, 0, Qt.AlignBottom)

@@ -39,6 +39,7 @@ from src.vitre_shell.i18n import _, set_language, get_current_language
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
+from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
 
 RESIZE_MARGIN = 8
@@ -514,11 +515,11 @@ class GlassTitleBar(QFrame):
             }}
         """
         self.btn_min.setStyleSheet(btn_style)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", tokens['text_secondary'], 12))
+        self.btn_min.setIcon(SvgIconHelper.fixed_icon("window_minimize", tokens['text_secondary'], 12))
 
         self.btn_max.setStyleSheet(btn_style)
         max_icon = "window_restore" if is_max else "window_maximize"
-        self.btn_max.setIcon(SvgIconHelper.icon(max_icon, tokens['text_secondary'], 12))
+        self.btn_max.setIcon(SvgIconHelper.fixed_icon(max_icon, tokens['text_secondary'], 12))
 
         self.btn_close.setStyleSheet("""
             QPushButton {
@@ -532,7 +533,7 @@ class GlassTitleBar(QFrame):
                 background: rgba(239, 68, 68, 0.90);
             }
         """)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", tokens['text_secondary'], 12))
+        self.btn_close.setIcon(SvgIconHelper.fixed_icon("window_close", tokens['text_secondary'], 12))
 
     def _apply_style(self, maximized: bool = False, blur_enabled: bool = True):
         tokens = get_theme_tokens(self.theme)
@@ -648,6 +649,19 @@ class GlassCentralWidget(QWidget):
                 border: none;
             }}
             QScrollArea {{
+                background: transparent;
+                border: none;
+            }}
+            QScrollArea#settingsSidebarScroll QScrollBar:vertical,
+            QScrollArea#settingsSidebarScroll QScrollBar:horizontal {{
+                width: 0px;
+                height: 0px;
+                margin: 0px;
+                border: none;
+                background: transparent;
+            }}
+            QScrollArea#settingsSidebarScroll QScrollBar::handle:vertical,
+            QScrollArea#settingsSidebarScroll QScrollBar::handle:horizontal {{
                 background: transparent;
                 border: none;
             }}
@@ -777,6 +791,7 @@ class SettingsContentWidget(QWidget):
         self._init_ui()
         self._select_tab(self.current_tab)
         bus.subscribe("theme_changed", self.update_theme)
+        cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
 
     def contextMenuEvent(self, event):
         """Prevent unhandled context menu events from bubbling up to desktop."""
@@ -826,7 +841,15 @@ class SettingsContentWidget(QWidget):
         if view is not None:
             self._loaded_views[tab_id] = view
             if tab_id in self._scroll_containers:
-                self._scroll_containers[tab_id].setWidget(view)
+                page_container = QWidget()
+                page_container.setObjectName(f"pageWrap_{tab_id}")
+                page_container.setStyleSheet(f"QWidget#pageWrap_{tab_id} {{ background: transparent; }}")
+                page_layout = QVBoxLayout(page_container)
+                page_layout.setContentsMargins(0, 0, 16, 16)
+                page_layout.setSpacing(0)
+                page_layout.addWidget(view)
+                self._scroll_containers[tab_id].setWidget(page_container)
+                enable_drag_scroll(self._scroll_containers[tab_id])
         return view
 
     @property
@@ -905,12 +928,39 @@ class SettingsContentWidget(QWidget):
         body_layout.setContentsMargins(0, 0, 0, 0)
         body_layout.setSpacing(0)
 
-        # Left Sidebar Navigation
+        # Left Sidebar Navigation (Independent scroll without visible scrollbars)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("settingsSidebar")
         self.sidebar.setFixedWidth(255)
 
-        sb_layout = QVBoxLayout(self.sidebar)
+        sb_outer_layout = QVBoxLayout(self.sidebar)
+        sb_outer_layout.setContentsMargins(0, 0, 0, 0)
+        sb_outer_layout.setSpacing(0)
+
+        self.sidebar_scroll = QScrollArea()
+        self.sidebar_scroll.setObjectName("settingsSidebarScroll")
+        self.sidebar_scroll.setWidgetResizable(True)
+        self.sidebar_scroll.setFrameShape(QFrame.NoFrame)
+        self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sidebar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sidebar_scroll.setStyleSheet("""
+            QScrollArea#settingsSidebarScroll {
+                background: transparent;
+                border: none;
+            }
+            QScrollArea#settingsSidebarScroll QScrollBar:vertical,
+            QScrollArea#settingsSidebarScroll QScrollBar:horizontal {
+                width: 0px;
+                height: 0px;
+                background: transparent;
+            }
+        """)
+
+        self.sidebar_content = QWidget()
+        self.sidebar_content.setObjectName("settingsSidebarContent")
+        self.sidebar_content.setStyleSheet("QWidget#settingsSidebarContent { background: transparent; }")
+
+        sb_layout = QVBoxLayout(self.sidebar_content)
         sb_layout.setContentsMargins(10, 14, 10, 14)
         sb_layout.setSpacing(6)
 
@@ -938,7 +988,7 @@ class SettingsContentWidget(QWidget):
             escaped_label = format_btn_text(label)
             btn = QPushButton(f"  {escaped_label}")
             btn.setObjectName("navBtn")
-            btn.setIcon(SvgIconHelper.icon(icon_name, "#cbd5e1", 16))
+            btn.setIcon(SvgIconHelper.fixed_icon(icon_name, "#cbd5e1", 16))
             btn.setIconSize(QSize(16, 16))
             btn.setCursor(Qt.PointingHandCursor)
             btn.clicked.connect(lambda checked=False, tid=tab_id: self._select_tab(tid))
@@ -946,9 +996,12 @@ class SettingsContentWidget(QWidget):
             sb_layout.addWidget(btn)
 
         sb_layout.addStretch(1)
+        self.sidebar_scroll.setWidget(self.sidebar_content)
+        enable_drag_scroll(self.sidebar_scroll)
+        sb_outer_layout.addWidget(self.sidebar_scroll)
         body_layout.addWidget(self.sidebar)
 
-        # Right Content Area (Search Bar + Stacked Pages)
+        # Right Content Area (Fixed Top Search Bar + Stacked Pages)
         content_wrap = QWidget()
         content_wrap.setObjectName("settingsContentWrap")
         content_wrap.setStyleSheet("QWidget#settingsContentWrap { background: transparent; }")
@@ -957,11 +1010,12 @@ class SettingsContentWidget(QWidget):
         cw_layout.setContentsMargins(24, 16, 12, 16)
         cw_layout.setSpacing(14)
 
-        # Top Search Bar
+        # Top Search Bar (Fixed at the top, aligned with cards)
         search_box = QHBoxLayout()
+        search_box.setContentsMargins(0, 0, 16, 0)
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(_("Search settings…"))
-        search_action = self.search_input.addAction(SvgIconHelper.icon("search", "#94a3b8", 14), QLineEdit.LeadingPosition)
+        search_action = self.search_input.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 14), QLineEdit.LeadingPosition)
         search_action.setVisible(True)
         self.search_input.textChanged.connect(self._on_search_query_changed)
         search_box.addWidget(self.search_input)
@@ -981,10 +1035,10 @@ class SettingsContentWidget(QWidget):
             self._scroll_containers[tab_id] = scroll
             self.stack.addWidget(scroll)
 
-        # Search Results Page (Index 14)
+        # Search Results Page (Index 16)
         self.search_results_view = QWidget()
         self.search_results_layout = QVBoxLayout(self.search_results_view)
-        self.search_results_layout.setContentsMargins(0, 0, 0, 0)
+        self.search_results_layout.setContentsMargins(0, 0, 16, 16)
         self.search_results_layout.setSpacing(8)
 
         scroll_search = QScrollArea()
@@ -1056,7 +1110,7 @@ class SettingsContentWidget(QWidget):
                 if t_id == tid:
                     icon_name = i_name
                     break
-            btn.setIcon(SvgIconHelper.icon(icon_name, icon_col, 16))
+            btn.setIcon(SvgIconHelper.fixed_icon(icon_name, icon_col, 16))
 
         # Search input styling
         input_bg = tokens["input_bg"]
@@ -1067,7 +1121,7 @@ class SettingsContentWidget(QWidget):
                 background: {input_bg};
                 border: 1px solid {input_border};
                 border-radius: 8px;
-                padding: 10px 14px 10px 38px;
+                padding: 9px 14px 9px 6px;
                 font-size: 13px;
                 color: {input_col};
             }}
@@ -1097,7 +1151,7 @@ class SettingsContentWidget(QWidget):
                 self._nav_buttons[tab_id].setText(f"  {escaped_text}")
                 is_active = (tab_id == self.current_tab)
                 icon_color = tokens["sidebar_btn_active_fg"] if is_active else tokens["sidebar_btn_fg"]
-                self._nav_buttons[tab_id].setIcon(SvgIconHelper.icon(icon_name, icon_color, 16))
+                self._nav_buttons[tab_id].setIcon(SvgIconHelper.fixed_icon(icon_name, icon_color, 16))
 
         for view_widget in self._loaded_views.values():
             if hasattr(view_widget, "retranslate_ui"):
@@ -1129,9 +1183,13 @@ class SettingsContentWidget(QWidget):
                 if t_id == tid:
                     icon_name = i_name
                     break
-            btn.setIcon(SvgIconHelper.icon(icon_name, icon_color, 16))
+            btn.setIcon(SvgIconHelper.fixed_icon(icon_name, icon_color, 16))
             btn.style().unpolish(btn)
             btn.style().polish(btn)
+
+        active_btn = self._nav_buttons.get(tab_id)
+        if active_btn and hasattr(self, "sidebar_scroll"):
+            self.sidebar_scroll.ensureWidgetVisible(active_btn, 0, 20)
 
     def _on_search_query_changed(self, query: str):
         q = query.strip().lower()
@@ -1289,8 +1347,9 @@ class SettingsWindow(QMainWindow):
         self._init_ui()
         bus.subscribe("theme_changed", self.update_theme)
         config.subscribe(self._on_config_changed)
+        cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
         self.setMinimumSize(400, 300)
-        self.resize(1120, 720)
+        self.resize(1240, 720)
 
     def contextMenuEvent(self, event):
         """Prevent context menu from bubbling up to parent desktop."""
@@ -1376,12 +1435,12 @@ class SettingsWindow(QMainWindow):
             is_max = self.isMaximized() or bool(self.windowState() & Qt.WindowState.WindowMaximized)
             self._is_custom_maximized = is_max
             if is_max:
-                self.title_bar.btn_max.setIcon(SvgIconHelper.icon("window_restore", "#e2e8f0", 12))
+                self.title_bar.btn_max.setIcon(SvgIconHelper.fixed_icon("window_restore", "#e2e8f0", 12))
                 self.title_bar.btn_max.setToolTip(_("Restore"))
                 self.title_bar._apply_style(maximized=True)
                 self.central_widget._apply_style(active=self._is_active, maximized=True, blur_enabled=self._blur_enabled)
             else:
-                self.title_bar.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
+                self.title_bar.btn_max.setIcon(SvgIconHelper.fixed_icon("window_maximize", "#e2e8f0", 12))
                 self.title_bar.btn_max.setToolTip(_("Maximize"))
                 self.title_bar._apply_style(maximized=False)
                 self.central_widget._apply_style(active=self._is_active, maximized=False, blur_enabled=self._blur_enabled)
@@ -1437,8 +1496,13 @@ class SettingsWindow(QMainWindow):
     def mouseReleaseEvent(self, event):
         self._resizing = False
         self._drag_pos = None
-        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self._update_cursor_for_edge(0)
         super().mouseReleaseEvent(event)
+
+    def leaveEvent(self, event):
+        if not self._resizing:
+            self._update_cursor_for_edge(0)
+        super().leaveEvent(event)
 
     def _get_resize_edge(self, pos: QPoint) -> int:
         if self.isMaximized() or self._is_custom_maximized:
@@ -1457,15 +1521,15 @@ class SettingsWindow(QMainWindow):
 
     def _update_cursor_for_edge(self, edge: int):
         if edge in (1, 2):
-            self.setCursor(Qt.CursorShape.SizeHorCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeHorCursor))
         elif edge in (4, 8):
-            self.setCursor(Qt.CursorShape.SizeVerCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeVerCursor))
         elif edge in (1 | 4, 2 | 8):
-            self.setCursor(Qt.CursorShape.SizeFDiagCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeFDiagCursor))
         elif edge in (2 | 4, 1 | 8):
-            self.setCursor(Qt.CursorShape.SizeBDiagCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeBDiagCursor))
         else:
-            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.ArrowCursor))
 
     def _perform_resize(self, global_pos: QPoint):
         if not self._drag_pos:

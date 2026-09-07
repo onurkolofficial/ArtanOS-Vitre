@@ -52,12 +52,15 @@ class NeofetchService:
 
     def get_info(self) -> Dict[str, Any]:
         """Collects dynamic system details."""
+        dev_developer = "Onur KOL"
+        dev_country = "Turkey (Türkiye)"
+
         user = os.environ.get("USER") or os.environ.get("USERNAME") or "artan"
         hostname = platform.node() or "artan-pc"
         arch = platform.machine() or "x86_64"
 
         # OS
-        os_name = "Artan Linux 1.0 (Vitre DE) x86_64"
+        os_name = "Artan Linux 1.0.0 (Vitre DE) x86_64"
         os_release_paths = ["/etc/os-release", "/usr/lib/os-release"]
         for p in os_release_paths:
             if os.path.exists(p):
@@ -217,6 +220,10 @@ class NeofetchService:
             pass
 
         return {
+            "developer": dev_developer,
+            "dev_developer": dev_developer,
+            "country": dev_country,
+            "dev_country": dev_country,
             "user": user,
             "hostname": hostname,
             "os": os_name,
@@ -268,6 +275,8 @@ class NeofetchService:
             user_host_styled,
             divider_styled,
             f"{c_key}OS{c_reset}: {info['os']}",
+            f"{c_key}Developer{c_reset}: {info.get('dev_developer', info.get('developer', 'Onur Kol'))}",
+            f"{c_key}Dev. Country{c_reset}: {info.get('dev_country', info.get('country', 'Türkiye (TR)'))}",
             f"{c_key}Host{c_reset}: {info['host']}",
             f"{c_key}Kernel{c_reset}: {info['kernel']}",
             f"{c_key}Uptime{c_reset}: {info['uptime']}",

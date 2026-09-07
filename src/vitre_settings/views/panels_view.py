@@ -56,9 +56,16 @@ class PanelsView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("sliders", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("Quick Settings & Notifications"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_col.addWidget(self.title_lbl)
+
+        self.sub_lbl = QLabel(_("Hızlı erişim anahtarları, denetim merkezi düzeni ve bildirim paneli ayarları"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
+        b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -76,6 +83,18 @@ class PanelsView(QWidget):
         self.sw_notif_full.toggled.connect(self._on_toggle_notif_full)
         row_nf = SettingRow("Tam ekran panel", "Bildirim merkezi yüksekliğini tam ekran yapar, kapalı iken içerik kadar olur", self.sw_notif_full, theme=self.theme)
         card_notif.add_widget(row_nf)
+        card_notif.add_separator()
+
+        all_events = bool(config.get("notifications.allEvents", False))
+        self.sw_all_events = ToggleSwitch(all_events, theme=self.theme)
+        self.sw_all_events.toggled.connect(self._on_toggle_all_events)
+        row_ae = SettingRow(
+            _("Bütün olay bildirimlerini etkinleştir"),
+            _("Masaüstü, dosya işlemleri, tema, panel, duvar kağıdı, ağ ve sistem ayar değişikliklerinde bildirim gösterir"),
+            self.sw_all_events,
+            theme=self.theme
+        )
+        card_notif.add_widget(row_ae)
         layout.addWidget(card_notif)
 
         # 2. Quick Settings Section
@@ -105,6 +124,11 @@ class PanelsView(QWidget):
 
     def _on_toggle_notif_full(self, checked: bool):
         config.set("notifications.fullscreen", checked)
+
+    def _on_toggle_all_events(self, checked: bool):
+        config.set("notifications.allEvents", checked)
+        from src.vitre_shell.core.event_bus import bus
+        bus.emit("all_events_notification_changed", checked)
 
     def _on_toggle_qs_full(self, checked: bool):
         config.set("quickSettings.fullscreen", checked)

@@ -277,7 +277,7 @@ class TestVitreSettings(unittest.TestCase):
         from src.vitre_shell.services.cursor_service import cursor_service, CursorThemeType
         
         # Test themes and vector generation
-        for theme_name in [CursorThemeType.VITRE_CYAN, CursorThemeType.VITRE_DARK, CursorThemeType.VITRE_GLASS, CursorThemeType.CLASSIC_WHITE]:
+        for theme_name in [CursorThemeType.VITRE_DARK, CursorThemeType.VITRE_LIGHT, CursorThemeType.VITRE_WHITE_GLASS, CursorThemeType.VITRE_BLACK_GLASS]:
             cursor_service.set_theme(theme_name)
             self.assertEqual(cursor_service.theme, theme_name)
             cur = cursor_service.get_cursor("arrow")

@@ -81,7 +81,7 @@ class FilesToolbar(QFrame):
         self.search_input.setFixedHeight(30)
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self.search_changed.emit)
-        self.search_input.addAction(SvgIconHelper.icon("search", "#94a3b8", 13), QLineEdit.LeadingPosition)
+        self.search_input.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 13), QLineEdit.LeadingPosition)
         layout.addWidget(self.search_input)
 
         layout.addSpacing(4)
@@ -227,7 +227,7 @@ class FilesToolbar(QFrame):
                 background: {search_bg};
                 border: 1px solid {btn_border};
                 border-radius: 6px;
-                padding: 2px 8px 2px 26px;
+                padding: 2px 8px 2px 4px;
                 color: {search_col};
                 font-size: 12px;
             }}
@@ -241,6 +241,6 @@ class FilesToolbar(QFrame):
         for btn in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh,
                     self.btn_view_mode, self.btn_more):
             iname = btn.property("icon_name") or "settings"
-            btn.setIcon(SvgIconHelper.icon(iname, btn_icon_col, 14))
+            btn.setIcon(SvgIconHelper.fixed_icon(iname, btn_icon_col, 14))
 
         self.breadcrumb.update_theme(self.theme)

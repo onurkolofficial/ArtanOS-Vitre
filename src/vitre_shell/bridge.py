@@ -20,6 +20,8 @@ from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.system_info import system_info_service
 from src.vitre_shell.services.notifications import notification_service
 from src.vitre_shell.services.apps_manager import apps_manager
+from src.vitre_shell.services.event_notifications import event_notifications
+
 
 
 class ServiceBridge(QObject):
@@ -78,7 +80,7 @@ class ServiceBridge(QObject):
         summary = data.get("summary", "")
         body = data.get("body", "")
         icon = data.get("icon", "")
-        timeout_ms = data.get("timeout_ms", 3000)
+        timeout_ms = data.get("timeout_ms", 10000)
         urgency = data.get("urgency", 1)
         notification_service.notify(
             app_name=app_name,

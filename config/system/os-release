@@ -1,5 +1,5 @@
 NAME="Artan Linux"
-PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"
+PRETTY_NAME="Artan Linux 1.0.0 (Vitre DE)"
 ID=artan
 ID_LIKE=debian
 VERSION_ID="1.0.0.202609"

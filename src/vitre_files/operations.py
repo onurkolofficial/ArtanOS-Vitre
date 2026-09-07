@@ -124,6 +124,18 @@ class FileOperations(QObject):
                         target = cls._get_unique_target(trash_dir, item.name)
                     shutil.move(str(item), str(target))
             cls._notify_change()
+            if bus:
+                try:
+                    item_names = [p.name for p in items]
+                    bus.emit("file_event", {
+                        "action": "delete" if permanent else "trash",
+                        "items": [str(p) for p in items],
+                        "names": item_names,
+                        "count": len(items),
+                        "permanent": permanent
+                    })
+                except Exception:
+                    pass
             return True
         except Exception as e:
             return False
@@ -186,6 +198,16 @@ class FileOperations(QObject):
             target = cls.get_unique_name(parent_dir, folder_name)
             target.mkdir(parents=True, exist_ok=False)
             cls._notify_change()
+            if bus:
+                try:
+                    bus.emit("file_event", {
+                        "action": "create",
+                        "type": "folder",
+                        "path": str(target),
+                        "name": target.name
+                    })
+                except Exception:
+                    pass
             return target
         except Exception:
             return None
@@ -202,6 +224,16 @@ class FileOperations(QObject):
             target = cls.get_unique_name(parent_dir, file_name)
             target.write_text(initial_content, encoding="utf-8")
             cls._notify_change()
+            if bus:
+                try:
+                    bus.emit("file_event", {
+                        "action": "create",
+                        "type": "file",
+                        "path": str(target),
+                        "name": target.name
+                    })
+                except Exception:
+                    pass
             return target
         except Exception:
             return None

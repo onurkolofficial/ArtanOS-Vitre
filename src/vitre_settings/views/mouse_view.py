@@ -287,7 +287,7 @@ class MouseView(QWidget):
         dev_header.addStretch(1)
 
         self.btn_refresh = QPushButton(_("Detect") + " / " + _("Refresh"))
-        self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", tokens['text_secondary'], 13))
+        self.btn_refresh.setIcon(SvgIconHelper.fixed_icon("refresh", tokens['text_secondary'], 13))
         self.btn_refresh.setCursor(Qt.PointingHandCursor)
         self.btn_refresh.clicked.connect(self._on_refresh_clicked)
         dev_header.addWidget(self.btn_refresh)
@@ -491,10 +491,10 @@ class MouseView(QWidget):
         # 4b.1 Cursor Theme
         self.combo_cur_theme = QVitreDropDown(theme=self.theme)
         themes_list = [
-            ("Vitre Camgöbeği Neon (Önerilen)", CursorThemeType.VITRE_CYAN),
-            ("Vitre Koyu Aero", CursorThemeType.VITRE_DARK),
-            ("Vitre Modern Cam", CursorThemeType.VITRE_GLASS),
-            ("Klasik Beyaz", CursorThemeType.CLASSIC_WHITE),
+            ("Vitre Koyu Aero (Varsayılan)", CursorThemeType.VITRE_DARK),
+            ("Vitre Açık Aero", CursorThemeType.VITRE_LIGHT),
+            ("Vitre Beyaz Cam", CursorThemeType.VITRE_WHITE_GLASS),
+            ("Vitre Siyah Cam", CursorThemeType.VITRE_BLACK_GLASS),
         ]
         cur_selected = 0
         for i, (name, val) in enumerate(themes_list):
@@ -546,7 +546,7 @@ class MouseView(QWidget):
 
         # 4b.4 Test Launch Spinner Button
         self.btn_test_launch = QPushButton(" Dönen Açılış Animasyonunu Sına (2.8 sn)")
-        self.btn_test_launch.setIcon(SvgIconHelper.icon("play", "#ffffff", 14))
+        self.btn_test_launch.setIcon(SvgIconHelper.fixed_icon("play", "#ffffff", 14))
         self.btn_test_launch.setCursor(Qt.PointingHandCursor)
         self.btn_test_launch.clicked.connect(self._on_test_cursor_launch_anim)
         row_test = SettingRow(
@@ -699,10 +699,18 @@ class MouseView(QWidget):
     def _on_cursor_theme_changed(self, theme_val: str):
         if theme_val:
             cursor_service.set_theme(theme_val)
+            self.setCursor(cursor_service.cursor("arrow"))
+            parent_win = self.window()
+            if parent_win:
+                parent_win.setCursor(cursor_service.cursor("arrow"))
 
     def _on_cursor_size_changed(self, val: int):
         self.lbl_cur_size.setText(f"{val} px")
         cursor_service.set_size(val)
+        self.setCursor(cursor_service.cursor("arrow"))
+        parent_win = self.window()
+        if parent_win:
+            parent_win.setCursor(cursor_service.cursor("arrow"))
 
     def _on_test_cursor_launch_anim(self):
         cursor_service.start_app_launch_animation(duration_ms=2800, app_name="Vitre Test")

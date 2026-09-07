@@ -35,10 +35,30 @@ class QVitreMenu(QMenu):
             self._blur_enabled = bool(_cfg.get("theme.blurEnabled", True))
         except Exception:
             self._blur_enabled = True
+        # Apply Vitre themed cursor
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            self.setCursor(cursor_service.cursor("arrow"))
+        except Exception:
+            pass
+
         self._apply_style()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            self.setCursor(cursor_service.cursor("arrow"))
+        except Exception:
+            pass
 
     def showEvent(self, event):
         super().showEvent(event)
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            self.setCursor(cursor_service.cursor("arrow"))
+        except Exception:
+            pass
         # Refresh blur flag from config (live toggle)
         try:
             from ..core.config import config as _cfg
@@ -246,12 +266,25 @@ class QVitreMenu(QMenu):
         act = self.addAction(text)
         color = self.theme.icon_color() if self.theme else "#ffffff"
         if icon_name:
-            act.setIcon(SvgIconHelper.icon(icon_name, color, 18))
+            act.setIcon(SvgIconHelper.fixed_icon(icon_name, color, 18))
         elif icon:
             act.setIcon(icon)
         if callback:
             act.triggered.connect(callback)
         return act
+
+    def add_submenu(self, title: str, icon_name: str = None, icon: QIcon = None) -> 'QVitreMenu':
+        submenu = QVitreMenu(title, theme=self.theme, parent=self)
+        color = self.theme.icon_color() if self.theme else "#ffffff"
+        if icon_name:
+            submenu.setIcon(SvgIconHelper.fixed_icon(icon_name, color, 18))
+        elif icon:
+            submenu.setIcon(icon)
+        super().addMenu(submenu)
+        return submenu
+
+    def add_separator(self):
+        self.addSeparator()
 
     def add_separator_line(self):
         self.addSeparator()

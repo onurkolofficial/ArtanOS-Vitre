@@ -97,6 +97,17 @@ class SidebarNavButton(QPushButton):
             return
         super().dropEvent(event)
 
+    def contextMenuEvent(self, event):
+        sidebar = self.parent()
+        while sidebar and not isinstance(sidebar, PlacesSidebar):
+            sidebar = sidebar.parent()
+        if sidebar:
+            gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            sidebar.show_button_context_menu(self, gpos)
+            event.accept()
+        else:
+            super().contextMenuEvent(event)
+
 
 class PlacesSidebar(QFrame):
     """
@@ -146,10 +157,10 @@ class PlacesSidebar(QFrame):
         home = Path.home()
         places = [
             ("home", _("Home"), "home", home),
-            ("desktop", _("Desktop"), "layout", user_dirs.get("desktop", home / "Desktop")),
-            ("documents", _("Documents"), "file_plus", user_dirs.get("documents", home / "Documents")),
-            ("downloads", _("Downloads"), "package", user_dirs.get("downloads", home / "Downloads")),
-            ("music", _("Music"), "volume_high", user_dirs.get("music", home / "Music")),
+            ("desktop", _("Desktop"), "display", user_dirs.get("desktop", home / "Desktop")),
+            ("documents", _("Documents"), "file_text", user_dirs.get("documents", home / "Documents")),
+            ("downloads", _("Downloads"), "download", user_dirs.get("downloads", home / "Downloads")),
+            ("music", _("Music"), "audio", user_dirs.get("music", home / "Music")),
             ("pictures", _("Pictures"), "image", user_dirs.get("pictures", home / "Pictures")),
             ("videos", _("Videos"), "video", user_dirs.get("videos", home / "Videos")),
             ("trash", _("Trash"), "trash", Path(os.path.expanduser("~/.local/share/Trash/files"))),
@@ -171,11 +182,16 @@ class PlacesSidebar(QFrame):
 
         # Scan mounted drives on Linux / Windows
         if sys.platform == "win32":
-            import string
-            for drive in string.ascii_uppercase:
-                dp = Path(f"{drive}:\\")
-                if dp.exists() and dp != root_path:
-                    drives.append((f"drive_{drive}", f"{_('Drive')} ({drive}:)", "display", dp))
+            try:
+                import ctypes, string
+                bitmask = ctypes.windll.kernel32.GetLogicalDrives()
+                for i, letter in enumerate(string.ascii_uppercase):
+                    if bitmask & (1 << i):
+                        dp = Path(f"{letter}:\\")
+                        if dp != root_path:
+                            drives.append((f"drive_{letter}", f"{_('Drive')} ({letter}:)", "display", dp))
+            except Exception:
+                pass
         else:
             for mp in (Path("/mnt"), Path("/media")):
                 if mp.exists():
@@ -214,8 +230,78 @@ class PlacesSidebar(QFrame):
     def _on_btn_clicked(self, path: Path):
         self.location_selected.emit(path)
 
+    def show_button_context_menu(self, btn: SidebarNavButton, global_pos):
+        path = btn.location_path
+        loc_id = btn.loc_id
+        win = self.window()
+        theme = getattr(win, "theme", self.theme)
+
+        from src.vitre_shell.qvitre.menu import QVitreMenu
+        try:
+            from src.vitre_shell.services.apps_manager import apps_manager
+        except Exception:
+            apps_manager = None
+
+        menu = QVitreMenu(theme=theme, parent=self)
+        menu.setAttribute(Qt.WA_DeleteOnClose, True)
+
+        # 1. Aç (Open)
+        menu.add_action(_("Open"), lambda: self.location_selected.emit(path), icon_name="play")
+
+        # 2. Yeni Sekmede Aç (Open in New Tab)
+        if hasattr(win, "create_tab"):
+            menu.add_action(_("Open in New Tab"), lambda: win.create_tab(initial_path=path, switch_to=True), icon_name="plus")
+
+        # 3. Yeni Pencerede Aç (Open in New Window)
+        def _open_new_window():
+            import shlex
+            apps_manager.launch(f"vitre-files {shlex.quote(str(path))}")
+        menu.add_action(_("Open in New Window"), _open_new_window, icon_name="layout")
+
+        # 4. Terminalde Aç (Open in Terminal)
+        if path.exists() and path.is_dir() and loc_id != "trash":
+            def _open_in_terminal():
+                import shlex
+                apps_manager.launch(f"vitre-terminal --dir {shlex.quote(str(path))}")
+            menu.add_action(_("Open in Terminal"), _open_in_terminal, icon_name="terminal")
+
+        # 5. Çöp Kutusunu Boşalt (Empty Trash)
+        if loc_id == "trash":
+            menu.addSeparator()
+            def _empty_trash():
+                import shutil
+                trash_dir = Path(os.path.expanduser("~/.local/share/Trash/files"))
+                if trash_dir.exists():
+                    for item in list(trash_dir.iterdir()):
+                        try:
+                            if item.is_dir() and not item.is_symlink():
+                                shutil.rmtree(item, ignore_errors=True)
+                            else:
+                                item.unlink(missing_ok=True)
+                        except Exception:
+                            pass
+                if hasattr(win, "service") and win.service:
+                    win.service.refresh()
+            menu.add_action(_("Empty Trash"), _empty_trash, icon_name="trash")
+
+        menu.addSeparator()
+
+        # 6. Özellikler (Properties)
+        def _open_properties():
+            if path.exists():
+                from src.vitre_files.dialogs import FilePropertiesDialog
+                from src.vitre_files.file_model import FileInfo
+                dlg = FilePropertiesDialog(FileInfo(path), theme=theme, parent=win)
+                dlg.exec()
+        menu.add_action(_("Properties"), _open_properties, icon_name="info")
+
+        menu.exec(global_pos)
+
     def set_current_path(self, path: Path):
         self._current_path = path.resolve()
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+        btn_active_col = "#0284c7" if is_light else "#38bdf8"
         for loc_id, btn in self._nav_buttons.items():
             btn_path_str = btn.property("location_path")
             is_active = False
@@ -227,6 +313,9 @@ class PlacesSidebar(QFrame):
             btn.setProperty("active", is_active)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
+            icon_name = btn.property("icon_name") or "folder"
+            icon_col = btn_active_col if is_active else ("#475569" if is_light else "#cbd5e1")
+            btn.setIcon(SvgIconHelper.fixed_icon(icon_name, icon_col, 15))
             btn.update()
 
     def update_theme(self, theme=None):
@@ -296,5 +385,5 @@ class PlacesSidebar(QFrame):
             icon_name = btn.property("icon_name") or "folder"
             is_active = (btn.property("active") is True)
             icon_col = btn_active_col if is_active else ("#475569" if is_light else "#cbd5e1")
-            btn.setIcon(SvgIconHelper.icon(icon_name, icon_col, 15))
+            btn.setIcon(SvgIconHelper.fixed_icon(icon_name, icon_col, 15))
             btn.setIconSize(QSize(15, 15))

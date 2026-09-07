@@ -121,18 +121,44 @@ class SettingRow(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            if self._control is not None:
-                if hasattr(self._control, "toggle") and hasattr(self._control, "isChecked"):
-                    try:
-                        if self._control.isEnabled():
-                            self._control.toggle()
-                            event.accept()
-                            self.clicked.emit()
-                            return
-                    except Exception:
-                        pass
-            self.clicked.emit()
-        super().mousePressEvent(event)
+            try:
+                event.accept()
+            except Exception:
+                pass
+
+            ctrl = getattr(self, "_control", None)
+            if ctrl is not None and hasattr(ctrl, "toggle") and hasattr(ctrl, "isChecked"):
+                try:
+                    if ctrl.isEnabled():
+                        ctrl.toggle()
+                except Exception:
+                    pass
+
+                # If toggling deleted this widget (e.g. view reload), exit immediately
+                try:
+                    from shiboken6 import isValid
+                    if not isValid(self):
+                        return
+                except Exception:
+                    return
+
+                try:
+                    self.clicked.emit()
+                except Exception:
+                    pass
+                return
+
+            try:
+                self.clicked.emit()
+            except Exception:
+                pass
+
+        try:
+            from shiboken6 import isValid
+            if isValid(self):
+                super().mousePressEvent(event)
+        except Exception:
+            pass
 
 
 class StatusBadge(QLabel):
@@ -270,5 +296,16 @@ class NavCard(QFrame):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self.clicked.emit(self.tab_id)
-        super().mousePressEvent(event)
+            try:
+                event.accept()
+                tab = getattr(self, "tab_id", "")
+                self.clicked.emit(tab)
+            except Exception:
+                pass
+            return
+        try:
+            from shiboken6 import isValid
+            if isValid(self):
+                super().mousePressEvent(event)
+        except Exception:
+            pass

@@ -80,9 +80,16 @@ class LanguageView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("language", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("Language & Input"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_col.addWidget(self.title_lbl)
+
+        self.sub_lbl = QLabel(_("Sistem dili, bölgesel biçimler ve klavye giriş düzenlerini yapılandırın"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
+        b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -168,7 +175,7 @@ class LanguageView(QWidget):
                     }}
                 """)
                 btn_def.setCursor(Qt.PointingHandCursor)
-                btn_def.setIcon(SvgIconHelper.icon("check", tokens['btn_text'], 13))
+                btn_def.setIcon(SvgIconHelper.fixed_icon("check", tokens['btn_text'], 13))
                 btn_def.setIconSize(QSize(13, 13))
                 btn_def.clicked.connect(lambda checked=False, c=l_code: self._switch_language(c))
                 lf_l.addWidget(btn_def)
@@ -288,7 +295,7 @@ class LanguageView(QWidget):
         test_row.addWidget(self.input_test, 1)
 
         btn_clear = QPushButton(" " + _("Clear"))
-        btn_clear.setIcon(SvgIconHelper.icon("trash", tokens['btn_text'], 13))
+        btn_clear.setIcon(SvgIconHelper.fixed_icon("trash", tokens['btn_text'], 13))
         btn_clear.setStyleSheet(f"""
             QPushButton {{
                 background: {tokens['btn_bg']};

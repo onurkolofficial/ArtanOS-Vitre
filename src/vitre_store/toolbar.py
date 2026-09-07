@@ -60,7 +60,7 @@ class StoreToolbar(QFrame):
         self.search_input.setFixedHeight(32)
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self.search_changed.emit)
-        self.search_input.addAction(SvgIconHelper.icon("search", "#94a3b8", 13), QLineEdit.LeadingPosition)
+        self.search_input.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 13), QLineEdit.LeadingPosition)
         layout.addWidget(self.search_input)
 
         # 4. Refresh Button
@@ -131,7 +131,7 @@ class StoreToolbar(QFrame):
                 background: {search_bg};
                 border: 1px solid {btn_border};
                 border-radius: 6px;
-                padding: 2px 8px 2px 26px;
+                padding: 2px 8px 2px 4px;
                 color: {search_col};
                 font-size: 12px;
             }}

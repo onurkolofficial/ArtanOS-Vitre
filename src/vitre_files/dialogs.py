@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect
 )
 from PySide6.QtCore import Qt, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect, Property, QEvent
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QFont, QPen, QBrush
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QFont, QPen, QBrush, QCursor
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
@@ -100,29 +100,33 @@ class FilePropertiesDialog(QDialog):
         # Custom titlebar
         titlebar = QFrame(self.root)
         titlebar.setObjectName("propTitleBar")
-        titlebar.setFixedHeight(44)
+        titlebar.setFixedHeight(40)
         titlebar.setStyleSheet("QFrame#propTitleBar { background: transparent; border: none; }")
         tb_layout = QHBoxLayout(titlebar)
         tb_layout.setContentsMargins(14, 0, 10, 0)
         tb_layout.setSpacing(8)
         icon_lbl = QLabel(titlebar)
-        icon_lbl.setFixedSize(20, 20)
+        icon_lbl.setFixedSize(18, 18)
         icon_lbl.setPixmap(SvgIconHelper.pixmap("info", "#38bdf8", 16))
         tb_layout.addWidget(icon_lbl)
         title_lbl = QLabel(_("Properties"), titlebar)
         title_lbl.setStyleSheet("font-size: 13px; font-weight: 700; background: transparent; border: none;")
         tb_layout.addWidget(title_lbl)
         tb_layout.addStretch(1)
-        btn_close_tb = QPushButton(titlebar)
-        btn_close_tb.setFixedSize(26, 26)
-        btn_close_tb.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 11))
-        btn_close_tb.setIconSize(QSize(11, 11))
-        btn_close_tb.setStyleSheet(
-            "QPushButton { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 6px; }"
-            "QPushButton:hover { background: rgba(239,68,68,0.88); border-color: #ef4444; }"
+        self.btn_close_tb = QPushButton(titlebar)
+        self.btn_close_tb.setObjectName("propTitleCloseBtn")
+        self.btn_close_tb.setFixedSize(28, 28)
+        self.btn_close_tb.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 12))
+        self.btn_close_tb.setIconSize(QSize(12, 12))
+        self.btn_close_tb.setToolTip(_("Close"))
+        self.btn_close_tb.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_close_tb.setStyleSheet(
+            "QPushButton#propTitleCloseBtn { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 6px; padding: 0px; }"
+            "QPushButton#propTitleCloseBtn:hover { background: rgba(239,68,68,0.88); border-color: #ef4444; }"
+            "QPushButton#propTitleCloseBtn:pressed { background: #dc2626; border-color: #b91c1c; }"
         )
-        btn_close_tb.clicked.connect(self.close)
-        tb_layout.addWidget(btn_close_tb)
+        self.btn_close_tb.clicked.connect(self.close)
+        tb_layout.addWidget(self.btn_close_tb, 0, Qt.AlignVCenter)
         layout.addWidget(titlebar)
 
         # Titlebar drag
@@ -322,6 +326,27 @@ class FilePropertiesDialog(QDialog):
         card_bg = tokens.get("card_bg", "rgba(255,255,255,0.05)")
         # Titlebar text
         self._tokens = tokens
+        if hasattr(self, "btn_close_tb") and self.btn_close_tb:
+            icon_col = "#475569" if is_light else "#cbd5e1"
+            btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
+            btn_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.10)"
+            self.btn_close_tb.setIcon(SvgIconHelper.icon("window_close", icon_col, 12))
+            self.btn_close_tb.setStyleSheet(f"""
+                QPushButton#propTitleCloseBtn {{
+                    background: {btn_bg};
+                    border: 1px solid {btn_border};
+                    border-radius: 6px;
+                    padding: 0px;
+                }}
+                QPushButton#propTitleCloseBtn:hover {{
+                    background: rgba(239, 68, 68, 0.88);
+                    border-color: #ef4444;
+                }}
+                QPushButton#propTitleCloseBtn:pressed {{
+                    background: #dc2626;
+                    border-color: #b91c1c;
+                }}
+            """)
         # Update subtly on next paint
         self.update()
         # Apply stylesheet for inner widgets (labels/buttons) — keep transparent root
@@ -919,9 +944,10 @@ class DeleteConfirmDialog(QDialog):
         if norm:
             scroll_wrap = QFrame(self.root)
             scroll_wrap.setObjectName("chipsWrap")
-            scroll_wrap.setFixedHeight(54)
+            scroll_wrap.setFixedHeight(66)
             wrap_layout = QVBoxLayout(scroll_wrap)
-            wrap_layout.setContentsMargins(6, 6, 6, 6)
+            wrap_layout.setContentsMargins(8, 6, 8, 4)
+            wrap_layout.setSpacing(2)
 
             self.scroll = QScrollArea(scroll_wrap)
             self.scroll.setObjectName("chipsScroll")
@@ -929,6 +955,14 @@ class DeleteConfirmDialog(QDialog):
             self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             self.scroll.setFrameShape(QFrame.NoFrame)
+
+            def _chips_wheel(ev):
+                delta = ev.angleDelta().y() or ev.angleDelta().x()
+                sb = self.scroll.horizontalScrollBar()
+                if sb:
+                    sb.setValue(sb.value() - delta)
+                ev.accept()
+            self.scroll.wheelEvent = _chips_wheel
 
             container = QWidget()
             container.setStyleSheet("background: transparent;")
@@ -1108,17 +1142,29 @@ class DeleteConfirmDialog(QDialog):
             QPushButton#deleteActionBtn:pressed {{
                 background: #b91c1c;
             }}
-            QScrollBar:horizontal {{
-                height: 6px;
+            QScrollArea#chipsScroll QScrollBar:horizontal {{
+                height: 4px;
                 background: transparent;
-                margin: 0;
+                margin: 2px 6px 2px 6px;
                 border: none;
             }}
-            QScrollBar::handle:horizontal {{
-                background: rgba(120,130,150,0.45);
-                border-radius: 3px;
+            QScrollArea#chipsScroll QScrollBar::handle:horizontal {{
+                background: rgba(148, 163, 184, 0.45);
+                border-radius: 2px;
+                min-width: 24px;
             }}
-            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+            QScrollArea#chipsScroll QScrollBar::handle:horizontal:hover {{
+                background: rgba(148, 163, 184, 0.75);
+            }}
+            QScrollArea#chipsScroll QScrollBar::add-line:horizontal,
+            QScrollArea#chipsScroll QScrollBar::sub-line:horizontal {{
+                width: 0px;
+                height: 0px;
+                border: none;
+                background: none;
+            }}
+            QScrollArea#chipsScroll QScrollBar::add-page:horizontal,
+            QScrollArea#chipsScroll QScrollBar::sub-page:horizontal {{
                 background: transparent;
             }}
         """)

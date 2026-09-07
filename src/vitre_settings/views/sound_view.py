@@ -65,9 +65,16 @@ class SoundView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("volume_high", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("Sound & PipeWire"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_col.addWidget(self.title_lbl)
+
+        self.sub_lbl = QLabel(_("Ses düzeyleri, giriş/çıkış cihazları, mikrofon denetimi ve PipeWire ses sunucusu"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
+        b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -86,7 +93,7 @@ class SoundView(QWidget):
         sinks = audio_service.get_sinks()
         for s in sinks:
             icon_name = s.get("icon", "volume_high")
-            ic = SvgIconHelper.icon(icon_name, "#38bdf8", 16)
+            ic = SvgIconHelper.fixed_icon(icon_name, "#38bdf8", 16)
             combo_out.addItem(ic, s.get("label", s.get("name")), s.get("id"))
         combo_out.currentIndexChanged.connect(lambda idx: audio_service.set_default_sink(combo_out.itemData(idx)))
         row_out = SettingRow(_("Output Device"), _("Sound & PipeWire"), combo_out, theme=self.theme)
@@ -122,13 +129,13 @@ class SoundView(QWidget):
             }}
         """)
         btn_mute.setCursor(Qt.PointingHandCursor)
-        btn_mute.setIcon(SvgIconHelper.icon("volume_mute", tokens['btn_text'], 14))
+        btn_mute.setIcon(SvgIconHelper.fixed_icon("volume_mute", tokens['btn_text'], 14))
         btn_mute.setIconSize(QSize(14, 14))
         btn_mute.clicked.connect(self._on_toggle_mute)
         vol_header.addWidget(btn_mute)
 
         btn_test = QPushButton("  Test Sesi Çal")
-        btn_test.setIcon(SvgIconHelper.icon("volume_high", "#ffffff", 14))
+        btn_test.setIcon(SvgIconHelper.fixed_icon("volume_high", "#ffffff", 14))
         btn_test.setIconSize(QSize(14, 14))
         btn_test.setStyleSheet(f"""
             QPushButton {{
@@ -181,7 +188,7 @@ class SoundView(QWidget):
         sources = audio_service.get_sources()
         for src in sources:
             icon_name = src.get("icon", "mic")
-            ic = SvgIconHelper.icon(icon_name, "#38bdf8", 16)
+            ic = SvgIconHelper.fixed_icon(icon_name, "#38bdf8", 16)
             combo_in.addItem(ic, src.get("label", src.get("name")), src.get("id"))
         combo_in.currentIndexChanged.connect(lambda idx: audio_service.set_default_source(combo_in.itemData(idx)))
         row_in = SettingRow(_("Input Device"), "Mikrofon ve giriş kaynakları", combo_in, theme=self.theme)
@@ -217,7 +224,7 @@ class SoundView(QWidget):
             }}
         """)
         btn_in_mute.setCursor(Qt.PointingHandCursor)
-        btn_in_mute.setIcon(SvgIconHelper.icon("mic_off", tokens['btn_text'], 14))
+        btn_in_mute.setIcon(SvgIconHelper.fixed_icon("mic_off", tokens['btn_text'], 14))
         btn_in_mute.setIconSize(QSize(14, 14))
         btn_in_mute.clicked.connect(self._on_toggle_input_mute)
         in_vol_row.addWidget(btn_in_mute)
@@ -247,7 +254,7 @@ class SoundView(QWidget):
         mic_test_row.addStretch(1)
 
         btn_test_mic = QPushButton("  Canlı Test Başlat")
-        btn_test_mic.setIcon(SvgIconHelper.icon("play", tokens['btn_text'], 13))
+        btn_test_mic.setIcon(SvgIconHelper.fixed_icon("play", tokens['btn_text'], 13))
         btn_test_mic.setIconSize(QSize(13, 13))
         btn_test_mic.setStyleSheet(f"""
             QPushButton {{
@@ -345,7 +352,7 @@ class SoundView(QWidget):
                     color: {tokens['btn_hover_text']};
                 }}
             """)
-            btn_prev.setIcon(SvgIconHelper.icon("play", tokens['btn_text'], 12))
+            btn_prev.setIcon(SvgIconHelper.fixed_icon("play", tokens['btn_text'], 12))
             btn_prev.setIconSize(QSize(12, 12))
             btn_prev.setCursor(Qt.PointingHandCursor)
             btn_prev.clicked.connect(lambda _, st=s_type: self._play_preview_sound(st))
@@ -422,7 +429,7 @@ class SoundView(QWidget):
             sl_row.addWidget(val_lbl)
 
             btn_amute = QPushButton(_("Mute"))
-            btn_amute.setIcon(SvgIconHelper.icon("volume_mute", tokens['btn_text'], 13))
+            btn_amute.setIcon(SvgIconHelper.fixed_icon("volume_mute", tokens['btn_text'], 13))
             btn_amute.setIconSize(QSize(13, 13))
             btn_amute.setCursor(Qt.PointingHandCursor)
             btn_amute.setStyleSheet(f"""
@@ -475,7 +482,7 @@ class SoundView(QWidget):
         pw_status_row.addLayout(pw_info, 1)
 
         btn_pw_restart = QPushButton("  Servisi Yeniden Başlat")
-        btn_pw_restart.setIcon(SvgIconHelper.icon("refresh", tokens['btn_text'], 13))
+        btn_pw_restart.setIcon(SvgIconHelper.fixed_icon("refresh", tokens['btn_text'], 13))
         btn_pw_restart.setIconSize(QSize(13, 13))
         btn_pw_restart.setStyleSheet(f"""
             QPushButton {{

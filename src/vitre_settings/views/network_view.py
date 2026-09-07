@@ -3,7 +3,7 @@ Vitre Settings - Network & Internet View (Ağ ve İnternet)
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QGridLayout, QInputDialog, QLineEdit
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QGridLayout, QInputDialog, QLineEdit, QSizePolicy
 )
 from PySide6.QtCore import Qt, QTimer, QSize
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
@@ -66,9 +66,16 @@ class NetworkView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("wifi", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("Network & Internet"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_col.addWidget(self.title_lbl)
+
+        self.sub_lbl = QLabel(_("Wi-Fi ağları, Ethernet bağlantıları, IP yapılandırması ve internet erişimi"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
+        b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -130,6 +137,9 @@ class NetworkView(QWidget):
                 sig_str = f"Sinyal: %{network_service.signal_strength} • IP: {hw_info['ipv4']} • Ağ Geçidi: {hw_info['gateway']}"
                 c_sub = QLabel(sig_str)
                 c_sub.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+                c_sub.setWordWrap(True)
+                c_sub.setMinimumWidth(0)
+                c_sub.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
                 c_info.addWidget(c_sub)
                 cf_layout.addLayout(c_info, 1)
 
@@ -151,7 +161,7 @@ class NetworkView(QWidget):
                     }}
                 """)
                 btn_disc.setCursor(Qt.PointingHandCursor)
-                btn_disc.setIcon(SvgIconHelper.icon("close", tokens['danger'], 12))
+                btn_disc.setIcon(SvgIconHelper.fixed_icon("close", tokens['danger'], 12))
                 btn_disc.setIconSize(QSize(12, 12))
                 btn_disc.clicked.connect(self._on_disconnect_wifi)
                 cf_layout.addWidget(btn_disc)
@@ -182,7 +192,7 @@ class NetworkView(QWidget):
                 }}
             """)
             self.btn_refresh.setCursor(Qt.PointingHandCursor)
-            self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", tokens['btn_text'], 13))
+            self.btn_refresh.setIcon(SvgIconHelper.fixed_icon("refresh", tokens['btn_text'], 13))
             self.btn_refresh.setIconSize(QSize(13, 13))
             self.btn_refresh.clicked.connect(self._on_refresh_wifi)
             avail_header.addWidget(self.btn_refresh)
@@ -256,6 +266,10 @@ class NetworkView(QWidget):
         card_adv = SettingCard(theme=self.theme)
         adv_grid = QGridLayout()
         adv_grid.setSpacing(8)
+        adv_grid.setColumnStretch(0, 0)
+        adv_grid.setColumnStretch(1, 1)
+        adv_grid.setColumnStretch(2, 0)
+        adv_grid.setColumnStretch(3, 1)
 
         adv_data = [
             ("IPv4 Adresi:", hw_info.get("ipv4", "192.168.1.105")),
@@ -273,8 +287,12 @@ class NetworkView(QWidget):
             col = (idx % 2) * 2
             lbl = QLabel(f"<b>{label}</b>")
             lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+            lbl.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
             v = QLabel(val)
             v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+            v.setWordWrap(True)
+            v.setMinimumWidth(0)
+            v.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             adv_grid.addWidget(lbl, row, col)
             adv_grid.addWidget(v, row, col + 1)
 
@@ -343,7 +361,7 @@ class NetworkView(QWidget):
             }}
         """)
         btn.setCursor(Qt.PointingHandCursor)
-        btn.setIcon(SvgIconHelper.icon("link", tokens['btn_text'], 12))
+        btn.setIcon(SvgIconHelper.fixed_icon("link", tokens['btn_text'], 12))
         btn.setIconSize(QSize(12, 12))
         btn.clicked.connect(lambda: self._on_connect_network(name, security))
         layout.addWidget(btn)
@@ -387,6 +405,9 @@ class NetworkView(QWidget):
 
         s_lbl = QLabel(sub)
         s_lbl.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        s_lbl.setWordWrap(True)
+        s_lbl.setMinimumWidth(0)
+        s_lbl.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         info.addWidget(s_lbl)
         layout.addLayout(info, 1)
 
@@ -409,202 +430,7 @@ class NetworkView(QWidget):
                 }}
             """)
             btn.setCursor(Qt.PointingHandCursor)
-            btn.setIcon(SvgIconHelper.icon("sliders", tokens['btn_text'], 12))
-            btn.setIconSize(QSize(12, 12))
-            layout.addWidget(btn)
-
-        return item
-
-        self.sec_vpn = QLabel("Sanal Özel Ağ (VPN)")
-        self.sec_vpn.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(self.sec_vpn)
-
-        card_vpn = SettingCard(theme=self.theme)
-        self.sw_vpn = ToggleSwitch(False)
-        row_vpn = SettingRow("VPN Bağlantısı", "Güvenli şifreli ağ tüneli (WireGuard / OpenVPN)", self.sw_vpn, theme=self.theme)
-        card_vpn.add_widget(row_vpn)
-        layout.addWidget(card_vpn)
-
-        # 5. Mobile Hotspot & Airplane Mode
-        self.sec_hotspot = QLabel("Mobil Etkin Nokta ve Uçak Modu")
-        self.sec_hotspot.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(self.sec_hotspot)
-
-        card_modes = SettingCard(theme=self.theme)
-        self.sw_hotspot = ToggleSwitch(network_service.hotspot_enabled)
-        self.sw_hotspot.toggled.connect(self._on_toggle_hotspot)
-        row_hotspot = SettingRow("İnternet Paylaşımı (Hotspot)", "Ağ Adı: Artan Linux-Hotspot • Wi-Fi Paylaşımı", self.sw_hotspot, theme=self.theme)
-        card_modes.add_widget(row_hotspot)
-        card_modes.add_separator()
-
-        self.sw_airplane = ToggleSwitch(network_service.airplane_mode)
-        self.sw_airplane.toggled.connect(self._on_toggle_airplane)
-        row_airplane = SettingRow("Uçak Modu", "Wi-Fi, Bluetooth ve tüm kablosuz iletişimi anında kapatır", self.sw_airplane, theme=self.theme)
-        card_modes.add_widget(row_airplane)
-        layout.addWidget(card_modes)
-
-        # 6. Advanced Hardware & Network Info Card
-        self.sec_adv = QLabel("Gelişmiş Ağ ve Donanım Bilgileri")
-        self.sec_adv.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(self.sec_adv)
-
-        card_adv = SettingCard(theme=self.theme)
-        adv_grid = QGridLayout()
-        adv_grid.setSpacing(8)
-
-        adv_data = [
-            ("IPv4 Adresi:", hw_info.get("ipv4", "192.168.1.105")),
-            ("Alt Ağ Maskesi:", hw_info.get("subnet", "255.255.255.0")),
-            ("Ağ Geçidi (Gateway):", hw_info.get("gateway", "192.168.1.1")),
-            ("DNS Sunucuları:", hw_info.get("dns", "1.1.1.1, 8.8.8.8")),
-            ("Fiziksel MAC:", hw_info.get("mac", "00:E0:4C:68:01:23")),
-            ("Donanım Adaptörü:", hw_info.get("adapter", "Intel Wi-Fi 6 AX201 160MHz")),
-            ("Kernel Sürücüsü:", hw_info.get("driver", "iwlwifi (Debian Linux)")),
-            ("Bağlantı Türü:", network_service.connection_type.upper()),
-        ]
-
-        for idx, (label, val) in enumerate(adv_data):
-            row = idx // 2
-            col = (idx % 2) * 2
-            lbl = QLabel(f"<b>{label}</b>")
-            lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-            v = QLabel(val)
-            v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
-            adv_grid.addWidget(lbl, row, col)
-            adv_grid.addWidget(v, row, col + 1)
-
-        card_adv.add_widget(self._wrap_layout(adv_grid))
-        layout.addWidget(card_adv)
-
-        layout.addStretch(1)
-
-    def _wrap_layout(self, l) -> QWidget:
-        w = QWidget()
-        w.setLayout(l)
-        return w
-
-    def _create_network_item(self, name: str, sub: str, icon: str, security: str, tokens: dict) -> QWidget:
-        item = QFrame()
-        item.setObjectName("netRow")
-        item.setStyleSheet(f"""
-            QFrame#netRow {{
-                background: {tokens['row_bg']};
-                border: 1px solid {tokens['row_border']};
-                border-radius: 8px;
-            }}
-            QFrame#netRow:hover {{
-                background: {tokens['row_hover_bg']};
-            }}
-            QFrame#netRow > QLabel {{
-                background: transparent;
-                border: none;
-            }}
-        """)
-        layout = QHBoxLayout(item)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(12)
-
-        i_lbl = QLabel()
-        i_lbl.setStyleSheet("background: transparent; border: none;")
-        i_lbl.setPixmap(SvgIconHelper.pixmap(icon if icon else "wifi", tokens['accent'], 18))
-        layout.addWidget(i_lbl)
-
-        info = QVBoxLayout()
-        info.setSpacing(2)
-        t_lbl = QLabel(name)
-        t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-        s_lbl = QLabel(f"Sinyal: {sub}")
-        s_lbl.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        info.addWidget(t_lbl)
-        info.addWidget(s_lbl)
-        layout.addLayout(info, 1)
-
-        btn = QPushButton("  Bağlan")
-        btn.setStyleSheet(f"""
-            QPushButton {{
-                background: {tokens['btn_bg']};
-                border: 1px solid {tokens['btn_border']};
-                color: {tokens['btn_text']};
-                min-height: 28px;
-                padding: 4px 12px;
-                border-radius: 6px;
-                font-size: 12px;
-                font-weight: 600;
-            }}
-            QPushButton:hover {{
-                background: {tokens['btn_hover_bg']};
-                border-color: {tokens['btn_hover_border']};
-                color: {tokens['btn_hover_text']};
-            }}
-        """)
-        btn.setCursor(Qt.PointingHandCursor)
-        btn.setIcon(SvgIconHelper.icon("link", tokens['btn_text'], 12))
-        btn.setIconSize(QSize(12, 12))
-        btn.clicked.connect(lambda: self._on_connect_network(name, security))
-        layout.addWidget(btn)
-
-        return item
-
-    def _create_device_item(self, icon: str, title: str, sub: str, action_txt: str, badge_txt: str, tokens: dict) -> QWidget:
-        item = QFrame()
-        item.setObjectName("devRow")
-        item.setStyleSheet(f"""
-            QFrame#devRow {{
-                background: {tokens['row_bg']};
-                border: 1px solid {tokens['row_border']};
-                border-radius: 8px;
-            }}
-            QFrame#devRow > QLabel {{
-                background: transparent;
-                border: none;
-            }}
-        """)
-        layout = QHBoxLayout(item)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(12)
-
-        i_lbl = QLabel()
-        i_lbl.setStyleSheet("background: transparent; border: none;")
-        i_lbl.setPixmap(SvgIconHelper.pixmap(icon if icon else "network", tokens['accent'], 20))
-        layout.addWidget(i_lbl)
-
-        info = QVBoxLayout()
-        info.setSpacing(2)
-        title_row = QHBoxLayout()
-        t_lbl = QLabel(title)
-        t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-        title_row.addWidget(t_lbl)
-        if badge_txt:
-            b = StatusBadge(badge_txt, "success" if badge_txt == "Bağlı" else "info", theme=self.theme)
-            title_row.addWidget(b)
-        title_row.addStretch(1)
-        info.addLayout(title_row)
-
-        s_lbl = QLabel(sub)
-        s_lbl.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        info.addWidget(s_lbl)
-        layout.addLayout(info, 1)
-
-        if action_txt:
-            btn = QPushButton(f"  {action_txt}")
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {tokens['btn_bg']};
-                    border: 1px solid {tokens['btn_border']};
-                    color: {tokens['btn_text']};
-                    min-height: 28px;
-                    padding: 4px 12px;
-                    border-radius: 6px;
-                    font-size: 12px;
-                }}
-                QPushButton:hover {{
-                    background: {tokens['btn_hover_bg']};
-                    border-color: {tokens['btn_hover_border']};
-                    color: {tokens['btn_hover_text']};
-                }}
-            """)
-            btn.setCursor(Qt.PointingHandCursor)
-            btn.setIcon(SvgIconHelper.icon("sliders", tokens['btn_text'], 12))
+            btn.setIcon(SvgIconHelper.fixed_icon("sliders", tokens['btn_text'], 12))
             btn.setIconSize(QSize(12, 12))
             layout.addWidget(btn)
 

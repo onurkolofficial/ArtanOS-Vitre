@@ -9,13 +9,44 @@ from typing import Optional, List, Tuple
 
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLabel, QLineEdit, QFrame,
-    QCompleter, QFileSystemModel
+    QCompleter, QFileSystemModel, QApplication
 )
-from PySide6.QtCore import Qt, Signal, QSize, QPoint
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect, QEvent
 from PySide6.QtGui import QKeyEvent, QIcon
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+
+
+class PathLineEdit(QLineEdit):
+    """
+    Editable path input with Escape cancel and focus-out notification.
+    """
+    focus_lost = Signal()
+    escape_pressed = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_MacShowFocusRect, False)
+
+    def keyPressEvent(self, event: QKeyEvent):
+        if event.key() == Qt.Key_Escape:
+            c = self.completer()
+            if c and c.popup() and c.popup().isVisible():
+                c.popup().hide()
+                event.accept()
+                return
+            self.escape_pressed.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        c = self.completer()
+        if c and c.popup() and c.popup().isVisible():
+            return
+        self.focus_lost.emit()
 
 
 class BreadcrumbBar(QFrame):
@@ -32,6 +63,7 @@ class BreadcrumbBar(QFrame):
 
         self._current_path: Path = Path.home()
         self._is_editing: bool = False
+        self._filter_installed: bool = False
 
         self._init_ui()
         self.update_theme(self.theme)
@@ -49,10 +81,12 @@ class BreadcrumbBar(QFrame):
         self.layout.addWidget(self.pills_widget, 1)
 
         # 2. Editable Path Input (Hidden by default)
-        self.path_input = QLineEdit(self)
+        self.path_input = PathLineEdit(self)
         self.path_input.setObjectName("pathInput")
         self.path_input.hide()
         self.path_input.returnPressed.connect(self._on_input_return)
+        self.path_input.focus_lost.connect(self.stop_editing)
+        self.path_input.escape_pressed.connect(self.stop_editing)
         
         # Setup path auto-completer
         completer_model = QFileSystemModel(self.path_input)
@@ -125,7 +159,7 @@ class BreadcrumbBar(QFrame):
             
             # If home, add home icon
             if i == 0 and is_in_home:
-                btn.setIcon(SvgIconHelper.icon("home", "#38bdf8" if mode == "dark" else "#0284c7", 12))
+                btn.setIcon(SvgIconHelper.fixed_icon("home", "#38bdf8" if mode == "dark" else "#0284c7", 12))
                 btn.setIconSize(QSize(12, 12))
 
             # Is active current dir
@@ -140,18 +174,85 @@ class BreadcrumbBar(QFrame):
         if path != self._current_path:
             self.path_selected.emit(path)
 
+    def _install_event_filter(self):
+        if not self._filter_installed:
+            app = QApplication.instance()
+            if app:
+                app.installEventFilter(self)
+                self._filter_installed = True
+
+    def _remove_event_filter(self):
+        if self._filter_installed:
+            app = QApplication.instance()
+            if app:
+                try:
+                    app.removeEventFilter(self)
+                except Exception:
+                    pass
+            self._filter_installed = False
+
     def start_editing(self):
+        if self._is_editing:
+            return
         self._is_editing = True
         self.pills_widget.hide()
         self.path_input.setText(str(self._current_path))
         self.path_input.show()
         self.path_input.setFocus()
         self.path_input.selectAll()
+        self._install_event_filter()
 
     def stop_editing(self):
+        if not self._is_editing:
+            return
         self._is_editing = False
+        self._remove_event_filter()
+        self.path_input.setText(str(self._current_path))
+        # Clear focus from path_input and the window so Qt does not auto-advance
+        # focus to the next focusable widget (e.g. search_input) when path_input is hidden
+        if self.path_input.hasFocus():
+            self.path_input.clearFocus()
+            win = self.window()
+            if win:
+                win.clearFocus()
         self.path_input.hide()
         self.pills_widget.show()
+
+    def eventFilter(self, watched, event):
+        if self._is_editing and event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+            pos = None
+            if hasattr(event, "globalPosition"):
+                pos = event.globalPosition().toPoint()
+            elif hasattr(event, "globalPos"):
+                pos = event.globalPos()
+
+            if pos is not None:
+                # If click is inside BreadcrumbBar itself, continue editing
+                if self.isVisible():
+                    bar_rect = QRect(self.mapToGlobal(QPoint(0, 0)), self.size())
+                    if bar_rect.contains(pos):
+                        return super().eventFilter(watched, event)
+
+                # If click is inside completer popup, continue editing
+                c = self.path_input.completer()
+                if c and c.popup() and c.popup().isVisible():
+                    popup = c.popup()
+                    pop_rect = QRect(popup.mapToGlobal(QPoint(0, 0)), popup.size())
+                    if pop_rect.contains(pos):
+                        return super().eventFilter(watched, event)
+
+            # Click was outside breadcrumb bar and outside completer popup -> revert
+            self.stop_editing()
+
+        return super().eventFilter(watched, event)
+
+    def hideEvent(self, event):
+        self.stop_editing()
+        super().hideEvent(event)
+
+    def closeEvent(self, event):
+        self.stop_editing()
+        super().closeEvent(event)
 
     def _on_input_return(self):
         text = self.path_input.text().strip()

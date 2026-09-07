@@ -58,6 +58,7 @@ class Desktop(QWidget):
         self.setAcceptDrops(True)
         self.setCursor(cursor_service.cursor("arrow"))
         cursor_service.cursor_changed.connect(lambda *args: self.setCursor(cursor_service.cursor("arrow")))
+        cursor_service.install_global_cursor_filter(QApplication.instance())
 
         # 1. Background wallpaper (lowest z)
         self.wallpaper = WallpaperLayer(theme, self)
@@ -382,14 +383,15 @@ class Desktop(QWidget):
 
         # Show notification popup
         if getattr(self, "_shell_ready", False) and self.bridge and hasattr(self.bridge, "show_notification"):
-            ws_num = ws_idx + 1
-            self.bridge.show_notification({
-                "app_name": "Artan Linux",
-                "summary": _("Workspace Switched"),
-                "body": _("Switched to Workspace {num}").format(num=ws_num),
-                "icon": "layers",
-                "timeout_ms": 2000,
-            })
+            if config.get("notifications.allEvents", False):
+                ws_num = ws_idx + 1
+                self.bridge.show_notification({
+                    "app_name": "Artan Linux",
+                    "summary": _("Workspace Switched"),
+                    "body": _("Switched to Workspace {num}").format(num=ws_num),
+                    "icon": "layers",
+                    "timeout_ms": 10000,
+                })
 
     def _on_battery_changed(self, data):
         """Auto-disable blur and shadows when power-saver mode is activated.
@@ -566,6 +568,10 @@ class Desktop(QWidget):
                     w.raise_()
         else:
             self.blur_overlay.fade_out(160)
+
+    def raise_notifications(self):
+        if hasattr(self, "notif_stack") and self.notif_stack and getattr(self.notif_stack, "cards", None):
+            self.notif_stack.raise_()
 
     def toggle_launcher(self):
         self._hide_flyouts()
@@ -817,6 +823,9 @@ class Desktop(QWidget):
         self._update_background_blur()
 
     def show_desktop_context_menu(self, global_pos: QPoint):
+        if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
+            self.launcher.animate_close()
+            return
         self._hide_flyouts()
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.clear_active_focus()
@@ -863,7 +872,7 @@ class Desktop(QWidget):
             return True
         return self._orig_bridge_launch(app_id_or_exec)
 
-    def open_embedded_app(self, app_id_or_exec: str) -> bool:
+    def open_embedded_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
         """Opens or focuses native in-process embedded applications."""
         clean_id = (app_id_or_exec or "").strip().lower()
         if "settings" in clean_id or "preferences" in clean_id:
@@ -873,7 +882,8 @@ class Desktop(QWidget):
                 title=f"{_('Vitre Settings')} - {_('Control Center')}",
                 content_factory=lambda: create_settings_widget(start_tab="home"),
                 icon_name="settings",
-                initial_size=QSize(1120, 720)
+                initial_size=QSize(1240, 720),
+                force_new=force_new
             )
             return True
         elif "terminal" in clean_id:
@@ -883,7 +893,8 @@ class Desktop(QWidget):
                 title=_("Terminal"),
                 content_factory=lambda: create_terminal_widget(),
                 icon_name="terminal",
-                initial_size=QSize(860, 540)
+                initial_size=QSize(860, 540),
+                force_new=force_new
             )
             return True
         elif "files" in clean_id or "nautilus" in clean_id or "thunar" in clean_id or "file-manager" in clean_id:
@@ -905,7 +916,8 @@ class Desktop(QWidget):
                 title=title_str,
                 content_factory=lambda: create_files_widget(initial_path=target_path),
                 icon_name="folder",
-                initial_size=QSize(960, 600)
+                initial_size=QSize(960, 600),
+                force_new=force_new
             )
             return True
         elif "store" in clean_id or "software" in clean_id:
@@ -915,7 +927,8 @@ class Desktop(QWidget):
                 title=_("Vitre Store"),
                 content_factory=lambda: create_store_widget(),
                 icon_name="store",
-                initial_size=QSize(1040, 680)
+                initial_size=QSize(1040, 680),
+                force_new=force_new
             )
             return True
         return False
@@ -930,7 +943,7 @@ class Desktop(QWidget):
                 title=f"{_('Vitre Settings')} - {_('Control Center')}",
                 content_factory=lambda: create_settings_widget(start_tab="home"),
                 icon_name="settings",
-                initial_size=QSize(1120, 720)
+                initial_size=QSize(1240, 720)
             )
             return True
         elif "terminal" in clean_id:
@@ -1002,34 +1015,20 @@ class Desktop(QWidget):
             self.dock.update_active_app(app_id)
 
     def _create_desktop_folder(self):
+        from src.vitre_files.operations import FileOperations
         desktop_dir = Path.home() / "Desktop"
-        desktop_dir.mkdir(parents=True, exist_ok=True)
-        i = 1
-        while (desktop_dir / f"Yeni Klasör {i}" if i > 1 else desktop_dir / "Yeni Klasör").exists():
-            i += 1
-        target = desktop_dir / f"Yeni Klasör {i}" if i > 1 else desktop_dir / "Yeni Klasör"
-        target.mkdir(exist_ok=True)
-        self.bridge.show_notification({
-            "app_name": "Artan Linux",
-            "summary": _("Folder Created"),
-            "body": target.name,
-            "timeout_ms": 3000,
-        })
+        target = FileOperations.create_folder(desktop_dir)
+        if target:
+            if hasattr(self, "shortcuts") and self.shortcuts:
+                self.shortcuts.load_desktop_items()
 
     def _create_desktop_doc(self):
+        from src.vitre_files.operations import FileOperations
         desktop_dir = Path.home() / "Desktop"
-        desktop_dir.mkdir(parents=True, exist_ok=True)
-        i = 1
-        while (desktop_dir / f"Yeni Belge {i}.txt" if i > 1 else desktop_dir / "Yeni Belge.txt").exists():
-            i += 1
-        target = desktop_dir / f"Yeni Belge {i}.txt" if i > 1 else desktop_dir / "Yeni Belge.txt"
-        target.write_text("", encoding="utf-8")
-        self.bridge.show_notification({
-            "app_name": "Artan Linux",
-            "summary": _("Document Created"),
-            "body": target.name,
-            "timeout_ms": 3000,
-        })
+        target = FileOperations.create_file(desktop_dir, name="Yeni Belge.txt")
+        if target:
+            if hasattr(self, "shortcuts") and self.shortcuts:
+                self.shortcuts.load_desktop_items()
 
     def on_snapshot(self, state: dict):
         for p in self.panels:
@@ -1323,6 +1322,8 @@ class Desktop(QWidget):
                         new_y = max(8, min(self.shortcuts.height() - btn.height() - 8, base_offset.y() + delta.y()))
                         btn.move(new_x, new_y)
                     self.shortcuts.snap_buttons_to_grid(moved_buttons)
+                    if hasattr(self.shortcuts, "save_shortcut_positions"):
+                        self.shortcuts.save_shortcut_positions()
                 event.acceptProposedAction()
                 return
             else:
@@ -1359,12 +1360,14 @@ class Desktop(QWidget):
             self.top_panel.raise_()
 
         # 2. Notification stack: top-right, strictly below the top panel
-        top_offset = (self.top_panel.geometry().bottom() + 10) if self.top_panel else 12
-        w, h = 320, 320
-        self.notif_stack.setGeometry(
-            self.width() - w - 12, top_offset, w, self.height() - top_offset - 12
-        )
-        self.notif_stack.raise_()
+        if hasattr(self, "notif_stack") and self.notif_stack:
+            if hasattr(self.notif_stack, "_update_geometry"):
+                self.notif_stack._update_geometry()
+            else:
+                top_offset = (self.top_panel.geometry().bottom() + 10) if self.top_panel else 12
+                w = 340
+                self.notif_stack.setGeometry(self.width() - w - 16, top_offset, w, 200)
+            self.notif_stack.raise_()
 
         # 3. Dock (Dual Mode)
         if self.dock:
@@ -1452,6 +1455,7 @@ def main():
 
     theme = Theme(config)
     theme.apply(app)
+    cursor_service.install_global_cursor_filter(app)
 
     bridge = ServiceBridge(poll_ms=1000)
 

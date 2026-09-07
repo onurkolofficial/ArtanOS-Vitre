@@ -43,6 +43,21 @@ class VitreWindowManager(QObject):
             self.active_workspace = 0
         self._active_window_per_ws: Dict[int, Optional[VitreWindowContainer]] = {}
 
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("shadows_changed", self._on_shadows_changed)
+        except Exception:
+            pass
+
+    def _on_shadows_changed(self, enabled: bool):
+        """Updates window drop shadow effects across all open window containers."""
+        for container in list(self.containers):
+            if container:
+                try:
+                    container.set_shadow_enabled(enabled)
+                except Exception:
+                    pass
+
     def open_app(
         self,
         app_id: str,
@@ -57,13 +72,11 @@ class VitreWindowManager(QObject):
         - Single-instance apps (Settings, Store): if already open -> restores & brings to front.
         - Multi-instance apps (Terminal, Files, etc.): creates a new window instance with staggered positioning.
         """
-        existing_windows = self.get_windows_for_app(app_id)
+        existing_windows = self.get_windows_for_app(app_id, workspace=self.active_workspace)
 
-        # Single-instance apps rule (Ayarlar ve Mağaza hariç diğerleri çoklu açılır)
+        # Single-instance per-workspace apps rule (Ayarlar ve Mağaza her çalışma alanında en fazla bir adet açılır)
         if not force_new and app_id in SINGLE_INSTANCE_APPS and existing_windows:
             container = existing_windows[-1]
-            if getattr(container, "workspace", 0) != self.active_workspace:
-                self.set_workspace(getattr(container, "workspace", 0))
             if container.window_state == WindowState.MINIMIZED:
                 container.show()
                 container.restore()
@@ -145,6 +158,10 @@ class VitreWindowManager(QObject):
             if hasattr(container, "activateWindow"):
                 container.activateWindow()
 
+        # Keep notifications always on top of windows
+        if hasattr(self.desktop, "raise_notifications"):
+            self.desktop.raise_notifications()
+
     def clear_active_focus(self):
         """Clears active focus from all windows when clicking desktop wallpaper or empty area."""
         for win in self.containers:
@@ -194,6 +211,9 @@ class VitreWindowManager(QObject):
                 for dlg in getattr(win, "child_dialogs", []):
                     if dlg and hasattr(dlg, "hide"):
                         dlg.hide()
+
+        if hasattr(self.desktop, "raise_notifications"):
+            self.desktop.raise_notifications()
 
         self.active_workspace = ws_idx
 
@@ -290,25 +310,9 @@ class VitreWindowManager(QObject):
         """
         Toggles or cycles application window(s) when clicking dock icon:
         - If windows exist on current workspace: cycles/minimizes/restores.
-        - If single-instance app on another workspace: switches workspace & focuses.
         - If 0 windows on current workspace: opens a new instance on current workspace.
         """
         app_windows_current = self.get_windows_for_app(app_id, workspace=self.active_workspace)
-        all_app_windows = self.get_windows_for_app(app_id)
-
-        if not app_windows_current and all_app_windows:
-            if app_id in SINGLE_INSTANCE_APPS:
-                target_container = all_app_windows[-1]
-                target_ws = getattr(target_container, "workspace", 0)
-                self.set_workspace(target_ws)
-                if target_container.window_state == WindowState.MINIMIZED:
-                    target_container.show()
-                    target_container.restore()
-                self.activate_window(target_container)
-                return
-            # For multi-instance apps, open on current workspace
-            self.open_app(app_id, title, content_factory, icon_name, initial_size)
-            return
 
         if not app_windows_current:
             self.open_app(app_id, title, content_factory, icon_name, initial_size)

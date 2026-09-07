@@ -210,43 +210,49 @@ class IconsView(QWidget):
         self.banner.setObjectName("iconsHeroBanner")
         self.banner.setStyleSheet(f"""
             QFrame#iconsHeroBanner {{
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(56, 189, 248, 0.15), stop:1 rgba(99, 102, 241, 0.08));
-                border: 1px solid rgba(56, 189, 248, 0.25);
-                border-radius: 14px;
-                padding: 14px 20px;
+                background: {tokens['banner_bg']};
+                border: 1px solid {tokens['banner_border']};
+                border-radius: 12px;
             }}
         """)
         b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(8, 6, 8, 6)
-        b_layout.setSpacing(14)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
 
-        b_icon = QLabel()
-        b_icon.setFixedSize(36, 36)
-        b_icon.setPixmap(SvgIconHelper.pixmap("app", "#38bdf8", 32))
-        b_icon.setStyleSheet("background: transparent; border: none;")
-        b_layout.addWidget(b_icon)
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(48, 48)
+        self.icon_lbl.setStyleSheet(f"""
+            QLabel {{
+                background: {tokens['banner_icon_bg']};
+                border: none;
+                border-radius: 10px;
+            }}
+        """)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("app", tokens['banner_icon_fg'], 26))
+        b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
         b_text_box = QVBoxLayout()
         b_text_box.setSpacing(2)
-        b_title = QLabel("Simgeler & Simge Paketleri")
-        b_title.setStyleSheet(f"font-size: 17px; font-weight: 800; color: {tokens['text_main']}; background: transparent; border: none;")
-        b_desc = QLabel("Masaüstü, dosya yöneticisi ve dockbar için tema tercihlerini özelleştirin.")
-        b_desc.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        b_text_box.addWidget(b_title)
-        b_text_box.addWidget(b_desc)
+        self.title_lbl = QLabel("Simgeler & Simge Paketleri")
+        self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+        self.sub_lbl = QLabel("Masaüstü, dosya yöneticisi ve dock için tema tercihlerini özelleştirin.")
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        b_text_box.addWidget(self.title_lbl)
+        b_text_box.addWidget(self.sub_lbl)
         b_layout.addLayout(b_text_box, 1)
 
         self.lbl_active_pill = QLabel(f"Aktif: {SvgIconHelper.get_theme_data()['name']}")
-        self.lbl_active_pill.setStyleSheet("""
-            background: rgba(56, 189, 248, 0.2);
-            border: 1px solid #38bdf8;
+        self.lbl_active_pill.setStyleSheet(f"""
+            background: {tokens['highlight_bg']};
+            border: 1px solid {tokens['accent']};
             border-radius: 8px;
-            color: #38bdf8;
+            color: {tokens['accent']};
             font-size: 11.5px;
             font-weight: 700;
             padding: 4px 12px;
         """)
-        b_layout.addWidget(self.lbl_active_pill)
+        b_layout.addWidget(self.lbl_active_pill, 0, Qt.AlignVCenter)
         layout.addWidget(self.banner)
 
         # -------------------------------------------------------------
@@ -400,6 +406,34 @@ class IconsView(QWidget):
 
     def update_theme(self, theme=None):
         self.theme = theme
+        tokens = get_theme_tokens(self.theme)
+        if hasattr(self, "banner"):
+            self.banner.setStyleSheet(f"""
+                QFrame#iconsHeroBanner {{
+                    background: {tokens['banner_bg']};
+                    border: 1px solid {tokens['banner_border']};
+                    border-radius: 12px;
+                }}
+            """)
+            self.icon_lbl.setStyleSheet(f"""
+                QLabel {{
+                    background: {tokens['banner_icon_bg']};
+                    border: none;
+                    border-radius: 10px;
+                }}
+            """)
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("app", tokens['banner_icon_fg'], 26))
+            self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+            self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+            self.lbl_active_pill.setStyleSheet(f"""
+                background: {tokens['highlight_bg']};
+                border: 1px solid {tokens['accent']};
+                border-radius: 8px;
+                color: {tokens['accent']};
+                font-size: 11.5px;
+                font-weight: 700;
+                padding: 4px 12px;
+            """)
         for card in self.pack_cards.values():
             card.theme = theme
             card.update_card_style()

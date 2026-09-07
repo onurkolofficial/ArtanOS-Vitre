@@ -18,7 +18,7 @@ class Theme:
         # Color palettes matching Web style.css tokens
         if self.mode == "light":
             self.bg = t.get("backgroundColorLight", "#f4f4f5")
-            # Artırılmış şeffaflık — sadece aydınlık tema (panel/menü daha şeffaf)
+            # Increased transparency — light theme only (panels/menus are more transparent)
             self.surface = t.get("surfaceColorLight", "rgba(255, 255, 255, 0.42)")
             self.surface_solid = "#ffffff"
             self.surface_hover = "rgba(255, 255, 255, 0.58)"

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
-    QGridLayout, QProgressBar, QApplication
+    QGridLayout, QProgressBar, QApplication, QSizePolicy
 )
 from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QPainter, QPainterPath, QLinearGradient, QColor, QPen, QBrush
@@ -135,6 +135,8 @@ class NeofetchCard(QFrame):
 
         # Prompt Title: user@hostname: ~ (artanfetch)
         self.lbl_term_title = QLabel("artan@artan-desktop: ~ (artanfetch)")
+        self.lbl_term_title.setMinimumWidth(0)
+        self.lbl_term_title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.lbl_term_title.setStyleSheet(f"""
             font-family: monospace, "Fira Code", "Courier New";
             font-size: 11.5px;
@@ -150,7 +152,7 @@ class NeofetchCard(QFrame):
         # Action: Copy Text Output Button
         self.btn_copy = QPushButton("  Çıktıyı Kopyala")
         self.btn_copy.setCursor(Qt.PointingHandCursor)
-        self.btn_copy.setIcon(SvgIconHelper.icon("copy", tokens['btn_text'], 13))
+        self.btn_copy.setIcon(SvgIconHelper.fixed_icon("copy", tokens['btn_text'], 13))
         self.btn_copy.setIconSize(QSize(13, 13))
         self.btn_copy.setStyleSheet(f"""
             QPushButton {{
@@ -174,7 +176,7 @@ class NeofetchCard(QFrame):
         # Action: Open in Terminal Button
         self.btn_open_term = QPushButton("  Terminalde Aç")
         self.btn_open_term.setCursor(Qt.PointingHandCursor)
-        self.btn_open_term.setIcon(SvgIconHelper.icon("terminal", tokens['btn_text'], 13))
+        self.btn_open_term.setIcon(SvgIconHelper.fixed_icon("terminal", tokens['btn_text'], 13))
         self.btn_open_term.setIconSize(QSize(13, 13))
         self.btn_open_term.setStyleSheet(f"""
             QPushButton {{
@@ -200,7 +202,7 @@ class NeofetchCard(QFrame):
         self.btn_refresh.setFixedSize(26, 26)
         self.btn_refresh.setToolTip("Bilgileri Yenile")
         self.btn_refresh.setCursor(Qt.PointingHandCursor)
-        self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", tokens['btn_text'], 13))
+        self.btn_refresh.setIcon(SvgIconHelper.fixed_icon("refresh", tokens['btn_text'], 13))
         self.btn_refresh.setIconSize(QSize(13, 13))
         self.btn_refresh.setStyleSheet(f"""
             QPushButton {{
@@ -238,6 +240,9 @@ class NeofetchCard(QFrame):
         left_col.addWidget(self.logo_widget, 0, Qt.AlignHCenter)
 
         self.lbl_brand_name = QLabel("Artan Linux 1.0.0.202609")
+        self.lbl_brand_name.setWordWrap(True)
+        self.lbl_brand_name.setMinimumWidth(0)
+        self.lbl_brand_name.setAlignment(Qt.AlignCenter)
         self.lbl_brand_name.setStyleSheet(f"""
             font-size: 13.5px;
             font-weight: 700;
@@ -248,6 +253,9 @@ class NeofetchCard(QFrame):
         left_col.addWidget(self.lbl_brand_name, 0, Qt.AlignHCenter)
 
         self.lbl_brand_sub = QLabel("Vitre Desktop Environment")
+        self.lbl_brand_sub.setWordWrap(True)
+        self.lbl_brand_sub.setMinimumWidth(0)
+        self.lbl_brand_sub.setAlignment(Qt.AlignCenter)
         self.lbl_brand_sub.setStyleSheet(f"""
             font-size: 11px;
             color: {tokens['text_secondary']};
@@ -269,6 +277,8 @@ class NeofetchCard(QFrame):
 
         # Header user@host
         self.lbl_user_host = QLabel("artan@artan-desktop")
+        self.lbl_user_host.setWordWrap(True)
+        self.lbl_user_host.setMinimumWidth(0)
         self.lbl_user_host.setStyleSheet(f"""
             font-size: 14px;
             font-weight: 700;
@@ -282,9 +292,13 @@ class NeofetchCard(QFrame):
         self.grid = QGridLayout()
         self.grid.setHorizontalSpacing(14)
         self.grid.setVerticalSpacing(6)
+        self.grid.setColumnStretch(0, 0)
+        self.grid.setColumnStretch(1, 1)
 
         self.spec_labels = {}
         fields = [
+            ("developer", "Geliştirici:"),
+            ("country", "Geliştirilen Ülke:"),
             ("os", "İşletim Sistemi (OS):"),
             ("host", "Cihaz (Host):"),
             ("kernel", "Linux Çekirdeği:"),
@@ -304,21 +318,9 @@ class NeofetchCard(QFrame):
         tokens_sec = tokens['text_secondary']
         tokens_main = tokens['text_main']
 
-        for row, (key, label_text) in enumerate(fields):
-            lbl_key = QLabel(f"<b>{label_text}</b>")
-            lbl_key.setStyleSheet(f"font-size: 11.5px; color: {tokens_sec}; background: transparent; border: none;")
-            
-            lbl_val = QLabel("—")
-            lbl_val.setStyleSheet(f"font-size: 11.5px; color: {tokens_main}; background: transparent; border: none;")
-            lbl_val.setTextInteractionFlags(Qt.TextSelectableByMouse)
-
-            self.grid.addWidget(lbl_key, row, 0)
-            self.grid.addWidget(lbl_val, row, 1)
-            self.spec_labels[key] = lbl_val
-
         # RAM visual mini progress bar
         self.mem_bar = QProgressBar()
-        self.mem_bar.setFixedHeight(6)
+        self.mem_bar.setFixedSize(110, 7)
         self.mem_bar.setTextVisible(False)
         self.mem_bar.setStyleSheet(f"""
             QProgressBar {{
@@ -331,9 +333,34 @@ class NeofetchCard(QFrame):
                 border-radius: 3px;
             }}
         """)
-        # Insert mem_bar right after memory row (row 12)
-        mem_row = 12
-        self.grid.addWidget(self.mem_bar, mem_row, 2)
+
+        for row, (key, label_text) in enumerate(fields):
+            lbl_key = QLabel(f"<b>{label_text}</b>")
+            lbl_key.setStyleSheet(f"font-size: 11.5px; color: {tokens_sec}; background: transparent; border: none;")
+            lbl_key.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+            
+            lbl_val = QLabel("—")
+            lbl_val.setStyleSheet(f"font-size: 11.5px; color: {tokens_main}; background: transparent; border: none;")
+            lbl_val.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            lbl_val.setWordWrap(True)
+            lbl_val.setMinimumWidth(0)
+            lbl_val.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+
+            self.grid.addWidget(lbl_key, row, 0)
+            if key == "memory":
+                mem_cell = QWidget()
+                mem_cell.setStyleSheet("background: transparent; border: none;")
+                mem_h = QHBoxLayout(mem_cell)
+                mem_h.setContentsMargins(0, 0, 0, 0)
+                mem_h.setSpacing(10)
+                mem_h.addWidget(lbl_val)
+                mem_h.addWidget(self.mem_bar)
+                mem_h.addStretch(1)
+                self.grid.addWidget(mem_cell, row, 1)
+            else:
+                self.grid.addWidget(lbl_val, row, 1)
+
+            self.spec_labels[key] = lbl_val
 
         right_col.addLayout(self.grid)
         content_row.addLayout(right_col, 1)
@@ -351,7 +378,11 @@ class NeofetchCard(QFrame):
 
         # Update spec values
         if "os" in self.spec_labels:
-            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0 (Vitre DE)"))
+            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0.0 (Vitre DE)"))
+        if "developer" in self.spec_labels:
+            self.spec_labels["developer"].setText(info.get("dev_developer", "Onur KOL"))
+        if "country" in self.spec_labels:
+            self.spec_labels["country"].setText(info.get("dev_country", "Turkey (Türkiye)"))  
         if "host" in self.spec_labels:
             self.spec_labels["host"].setText(info.get("host", "Artan Linux Desktop PC"))
         if "kernel" in self.spec_labels:
@@ -399,7 +430,7 @@ class NeofetchCard(QFrame):
 
         tokens = get_theme_tokens(self.theme)
         self.btn_copy.setText("  ✓ Kopyalandı!")
-        self.btn_copy.setIcon(SvgIconHelper.icon("check", "#10b981", 13))
+        self.btn_copy.setIcon(SvgIconHelper.fixed_icon("check", "#10b981", 13))
         self.btn_copy.setStyleSheet(f"""
             QPushButton {{
                 background: rgba(16, 185, 129, 0.15);
@@ -414,7 +445,7 @@ class NeofetchCard(QFrame):
 
         def _reset_btn():
             self.btn_copy.setText("  Çıktıyı Kopyala")
-            self.btn_copy.setIcon(SvgIconHelper.icon("copy", tokens['btn_text'], 13))
+            self.btn_copy.setIcon(SvgIconHelper.fixed_icon("copy", tokens['btn_text'], 13))
             self.btn_copy.setStyleSheet(f"""
                 QPushButton {{
                     background: {tokens['btn_bg']};
@@ -502,9 +533,16 @@ class AboutView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("info", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("About Artan Linux"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_col.addWidget(self.title_lbl)
+
+        self.sub_lbl = QLabel(_("Donanım özellikleri, işletim sistemi sürümü, çekirdek ve sistem bilgileri"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
+        b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -524,9 +562,13 @@ class AboutView(QWidget):
         card_os = SettingCard(theme=self.theme)
         os_grid = QGridLayout()
         os_grid.setSpacing(10)
+        os_grid.setColumnStretch(0, 0)
+        os_grid.setColumnStretch(1, 1)
+        os_grid.setColumnStretch(2, 0)
+        os_grid.setColumnStretch(3, 1)
         os_data = [
             ("İşletim Sistemi:", stats.get("os_name", "Artan GNU/Linux 1.0 (x86_64)")),
-            ("Taban Dağıtım:", "Debian GNU/Linux 12 (Bookworm)"),
+            ("Taban Dağıtım:", "Debian GNU/Linux 13 (Trixie)"),
             ("Pencere Yöneticisi:", "Labwc (Wayland Compositor)"),
             ("Masaüstü Kabuğu:", "Vitre Shell (Native Qt6 / PySide6)"),
             ("Linux Çekirdeği:", stats.get("kernel", "6.18.33-linos-amd64")),
@@ -537,8 +579,12 @@ class AboutView(QWidget):
             col = (idx % 2) * 2
             lbl = QLabel(f"<b>{label}</b>")
             lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+            lbl.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
             v = QLabel(val)
             v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+            v.setWordWrap(True)
+            v.setMinimumWidth(0)
+            v.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             os_grid.addWidget(lbl, row, col)
             os_grid.addWidget(v, row, col + 1)
         card_os.add_widget(self._wrap_layout(os_grid))
@@ -552,6 +598,10 @@ class AboutView(QWidget):
         card_hw = SettingCard(theme=self.theme)
         hw_grid = QGridLayout()
         hw_grid.setSpacing(10)
+        hw_grid.setColumnStretch(0, 0)
+        hw_grid.setColumnStretch(1, 1)
+        hw_grid.setColumnStretch(2, 0)
+        hw_grid.setColumnStretch(3, 1)
         mem_str = f"{stats.get('mem_used_mb', 2100)} MB / {stats.get('mem_total_mb', 16384)} MB (%{stats.get('mem_percent', 18)})"
         disk_str = f"{stats.get('disk_total_gb', 512)} GB ({stats.get('disk_free_gb', 214)} GB Boş)"
         hw_data = [
@@ -567,8 +617,12 @@ class AboutView(QWidget):
             col = (idx % 2) * 2
             lbl = QLabel(f"<b>{label}</b>")
             lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+            lbl.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
             v = QLabel(val)
             v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+            v.setWordWrap(True)
+            v.setMinimumWidth(0)
+            v.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             hw_grid.addWidget(lbl, row, col)
             hw_grid.addWidget(v, row, col + 1)
         card_hw.add_widget(self._wrap_layout(hw_grid))
@@ -587,8 +641,12 @@ class AboutView(QWidget):
         dev_info.setSpacing(2)
         dev_t = QLabel("Geliştirici: <b>Onur Kol</b> (Artan Linux Türkiye Projesi)")
         dev_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
+        dev_t.setWordWrap(True)
+        dev_t.setMinimumWidth(0)
         dev_l = QLabel("Artan Linux açık kaynak kodlu ve GNU Genel Kamu Lisansı v3.0 (GPL-3.0) ile dağıtılmaktadır.")
         dev_l.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        dev_l.setWordWrap(True)
+        dev_l.setMinimumWidth(0)
         dev_info.addWidget(dev_t)
         dev_info.addWidget(dev_l)
         dev_layout.addLayout(dev_info, 1)
@@ -610,7 +668,7 @@ class AboutView(QWidget):
             }}
         """)
         self.btn_report.setCursor(Qt.PointingHandCursor)
-        self.btn_report.setIcon(SvgIconHelper.icon("file", tokens['btn_text'], 14))
+        self.btn_report.setIcon(SvgIconHelper.fixed_icon("file", tokens['btn_text'], 14))
         self.btn_report.setIconSize(QSize(14, 14))
         self.btn_report.clicked.connect(self._on_generate_report)
         dev_layout.addWidget(self.btn_report)
@@ -639,8 +697,12 @@ class AboutView(QWidget):
         ai_info.setSpacing(2)
         ai_t = QLabel("<b>Yapay Zeka Modelleri</b>")
         ai_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
+        ai_t.setWordWrap(True)
+        ai_t.setMinimumWidth(0)
         ai_desc = QLabel("Bu proje geliştirilme aşamasında yapay zeka modelleri kullanılmıştır.")
         ai_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        ai_desc.setWordWrap(True)
+        ai_desc.setMinimumWidth(0)
         ai_info.addWidget(ai_t)
         ai_info.addWidget(ai_desc)
         ai_layout.addLayout(ai_info, 1)
@@ -664,7 +726,7 @@ class AboutView(QWidget):
         try:
             report_path = system_info_service.generate_system_report()
             self.btn_report.setText("  Rapor Kaydedildi")
-            self.btn_report.setIcon(SvgIconHelper.icon("check", "#10b981", 14))
+            self.btn_report.setIcon(SvgIconHelper.fixed_icon("check", "#10b981", 14))
             self.btn_report.setStyleSheet("background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #10b981; padding: 6px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;")
         except Exception as e:
             self.btn_report.setText("Hata")

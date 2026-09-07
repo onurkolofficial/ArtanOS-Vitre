@@ -121,7 +121,8 @@ class ConfigManager:
                 "timeoutMs": 5000,
                 "position": "top-right",
                 "maxVisible": 4,
-                "fullscreen": False
+                "fullscreen": False,
+                "allEvents": False
             },
             "quickSettings": {
                 "fullscreen": False,

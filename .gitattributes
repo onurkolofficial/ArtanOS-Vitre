@@ -1,4 +1,4 @@
-# LinOS: Enforce LF for Linux boot/initramfs configs (Plymouth fails with CRLF -> 3-dots fallback)
+# ArtanOS: Enforce LF for Linux boot/initramfs configs (Plymouth fails with CRLF -> 3-dots fallback)
 * text=auto
 
 # Plymouth & initramfs hooks must stay LF

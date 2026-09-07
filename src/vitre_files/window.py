@@ -712,8 +712,6 @@ class FilesContentWidget(QWidget):
             menu.add_action(_("Properties"), self._action_properties, icon_name="info")
         else:
             # Background context menu
-            menu.add_action(_("New Tab (Ctrl+T)"), lambda: self.create_tab(), icon_name="plus")
-            menu.addSeparator()
             menu.add_action(_("New Folder (Ctrl+Shift+N)"), self._action_new_folder, icon_name="folder_plus")
             menu.add_action(_("New Document"), self._action_new_file, icon_name="file_plus")
             menu.addSeparator()

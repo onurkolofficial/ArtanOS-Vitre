@@ -42,7 +42,7 @@ class QVitreDialogTitleBar(QFrame):
         self._window_start_pos = QPoint()
 
         self.setObjectName("vitreDialogTitleBar")
-        self.setFixedHeight(38)
+        self.setFixedHeight(40)
         self.setMouseTracking(True)
 
         layout = QHBoxLayout(self)
@@ -65,12 +65,13 @@ class QVitreDialogTitleBar(QFrame):
 
         # Close button (✕)
         self.btn_close = QPushButton()
-        self.btn_close.setFixedSize(26, 26)
-        self.btn_close.setIconSize(QSize(11, 11))
+        self.btn_close.setObjectName("vitreDialogCloseBtn")
+        self.btn_close.setFixedSize(28, 28)
+        self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setToolTip(_("Close"))
         self.btn_close.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_close.clicked.connect(self.dialog.reject)
-        layout.addWidget(self.btn_close)
+        layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         self.update_theme()
 
@@ -92,19 +93,19 @@ class QVitreDialogTitleBar(QFrame):
         text_col = "#0f172a" if is_light else "#f8fafc"
 
         self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {text_col}; background: transparent; border: none;")
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", icon_col, 11))
+        self.btn_close.setIcon(SvgIconHelper.icon("window_close", icon_col, 12))
         self.btn_close.setStyleSheet(f"""
-            QPushButton {{
+            QPushButton#vitreDialogCloseBtn {{
                 background: {btn_bg};
                 border: 1px solid {btn_border};
                 border-radius: 6px;
                 padding: 0px;
             }}
-            QPushButton:hover {{
+            QPushButton#vitreDialogCloseBtn:hover {{
                 background: rgba(239, 68, 68, 0.88);
                 border-color: #ef4444;
             }}
-            QPushButton:pressed {{
+            QPushButton#vitreDialogCloseBtn:pressed {{
                 background: #dc2626;
                 border-color: #b91c1c;
             }}
@@ -202,11 +203,24 @@ class QVitreDialog(QDialog):
         self.setModal(modal)
 
         # Drop shadow
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            self._shadows_enabled: bool = bool(_cfg.get("theme.shadowsEnabled", True))
+        except Exception:
+            self._shadows_enabled: bool = True
+
         self.shadow = QGraphicsDropShadowEffect(self)
         self.shadow.setOffset(0, 8)
         self.shadow.setBlurRadius(28)
         self.shadow.setColor(QColor(0, 0, 0, 100))
+        self.shadow.setEnabled(self._shadows_enabled)
         self.setGraphicsEffect(self.shadow)
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("shadows_changed", self.set_shadow_enabled)
+        except Exception:
+            pass
 
         # Layout
         self._root_layout = QVBoxLayout(self)
@@ -274,7 +288,19 @@ class QVitreDialog(QDialog):
         if self._parent_container and hasattr(self._parent_container, "unregister_child_dialog"):
             self._parent_container.unregister_child_dialog(self)
 
+    def set_shadow_enabled(self, enabled: bool):
+        """Toggles dialog drop shadow on or off in response to system settings."""
+        self._shadows_enabled = bool(enabled)
+        if hasattr(self, "shadow") and self.shadow:
+            self.shadow.setEnabled(self._shadows_enabled)
+        self.update()
+
     def closeEvent(self, event):
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.unsubscribe("shadows_changed", self.set_shadow_enabled)
+        except Exception:
+            pass
         if self._parent_container and hasattr(self._parent_container, "unregister_child_dialog"):
             self._parent_container.unregister_child_dialog(self)
         super().closeEvent(event)
@@ -291,15 +317,24 @@ class QVitreDialog(QDialog):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
 
+        is_shadow_on = getattr(self, "_shadows_enabled", True)
         if is_light:
             tint = QColor(248, 250, 252, 170)
             accent_hex = getattr(self.theme, "accent", "#3b82f6") if self.theme else "#3b82f6"
-            border_col = QColor(accent_hex) if self._is_active else QColor(0, 0, 0, 25)
-            border_w = 2.0 if self._is_active else 1.0
+            if self._is_active:
+                border_col = QColor(accent_hex)
+                border_w = 2.0
+            else:
+                border_col = QColor(0, 0, 0, 50) if not is_shadow_on else QColor(0, 0, 0, 25)
+                border_w = 1.0
         else:
             tint = QColor(15, 20, 30, 160)
-            border_col = QColor(56, 189, 248, 210) if self._is_active else QColor(255, 255, 255, 30)
-            border_w = 2.0 if self._is_active else 1.0
+            if self._is_active:
+                border_col = QColor(56, 189, 248, 210)
+                border_w = 2.0
+            else:
+                border_col = QColor(255, 255, 255, 60) if not is_shadow_on else QColor(255, 255, 255, 30)
+                border_w = 1.0
 
         try:
             from src.vitre_shell.core.config import config as _cfg
@@ -384,13 +419,16 @@ class QVitreFileDialog(QVitreDialog):
         nav_bar.setSpacing(6)
 
         self.btn_up = QPushButton()
-        self.btn_up.setFixedSize(30, 30)
+        self.btn_up.setObjectName("fileDialogUpBtn")
+        self.btn_up.setFixedSize(46, 34)
+        self.btn_up.setIconSize(QSize(16, 16))
         self.btn_up.setToolTip(_("Up One Level"))
-        self.btn_up.setIcon(SvgIconHelper.icon("arrow_up", "#38bdf8", 14))
+        self.btn_up.setIcon(SvgIconHelper.icon("arrow_up", "#38bdf8", 16))
         self.btn_up.clicked.connect(self._go_up)
         nav_bar.addWidget(self.btn_up)
 
         self.path_edit = QLineEdit(str(self.current_dir))
+        self.path_edit.setFixedHeight(34)
         self.path_edit.returnPressed.connect(self._on_path_edit_entered)
         nav_bar.addWidget(self.path_edit, 1)
 
@@ -408,19 +446,22 @@ class QVitreFileDialog(QVitreDialog):
         bottom_row.setSpacing(8)
 
         lbl_fn = QLabel(_("File:"))
-        lbl_fn.setStyleSheet("font-size: 12px; font-weight: 500;")
+        lbl_fn.setStyleSheet("font-size: 13px; font-weight: 500;")
         bottom_row.addWidget(lbl_fn)
 
         self.fn_edit = QLineEdit()
+        self.fn_edit.setFixedHeight(34)
         self.fn_edit.returnPressed.connect(self._confirm_selection)
         bottom_row.addWidget(self.fn_edit, 1)
 
         self.btn_cancel = QPushButton(_("Cancel"))
+        self.btn_cancel.setFixedHeight(34)
         self.btn_cancel.clicked.connect(self.reject)
         bottom_row.addWidget(self.btn_cancel)
 
         self.btn_ok = QPushButton(_("Save") if self.save_mode else _("Open"))
-        self.btn_ok.setStyleSheet("background: #0284c7; color: #ffffff; font-weight: 600; border-radius: 6px; padding: 6px 14px;")
+        self.btn_ok.setFixedHeight(34)
+        self.btn_ok.setStyleSheet("background: #0284c7; color: #ffffff; font-weight: 600; border-radius: 8px; padding: 0px 16px;")
         self.btn_ok.clicked.connect(self._confirm_selection)
         bottom_row.addWidget(self.btn_ok)
 
@@ -556,22 +597,27 @@ class QVitreFileDialog(QVitreDialog):
             QLineEdit {{
                 background: {bg_card};
                 border: 1px solid {border_col};
-                border-radius: 6px;
+                border-radius: 8px;
                 color: {text_main};
-                padding: 4px 8px;
+                padding: 0px 10px;
+                font-size: 13px;
             }}
             QLineEdit:focus {{
                 border: 1px solid #0284c7;
             }}
-            QPushButton {{
+            QWidget#vitreDialogContent QPushButton {{
                 background: {bg_card};
                 border: 1px solid {border_col};
-                border-radius: 6px;
+                border-radius: 8px;
                 color: {text_main};
-                padding: 5px 12px;
+                padding: 0px 14px;
+                font-size: 13px;
             }}
-            QPushButton:hover {{
+            QWidget#vitreDialogContent QPushButton:hover {{
                 background: rgba(56, 189, 248, 0.20);
+            }}
+            QPushButton#fileDialogUpBtn {{
+                padding: 0px;
             }}
         """
         self.setStyleSheet(style)

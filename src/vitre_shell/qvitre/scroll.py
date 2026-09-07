@@ -233,9 +233,13 @@ class DragScrollFilter(QObject):
                 if not self._dragging and delta.manhattanLength() > 6:
                     self._dragging = True
                     try:
-                        self._area.viewport().setCursor(QCursor(Qt.CursorShape.ClosedHandCursor))
-                    except RuntimeError:
-                        pass
+                        from src.vitre_shell.services.cursor_service import cursor_service
+                        self._area.viewport().setCursor(cursor_service.cursor(Qt.CursorShape.ClosedHandCursor))
+                    except Exception:
+                        try:
+                            self._area.viewport().setCursor(QCursor(Qt.CursorShape.ClosedHandCursor))
+                        except Exception:
+                            pass
 
                 if self._dragging:
                     try:
@@ -244,6 +248,14 @@ class DragScrollFilter(QObject):
                     except RuntimeError:
                         pass
                     return True
+
+            if et in (QEvent.Type.Leave, QEvent.Type.FocusOut) and self._dragging:
+                self._pressed = False
+                self._dragging = False
+                try:
+                    self._area.viewport().unsetCursor()
+                except Exception:
+                    pass
 
             if et == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
                 was_dragging = self._dragging

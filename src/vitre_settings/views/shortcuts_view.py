@@ -323,19 +323,48 @@ class ShortcutsView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
 
-        # 1. Page Header
-        header = QVBoxLayout()
-        header.setSpacing(4)
+        tokens = get_theme_tokens(self.theme)
 
+        # 1. Header Banner
+        self.banner = QFrame()
+        self.banner.setObjectName("shortcutsBanner")
+        self.banner.setStyleSheet(f"""
+            QFrame#shortcutsBanner {{
+                background: {tokens['banner_bg']};
+                border: 1px solid {tokens['banner_border']};
+                border-radius: 12px;
+            }}
+        """)
+        b_layout = QHBoxLayout(self.banner)
+        b_layout.setContentsMargins(18, 18, 18, 18)
+        b_layout.setSpacing(16)
+
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(48, 48)
+        self.icon_lbl.setStyleSheet(f"""
+            QLabel {{
+                background: {tokens['banner_icon_bg']};
+                border: none;
+                border-radius: 10px;
+            }}
+        """)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("keyboard", tokens['banner_icon_fg'], 26))
+        b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("Shortcuts"))
-        self.title_lbl.setObjectName("pageTitle")
-        header.addWidget(self.title_lbl)
+        self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+        info_col.addWidget(self.title_lbl)
 
-        self.desc_lbl = QLabel(_("System and desktop keyboard shortcuts, windows, and workspace controls"))
-        self.desc_lbl.setObjectName("pageDesc")
-        self.desc_lbl.setWordWrap(True)
-        header.addWidget(self.desc_lbl)
-        layout.addLayout(header)
+        self.desc_lbl = QLabel(_("Sistem ve masaüstü klavye kısayolları, pencereler ve çalışma alanları"))
+        self.desc_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.desc_lbl)
+        b_layout.addLayout(info_col)
+        b_layout.addStretch(1)
+
+        layout.addWidget(self.banner)
 
         # 2. In-view Search Bar & Category Filter Pills
         controls_layout = QVBoxLayout()
@@ -346,7 +375,7 @@ class ShortcutsView(QWidget):
         self.search_input.setPlaceholderText(_("Search shortcuts (e.g. Super, Terminal, Workspace)…"))
         self.search_input.textChanged.connect(self._on_search_text_changed)
         search_action = self.search_input.addAction(
-            SvgIconHelper.icon("search", "#94a3b8", 14),
+            SvgIconHelper.fixed_icon("search", "#94a3b8", 14),
             QLineEdit.LeadingPosition
         )
         search_action.setVisible(True)
@@ -446,10 +475,27 @@ class ShortcutsView(QWidget):
         tokens = get_theme_tokens(self.theme)
         is_light = tokens["is_light"]
 
+        if hasattr(self, "banner"):
+            self.banner.setStyleSheet(f"""
+                QFrame#shortcutsBanner {{
+                    background: {tokens['banner_bg']};
+                    border: 1px solid {tokens['banner_border']};
+                    border-radius: 12px;
+                }}
+            """)
+        if hasattr(self, "icon_lbl"):
+            self.icon_lbl.setStyleSheet(f"""
+                QLabel {{
+                    background: {tokens['banner_icon_bg']};
+                    border: none;
+                    border-radius: 10px;
+                }}
+            """)
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("keyboard", tokens['banner_icon_fg'], 26))
         if hasattr(self, "title_lbl"):
-            self.title_lbl.setStyleSheet(f"font-size: 20px; font-weight: 800; color: {tokens['text_main']}; background: transparent; border: none;")
+            self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         if hasattr(self, "desc_lbl"):
-            self.desc_lbl.setStyleSheet(f"font-size: 13px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+            self.desc_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
 
         # Search bar styling
         if hasattr(self, "search_input"):
@@ -458,7 +504,7 @@ class ShortcutsView(QWidget):
                     background: {tokens['input_bg']};
                     border: 1px solid {tokens['input_border']};
                     border-radius: 8px;
-                    padding: 8px 12px 8px 30px;
+                    padding: 8px 12px 8px 6px;
                     font-size: 13px;
                     color: {tokens['text_main']};
                 }}

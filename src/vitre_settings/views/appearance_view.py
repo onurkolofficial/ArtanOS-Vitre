@@ -29,7 +29,7 @@ def get_wallpaper_thumbnail(path_str: str) -> QPixmap:
 
     p = Path(path_str)
     if not p.exists():
-        return SvgIconHelper.pixmap("image", "#94a3b8", 24)
+        return SvgIconHelper.fixed_pixmap("image", "#94a3b8", 24)
 
     try:
         from PySide6.QtGui import QImageReader
@@ -61,7 +61,7 @@ def get_wallpaper_thumbnail(path_str: str) -> QPixmap:
     except Exception:
         pass
 
-    return SvgIconHelper.pixmap("image", "#94a3b8", 24)
+    return SvgIconHelper.fixed_pixmap("image", "#94a3b8", 24)
 
 
 class WallpaperThumbWidget(QFrame):
@@ -170,9 +170,18 @@ class AppearanceView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("palette", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("Appearance & Theme"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_col.addWidget(self.title_lbl)
+
+        self.sub_lbl = QLabel("Açık/koyu tema, pencere gölgeleri, bulanıklık efektleri ve masaüstü duvar kağıtları")
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
+        b_layout.addLayout(info_col)
+
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -270,7 +279,7 @@ class AppearanceView(QWidget):
         sec_wp_row.addStretch(1)
 
         btn_browse = QPushButton("  Özel Resim Seç...")
-        btn_browse.setIcon(SvgIconHelper.icon("image", tokens['btn_text'], 14))
+        btn_browse.setIcon(SvgIconHelper.fixed_icon("image", tokens['btn_text'], 14))
         btn_browse.setIconSize(QSize(14, 14))
         btn_browse.setStyleSheet(f"""
             QPushButton {{
@@ -355,6 +364,8 @@ class AppearanceView(QWidget):
 
     def _on_toggle_shadows(self, checked: bool):
         config.set("theme.shadowsEnabled", checked)
+        from src.vitre_shell.core.event_bus import bus
+        bus.emit("shadows_changed", checked)
 
     def _on_select_wallpaper(self, path: str):
         wallpaper_service.set_wallpaper(path)

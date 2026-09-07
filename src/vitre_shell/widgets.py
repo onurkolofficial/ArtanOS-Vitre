@@ -14,7 +14,7 @@ from typing import Union, Optional, List, Dict, Any, Callable, Tuple
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLineEdit, QMenu, QToolButton, QFrame, QSlider, QScrollArea, QApplication,
-    QGraphicsOpacityEffect, QToolTip,
+    QGraphicsOpacityEffect, QToolTip, QStackedWidget,
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QPointF,
@@ -22,12 +22,12 @@ from PySide6.QtCore import (
     QUrl,
 )
 from PySide6.QtGui import (
-    QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont,
+    QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
     QPen, QBrush, QAction, QDrag, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent,
     QShortcut, QKeySequence, QGuiApplication, QKeyEvent,
 )
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.i18n import _, get_language
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper, HAS_SVG
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll
 from src.vitre_shell.qvitre.animation import WidgetAnimator
@@ -56,6 +56,24 @@ def _extract_drag_paths(mime: QMimeData) -> List[Path]:
         except Exception:
             paths = [Path(mime.text())]
     return [p for p in paths if p.exists()]
+
+
+# --------------------------------------------------------------------------- #
+# Clickable Icon Label (Interactive Icon Button with Hand Cursor)
+# --------------------------------------------------------------------------- #
+class ClickableIconLabel(QLabel):
+    clicked = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
 
 
 # --------------------------------------------------------------------------- #
@@ -237,9 +255,6 @@ class WallpaperLayer(QLabel):
 # --------------------------------------------------------------------------- #
 # Desktop Shortcut Item (Movable, Selectable, Double-Click Launchable)
 # --------------------------------------------------------------------------- #
-# --------------------------------------------------------------------------- #
-# Desktop Shortcut Item (Movable, Selectable, Double-Click Launchable)
-# --------------------------------------------------------------------------- #
 def _get_icon_for_desktop_file(path: Path) -> str:
     from src.vitre_shell.qvitre.svgicons import get_icon_for_file
     return get_icon_for_file(path)
@@ -272,10 +287,13 @@ class DesktopShortcutItem(QToolButton):
         self.icon_name = icon_name
         self.is_special = is_special
         self.special_id = special_id
+        self.raw_name = name
+        self.base_w = 88
+        self.base_h = 82
 
         self.setObjectName("desktopShortcut")
         self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        self.setText(name)
+        super().setText(name)
 
         from src.vitre_shell.core.config import config as app_config
         self.icon_size = getattr(layer, "current_icon_size", int(app_config.get("desktop.iconSize", 44)))
@@ -297,22 +315,84 @@ class DesktopShortcutItem(QToolButton):
 
         self.set_icon_size(self.icon_size)
 
+    def text(self) -> str:
+        return getattr(self, "raw_name", "") or super().text()
+
+    def setText(self, text: str):
+        self.raw_name = text
+        super().setText(text)
+        self._update_display_mode()
+
     def set_icon_size(self, size: int):
         """Dynamically scales icon, button dimensions, font size, and geometry."""
         self.icon_size = size
         if size <= 36:
-            btn_w, btn_h = 76, 72
+            self.base_w, self.base_h = 76, 72
         elif size >= 56:
-            btn_w, btn_h = 104, 96
+            self.base_w, self.base_h = 104, 96
         else:
-            btn_w, btn_h = 88, 82
+            self.base_w, self.base_h = 88, 82
 
         self.setIconSize(QSize(size, size))
-        self.setFixedSize(btn_w, btn_h)
+        self.setFixedSize(self.base_w, self.base_h)
         if hasattr(self, "name_edit"):
-            self.name_edit.setGeometry(2, max(0, btn_h - 26), max(10, btn_w - 4), 24)
+            icon_y = 6
+            text_top = icon_y + size + 4
+            self.name_edit.setGeometry(2, text_top, max(10, self.base_w - 4), 24)
         self.update_theme()
         self.update_icon()
+        self._update_display_mode()
+
+    def _is_focused(self) -> bool:
+        return (self.property("selected") is True) or self.hasFocus()
+
+    def _update_display_mode(self):
+        is_foc = self._is_focused()
+        if is_foc:
+            self.raise_()
+            font_px = 11 if self.icon_size <= 36 else (13 if self.icon_size >= 56 else 12)
+            font = QFont(self.font())
+            font.setPixelSize(font_px)
+            font.setBold(True)
+            fm = QFontMetrics(font)
+            text_w = max(40, self.base_w - 8)
+            raw = self.raw_name or ""
+            words = raw.split()
+            has_long_word = any(fm.horizontalAdvance(w) > text_w for w in words)
+            flags = (Qt.TextWordWrap | Qt.TextWrapAnywhere | Qt.AlignHCenter) if has_long_word else (Qt.TextWordWrap | Qt.AlignHCenter)
+            text_rect = fm.boundingRect(QRect(0, 0, text_w, 1000), flags, raw)
+            icon_y = 6
+            text_top = icon_y + self.icon_size + 4
+            needed_h = max(self.base_h, text_top + text_rect.height() + 8)
+            if self.height() != needed_h or self.width() != self.base_w:
+                self.setFixedSize(self.base_w, needed_h)
+        else:
+            if self.height() != self.base_h or self.width() != self.base_w:
+                self.setFixedSize(self.base_w, self.base_h)
+        self.update()
+
+    def set_selected(self, selected: bool):
+        if self.property("selected") != selected:
+            self.setProperty("selected", selected)
+            self.style().unpolish(self)
+            self.style().polish(self)
+        self._update_display_mode()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self._update_display_mode()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self._update_display_mode()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.update()
 
     def update_icon(self):
         """Refreshes shortcut icon honoring the active icon theme and icon size."""
@@ -325,42 +405,13 @@ class DesktopShortcutItem(QToolButton):
         self.update()
 
     def update_theme(self):
-        accent = self.theme.accent
-        accent_trans = self.theme.translucent(accent, 0.25)
-        accent_hover = self.theme.translucent(accent, 0.12)
-        text_color = "#ffffff"
-        size = getattr(self, "icon_size", 44)
-        font_px = 11 if size <= 36 else (13 if size >= 56 else 12)
-        self.setStyleSheet(f"""
-            QToolButton#desktopShortcut {{
-                color: {text_color};
+        self.setStyleSheet("""
+            QToolButton#desktopShortcut {
                 background-color: transparent;
-                border: 1.5px solid transparent;
-                border-radius: 8px;
-                font-size: {font_px}px;
-                font-weight: 600;
-                padding: 4px;
-            }}
-            QToolButton#desktopShortcut:hover {{
-                background-color: {accent_hover};
-                border: 1.5px solid {self.theme.translucent(accent, 0.35)};
-                color: {text_color};
-            }}
-            QToolButton#desktopShortcut[selected="true"] {{
-                border: 1.5px solid {accent};
-                background-color: {accent_trans};
-                color: {text_color};
-            }}
-            QToolButton#desktopShortcut[selected="true"]:hover {{
-                background-color: {self.theme.translucent(accent, 0.35)};
-                color: {text_color};
-            }}
-            QToolButton#desktopShortcut[drag_over="true"] {{
-                border: 1.5px dashed {accent};
-                background-color: {self.theme.translucent(accent, 0.35)};
-                color: {text_color};
-            }}
-            QLineEdit#desktopShortcutEdit {{
+                border: none;
+                color: transparent;
+            }
+            QLineEdit#desktopShortcutEdit {
                 background: rgba(15, 23, 42, 0.95);
                 border: 1.5px solid #38bdf8;
                 border-radius: 4px;
@@ -368,11 +419,89 @@ class DesktopShortcutItem(QToolButton):
                 font-size: 11px;
                 font-weight: 600;
                 padding: 1px 2px;
-            }}
+            }
         """)
         self.style().unpolish(self)
         self.style().polish(self)
         self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.TextAntialiasing)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+
+        is_selected = self.property("selected") is True
+        is_drag_over = self.property("drag_over") is True
+        is_hover = self.underMouse()
+        is_foc = self._is_focused()
+
+        accent = getattr(self.theme, "accent", "#3b82f6")
+
+        # 1. Background selection / hover card
+        card_rect = self.rect().adjusted(1, 1, -1, -1)
+        if is_drag_over:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.35)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_selected or is_foc:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.35 if is_hover else 0.25)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_hover:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.12)
+            border_col = QColor(accent)
+            border_col.setAlphaF(0.35)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(border_col, 1.5))
+            painter.drawRoundedRect(card_rect, 8, 8)
+
+        # 2. Icon
+        icon_sz = getattr(self, "icon_size", 44)
+        icon_x = (self.width() - icon_sz) // 2
+        icon_y = 6
+        icon = self.icon()
+        if not icon.isNull():
+            icon.paint(painter, icon_x, icon_y, icon_sz, icon_sz)
+
+        # 3. Text (only when not renaming)
+        if not getattr(self, "_is_renaming", False):
+            font_px = 11 if icon_sz <= 36 else (13 if icon_sz >= 56 else 12)
+            font = QFont(self.font())
+            font.setPixelSize(font_px)
+            font.setBold(True)
+            painter.setFont(font)
+            fm = QFontMetrics(font)
+
+            text_top = icon_y + icon_sz + 4
+            text_x = 4
+            text_w = max(10, self.width() - 8)
+            raw = self.raw_name or ""
+
+            if is_foc:
+                display_text = raw
+                words = raw.split()
+                has_long_word = any(fm.horizontalAdvance(w) > text_w for w in words)
+                flags = (Qt.TextWordWrap | Qt.TextWrapAnywhere | Qt.AlignHCenter | Qt.AlignTop) if has_long_word else (Qt.TextWordWrap | Qt.AlignHCenter | Qt.AlignTop)
+                text_rect = QRect(text_x, text_top, text_w, max(20, self.height() - text_top - 4))
+            else:
+                display_text = fm.elidedText(raw, Qt.ElideMiddle, text_w)
+                flags = Qt.AlignHCenter | Qt.AlignTop
+                text_rect = QRect(text_x, text_top, text_w, max(20, self.height() - text_top - 4))
+
+            # 1px border / drop shadow for distinct readability across all wallpapers
+            outline_color = QColor(0, 0, 0, 200)
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)):
+                painter.setPen(outline_color)
+                painter.drawText(text_rect.translated(dx, dy), flags, display_text)
+
+            painter.setPen(QColor(255, 255, 255))
+            painter.drawText(text_rect, flags, display_text)
 
     def _can_accept_drop(self, mime: QMimeData) -> bool:
         if getattr(self, "special_id", None) == "trash":
@@ -432,13 +561,6 @@ class DesktopShortcutItem(QToolButton):
                             self.bridge.play_sound("trash")
                         except Exception:
                             pass
-                        if hasattr(self.bridge, "show_notification"):
-                            self.bridge.show_notification({
-                                "app_name": "Artan Linux",
-                                "summary": _("Files Moved to Trash"),
-                                "body": _("{count} öğe çöp kutusuna taşındı").format(count=len(sources)),
-                                "timeout_ms": 2500,
-                            })
                 event.acceptProposedAction()
                 return
 
@@ -455,12 +577,13 @@ class DesktopShortcutItem(QToolButton):
                 if ok:
                     if self.layer:
                         self.layer.load_desktop_items()
-                    if self.bridge and hasattr(self.bridge, "show_notification"):
+                    from src.vitre_shell.core.config import config
+                    if config.get("notifications.allEvents", False) and self.bridge and hasattr(self.bridge, "show_notification"):
                         self.bridge.show_notification({
                             "app_name": "Artan Linux",
                             "summary": _("Files Moved"),
                             "body": _("Moved to {folder}").format(folder=self.file_path.name),
-                            "timeout_ms": 2500,
+                            "timeout_ms": 10000,
                         })
                 event.acceptProposedAction()
                 return
@@ -671,7 +794,9 @@ class DesktopShortcutItem(QToolButton):
             stem = self.file_path.stem
 
         self._is_renaming = True
-        self.name_edit.setGeometry(2, max(0, self.height() - 26), max(10, self.width() - 4), 24)
+        icon_y = 6
+        text_top = icon_y + getattr(self, "icon_size", 44) + 4
+        self.name_edit.setGeometry(2, text_top, max(10, self.width() - 4), 24)
         self.name_edit.setText(curr_name)
         self.name_edit.show()
         self.name_edit.raise_()
@@ -680,6 +805,7 @@ class DesktopShortcutItem(QToolButton):
             self.name_edit.selectAll()
         else:
             self.name_edit.setSelection(0, len(stem))
+        self.update()
 
     def _commit_rename(self):
         if not self._is_renaming:
@@ -687,6 +813,7 @@ class DesktopShortcutItem(QToolButton):
         self._is_renaming = False
         new_name = self.name_edit.text().strip()
         self.name_edit.hide()
+        self.update()
         if not new_name:
             return
         if self.file_path and self.file_path.exists():
@@ -701,6 +828,7 @@ class DesktopShortcutItem(QToolButton):
     def _cancel_rename(self):
         self._is_renaming = False
         self.name_edit.hide()
+        self.update()
 
     def eventFilter(self, watched, event):
         if watched == self.name_edit:
@@ -747,12 +875,13 @@ class DesktopShortcutItem(QToolButton):
                     self.bridge.play_sound("trash")
                 except Exception:
                     pass
-                if hasattr(self.bridge, "show_notification"):
+                from src.vitre_shell.core.config import config
+                if config.get("notifications.allEvents", False) and hasattr(self.bridge, "show_notification"):
                     self.bridge.show_notification({
                         "app_name": "Artan Linux",
                         "summary": _("Trash Emptied"),
                         "body": _("Çöp kutusu boşaltıldı") if cleared > 0 else _("Trash is empty"),
-                        "timeout_ms": 2500,
+                        "timeout_ms": 10000,
                     })
         except Exception:
             pass
@@ -778,8 +907,33 @@ class DesktopShortcutItem(QToolButton):
             menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
             menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
 
+        menu.addSeparator()
+        menu.add_action(_("Properties"), self._show_properties, icon_name="info")
+
         gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         menu.exec(gpos)
+
+    def _show_properties(self):
+        try:
+            from src.vitre_files.dialogs import FilePropertiesDialog
+            from src.vitre_files.file_model import FileInfo
+            target_path = self.file_path
+            if not target_path or not target_path.exists():
+                if getattr(self, "is_special", False):
+                    if self.special_id == "home":
+                        target_path = Path.home()
+                    elif self.special_id == "trash":
+                        target_path = Path.home() / ".local" / "share" / "Trash"
+                        target_path.mkdir(parents=True, exist_ok=True)
+                    else:
+                        target_path = Path.home() / "Desktop"
+                else:
+                    target_path = Path.home() / "Desktop"
+            info = FileInfo(target_path)
+            dlg = FilePropertiesDialog(info, theme=self.theme, parent=self.window())
+            dlg.exec()
+        except Exception as e:
+            logger.debug(f"Error opening shortcut properties: {e}")
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Return, Qt.Key_Enter):
@@ -837,6 +991,7 @@ class DesktopShortcutsLayer(QWidget):
         self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAcceptDrops(True)
+        self.setObjectName("desktop_shortcuts_layer")
         self.buttons: List[DesktopShortcutItem] = []
         self._initial_placed = False
 
@@ -1160,24 +1315,96 @@ class DesktopShortcutsLayer(QWidget):
 
         self.update()
 
-    def arrange_default_grid(self):
+    def _get_shortcut_id(self, btn: DesktopShortcutItem) -> str:
+        if getattr(btn, "is_special", False) and getattr(btn, "special_id", None):
+            return f"special:{btn.special_id}"
+        if btn.file_path:
+            return btn.file_path.name
+        return btn.text()
+
+    def save_shortcut_positions(self):
+        """Saves current grid coordinates of all desktop shortcuts to config."""
+        from src.vitre_shell.core.config import config
         cw = self.cell_width
         ch = self.cell_height
-        max_h = max(200, self.height() - 80)
+        positions = {}
+        for btn in self.buttons:
+            sid = self._get_shortcut_id(btn)
+            col = max(0, round((btn.x() - self.GRID_START_X) / cw))
+            row = max(0, round((btn.y() - self.GRID_START_Y) / ch))
+            positions[sid] = {"col": col, "row": row}
+        config.set("desktop.shortcut_positions", positions)
+        config.save()
+
+    def arrange_default_grid(self, reset_to_default: bool = False):
+        """
+        Positions all desktop shortcuts according to saved grid positions,
+        or default vertical column layout (alt alta: top-to-bottom, left-to-right)
+        for any shortcuts that don't have saved positions.
+        """
+        from src.vitre_shell.core.config import config
+        saved_positions = {} if reset_to_default else config.get("desktop.shortcut_positions", {})
+
+        cw = self.cell_width
+        ch = self.cell_height
+
+        # Determine realistic available vertical height (avoid premature clamping on unlaid-out widget)
+        avail_h = 0
+        if self.parentWidget() and self.parentWidget().height() > 480:
+            avail_h = self.parentWidget().height()
+        elif self.height() > 480:
+            avail_h = self.height()
+
+        if avail_h <= 480:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            if screen:
+                avail_h = screen.geometry().height()
+            else:
+                avail_h = 768
+
+        max_h = max(300, avail_h - 100)
         max_rows = max(1, (max_h - self.GRID_START_Y) // ch)
 
+        occupied = {}
+        unpositioned = []
+
+        if not reset_to_default and saved_positions:
+            for btn in self.buttons:
+                sid = self._get_shortcut_id(btn)
+                pos_info = saved_positions.get(sid)
+                if pos_info and "col" in pos_info and "row" in pos_info:
+                    c = int(pos_info["col"])
+                    r = int(pos_info["row"])
+                    if (c, r) not in occupied:
+                        occupied[(c, r)] = btn
+                        target_x = self.GRID_START_X + c * cw
+                        target_y = self.GRID_START_Y + r * ch
+                        btn.move(target_x, target_y)
+                    else:
+                        unpositioned.append(btn)
+                else:
+                    unpositioned.append(btn)
+        else:
+            unpositioned = list(self.buttons)
+
+        # Place remaining/unpositioned items vertically (alt alta: top-to-bottom, column 0 first, then column 1...)
         cur_col = 0
         cur_row = 0
-
-        for btn in self.buttons:
-            if cur_row >= max_rows and cur_row > 0:
-                cur_row = 0
-                cur_col += 1
+        for btn in unpositioned:
+            while (cur_col, cur_row) in occupied or cur_row >= max_rows:
+                if cur_row >= max_rows:
+                    cur_row = 0
+                    cur_col += 1
+                else:
+                    cur_row += 1
+            occupied[(cur_col, cur_row)] = btn
             target_x = self.GRID_START_X + cur_col * cw
             target_y = self.GRID_START_Y + cur_row * ch
             btn.move(target_x, target_y)
             cur_row += 1
+
         self._initial_placed = True
+        self.save_shortcut_positions()
 
     def snap_buttons_to_grid(self, moved_buttons=None):
         if not moved_buttons:
@@ -1229,12 +1456,19 @@ class DesktopShortcutsLayer(QWidget):
                     target_y = self.GRID_START_Y + ideal_row * ch
                     btn.move(target_x, target_y)
 
+        self.save_shortcut_positions()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if not self._initial_placed and self.width() > 100 and self.height() > 100:
+        if not self._initial_placed and self.width() > 200 and self.height() > 200:
             self.arrange_default_grid()
-        elif self.width() > 100 and self.height() > 100:
-            self.snap_buttons_to_grid(self.buttons)
+        elif self._initial_placed and self.width() > 200 and self.height() > 200:
+            offscreen = [
+                b for b in self.buttons
+                if (b.x() + b.width() > self.width()) or (b.y() + b.height() > self.height())
+            ]
+            if offscreen:
+                self.snap_buttons_to_grid(offscreen)
 
     def mousePressEvent(self, event):
         desktop = self.window()
@@ -1254,6 +1488,7 @@ class DesktopShortcutsLayer(QWidget):
             if not over_button:
                 if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
                     self.clear_selection()
+                    self.setFocus()
                 event.ignore()
                 return
             else:
@@ -1266,25 +1501,33 @@ class DesktopShortcutsLayer(QWidget):
 
     def clear_selection(self):
         for btn in self.buttons:
-            if btn.property("selected"):
+            if hasattr(btn, "set_selected"):
+                btn.set_selected(False)
+            elif btn.property("selected"):
                 btn.setProperty("selected", False)
                 btn.style().unpolish(btn)
                 btn.style().polish(btn)
                 btn.update()
+            btn.clearFocus()
 
     def select_button(self, btn):
-        if not btn.property("selected"):
+        if hasattr(btn, "set_selected"):
+            btn.set_selected(True)
+        elif not btn.property("selected"):
             btn.setProperty("selected", True)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
             btn.update()
 
     def deselect_button(self, btn):
-        if btn.property("selected"):
+        if hasattr(btn, "set_selected"):
+            btn.set_selected(False)
+        elif btn.property("selected"):
             btn.setProperty("selected", False)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
             btn.update()
+        btn.clearFocus()
 
     def toggle_button(self, btn):
         if btn.property("selected"):
@@ -1408,12 +1651,13 @@ class DesktopShortcutsLayer(QWidget):
         self.clear_selection()
         self.select_button(btn)
 
-        if self.bridge and hasattr(self.bridge, "show_notification"):
+        from src.vitre_shell.core.config import config
+        if config.get("notifications.allEvents", False) and self.bridge and hasattr(self.bridge, "show_notification"):
             self.bridge.show_notification({
                 "app_name": "Artan Linux",
                 "summary": _("Shortcut Created"),
                 "body": base_name,
-                "timeout_ms": 2500,
+                "timeout_ms": 10000,
             })
 
     def keyPressEvent(self, event: QKeyEvent):
@@ -1489,6 +1733,7 @@ class DesktopShortcutsLayer(QWidget):
             self.buttons.remove(btn)
             btn.hide()
             btn.deleteLater()
+            self.save_shortcut_positions()
             self.update()
 
     def update_theme(self):
@@ -1725,8 +1970,8 @@ class StatusPill(QFrame):
             vol_name = "volume_low"
         else:
             vol_name = "volume_high"
-        self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, self.theme.text, 14))
-        self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", self.theme.text, 14))
+        self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, self.theme.text, 14, fixed=True))
+        self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", self.theme.text, 14, fixed=True))
 
     def update_state(self, state: dict):
         net = state.get("network", {})
@@ -2352,7 +2597,7 @@ class DockAppButton(QPushButton):
         desktop = self.window()
 
         act_new = menu.addAction(f"➕  {_('New Window')}")
-        act_new.triggered.connect(lambda: desktop.open_embedded_app(exec_name) if hasattr(desktop, "open_embedded_app") else desktop.bridge.launch_app(exec_name))
+        act_new.triggered.connect(lambda: desktop.open_embedded_app(exec_name, force_new=True) if hasattr(desktop, "open_embedded_app") else desktop.bridge.launch_app(exec_name))
 
         if self.instance_count > 0:
             act_close = menu.addAction(f"✕  {_('Close All') if self.instance_count > 1 else _('Close Window')}")
@@ -2957,7 +3202,7 @@ class QuickSettingsFlyout(QFrame):
         root.setContentsMargins(12, 12, 12, 12)
         root.setSpacing(10)
 
-        # 2-column Grid of 10 Tiles (matching screenshot 3)
+        # 2-column Grid of 10 Tiles
         grid = QGridLayout()
         grid.setSpacing(8)
         root.addLayout(grid)
@@ -3002,16 +3247,33 @@ class QuickSettingsFlyout(QFrame):
         self.tile_shot.clicked.connect(self._take_screenshot)
         grid.addWidget(self.tile_shot, 4, 1)
 
-        # Volume & Brightness — aralarındaki boşluk azaltıldı (2px)
+        # Volume & Brightness
         sliders_wrap = QVBoxLayout()
-        sliders_wrap.setSpacing(2)
-        sliders_wrap.setContentsMargins(0, 4, 0, 0)
+        sliders_wrap.setSpacing(0)
+        sliders_wrap.setContentsMargins(0, 2, 0, 0)
+
+        self._muted = False
 
         vol_box = QHBoxLayout()
-        vol_box.setSpacing(1)
-        self.vol_icon = QLabel()
-        self.vol_icon.setFixedSize(18, 18)
-        self.vol_icon.setPixmap(SvgIconHelper.pixmap("volume_high", theme.text, 16))
+        vol_box.setSpacing(6)
+        self.vol_icon = ClickableIconLabel()
+        self.vol_icon.setObjectName("volMuteBtn")
+        self.vol_icon.setFixedSize(26, 26)
+        self.vol_icon.setAlignment(Qt.AlignCenter)
+        self.vol_icon.setCursor(Qt.PointingHandCursor)
+        self.vol_icon.setToolTip(_("Mute"))
+        self.vol_icon.setStyleSheet("""
+            QLabel#volMuteBtn {
+                background: transparent;
+                border: 1px solid transparent;
+                border-radius: 6px;
+            }
+            QLabel#volMuteBtn:hover {
+                background: rgba(128, 128, 128, 0.20);
+                border: 1px solid rgba(128, 128, 128, 0.25);
+            }
+        """)
+        self.vol_icon.clicked.connect(self._toggle_mute)
         self.vol_slider = QVitreSlider(Qt.Horizontal, theme=theme)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(65)
@@ -3024,10 +3286,11 @@ class QuickSettingsFlyout(QFrame):
         sliders_wrap.addLayout(vol_box)
 
         bright_box = QHBoxLayout()
-        bright_box.setSpacing(1)
+        bright_box.setSpacing(6)
         self.bright_icon = QLabel()
-        self.bright_icon.setFixedSize(18, 18)
-        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", theme.text, 16))
+        self.bright_icon.setFixedSize(26, 26)
+        self.bright_icon.setAlignment(Qt.AlignCenter)
+        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", theme.text, 16, fixed=True))
         self.bright_slider = QVitreSlider(Qt.Horizontal, theme=theme)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(80)
@@ -3040,6 +3303,30 @@ class QuickSettingsFlyout(QFrame):
         sliders_wrap.addLayout(bright_box)
 
         root.addLayout(sliders_wrap)
+        self._update_volume_display(65)
+
+    def _toggle_mute(self):
+        self.bridge.toggle_mute(show_osd=False)
+        self._muted = not getattr(self, "_muted", False)
+        self._update_volume_display()
+
+    def _update_volume_display(self, val: int = None):
+        if val is None:
+            val = self.vol_slider.value()
+        muted = getattr(self, "_muted", False)
+        if muted or val == 0:
+            vol_name = "volume_mute"
+            self.vol_label.setText(f"%0" if val == 0 else _("Muted"))
+            self.vol_icon.setToolTip(_("Unmute"))
+        elif val < 40:
+            vol_name = "volume_low"
+            self.vol_label.setText(f"%{val}")
+            self.vol_icon.setToolTip(_("Mute"))
+        else:
+            vol_name = "volume_high"
+            self.vol_label.setText(f"%{val}")
+            self.vol_icon.setToolTip(_("Mute"))
+        self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, self.theme.text, 16, fixed=True))
 
     def update_theme(self):
         for tile in (self.tile_wifi, self.tile_bt, self.tile_airplane, self.tile_night,
@@ -3047,8 +3334,8 @@ class QuickSettingsFlyout(QFrame):
                      self.tile_rec, self.tile_shot):
             tile.update_theme()
         self.tile_dark.set_active(self.theme.mode == "dark", _("Dark") if self.theme.mode == "dark" else _("Light"))
-        self.vol_icon.setPixmap(SvgIconHelper.pixmap("volume_high", self.theme.text, 16))
-        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", self.theme.text, 16))
+        self._update_volume_display()
+        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", self.theme.text, 16, fixed=True))
         self.update()
 
     def _toggle_wifi(self):
@@ -3087,8 +3374,10 @@ class QuickSettingsFlyout(QFrame):
         QTimer.singleShot(200, lambda: self.bridge.launch_app("linos-screenshot"))
 
     def _on_vol_changed(self, val):
-        self.vol_label.setText(f"%{val}")
         self.bridge.set_volume(val)
+        if getattr(self, "_muted", False) and val > 0:
+            self._muted = False
+        self._update_volume_display(val)
 
     def _on_bright_changed(self, val):
         self.bright_label.setText(f"%{val}")
@@ -3106,10 +3395,11 @@ class QuickSettingsFlyout(QFrame):
 
         aud = state.get("audio", {})
         vol = aud.get("volume", 65)
+        self._muted = aud.get("muted", False)
         self.vol_slider.blockSignals(True)
         self.vol_slider.setValue(vol)
-        self.vol_label.setText(f"%{vol}")
         self.vol_slider.blockSignals(False)
+        self._update_volume_display(vol)
 
         bright = state.get("brightness", {}).get("value", 80)
         self.bright_slider.blockSignals(True)
@@ -3135,88 +3425,250 @@ class QuickSettingsFlyout(QFrame):
 # --------------------------------------------------------------------------- #
 # Calendar Flyout (#calendar-panel)
 # --------------------------------------------------------------------------- #
+CALENDAR_MONTHS = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+]
+CALENDAR_DAYS = [
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
+]
+CALENDAR_SHORT_WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+
+VIEW_DAYS = 0
+VIEW_MONTHS = 1
+VIEW_YEARS = 2
+
+
 class CalendarFlyout(QFrame):
     def __init__(self, theme, parent=None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("calendarPanel")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(320, 340)
+        self.setFixedSize(320, 336)
         self.animator = WidgetAnimator(self)
         self.hide()
 
         self.current_date = QDate.currentDate()
+        self.selected_date = self.current_date
         self.view_date = QDate(self.current_date.year(), self.current_date.month(), 1)
+        self.view_mode = VIEW_DAYS
 
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(8)
+        root.setSpacing(6)
 
-        # Month / Year header row
+        # Header Row: < [Month Year / Year / Years] >
         hdr = QHBoxLayout()
+        hdr.setContentsMargins(0, 0, 0, 0)
+        hdr.setSpacing(4)
+
         self.btn_prev = QPushButton("‹")
         self.btn_prev.setObjectName("calNavBtn")
         self.btn_prev.setFixedSize(28, 28)
-        self.btn_prev.clicked.connect(self._prev_month)
+        self.btn_prev.setCursor(Qt.PointingHandCursor)
+        self.btn_prev.clicked.connect(self._on_prev_clicked)
         hdr.addWidget(self.btn_prev)
 
-        self.lbl_month_year = QLabel("", alignment=Qt.AlignCenter)
-        self.lbl_month_year.setStyleSheet("font-weight: 700; font-size: 13px;")
-        hdr.addWidget(self.lbl_month_year, 1)
+        self.btn_header = QPushButton("")
+        self.btn_header.setObjectName("calHeaderBtn")
+        self.btn_header.setCursor(Qt.PointingHandCursor)
+        self.btn_header.clicked.connect(self._on_header_clicked)
+        hdr.addWidget(self.btn_header, 1)
 
         self.btn_next = QPushButton("›")
         self.btn_next.setObjectName("calNavBtn")
         self.btn_next.setFixedSize(28, 28)
-        self.btn_next.clicked.connect(self._next_month)
+        self.btn_next.setCursor(Qt.PointingHandCursor)
+        self.btn_next.clicked.connect(self._on_next_clicked)
         hdr.addWidget(self.btn_next)
         root.addLayout(hdr)
 
+        # Central Stacked Views (0: Days, 1: Months, 2: Years)
+        self.stack = QStackedWidget(self)
+        root.addWidget(self.stack, 1)
+
+        # -------------------------------------------------------------
+        # 1. Days Page
+        # -------------------------------------------------------------
+        self.page_days = QWidget()
+        days_vbox = QVBoxLayout(self.page_days)
+        days_vbox.setContentsMargins(0, 2, 0, 0)
+        days_vbox.setSpacing(2)  # Tight 2px gap between weekday labels and day numbers
+
         # Weekdays row
-        weekdays = [_("Mo"), _("Tu"), _("We"), _("Th"), _("Fr"), _("Sa"), _("Su")]
-        wd_row = QHBoxLayout()
-        for w in weekdays:
-            lbl = QLabel(w, alignment=Qt.AlignCenter)
+        wd_widget = QWidget()
+        wd_row = QHBoxLayout(wd_widget)
+        wd_row.setContentsMargins(0, 0, 0, 0)
+        wd_row.setSpacing(2)
+        self.wd_labels = []
+        for w in CALENDAR_SHORT_WEEKDAYS:
+            lbl = QLabel(_(w), alignment=Qt.AlignCenter)
+            lbl.setFixedHeight(18)
             lbl.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11px; font-weight: 600;")
             wd_row.addWidget(lbl)
-        root.addLayout(wd_row)
+            self.wd_labels.append(lbl)
+        days_vbox.addWidget(wd_widget)
 
         # 7x6 Day Grid
-        self.grid = QGridLayout()
-        self.grid.setSpacing(2)
-        root.addLayout(self.grid)
+        self.grid_days = QGridLayout()
+        self.grid_days.setContentsMargins(0, 0, 0, 0)
+        self.grid_days.setSpacing(2)
+        days_vbox.addLayout(self.grid_days)
+        self.stack.addWidget(self.page_days)
 
-        # Footer row with "Bugün" (Today) button
+        # -------------------------------------------------------------
+        # 2. Months Page (4x3 Grid)
+        # -------------------------------------------------------------
+        self.page_months = QWidget()
+        months_vbox = QVBoxLayout(self.page_months)
+        months_vbox.setContentsMargins(0, 2, 0, 0)
+        months_vbox.setSpacing(0)
+        self.grid_months = QGridLayout()
+        self.grid_months.setContentsMargins(0, 0, 0, 0)
+        self.grid_months.setSpacing(6)
+        months_vbox.addLayout(self.grid_months)
+        self.stack.addWidget(self.page_months)
+
+        # -------------------------------------------------------------
+        # 3. Years Page (4x3 Grid)
+        # -------------------------------------------------------------
+        self.page_years = QWidget()
+        years_vbox = QVBoxLayout(self.page_years)
+        years_vbox.setContentsMargins(0, 2, 0, 0)
+        years_vbox.setSpacing(0)
+        self.grid_years = QGridLayout()
+        self.grid_years.setContentsMargins(0, 0, 0, 0)
+        self.grid_years.setSpacing(6)
+        years_vbox.addLayout(self.grid_years)
+        self.stack.addWidget(self.page_years)
+
+        # Separator Line above footer
+        sep = QFrame()
+        sep.setFrameShape(QFrame.HLine)
+        sep.setFrameShadow(QFrame.Plain)
+        sep.setFixedHeight(1)
+        sep.setStyleSheet("background-color: rgba(255, 255, 255, 0.08); border: none;")
+        root.addWidget(sep)
+
+        # Footer row with Date string and "Bugün" (Today) button
         ftr = QHBoxLayout()
-        self.lbl_today = QLabel(self.current_date.toString("d MMMM yyyy"))
+        ftr.setContentsMargins(0, 2, 0, 0)
+        self.lbl_today = QLabel("")
         self.lbl_today.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11px;")
         ftr.addWidget(self.lbl_today)
         ftr.addStretch(1)
 
         self.btn_today = QPushButton(_("Today"))
         self.btn_today.setObjectName("calNavBtn")
+        self.btn_today.setCursor(Qt.PointingHandCursor)
         self.btn_today.clicked.connect(self._go_today)
         ftr.addWidget(self.btn_today)
         root.addLayout(ftr)
 
-        self._render_grid()
+        self._update_view()
+
+    @property
+    def lbl_month_year(self):
+        return self.btn_header
+
+    @property
+    def grid(self):
+        return self.grid_days
 
     def _prev_month(self):
-        self.view_date = self.view_date.addMonths(-1)
-        self._render_grid()
+        self._on_prev_clicked()
 
     def _next_month(self):
-        self.view_date = self.view_date.addMonths(1)
-        self._render_grid()
+        self._on_next_clicked()
+
+    def _render_grid(self):
+        self._update_view()
+
+    def _on_header_clicked(self):
+        if self.view_mode == VIEW_DAYS:
+            self.view_mode = VIEW_MONTHS
+        elif self.view_mode == VIEW_MONTHS:
+            self.view_mode = VIEW_YEARS
+        elif self.view_mode == VIEW_YEARS:
+            self.view_mode = VIEW_MONTHS
+        self._update_view()
+
+    def _on_prev_clicked(self):
+        if self.view_mode == VIEW_DAYS:
+            self.view_date = self.view_date.addMonths(-1)
+        elif self.view_mode == VIEW_MONTHS:
+            self.view_date = self.view_date.addYears(-1)
+        elif self.view_mode == VIEW_YEARS:
+            self.view_date = self.view_date.addYears(-12)
+        self._update_view()
+
+    def _on_next_clicked(self):
+        if self.view_mode == VIEW_DAYS:
+            self.view_date = self.view_date.addMonths(1)
+        elif self.view_mode == VIEW_MONTHS:
+            self.view_date = self.view_date.addYears(1)
+        elif self.view_mode == VIEW_YEARS:
+            self.view_date = self.view_date.addYears(12)
+        self._update_view()
 
     def _go_today(self):
         self.current_date = QDate.currentDate()
+        self.selected_date = self.current_date
         self.view_date = QDate(self.current_date.year(), self.current_date.month(), 1)
-        self._render_grid()
+        self.view_mode = VIEW_DAYS
+        self._update_view()
 
-    def _render_grid(self):
-        self.lbl_month_year.setText(self.view_date.toString("MMMM yyyy"))
-        while self.grid.count():
-            item = self.grid.takeAt(0)
+    def _select_day(self, d: QDate):
+        self.selected_date = d
+        if d.month() != self.view_date.month() or d.year() != self.view_date.year():
+            self.view_date = QDate(d.year(), d.month(), 1)
+        self._update_view()
+
+    def _select_month(self, m: int):
+        self.view_date = QDate(self.view_date.year(), m, 1)
+        self.view_mode = VIEW_DAYS
+        self._update_view()
+
+    def _select_year(self, y: int):
+        self.view_date = QDate(y, self.view_date.month(), 1)
+        self.view_mode = VIEW_MONTHS
+        self._update_view()
+
+    def _update_view(self):
+        cur = self.current_date
+        if get_language() == "tr":
+            day_name = _(CALENDAR_DAYS[cur.dayOfWeek() - 1])
+            self.lbl_today.setText(f"{cur.day():02d}.{cur.month():02d}.{cur.year()} • {day_name}")
+        else:
+            month_name = _(CALENDAR_MONTHS[cur.month() - 1])
+            self.lbl_today.setText(f"{cur.day()} {month_name} {cur.year()}")
+
+        self.btn_today.setText(_("Today"))
+
+        for idx, w in enumerate(CALENDAR_SHORT_WEEKDAYS):
+            if idx < len(self.wd_labels):
+                self.wd_labels[idx].setText(_(w))
+
+        if self.view_mode == VIEW_DAYS:
+            m_str = _(CALENDAR_MONTHS[self.view_date.month() - 1])
+            self.btn_header.setText(f"{m_str} {self.view_date.year()}")
+            self._render_days()
+            self.stack.setCurrentIndex(VIEW_DAYS)
+        elif self.view_mode == VIEW_MONTHS:
+            self.btn_header.setText(f"{self.view_date.year()}")
+            self._render_months()
+            self.stack.setCurrentIndex(VIEW_MONTHS)
+        elif self.view_mode == VIEW_YEARS:
+            start_year = (self.view_date.year() // 12) * 12
+            end_year = start_year + 11
+            self.btn_header.setText(f"{start_year} - {end_year}")
+            self._render_years()
+            self.stack.setCurrentIndex(VIEW_YEARS)
+
+    def _render_days(self):
+        while self.grid_days.count():
+            item = self.grid_days.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
 
@@ -3230,27 +3682,83 @@ class CalendarFlyout(QFrame):
         for row in range(6):
             for col in range(7):
                 btn = QPushButton()
-                btn.setFixedSize(36, 26)
+                btn.setFixedSize(38, 28)
+                btn.setCursor(Qt.PointingHandCursor)
                 if row == 0 and col < first_day_col:
                     p_day = days_in_prev - (first_day_col - col - 1)
                     btn.setText(str(p_day))
                     btn.setObjectName("calDayOther")
+                    target_d = QDate(prev_month.year(), prev_month.month(), p_day)
+                    btn.clicked.connect(lambda _, d=target_d: self._select_day(d))
                 elif day_num <= days_in_month:
                     btn.setText(str(day_num))
-                    if (self.view_date.year() == self.current_date.year() and
-                        self.view_date.month() == self.current_date.month() and
-                        day_num == self.current_date.day()):
+                    this_d = QDate(self.view_date.year(), self.view_date.month(), day_num)
+                    if (this_d.year() == self.current_date.year() and
+                        this_d.month() == self.current_date.month() and
+                        this_d.day() == self.current_date.day()):
                         btn.setObjectName("calDayActive")
+                    elif (self.selected_date and
+                          this_d.year() == self.selected_date.year() and
+                          this_d.month() == self.selected_date.month() and
+                          this_d.day() == self.selected_date.day()):
+                        btn.setObjectName("calDaySelected")
                     else:
                         btn.setObjectName("calDay")
+                    btn.clicked.connect(lambda _, d=this_d: self._select_day(d))
                     day_num += 1
                 else:
                     btn.setText(str(next_day))
                     btn.setObjectName("calDayOther")
+                    next_m = self.view_date.addMonths(1)
+                    target_d = QDate(next_m.year(), next_m.month(), next_day)
+                    btn.clicked.connect(lambda _, d=target_d: self._select_day(d))
                     next_day += 1
-                self.grid.addWidget(btn, row, col)
+                self.grid_days.addWidget(btn, row, col)
+
+    def _render_months(self):
+        while self.grid_months.count():
+            item = self.grid_months.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        for idx, m_name in enumerate(CALENDAR_MONTHS):
+            m_num = idx + 1
+            row = idx // 3
+            col = idx % 3
+            btn = QPushButton(_(m_name))
+            btn.setFixedHeight(44)
+            btn.setCursor(Qt.PointingHandCursor)
+            if m_num == self.view_date.month():
+                btn.setObjectName("calMonthBtnActive")
+            else:
+                btn.setObjectName("calMonthBtn")
+            btn.clicked.connect(lambda _, m=m_num: self._select_month(m))
+            self.grid_months.addWidget(btn, row, col)
+
+    def _render_years(self):
+        while self.grid_years.count():
+            item = self.grid_years.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        start_year = (self.view_date.year() // 12) * 12
+        for idx in range(12):
+            yr = start_year + idx
+            row = idx // 3
+            col = idx % 3
+            btn = QPushButton(str(yr))
+            btn.setFixedHeight(44)
+            btn.setCursor(Qt.PointingHandCursor)
+            if yr == self.view_date.year():
+                btn.setObjectName("calYearBtnActive")
+            else:
+                btn.setObjectName("calYearBtn")
+            btn.clicked.connect(lambda _, y=yr: self._select_year(y))
+            self.grid_years.addWidget(btn, row, col)
 
     def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
+        self.current_date = QDate.currentDate()
+        self._update_view()
         self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
 
     def animate_hide(self, end_pos: QPoint = None, duration: int = 160, callback=None):
@@ -3461,6 +3969,57 @@ class NotificationCenterFlyout(QFrame):
 # Matches reference screenshots: search, Tam Ekran/Panel Modu,
 # Büyük/Orta/Küçük, Izgara/Liste, A-Z Harfleri/Düz Sıralı, footer.
 # --------------------------------------------------------------------------- #
+def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
+    from src.vitre_shell.qvitre import QVitreMenu
+    from src.vitre_shell.services.apps_manager import apps_manager
+
+    menu = QVitreMenu(theme=theme, parent=widget)
+    menu.setAttribute(Qt.WA_DeleteOnClose, True)
+
+    exec_cmd = app.get("exec", "")
+
+    def _get_launcher():
+        cur = widget.parent()
+        while cur:
+            if cur.__class__.__name__ == "Launcher":
+                return cur
+            cur = cur.parent() if hasattr(cur, "parent") else None
+        return None
+
+    # 1. Aç (Open)
+    def _action_open():
+        launcher = _get_launcher()
+        if launcher and hasattr(launcher, "animate_close"):
+            launcher.animate_close()
+        apps_manager.launch(exec_cmd)
+
+    menu.add_action(_("Open"), _action_open, icon_name="play")
+
+    # 2. Yönetici olarak aç (Open as Administrator)
+    def _action_open_admin():
+        launcher = _get_launcher()
+        if launcher and hasattr(launcher, "animate_close"):
+            launcher.animate_close()
+        apps_manager.launch(exec_cmd, as_admin=True)
+
+    menu.add_action(_("Yönetici olarak aç"), _action_open_admin, icon_name="shield")
+
+    menu.addSeparator()
+
+    # 3. Masaüstüne Kısayol Oluştur (Create Shortcut)
+    def _action_create_shortcut():
+        desktop = widget.window()
+        if desktop and hasattr(desktop, "shortcuts") and desktop.shortcuts:
+            desktop.shortcuts.add_shortcut_at(app, QPoint(150, 150))
+        launcher = _get_launcher()
+        if launcher and hasattr(launcher, "animate_close"):
+            launcher.animate_close()
+
+    menu.add_action(_("Create Shortcut"), _action_create_shortcut, icon_name="layout")
+
+    menu.exec(gpos)
+
+
 class _AppGridCard(QToolButton):
     def __init__(self, app: dict, icon_size: int, theme, parent=None):
         super().__init__(parent)
@@ -3521,6 +4080,11 @@ class _AppGridCard(QToolButton):
     def mouseReleaseEvent(self, event):
         self._drag_start_pos = None
         super().mouseReleaseEvent(event)
+
+    def contextMenuEvent(self, event):
+        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        _show_app_launcher_menu(self, self.app, self.theme, gpos)
+        event.accept()
 
 
 class _AppListRow(QFrame):
@@ -3614,6 +4178,11 @@ class _AppListRow(QFrame):
         self._drag_start_pos = None
         super().mouseReleaseEvent(e)
 
+    def contextMenuEvent(self, event):
+        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        _show_app_launcher_menu(self, self.app, self.theme, gpos)
+        event.accept()
+
 
 class _LetterHeader(QWidget):
     def __init__(self, letter: str, theme, parent=None):
@@ -3652,6 +4221,9 @@ class _LauncherContainer(QFrame):
                 self.launcher.animate_close()
                 event.accept()
                 return
+        event.accept()
+
+    def contextMenuEvent(self, event):
         event.accept()
 
     def mouseMoveEvent(self, event):
@@ -3892,12 +4464,8 @@ class Launcher(QWidget):
         self.search.returnPressed.connect(self._on_search_return)
         self.search.setMinimumHeight(40)
         self.search.setClearButtonEnabled(True)
-        # Leading magnifier icon (matches screenshot 🔍)
         try:
-            act = self.search.addAction(QIcon.fromTheme("system-search"), QLineEdit.LeadingPosition)
-            if act.icon().isNull():
-                # fallback: use text emoji via placeholder styling is already padded
-                pass
+            act = self.search.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 15), QLineEdit.LeadingPosition)
         except Exception:
             pass
         c_lay.addWidget(self.search)
@@ -3953,6 +4521,13 @@ class Launcher(QWidget):
         self.content.setStyleSheet("background: transparent;")
         self.scroll.setWidget(self.content)
         enable_drag_scroll(self.scroll)
+
+        # Suppress context menu propagation on empty launcher space
+        self._center_wrap.contextMenuEvent = lambda event: event.accept()
+        self.scroll.contextMenuEvent = lambda event: event.accept()
+        if self.scroll.viewport():
+            self.scroll.viewport().contextMenuEvent = lambda event: event.accept()
+        self.content.contextMenuEvent = lambda event: event.accept()
 
         # We keep two layouts and swap
         self._grid_layout = None
@@ -4465,6 +5040,9 @@ class Launcher(QWidget):
         else:
             super().keyPressEvent(event)
 
+    def contextMenuEvent(self, event):
+        event.accept()
+
     def mousePressEvent(self, event):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         gpos = self.mapToGlobal(pos)
@@ -4634,28 +5212,132 @@ class Launcher(QWidget):
 class NotificationCard(QFrame):
     dismissed = Signal(int)
 
-    def __init__(self, notif, theme, parent=None):
+    def __init__(self, notif: dict, theme, parent=None):
         super().__init__(parent)
         self.notif = notif
         self.theme = theme
         self.setObjectName("notifCard")
+        self.setFixedWidth(340)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(4)
-        title = QLabel(f"<b>{notif.get('app_name','')}</b>  ·  {notif.get('time_str','')}")
-        title.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11px;")
-        body = QLabel(f"<b>{notif.get('summary','')}</b><br>{notif.get('body','')}")
-        body.setWordWrap(True)
-        layout.addWidget(title)
-        layout.addWidget(body)
+        # Drop shadow effect
+        try:
+            from PySide6.QtWidgets import QGraphicsDropShadowEffect
+            shadow = QGraphicsDropShadowEffect(self)
+            shadow.setBlurRadius(16)
+            shadow.setColor(QColor(0, 0, 0, 90))
+            shadow.setOffset(0, 4)
+            self.setGraphicsEffect(shadow)
+        except Exception:
+            pass
 
-        timeout = notif.get("timeout_ms", 5000)
+        root_layout = QHBoxLayout(self)
+        root_layout.setContentsMargins(12, 12, 12, 12)
+        root_layout.setSpacing(12)
+
+        # 1. Left Icon Badge (38x38)
+        icon_name = notif.get("icon", "bell")
+        if icon_name == "preferences-system-notifications":
+            icon_name = "bell"
+
+        self.icon_badge = QLabel()
+        self.icon_badge.setFixedSize(38, 38)
+        self.icon_badge.setAlignment(Qt.AlignCenter)
+        badge_bg = getattr(theme, "banner_bg", "rgba(59, 130, 246, 0.15)")
+        badge_border = getattr(theme, "banner_border", "rgba(59, 130, 246, 0.3)")
+        self.icon_badge.setStyleSheet(f"""
+            QLabel {{
+                background: {badge_bg};
+                border: 1px solid {badge_border};
+                border-radius: 10px;
+            }}
+        """)
+
+        accent_col = getattr(theme, "accent", "#38bdf8")
+        pm = SvgIconHelper.pixmap(icon_name, accent_col, 20)
+        if pm and not pm.isNull():
+            self.icon_badge.setPixmap(pm)
+        else:
+            self.icon_badge.setText("🔔")
+        root_layout.addWidget(self.icon_badge, 0, Qt.AlignTop)
+
+        # 2. Right content layout
+        content_layout = QVBoxLayout()
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(3)
+
+        # Top row: app_name · time_str ... [✕]
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(6)
+
+        app_name = notif.get("app_name", "Artan Linux")
+        time_str = notif.get("time_str", "")
+        top_text = f"{app_name}" + (f"  ·  {time_str}" if time_str else "")
+        self.lbl_top = QLabel(top_text)
+        self.lbl_top.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11px; font-weight: 600; background: transparent;")
+        top_row.addWidget(self.lbl_top)
+        top_row.addStretch(1)
+
+        self.btn_close = QPushButton("✕")
+        self.btn_close.setFixedSize(18, 18)
+        self.btn_close.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_close.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent;
+                border: none;
+                color: {theme.text_muted};
+                font-size: 11px;
+                font-weight: bold;
+                border-radius: 9px;
+            }}
+            QPushButton:hover {{
+                background: rgba(255, 255, 255, 0.15);
+                color: {theme.text};
+            }}
+        """)
+        self.btn_close.clicked.connect(lambda: self.dismissed.emit(self.notif.get("id", -1)))
+        top_row.addWidget(self.btn_close)
+        content_layout.addLayout(top_row)
+
+        # Summary title
+        summary = notif.get("summary", "")
+        self.lbl_summary = QLabel(summary)
+        self.lbl_summary.setStyleSheet(f"color: {theme.text}; font-size: 13px; font-weight: 700; background: transparent;")
+        self.lbl_summary.setWordWrap(True)
+        content_layout.addWidget(self.lbl_summary)
+
+        # Body text
+        body = notif.get("body", "")
+        if body:
+            self.lbl_body = QLabel(body)
+            self.lbl_body.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11.5px; background: transparent;")
+            self.lbl_body.setWordWrap(True)
+            content_layout.addWidget(self.lbl_body)
+
+        root_layout.addLayout(content_layout, 1)
+
+        # 10s Timer (default 10000ms)
+        timeout = notif.get("timeout_ms", 10000)
+        self._timer = None
         if timeout and notif.get("urgency", 1) < 2:
-            QTimer.singleShot(timeout, lambda: self.dismissed.emit(notif.get("id", -1)))
+            self._timer = QTimer(self)
+            self._timer.setSingleShot(True)
+            self._timer.timeout.connect(lambda: self.dismissed.emit(self.notif.get("id", -1)))
+            self._timer.start(timeout)
+
+    def enterEvent(self, event):
+        if self._timer and self._timer.isActive():
+            self._timer.stop()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        if self._timer:
+            self._timer.start(3000)  # 3s grace after hover
+        super().leaveEvent(event)
 
     def mousePressEvent(self, event):
         self.dismissed.emit(self.notif.get("id", -1))
+        super().mousePressEvent(event)
 
 
 class NotificationStack(QWidget):
@@ -4663,23 +5345,69 @@ class NotificationStack(QWidget):
         super().__init__(parent)
         self.bridge = bridge
         self.theme = theme
-        self.setWindowFlags(Qt.FramelessWindowHint)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
-        layout.addStretch(1)
-        self.cards = {}
+        self.setObjectName("notifStack")
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
 
-    def add(self, notif):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        layout.setAlignment(Qt.AlignTop)
+        self._card_layout = layout
+
+        self.cards = {}
+        self.hide()
+
+    def add(self, notif: dict):
+        nid = notif.get("id")
+        if nid is None:
+            nid = id(notif)
+            notif["id"] = nid
+
+        if nid in self.cards:
+            self.remove(nid)
+
         card = NotificationCard(notif, self.theme, self)
         card.dismissed.connect(self.remove)
-        self.layout().insertWidget(0, card)
-        self.cards[notif.get("id")] = card
+        self._card_layout.insertWidget(0, card)
+        self.cards[nid] = card
+        card.show()
 
-    def remove(self, nid):
+        self._update_geometry()
+        self.show()
+        self.raise_()
+
+    def remove(self, nid: int):
         card = self.cards.pop(nid, None)
         if card:
-            card.setParent(None)
+            self._card_layout.removeWidget(card)
+            card.deleteLater()
+        self._update_geometry()
+        if not self.cards:
+            self.hide()
+
+    def _update_geometry(self):
+        if not self.cards:
+            self.hide()
+            return
+        desk = self.parentWidget()
+        if not desk:
+            return
+
+        top_offset = 12
+        if hasattr(desk, "top_panel") and desk.top_panel and desk.top_panel.isVisible():
+            top_offset = desk.top_panel.geometry().bottom() + 10
+
+        w = 340
+        x = desk.width() - w - 16
+
+        total_h = 0
+        for card in self.cards.values():
+            total_h += max(card.sizeHint().height(), 64)
+        total_h += max(0, len(self.cards) - 1) * self._card_layout.spacing()
+
+        self.setGeometry(x, top_offset, w, max(total_h, 30))
+        self.raise_()
 
 
 # --------------------------------------------------------------------------- #

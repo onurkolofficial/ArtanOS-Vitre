@@ -61,9 +61,16 @@ class BluetoothView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("bluetooth", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
+        info_col = QVBoxLayout()
+        info_col.setSpacing(2)
         self.title_lbl = QLabel(_("Bluetooth"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        b_layout.addWidget(self.title_lbl, 0, Qt.AlignVCenter)
+        info_col.addWidget(self.title_lbl)
+
+        self.sub_lbl = QLabel(_("Kablosuz aygıt eşleştirme, Bluetooth adaptörü ve çevre birimleri"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+        info_col.addWidget(self.sub_lbl)
+        b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
@@ -93,7 +100,7 @@ class BluetoothView(QWidget):
             paired_header.addStretch(1)
 
             self.btn_scan = QPushButton("  Cihazlar Aranıyor..." if self.bt_scanning else "  Yeni Cihaz Ara")
-            self.btn_scan.setIcon(SvgIconHelper.icon("search", tokens['btn_text'], 13))
+            self.btn_scan.setIcon(SvgIconHelper.fixed_icon("search", tokens['btn_text'], 13))
             self.btn_scan.setIconSize(QSize(13, 13))
             self.btn_scan.setStyleSheet(f"""
                 QPushButton {{

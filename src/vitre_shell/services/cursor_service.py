@@ -18,10 +18,12 @@ from src.vitre_shell.core.event_bus import bus
 
 
 class CursorThemeType:
-    VITRE_CYAN = "vitre_cyan"      # Pure white arrow + luminous cyan/indigo spinner
-    VITRE_DARK = "vitre_dark"      # Sleek obsidian/slate arrow + blue neon spinner
-    VITRE_GLASS = "vitre_glass"    # Frosted glass arrow + radiant white spinner
-    CLASSIC_WHITE = "classic_white"# Classic high-contrast white arrow
+    VITRE_DARK = "vitre_dark"              # Vitre Koyu Aero (Varsayılan - Mavi neon kenarlıklı koyu işaretçi)
+    VITRE_LIGHT = "vitre_light_aero"       # Vitre Açık Aero (Mavi kenarlıklı açık işaretçi)
+    VITRE_WHITE_GLASS = "vitre_white_glass"# Vitre Beyaz Cam (İnce kenarlıklı buzlu beyaz cam işaretçi)
+    VITRE_BLACK_GLASS = "vitre_black_glass"# Vitre Siyah Cam (İnce kenarlıklı buzlu siyah cam işaretçi)
+
+    ALL = [VITRE_DARK, VITRE_LIGHT, VITRE_WHITE_GLASS, VITRE_BLACK_GLASS]
 
 
 class CursorService(QObject):
@@ -44,6 +46,7 @@ class CursorService(QObject):
         self._current_frame_idx: int = 0
         self._frames_cache: List[QCursor] = []
         self._cursors_cache: Dict[str, QCursor] = {}
+        self._previous_cache_keys: Dict[int, str] = {}
         self._app_name: str = ""
 
         # Timer for 60 FPS rotation (16ms)
@@ -67,7 +70,12 @@ class CursorService(QObject):
 
     def _load_config(self):
         self._size: int = int(config.get("cursor.size", default=28))
-        self._theme: str = str(config.get("cursor.theme", default=CursorThemeType.VITRE_CYAN))
+        loaded_theme = str(config.get("cursor.theme", default=CursorThemeType.VITRE_DARK))
+        if loaded_theme not in CursorThemeType.ALL:
+            loaded_theme = CursorThemeType.VITRE_DARK
+            config.set("cursor.theme", loaded_theme)
+            config.save()
+        self._theme: str = loaded_theme
         self._app_launch_feedback: bool = bool(config.get("cursor.app_launch_feedback", default=True))
         self._spinner_color: str = str(config.get("cursor.spinner_color", default="#38bdf8"))
 
@@ -92,20 +100,22 @@ class CursorService(QObject):
 
     def set_size(self, size_px: int):
         size_px = max(20, min(64, int(size_px)))
-        if self._size != size_px:
+        if self._size != size_px or not self._cursors_cache:
             self._size = size_px
             config.set("cursor.size", size_px)
             config.save()
             self._generate_cache()
+            self.refresh_all_cursors()
             self.cursor_changed.emit(self._theme)
             bus.emit("cursor_settings_changed", "size", size_px)
 
     def set_theme(self, theme_name: str):
-        if self._theme != theme_name:
+        if self._theme != theme_name or not self._cursors_cache:
             self._theme = theme_name
             config.set("cursor.theme", theme_name)
             config.save()
             self._generate_cache()
+            self.refresh_all_cursors()
             self.cursor_changed.emit(self._theme)
             bus.emit("cursor_settings_changed", "theme", theme_name)
 
@@ -128,6 +138,13 @@ class CursorService(QObject):
         """Pre-renders vector cursor shapes and 36 animation frames for 60 FPS playback."""
         if QApplication.instance() is None:
             return
+
+        # Record previous cache keys to map existing widget custom cursors to their names
+        self._previous_cache_keys = {
+            cur.pixmap().cacheKey(): name
+            for name, cur in self._cursors_cache.items()
+            if not cur.pixmap().isNull()
+        }
 
         self._cursors_cache.clear()
         self._frames_cache.clear()
@@ -157,49 +174,61 @@ class CursorService(QObject):
             self._frames_cache.append(self._render_launch_frame(angle))
 
     def _get_theme_colors(self):
-        if self._theme == CursorThemeType.VITRE_DARK:
+        if self._theme == CursorThemeType.VITRE_LIGHT:
+            # Vitre Açık Aero - Koyusundaki gibi mavi kenarlıklı açık işaretçi
+            return {
+                "body_start": QColor("#ffffff"),
+                "body_end": QColor("#f0f7ff"),
+                "border": QColor("#0284c7"),
+                "border_width": 1.4,
+                "shadow": QColor(0, 0, 0, 110),
+                "spinner_accent": QColor("#0284c7"),
+                "spinner_tail": QColor("#38bdf8"),
+                "spinner_track": QColor(2, 132, 199, 45),
+                "accent": QColor("#0284c7"),
+                "core": QColor("#ffffff"),
+            }
+        elif self._theme == CursorThemeType.VITRE_WHITE_GLASS:
+            # Vitre Beyaz Cam - İnce kenarlık (1-2px) ve pencerelerdeki gibi cam bulanıklı arkaplan
+            return {
+                "body_start": QColor(255, 255, 255, 215),
+                "body_end": QColor(226, 232, 240, 145),
+                "border": QColor(51, 65, 85, 175),
+                "border_width": 1.2,
+                "shadow": QColor(0, 0, 0, 100),
+                "spinner_accent": QColor("#ffffff"),
+                "spinner_tail": QColor(148, 163, 184, 200),
+                "spinner_track": QColor(255, 255, 255, 60),
+                "accent": QColor("#64748b"),
+                "core": QColor("#ffffff"),
+            }
+        elif self._theme == CursorThemeType.VITRE_BLACK_GLASS:
+            # Vitre Siyah Cam - İnce kenarlık (1-2px) ve pencerelerdeki gibi cam bulanıklı arkaplan
+            return {
+                "body_start": QColor(15, 23, 42, 215),
+                "body_end": QColor(30, 41, 59, 150),
+                "border": QColor(255, 255, 255, 160),
+                "border_width": 1.2,
+                "shadow": QColor(0, 0, 0, 140),
+                "spinner_accent": QColor("#ffffff"),
+                "spinner_tail": QColor(100, 116, 139, 180),
+                "spinner_track": QColor(255, 255, 255, 45),
+                "accent": QColor("#94a3b8"),
+                "core": QColor("#1e293b"),
+            }
+        else:
+            # Vitre Koyu Aero (Varsayılan) - Mavi neon kenarlıklı koyu işaretçi
             return {
                 "body_start": QColor("#0f172a"),
                 "body_end": QColor("#1e293b"),
                 "border": QColor("#38bdf8"),
+                "border_width": 1.4,
                 "shadow": QColor(0, 0, 0, 140),
                 "spinner_accent": QColor("#38bdf8"),
                 "spinner_tail": QColor("#6366f1"),
                 "spinner_track": QColor(56, 189, 248, 45),
                 "accent": QColor("#38bdf8"),
-            }
-        elif self._theme == CursorThemeType.VITRE_GLASS:
-            return {
-                "body_start": QColor(255, 255, 255, 240),
-                "body_end": QColor(226, 232, 240, 230),
-                "border": QColor(15, 23, 42, 200),
-                "shadow": QColor(0, 0, 0, 100),
-                "spinner_accent": QColor("#ffffff"),
-                "spinner_tail": QColor(56, 189, 248, 200),
-                "spinner_track": QColor(255, 255, 255, 50),
-                "accent": QColor("#38bdf8"),
-            }
-        elif self._theme == CursorThemeType.CLASSIC_WHITE:
-            return {
-                "body_start": QColor("#ffffff"),
-                "body_end": QColor("#ffffff"),
-                "border": QColor("#000000"),
-                "shadow": QColor(0, 0, 0, 120),
-                "spinner_accent": QColor("#2563eb"),
-                "spinner_tail": QColor("#3b82f6"),
-                "spinner_track": QColor(37, 99, 235, 40),
-                "accent": QColor("#2563eb"),
-            }
-        else:  # VITRE_CYAN (Default)
-            return {
-                "body_start": QColor("#ffffff"),
-                "body_end": QColor("#f8fafc"),
-                "border": QColor("#090d16"),
-                "shadow": QColor(0, 0, 0, 130),
-                "spinner_accent": QColor("#38bdf8"),
-                "spinner_tail": QColor("#818cf8"),
-                "spinner_track": QColor(56, 189, 248, 50),
-                "accent": QColor("#38bdf8"),
+                "core": QColor("#0f172a"),
             }
 
     def _render_arrow_cursor(self) -> QCursor:
@@ -237,7 +266,8 @@ class CursorService(QObject):
         grad.setColorAt(0.0, cols["body_start"])
         grad.setColorAt(1.0, cols["body_end"])
 
-        pen = QPen(cols["border"], max(1.2, 1.4 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        bw = cols.get("border_width", 1.4)
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(QBrush(grad))
         painter.drawPath(path)
@@ -291,7 +321,8 @@ class CursorService(QObject):
         grad.setColorAt(0.0, cols["body_start"])
         grad.setColorAt(1.0, cols["body_end"])
 
-        pen = QPen(cols["border"], max(1.2, 1.4 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        bw = cols.get("border_width", 1.4)
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(QBrush(grad))
         painter.drawPath(path)
@@ -316,7 +347,8 @@ class CursorService(QObject):
         painter.drawLine(int(12 * scale), int(4 * scale), int(12 * scale), int(24 * scale))
         painter.drawLine(int(8 * scale), int(24 * scale), int(16 * scale), int(24 * scale))
 
-        painter.setPen(QPen(cols["body_start"], 1.5 * scale))
+        core_col = cols.get("core", cols["body_start"])
+        painter.setPen(QPen(core_col, 1.5 * scale))
         painter.drawLine(int(8 * scale), int(4 * scale), int(16 * scale), int(4 * scale))
         painter.drawLine(int(12 * scale), int(4 * scale), int(12 * scale), int(24 * scale))
         painter.drawLine(int(8 * scale), int(24 * scale), int(16 * scale), int(24 * scale))
@@ -354,7 +386,8 @@ class CursorService(QObject):
         shadow_path.translate(1.0, 1.5)
         painter.fillPath(shadow_path, cols["shadow"])
 
-        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        bw = cols.get("border_width", 1.3)
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(QBrush(cols["body_start"]))
         painter.drawPath(path)
@@ -392,7 +425,8 @@ class CursorService(QObject):
         shadow_path.translate(1.0, 1.5)
         painter.fillPath(shadow_path, cols["shadow"])
 
-        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        bw = cols.get("border_width", 1.3)
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(QBrush(cols["body_start"]))
         painter.drawPath(path)
@@ -434,7 +468,8 @@ class CursorService(QObject):
         shadow_path.translate(1.0, 1.5)
         painter.fillPath(shadow_path, cols["shadow"])
 
-        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        bw = cols.get("border_width", 1.3)
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(QBrush(cols["body_start"]))
         painter.drawPath(path)
@@ -477,7 +512,8 @@ class CursorService(QObject):
         shadow_path.translate(1.0, 1.5)
         painter.fillPath(shadow_path, cols["shadow"])
 
-        pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        bw = cols.get("border_width", 1.3)
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(QBrush(cols["body_start"]))
         painter.drawPath(path)
@@ -518,7 +554,8 @@ class CursorService(QObject):
             shadow_path.translate(1.0, 1.0)
             painter.fillPath(shadow_path, cols["shadow"])
 
-            pen = QPen(cols["border"], max(1.2, 1.3 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            bw = cols.get("border_width", 1.3)
+            pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
             painter.setPen(pen)
             painter.setBrush(QBrush(cols["body_start"]))
             painter.drawPath(t_path)
@@ -577,7 +614,8 @@ class CursorService(QObject):
         painter.drawLine(int(cx), int(cy - 10 * scale), int(cx), int(cy - 3 * scale))
         painter.drawLine(int(cx), int(cy + 3 * scale), int(cx), int(cy + 10 * scale))
 
-        painter.setPen(QPen(cols["body_start"], 1.6 * scale))
+        core_col = cols.get("core", cols["body_start"])
+        painter.setPen(QPen(core_col, 1.6 * scale))
         painter.drawLine(int(cx - 10 * scale), int(cy), int(cx - 3 * scale), int(cy))
         painter.drawLine(int(cx + 3 * scale), int(cy), int(cx + 10 * scale), int(cy))
         painter.drawLine(int(cx), int(cy - 10 * scale), int(cx), int(cy - 3 * scale))
@@ -587,12 +625,157 @@ class CursorService(QObject):
         return QCursor(pix, int(cx), int(cy))
 
     def _render_openhand_cursor(self) -> QCursor:
-        """Renders open hand cursor."""
-        return self._render_pointer_cursor()
+        """Renders modern aerodynamic open hand cursor for draggable surfaces."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+
+        cols = self._get_theme_colors()
+        scale = s / 28.0
+        bw = cols.get("border_width", 1.4)
+
+        base_path = QPainterPath()
+        base_path.moveTo(6 * scale, 22 * scale)
+        # Thumb
+        base_path.lineTo(3 * scale, 17 * scale)
+        base_path.lineTo(0.5 * scale, 13.5 * scale)
+        base_path.lineTo(1 * scale, 10 * scale)
+        base_path.lineTo(3.5 * scale, 9.5 * scale)
+        base_path.lineTo(7 * scale, 12.5 * scale)
+        # Index finger
+        base_path.lineTo(7.5 * scale, 5 * scale)
+        base_path.lineTo(9.5 * scale, 3 * scale)
+        base_path.lineTo(11.5 * scale, 4.5 * scale)
+        base_path.lineTo(12 * scale, 11 * scale)
+        # Middle finger
+        base_path.lineTo(13 * scale, 2.5 * scale)
+        base_path.lineTo(15 * scale, 1 * scale)
+        base_path.lineTo(17 * scale, 2.5 * scale)
+        base_path.lineTo(17 * scale, 11 * scale)
+        # Ring finger
+        base_path.lineTo(18 * scale, 4 * scale)
+        base_path.lineTo(20 * scale, 2.8 * scale)
+        base_path.lineTo(22 * scale, 4.5 * scale)
+        base_path.lineTo(22 * scale, 12 * scale)
+        # Pinky finger
+        base_path.lineTo(23.5 * scale, 7.5 * scale)
+        base_path.lineTo(25.5 * scale, 6.5 * scale)
+        base_path.lineTo(27 * scale, 8.5 * scale)
+        base_path.lineTo(26 * scale, 16 * scale)
+        base_path.lineTo(22 * scale, 21 * scale)
+        base_path.lineTo(15 * scale, 22.5 * scale)
+        base_path.lineTo(6 * scale, 22 * scale)
+        base_path.closeSubpath()
+
+        # Shadow
+        sh = QPainterPath(base_path)
+        sh.translate(1.5, 2.0)
+        painter.fillPath(sh, cols["shadow"])
+
+        # Body Gradient
+        grad = QLinearGradient(0, 0, 27 * scale, 22 * scale)
+        grad.setColorAt(0.0, cols["body_start"])
+        grad.setColorAt(1.0, cols["body_end"])
+
+        painter.setPen(QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(QBrush(grad))
+        painter.drawPath(base_path)
+
+        # Inner crease lines between fingers
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(cols["border"], max(0.9, (bw - 0.2) * scale), Qt.SolidLine, Qt.RoundCap))
+        
+        c1 = QPainterPath()
+        c1.moveTo(12 * scale, 11 * scale)
+        c1.lineTo(12 * scale, 14.5 * scale)
+        painter.drawPath(c1)
+        
+        c2 = QPainterPath()
+        c2.moveTo(17 * scale, 11 * scale)
+        c2.lineTo(17 * scale, 15 * scale)
+        painter.drawPath(c2)
+
+        painter.end()
+        return QCursor(pix, int(13 * scale), int(13 * scale))
 
     def _render_closedhand_cursor(self) -> QCursor:
-        """Renders closed hand / grabbing cursor."""
-        return self._render_pointer_cursor()
+        """Renders modern aerodynamic closed grabbing hand (fist) for drag scroll / grab."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+
+        cols = self._get_theme_colors()
+        scale = s / 28.0
+        bw = cols.get("border_width", 1.4)
+
+        base_path = QPainterPath()
+        base_path.moveTo(6 * scale, 21 * scale)
+        base_path.lineTo(3 * scale, 16 * scale)
+        base_path.lineTo(2 * scale, 12.5 * scale)
+        base_path.lineTo(3.5 * scale, 10 * scale)
+        base_path.lineTo(6.5 * scale, 9.5 * scale)
+        base_path.lineTo(9.5 * scale, 11 * scale)
+        base_path.lineTo(10 * scale, 8 * scale)
+        base_path.lineTo(12.5 * scale, 6.5 * scale)
+        base_path.lineTo(14.5 * scale, 7.5 * scale)
+        base_path.lineTo(15 * scale, 6 * scale)
+        base_path.lineTo(17.5 * scale, 5.5 * scale)
+        base_path.lineTo(19.5 * scale, 7 * scale)
+        base_path.lineTo(20 * scale, 6.5 * scale)
+        base_path.lineTo(22 * scale, 6.5 * scale)
+        base_path.lineTo(23.5 * scale, 8.5 * scale)
+        base_path.lineTo(24.5 * scale, 9.5 * scale)
+        base_path.lineTo(25.5 * scale, 11.5 * scale)
+        base_path.lineTo(25 * scale, 14 * scale)
+        base_path.lineTo(24 * scale, 17 * scale)
+        base_path.lineTo(20 * scale, 21 * scale)
+        base_path.lineTo(15 * scale, 22 * scale)
+        base_path.lineTo(6 * scale, 21 * scale)
+        base_path.closeSubpath()
+
+        # Shadow
+        sh = QPainterPath(base_path)
+        sh.translate(1.5, 2.0)
+        painter.fillPath(sh, cols["shadow"])
+
+        # Body Gradient
+        grad = QLinearGradient(0, 0, 25 * scale, 22 * scale)
+        grad.setColorAt(0.0, cols["body_start"])
+        grad.setColorAt(1.0, cols["body_end"])
+
+        painter.setPen(QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(QBrush(grad))
+        painter.drawPath(base_path)
+
+        # Inner crease lines (thumb wrap and finger joints)
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(cols["border"], max(0.9, (bw - 0.2) * scale), Qt.SolidLine, Qt.RoundCap))
+        
+        d1 = QPainterPath()
+        d1.moveTo(3.5 * scale, 10 * scale)
+        d1.cubicTo(6 * scale, 12 * scale, 8 * scale, 13 * scale, 11 * scale, 14 * scale)
+        painter.drawPath(d1)
+        
+        f1 = QPainterPath()
+        f1.moveTo(14.5 * scale, 7.5 * scale)
+        f1.lineTo(14 * scale, 14 * scale)
+        painter.drawPath(f1)
+
+        f2 = QPainterPath()
+        f2.moveTo(19.5 * scale, 7 * scale)
+        f2.lineTo(19 * scale, 14 * scale)
+        painter.drawPath(f2)
+
+        painter.end()
+        return QCursor(pix, int(13 * scale), int(13 * scale))
 
     def _render_launch_frame(self, rotation_deg: float) -> QCursor:
         """
@@ -633,7 +816,8 @@ class CursorService(QObject):
         grad.setColorAt(0.0, cols["body_start"])
         grad.setColorAt(1.0, cols["body_end"])
 
-        pen = QPen(cols["border"], max(1.2, 1.4 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        bw = cols.get("border_width", 1.4)
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
         painter.setPen(pen)
         painter.setBrush(QBrush(grad))
         painter.drawPath(arrow_path)
@@ -795,6 +979,15 @@ class CursorService(QObject):
 
         if isinstance(shape_or_name, str):
             name = shape_or_name.lower().replace("-", "_")
+            aliases = {
+                "drag_scroll": "closedhand",
+                "drag": "closedhand",
+                "grab": "openhand",
+                "grabbing": "closedhand",
+                "open_hand": "openhand",
+                "closed_hand": "closedhand",
+            }
+            name = aliases.get(name, name)
             if name in self._cursors_cache:
                 return self._cursors_cache[name]
         elif isinstance(shape_or_name, Qt.CursorShape):
@@ -821,11 +1014,177 @@ class CursorService(QObject):
             if key in self._cursors_cache:
                 return self._cursors_cache[key]
 
+        if QApplication.instance() is not None and not getattr(self, "_filter_installed", False):
+            self.install_global_cursor_filter()
+
         return self._cursors_cache.get("arrow", self._render_arrow_cursor())
+
+    def is_resize_cursor(self, cur: Optional[QCursor]) -> bool:
+        """Determines whether a given QCursor represents a resize cursor."""
+        if cur is None:
+            return False
+        shape = cur.shape()
+        if shape in (
+            Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeVerCursor,
+            Qt.CursorShape.SizeFDiagCursor, Qt.CursorShape.SizeBDiagCursor,
+            Qt.CursorShape.SizeAllCursor
+        ):
+            return True
+        # Check against cached custom resize cursors by pixmap cacheKey
+        for name in ("size_hor", "size_ver", "size_fdiag", "size_bdiag", "size_all"):
+            cached = self._cursors_cache.get(name)
+            if cached is not None:
+                if cur == cached or (not cur.pixmap().isNull() and cur.pixmap().cacheKey() == cached.pixmap().cacheKey()):
+                    return True
+        return False
+
+    def refresh_all_cursors(self):
+        """Immediately refreshes cursors across all windows, top-levels, containers, and the hovered widget."""
+        app = QApplication.instance()
+        if app is None:
+            return
+
+        arrow_cur = self.cursor("arrow")
+
+        # 1. Update all top-level windows
+        for top_win in app.topLevelWidgets():
+            try:
+                top_win.setProperty("_vitre_cursor_name", "arrow")
+                top_win.setCursor(arrow_cur)
+            except Exception:
+                pass
+
+        # 2. Update widgets across the entire application hierarchy
+        from PySide6.QtWidgets import (
+            QAbstractButton, QComboBox, QLineEdit, QTextEdit, QPlainTextEdit,
+            QScrollBar, QSlider, QMenu
+        )
+
+        for widget in app.allWidgets():
+            try:
+                # Top-level window containers, settings frames & main glass views:
+                # Always ensure themed arrow cursor
+                if (
+                    widget.isWindow()
+                    or hasattr(widget, "window_state")
+                    or hasattr(widget, "app_id")
+                    or widget.objectName() in (
+                        "windowContainer", "settingsWindow", "glassCentralWidget",
+                        "settingsContentWidget", "desktop_shortcuts_layer"
+                    )
+                ):
+                    widget.setProperty("_vitre_cursor_name", "arrow")
+                    widget.setCursor(arrow_cur)
+
+                if widget.testAttribute(Qt.WidgetAttribute.WA_SetCursor):
+                    role = widget.property("_vitre_cursor_name")
+                    cur = widget.cursor()
+                    shape = cur.shape()
+
+                    if not role:
+                        if shape in (Qt.CursorShape.BitmapCursor, Qt.CursorShape.CustomCursor):
+                            pm = cur.pixmap()
+                            if not pm.isNull() and pm.cacheKey() in getattr(self, "_previous_cache_keys", {}):
+                                role = self._previous_cache_keys[pm.cacheKey()]
+                            elif isinstance(widget, (QAbstractButton, QComboBox)):
+                                role = "pointer"
+                            elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                                role = "ibeam"
+                            else:
+                                role = "arrow"
+                        elif shape in (Qt.CursorShape.ArrowCursor, Qt.CursorShape.UpArrowCursor):
+                            role = "arrow"
+                        elif shape == Qt.CursorShape.PointingHandCursor or isinstance(widget, (QAbstractButton, QComboBox)):
+                            role = "pointer"
+                        elif shape == Qt.CursorShape.IBeamCursor or isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                            role = "ibeam"
+                        elif shape == Qt.CursorShape.OpenHandCursor:
+                            role = "openhand"
+                        elif shape == Qt.CursorShape.ClosedHandCursor:
+                            role = "closedhand"
+                        elif shape == Qt.CursorShape.SizeHorCursor:
+                            role = "size_hor"
+                        elif shape == Qt.CursorShape.SizeVerCursor:
+                            role = "size_ver"
+                        elif shape == Qt.CursorShape.SizeFDiagCursor:
+                            role = "size_fdiag"
+                        elif shape == Qt.CursorShape.SizeBDiagCursor:
+                            role = "size_bdiag"
+                        elif shape == Qt.CursorShape.SizeAllCursor:
+                            role = "size_all"
+                        elif shape == Qt.CursorShape.ForbiddenCursor:
+                            role = "forbidden"
+                        elif shape == Qt.CursorShape.CrossCursor:
+                            role = "cross"
+                        else:
+                            role = "arrow"
+
+                    widget.setProperty("_vitre_cursor_name", role)
+                    widget.setCursor(self.cursor(role))
+            except Exception:
+                pass
+
+        # 3. Immediately refresh the cursor on the widget directly under the mouse pointer
+        try:
+            pos = QCursor.pos()
+            hovered = app.widgetAt(pos)
+            if hovered is not None:
+                role = hovered.property("_vitre_cursor_name")
+                if not role:
+                    if isinstance(hovered, (QAbstractButton, QComboBox)):
+                        role = "pointer"
+                    elif isinstance(hovered, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                        role = "ibeam"
+                    else:
+                        role = "arrow"
+                hovered.setProperty("_vitre_cursor_name", role)
+                hovered.setCursor(self.cursor(role))
+        except Exception:
+            pass
+
+        # 4. Immediate hardware cursor refresh pulse
+        try:
+            if app.overrideCursor() is not None:
+                if self._is_animating and self._frames_cache:
+                    app.changeOverrideCursor(self._frames_cache[self._current_frame_idx])
+                else:
+                    app.changeOverrideCursor(arrow_cur)
+            else:
+                active_win = app.activeWindow()
+                if active_win is not None:
+                    active_win.setCursor(arrow_cur)
+                app.setOverrideCursor(arrow_cur)
+                app.restoreOverrideCursor()
+        except Exception:
+            pass
+
+        # 5. Process events so OS/platform plugin immediately applies cursor buffer
+        try:
+            app.processEvents()
+        except Exception:
+            pass
 
     def apply_to_widget(self, widget: QWidget, shape_or_name: Union[Qt.CursorShape, str] = "arrow"):
         """Convenience helper to apply themed vector cursor to any QWidget."""
         if widget is not None:
+            name = shape_or_name
+            if isinstance(shape_or_name, Qt.CursorShape):
+                mapping = {
+                    Qt.CursorShape.ArrowCursor: "arrow",
+                    Qt.CursorShape.PointingHandCursor: "pointer",
+                    Qt.CursorShape.IBeamCursor: "ibeam",
+                    Qt.CursorShape.SizeHorCursor: "size_hor",
+                    Qt.CursorShape.SizeVerCursor: "size_ver",
+                    Qt.CursorShape.SizeFDiagCursor: "size_fdiag",
+                    Qt.CursorShape.SizeBDiagCursor: "size_bdiag",
+                    Qt.CursorShape.SizeAllCursor: "size_all",
+                    Qt.CursorShape.OpenHandCursor: "openhand",
+                    Qt.CursorShape.ClosedHandCursor: "closedhand",
+                    Qt.CursorShape.ForbiddenCursor: "forbidden",
+                    Qt.CursorShape.CrossCursor: "cross",
+                }
+                name = mapping.get(shape_or_name, "arrow")
+            widget.setProperty("_vitre_cursor_name", name)
             widget.setCursor(self.cursor(shape_or_name))
 
     def get_cursor(self, name: str = "arrow") -> QCursor:
@@ -870,23 +1229,76 @@ class VitreCursorFilter(QObject):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if isinstance(watched, QWidget):
             et = event.type()
-            if et in (QEvent.Type.Enter, QEvent.Type.HoverEnter, QEvent.Type.Show, QEvent.Type.MouseButtonRelease):
+            from PySide6.QtWidgets import (
+                QMenu, QAbstractButton, QComboBox, QLineEdit, QTextEdit, QPlainTextEdit
+            )
+
+            # Context menus & popup windows: always enforce Vitre themed arrow cursor
+            if isinstance(watched, QMenu) or (watched.windowFlags() & Qt.WindowType.Popup):
+                if et in (QEvent.Type.Show, QEvent.Type.Enter, QEvent.Type.HoverEnter, QEvent.Type.MouseMove):
+                    watched.setProperty("_vitre_cursor_name", "arrow")
+                    watched.setCursor(self.service.cursor("arrow"))
+            elif et in (QEvent.Type.Enter, QEvent.Type.HoverEnter, QEvent.Type.Show, QEvent.Type.MouseButtonRelease):
                 cur = watched.cursor()
                 shape = cur.shape()
-                if shape == Qt.CursorShape.PointingHandCursor:
-                    watched.setCursor(self.service.cursor(Qt.CursorShape.PointingHandCursor))
+                role = watched.property("_vitre_cursor_name")
+
+                # If it already has a recorded role, ensure pixmap is up to date
+                if role:
+                    expected = self.service.cursor(role)
+                    if (
+                        cur.pixmap().isNull()
+                        or cur.pixmap().cacheKey() != expected.pixmap().cacheKey()
+                    ):
+                        watched.setCursor(expected)
+                    return super().eventFilter(watched, event)
+
+                # Assign role & custom themed cursor
+                if shape == Qt.CursorShape.PointingHandCursor or isinstance(watched, (QAbstractButton, QComboBox)):
+                    watched.setProperty("_vitre_cursor_name", "pointer")
+                    watched.setCursor(self.service.cursor("pointer"))
+                elif shape == Qt.CursorShape.IBeamCursor or isinstance(watched, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                    watched.setProperty("_vitre_cursor_name", "ibeam")
+                    watched.setCursor(self.service.cursor("ibeam"))
+                elif shape == Qt.CursorShape.OpenHandCursor:
+                    watched.setProperty("_vitre_cursor_name", "openhand")
+                    watched.setCursor(self.service.cursor("openhand"))
+                elif shape == Qt.CursorShape.ClosedHandCursor:
+                    watched.setProperty("_vitre_cursor_name", "closedhand")
+                    watched.setCursor(self.service.cursor("closedhand"))
                 elif shape == Qt.CursorShape.SizeHorCursor:
-                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeHorCursor))
+                    watched.setProperty("_vitre_cursor_name", "size_hor")
+                    watched.setCursor(self.service.cursor("size_hor"))
                 elif shape == Qt.CursorShape.SizeVerCursor:
-                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeVerCursor))
+                    watched.setProperty("_vitre_cursor_name", "size_ver")
+                    watched.setCursor(self.service.cursor("size_ver"))
                 elif shape == Qt.CursorShape.SizeFDiagCursor:
-                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeFDiagCursor))
+                    watched.setProperty("_vitre_cursor_name", "size_fdiag")
+                    watched.setCursor(self.service.cursor("size_fdiag"))
                 elif shape == Qt.CursorShape.SizeBDiagCursor:
-                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeBDiagCursor))
+                    watched.setProperty("_vitre_cursor_name", "size_bdiag")
+                    watched.setCursor(self.service.cursor("size_bdiag"))
                 elif shape == Qt.CursorShape.SizeAllCursor:
-                    watched.setCursor(self.service.cursor(Qt.CursorShape.SizeAllCursor))
-                elif shape == Qt.CursorShape.IBeamCursor:
-                    watched.setCursor(self.service.cursor(Qt.CursorShape.IBeamCursor))
+                    watched.setProperty("_vitre_cursor_name", "size_all")
+                    watched.setCursor(self.service.cursor("size_all"))
+                elif shape == Qt.CursorShape.ForbiddenCursor:
+                    watched.setProperty("_vitre_cursor_name", "forbidden")
+                    watched.setCursor(self.service.cursor("forbidden"))
+                elif shape == Qt.CursorShape.CrossCursor:
+                    watched.setProperty("_vitre_cursor_name", "cross")
+                    watched.setCursor(self.service.cursor("cross"))
+                elif (
+                    shape in (Qt.CursorShape.ArrowCursor, Qt.CursorShape.UpArrowCursor)
+                    or watched.isWindow()
+                    or hasattr(watched, "window_state")
+                    or hasattr(watched, "app_id")
+                    or watched.objectName() in (
+                        "windowContainer", "settingsWindow", "glassCentralWidget",
+                        "settingsContentWidget", "desktop_shortcuts_layer"
+                    )
+                ):
+                    watched.setProperty("_vitre_cursor_name", "arrow")
+                    watched.setCursor(self.service.cursor("arrow"))
         return super().eventFilter(watched, event)
 
 

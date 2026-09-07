@@ -555,6 +555,7 @@ class FilesGridView(QScrollArea):
                     vp_pos = watched.mapTo(self.viewport(), epos) if watched != self.viewport() else epos
                     if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
                         self.clear_selection()
+                    self.setFocus()
                     self.rubber_band_origin = vp_pos
                     self.rubber_band.setGeometry(QRect(self.rubber_band_origin, QSize()))
                     self.rubber_band.show()
@@ -562,6 +563,7 @@ class FilesGridView(QScrollArea):
                     return True
                 elif event.button() == Qt.RightButton:
                     self.clear_selection()
+                    self.setFocus()
                     return False
 
             elif et == QEvent.Type.MouseMove:
@@ -921,6 +923,7 @@ class FilesListView(QTableWidget):
             if item is None:
                 if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
                     self.clearSelection()
+                self.setFocus()
                 self._marquee_origin = event.pos()
                 self.rubber_band.setGeometry(QRect(self._marquee_origin, QSize()))
                 self.rubber_band.show()
@@ -939,6 +942,7 @@ class FilesListView(QTableWidget):
                     self.selectRow(item.row())
             else:
                 self.clearSelection()
+                self.setFocus()
             self._marquee_active = False
 
         super().mousePressEvent(event)

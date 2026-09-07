@@ -506,6 +506,59 @@ class TestNativeWidgets(unittest.TestCase):
             trash_btn.deleteLater()
         layer.deleteLater()
 
+    def test_calendar_view_switching_and_gap(self):
+        from src.vitre_shell.widgets import (
+            CalendarFlyout, VIEW_DAYS, VIEW_MONTHS, VIEW_YEARS
+        )
+        from PySide6.QtCore import QDate
+        cal = CalendarFlyout(self.theme)
+        cal.current_date = QDate(2026, 9, 7)
+        cal.selected_date = QDate(2026, 9, 7)
+        cal.view_date = QDate(2026, 9, 1)
+        cal._update_view()
+
+        # 1. Spacing check: compact 2px gap between weekdays and date grid
+        self.assertEqual(cal.page_days.layout().spacing(), 2)
+
+        # 2. Initial state: Days view
+        self.assertEqual(cal.view_mode, VIEW_DAYS)
+        self.assertIn("2026", cal.btn_header.text())
+
+        # 3. Header clicked -> Months view
+        cal.btn_header.click()
+        self.assertEqual(cal.view_mode, VIEW_MONTHS)
+        self.assertEqual(cal.btn_header.text(), "2026")
+
+        # 4. Header clicked again -> Years view (12-year range: 2016 - 2027)
+        cal.btn_header.click()
+        self.assertEqual(cal.view_mode, VIEW_YEARS)
+        self.assertEqual(cal.btn_header.text(), "2016 - 2027")
+
+        # 5. Nav buttons in Years view step by 12
+        cal.btn_next.click()
+        self.assertEqual(cal.btn_header.text(), "2028 - 2039")
+        cal.btn_prev.click()
+        self.assertEqual(cal.btn_header.text(), "2016 - 2027")
+
+        # 6. Select year 2025 -> switches to Months view
+        cal._select_year(2025)
+        self.assertEqual(cal.view_mode, VIEW_MONTHS)
+        self.assertEqual(cal.view_date.year(), 2025)
+
+        # 7. Select month 10 (October) -> switches to Days view
+        cal._select_month(10)
+        self.assertEqual(cal.view_mode, VIEW_DAYS)
+        self.assertEqual(cal.view_date.month(), 10)
+        self.assertEqual(cal.view_date.year(), 2025)
+
+        # 8. Today button resets to today and Days view
+        cal.btn_today.click()
+        self.assertEqual(cal.view_mode, VIEW_DAYS)
+        self.assertEqual(cal.view_date.year(), QDate.currentDate().year())
+        self.assertEqual(cal.view_date.month(), QDate.currentDate().month())
+        cal.deleteLater()
+
+
 
 if __name__ == "__main__":
     unittest.main()

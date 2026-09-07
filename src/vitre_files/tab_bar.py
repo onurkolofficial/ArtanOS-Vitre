@@ -112,11 +112,11 @@ class FilesTabItem(QFrame):
         elif "desktop" in p_str or "masaüstü" in p_str:
             icon_name = "display"
         elif "download" in p_str or "indirilenler" in p_str:
-            icon_name = "arrow_down"
+            icon_name = "download"
         elif "document" in p_str or "belgeler" in p_str:
-            icon_name = "file_plus"
+            icon_name = "file_text"
         elif "music" in p_str or "müzik" in p_str:
-            icon_name = "volume_high"
+            icon_name = "audio"
         elif "picture" in p_str or "resimler" in p_str:
             icon_name = "image"
         elif "video" in p_str or "videolar" in p_str:
@@ -126,8 +126,8 @@ class FilesTabItem(QFrame):
 
         accent_col = "#0284c7" if is_light else "#38bdf8"
         icon_col = accent_col if self.is_active else ("#64748b" if is_light else "#94a3b8")
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, icon_col, 15))
-        self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#94a3b8" if is_light else "#cbd5e1", 10))
+        self.icon_lbl.setPixmap(SvgIconHelper.fixed_pixmap(icon_name, icon_col, 15))
+        self.close_btn.setIcon(SvgIconHelper.fixed_icon("window_close", "#94a3b8" if is_light else "#cbd5e1", 10))
 
         if self.is_active:
             bg = "rgba(255, 255, 255, 0.85)" if is_light else "rgba(30, 41, 59, 0.75)"
@@ -302,7 +302,7 @@ class FilesTabBar(QFrame):
             }}
         """)
 
-        self.btn_new_tab.setIcon(SvgIconHelper.icon("plus", icon_col, 13))
+        self.btn_new_tab.setIcon(SvgIconHelper.fixed_icon("plus", icon_col, 13))
 
         for tab in self._tabs:
             tab.update_theme(self.theme)
