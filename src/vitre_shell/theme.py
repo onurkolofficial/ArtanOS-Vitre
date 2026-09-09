@@ -26,8 +26,9 @@ class Theme:
             self.border = t.get("surfaceBorderLight", "rgba(0, 0, 0, 0.09)")
             self.border_bright = "rgba(0, 0, 0, 0.14)"
             self.text = t.get("textColorLight", "#09090b")
-            self.text_secondary = t.get("textSecondaryLight", "#52525b")
-            self.text_muted = "#71717a"
+            self.text_secondary = t.get("textSecondaryLight", "#334155")
+            self.text_muted = "#475569"
+            self.placeholder_color = "#475569"
             self.ws_bg = "rgba(255, 255, 255, 0.32)"
             self.ws_dot_bg = "rgba(0, 0, 0, 0.04)"
             self.pill_bg = "rgba(255, 255, 255, 0.34)"
@@ -43,6 +44,7 @@ class Theme:
             self.text = t.get("textColorDark", t.get("textColor", "#ffffff"))
             self.text_secondary = t.get("textSecondaryDark", t.get("textSecondary", "#a1a1aa"))
             self.text_muted = "#71717a"
+            self.placeholder_color = "rgba(255, 255, 255, 0.45)"
             self.ws_bg = "rgba(0, 0, 0, 0.20)"
             self.ws_dot_bg = "rgba(255, 255, 255, 0.10)"
             self.pill_bg = "rgba(255, 255, 255, 0.05)"
@@ -64,7 +66,14 @@ class Theme:
         self.radius_md = 6
         self.radius_lg = 8
         self.radius = int(t.get("borderRadius", self.radius_md))
-        self.blur = bool(t.get("blurEnabled", True))
+        self.blur = bool(t.get("blurEnabled", t.get("blur", True)))
+
+        if self.blur:
+            self.menu_bg = "rgba(18, 22, 34, 0.80)" if self.mode == "dark" else "rgba(255, 255, 255, 0.82)"
+            self.menu_border = "rgba(255, 255, 255, 0.16)" if self.mode == "dark" else "rgba(0, 0, 0, 0.10)"
+        else:
+            self.menu_bg = "rgba(15, 23, 42, 0.98)" if self.mode == "dark" else "#ffffff"
+            self.menu_border = "rgba(255, 255, 255, 0.14)" if self.mode == "dark" else "rgba(0, 0, 0, 0.12)"
 
     # ---- helpers ----
     def translucent(self, hex_color: str, alpha: float) -> str:
@@ -99,6 +108,8 @@ class Theme:
             "var(--surface-active)": self.surface_active,
             "var(--surface-border)": self.border,
             "var(--surface-border-bright)": self.border_bright,
+            "var(--menu-bg)": self.menu_bg,
+            "var(--menu-border)": self.menu_border,
             "var(--accent-primary)": self.accent,
             "var(--accent-secondary)": self.accent_secondary,
             "var(--accent-gradient)": f"qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {self.accent_start}, stop:1 {self.accent_end})",
@@ -106,6 +117,7 @@ class Theme:
             "var(--text-main)": self.text,
             "var(--text-secondary)": self.text_secondary,
             "var(--text-muted)": self.text_muted,
+            "var(--text-placeholder)": self.placeholder_color,
             "var(--font-family)": self.font_family,
             "var(--btn-bg)": self.btn_bg,
             "var(--ws-bg)": self.ws_bg,
@@ -131,6 +143,10 @@ class Theme:
             palette.setColor(QPalette.Text, QColor("#111111"))
             palette.setColor(QPalette.Button, base)
             palette.setColor(QPalette.ButtonText, QColor("#111111"))
+            palette.setColor(QPalette.PlaceholderText, QColor(self.placeholder_color))
+            palette.setColor(QPalette.Disabled, QPalette.PlaceholderText, QColor("rgba(15, 23, 42, 0.30)"))
+            palette.setColor(QPalette.Disabled, QPalette.Text, QColor("rgba(15, 23, 42, 0.38)"))
+            palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("rgba(15, 23, 42, 0.38)"))
         else:
             palette.setColor(QPalette.Window, base)
             palette.setColor(QPalette.WindowText, QColor(self.text))
@@ -138,6 +154,10 @@ class Theme:
             palette.setColor(QPalette.Text, QColor(self.text))
             palette.setColor(QPalette.Button, base)
             palette.setColor(QPalette.ButtonText, QColor(self.text))
+            palette.setColor(QPalette.PlaceholderText, QColor(self.placeholder_color))
+            palette.setColor(QPalette.Disabled, QPalette.PlaceholderText, QColor("rgba(255, 255, 255, 0.25)"))
+            palette.setColor(QPalette.Disabled, QPalette.Text, QColor("rgba(255, 255, 255, 0.30)"))
+            palette.setColor(QPalette.Disabled, QPalette.ButtonText, QColor("rgba(255, 255, 255, 0.30)"))
         palette.setColor(QPalette.Highlight, QColor(self.accent))
         palette.setColor(QPalette.HighlightedText, QColor("#ffffff"))
         app.setPalette(palette)
@@ -145,3 +165,15 @@ class Theme:
         font.setFamily(self.font_family.split(",")[0].strip())
         font.setPointSize(10)
         app.setFont(font)
+
+        try:
+            from src.vitre_shell.qvitre.menu import install_vitre_context_menu_filter
+            install_vitre_context_menu_filter(app)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_shell.qvitre.tooltip import install_vitre_tooltip_filter
+            install_vitre_tooltip_filter(app)
+        except Exception:
+            pass

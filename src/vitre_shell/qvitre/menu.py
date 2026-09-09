@@ -1,19 +1,38 @@
-from PySide6.QtWidgets import QMenu, QGraphicsOpacityEffect
-from PySide6.QtGui import QAction, QIcon, QColor, QPainter, QPainterPath, QBrush, QPen
-from PySide6.QtCore import Qt, QSize, QPropertyAnimation, QParallelAnimationGroup, QEasingCurve, QPoint, QRect, QRectF
+from typing import Optional
+from PySide6.QtWidgets import (
+    QMenu, QGraphicsOpacityEffect, QApplication,
+    QLineEdit, QTextEdit, QPlainTextEdit
+)
+from PySide6.QtGui import (
+    QAction, QIcon, QColor, QPainter, QPainterPath,
+    QBrush, QPen
+)
+from PySide6.QtCore import (
+    Qt, QSize, QPropertyAnimation, QParallelAnimationGroup,
+    QEasingCurve, QPoint, QRect, QRectF, QObject, QEvent
+)
 from .svgicons import SvgIconHelper
 
 try:
-    from ..core.blur import SharedBlurProvider, enable_window_blur, _generate_noise_pixmap
+    from ..core.blur import (
+        SharedBlurProvider, enable_window_blur, disable_window_blur,
+        _generate_noise_pixmap
+    )
     HAS_BLUR = True
 except Exception:
     HAS_BLUR = False
     SharedBlurProvider = None
     enable_window_blur = lambda *a, **k: False
+    disable_window_blur = lambda *a, **k: None
     _generate_noise_pixmap = lambda *a, **k: None
 
 
 class QVitreMenu(QMenu):
+    """
+    Modern frosted glass acrylic popup & context menu for the Artan Linux Vitre Desktop.
+    Supports real-time wallpaper blur slices, noise grain overlays, smooth opening animation,
+    and instantaneous toggle between frosted glass and clean solid background based on settings.
+    """
     def __init__(self, title: str = "", theme=None, parent=None):
         if isinstance(title, str) and title:
             super().__init__(title, parent)
@@ -21,20 +40,27 @@ class QVitreMenu(QMenu):
             super().__init__(parent)
             if theme is None and isinstance(title, object) and hasattr(title, "mode"):
                 theme = title
+
         self.theme = theme
         self.setObjectName("linosMenu")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+
         self._opacity_effect = QGraphicsOpacityEffect(self)
         self.setGraphicsEffect(self._opacity_effect)
         self._opacity_effect.setOpacity(1.0)
         self._group = None
-        # Blur state — read from config
-        try:
-            from ..core.config import config as _cfg
-            self._blur_enabled = bool(_cfg.get("theme.blurEnabled", True))
-        except Exception:
-            self._blur_enabled = True
+
+        # Blur state — read from theme or config
+        if self.theme and hasattr(self.theme, "blur"):
+            self._blur_enabled = bool(self.theme.blur)
+        else:
+            try:
+                from ..core.config import config as _cfg
+                self._blur_enabled = bool(_cfg.get("theme.blurEnabled", _cfg.get("theme.blur", True)))
+            except Exception:
+                self._blur_enabled = True
+
         # Apply Vitre themed cursor
         try:
             from src.vitre_shell.services.cursor_service import cursor_service
@@ -59,22 +85,32 @@ class QVitreMenu(QMenu):
             self.setCursor(cursor_service.cursor("arrow"))
         except Exception:
             pass
-        # Refresh blur flag from config (live toggle)
+
+        # Refresh blur flag live from config (instant toggle from Settings)
         try:
             from ..core.config import config as _cfg
-            new_blur = bool(_cfg.get("theme.blurEnabled", True))
+            new_blur = bool(_cfg.get("theme.blurEnabled", _cfg.get("theme.blur", True)))
+            if self.theme and hasattr(self.theme, "blur"):
+                new_blur = bool(self.theme.blur)
             if new_blur != getattr(self, "_blur_enabled", True):
                 self._blur_enabled = new_blur
                 self._apply_style()
                 self.update()
         except Exception:
             pass
-        # Activate native compositor blur (picom / kwin / wayfire / DWM) for menu
+
+        # Activate/deactivate native compositor blur (picom / kwin / wayfire / DWM)
         if getattr(self, "_blur_enabled", True) and HAS_BLUR:
             try:
                 enable_window_blur(self, "vitre-menu")
             except Exception:
                 pass
+        else:
+            try:
+                disable_window_blur(self)
+            except Exception:
+                pass
+
         target_pos = self.pos()
         start_pos = QPoint(target_pos.x(), target_pos.y() - 6)
         self.move(start_pos)
@@ -86,14 +122,14 @@ class QVitreMenu(QMenu):
         self._group = QParallelAnimationGroup(self)
 
         opacity_anim = QPropertyAnimation(self._opacity_effect, b"opacity", self._group)
-        opacity_anim.setDuration(150)
+        opacity_anim.setDuration(140)
         opacity_anim.setStartValue(0.0)
         opacity_anim.setEndValue(1.0)
         opacity_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._group.addAnimation(opacity_anim)
 
         pos_anim = QPropertyAnimation(self, b"pos", self._group)
-        pos_anim.setDuration(150)
+        pos_anim.setDuration(140)
         pos_anim.setStartValue(start_pos)
         pos_anim.setEndValue(target_pos)
         pos_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -102,99 +138,46 @@ class QVitreMenu(QMenu):
         self._group.start()
 
     def paintEvent(self, event):
-        # Frosted fallback when native compositor blur is unavailable (VM / software rendering)
-        # If native blur is active, styleSheet semi-transparent bg is sufficient
-        is_native = False
-        try:
-            is_native = bool(self.property("_native_blur_active"))
-        except Exception:
-            pass
+        """
+        Renders the frosted glass backdrop (or clean solid opaque background when blur is off),
+        then invokes QMenu::paintEvent to draw items, checkmarks, icons, and shortcuts over it.
+        """
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
         blur_on = getattr(self, "_blur_enabled", True)
-        if blur_on and not is_native and HAS_BLUR and SharedBlurProvider is not None:
-            # Try to paint blurred wallpaper slice + tint for true frosted look
-            try:
-                # Re-use SharedBlurProvider paint helper on this widget
-                is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
-                # Tint matches styleSheet bg alpha but drawn explicitly for fallback
-                if is_dark:
-                    tint = QColor(18, 22, 34, 200)  # ~0.78 -> 200/255
-                    border_qc = QColor(255, 255, 255, 40)
-                else:
-                    tint = QColor(255, 255, 255, 210)
-                    border_qc = QColor(0, 0, 0, 26)
-                # Use SharedBlurProvider.paint_frosted_glass which handles slice fallback
-                # Create a temporary painter on the menu
-                from PySide6.QtGui import QPainter as _QP
-                painter = _QP(self)
-                painter.setRenderHint(_QP.Antialiasing, True)
-                # Clip to rounded rect
-                path = QPainterPath()
-                r = 12.0
-                path.addRoundedRect(QRectF(0.5, 0.5, self.width()-1, self.height()-1), r, r)
-                painter.setClipPath(path)
-                # Blurred slice fallback via SharedBlurProvider
-                # Try desktop blurred_wallpaper first (if parent is Desktop)
-                drew_slice = False
-                try:
-                    # Walk up to find Desktop with blurred_wallpaper
-                    w = self.parent()
-                    # QMenu parent may be Desktop or None; also try window()
-                    candidates = [self.parent(), self.window()]
-                    for cand in candidates:
-                        if cand and hasattr(cand, "blurred_wallpaper") and cand.blurred_wallpaper and not cand.blurred_wallpaper.isNull():
-                            bw = cand.blurred_wallpaper
-                            pos = self.mapTo(cand, QPoint(0, 0)) if hasattr(self, "mapTo") else QPoint(0,0)
-                            # Fallback to global if mapTo fails
-                            try:
-                                gpos = self.mapToGlobal(QPoint(0,0))
-                                cpos = cand.mapFromGlobal(gpos)
-                                crop = bw.copy(cpos.x(), cpos.y(), self.width(), self.height())
-                                if not crop.isNull():
-                                    painter.drawPixmap(0, 0, crop)
-                                    drew_slice = True
-                                    break
-                            except Exception:
-                                pass
-                    if not drew_slice:
-                        # Use shared cache
-                        gpos = self.mapToGlobal(QPoint(0,0))
-                        slice_pm = SharedBlurProvider.get_slice(QRect(gpos, self.size()))
-                        if slice_pm and not slice_pm.isNull():
-                            painter.drawPixmap(0, 0, slice_pm)
-                            drew_slice = True
-                except Exception:
-                    pass
-                if not drew_slice:
-                    # Solid fallback dark/light gradient tint already will be painted below
-                    pass
-                painter.fillPath(path, QBrush(tint))
 
-                # Noise grain overlay (Windows Acrylic style)
-                if HAS_BLUR and _generate_noise_pixmap is not None:
-                    noise_pm = _generate_noise_pixmap()
-                    if noise_pm and not noise_pm.isNull():
-                        old_op = painter.compositionMode()
-                        painter.setCompositionMode(QPainter.CompositionMode_Overlay)
-                        nx = self.width() // noise_pm.width() + 1
-                        ny = self.height() // noise_pm.height() + 1
-                        painter.setClipPath(path)
-                        for ix in range(nx):
-                            for iy in range(ny):
-                                painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
-                        painter.setClipping(False)
-                        painter.setCompositionMode(old_op)
+        if blur_on:
+            # Translucent tint for acrylic frosted glass
+            tint = QColor(18, 22, 34, 195) if is_dark else QColor(255, 255, 255, 205)
+            border_col = QColor(255, 255, 255, 38) if is_dark else QColor(0, 0, 0, 24)
+        else:
+            # Clean flat solid color
+            tint = QColor(18, 22, 34, 255) if is_dark else QColor(255, 255, 255, 255)
+            border_col = QColor(255, 255, 255, 28) if is_dark else QColor(0, 0, 0, 28)
 
-                painter.setClipping(False)
-                painter.setPen(QPen(border_qc, 1.0))
-                painter.setBrush(Qt.NoBrush)
-                painter.drawRoundedRect(QRectF(0.5, 0.5, self.width()-1, self.height()-1), r, r)
-                painter.end()
-                # Let QMenu draw items on top with translucent background
-                # Temporarily make background transparent to avoid double fill? Keep as is:
-                # Super will draw items with styleSheet semi-transparent bg over our slice,
-                # which blends correctly. Call super.
-            except Exception:
-                pass
+        if HAS_BLUR and SharedBlurProvider is not None:
+            SharedBlurProvider.paint_frosted_glass(
+                painter=painter,
+                rect=self.rect(),
+                global_pos=self.mapToGlobal(QPoint(0, 0)),
+                tint_color=tint,
+                border_color=border_col,
+                corner_radius=12,
+                blur_enabled=blur_on
+            )
+        else:
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 12.0, 12.0)
+            painter.fillPath(path, QBrush(tint))
+            painter.setPen(QPen(border_col, 1.0))
+            painter.drawPath(path)
+
+        painter.end()
+
+        # Let QMenu draw items on top
         super().paintEvent(event)
 
     def addMenu(self, title_or_menu):
@@ -202,19 +185,17 @@ class QVitreMenu(QMenu):
             submenu = QVitreMenu(title_or_menu, theme=self.theme, parent=self)
             super().addMenu(submenu)
             return submenu
+        elif isinstance(title_or_menu, QMenu) and not isinstance(title_or_menu, QVitreMenu):
+            submenu = QVitreMenu(title_or_menu.title(), theme=self.theme, parent=self)
+            for act in title_or_menu.actions():
+                submenu.addAction(act)
+            super().addMenu(submenu)
+            return submenu
         return super().addMenu(title_or_menu)
 
     def _apply_style(self):
         is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
         accent = getattr(self.theme, "accent", "#38bdf8") if self.theme else "#38bdf8"
-        # Frosted: lower opacity when blur is active so blurred backdrop shows through
-        blur_on = getattr(self, "_blur_enabled", True)
-        if blur_on:
-            bg = "rgba(18, 22, 34, 0.78)" if is_dark else "rgba(255, 255, 255, 0.82)"
-            border = "rgba(255, 255, 255, 0.16)" if is_dark else "rgba(0, 0, 0, 0.10)"
-        else:
-            bg = "rgba(15, 23, 42, 0.96)" if is_dark else "rgba(255, 255, 255, 0.96)"
-            border = "rgba(255, 255, 255, 0.14)" if is_dark else "rgba(0, 0, 0, 0.12)"
         text = "#ffffff" if is_dark else "#0f172a"
         text_muted = "rgba(255, 255, 255, 0.40)" if is_dark else "rgba(15, 23, 42, 0.40)"
         hover_bg = "rgba(56, 189, 248, 0.18)" if is_dark else "rgba(2, 132, 199, 0.12)"
@@ -223,8 +204,8 @@ class QVitreMenu(QMenu):
 
         self.setStyleSheet(f"""
             QMenu#linosMenu {{
-                background-color: {bg};
-                border: 1px solid {border};
+                background-color: transparent;
+                border: none;
                 border-radius: 12px;
                 padding: 6px;
             }}
@@ -289,3 +270,119 @@ class QVitreMenu(QMenu):
     def add_separator_line(self):
         self.addSeparator()
 
+
+class VitreContextMenuFilter(QObject):
+    """
+    Universal event filter that intercepts context menu requests on
+    text inputs (QLineEdit, QTextEdit, QPlainTextEdit) and presents them
+    using the frosted glass QVitreMenu with styled actions and SVG icons.
+    """
+    _ICON_KEYWORDS = [
+        ("undo", "rotate_ccw"),
+        ("geri al", "rotate_ccw"),
+        ("redo", "rotate_cw"),
+        ("yinele", "rotate_cw"),
+        ("cut", "split_horizontal"),
+        ("kes", "split_horizontal"),
+        ("copy", "copy"),
+        ("kopyala", "copy"),
+        ("paste", "paste"),
+        ("yapıştır", "paste"),
+        ("delete", "trash"),
+        ("sil", "trash"),
+        ("select all", "check"),
+        ("tümünü seç", "check"),
+    ]
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.ContextMenu:
+            if isinstance(watched, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                if watched.property("_vitre_custom_menu_active"):
+                    return False
+
+                watched.setProperty("_vitre_custom_menu_active", True)
+                try:
+                    handled = self._show_frosted_text_menu(watched, event)
+                    if handled:
+                        event.accept()
+                        return True
+                finally:
+                    watched.setProperty("_vitre_custom_menu_active", False)
+
+        return super().eventFilter(watched, event)
+
+    def _show_frosted_text_menu(self, widget, event) -> bool:
+        try:
+            std_menu = widget.createStandardContextMenu()
+        except Exception:
+            std_menu = None
+
+        if not std_menu:
+            return False
+
+        # Resolve theme
+        theme = getattr(widget, "theme", None)
+        if not theme:
+            curr = widget.parent()
+            while curr:
+                if hasattr(curr, "theme") and curr.theme:
+                    theme = curr.theme
+                    break
+                curr = curr.parent()
+
+        if not theme:
+            try:
+                from src.vitre_shell.core.config import config
+                from src.vitre_shell.theme import Theme
+                theme = Theme(config)
+            except Exception:
+                theme = None
+
+        vitre_menu = QVitreMenu(theme=theme, parent=widget)
+        vitre_menu.setAttribute(Qt.WA_DeleteOnClose, True)
+
+        color = theme.icon_color() if theme else "#ffffff"
+
+        for act in std_menu.actions():
+            if act.isSeparator():
+                vitre_menu.addSeparator()
+            else:
+                if act.icon().isNull():
+                    txt = act.text().lower().replace("&", "")
+                    for kw, icon_name in self._ICON_KEYWORDS:
+                        if kw in txt:
+                            act.setIcon(SvgIconHelper.fixed_icon(icon_name, color, 16))
+                            break
+                vitre_menu.addAction(act)
+
+        std_menu.deleteLater()
+
+        gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        vitre_menu.exec(gp)
+        return True
+
+
+_context_menu_filter_instance: Optional[VitreContextMenuFilter] = None
+
+
+def install_vitre_context_menu_filter(app: Optional[QApplication] = None) -> Optional[VitreContextMenuFilter]:
+    """
+    Installs the universal frosted glass text input context menu filter on QApplication.
+    Safe to call multiple times (idempotent).
+    """
+    global _context_menu_filter_instance
+    if _context_menu_filter_instance is not None:
+        return _context_menu_filter_instance
+
+    qapp = app or QApplication.instance()
+    if qapp is not None:
+        _context_menu_filter_instance = VitreContextMenuFilter(qapp)
+        qapp.installEventFilter(_context_menu_filter_instance)
+    return _context_menu_filter_instance
+
+
+__all__ = [
+    "QVitreMenu",
+    "VitreContextMenuFilter",
+    "install_vitre_context_menu_filter"
+]

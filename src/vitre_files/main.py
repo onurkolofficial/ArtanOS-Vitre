@@ -22,6 +22,14 @@ def main():
     app.setApplicationName("Vitre Files")
     app.setOrganizationName("Artan Linux")
 
+    try:
+        from src.vitre_shell.core.config import config
+        from src.vitre_shell.theme import Theme
+        theme = Theme(config)
+        theme.apply(app)
+    except Exception:
+        pass
+
     initial_path = None
     if len(sys.argv) > 1:
         cand = Path(sys.argv[1]).resolve()

@@ -13,6 +13,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QPoint
 from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEvent
 
 from src.vitre_terminal.icon_helper import IconHelper
+from src.vitre_shell.qvitre.menu import QVitreMenu
 
 
 class TabItemWidget(QFrame):
@@ -289,31 +290,7 @@ class VitreTabBar(QWidget):
 
     def _show_tab_menu(self, tab_id: str, global_pos: QPoint):
         """Context menu for tabs."""
-        menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background: #0f172a;
-                color: #e2e8f0;
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                border-radius: 6px;
-                padding: 4px;
-                font-family: 'Inter', -apple-system, sans-serif;
-                font-size: 12px;
-            }
-            QMenu::item {
-                padding: 6px 20px 6px 12px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background: rgba(56, 189, 248, 0.25);
-                color: #38bdf8;
-            }
-            QMenu::separator {
-                height: 1px;
-                background: rgba(255, 255, 255, 0.1);
-                margin: 4px 8px;
-            }
-        """)
+        menu = QVitreMenu(parent=self)
 
         act_new = menu.addAction("Yeni Sekme (Ctrl+Shift+T)", self.new_tab_requested.emit)
         act_new.setIcon(IconHelper.icon("plus", "#38bdf8", 14))

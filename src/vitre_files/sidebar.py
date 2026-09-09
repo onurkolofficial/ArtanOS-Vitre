@@ -208,16 +208,6 @@ class PlacesSidebar(QFrame):
     def _add_section_header(self, text: str):
         lbl = QLabel(text.upper())
         lbl.setObjectName("sidebarHeader")
-        lbl.setStyleSheet("""
-            QLabel#sidebarHeader {
-                font-size: 10.5px;
-                font-weight: 800;
-                letter-spacing: 0.8px;
-                color: rgba(255, 255, 255, 0.40);
-                padding: 4px 8px 2px 8px;
-                background: transparent;
-            }
-        """)
         self.main_layout.addWidget(lbl)
 
     def _create_nav_button(self, loc_id: str, title: str, icon_name: str, path: Path) -> SidebarNavButton:
@@ -326,8 +316,8 @@ class PlacesSidebar(QFrame):
 
         sb_bg = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(15, 23, 42, 0.35)"
         sb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
-        hdr_col = "rgba(15, 23, 42, 0.50)" if is_light else "rgba(255, 255, 255, 0.40)"
-        btn_col = "rgba(15, 23, 42, 0.80)" if is_light else "rgba(255, 255, 255, 0.80)"
+        hdr_col = "#475569" if is_light else "rgba(255, 255, 255, 0.45)"
+        btn_col = "#1e293b" if is_light else "rgba(255, 255, 255, 0.85)"
         btn_hover_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.08)"
         btn_hover_border = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.12)"
         btn_active_bg = "rgba(2, 132, 199, 0.12)" if is_light else "rgba(56, 189, 248, 0.16)"

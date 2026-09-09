@@ -998,8 +998,20 @@ class SvgIconHelper:
         """Returns a QIcon wrapping the resolved pixmap with distinct normal and disabled states."""
         pm = cls.pixmap(name_or_source, color, size, fixed=fixed)
         qic = QIcon(pm)
-        dis_col = disabled_color or "rgba(255, 255, 255, 0.28)"
-        dis_pm = cls.pixmap(name_or_source, dis_col, size, fixed=True)
+        if not disabled_color:
+            try:
+                qc = QColor(color)
+                if qc.isValid():
+                    lum = 0.299 * qc.red() + 0.587 * qc.green() + 0.114 * qc.blue()
+                    if lum <= 140:
+                        disabled_color = "rgba(15, 23, 42, 0.35)"
+                    else:
+                        disabled_color = "rgba(255, 255, 255, 0.28)"
+                else:
+                    disabled_color = "rgba(255, 255, 255, 0.28)"
+            except Exception:
+                disabled_color = "rgba(255, 255, 255, 0.28)"
+        dis_pm = cls.pixmap(name_or_source, disabled_color, size, fixed=True)
         qic.addPixmap(dis_pm, QIcon.Disabled)
         return qic
 
@@ -1009,9 +1021,9 @@ class SvgIconHelper:
         return cls.pixmap(name_or_source, color, size, fixed=True)
 
     @classmethod
-    def fixed_icon(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16) -> QIcon:
+    def fixed_icon(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16, disabled_color: Optional[str] = None) -> QIcon:
         """Returns a fixed Vitre SVG icon with exact specified color."""
-        return cls.icon(name_or_source, color, size, fixed=True)
+        return cls.icon(name_or_source, color, size, fixed=True, disabled_color=disabled_color)
 
     @classmethod
     def _render_emoji(cls, emoji_text: str, size: int, color: str = "#ffffff") -> QPixmap:

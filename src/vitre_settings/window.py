@@ -1015,8 +1015,8 @@ class SettingsContentWidget(QWidget):
         search_box.setContentsMargins(0, 0, 16, 0)
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(_("Search settings…"))
-        search_action = self.search_input.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 14), QLineEdit.LeadingPosition)
-        search_action.setVisible(True)
+        self.search_action = self.search_input.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 14), QLineEdit.LeadingPosition)
+        self.search_action.setVisible(True)
         self.search_input.textChanged.connect(self._on_search_query_changed)
         search_box.addWidget(self.search_input)
         cw_layout.addLayout(search_box)
@@ -1116,6 +1116,11 @@ class SettingsContentWidget(QWidget):
         input_bg = tokens["input_bg"]
         input_border = tokens["input_border"]
         input_col = tokens["text_main"]
+        is_light = (getattr(self.theme, "mode", "dark") == "light")
+        placeholder_col = "#475569" if is_light else "rgba(255, 255, 255, 0.40)"
+        icon_col = "#475569" if is_light else "#94a3b8"
+        if hasattr(self, "search_action") and self.search_action:
+            self.search_action.setIcon(SvgIconHelper.fixed_icon("search", icon_col, 14))
         self.search_input.setStyleSheet(f"""
             QLineEdit {{
                 background: {input_bg};
@@ -1124,6 +1129,7 @@ class SettingsContentWidget(QWidget):
                 padding: 9px 14px 9px 6px;
                 font-size: 13px;
                 color: {input_col};
+                placeholder-text-color: {placeholder_col};
             }}
             QLineEdit:focus {{
                 border-color: {tokens['accent']};

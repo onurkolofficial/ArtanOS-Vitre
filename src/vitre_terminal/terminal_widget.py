@@ -23,6 +23,7 @@ from src.vitre_terminal.themes import ThemeResolver
 from src.vitre_terminal.pty_session import PtySession
 from src.vitre_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
 from src.vitre_terminal.icon_helper import IconHelper
+from src.vitre_shell.qvitre.menu import QVitreMenu
 
 
 URL_REGEX = re.compile(r"https?://[^\s<>\"']+|www\.[^\s<>\"']+")
@@ -860,31 +861,7 @@ class TerminalWidget(QWidget):
         self.scrollbar.setValue(self.scrollbar.value() + step)
 
     def contextMenuEvent(self, event):
-        menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background: #0f172a;
-                color: #e2e8f0;
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                border-radius: 6px;
-                padding: 4px;
-                font-family: 'Inter', -apple-system, sans-serif;
-                font-size: 12px;
-            }
-            QMenu::item {
-                padding: 6px 24px 6px 12px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background: rgba(56, 189, 248, 0.25);
-                color: #38bdf8;
-            }
-            QMenu::separator {
-                height: 1px;
-                background: rgba(255, 255, 255, 0.1);
-                margin: 4px 8px;
-            }
-        """)
+        menu = QVitreMenu(parent=self)
 
         has_selection = self.selection_start is not None and self.selection_start != self.selection_end
         copy_act = menu.addAction("Kopyala (Ctrl+Shift+C)", self.copy_selection)

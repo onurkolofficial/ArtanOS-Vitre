@@ -38,6 +38,15 @@ class FilesToolbar(QFrame):
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
         self.theme = theme
+        if self.theme is None and parent and hasattr(parent, "theme") and parent.theme:
+            self.theme = parent.theme
+        elif self.theme is None:
+            try:
+                from src.vitre_shell.core.config import config
+                from src.vitre_shell.theme import Theme
+                self.theme = Theme(config)
+            except Exception:
+                pass
         self.setObjectName("filesToolbar")
         self.setFixedHeight(44)
 
@@ -81,7 +90,7 @@ class FilesToolbar(QFrame):
         self.search_input.setFixedHeight(30)
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self.search_changed.emit)
-        self.search_input.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 13), QLineEdit.LeadingPosition)
+        self.search_action = self.search_input.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 13), QLineEdit.LeadingPosition)
         layout.addWidget(self.search_input)
 
         layout.addSpacing(4)
@@ -192,8 +201,11 @@ class FilesToolbar(QFrame):
         btn_hover_bg = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.18)"
         btn_hover_border = "rgba(0, 0, 0, 0.18)" if is_light else "rgba(255, 255, 255, 0.30)"
         btn_icon_col = "#334155" if is_light else "#e2e8f0"
+        dis_icon_col = "rgba(15, 23, 42, 0.35)" if is_light else "rgba(255, 255, 255, 0.28)"
         search_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
         search_col = "#0f172a" if is_light else "#ffffff"
+        search_placeholder_col = "#475569" if is_light else "rgba(255, 255, 255, 0.45)"
+        search_icon_col = "#475569" if is_light else "#94a3b8"
 
         self.setStyleSheet(f"""
             QFrame#filesToolbar {{
@@ -219,7 +231,6 @@ class FilesToolbar(QFrame):
                 border-color: #38bdf8;
             }}
             QPushButton#toolbarBtn:disabled {{
-                opacity: 0.35;
                 background: transparent;
                 border-color: transparent;
             }}
@@ -230,6 +241,7 @@ class FilesToolbar(QFrame):
                 padding: 2px 8px 2px 4px;
                 color: {search_col};
                 font-size: 12px;
+                placeholder-text-color: {search_placeholder_col};
             }}
             QLineEdit#filesSearchInput:focus {{
                 border: 1px solid #38bdf8;
@@ -241,6 +253,9 @@ class FilesToolbar(QFrame):
         for btn in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh,
                     self.btn_view_mode, self.btn_more):
             iname = btn.property("icon_name") or "settings"
-            btn.setIcon(SvgIconHelper.fixed_icon(iname, btn_icon_col, 14))
+            btn.setIcon(SvgIconHelper.fixed_icon(iname, btn_icon_col, 14, disabled_color=dis_icon_col))
+
+        if hasattr(self, "search_action") and self.search_action:
+            self.search_action.setIcon(SvgIconHelper.fixed_icon("search", search_icon_col, 13))
 
         self.breadcrumb.update_theme(self.theme)

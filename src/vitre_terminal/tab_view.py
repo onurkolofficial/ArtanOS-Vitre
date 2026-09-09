@@ -13,6 +13,7 @@ from src.vitre_terminal.config import terminal_config
 from src.vitre_terminal.tab_bar import VitreTabBar
 from src.vitre_terminal.terminal_widget import TerminalWidget
 from src.vitre_terminal.icon_helper import IconHelper
+from src.vitre_shell.qvitre.menu import QVitreMenu
 
 
 class TerminalPaneContainer(QWidget):
@@ -258,26 +259,7 @@ class VitreTabView(QWidget):
 
     def _show_quick_commands_menu(self):
         """Displays quick execution commands popup."""
-        menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background: #0f172a;
-                color: #e2e8f0;
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                border-radius: 8px;
-                padding: 4px;
-                font-family: 'Inter', -apple-system, sans-serif;
-                font-size: 12px;
-            }
-            QMenu::item {
-                padding: 6px 20px 6px 12px;
-                border-radius: 4px;
-            }
-            QMenu::item:selected {
-                background: rgba(56, 189, 248, 0.25);
-                color: #38bdf8;
-            }
-        """)
+        menu = QVitreMenu(parent=self)
 
         commands = [
             ("Sistem Kaynakları (top / htop)", "htop\n" if os.name != "nt" else "Get-Process\n", "sliders"),

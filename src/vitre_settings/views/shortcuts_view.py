@@ -374,11 +374,11 @@ class ShortcutsView(QWidget):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(_("Search shortcuts (e.g. Super, Terminal, Workspace)…"))
         self.search_input.textChanged.connect(self._on_search_text_changed)
-        search_action = self.search_input.addAction(
+        self.search_action = self.search_input.addAction(
             SvgIconHelper.fixed_icon("search", "#94a3b8", 14),
             QLineEdit.LeadingPosition
         )
-        search_action.setVisible(True)
+        self.search_action.setVisible(True)
         controls_layout.addWidget(self.search_input)
 
         # Category Filter Pills
@@ -499,6 +499,11 @@ class ShortcutsView(QWidget):
 
         # Search bar styling
         if hasattr(self, "search_input"):
+            is_light = (tokens.get("window_bg") == "#f4f4f5" or getattr(getattr(self, "theme", None), "mode", "dark") == "light")
+            placeholder_col = "#475569" if is_light else "rgba(255, 255, 255, 0.40)"
+            icon_col = "#475569" if is_light else "#94a3b8"
+            if hasattr(self, "search_action") and self.search_action:
+                self.search_action.setIcon(SvgIconHelper.fixed_icon("search", icon_col, 14))
             self.search_input.setStyleSheet(f"""
                 QLineEdit {{
                     background: {tokens['input_bg']};
@@ -507,6 +512,7 @@ class ShortcutsView(QWidget):
                     padding: 8px 12px 8px 6px;
                     font-size: 13px;
                     color: {tokens['text_main']};
+                    placeholder-text-color: {placeholder_col};
                 }}
                 QLineEdit:focus {{
                     border-color: {tokens['accent']};

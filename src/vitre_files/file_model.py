@@ -96,6 +96,11 @@ class FileInfo:
                 self.size_str = self._format_size(self.size_bytes)
                 self._resolve_type_and_icon()
 
+            # Check Windows hidden file attribute if present
+            if not self.is_hidden and hasattr(st, "st_file_attributes") and hasattr(stat, "FILE_ATTRIBUTE_HIDDEN"):
+                if bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN):
+                    self.is_hidden = True
+
             # Permissions string
             self.permissions = stat.filemode(st.st_mode)
         except Exception:
@@ -338,6 +343,21 @@ class FileSystemService(QObject):
 
     def set_view_mode(self, mode: ViewMode):
         self.view_mode = mode
+
+    def get_displayed_files(self) -> List[FileInfo]:
+        """Returns files currently displayed matching show_hidden and search filters."""
+        return self._apply_filters_and_sort(self._cached_files)
+
+    def get_file_count(self) -> int:
+        """Returns the item count according to show_hidden and search_query filters.
+        If show_hidden is True: counts all files (or matching search files).
+        If show_hidden is False: counts only visible non-hidden files.
+        """
+        if self.search_query:
+            return len(self._apply_filters_and_sort(self._cached_files))
+        if self.show_hidden:
+            return len(self._cached_files)
+        return sum(1 for f in self._cached_files if not f.is_hidden)
 
     def _apply_filters_and_sort(self, items: List[FileInfo]) -> List[FileInfo]:
         res = []

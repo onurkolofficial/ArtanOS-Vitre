@@ -148,6 +148,11 @@ class Desktop(QWidget):
         self.setCursor(cursor_service.cursor("arrow"))
         cursor_service.cursor_changed.connect(lambda *args: self.setCursor(cursor_service.cursor("arrow")))
         cursor_service.install_global_cursor_filter(QApplication.instance())
+        try:
+            from src.vitre_shell.qvitre.tooltip import install_vitre_tooltip_filter
+            install_vitre_tooltip_filter(QApplication.instance())
+        except Exception:
+            pass
 
         # 1. Background wallpaper (lowest z)
         self.wallpaper = WallpaperLayer(theme, self)

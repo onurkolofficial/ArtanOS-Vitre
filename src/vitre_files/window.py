@@ -40,6 +40,13 @@ class FilesContentWidget(QWidget):
     def __init__(self, initial_path: Optional[Path] = None, theme=None, parent=None):
         super().__init__(parent)
         self.theme = theme
+        if self.theme is None:
+            try:
+                from src.vitre_shell.core.config import config
+                from src.vitre_shell.theme import Theme
+                self.theme = Theme(config)
+            except Exception:
+                pass
         self.setObjectName("filesContentWidget")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
@@ -47,6 +54,7 @@ class FilesContentWidget(QWidget):
         self._tab_counter: int = 1
         self._active_tab_id: Optional[str] = None
         self.service: Optional[FileSystemService] = None
+        self._current_displayed_files: List[FileInfo] = []
 
         self._init_ui()
         self._setup_shortcuts()
@@ -431,7 +439,19 @@ class FilesContentWidget(QWidget):
         except Exception:
             pass
 
+    def _get_status_file_count(self) -> int:
+        """Returns the item count reflecting the show_hidden mode.
+        If hidden files mode is ON: counts all files.
+        If hidden files mode is OFF: counts only visible files.
+        """
+        if getattr(self, "_current_displayed_files", None) is not None:
+            return len(self._current_displayed_files)
+        if self.service:
+            return self.service.get_file_count()
+        return 0
+
     def _on_files_updated(self, files: List[FileInfo]):
+        self._current_displayed_files = files
         self.grid_view.set_files(files)
         self.list_view.set_files(files)
         if self.service:
@@ -452,7 +472,7 @@ class FilesContentWidget(QWidget):
                 self.status_lbl.setText(_("Yönetici izinleri gerekli"))
                 return
             if not files:
-                # Truly empty folder
+                # Truly empty folder (or empty after filtering hidden files)
                 self.main_stack.setCurrentWidget(self.empty_widget)
                 self.status_lbl.setText(f"0 {_('items')}")
                 return
@@ -463,7 +483,7 @@ class FilesContentWidget(QWidget):
                 self.main_stack.setCurrentIndex(0)
         except Exception:
             pass
-        self.status_lbl.setText(f"{len(files)} {_('items')}")
+        self.status_lbl.setText(f"{self._get_status_file_count()} {_('items')}")
 
     def _on_item_opened(self, file_info: FileInfo):
         if file_info.is_dir:
@@ -472,8 +492,8 @@ class FilesContentWidget(QWidget):
             FileOperations.open_item(file_info.path)
 
     def _on_selection_changed(self, selected_items: List[FileInfo]):
-        total = len(self.service._cached_files)
         if not selected_items:
+            total = self._get_status_file_count()
             self.status_lbl.setText(f"{total} {_('items')}")
         elif len(selected_items) == 1:
             item = selected_items[0]

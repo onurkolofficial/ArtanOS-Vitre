@@ -438,7 +438,7 @@ class FixedSearchHeader(QFrame):
         self.search_input.returnPressed.connect(lambda: self.search_submitted.emit(self.search_input.text()))
         
         # Add search icon action
-        self.search_input.addAction(
+        self.search_action = self.search_input.addAction(
             SvgIconHelper.fixed_icon("search", "#94a3b8", 14),
             QLineEdit.LeadingPosition
         )
@@ -469,6 +469,11 @@ class FixedSearchHeader(QFrame):
         focus_border = "#0284c7" if is_light else "#38bdf8"
         focus_bg = "rgba(2, 132, 199, 0.06)" if is_light else "rgba(56, 189, 248, 0.08)"
 
+        placeholder_col = "#475569" if is_light else "rgba(255, 255, 255, 0.45)"
+        icon_col = "#475569" if is_light else "#94a3b8"
+        if hasattr(self, "search_action") and self.search_action:
+            self.search_action.setIcon(SvgIconHelper.fixed_icon("search", icon_col, 14))
+
         self.setStyleSheet(f"""
             QFrame#fixedSearchHeader {{
                 background: {hdr_bg};
@@ -482,6 +487,7 @@ class FixedSearchHeader(QFrame):
                 color: {text_col};
                 font-size: 13px;
                 font-weight: 500;
+                placeholder-text-color: {placeholder_col};
             }}
             QLineEdit#topFixedSearchInput:hover {{
                 border-color: rgba(56, 189, 248, 0.35);

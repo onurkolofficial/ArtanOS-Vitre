@@ -650,6 +650,42 @@ class TestVitreFiles(unittest.TestCase):
         self.assertEqual(d3.name, "Rapor (2).txt")
         self.assertTrue(d3.exists())
 
+    def test_hidden_files_status_count(self):
+        """Tests that bottom status bar file count respects show_hidden setting."""
+        # self.temp_dir has: Subfolder, sample.txt, image.png, .hidden_file -> 3 visible, 1 hidden = 4 total
+        win = FilesContentWidget(initial_path=self.temp_dir)
+        try:
+            # By default show_hidden is False
+            win.service.set_show_hidden(False)
+            win.service.refresh()
+            self.assertEqual(win.service.get_file_count(), 3)
+            self.assertIn("3", win.status_lbl.text())
+
+            # Selection change to 1 item and deselect
+            fi = FileInfo(self.file_txt)
+            win._on_selection_changed([fi])
+            self.assertIn("1", win.status_lbl.text())
+            win._on_selection_changed([])
+            self.assertIn("3", win.status_lbl.text())
+
+            # Enable show_hidden -> count must update to 4 items
+            win.service.set_show_hidden(True)
+            self.assertEqual(win.service.get_file_count(), 4)
+            self.assertIn("4", win.status_lbl.text())
+
+            # Selection change with show_hidden enabled
+            win._on_selection_changed([fi])
+            self.assertIn("1", win.status_lbl.text())
+            win._on_selection_changed([])
+            self.assertIn("4", win.status_lbl.text())
+
+            # Disable show_hidden again -> count must return to 3 items
+            win.service.set_show_hidden(False)
+            self.assertEqual(win.service.get_file_count(), 3)
+            self.assertIn("3", win.status_lbl.text())
+        finally:
+            win.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()

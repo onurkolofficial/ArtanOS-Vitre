@@ -2587,10 +2587,10 @@ class DockAppButton(QPushButton):
         super().mouseReleaseEvent(event)
 
     def contextMenuEvent(self, event):
-        from PySide6.QtWidgets import QMenu
+        from src.vitre_shell.qvitre.menu import QVitreMenu
         from src.vitre_shell.core.i18n import _
-        menu = QMenu(self)
-        menu.setObjectName("dockContextMenu")
+        menu = QVitreMenu(theme=getattr(self, "theme", None), parent=self)
+        menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
         exec_name = self.app.get("exec", "")
         app_id = self.app.get("id", "")
@@ -4744,9 +4744,11 @@ class Launcher(QWidget):
         self.search.setMinimumHeight(40)
         self.search.setClearButtonEnabled(True)
         try:
-            act = self.search.addAction(SvgIconHelper.fixed_icon("search", "#94a3b8", 15), QLineEdit.LeadingPosition)
+            mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+            icon_col = "#475569" if mode == "light" else "#94a3b8"
+            self.search_action = self.search.addAction(SvgIconHelper.fixed_icon("search", icon_col, 15), QLineEdit.LeadingPosition)
         except Exception:
-            pass
+            self.search_action = None
         c_lay.addWidget(self.search)
 
         # ---- Control bar ----
@@ -5182,6 +5184,10 @@ class Launcher(QWidget):
             self._blur_anim.stop()
         self._search_text = ""
         self.search.clear()
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        icon_col = "#475569" if mode == "light" else "#94a3b8"
+        if getattr(self, "search_action", None):
+            self.search_action.setIcon(SvgIconHelper.fixed_icon("search", icon_col, 15))
         self._rebuild()
         self.search.setFocus()
         if self.parentWidget():
@@ -5245,26 +5251,10 @@ class Launcher(QWidget):
         self._blur_anim.start()
 
     def _power_menu(self):
-        from PySide6.QtWidgets import QMenu
+        from src.vitre_shell.qvitre.menu import QVitreMenu
         from src.vitre_shell.services.session import session_service
-        menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background: #0f172a;
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                border-radius: 10px;
-                padding: 6px;
-                color: #ffffff;
-                font-size: 13px;
-            }
-            QMenu::item {
-                padding: 8px 20px;
-                border-radius: 6px;
-            }
-            QMenu::item:selected {
-                background: #2563eb;
-            }
-        """)
+        menu = QVitreMenu(theme=self.theme, parent=self)
+        menu.setAttribute(Qt.WA_DeleteOnClose, True)
         a_lock = menu.addAction(SvgIconHelper.icon("lock", "#ffffff", 16), "Ekranı Kilitle (Super+L)")
         a_switch = menu.addAction(SvgIconHelper.icon("user", "#ffffff", 16), "Kullanıcı Değiştir")
         a_logout = menu.addAction(SvgIconHelper.icon("log_out", "#ffffff", 16), "Oturumu Kapat")

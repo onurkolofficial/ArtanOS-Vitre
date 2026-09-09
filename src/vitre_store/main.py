@@ -20,6 +20,14 @@ def main():
     app.setApplicationName("Vitre Store")
     app.setOrganizationName("Artan Linux")
 
+    try:
+        from src.vitre_shell.core.config import config
+        from src.vitre_shell.theme import Theme
+        theme = Theme(config)
+        theme.apply(app)
+    except Exception:
+        pass
+
     start_app_id = sys.argv[1] if len(sys.argv) > 1 else None
 
     win = VitreStoreWindow(start_app_id=start_app_id)

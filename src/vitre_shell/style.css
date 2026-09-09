@@ -13,17 +13,22 @@ QWidget {
 }
 
 QToolTip {
-    background: var(--surface-solid);
+    background: var(--menu-bg);
     color: var(--text-main);
-    border: 1px solid var(--surface-border-bright);
-    border-radius: 4px;
-    padding: 4px 8px;
+    border: 1px solid var(--menu-border);
+    border-radius: 7px;
+    padding: 5px 10px;
     font-size: 11px;
 }
 
+QWidget#vitreToolTip {
+    background: transparent;
+    border: none;
+}
+
 QMenu {
-    background: var(--surface-solid);
-    border: 1px solid var(--surface-border-bright);
+    background: var(--menu-bg);
+    border: 1px solid var(--menu-border);
     border-radius: 12px;
     padding: 6px;
 }
@@ -55,15 +60,16 @@ QMenu::separator {
     margin: 6px 8px;
 }
 
-QLineEdit {
+QLineEdit, QTextEdit, QPlainTextEdit {
     background: var(--surface-hover);
     border: 1px solid var(--surface-border);
     border-radius: 4px;
     padding: 8px 12px;
     color: var(--text-main);
+    placeholder-text-color: var(--text-placeholder);
 }
 
-QLineEdit:focus {
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {
     border: 1px solid var(--accent-primary);
 }
 
@@ -535,6 +541,7 @@ QLineEdit#launcherSearch {
     padding: 10px 14px 10px 6px;
     color: var(--text-main);
     font-size: 13px;
+    placeholder-text-color: var(--text-placeholder);
 }
 QLineEdit#launcherSearch:focus {
     border: 1px solid var(--accent-primary);

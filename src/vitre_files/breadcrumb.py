@@ -144,7 +144,7 @@ class BreadcrumbBar(QFrame):
 
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
-        sep_col = "rgba(15, 23, 42, 0.40)" if is_light else "rgba(255, 255, 255, 0.40)"
+        sep_col = "#64748b" if is_light else "rgba(255, 255, 255, 0.40)"
 
         for i, (label, target_path) in enumerate(parts):
             if i > 0:
@@ -317,6 +317,7 @@ class BreadcrumbBar(QFrame):
                 padding: 2px 6px;
                 font-size: 12.5px;
                 color: {pill_col};
+                placeholder-text-color: {"#475569" if is_light else "rgba(255, 255, 255, 0.45)"};
             }}
         """)
         self._rebuild_breadcrumbs()

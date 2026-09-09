@@ -148,6 +148,33 @@ class SharedBlurProvider:
             pass
 
     @classmethod
+    def _find_default_wallpaper(cls) -> Optional[Path]:
+        """Searches for an available wallpaper image to pre-generate blur cache if missing."""
+        try:
+            from .config import config
+            cur = config.get("wallpaper.current", "")
+            if cur:
+                p = Path(cur)
+                if p.exists() and p.is_file():
+                    return p
+        except Exception:
+            pass
+
+        candidate_dirs = [
+            Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",
+            Path("/usr/share/backgrounds/linos"),
+            Path("/usr/share/wallpapers"),
+            Path.home() / ".config" / "vitre" / "wallpapers",
+        ]
+        for d in candidate_dirs:
+            if d.exists() and d.is_dir():
+                for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
+                    matches = sorted(d.glob(ext))
+                    if matches:
+                        return matches[0]
+        return None
+
+    @classmethod
     def get_blurred_pixmap(cls) -> Optional[QPixmap]:
         """Loads and returns the shared blurred wallpaper pixmap with timestamp cache checking."""
         now = time.time()
@@ -160,7 +187,16 @@ class SharedBlurProvider:
             # Try fallback path
             cache_path = FALLBACK_CACHE_PATH
             if not cache_path.exists():
-                return cls._cached_pixmap
+                wp = cls._find_default_wallpaper()
+                if wp and wp.exists():
+                    try:
+                        pm = QPixmap(str(wp))
+                        if not pm.isNull():
+                            cls.save_blurred_wallpaper(pm, intensity="high")
+                    except Exception:
+                        pass
+                if not cache_path.exists():
+                    return cls._cached_pixmap
 
         try:
             mtime = cache_path.stat().st_mtime
