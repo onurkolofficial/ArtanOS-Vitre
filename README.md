@@ -15,7 +15,7 @@
 
 *Artan Linux is a modern, modular, hardware-accelerated desktop operating system built on Debian GNU/Linux featuring **Vitre DE** — a native PySide6/Qt6 desktop environment with frosted acrylic glass aesthetics, an integrated window manager, modular native applications, Plymouth boot splash, and a unified GRUB2 bootloader.*
 
-[🇹🇷 Türkçe](README.tr.md) • [🏗️ Architecture](docs/ARCHITECTURE.md) • [🔨 Build Guide](docs/BUILD.md) • [🧪 Testing](docs/TESTING.md)
+[🇹🇷 Türkçe](README.tr.md) • [🏗️ Architecture](docs/ARCHITECTURE.md) • [🔨 Build Guide](docs/BUILD.md) • [🧪 Testing](docs/TESTING.md) • [🧪 Languages](docs/LANGUAGES.md)
 
 </div>
 

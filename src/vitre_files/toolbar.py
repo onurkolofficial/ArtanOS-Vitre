@@ -259,3 +259,22 @@ class FilesToolbar(QFrame):
             self.search_action.setIcon(SvgIconHelper.fixed_icon("search", search_icon_col, 13))
 
         self.breadcrumb.update_theme(self.theme)
+
+    def retranslate_ui(self):
+        """Retranslates all toolbar buttons, tooltips, and search placeholder."""
+        if hasattr(self, "btn_back") and self.btn_back:
+            self.btn_back.setToolTip(_("Back (Alt+Left)"))
+        if hasattr(self, "btn_forward") and self.btn_forward:
+            self.btn_forward.setToolTip(_("Forward (Alt+Right)"))
+        if hasattr(self, "btn_up") and self.btn_up:
+            self.btn_up.setToolTip(_("Up (Alt+Up)"))
+        if hasattr(self, "btn_refresh") and self.btn_refresh:
+            self.btn_refresh.setToolTip(_("Refresh (F5)"))
+        if hasattr(self, "search_input") and self.search_input:
+            self.search_input.setPlaceholderText(_("Search files... (Ctrl+F)"))
+        if hasattr(self, "btn_view_mode") and self.btn_view_mode:
+            self.btn_view_mode.setToolTip(_("Toggle Grid / List View"))
+        if hasattr(self, "btn_more") and self.btn_more:
+            self.btn_more.setToolTip(_("Options & Actions"))
+        if hasattr(self, "breadcrumb") and hasattr(self.breadcrumb, "retranslate_ui"):
+            self.breadcrumb.retranslate_ui()

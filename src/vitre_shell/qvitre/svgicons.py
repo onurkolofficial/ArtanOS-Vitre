@@ -65,11 +65,13 @@ def get_installed_system_icon_themes() -> List[Dict[str, str]]:
                                     comment = line.replace("Comment=", "").strip()
                     except Exception:
                         pass
+                    clean_name = name.replace(" (Sistem)", "").replace(" (System)", "").strip()
                     themes.append({
                         "id": f"system:{sub.name}",
-                        "name": f"{name} (Sistem)" if not name.endswith("(Sistem)") else name,
+                        "name": f"{clean_name} (System)",
+                        "clean_name": clean_name,
                         "raw_id": sub.name,
-                        "comment": comment or f"Sistem simge paketi ({sub.name})",
+                        "comment": comment or f"System icon theme: {clean_name}",
                         "path": str(sub)
                     })
         except Exception:
@@ -78,9 +80,9 @@ def get_installed_system_icon_themes() -> List[Dict[str, str]]:
     # Standard fallback mock themes if running outside Linux desktop
     if not themes:
         themes = [
-            {"id": "system:Adwaita", "name": "Adwaita (Sistem)", "raw_id": "Adwaita", "comment": "Standart Freedesktop / GNOME simge teması", "path": "/usr/share/icons/Adwaita"},
-            {"id": "system:Papirus", "name": "Papirus (Sistem)", "raw_id": "Papirus", "comment": "Modern Materyal simge teması", "path": "/usr/share/icons/Papirus"},
-            {"id": "system:Breeze", "name": "Breeze (Sistem)", "raw_id": "Breeze", "comment": "Zarif KDE Plasma simge teması", "path": "/usr/share/icons/Breeze"},
+            {"id": "system:Adwaita", "name": "Adwaita (System)", "clean_name": "Adwaita", "raw_id": "Adwaita", "comment": "Standard Freedesktop / GNOME icon theme", "path": "/usr/share/icons/Adwaita"},
+            {"id": "system:Papirus", "name": "Papirus (System)", "clean_name": "Papirus", "raw_id": "Papirus", "comment": "Modern Material icon theme", "path": "/usr/share/icons/Papirus"},
+            {"id": "system:Breeze", "name": "Breeze (System)", "clean_name": "Breeze", "raw_id": "Breeze", "comment": "Elegant KDE Plasma icon theme", "path": "/usr/share/icons/Breeze"},
         ]
     return themes
 
@@ -491,9 +493,9 @@ class SvgIconHelper:
         "vitre-default": {
             "id": "vitre-default",
             "name": "Vitre Modern",
-            "description": "Vitre cam estetiği, rafine camgöbeği ve dengeli vektör çizgileri",
+            "description": "Vitre glass aesthetics, refined cyan and balanced vector lines",
             "accent": "#38bdf8",
-            "badge": "Varsayılan",
+            "badge": "Default",
             "colors": {
                 "folder": "#38bdf8",
                 "folder_plus": "#38bdf8",
@@ -520,7 +522,7 @@ class SvgIconHelper:
         "vitre-neon": {
             "id": "vitre-neon",
             "name": "Vitre Neon",
-            "description": "Fütüristik siber renkler, elektrik parıltısı ve yüksek kontrastlı neon tonları",
+            "description": "Futuristic cyber colors, electric glow and high-contrast neon tones",
             "accent": "#00f5d4",
             "badge": "Cyber / Neon",
             "colors": {
@@ -549,7 +551,7 @@ class SvgIconHelper:
         "vitre-pastel": {
             "id": "vitre-pastel",
             "name": "Vitre Pastel",
-            "description": "Sıcak bal sarısı klasörler, nane ve şeftali tonları, mat minimalist tasarım",
+            "description": "Warm honey yellow folders, mint and peach accents, matte minimalist design",
             "accent": "#fcd34d",
             "badge": "Pastel / Minimal",
             "colors": {
@@ -682,10 +684,12 @@ class SvgIconHelper:
                 colors = cls.SYSTEM_THEME_COLORS.get("Adwaita", {})
             return {
                 "id": tid,
-                "name": f"{raw} (Sistem)",
-                "description": f"Linux XDG simge paketi: {raw}",
+                "name": f"{raw} (System)",
+                "raw_name": raw,
+                "clean_name": raw,
+                "description": f"Linux XDG icon theme: {raw}",
                 "accent": "#3584e4" if is_adwaita else "#38bdf8",
-                "badge": "Sistem",
+                "badge": "System",
                 "colors": colors
             }
         return cls.VITRE_THEMES["vitre-default"]
@@ -696,16 +700,18 @@ class SvgIconHelper:
         themes = list(cls.VITRE_THEMES.values())
         sys_themes = get_installed_system_icon_themes()
         for st in sys_themes:
-            raw = st.get("raw_id", st["name"].replace(" (Sistem)", ""))
+            raw = st.get("clean_name") or st.get("raw_id", st["name"].replace(" (Sistem)", "").replace(" (System)", ""))
             colors = cls.SYSTEM_THEME_COLORS.get(raw, {})
             if not colors and "adwaita" in raw.lower():
                 colors = cls.SYSTEM_THEME_COLORS.get("Adwaita", {})
             themes.append({
                 "id": st["id"],
-                "name": st["name"],
-                "description": st.get("comment", "Sistem simge paketi"),
+                "name": f"{raw} (System)",
+                "raw_name": raw,
+                "clean_name": raw,
+                "description": st.get("comment", f"System icon theme: {raw}"),
                 "accent": "#3584e4" if "adwaita" in raw.lower() else "#38bdf8",
-                "badge": "Sistem",
+                "badge": "System",
                 "colors": colors
             })
         return themes

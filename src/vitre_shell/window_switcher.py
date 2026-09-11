@@ -245,14 +245,14 @@ class AltTabEmptyStateWidget(QFrame):
         lay.addWidget(icon_lbl)
 
         # 2. Main title: "Aktif bir işlem yok"
-        title_lbl = QLabel(_("Aktif bir işlem yok"), self)
+        title_lbl = QLabel(_("No active tasks"), self)
         title_lbl.setObjectName("emptyTitle")
         title_lbl.setAlignment(Qt.AlignCenter)
         title_lbl.setStyleSheet("color: #f8fafc; font-size: 16px; font-weight: bold;")
         lay.addWidget(title_lbl)
 
         # 3. Subtitle / Hint
-        sub_lbl = QLabel(_("Açık bir pencere veya arka plan uygulaması bulunmuyor"), self)
+        sub_lbl = QLabel(_("No open windows or background applications"), self)
         sub_lbl.setObjectName("emptySub")
         sub_lbl.setAlignment(Qt.AlignCenter)
         sub_lbl.setWordWrap(True)
@@ -441,7 +441,7 @@ class AltTabSwitcherOverlay(QWidget):
             self._update_container_geometry()
         else:
             # 0 windows: Empty state
-            self.header_title.setText(_("Aktif bir işlem yok"))
+            self.header_title.setText(_("No active tasks"))
             self.shortcut_hint.hide()
             self.footer_lbl.hide()
 
@@ -568,7 +568,7 @@ class AltTabSwitcherOverlay(QWidget):
 
         if not self._windows:
             # Switch to empty state
-            self.header_title.setText(_("Aktif bir işlem yok"))
+            self.header_title.setText(_("No active tasks"))
             self.shortcut_hint.hide()
             self.footer_lbl.hide()
             self._clear_cards()

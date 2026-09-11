@@ -259,8 +259,8 @@ class AudioService:
 
         if not sinks:
             sinks = [
-                {"id": "speakers", "name": "speakers", "label": "Hoparlör (Realtek ALC294 HD Audio)", "icon": "volume_high", "default": True},
-                {"id": "headphones", "name": "headphones", "label": "Kulaklık (Bluetooth / Analog)", "icon": "headphones", "default": False},
+                {"id": "speakers", "name": "speakers", "label": "Hoparlör (Realtek ALC294 HD Audio)", "label_key": "Speakers (Realtek ALC294 HD Audio)", "icon": "volume_high", "default": True},
+                {"id": "headphones", "name": "headphones", "label": "Kulaklık (Bluetooth / Analog)", "label_key": "Headphones (Bluetooth / Analog)", "icon": "headphones", "default": False},
                 {"id": "hdmi", "name": "hdmi", "label": "HDMI / DisplayPort Audio", "icon": "display", "default": False},
             ]
         self._sinks = sinks
@@ -269,8 +269,8 @@ class AudioService:
     def get_sources(self) -> List[Dict[str, Any]]:
         """Returns list of all available audio input devices (microphones)."""
         sources = [
-            {"id": "mic-internal", "name": "mic-internal", "label": "Dahili Mikrofon Dizisi (Realtek Audio)", "icon": "mic", "default": True},
-            {"id": "mic-headset", "name": "mic-headset", "label": "Kulaklık Mikrofonu", "icon": "headphones", "default": False},
+            {"id": "mic-internal", "name": "mic-internal", "label": "Dahili Mikrofon Dizisi (Realtek Audio)", "label_key": "Built-in Microphone Array (Realtek Audio)", "icon": "mic", "default": True},
+            {"id": "mic-headset", "name": "mic-headset", "label": "Kulaklık Mikrofonu", "label_key": "Headset Microphone", "icon": "headphones", "default": False},
         ]
         self._sources = sources
         return sources

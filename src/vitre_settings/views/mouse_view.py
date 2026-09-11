@@ -10,7 +10,7 @@ from typing import Optional, Dict, Any, List
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
-    QSlider, QGridLayout, QSizePolicy
+    QGridLayout, QSizePolicy
 )
 from PySide6.QtCore import Qt, Signal, QSize, QTimer, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QCursor
@@ -24,7 +24,7 @@ from src.vitre_shell.services.input_service import input_service
 from src.vitre_shell.services.cursor_service import cursor_service, CursorThemeType
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.core.event_bus import bus
-from src.vitre_shell.i18n import _
+from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
 class InteractiveMouseTestWidget(QFrame):
@@ -56,6 +56,9 @@ class InteractiveMouseTestWidget(QFrame):
     def update_theme(self, theme=None):
         if theme:
             self.theme = theme
+        self.update()
+
+    def retranslate_ui(self):
         self.update()
 
     def _clear_highlights(self):
@@ -97,7 +100,7 @@ class InteractiveMouseTestWidget(QFrame):
     def wheelEvent(self, event):
         delta = event.angleDelta().y()
         self._scroll_delta += delta
-        self._scroll_direction = "Yukarı (Scroll Up)" if delta > 0 else "Aşağı (Scroll Down)"
+        self._scroll_direction = "up" if delta > 0 else "down"
         self._reset_timer.start()
         self.update()
         event.accept()
@@ -157,7 +160,7 @@ class InteractiveMouseTestWidget(QFrame):
 
         painter.setFont(QFont("Inter, Ubuntu, sans-serif", 9))
         painter.setPen(QColor(tokens["text_secondary"]))
-        hint = "Fare düğmelerine tıklayın, çift tıklayın veya tekerleği kaydırın."
+        hint = _("Click, double-click mouse buttons or scroll the wheel to test.")
         painter.drawText(text_x, 58, hint)
 
         # Dynamic Status Pills & Badges
@@ -165,13 +168,13 @@ class InteractiveMouseTestWidget(QFrame):
         badge_x = text_x
 
         # 1. Last Click Badge
-        click_text = "Tıklama Yok"
+        click_text = _("No Click")
         if self._active_button == "left":
-            click_text = "Sol Düğme (Left Click)"
+            click_text = _("Left Click")
         elif self._active_button == "right":
-            click_text = "Sağ Düğme (Right Click)"
+            click_text = _("Right Click")
         elif self._active_button == "middle":
-            click_text = "Orta Düğme (Middle Click)"
+            click_text = _("Middle Click")
 
         btn_badge_bg = QColor(tokens["accent_light"]) if self._active_button else (QColor(0, 0, 0, 15) if is_light else QColor(255, 255, 255, 15))
         painter.setBrush(QBrush(btn_badge_bg))
@@ -188,12 +191,12 @@ class InteractiveMouseTestWidget(QFrame):
             dc_bg = QColor(tokens["success_bg"])
             dc_pen = QColor(tokens["success_border"])
             dc_fg = QColor(tokens["success"])
-            dc_text = f"✓ Çift Tıklama! ({self._double_click_diff_ms} ms)"
+            dc_text = f"✓ {_('Double-Click!')} ({self._double_click_diff_ms} ms)"
         else:
             dc_bg = QColor(0, 0, 0, 15) if is_light else QColor(255, 255, 255, 15)
             dc_pen = QColor(tokens["card_border"])
             dc_fg = QColor(tokens["text_muted"])
-            dc_text = "Çift Tıklama Bekleniyor"
+            dc_text = _("Waiting for Double-Click")
 
         painter.setBrush(QBrush(dc_bg))
         painter.setPen(QPen(dc_pen, 1))
@@ -207,11 +210,12 @@ class InteractiveMouseTestWidget(QFrame):
         if self._scroll_direction:
             badge3_x = badge2_x + 195
             if badge3_x + 160 < w:
+                scroll_text = _("Scroll Up") if self._scroll_direction == "up" else _("Scroll Down")
                 painter.setBrush(QBrush(QColor(tokens["banner_icon_bg"])))
                 painter.setPen(QPen(QColor(tokens["accent"]), 1))
                 painter.drawRoundedRect(QRectF(badge3_x, status_y, 160, 26), 6, 6)
                 painter.setPen(QColor(tokens["text_main"]))
-                painter.drawText(QRectF(badge3_x, status_y, 160, 26), Qt.AlignCenter, self._scroll_direction)
+                painter.drawText(QRectF(badge3_x, status_y, 160, 26), Qt.AlignCenter, scroll_text)
 
 
 class MouseView(QWidget):
@@ -232,9 +236,25 @@ class MouseView(QWidget):
         bus.subscribe("input_devices_changed", self._on_devices_changed)
         bus.subscribe("input_settings_changed", self._on_settings_changed)
 
+        try:
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def closeEvent(self, event):
+        try:
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def _on_language_changed(self, lang_code: str = None):
+        self.retranslate_ui(lang_code)
+
     def _init_ui(self):
-        if self.layout():
-            QWidget().setLayout(self.layout())
+        if self.layout() is not None:
+            self.retranslate_ui()
+            return
 
         self._device_widgets.clear()
         layout = QVBoxLayout(self)
@@ -263,8 +283,8 @@ class MouseView(QWidget):
         title_box.setSpacing(2)
         self.title_lbl = QLabel(_("Mouse & Touchpad"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-        self.sub_lbl = QLabel("Fare hassasiyeti, dokunmatik alan kontrolü ve bağlı işaretçi aygıtları")
-        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.sub_lbl = QLabel(_("Mouse sensitivity, touchpad control and connected pointing devices"))
+        self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         title_box.addWidget(self.title_lbl)
         title_box.addWidget(self.sub_lbl)
         b_layout.addLayout(title_box)
@@ -286,7 +306,7 @@ class MouseView(QWidget):
         dev_header.addWidget(self.sec_devices)
         dev_header.addStretch(1)
 
-        self.btn_refresh = QPushButton(_("Detect") + " / " + _("Refresh"))
+        self.btn_refresh = QPushButton(format_btn_text(_("Detect") + " / " + _("Refresh")))
         self.btn_refresh.setIcon(SvgIconHelper.fixed_icon("refresh", tokens['text_secondary'], 13))
         self.btn_refresh.setCursor(Qt.PointingHandCursor)
         self.btn_refresh.clicked.connect(self._on_refresh_clicked)
@@ -300,7 +320,7 @@ class MouseView(QWidget):
         # ------------------------------------------------------------------- #
         # 3. Mouse Settings Section (Fare Ayarları & Hassasiyet)
         # ------------------------------------------------------------------- #
-        self.sec_mouse = QLabel(_("Mouse Sensitivity") + " & " + _("Settings"))
+        self.sec_mouse = QLabel(_("Mouse Sensitivity & Settings"))
         self.sec_mouse.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         layout.addWidget(self.sec_mouse)
 
@@ -310,12 +330,12 @@ class MouseView(QWidget):
         speed_box = QHBoxLayout()
         speed_info = QVBoxLayout()
         speed_info.setSpacing(2)
-        s_title = QLabel(_("Pointer Speed") + " / " + _("Mouse Sensitivity"))
-        s_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-        s_desc = QLabel("Fare imlecinin ekrandaki hareket hızı ve hassasiyeti")
-        s_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        speed_info.addWidget(s_title)
-        speed_info.addWidget(s_desc)
+        self.s_title = QLabel(_("Pointer Speed & Mouse Sensitivity"))
+        self.s_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.s_desc = QLabel(_("Movement speed and responsiveness of the mouse cursor on screen"))
+        self.s_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        speed_info.addWidget(self.s_title)
+        speed_info.addWidget(self.s_desc)
         speed_box.addLayout(speed_info, 1)
 
         self.lbl_mouse_speed = QLabel(f"%{input_service.mouse_speed}")
@@ -335,33 +355,48 @@ class MouseView(QWidget):
 
         # 3.2 Primary Button (Sol / Sağ El)
         self.seg_primary = SegmentedButtonGroup(
-            [("left", _("Left") + " (Sol El / Sağlak)"), ("right", _("Right") + " (Sağ El / Solak)")],
+            [("left", _("Left (Right-handed)")), ("right", _("Right (Left-handed)"))],
             default_value=input_service.primary_button,
             theme=self.theme
         )
         self.seg_primary.selection_changed.connect(input_service.set_primary_button)
-        row_primary = SettingRow(_("Primary Button"), "Birincil tıklama ve seçim işlevi için ana düğme", self.seg_primary, theme=self.theme)
-        card_mouse.add_widget(row_primary)
+        self.row_primary = SettingRow(
+            _("Primary Button"),
+            _("Main button used for primary click and selection"),
+            self.seg_primary,
+            theme=self.theme
+        )
+        card_mouse.add_widget(self.row_primary)
 
         card_mouse.add_separator()
 
         # 3.3 Mouse Natural Scroll
         self.sw_mouse_natural = ToggleSwitch(checked=input_service.mouse_natural_scroll, theme=self.theme)
         self.sw_mouse_natural.toggled.connect(input_service.set_mouse_natural_scroll)
-        row_mouse_nat = SettingRow(_("Natural Scrolling"), "Fare tekerleğini çevirdiğinizde sayfayı doğal yönde kaydır", self.sw_mouse_natural, theme=self.theme)
-        card_mouse.add_widget(row_mouse_nat)
+        self.row_mouse_nat = SettingRow(
+            _("Natural Scrolling"),
+            _("Scroll page content in the natural direction when moving the mouse wheel"),
+            self.sw_mouse_natural,
+            theme=self.theme
+        )
+        card_mouse.add_widget(self.row_mouse_nat)
 
         card_mouse.add_separator()
 
         # 3.4 Acceleration Profile
         self.seg_accel = SegmentedButtonGroup(
-            [("adaptive", "Uyarlamalı (Önerilen)"), ("flat", "Sabit (Düz İvme)")],
+            [("adaptive", _("Adaptive (Recommended)")), ("flat", _("Flat (Linear)"))],
             default_value=input_service.mouse_accel,
             theme=self.theme
         )
         self.seg_accel.selection_changed.connect(input_service.set_mouse_accel)
-        row_accel = SettingRow(_("Pointer Acceleration"), "Hızlı el hareketlerinde imlecin kat ettiği mesafeyi dinamik olarak artır", self.seg_accel, theme=self.theme)
-        card_mouse.add_widget(row_accel)
+        self.row_accel = SettingRow(
+            _("Pointer Acceleration"),
+            _("Dynamically increases cursor travel distance during fast hand movements"),
+            self.seg_accel,
+            theme=self.theme
+        )
+        card_mouse.add_widget(self.row_accel)
 
         card_mouse.add_separator()
 
@@ -369,12 +404,12 @@ class MouseView(QWidget):
         dc_box = QHBoxLayout()
         dc_info = QVBoxLayout()
         dc_info.setSpacing(2)
-        dc_title = QLabel(_("Double-Click Speed"))
-        dc_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-        dc_desc = QLabel("İki tıklamanın çift tıklama sayılması için gereken maksimum süre")
-        dc_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        dc_info.addWidget(dc_title)
-        dc_info.addWidget(dc_desc)
+        self.dc_title = QLabel(_("Double-Click Speed"))
+        self.dc_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.dc_desc = QLabel(_("Maximum delay allowed between two clicks to register as a double-click"))
+        self.dc_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        dc_info.addWidget(self.dc_title)
+        dc_info.addWidget(self.dc_desc)
         dc_box.addLayout(dc_info, 1)
 
         self.lbl_dc_speed = QLabel(f"{input_service.double_click_speed} ms")
@@ -404,7 +439,12 @@ class MouseView(QWidget):
         # 4.1 Master Enable/Disable Switch
         self.sw_tp_master = ToggleSwitch(checked=input_service.touchpad_enabled, theme=self.theme)
         self.sw_tp_master.toggled.connect(self._on_touchpad_master_toggled)
-        self.row_tp_master = SettingRow(_("Enable Touchpad"), "Dahili dokunmatik alanı ve çoklu parmak hareketlerini aç / kapat", self.sw_tp_master, theme=self.theme)
+        self.row_tp_master = SettingRow(
+            _("Enable Touchpad"),
+            _("Turn built-in touchpad and multi-finger gestures on or off"),
+            self.sw_tp_master,
+            theme=self.theme
+        )
         self.card_touchpad.add_widget(self.row_tp_master)
 
         self.card_touchpad.add_separator()
@@ -419,12 +459,12 @@ class MouseView(QWidget):
         tp_speed_box = QHBoxLayout()
         tp_speed_info = QVBoxLayout()
         tp_speed_info.setSpacing(2)
-        tps_title = QLabel("Dokunmatik Alan Hassasiyeti")
-        tps_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-        tps_desc = QLabel("Dokunmatik yüzey üzerindeki parmak kaydırma hassasiyeti")
-        tps_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        tp_speed_info.addWidget(tps_title)
-        tp_speed_info.addWidget(tps_desc)
+        self.tps_title = QLabel(_("Touchpad Sensitivity"))
+        self.tps_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.tps_desc = QLabel(_("Sensitivity of finger glide tracking on touchpad surface"))
+        self.tps_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        tp_speed_info.addWidget(self.tps_title)
+        tp_speed_info.addWidget(self.tps_desc)
         tp_speed_box.addLayout(tp_speed_info, 1)
 
         self.lbl_tp_speed = QLabel(f"%{input_service.touchpad_speed}")
@@ -443,36 +483,61 @@ class MouseView(QWidget):
         # 4.3 Tap to click
         self.sw_tap = ToggleSwitch(checked=input_service.tap_to_click, theme=self.theme)
         self.sw_tap.toggled.connect(input_service.set_tap_to_click)
-        row_tap = SettingRow(_("Tap to Click"), "Fiziksel olarak basmak yerine yüzeye tek dokunuşla tıklama yap", self.sw_tap, theme=self.theme)
-        self.tp_sub_layout.addWidget(row_tap)
+        self.row_tap = SettingRow(
+            _("Tap to Click"),
+            _("Tap surface with single finger to click instead of physical press"),
+            self.sw_tap,
+            theme=self.theme
+        )
+        self.tp_sub_layout.addWidget(self.row_tap)
 
         # 4.4 Natural scroll
         self.sw_tp_natural = ToggleSwitch(checked=input_service.touchpad_natural_scroll, theme=self.theme)
         self.sw_tp_natural.toggled.connect(input_service.set_touchpad_natural_scroll)
-        row_tp_nat = SettingRow(_("Natural Scrolling"), "İki parmakla kaydırma yaparken içerik parmak yönünde hareket eder", self.sw_tp_natural, theme=self.theme)
-        self.tp_sub_layout.addWidget(row_tp_nat)
+        self.row_tp_nat = SettingRow(
+            _("Natural Scrolling"),
+            _("Content follows finger motion direction during two-finger scrolling"),
+            self.sw_tp_natural,
+            theme=self.theme
+        )
+        self.tp_sub_layout.addWidget(self.row_tp_nat)
 
         # 4.5 Palm Rejection (Disable while typing)
         self.sw_typing = ToggleSwitch(checked=input_service.disable_while_typing, theme=self.theme)
         self.sw_typing.toggled.connect(input_service.set_disable_while_typing)
-        row_typing = SettingRow(_("Disable Touchpad While Typing"), "Klavyede yazı yazarken avuç içi temaslarının imleci kaydırmasını önle", self.sw_typing, theme=self.theme)
-        self.tp_sub_layout.addWidget(row_typing)
+        self.row_typing = SettingRow(
+            _("Disable Touchpad While Typing"),
+            _("Prevent unintentional palm touches from moving the cursor while typing"),
+            self.sw_typing,
+            theme=self.theme
+        )
+        self.tp_sub_layout.addWidget(self.row_typing)
 
         # 4.6 Auto disable on external mouse
         self.sw_ext_mouse = ToggleSwitch(checked=input_service.disable_on_external_mouse, theme=self.theme)
         self.sw_ext_mouse.toggled.connect(input_service.set_disable_on_external_mouse)
-        row_ext = SettingRow(_("Disable Touchpad when External Mouse is Connected"), "Bilgisayara USB veya Bluetooth fare bağlandığında dokunmatiği otomatik kapat", self.sw_ext_mouse, theme=self.theme)
-        self.tp_sub_layout.addWidget(row_ext)
+        self.row_ext = SettingRow(
+            _("Disable Touchpad when External Mouse is Connected"),
+            _("Automatically turn off touchpad when USB or Bluetooth mouse is connected"),
+            self.sw_ext_mouse,
+            theme=self.theme
+        )
+        self.tp_sub_layout.addWidget(self.row_ext)
 
         # 4.7 Scroll method
         self.seg_scroll = SegmentedButtonGroup(
-            [("two_finger", "İki Parmakla"), ("edge", "Kenardan Kaydırma")],
+            [("two_finger", _("Two Fingers")), ("edge", _("Edge Scrolling"))],
             default_value=input_service.scroll_method,
             theme=self.theme
         )
         self.seg_scroll.selection_changed.connect(input_service.set_scroll_method)
-        row_scroll = SettingRow("Kaydırma Yöntemi", "Sayfa ve pencereleri kaydırmak için kullanılacak hareket", self.seg_scroll, theme=self.theme)
-        self.tp_sub_layout.addWidget(row_scroll)
+        self.row_scroll = SettingRow(
+            _("Scrolling Method"),
+            _("Gesture used to scroll pages and windows"),
+            self.seg_scroll,
+            theme=self.theme
+        )
+        self.tp_sub_layout.addWidget(self.row_scroll)
 
         self.card_touchpad.add_widget(self.tp_sub_widget)
         self._update_touchpad_sub_enabled(input_service.touchpad_enabled)
@@ -482,7 +547,7 @@ class MouseView(QWidget):
         # ------------------------------------------------------------------- #
         # 4b. System Cursor Design & App Launch Spinner (İşaretçi & Açılış)
         # ------------------------------------------------------------------- #
-        self.sec_cursor = QLabel("Sistem Fare İşaretçisi ve Açılış Animasyonu")
+        self.sec_cursor = QLabel(_("System Cursor & App Launch Animation"))
         self.sec_cursor.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_cursor)
 
@@ -491,10 +556,10 @@ class MouseView(QWidget):
         # 4b.1 Cursor Theme
         self.combo_cur_theme = QVitreDropDown(theme=self.theme)
         themes_list = [
-            ("Vitre Koyu Aero (Varsayılan)", CursorThemeType.VITRE_DARK),
-            ("Vitre Açık Aero", CursorThemeType.VITRE_LIGHT),
-            ("Vitre Beyaz Cam", CursorThemeType.VITRE_WHITE_GLASS),
-            ("Vitre Siyah Cam", CursorThemeType.VITRE_BLACK_GLASS),
+            (_("Vitre Dark Aero (Default)"), CursorThemeType.VITRE_DARK),
+            (_("Vitre Light Aero"), CursorThemeType.VITRE_LIGHT),
+            (_("Vitre White Glass"), CursorThemeType.VITRE_WHITE_GLASS),
+            (_("Vitre Black Glass"), CursorThemeType.VITRE_BLACK_GLASS),
         ]
         cur_selected = 0
         for i, (name, val) in enumerate(themes_list):
@@ -503,19 +568,24 @@ class MouseView(QWidget):
                 cur_selected = i
         self.combo_cur_theme.setCurrentIndex(cur_selected)
         self.combo_cur_theme.currentIndexChanged.connect(lambda idx: self._on_cursor_theme_changed(self.combo_cur_theme.itemData(idx)))
-        row_cur_theme = SettingRow("İşaretçi Teması", "Masaüstü ve pencereler için vektörel fare işaretçisi stili", self.combo_cur_theme, theme=self.theme)
-        card_cursor.add_widget(row_cur_theme)
+        self.row_cur_theme = SettingRow(
+            _("Cursor Theme"),
+            _("Vector pointer style for desktop and application windows"),
+            self.combo_cur_theme,
+            theme=self.theme
+        )
+        card_cursor.add_widget(self.row_cur_theme)
         card_cursor.add_separator()
 
         # 4b.2 Cursor Size
         cur_size_box = QHBoxLayout()
         cur_size_info = QVBoxLayout()
-        cur_size_title = QLabel("İşaretçi Boyutu")
-        cur_size_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-        cur_size_desc = QLabel("Ekranda görüntülenen fare işaretçisi piksel büyüklüğü (20px - 48px)")
-        cur_size_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        cur_size_info.addWidget(cur_size_title)
-        cur_size_info.addWidget(cur_size_desc)
+        self.cur_size_title = QLabel(_("Cursor Size"))
+        self.cur_size_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.cur_size_desc = QLabel(_("Pixel size of mouse cursor displayed on screen (20px - 48px)"))
+        self.cur_size_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        cur_size_info.addWidget(self.cur_size_title)
+        cur_size_info.addWidget(self.cur_size_desc)
         cur_size_box.addLayout(cur_size_info, 1)
 
         self.lbl_cur_size = QLabel(f"{cursor_service.size} px")
@@ -535,27 +605,27 @@ class MouseView(QWidget):
         # 4b.3 App Launch Spinner Animation
         self.sw_launch_anim = ToggleSwitch(checked=cursor_service.app_launch_feedback, theme=self.theme)
         self.sw_launch_anim.toggled.connect(cursor_service.set_app_launch_feedback)
-        row_launch = SettingRow(
-            "Uygulama Açılışında Dönen İşaretçi",
-            "Uygulamalar başlatılırken imlecin yanında 60 FPS dönen şık yuvarlak açılış animasyonu göster",
+        self.row_launch = SettingRow(
+            _("App Launch Spinning Cursor"),
+            _("Display elegant 60 FPS spinning cursor ring while launching apps"),
             self.sw_launch_anim,
             theme=self.theme
         )
-        card_cursor.add_widget(row_launch)
+        card_cursor.add_widget(self.row_launch)
         card_cursor.add_separator()
 
         # 4b.4 Test Launch Spinner Button
-        self.btn_test_launch = QPushButton(" Dönen Açılış Animasyonunu Sına (2.8 sn)")
+        self.btn_test_launch = QPushButton(" " + format_btn_text(_("Test Launch Animation (2.8s)")))
         self.btn_test_launch.setIcon(SvgIconHelper.fixed_icon("play", "#ffffff", 14))
         self.btn_test_launch.setCursor(Qt.PointingHandCursor)
         self.btn_test_launch.clicked.connect(self._on_test_cursor_launch_anim)
-        row_test = SettingRow(
-            "İşlem Başlatma Testi",
-            "Uygulama açılışında farenin yanında dönen yuvarlağı canlı olarak test edin",
+        self.row_test = SettingRow(
+            _("App Launch Test"),
+            _("Test the live spinning animation beside the mouse cursor"),
             self.btn_test_launch,
             theme=self.theme
         )
-        card_cursor.add_widget(row_test)
+        card_cursor.add_widget(self.row_test)
 
         layout.addWidget(card_cursor)
 
@@ -591,7 +661,7 @@ class MouseView(QWidget):
         devices = input_service.devices
 
         if not devices:
-            lbl_empty = QLabel("Bağlı herhangi bir fare veya dokunmatik aygıt bulunamadı.")
+            lbl_empty = QLabel(_("No connected mouse or touchpad devices found."))
             lbl_empty.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_muted']}; padding: 10px 0; background: transparent; border: none;")
             self.card_devices.add_widget(lbl_empty)
             self._device_widgets.append(lbl_empty)
@@ -627,13 +697,13 @@ class MouseView(QWidget):
             # Name & info
             info_layout = QVBoxLayout()
             info_layout.setSpacing(2)
-            name_lbl = QLabel(dev.get("name", "Bilinmeyen Aygıt"))
+            name_lbl = QLabel(dev.get("name") or _("Unknown Device"))
             name_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-            
-            sub_text = dev.get("port") or f"Arayüz: {dev.get('bus', 'USB').upper()}"
+
+            sub_text = dev.get("port") or _("Interface: {bus}", bus=dev.get('bus', 'USB').upper())
             if dev.get("battery") is not None:
-                sub_text += f" • 🔋 %{dev.get('battery')} Pil"
-            
+                sub_text += f" • 🔋 {_('Battery: {pct}%', pct=dev.get('battery'))}"
+
             sub_lbl = QLabel(sub_text)
             sub_lbl.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             info_layout.addWidget(name_lbl)
@@ -647,11 +717,159 @@ class MouseView(QWidget):
 
             # Status badge (Aktif / Bağlı / Devre Dışı)
             is_active = dev.get("active", True) and dev.get("connected", True)
-            status_badge = StatusBadge("Aktif" if is_active else ("Bağlı" if dev.get("connected") else "Devre Dışı"), "success" if is_active else "warning", theme=self.theme)
+            status_badge = StatusBadge(
+                _("Active") if is_active else (_("Connected") if dev.get("connected") else _("Disabled")),
+                "success" if is_active else "warning",
+                theme=self.theme
+            )
             r_layout.addWidget(status_badge)
 
             self.card_devices.add_widget(row)
             self._device_widgets.append(row)
+
+    def retranslate_ui(self, lang_code: str = None):
+        """Retranslates all labels, segmented buttons, cards and test areas in-place."""
+        # 1. Header Banner
+        if hasattr(self, "title_lbl"):
+            self.title_lbl.setText(_("Mouse & Touchpad"))
+        if hasattr(self, "sub_lbl"):
+            self.sub_lbl.setText(_("Mouse sensitivity, touchpad control and connected pointing devices"))
+        if hasattr(self, "count_badge"):
+            dev_count = len(input_service.devices)
+            self.count_badge.setText(f"{dev_count} {_('Connected')}")
+
+        # 2. Devices Section
+        if hasattr(self, "sec_devices"):
+            self.sec_devices.setText(_("Connected Pointing Devices"))
+        if hasattr(self, "btn_refresh"):
+            self.btn_refresh.setText(format_btn_text(_("Detect") + " / " + _("Refresh")))
+        self._populate_device_list()
+
+        # 3. Mouse Settings Section
+        if hasattr(self, "sec_mouse"):
+            self.sec_mouse.setText(_("Mouse Sensitivity & Settings"))
+        if hasattr(self, "s_title"):
+            self.s_title.setText(_("Pointer Speed & Mouse Sensitivity"))
+        if hasattr(self, "s_desc"):
+            self.s_desc.setText(_("Movement speed and responsiveness of the mouse cursor on screen"))
+
+        if hasattr(self, "seg_primary") and hasattr(self.seg_primary, "_buttons"):
+            if "left" in self.seg_primary._buttons:
+                self.seg_primary._buttons["left"].setText(format_btn_text(_("Left (Right-handed)")))
+            if "right" in self.seg_primary._buttons:
+                self.seg_primary._buttons["right"].setText(format_btn_text(_("Right (Left-handed)")))
+
+        if hasattr(self, "row_primary"):
+            self.row_primary.retranslate_ui(
+                _("Primary Button"),
+                _("Main button used for primary click and selection")
+            )
+        if hasattr(self, "row_mouse_nat"):
+            self.row_mouse_nat.retranslate_ui(
+                _("Natural Scrolling"),
+                _("Scroll page content in the natural direction when moving the mouse wheel")
+            )
+
+        if hasattr(self, "seg_accel") and hasattr(self.seg_accel, "_buttons"):
+            if "adaptive" in self.seg_accel._buttons:
+                self.seg_accel._buttons["adaptive"].setText(format_btn_text(_("Adaptive (Recommended)")))
+            if "flat" in self.seg_accel._buttons:
+                self.seg_accel._buttons["flat"].setText(format_btn_text(_("Flat (Linear)")))
+
+        if hasattr(self, "row_accel"):
+            self.row_accel.retranslate_ui(
+                _("Pointer Acceleration"),
+                _("Dynamically increases cursor travel distance during fast hand movements")
+            )
+        if hasattr(self, "dc_title"):
+            self.dc_title.setText(_("Double-Click Speed"))
+        if hasattr(self, "dc_desc"):
+            self.dc_desc.setText(_("Maximum delay allowed between two clicks to register as a double-click"))
+
+        # 4. Touchpad Section
+        if hasattr(self, "sec_touchpad"):
+            self.sec_touchpad.setText(_("Touchpad"))
+        if hasattr(self, "row_tp_master"):
+            self.row_tp_master.retranslate_ui(
+                _("Enable Touchpad"),
+                _("Turn built-in touchpad and multi-finger gestures on or off")
+            )
+        if hasattr(self, "tps_title"):
+            self.tps_title.setText(_("Touchpad Sensitivity"))
+        if hasattr(self, "tps_desc"):
+            self.tps_desc.setText(_("Sensitivity of finger glide tracking on touchpad surface"))
+        if hasattr(self, "row_tap"):
+            self.row_tap.retranslate_ui(
+                _("Tap to Click"),
+                _("Tap surface with single finger to click instead of physical press")
+            )
+        if hasattr(self, "row_tp_nat"):
+            self.row_tp_nat.retranslate_ui(
+                _("Natural Scrolling"),
+                _("Content follows finger motion direction during two-finger scrolling")
+            )
+        if hasattr(self, "row_typing"):
+            self.row_typing.retranslate_ui(
+                _("Disable Touchpad While Typing"),
+                _("Prevent unintentional palm touches from moving the cursor while typing")
+            )
+        if hasattr(self, "row_ext"):
+            self.row_ext.retranslate_ui(
+                _("Disable Touchpad when External Mouse is Connected"),
+                _("Automatically turn off touchpad when USB or Bluetooth mouse is connected")
+            )
+
+        if hasattr(self, "seg_scroll") and hasattr(self.seg_scroll, "_buttons"):
+            if "two_finger" in self.seg_scroll._buttons:
+                self.seg_scroll._buttons["two_finger"].setText(format_btn_text(_("Two Fingers")))
+            if "edge" in self.seg_scroll._buttons:
+                self.seg_scroll._buttons["edge"].setText(format_btn_text(_("Edge Scrolling")))
+
+        if hasattr(self, "row_scroll"):
+            self.row_scroll.retranslate_ui(
+                _("Scrolling Method"),
+                _("Gesture used to scroll pages and windows")
+            )
+
+        # 5. Cursor Design Section
+        if hasattr(self, "sec_cursor"):
+            self.sec_cursor.setText(_("System Cursor & App Launch Animation"))
+        if hasattr(self, "combo_cur_theme"):
+            cur_idx = self.combo_cur_theme.currentIndex()
+            self.combo_cur_theme.setItemText(0, _("Vitre Dark Aero (Default)"))
+            self.combo_cur_theme.setItemText(1, _("Vitre Light Aero"))
+            self.combo_cur_theme.setItemText(2, _("Vitre White Glass"))
+            self.combo_cur_theme.setItemText(3, _("Vitre Black Glass"))
+            if cur_idx >= 0:
+                self.combo_cur_theme.setCurrentIndex(cur_idx)
+
+        if hasattr(self, "row_cur_theme"):
+            self.row_cur_theme.retranslate_ui(
+                _("Cursor Theme"),
+                _("Vector pointer style for desktop and application windows")
+            )
+        if hasattr(self, "cur_size_title"):
+            self.cur_size_title.setText(_("Cursor Size"))
+        if hasattr(self, "cur_size_desc"):
+            self.cur_size_desc.setText(_("Pixel size of mouse cursor displayed on screen (20px - 48px)"))
+        if hasattr(self, "row_launch"):
+            self.row_launch.retranslate_ui(
+                _("App Launch Spinning Cursor"),
+                _("Display elegant 60 FPS spinning cursor ring while launching apps")
+            )
+        if hasattr(self, "btn_test_launch"):
+            self.btn_test_launch.setText(" " + format_btn_text(_("Test Launch Animation (2.8s)")))
+        if hasattr(self, "row_test"):
+            self.row_test.retranslate_ui(
+                _("App Launch Test"),
+                _("Test the live spinning animation beside the mouse cursor")
+            )
+
+        # 6. Interactive Test Area
+        if hasattr(self, "sec_test"):
+            self.sec_test.setText(_("Interactive Test Area"))
+        if hasattr(self, "test_widget"):
+            self.test_widget.retranslate_ui()
 
     def _on_devices_changed(self, devices):
         self._populate_device_list()
@@ -737,7 +955,7 @@ class MouseView(QWidget):
             """)
             self.icon_lbl.setPixmap(SvgIconHelper.pixmap("mouse", tokens['banner_icon_fg'], 26))
             self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
-            self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+            self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
 
         if hasattr(self, "btn_refresh"):
             self.btn_refresh.setStyleSheet(f"""
@@ -772,9 +990,6 @@ class MouseView(QWidget):
                 }}
             """)
 
-        track_col = "rgba(0, 0, 0, 0.14)" if tokens["is_light"] else "rgba(255, 255, 255, 0.16)"
-        active_col = tokens["accent"]
-
         for sl in (getattr(self, "slider_mouse_speed", None),
                    getattr(self, "slider_dc_speed", None),
                    getattr(self, "slider_tp_speed", None),
@@ -788,3 +1003,17 @@ class MouseView(QWidget):
         # Update cards
         for card in self.findChildren(SettingCard):
             card.update_theme(self.theme)
+        for seg in (getattr(self, "seg_primary", None),
+                    getattr(self, "seg_accel", None),
+                    getattr(self, "seg_scroll", None)):
+            if seg and hasattr(seg, "update_theme"):
+                seg.update_theme(self.theme)
+        for sw in (getattr(self, "sw_mouse_natural", None),
+                   getattr(self, "sw_tp_master", None),
+                   getattr(self, "sw_tap", None),
+                   getattr(self, "sw_tp_natural", None),
+                   getattr(self, "sw_typing", None),
+                   getattr(self, "sw_ext_mouse", None),
+                   getattr(self, "sw_launch_anim", None)):
+            if sw and hasattr(sw, "update_theme"):
+                sw.update_theme(self.theme)

@@ -70,7 +70,7 @@ class FileGridCard(QFrame):
         self.setFixedSize(100, 98)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setToolTip(f"{file_info.name}\n{_('Type')}: {file_info.file_type}\n{_('Size')}: {file_info.size_str}\n{_('Modified')}: {file_info.modified_str}")
+        self.setToolTip(self.file_info.get_tooltip_text())
 
         self._is_selected = False
         self._is_renaming = False
@@ -97,7 +97,7 @@ class FileGridCard(QFrame):
         layout.addWidget(self.icon_lbl, 0, Qt.AlignCenter)
 
         # 2. Text Label
-        self.name_lbl = QLabel(self.file_info.name, self)
+        self.name_lbl = QLabel(self.file_info.display_name, self)
         self.name_lbl.setObjectName("cardName")
         self.name_lbl.setAlignment(Qt.AlignCenter | Qt.AlignTop)
         self.name_lbl.setWordWrap(True)
@@ -152,8 +152,15 @@ class FileGridCard(QFrame):
                 self.file_info.path = new_path
                 self.file_info.name = new_name
                 self.file_info._resolve_type_and_icon()
+                self.name_lbl.setText(self.file_info.display_name)
+                self.setToolTip(self.file_info.get_tooltip_text())
                 self.update_theme(self.theme)
                 self.renamed.emit(self.file_info, new_name)
+
+    def retranslate_ui(self):
+        """Refreshes card display name and tooltip upon language change."""
+        self.name_lbl.setText(self.file_info.display_name)
+        self.setToolTip(self.file_info.get_tooltip_text())
 
     def _cancel_rename(self):
         if not self._is_renaming:
@@ -642,6 +649,11 @@ class FilesGridView(QScrollArea):
         for card in self._cards:
             card.update_theme(self.theme)
 
+    def retranslate_ui(self):
+        """Retranslates all grid cards upon language change."""
+        for card in self._cards:
+            card.retranslate_ui()
+
 
 class FilesListView(QTableWidget):
     """
@@ -778,6 +790,9 @@ class FilesListView(QTableWidget):
         name_item = self.item(r, 0)
         if name_item:
             self._is_editing = True
+            fi = name_item.data(Qt.UserRole)
+            if fi:
+                name_item.setText(fi.name)
             name_item.setFlags(name_item.flags() | Qt.ItemIsEditable)
             self.editItem(name_item)
 
@@ -793,7 +808,9 @@ class FilesListView(QTableWidget):
             if ok:
                 self.request_refresh.emit()
             else:
-                item.setText(fi.name)
+                item.setText(fi.display_name)
+        elif fi:
+            item.setText(fi.display_name)
 
     def get_selected_files(self) -> List[FileInfo]:
         rows = set(item.row() for item in self.selectedItems())
@@ -1069,9 +1086,10 @@ class FilesListView(QTableWidget):
 
         for row, fi in enumerate(files):
             # 1. Name with Icon
-            name_item = QTableWidgetItem(fi.name)
+            name_item = QTableWidgetItem(fi.display_name)
             name_item.setIcon(SvgIconHelper.icon(fi.icon_name, icon_col, 16))
             name_item.setData(Qt.UserRole, fi)
+            name_item.setToolTip(fi.get_tooltip_text())
             self.setItem(row, 0, name_item)
 
             # 2. Type
@@ -1152,4 +1170,20 @@ class FilesListView(QTableWidget):
         """)
         if self.viewport():
             self.viewport().setStyleSheet("background: transparent;")
+
+    def retranslate_ui(self):
+        """Retranslates table headers and rows upon language change."""
+        self.setHorizontalHeaderLabels([_("Name"), _("Type"), _("Modified Date"), _("Size")])
+        for r in range(self.rowCount()):
+            item = self.item(r, 0)
+            if item:
+                fi = item.data(Qt.UserRole)
+                if fi:
+                    item.setText(fi.display_name)
+                    item.setToolTip(fi.get_tooltip_text())
+            type_item = self.item(r, 1)
+            if type_item:
+                fi = self.item(r, 0).data(Qt.UserRole) if self.item(r, 0) else None
+                if fi:
+                    type_item.setText(fi.file_type)
 

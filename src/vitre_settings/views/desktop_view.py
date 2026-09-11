@@ -1,17 +1,19 @@
 """
-Vitre Settings - Desktop & Panel View (Masaüstü & Panel)
+Vitre Settings - Desktop & Panel View (Masaüstü ve Panel)
+Provides configuration for Single vs Dual panel modes, dock positioning, widths,
+alignment, floating panel style, workspace indicators, and clock seconds.
 """
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout
 )
-from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtCore import Qt, Signal
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.i18n import _
+from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
 class PanelModeCard(QFrame):
@@ -33,8 +35,8 @@ class PanelModeCard(QFrame):
 
     def _init_ui(self, title: str, description: str):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(4)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(6)
 
         title_row = QHBoxLayout()
         self.title_lbl = QLabel(title)
@@ -50,11 +52,18 @@ class PanelModeCard(QFrame):
 
         self.update_theme(self.theme)
 
+    def retranslate_ui(self, title: str, description: str):
+        """Retranslates the card title and description in-place."""
+        self.raw_title = title
+        self.raw_desc = description
+        self.title_lbl.setText(title)
+        self.desc_lbl.setText(description)
+
     def update_theme(self, theme=None):
         if theme:
             self.theme = theme
         tokens = get_theme_tokens(self.theme)
-        self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.title_lbl.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         self.check_lbl.setStyleSheet("background: transparent; border: none;")
         self.desc_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         if self.is_selected:
@@ -67,7 +76,7 @@ class PanelModeCard(QFrame):
                 QFrame#panelModeCard {{
                     background: {tokens['highlight_bg']};
                     border: 1.5px solid {tokens['accent']};
-                    border-radius: 8px;
+                    border-radius: 10px;
                 }}
             """)
         else:
@@ -75,7 +84,7 @@ class PanelModeCard(QFrame):
                 QFrame#panelModeCard {{
                     background: {tokens['card_bg']};
                     border: 1px solid {tokens['card_border']};
-                    border-radius: 8px;
+                    border-radius: 10px;
                 }}
                 QFrame#panelModeCard:hover {{
                     border: 1px solid {tokens['card_hover_border']};
@@ -96,23 +105,42 @@ class PanelModeCard(QFrame):
 class DesktopView(QWidget):
     """
     Desktop layout, panel configuration (Single vs Dual, dock floating, widths, alignment).
+    Supports live reactive retranslation and theme switching in-place.
     """
     def __init__(self, parent=None, theme=None):
         super().__init__(parent)
         self.theme = theme
         self._init_ui()
+        try:
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def closeEvent(self, event):
+        try:
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def _on_language_changed(self, lang_code: str = None):
+        self.retranslate_ui(lang_code)
 
     def _init_ui(self):
-        if self.layout():
-            QWidget().setLayout(self.layout())
+        # Guard against destructive layout re-creation
+        if self.layout() is not None:
+            self.retranslate_ui()
+            return
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout.setContentsMargins(0, 0, 0, 24)
+        layout.setSpacing(16)
 
         tokens = get_theme_tokens(self.theme)
 
-        # 1. Header Banner
+        # -------------------------------------------------------------
+        # Header Banner
+        # -------------------------------------------------------------
         self.banner = QFrame()
         self.banner.setObjectName("desktopBanner")
         self.banner.setStyleSheet(f"""
@@ -143,7 +171,7 @@ class DesktopView(QWidget):
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
-        self.sub_lbl = QLabel(_("Dock konumu, panel düzeni, saat biçimi ve masaüstü davranışları"))
+        self.sub_lbl = QLabel(_("Dock position, panel layout, clock format and desktop behavior"))
         self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
@@ -160,18 +188,20 @@ class DesktopView(QWidget):
         app_align = config.get("panel.appAlign", "center")
         panel_pos = config.get("panel.panelPos", "center")
 
-        # 1. Panel Mode Section
-        self.sec_mode = QLabel("Panel Davranışları")
+        # -------------------------------------------------------------
+        # Section 1: Panel Mode Selection
+        # -------------------------------------------------------------
+        self.sec_mode = QLabel(_("Panel Behaviors"))
         self.sec_mode.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         layout.addWidget(self.sec_mode)
 
         mode_grid = QGridLayout()
-        mode_grid.setSpacing(10)
+        mode_grid.setSpacing(12)
 
         self.card_bottom = PanelModeCard(
             "bottom",
-            "Alt Çubuk (Tek Panel)",
-            "Artan Linux menü butonu solda, açık uygulamalar ortada, saat ve durum sağda yer alır.",
+            _("Bottom Bar (Single Panel)"),
+            _("App menu button on left, open apps in center, clock and status on right."),
             not is_double,
             theme=self.theme
         )
@@ -180,8 +210,8 @@ class DesktopView(QWidget):
 
         self.card_double = PanelModeCard(
             "dual",
-            "Alt ve Üst Çubuk (Çift Panel)",
-            "Üstte saat ve durum paneli, altta bağımsız uygulama dockbar'ı yer alır.",
+            _("Top and Bottom Bars (Dual Panel)"),
+            _("Clock and status panel on top, independent application dockbar at bottom."),
             is_double,
             theme=self.theme
         )
@@ -191,86 +221,245 @@ class DesktopView(QWidget):
         layout.addLayout(mode_grid)
 
         # Panel behaviors card
-        card_behaviors = SettingCard(theme=self.theme)
+        self.card_behaviors = SettingCard(theme=self.theme)
 
         # Panel seconds toggle
         self.sw_seconds = ToggleSwitch(show_seconds, theme=self.theme)
         self.sw_seconds.toggled.connect(self._on_toggle_seconds)
-        row_sec = SettingRow("Panel saatinde saniyeyi göster", "Sistem saatinde saniyeyi gerçek zamanlı gösterir", self.sw_seconds, theme=self.theme)
-        card_behaviors.add_widget(row_sec)
-        card_behaviors.add_separator()
+        self.row_sec = SettingRow(
+            _("Show seconds on panel clock"),
+            _("Displays seconds in real-time on system clock"),
+            self.sw_seconds,
+            theme=self.theme
+        )
+        self.card_behaviors.add_widget(self.row_sec)
+        self.card_behaviors.add_separator()
 
-        # Hide workspaces toggle: "Masaüstü alanlarını gizle"
+        # Hide workspaces toggle
         hide_workspaces = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
         self.sw_hide_workspaces = ToggleSwitch(hide_workspaces, theme=self.theme)
         self.sw_hide_workspaces.toggled.connect(self._on_toggle_hide_workspaces)
-        row_hide_ws = SettingRow(
-            "Masaüstü alanlarını gizle",
-            "Üst menüdeki masaüstü alanlarını gizler",
+        self.row_hide_ws = SettingRow(
+            _("Hide workspaces"),
+            _("Hides workspace switcher from top panel"),
             self.sw_hide_workspaces,
             theme=self.theme
         )
-        card_behaviors.add_widget(row_hide_ws)
+        self.card_behaviors.add_widget(self.row_hide_ws)
 
-        layout.addWidget(card_behaviors)
+        layout.addWidget(self.card_behaviors)
 
-        # 2. Bottom Panel Section
-        self.sec_dock = QLabel("Alt Panel (Dock)")
+        # -------------------------------------------------------------
+        # Section 2: Bottom Panel (Dock)
+        # -------------------------------------------------------------
+        self.sec_dock = QLabel(_("Bottom Panel (Dock)"))
         self.sec_dock.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_dock)
 
-        card_dock = SettingCard(theme=self.theme)
+        self.card_dock = SettingCard(theme=self.theme)
 
         # Dock Width
-        self.btn_dock_width = SegmentedButtonGroup([("full", "Tam Genişlik"), ("fit", "İçerik")], dock_width, theme=self.theme)
+        self.btn_dock_width = SegmentedButtonGroup(
+            [("full", _("Full Width")), ("fit", _("Fit Content"))],
+            dock_width,
+            theme=self.theme
+        )
         self.btn_dock_width.selection_changed.connect(self._on_dock_width_changed)
-        row_dw = SettingRow("Alt Çubuk Boyutu", "Alt çubuğun ekran sonuna kadar veya içerik kadar geniş olması", self.btn_dock_width, theme=self.theme)
-        card_dock.add_widget(row_dw)
-        card_dock.add_separator()
+        self.row_dw = SettingRow(
+            _("Bottom Bar Width"),
+            _("Extend bottom bar to screen edges or fit to content"),
+            self.btn_dock_width,
+            theme=self.theme
+        )
+        self.card_dock.add_widget(self.row_dw)
+        self.card_dock.add_separator()
 
         # Dock Floating
         self.sw_dock_float = ToggleSwitch(dock_floating, theme=self.theme)
         self.sw_dock_float.toggled.connect(self._on_toggle_dock_float)
-        row_df = SettingRow("Yüzen Alt Panel", "Devre dışı bırakıldığında alt panel ekranın alt ve yan kenarlarına tam yapışır", self.sw_dock_float, theme=self.theme)
-        card_dock.add_widget(row_df)
-        card_dock.add_separator()
+        self.row_df = SettingRow(
+            _("Floating Bottom Panel"),
+            _("When disabled, bottom panel docks flush to screen edges"),
+            self.sw_dock_float,
+            theme=self.theme
+        )
+        self.card_dock.add_widget(self.row_df)
+        self.card_dock.add_separator()
 
         # App Alignment (when full width)
-        self.btn_app_align = SegmentedButtonGroup([("left", "Sol"), ("center", "Orta"), ("right", "Sağ")], app_align, theme=self.theme)
+        self.btn_app_align = SegmentedButtonGroup(
+            [("left", _("Left")), ("center", _("Center")), ("right", _("Right"))],
+            app_align,
+            theme=self.theme
+        )
         self.btn_app_align.setEnabled(is_full)
         self.btn_app_align.selection_changed.connect(self._on_app_align_changed)
-        row_align = SettingRow("Kısayol Konumları", "Alt panel tam genişlikteyken ortadaki kısayolların hizalaması", self.btn_app_align, theme=self.theme)
-        card_dock.add_widget(row_align)
-        card_dock.add_separator()
+        self.row_align = SettingRow(
+            _("Shortcut Alignment"),
+            _("Alignment of center shortcuts when bottom panel is full width"),
+            self.btn_app_align,
+            theme=self.theme
+        )
+        self.card_dock.add_widget(self.row_align)
+        self.card_dock.add_separator()
 
         # Panel Pos (when fit width)
-        self.btn_panel_pos = SegmentedButtonGroup([("left", "Sol"), ("center", "Orta"), ("right", "Sağ")], panel_pos, theme=self.theme)
+        self.btn_panel_pos = SegmentedButtonGroup(
+            [("left", _("Left")), ("center", _("Center")), ("right", _("Right"))],
+            panel_pos,
+            theme=self.theme
+        )
         self.btn_panel_pos.setEnabled(not is_full)
         self.btn_panel_pos.selection_changed.connect(self._on_panel_pos_changed)
-        row_pos = SettingRow("Alt Panel Konumu", "Alt panel içerik genişliğindeyken panelin ekran üzerindeki yeri", self.btn_panel_pos, theme=self.theme)
-        card_dock.add_widget(row_pos)
+        self.row_pos = SettingRow(
+            _("Bottom Panel Position"),
+            _("Position of dock on screen when fit to content width"),
+            self.btn_panel_pos,
+            theme=self.theme
+        )
+        self.card_dock.add_widget(self.row_pos)
 
-        layout.addWidget(card_dock)
+        layout.addWidget(self.card_dock)
 
-        # 3. Top Panel Section (only active in double mode)
-        self.sec_top = QLabel("Üst Panel")
+        # -------------------------------------------------------------
+        # Section 3: Top Panel Section (only active in double mode)
+        # -------------------------------------------------------------
+        self.sec_top = QLabel(_("Top Panel"))
         self.sec_top.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_top)
 
-        card_top = SettingCard(theme=self.theme)
+        self.card_top = SettingCard(theme=self.theme)
         self.sw_top_float = ToggleSwitch(top_floating, theme=self.theme)
         self.sw_top_float.setEnabled(is_double)
         self.sw_top_float.toggled.connect(self._on_toggle_top_float)
-        row_tf = SettingRow("Yüzen Üst Panel", "Devre dışı bırakıldığında üst panel ekranın üst ve yan kenarlarına tam yapışır", self.sw_top_float, theme=self.theme)
-        card_top.add_widget(row_tf)
-        layout.addWidget(card_top)
+        self.row_tf = SettingRow(
+            _("Floating Top Panel"),
+            _("When disabled, top panel docks flush to screen top and sides"),
+            self.sw_top_float,
+            theme=self.theme
+        )
+        self.card_top.add_widget(self.row_tf)
+        layout.addWidget(self.card_top)
 
         layout.addStretch(1)
 
+    def retranslate_ui(self, lang_code: str = None):
+        """Retranslates all text on the desktop & panel settings page in-place."""
+        if hasattr(self, "title_lbl"):
+            self.title_lbl.setText(_("Desktop & Panel"))
+        if hasattr(self, "sub_lbl"):
+            self.sub_lbl.setText(_("Dock position, panel layout, clock format and desktop behavior"))
+
+        # 1. Panel Behaviors
+        if hasattr(self, "sec_mode"):
+            self.sec_mode.setText(_("Panel Behaviors"))
+        if hasattr(self, "card_bottom"):
+            self.card_bottom.retranslate_ui(
+                _("Bottom Bar (Single Panel)"),
+                _("App menu button on left, open apps in center, clock and status on right.")
+            )
+        if hasattr(self, "card_double"):
+            self.card_double.retranslate_ui(
+                _("Top and Bottom Bars (Dual Panel)"),
+                _("Clock and status panel on top, independent application dockbar at bottom.")
+            )
+        if hasattr(self, "row_sec"):
+            self.row_sec.retranslate_ui(
+                _("Show seconds on panel clock"),
+                _("Displays seconds in real-time on system clock")
+            )
+        if hasattr(self, "row_hide_ws"):
+            self.row_hide_ws.retranslate_ui(
+                _("Hide workspaces"),
+                _("Hides workspace switcher from top panel")
+            )
+
+        # 2. Bottom Panel (Dock)
+        if hasattr(self, "sec_dock"):
+            self.sec_dock.setText(_("Bottom Panel (Dock)"))
+        if hasattr(self, "row_dw"):
+            self.row_dw.retranslate_ui(
+                _("Bottom Bar Width"),
+                _("Extend bottom bar to screen edges or fit to content")
+            )
+        if hasattr(self, "btn_dock_width"):
+            self.btn_dock_width.set_option_label("full", _("Full Width"))
+            self.btn_dock_width.set_option_label("fit", _("Fit Content"))
+        if hasattr(self, "row_df"):
+            self.row_df.retranslate_ui(
+                _("Floating Bottom Panel"),
+                _("When disabled, bottom panel docks flush to screen edges")
+            )
+        if hasattr(self, "row_align"):
+            self.row_align.retranslate_ui(
+                _("Shortcut Alignment"),
+                _("Alignment of center shortcuts when bottom panel is full width")
+            )
+        if hasattr(self, "btn_app_align"):
+            self.btn_app_align.set_option_label("left", _("Left"))
+            self.btn_app_align.set_option_label("center", _("Center"))
+            self.btn_app_align.set_option_label("right", _("Right"))
+        if hasattr(self, "row_pos"):
+            self.row_pos.retranslate_ui(
+                _("Bottom Panel Position"),
+                _("Position of dock on screen when fit to content width")
+            )
+        if hasattr(self, "btn_panel_pos"):
+            self.btn_panel_pos.set_option_label("left", _("Left"))
+            self.btn_panel_pos.set_option_label("center", _("Center"))
+            self.btn_panel_pos.set_option_label("right", _("Right"))
+
+        # 3. Top Panel
+        if hasattr(self, "sec_top"):
+            self.sec_top.setText(_("Top Panel"))
+        if hasattr(self, "row_tf"):
+            self.row_tf.retranslate_ui(
+                _("Floating Top Panel"),
+                _("When disabled, top panel docks flush to screen top and sides")
+            )
+
     def update_theme(self, theme=None):
+        """Live theme update without destroying the widget tree."""
         if theme:
             self.theme = theme
-        self._init_ui()
+        tokens = get_theme_tokens(self.theme)
+
+        if hasattr(self, "banner"):
+            self.banner.setStyleSheet(f"""
+                QFrame#desktopBanner {{
+                    background: {tokens['banner_bg']};
+                    border: 1px solid {tokens['banner_border']};
+                    border-radius: 12px;
+                }}
+            """)
+            self.icon_lbl.setStyleSheet(f"""
+                QLabel {{
+                    background: {tokens['banner_icon_bg']};
+                    border: none;
+                    border-radius: 10px;
+                }}
+            """)
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("layout", tokens['banner_icon_fg'], 26))
+            self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+            self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+
+        if hasattr(self, "sec_mode"):
+            self.sec_mode.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        if hasattr(self, "sec_dock"):
+            self.sec_dock.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        if hasattr(self, "sec_top"):
+            self.sec_top.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+
+        if hasattr(self, "card_bottom"):
+            self.card_bottom.update_theme(self.theme)
+        if hasattr(self, "card_double"):
+            self.card_double.update_theme(self.theme)
+        if hasattr(self, "card_behaviors"):
+            self.card_behaviors.update_theme(self.theme)
+        if hasattr(self, "card_dock"):
+            self.card_dock.update_theme(self.theme)
+        if hasattr(self, "card_top"):
+            self.card_top.update_theme(self.theme)
 
     def _on_select_panel_mode(self, mode_id: str):
         config.set("panel.mode", mode_id)

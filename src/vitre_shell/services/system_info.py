@@ -27,7 +27,21 @@ class SystemInfoService:
         disk_total_gb = 512
         disk_free_gb = 214
         disk_percent = 58
-        os_pretty = "Artan Linux 1.0.0.202609 (amd64)"
+        os_pretty = "Artan Linux 1.0.0.202609 (Vitre DE)"
+        base_distro = "Debian GNU/Linux 13 (Trixie)"
+        developer = "Onur KOL"
+        country = "Türkiye"
+        packages_str = "1420 (dpkg)"
+
+        # Count dpkg packages if available
+        if os.path.exists("/var/lib/dpkg/status"):
+            try:
+                with open("/var/lib/dpkg/status", "r", encoding="utf-8", errors="ignore") as f:
+                    count = sum(1 for line in f if line.startswith("Package: "))
+                    if count > 0:
+                        packages_str = f"{count} (dpkg)"
+            except Exception:
+                pass
 
         # Read /proc/cpuinfo
         if os.path.exists("/proc/cpuinfo"):
@@ -87,15 +101,32 @@ class SystemInfoService:
             except Exception:
                 pass
 
-        # Read /etc/os-release
-        if os.path.exists("/etc/os-release"):
-            try:
-                with open("/etc/os-release", "r", encoding="utf-8", errors="ignore") as f:
-                    for line in f:
-                        if line.startswith("PRETTY_NAME="):
-                            os_pretty = line.split("=", 1)[1].strip().strip('"')
-            except Exception:
-                pass
+        # Read /etc/os-release or Artan identification
+        os_release_paths = ["/etc/os-release", "/usr/lib/os-release"]
+        for p in os_release_paths:
+            if os.path.exists(p):
+                try:
+                    rel_name = ""
+                    rel_pretty = ""
+                    with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                        for line in f:
+                            if line.startswith("PRETTY_NAME="):
+                                rel_pretty = line.split("=", 1)[1].strip().strip('"')
+                            elif line.startswith("NAME="):
+                                rel_name = line.split("=", 1)[1].strip().strip('"')
+
+                    # If this is Debian, record it as base distribution
+                    if "debian" in rel_name.lower() or "debian" in rel_pretty.lower():
+                        if rel_pretty:
+                            base_distro = rel_pretty
+                    elif "artan" in rel_name.lower() or "artan" in rel_pretty.lower():
+                        if rel_pretty:
+                            if "ver." in rel_pretty:
+                                os_pretty = rel_pretty
+                            else:
+                                os_pretty = rel_pretty.replace("Artan Linux", "Artan Linux ver.")
+                except Exception:
+                    pass
 
         # Read uptime
         uptime_seconds = int(time.time() - self._boot_time)
@@ -114,6 +145,12 @@ class SystemInfoService:
             "hostname": platform.node() or "Artan Linux-Host",
             "kernel": platform.release(),
             "os_name": os_pretty,
+            "base_distro": base_distro,
+            "developer": developer,
+            "country": country,
+            "packages": packages_str,
+            "de": "Vitre Shell (Native Qt6 / PySide6)",
+            "wm": "Labwc (Wayland Compositor)" if os.name != "nt" else "Vitre Compositor (Windows)",
             "cpu_model": cpu_model,
             "cpu_percent": cpu_usage,
             "gpu_name": gpu_name,
@@ -124,7 +161,7 @@ class SystemInfoService:
             "disk_free_gb": disk_free_gb,
             "disk_percent": disk_percent,
             "uptime": uptime_str,
-            "arch": platform.machine()
+            "arch": platform.machine() or "x86_64"
         }
 
     def generate_system_report(self, target_dir: Optional[Path] = None) -> str:
@@ -139,6 +176,12 @@ class SystemInfoService:
             "=================================================================",
             f"Oluşturulma Tarihi: {time.strftime('%Y-%m-%d %H:%M:%S')}",
             f"İşletim Sistemi   : {stats['os_name']}",
+            f"Taban Dağıtım     : {stats.get('base_distro', 'Debian GNU/Linux')}",
+            f"Geliştirici       : {stats.get('developer', 'Onur KOL')}",
+            f"Ülke              : {stats.get('country', 'Türkiye')}",
+            f"Paketler (dpkg)   : {stats.get('packages', '1420 (dpkg)')}",
+            f"Masaüstü Kabuğu   : {stats.get('de', 'Vitre Shell')}",
+            f"Pencere Yöneticisi: {stats.get('wm', 'Labwc')}",
             f"Linux Çekirdeği   : {stats['kernel']} ({stats['arch']})",
             f"Cihaz Adı         : {stats['hostname']}",
             f"Çalışma Süresi    : {stats['uptime']}",

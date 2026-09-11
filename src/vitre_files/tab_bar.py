@@ -71,13 +71,24 @@ class FilesTabItem(QFrame):
         layout.addWidget(self.close_btn)
 
     def set_tab_data(self, title: str, path: Optional[Path] = None):
-        self._title = title
         if path:
             self._path = path
-        display_title = title if len(title) <= 17 else title[:15] + "..."
+            from src.vitre_files.file_model import get_standard_folder_display_name
+            self._title = get_standard_folder_display_name(path, title)
+        else:
+            self._title = title
+        display_title = self._title if len(self._title) <= 17 else self._title[:15] + "..."
         self.title_lbl.setText(display_title)
         self.setToolTip(str(self._path))
         self.update_theme(self.theme)
+
+    def retranslate_ui(self):
+        self.close_btn.setToolTip(_("Close Tab (Ctrl+W)"))
+        if self._path:
+            from src.vitre_files.file_model import get_standard_folder_display_name
+            self._title = get_standard_folder_display_name(self._path)
+            display_title = self._title if len(self._title) <= 17 else self._title[:15] + "..."
+            self.title_lbl.setText(display_title)
 
     def set_active(self, active: bool):
         self.is_active = active
@@ -218,6 +229,9 @@ class FilesTabBar(QFrame):
         self.main_layout.addStretch(1)
 
     def add_tab(self, tab_id: str, title: str, path: Optional[Path] = None) -> FilesTabItem:
+        if path:
+            from src.vitre_files.file_model import get_standard_folder_display_name
+            title = get_standard_folder_display_name(path, title)
         item = FilesTabItem(tab_id=tab_id, title=title, path=path, theme=self.theme, parent=self)
         item.clicked.connect(self.tab_selected.emit)
         item.close_requested.connect(self.close_tab_requested.emit)
@@ -227,6 +241,12 @@ class FilesTabBar(QFrame):
         self._tabs.append(item)
         self.tabs_layout.addWidget(item)
         return item
+
+    def retranslate_ui(self):
+        """Retranslates new tab button tooltip and all tab titles."""
+        self.btn_new_tab.setToolTip(_("New Tab (Ctrl+T)"))
+        for tab in self._tabs:
+            tab.retranslate_ui()
 
     def remove_tab(self, tab_id: str):
         for item in list(self._tabs):

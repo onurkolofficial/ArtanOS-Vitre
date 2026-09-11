@@ -19,7 +19,7 @@ from typing import Optional, List, Tuple, Union
 from PySide6.QtWidgets import (
     QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QLineEdit, QListWidget, QListWidgetItem, QSplitter,
-    QGraphicsDropShadowEffect, QApplication, QFileDialog
+    QGraphicsDropShadowEffect, QApplication, QFileDialog, QComboBox
 )
 from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, QEvent, QTimer
 from PySide6.QtGui import (
@@ -372,16 +372,22 @@ class QVitreFileDialog(QVitreDialog):
     def __init__(
         self,
         parent: Optional[QWidget] = None,
-        title: str = _("Select File"),
+        title: str = "",
         directory: str = "",
         filter_str: str = "",
         save_mode: bool = False,
+        select_folder: bool = False,
         theme=None
     ):
-        super().__init__(title=title, icon_name="folder", theme=theme, parent=parent, modal=True)
+        if title:
+            dlg_title = _(title)
+        else:
+            dlg_title = _("Save File") if save_mode else (_("Select Folder") if select_folder else _("Select File"))
+        super().__init__(title=dlg_title, icon_name="folder", theme=theme, parent=parent, modal=True)
         self.resize(720, 480)
         self.setMinimumSize(560, 360)
         self.save_mode = save_mode
+        self.select_folder = select_folder
         self.selected_path: Optional[str] = None
 
         # Parse directory
@@ -409,12 +415,23 @@ class QVitreFileDialog(QVitreDialog):
         splitter.setHandleWidth(2)
 
         # 1. Left Sidebar: Places
-        self.places_list = QListWidget(splitter)
+        left_pane = QWidget(splitter)
+        left_layout = QVBoxLayout(left_pane)
+        left_layout.setContentsMargins(0, 0, 4, 0)
+        left_layout.setSpacing(4)
+
+        lbl_places = QLabel(_("Places"))
+        lbl_places.setStyleSheet("font-size: 11px; font-weight: 700; color: #94a3b8; padding: 2px 6px;")
+        left_layout.addWidget(lbl_places)
+
+        self.places_list = QListWidget(left_pane)
         self.places_list.setFixedWidth(160)
         self.places_list.setObjectName("filePlacesList")
         self._populate_places()
         self.places_list.itemClicked.connect(self._on_place_clicked)
-        splitter.addWidget(self.places_list)
+        left_layout.addWidget(self.places_list, 1)
+
+        splitter.addWidget(left_pane)
 
         # 2. Right Pane: Navigation, File List, and Action Buttons
         right_pane = QWidget(splitter)
@@ -437,6 +454,7 @@ class QVitreFileDialog(QVitreDialog):
 
         self.path_edit = QLineEdit(str(self.current_dir))
         self.path_edit.setFixedHeight(34)
+        self.path_edit.setPlaceholderText(_("Search or enter path..."))
         self.path_edit.returnPressed.connect(self._on_path_edit_entered)
         nav_bar.addWidget(self.path_edit, 1)
 
@@ -453,21 +471,34 @@ class QVitreFileDialog(QVitreDialog):
         bottom_row = QHBoxLayout()
         bottom_row.setSpacing(8)
 
-        lbl_fn = QLabel(_("File:"))
+        lbl_fn = QLabel(_("File Name:"))
         lbl_fn.setStyleSheet("font-size: 13px; font-weight: 500;")
         bottom_row.addWidget(lbl_fn)
 
         self.fn_edit = QLineEdit()
         self.fn_edit.setFixedHeight(34)
+        self.fn_edit.setPlaceholderText(_("File name..."))
         self.fn_edit.returnPressed.connect(self._confirm_selection)
         bottom_row.addWidget(self.fn_edit, 1)
+
+        # Filter combo
+        raw_filters = [f.strip() for f in self.filter_str.split(";;") if f.strip()]
+        if not raw_filters:
+            raw_filters = [f"{_('All Files')} (*.*)"]
+        self.combo_filter = QComboBox()
+        self.combo_filter.setFixedHeight(34)
+        for f in raw_filters:
+            self.combo_filter.addItem(f)
+        self.combo_filter.currentIndexChanged.connect(self._on_filter_changed)
+        bottom_row.addWidget(self.combo_filter)
 
         self.btn_cancel = QPushButton(_("Cancel"))
         self.btn_cancel.setFixedHeight(34)
         self.btn_cancel.clicked.connect(self.reject)
         bottom_row.addWidget(self.btn_cancel)
 
-        self.btn_ok = QPushButton(_("Save") if self.save_mode else _("Open"))
+        ok_text = _("Save") if self.save_mode else (_("Select") if self.select_folder else _("Open"))
+        self.btn_ok = QPushButton(ok_text)
         self.btn_ok.setFixedHeight(34)
         self.btn_ok.setStyleSheet("background: #0284c7; color: #ffffff; font-weight: 600; border-radius: 8px; padding: 0px 16px;")
         self.btn_ok.clicked.connect(self._confirm_selection)
@@ -480,18 +511,33 @@ class QVitreFileDialog(QVitreDialog):
 
         self._apply_theme_styling()
 
+    def _on_filter_changed(self, index: int):
+        f_text = self.combo_filter.itemText(index)
+        self._parsed_exts = self._parse_filter_extensions(f_text)
+        self._refresh_file_list()
+
     def _populate_places(self):
         self.places_list.clear()
         home = Path.home()
+
+        def _get_user_dir(names: List[str]) -> Optional[Path]:
+            for n in names:
+                p = home / n
+                if p.exists() and p.is_dir():
+                    return p
+            return None
+
         places = [
             (_("Home"), home, "home"),
-            (_("Desktop"), home / "Desktop", "monitor"),
-            (_("Downloads"), home / "Downloads", "download"),
-            (_("Documents"), home / "Documents", "file_text"),
-            (_("Pictures"), home / "Pictures", "image"),
+            (_("Desktop"), _get_user_dir(["Desktop", "Masaüstü"]) or (home / "Desktop"), "monitor"),
+            (_("Documents"), _get_user_dir(["Documents", "Belgeler"]) or (home / "Documents"), "file_text"),
+            (_("Downloads"), _get_user_dir(["Downloads", "İndirilenler"]) or (home / "Downloads"), "download"),
+            (_("Pictures"), _get_user_dir(["Pictures", "Resimler"]) or (home / "Pictures"), "image"),
+            (_("Music"), _get_user_dir(["Music", "Müzik"]) or (home / "Music"), "audio"),
+            (_("Videos"), _get_user_dir(["Videos", "Videolar"]) or (home / "Videos"), "video"),
         ]
         for name, p, icon_name in places:
-            if p.exists():
+            if p and p.exists():
                 item = QListWidgetItem(SvgIconHelper.icon(icon_name, "#38bdf8", 16), name)
                 item.setData(Qt.UserRole, str(p))
                 self.places_list.addItem(item)
@@ -534,7 +580,7 @@ class QVitreFileDialog(QVitreDialog):
                     item = QListWidgetItem(SvgIconHelper.icon("folder", "#f59e0b", 16), name)
                     item.setData(Qt.UserRole, str(entry))
                     self.file_list.addItem(item)
-                else:
+                elif not self.select_folder:
                     ext = entry.suffix.lower()
                     if self._parsed_exts and ext not in self._parsed_exts:
                         continue
@@ -544,28 +590,55 @@ class QVitreFileDialog(QVitreDialog):
             except Exception:
                 continue
 
+        if self.file_list.count() == 0:
+            empty_item = QListWidgetItem(SvgIconHelper.icon("folder", "#94a3b8", 16), _("This folder is empty"))
+            empty_item.setFlags(Qt.NoItemFlags)
+            self.file_list.addItem(empty_item)
+
     def _on_selection_changed(self):
         items = self.file_list.selectedItems()
         if items:
             item = items[0]
             path_str = item.data(Qt.UserRole)
-            p = Path(path_str)
-            if not p.is_dir():
-                self.fn_edit.setText(p.name)
+            if path_str:
+                p = Path(path_str)
+                if not p.is_dir() or self.select_folder:
+                    self.fn_edit.setText(p.name)
 
     def _on_file_double_clicked(self, item: QListWidgetItem):
         path_str = item.data(Qt.UserRole)
+        if not path_str:
+            return
         p = Path(path_str)
         if p.is_dir():
-            self.current_dir = p
-            self.path_edit.setText(str(self.current_dir))
-            self._refresh_file_list()
+            if self.select_folder and self.fn_edit.text() == p.name:
+                self.selected_path = str(p)
+                self.file_selected.emit(self.selected_path)
+                self.accept()
+            else:
+                self.current_dir = p
+                self.path_edit.setText(str(self.current_dir))
+                self._refresh_file_list()
         else:
             self.selected_path = str(p)
             self.file_selected.emit(self.selected_path)
             self.accept()
 
     def _confirm_selection(self):
+        if self.select_folder:
+            selected_items = self.file_list.selectedItems()
+            if selected_items:
+                path_str = selected_items[0].data(Qt.UserRole)
+                if path_str and Path(path_str).is_dir():
+                    self.selected_path = path_str
+                    self.file_selected.emit(self.selected_path)
+                    self.accept()
+                    return
+            self.selected_path = str(self.current_dir)
+            self.file_selected.emit(self.selected_path)
+            self.accept()
+            return
+
         fn = self.fn_edit.text().strip()
         if not fn:
             return
@@ -613,6 +686,14 @@ class QVitreFileDialog(QVitreDialog):
             QLineEdit:focus {{
                 border: 1px solid #0284c7;
             }}
+            QComboBox {{
+                background: {bg_card};
+                border: 1px solid {border_col};
+                border-radius: 8px;
+                color: {text_main};
+                padding: 0px 10px;
+                font-size: 12px;
+            }}
             QWidget#vitreDialogContent QPushButton {{
                 background: {bg_card};
                 border: 1px solid {border_col};
@@ -634,13 +715,13 @@ class QVitreFileDialog(QVitreDialog):
     def getOpenFileName(
         cls,
         parent: Optional[QWidget] = None,
-        title: str = _("Select File"),
+        title: str = "",
         directory: str = "",
         filter_str: str = ""
     ) -> Tuple[str, str]:
         """Convenience method matching QFileDialog.getOpenFileName signature."""
         theme = getattr(parent, "theme", None)
-        dlg = cls(parent=parent, title=title, directory=directory, filter_str=filter_str, save_mode=False, theme=theme)
+        dlg = cls(parent=parent, title=title or _("Select File"), directory=directory, filter_str=filter_str, save_mode=False, theme=theme)
         if dlg.exec() == QDialog.Accepted and dlg.selected_path:
             return (dlg.selected_path, filter_str)
         return ("", "")
@@ -649,16 +730,31 @@ class QVitreFileDialog(QVitreDialog):
     def getSaveFileName(
         cls,
         parent: Optional[QWidget] = None,
-        title: str = _("Save File"),
+        title: str = "",
         directory: str = "",
         filter_str: str = ""
     ) -> Tuple[str, str]:
         """Convenience method matching QFileDialog.getSaveFileName signature."""
         theme = getattr(parent, "theme", None)
-        dlg = cls(parent=parent, title=title, directory=directory, filter_str=filter_str, save_mode=True, theme=theme)
+        dlg = cls(parent=parent, title=title or _("Save File"), directory=directory, filter_str=filter_str, save_mode=True, theme=theme)
         if dlg.exec() == QDialog.Accepted and dlg.selected_path:
             return (dlg.selected_path, filter_str)
         return ("", "")
 
+    @classmethod
+    def getExistingDirectory(
+        cls,
+        parent: Optional[QWidget] = None,
+        title: str = "",
+        directory: str = ""
+    ) -> str:
+        """Convenience method matching QFileDialog.getExistingDirectory signature."""
+        theme = getattr(parent, "theme", None)
+        dlg = cls(parent=parent, title=title or _("Select Folder"), directory=directory, filter_str="", save_mode=False, select_folder=True, theme=theme)
+        if dlg.exec() == QDialog.Accepted and dlg.selected_path:
+            return dlg.selected_path
+        return ""
+
 
 __all__ = ["QVitreDialog", "QVitreFileDialog", "QVitreDialogTitleBar"]
+

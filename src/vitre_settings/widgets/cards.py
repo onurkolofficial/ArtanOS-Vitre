@@ -65,6 +65,7 @@ class SettingCard(QFrame):
         line.setStyleSheet(f"background: {tokens['separator']}; max-height: 1px; margin: 4px 0px; border: none;")
         self._separators.append(line)
         self._layout.addWidget(line)
+        return line
 
 
 class SettingRow(QWidget):
@@ -118,6 +119,14 @@ class SettingRow(QWidget):
                 self._control.update_theme(self.theme)
             except Exception:
                 pass
+
+    def retranslate_ui(self, title: str, description: str = ""):
+        """Updates row title and description in-place without rebuilding layout."""
+        self.raw_title = title
+        self.raw_desc = description
+        self.title_lbl.setText(title)
+        if self.desc_lbl:
+            self.desc_lbl.setText(description)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:

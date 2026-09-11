@@ -1324,7 +1324,7 @@ class SettingsContentWidget(QWidget):
             ("appearance", _("Appearance & Theme"), "Dark Theme, Light Theme, Wallpaper, Blur", "palette"),
             ("icons", _("Icons"), "Simgeler, Simge Teması, Icon Themes, Vitre Modern, Vitre Neon, Vitre Pastel, Klasör Simgeleri, Folder Icons, Desktop Icons", "app"),
             ("desktop", _("Desktop & Panel"), "Single Panel, Dual Panel, Dock, Taskbar", "layout"),
-            ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings", "sliders"),
+            ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings, Notifications, Hızlı Ayarlar, Bildirimler, Denetim Merkezi, Buton Sütun Sayısı, Tam Ekran Panel", "sliders"),
             ("display", _("Display & Resolution"), "Monitor, Resolution, Hz, Scale, Night Light, HDR", "display"),
             ("mouse", _("Mouse & Touchpad"), "Fare, Dokunmatik Alan, Touchpad, Mouse, Trackpad, Hassasiyet, Sensitivity, Pointer, USB Fare, Sol El, Sağ El, Çift Tıklama, Tap to Click, Natural Scrolling", "mouse"),
             ("shortcuts", _("Shortcuts"), "Kısayollar, Klavye Kısayolları, Tuşlar, Shortcuts, Hotkeys, Keybindings, Super, Alt+Tab, Alt+F4, Ctrl+Alt+T, Workspaces, Pencereler, Tuş Kombinasyonları", "keyboard"),

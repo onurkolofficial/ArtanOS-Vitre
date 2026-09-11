@@ -539,23 +539,15 @@ class AboutView(QWidget):
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
-        self.sub_lbl = QLabel(_("Donanım özellikleri, işletim sistemi sürümü, çekirdek ve sistem bilgileri"))
+        self.sub_lbl = QLabel(_("Hardware specifications, OS version, kernel and system info"))
         self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
-        # 2. Modern Neofetch System Information Dashboard
-        self.sec_neofetch = QLabel("Sistem Özeti (Neofetch)")
-        self.sec_neofetch.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(self.sec_neofetch)
-
-        self.neofetch_card = NeofetchCard(theme=self.theme, parent=self)
-        layout.addWidget(self.neofetch_card)
-
-        # 3. Operating System & Software Info (Preserved for compatibility)
-        self.sec_os = QLabel("İşletim Sistemi ve Masaüstü Yazılımları")
+        # 2. Operating System & Software Info
+        self.sec_os = QLabel(_("Operating System & Software Information"))
         self.sec_os.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_os)
 
@@ -567,12 +559,16 @@ class AboutView(QWidget):
         os_grid.setColumnStretch(2, 0)
         os_grid.setColumnStretch(3, 1)
         os_data = [
-            ("İşletim Sistemi:", stats.get("os_name", "Artan GNU/Linux 1.0 (x86_64)")),
-            ("Taban Dağıtım:", "Debian GNU/Linux 13 (Trixie)"),
-            ("Pencere Yöneticisi:", "Labwc (Wayland Compositor)"),
-            ("Masaüstü Kabuğu:", "Vitre Shell (Native Qt6 / PySide6)"),
-            ("Linux Çekirdeği:", stats.get("kernel", "6.18.33-linos-amd64")),
-            ("Çalışma Süresi (Uptime):", stats.get("uptime", "4s 12dk")),
+            (_("Operating System:"), stats.get("os_name", "Artan Linux 1.0.0.202609 (Vitre DE)")),
+            (_("Base Distribution:"), stats.get("base_distro", "Debian GNU/Linux 13 (Trixie)")),
+            (_("Developer:"), stats.get("developer", "Onur KOL")),
+            (_("Country:"), stats.get("country", "Türkiye")),
+            (_("Packages (dpkg):"), stats.get("packages", "1420 (dpkg)")),
+            (_("Desktop Shell:"), stats.get("de", "Vitre Shell (Native Qt6 / PySide6)")),
+            (_("Window Manager:"), stats.get("wm", "Labwc (Wayland Compositor)")),
+            (_("Linux Kernel:"), stats.get("kernel", "6.18.33-linos-amd64")),
+            (_("Architecture:"), f"64-bit ({stats.get('arch', 'x86_64')})"),
+            (_("Uptime:"), stats.get("uptime", "4s 12dk")),
         ]
         for idx, (label, val) in enumerate(os_data):
             row = idx // 2
@@ -582,6 +578,7 @@ class AboutView(QWidget):
             lbl.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
             v = QLabel(val)
             v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+            v.setTextInteractionFlags(Qt.TextSelectableByMouse)
             v.setWordWrap(True)
             v.setMinimumWidth(0)
             v.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -590,8 +587,8 @@ class AboutView(QWidget):
         card_os.add_widget(self._wrap_layout(os_grid))
         layout.addWidget(card_os)
 
-        # 4. Hardware Specifications (Preserved for compatibility)
-        self.sec_hw = QLabel("Donanım ve Sistem Özellikleri")
+        # 3. Hardware Specifications
+        self.sec_hw = QLabel(_("Hardware & System Specifications"))
         self.sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_hw)
 
@@ -603,14 +600,14 @@ class AboutView(QWidget):
         hw_grid.setColumnStretch(2, 0)
         hw_grid.setColumnStretch(3, 1)
         mem_str = f"{stats.get('mem_used_mb', 2100)} MB / {stats.get('mem_total_mb', 16384)} MB (%{stats.get('mem_percent', 18)})"
-        disk_str = f"{stats.get('disk_total_gb', 512)} GB ({stats.get('disk_free_gb', 214)} GB Boş)"
+        disk_str = f"{stats.get('disk_total_gb', 512)} GB ({stats.get('disk_free_gb', 214)} GB " + _("Free") + ")"
         hw_data = [
-            ("İşlemci (CPU):", stats.get("cpu_model", "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)")),
-            ("Bellek (RAM):", mem_str),
-            ("Depolama Alanı:", disk_str),
-            ("Grafik Kartı (GPU):", stats.get("gpu_name", "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)")),
-            ("Cihaz Adı (Hostname):", stats.get("hostname", "Onur-PC")),
-            ("Mimari:", f"64-bit ({stats.get('arch', 'x86_64')})"),
+            (_("Processor (CPU):"), stats.get("cpu_model", "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)")),
+            (_("Graphics Card (GPU):"), stats.get("gpu_name", "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)")),
+            (_("Memory (RAM):"), mem_str),
+            (_("Storage Space:"), disk_str),
+            (_("Device Name (Hostname):"), stats.get("hostname", "Onur-PC")),
+            (_("Architecture:"), f"64-bit ({stats.get('arch', 'x86_64')})"),
         ]
         for idx, (label, val) in enumerate(hw_data):
             row = idx // 2
@@ -620,6 +617,7 @@ class AboutView(QWidget):
             lbl.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
             v = QLabel(val)
             v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+            v.setTextInteractionFlags(Qt.TextSelectableByMouse)
             v.setWordWrap(True)
             v.setMinimumWidth(0)
             v.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
@@ -628,8 +626,8 @@ class AboutView(QWidget):
         card_hw.add_widget(self._wrap_layout(hw_grid))
         layout.addWidget(card_hw)
 
-        # 5. Developer and Legal Credits
-        self.sec_dev = QLabel("Geliştirici ve Telif Hakları")
+        # 4. Developer and Legal Credits
+        self.sec_dev = QLabel(_("Developer and Legal Credits"))
         self.sec_dev.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_dev)
 
@@ -639,11 +637,11 @@ class AboutView(QWidget):
 
         dev_info = QVBoxLayout()
         dev_info.setSpacing(2)
-        dev_t = QLabel("Geliştirici: <b>Onur Kol</b> (Artan Linux Türkiye Projesi)")
+        dev_t = QLabel(_("Developer: <b>Onur Kol</b> (Artan Linux Project)"))
         dev_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
         dev_t.setWordWrap(True)
         dev_t.setMinimumWidth(0)
-        dev_l = QLabel("Artan Linux açık kaynak kodlu ve GNU Genel Kamu Lisansı v3.0 (GPL-3.0) ile dağıtılmaktadır.")
+        dev_l = QLabel(_("Artan Linux is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
         dev_l.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         dev_l.setWordWrap(True)
         dev_l.setMinimumWidth(0)
@@ -651,7 +649,7 @@ class AboutView(QWidget):
         dev_info.addWidget(dev_l)
         dev_layout.addLayout(dev_info, 1)
 
-        self.btn_report = QPushButton("  Sistem Raporu Oluştur")
+        self.btn_report = QPushButton("  " + _("Generate System Report"))
         self.btn_report.setStyleSheet(f"""
             QPushButton {{
                 background: {tokens['btn_bg']};
@@ -676,8 +674,8 @@ class AboutView(QWidget):
         card_dev.add_widget(self._wrap_layout(dev_layout))
         layout.addWidget(card_dev)
 
-        # 6. Artificial Intelligence Notice (Yapay Zeka Bildirimi)
-        self.sec_ai = QLabel("Yapay Zeka")
+        # 5. Artificial Intelligence Notice (Yapay Zeka Bildirimi)
+        self.sec_ai = QLabel(_("Artificial Intelligence"))
         self.sec_ai.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_ai)
 
@@ -695,11 +693,11 @@ class AboutView(QWidget):
 
         ai_info = QVBoxLayout()
         ai_info.setSpacing(2)
-        ai_t = QLabel("<b>Yapay Zeka Modelleri</b>")
+        ai_t = QLabel("<b>" + _("Artificial Intelligence Models") + "</b>")
         ai_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
         ai_t.setWordWrap(True)
         ai_t.setMinimumWidth(0)
-        ai_desc = QLabel("Bu proje geliştirilme aşamasında yapay zeka modelleri kullanılmıştır.")
+        ai_desc = QLabel(_("Artificial intelligence models were utilized during the development stages of this project."))
         ai_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         ai_desc.setWordWrap(True)
         ai_desc.setMinimumWidth(0)
@@ -725,8 +723,8 @@ class AboutView(QWidget):
     def _on_generate_report(self):
         try:
             report_path = system_info_service.generate_system_report()
-            self.btn_report.setText("  Rapor Kaydedildi")
+            self.btn_report.setText("  " + _("Report Saved"))
             self.btn_report.setIcon(SvgIconHelper.fixed_icon("check", "#10b981", 14))
             self.btn_report.setStyleSheet("background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #10b981; padding: 6px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 600;")
         except Exception as e:
-            self.btn_report.setText("Hata")
+            self.btn_report.setText(_("Error"))

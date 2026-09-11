@@ -67,7 +67,7 @@ class BluetoothView(QWidget):
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
-        self.sub_lbl = QLabel(_("Kablosuz aygıt eşleştirme, Bluetooth adaptörü ve çevre birimleri"))
+        self.sub_lbl = QLabel(_("Wireless device pairing, Bluetooth adapter and peripherals"))
         self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
@@ -75,7 +75,7 @@ class BluetoothView(QWidget):
         layout.addWidget(self.banner)
 
         # 2. Bluetooth State Section
-        self.sec_bt = QLabel("Bluetooth Durumu")
+        self.sec_bt = QLabel(_("Bluetooth Status"))
         self.sec_bt.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_bt)
 
@@ -83,8 +83,8 @@ class BluetoothView(QWidget):
         self.sw_bt = ToggleSwitch(is_bt_on)
         self.sw_bt.toggled.connect(self._on_toggle_bt)
         row_bt = SettingRow(
-            "Bluetooth",
-            "Açık • Diğer cihazlar tarafından bulunabilir" if is_bt_on else "Kapalı",
+            _("Bluetooth"),
+            _("On • Discoverable by other devices") if is_bt_on else _("Off"),
             self.sw_bt,
             theme=self.theme
         )
@@ -94,12 +94,13 @@ class BluetoothView(QWidget):
         if is_bt_on:
             # 3. Paired Devices Header & Scan Button
             paired_header = QHBoxLayout()
-            lbl_paired = QLabel("Eşleşmiş Cihazlar")
-            lbl_paired.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
-            paired_header.addWidget(lbl_paired)
+            self.lbl_paired = QLabel(_("Paired Devices"))
+            self.lbl_paired.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+            paired_header.addWidget(self.lbl_paired)
             paired_header.addStretch(1)
 
-            self.btn_scan = QPushButton("  Cihazlar Aranıyor..." if self.bt_scanning else "  Yeni Cihaz Ara")
+            scan_btn_text = f"  {_('Searching for devices…')}" if self.bt_scanning else f"  {_('Search for Devices')}"
+            self.btn_scan = QPushButton(scan_btn_text)
             self.btn_scan.setIcon(SvgIconHelper.fixed_icon("search", tokens['btn_text'], 13))
             self.btn_scan.setIconSize(QSize(13, 13))
             self.btn_scan.setStyleSheet(f"""
@@ -127,63 +128,70 @@ class BluetoothView(QWidget):
             card_paired = SettingCard(theme=self.theme)
             paired_devices = bluetooth_service.devices
             if not paired_devices:
-                no_dev = QLabel("Kayıtlı veya eşleşmiş bir Bluetooth cihazı bulunamadı.")
+                no_dev = QLabel(_("No paired or saved Bluetooth devices found."))
                 no_dev.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; padding: 12px; background: transparent; border: none;")
                 card_paired.add_widget(no_dev)
             else:
                 for dev in paired_devices:
                     icon = "bluetooth"
-                    name = dev.get("name", "Bilinmeyen Cihaz")
+                    name = dev.get("name") or _("Unknown Device")
                     mac = dev.get("mac", "")
                     is_active = dev.get("connected", False)
                     bat = dev.get("battery")
                     subtext = f"MAC: {mac}"
                     if bat is not None:
-                        subtext += f" | Pil: %{bat}"
+                        subtext += f" | {_('Battery: {pct}%', pct=bat)}"
                     if is_active:
-                        subtext += " | Aktif Bağlantı"
+                        subtext += f" | {_('Active Connection')}"
 
-                    action_txt = "Bağlantıyı Kes" if is_active else "Bağlan"
-                    badge_txt = "Bağlı" if is_active else "Eşleşti"
-                    dev_widget = self._create_bt_device_item(icon, name, subtext, action_txt, badge_txt, is_active, mac=mac, is_paired=True, tokens=tokens)
+                    action_txt = _("Disconnect") if is_active else _("Connect")
+                    action_type = "disconnect" if is_active else "connect"
+                    badge_txt = _("Connected") if is_active else _("Paired")
+                    dev_widget = self._create_bt_device_item(
+                        icon, name, subtext, action_txt, badge_txt, is_active,
+                        mac=mac, is_paired=True, tokens=tokens, action_type=action_type
+                    )
                     card_paired.add_widget(dev_widget)
 
             layout.addWidget(card_paired)
 
             # 4. Discovered Nearby Devices (if scanning or available)
             if self.bt_scanning or bluetooth_service.nearby_devices:
-                sec_nearby = QLabel("Yakındaki Bulunan Cihazlar")
-                sec_nearby.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-                layout.addWidget(sec_nearby)
+                self.sec_nearby = QLabel(_("Discovered Nearby Devices"))
+                self.sec_nearby.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+                layout.addWidget(self.sec_nearby)
 
                 card_nearby = SettingCard(theme=self.theme)
                 nearby_list = bluetooth_service.nearby_devices
                 if not nearby_list:
-                    lbl_search = QLabel("Çevredeki cihazlar taranıyor...")
+                    lbl_search = QLabel(_("Scanning for nearby devices…"))
                     lbl_search.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; padding: 10px; background: transparent; border: none;")
                     card_nearby.add_widget(lbl_search)
                 else:
                     for dev in nearby_list:
                         icon = "bluetooth"
-                        name = dev.get("name", "Bilinmeyen Cihaz")
+                        name = dev.get("name") or _("Unknown Device")
                         mac = dev.get("mac", "")
-                        dev_widget = self._create_bt_device_item(icon, name, f"MAC: {mac}", "Eşleştir", "", False, mac=mac, is_paired=False, tokens=tokens)
+                        dev_widget = self._create_bt_device_item(
+                            icon, name, f"MAC: {mac}", _("Pair"), "", False,
+                            mac=mac, is_paired=False, tokens=tokens, action_type="pair"
+                        )
                         card_nearby.add_widget(dev_widget)
                 layout.addWidget(card_nearby)
 
             # 5. Advanced Hardware Info
-            sec_props = QLabel("Bluetooth Özellikleri & Protokol")
-            sec_props.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-            layout.addWidget(sec_props)
+            self.sec_props = QLabel(_("Bluetooth Properties & Protocol"))
+            self.sec_props.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+            layout.addWidget(self.sec_props)
 
             card_props = SettingCard(theme=self.theme)
             grid = QGridLayout()
             grid.setSpacing(8)
             props_data = [
-                ("Adaptör MAC:", adapter_info.get("mac", "04:7B:CB:88:99:AA")),
-                ("Cihaz Adı:", adapter_info.get("name", "Artan Linux Bluetooth")),
-                ("Versiyon:", adapter_info.get("version", "Bluetooth 5.3 (LMP 12)")),
-                ("Protokol:", adapter_info.get("service", "BlueZ 5.66 HCI")),
+                (_("Adapter MAC:"), adapter_info.get("mac", "04:7B:CB:88:99:AA")),
+                (_("Device Name:"), adapter_info.get("name", "Artan Linux Bluetooth")),
+                (_("Version:"), adapter_info.get("version", "Bluetooth 5.3 (LMP 12)")),
+                (_("Protocol:"), adapter_info.get("service", "BlueZ 5.66 HCI")),
             ]
             for idx, (label, val) in enumerate(props_data):
                 row = idx // 2
@@ -204,7 +212,11 @@ class BluetoothView(QWidget):
         w.setLayout(l)
         return w
 
-    def _create_bt_device_item(self, icon: str, title: str, sub: str, action_txt: str, badge_txt: str, is_active: bool, mac: str = "", is_paired: bool = True, tokens: dict = None) -> QWidget:
+    def _create_bt_device_item(
+        self, icon: str, title: str, sub: str, action_txt: str,
+        badge_txt: str, is_active: bool, mac: str = "",
+        is_paired: bool = True, tokens: dict = None, action_type: str = "connect"
+    ) -> QWidget:
         tokens = tokens or get_theme_tokens(self.theme)
         item = QFrame()
         item.setObjectName("btDevItem")
@@ -240,7 +252,8 @@ class BluetoothView(QWidget):
         t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         title_row.addWidget(t_lbl)
         if badge_txt:
-            b = StatusBadge(badge_txt, "success" if badge_txt == "Bağlı" else "info", theme=self.theme)
+            badge_kind = "success" if is_active else "info"
+            b = StatusBadge(badge_txt, badge_kind, theme=self.theme)
             title_row.addWidget(b)
         title_row.addStretch(1)
         info.addLayout(title_row)
@@ -251,7 +264,7 @@ class BluetoothView(QWidget):
         layout.addLayout(info, 1)
 
         btn = QPushButton(action_txt)
-        btn_danger = (action_txt == "Bağlantıyı Kes")
+        btn_danger = (action_type == "disconnect")
         bg_col = tokens['danger_bg'] if btn_danger else tokens['btn_bg']
         brd_col = tokens['danger_border'] if btn_danger else tokens['btn_border']
         txt_col = tokens['danger'] if btn_danger else tokens['btn_text']
@@ -276,11 +289,11 @@ class BluetoothView(QWidget):
         """)
         btn.setCursor(Qt.PointingHandCursor)
 
-        if action_txt == "Bağlantıyı Kes":
+        if action_type == "disconnect":
             btn.clicked.connect(lambda: self._on_disconnect_device(mac))
-        elif action_txt == "Bağlan":
+        elif action_type == "connect":
             btn.clicked.connect(lambda: self._on_connect_device(mac))
-        elif action_txt == "Eşleştir":
+        elif action_type == "pair":
             btn.clicked.connect(lambda: self._on_pair_device(mac))
 
         layout.addWidget(btn)
@@ -291,30 +304,8 @@ class BluetoothView(QWidget):
             self.theme = theme
         self._init_ui()
 
-    def _on_toggle_bt(self, checked: bool):
-        bluetooth_service.toggle()
-        self._init_ui()
-
-    def _on_scan_bt(self):
-        self.bt_scanning = True
-        self._init_ui()
-        QTimer.singleShot(200, self._do_bt_scan)
-
-    def _do_bt_scan(self):
-        bluetooth_service.scan_devices()
-        self.bt_scanning = False
-        self._init_ui()
-
-    def _on_connect_device(self, mac: str):
-        bluetooth_service.connect_device(mac)
-        self._init_ui()
-
-    def _on_disconnect_device(self, mac: str):
-        bluetooth_service.disconnect_device(mac)
-        self._init_ui()
-
-    def _on_pair_device(self, mac: str):
-        bluetooth_service.pair_device(mac)
+    def retranslate_ui(self):
+        """Retranslate entire view on dynamic locale change."""
         self._init_ui()
 
     def _on_toggle_bt(self, checked: bool):

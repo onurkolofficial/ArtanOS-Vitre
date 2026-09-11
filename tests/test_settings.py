@@ -506,6 +506,41 @@ class TestVitreSettings(unittest.TestCase):
         texts = [lbl.text() for lbl in all_labels]
         self.assertTrue(any("yapay zeka modelleri kullanılmıştır" in t.lower() for t in texts))
 
+    def test_about_view_system_info_fields_and_no_neofetch(self):
+        """Tests that Neofetch dashboard is removed from AboutView and Developer, Country, Packages (dpkg) are present."""
+        from src.vitre_shell.i18n import set_language
+        from src.vitre_settings.views.about_view import NeofetchCard
+        
+        set_language("tr")
+        about = AboutView(theme=self.window.theme)
+        self.assertIsNotNone(about)
+        
+        # Neofetch card should not be present in layout
+        neofetch_cards = about.findChildren(NeofetchCard)
+        self.assertEqual(len(neofetch_cards), 0)
+
+        # Labels in Turkish
+        all_labels = about.findChildren(QLabel)
+        texts = [lbl.text() for lbl in all_labels]
+        self.assertTrue(any("Geliştirici:" in t for t in texts))
+        self.assertTrue(any("Ülke:" in t for t in texts))
+        self.assertTrue(any("Paketler (dpkg):" in t for t in texts))
+        self.assertTrue(any("Onur KOL" in t for t in texts))
+        self.assertTrue(any("Artan Linux ver." in t for t in texts))
+
+        # Test English locale translation
+        set_language("en")
+        about_en = AboutView(theme=self.window.theme)
+        labels_en = [lbl.text() for lbl in about_en.findChildren(QLabel)]
+        self.assertTrue(any("Developer:" in t for t in labels_en))
+        self.assertTrue(any("Country:" in t for t in labels_en))
+        self.assertTrue(any("Packages (dpkg):" in t for t in labels_en))
+        self.assertTrue(any("Operating System & Software Information" in t for t in labels_en))
+        self.assertTrue(any("Hardware & System Specifications" in t for t in labels_en))
+
+        # Reset back to tr
+        set_language("tr")
+
     def test_desktop_view_hide_workspaces_toggle(self):
         """Tests that DesktopView provides 'Masaüstü alanlarını gizle' toggle and syncs with config."""
         desktop = DesktopView(theme=self.window.theme)

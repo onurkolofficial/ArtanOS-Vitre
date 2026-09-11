@@ -72,6 +72,13 @@ class FilesContentWidget(QWidget):
         except Exception:
             pass
 
+        # Subscribe to language changes for dynamic retranslation
+        try:
+            from src.vitre_shell.i18n import subscribe
+            subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+
     def _on_icon_theme_changed(self, theme_id=None):
         """Refreshes active file manager view when icon theme changes."""
         if self.service:
@@ -80,6 +87,32 @@ class FilesContentWidget(QWidget):
             self.sidebar.update_theme(self.theme)
         if hasattr(self, "tab_bar") and hasattr(self.tab_bar, "update_theme"):
             self.tab_bar.update_theme(self.theme)
+
+    def retranslate_ui(self, *args):
+        """Retranslates all child widgets, toolbars, sidebars, tabs, views, and status labels."""
+        if hasattr(self, "toolbar") and hasattr(self.toolbar, "retranslate_ui"):
+            self.toolbar.retranslate_ui()
+        if hasattr(self, "sidebar") and hasattr(self.sidebar, "retranslate_ui"):
+            self.sidebar.retranslate_ui()
+        if hasattr(self, "tab_bar") and hasattr(self.tab_bar, "retranslate_ui"):
+            self.tab_bar.retranslate_ui()
+        if hasattr(self, "grid_view") and hasattr(self.grid_view, "retranslate_ui"):
+            self.grid_view.retranslate_ui()
+        if hasattr(self, "list_view") and hasattr(self.list_view, "retranslate_ui"):
+            self.list_view.retranslate_ui()
+        if hasattr(self, "empty_title"):
+            self.empty_title.setText(_("This folder is empty"))
+        if hasattr(self, "empty_subtitle"):
+            self.empty_subtitle.setText(_("No files or folders in this location"))
+        if hasattr(self, "admin_title"):
+            self.admin_title.setText(_("Administrator permissions required for this folder"))
+        if hasattr(self, "admin_subtitle"):
+            self.admin_subtitle.setText(_("Administrator privileges required to access this folder"))
+        if hasattr(self, "admin_btn"):
+            self.admin_btn.setText(_("Open as Administrator"))
+        self._update_status_bar()
+        if self.service:
+            self.service.refresh()
 
     def _init_ui(self):
         root_layout = QVBoxLayout(self)
@@ -101,11 +134,11 @@ class FilesContentWidget(QWidget):
             sh.setPixmap(SvgIconHelper.pixmap("shield", "#ffffff", 13))
             sh.setFixedSize(13, 13)
             b_layout.addWidget(sh)
-            lbl = QLabel(_("Yönetici Modu — Root yetkileriyle çalışıyor"), admin_banner)
+            lbl = QLabel(_("Administrator Mode — Running with root privileges"), admin_banner)
             lbl.setStyleSheet("color: #ffffff; font-weight: 600; font-size: 11px; background: transparent; border: none;")
             b_layout.addWidget(lbl)
             b_layout.addStretch(1)
-            hint = QLabel(_("Tüm dosyalara tam erişim"), admin_banner)
+            hint = QLabel(_("Full access to all files"), admin_banner)
             hint.setStyleSheet("color: rgba(255,255,255,0.85); font-size: 10px; background: transparent; border: none;")
             b_layout.addWidget(hint)
             root_layout.addWidget(admin_banner)
@@ -170,11 +203,11 @@ class FilesContentWidget(QWidget):
         self.empty_icon.setAlignment(Qt.AlignCenter)
         self.empty_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         empty_layout.addWidget(self.empty_icon)
-        self.empty_title = QLabel(_("Bu klasör boş"), self.empty_widget)
+        self.empty_title = QLabel(_("This folder is empty"), self.empty_widget)
         self.empty_title.setAlignment(Qt.AlignCenter)
         self.empty_title.setWordWrap(True)
         empty_layout.addWidget(self.empty_title)
-        self.empty_subtitle = QLabel(_("Bu konumda hiç dosya veya klasör yok"), self.empty_widget)
+        self.empty_subtitle = QLabel(_("No files or folders in this location"), self.empty_widget)
         self.empty_subtitle.setAlignment(Qt.AlignCenter)
         self.empty_subtitle.setWordWrap(True)
         empty_layout.addWidget(self.empty_subtitle)
@@ -191,15 +224,15 @@ class FilesContentWidget(QWidget):
         self.admin_icon = QLabel(self.admin_widget)
         self.admin_icon.setAlignment(Qt.AlignCenter)
         admin_layout.addWidget(self.admin_icon)
-        self.admin_title = QLabel(_("Bu klasör için yönetici izinleri gerekli"), self.admin_widget)
+        self.admin_title = QLabel(_("Administrator permissions required for this folder"), self.admin_widget)
         self.admin_title.setAlignment(Qt.AlignCenter)
         self.admin_title.setWordWrap(True)
         admin_layout.addWidget(self.admin_title)
-        self.admin_subtitle = QLabel(_("Bu klasöre erişmek için yönetici yetkileri gerekiyor"), self.admin_widget)
+        self.admin_subtitle = QLabel(_("Administrator privileges required to access this folder"), self.admin_widget)
         self.admin_subtitle.setAlignment(Qt.AlignCenter)
         self.admin_subtitle.setWordWrap(True)
         admin_layout.addWidget(self.admin_subtitle)
-        self.admin_btn = QPushButton(_("Yönetici olarak aç"), self.admin_widget)
+        self.admin_btn = QPushButton(_("Open as Administrator"), self.admin_widget)
         self.admin_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.admin_btn.setIcon(SvgIconHelper.icon("shield", "#ffffff", 14))
         self.admin_btn.setIconSize(QSize(14, 14))
@@ -435,7 +468,7 @@ class FilesContentWidget(QWidget):
         try:
             if not is_running_as_admin():
                 self.main_stack.setCurrentWidget(self.admin_widget)
-                self.status_lbl.setText(_("Yönetici izinleri gerekli"))
+                self.status_lbl.setText(_("Administrator permissions required"))
         except Exception:
             pass
 
@@ -465,16 +498,16 @@ class FilesContentWidget(QWidget):
                 # Update admin widget details for current path
                 try:
                     cur_name = self.service.current_path.name or str(self.service.current_path)
-                    self.admin_title.setText(_("Bu klasör için yönetici izinleri gerekli"))
-                    self.admin_subtitle.setText(f"'{cur_name}' " + _("için erişim reddedildi"))
+                    self.admin_title.setText(_("Administrator permissions required for this folder"))
+                    self.admin_subtitle.setText(f"'{cur_name}' " + _("Access denied for"))
                 except Exception:
                     pass
-                self.status_lbl.setText(_("Yönetici izinleri gerekli"))
+                self.status_lbl.setText(_("Administrator permissions required"))
                 return
             if not files:
                 # Truly empty folder (or empty after filtering hidden files)
                 self.main_stack.setCurrentWidget(self.empty_widget)
-                self.status_lbl.setText(f"0 {_('items')}")
+                self.status_lbl.setText(_("0 items"))
                 return
             # Normal files
             # Ensure the stack page is visible and inner stack shows correct view mode
@@ -483,7 +516,26 @@ class FilesContentWidget(QWidget):
                 self.main_stack.setCurrentIndex(0)
         except Exception:
             pass
-        self.status_lbl.setText(f"{self._get_status_file_count()} {_('items')}")
+        self._update_status_bar()
+
+    def _update_status_bar(self, selected_items: Optional[List[FileInfo]] = None):
+        if selected_items is None:
+            selected_items = self._get_current_selection()
+        if not selected_items:
+            count = self._get_status_file_count()
+            if count == 0:
+                self.status_lbl.setText(_("0 items"))
+            elif count == 1:
+                self.status_lbl.setText(_("1 item"))
+            else:
+                self.status_lbl.setText(_("{n} items", n=count))
+        elif len(selected_items) == 1:
+            item = selected_items[0]
+            self.status_lbl.setText(f"{_('1 item selected')} ({item.size_str})")
+        else:
+            total_b = sum(i.size_bytes for i in selected_items)
+            fmt_size = FileInfo._format_size(None, total_b)
+            self.status_lbl.setText(f"{_('{n} items selected', n=len(selected_items))} ({fmt_size})")
 
     def _on_item_opened(self, file_info: FileInfo):
         if file_info.is_dir:
@@ -492,16 +544,7 @@ class FilesContentWidget(QWidget):
             FileOperations.open_item(file_info.path)
 
     def _on_selection_changed(self, selected_items: List[FileInfo]):
-        if not selected_items:
-            total = self._get_status_file_count()
-            self.status_lbl.setText(f"{total} {_('items')}")
-        elif len(selected_items) == 1:
-            item = selected_items[0]
-            self.status_lbl.setText(f"1 {_('item selected')} ({item.size_str})")
-        else:
-            total_b = sum(i.size_bytes for i in selected_items)
-            fmt_size = FileInfo._format_size(None, total_b)
-            self.status_lbl.setText(f"{len(selected_items)} {_('items selected')} ({fmt_size})")
+        self._update_status_bar(selected_items)
 
     def _get_current_selection(self) -> List[FileInfo]:
         if self.stack.currentIndex() == 0:
@@ -591,7 +634,7 @@ class FilesContentWidget(QWidget):
                 # Fallback: if dialog fails, use simple confirm
                 try:
                     from PySide6.QtWidgets import QMessageBox
-                    if QMessageBox.question(self, _("Sil"), _("Seçili öğeleri silmek istiyor musunuz?"), QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+                    if QMessageBox.question(self, _("Delete"), _("Do you want to delete the selected items?"), QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
                         return
                 except Exception:
                     pass
@@ -662,13 +705,13 @@ class FilesContentWidget(QWidget):
         if is_running_as_admin():
             as_admin = False
         if as_admin:
-            if not self._request_admin_auth(_("Terminal için yönetici yetkisi gerekiyor")):
+            if not self._request_admin_auth(_("Administrator privileges required for terminal")):
                 return
         FileOperations.open_in_terminal(target_path, as_admin=as_admin)
 
     def _open_current_as_admin(self):
         """Relaunch file manager at current path with elevated privileges (with auth dialog)."""
-        if not self._request_admin_auth(_("Bu klasöre erişmek için yönetici şifrenizi girin")):
+        if not self._request_admin_auth(_("Enter administrator password to access this folder")):
             return
         try:
             cur = self.service.current_path if self.service else Path.home()
@@ -711,7 +754,7 @@ class FilesContentWidget(QWidget):
                     menu.add_action(_("Open in New Tab"), lambda: self.create_tab(initial_path=sel[0].path), icon_name="plus")
                     menu.add_action(_("Open in Terminal"), self._action_open_terminal, icon_name="terminal")
                     menu.add_action(
-                        _("Yönetici olarak aç"),
+                        _("Open as Administrator"),
                         lambda: self._action_open_terminal(as_admin=True),
                         icon_name="shield",
                     )
@@ -746,7 +789,7 @@ class FilesContentWidget(QWidget):
             menu.addSeparator()
             menu.add_action(_("Open in Terminal"), self._action_open_terminal, icon_name="terminal")
             menu.add_action(
-                _("Yönetici olarak aç"),
+                _("Open as Administrator"),
                 lambda: self._action_open_terminal(as_admin=True),
                 icon_name="shield",
             )
@@ -867,23 +910,38 @@ class VitreFilesWindow(QMainWindow):
     """
     def __init__(self, initial_path: Optional[Path] = None, parent=None):
         super().__init__(parent)
-        _is_admin = is_running_as_admin()
-        base_title = _("Files") + " - Vitre"
-        if _is_admin:
-            base_title += "  [" + _("Yönetici") + "]"
-        self.setWindowTitle(base_title)
+        self._current_path = initial_path or Path.home()
+        self._is_admin = is_running_as_admin()
         self.setMinimumSize(880, 560)
         self.resize(1020, 640)
 
         # Central Widget (admin banner is inside FilesContentWidget)
         self.content_widget = FilesContentWidget(initial_path=initial_path, parent=self)
-        if _is_admin:
-            self.content_widget.path_changed.connect(
-                lambda p: self.setWindowTitle(f"{p.name or str(p)} - {_('Files')}  [{_('Yönetici')}]")
-            )
-        else:
-            self.content_widget.path_changed.connect(lambda p: self.setWindowTitle(f"{p.name or str(p)} - {_('Files')}"))
+        self.content_widget.path_changed.connect(self._on_path_changed)
         self.setCentralWidget(self.content_widget)
+
+        self._update_window_title(self._current_path)
+
+        try:
+            from src.vitre_shell.i18n import subscribe
+            subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+
+    def _on_path_changed(self, p: Path):
+        self._current_path = p
+        self._update_window_title(p)
+
+    def _update_window_title(self, p: Path):
+        from src.vitre_files.file_model import get_standard_folder_display_name
+        disp_name = get_standard_folder_display_name(p)
+        if self._is_admin:
+            self.setWindowTitle(f"{disp_name} - {_('Files')}  [{_('Administrator')}]")
+        else:
+            self.setWindowTitle(f"{disp_name} - {_('Files')}")
+
+    def retranslate_ui(self, *args):
+        self._update_window_title(self._current_path)
 
     def showEvent(self, event):
         super().showEvent(event)

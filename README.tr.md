@@ -15,7 +15,7 @@
 
 *Artan Linux; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, entegre pencere yöneticisini, modüler yerel uygulamaları, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
 
-[🇬🇧 English](README.md) • [🏗️ Mimari Dokümantasyonu](docs/ARCHITECTURE.tr.md) • [🔨 Derleme Kılavuzu](docs/BUILD.tr.md) • [🧪 Test Kılavuzu](docs/TESTING.tr.md)
+[🇬🇧 English](README.md) • [🏗️ Mimari Dokümantasyonu](docs/ARCHITECTURE.tr.md) • [🔨 Derleme Kılavuzu](docs/BUILD.tr.md) • [🧪 Test Kılavuzu](docs/TESTING.tr.md) • [🧪 Diller](docs/LANGUAGES.tr.md)
 
 </div>
 

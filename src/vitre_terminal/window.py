@@ -219,11 +219,11 @@ class TerminalWindow(QMainWindow):
             shield_lbl.setFixedSize(13, 13)
             shield_lbl.setScaledContents(True)
             banner_layout.addWidget(shield_lbl)
-            admin_lbl = QLabel(_("Yönetici Terminal — Root yetkileriyle çalışıyor"), self.admin_banner)
+            admin_lbl = QLabel(_("Administrator Terminal — Running with root privileges"), self.admin_banner)
             admin_lbl.setStyleSheet("color: #ffffff; font-weight: 600; font-size: 11px; background: transparent; border: none;")
             banner_layout.addWidget(admin_lbl)
             banner_layout.addStretch(1)
-            hint_lbl = QLabel(_("Dikkat: Tüm komutlar yönetici olarak çalışır"), self.admin_banner)
+            hint_lbl = QLabel(_("Warning: All commands will execute as administrator"), self.admin_banner)
             hint_lbl.setStyleSheet("color: rgba(255,255,255,0.90); font-size: 10px; background: transparent; border: none;")
             banner_layout.addWidget(hint_lbl)
             self.root_layout.addWidget(self.admin_banner)
@@ -394,7 +394,7 @@ class TerminalWindow(QMainWindow):
     def _on_active_title_changed(self, title: str):
         base = f"Vitre Terminal — {title}" if title else "Vitre Terminal"
         if getattr(self, "_is_admin", False):
-            base += f"  [{_('Yönetici')}]"
+            base += f"  [{_("Administrator")}]"
         self.setWindowTitle(base)
 
     def start_window_drag(self, event: QMouseEvent):

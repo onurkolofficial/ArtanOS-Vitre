@@ -3,7 +3,7 @@
 
 PYTHON ?= python3
 
-.PHONY: help preview preview-switcher deb test test-services test-build iso iso-clean qemu qemu-uefi qemu-disk clean
+.PHONY: help preview preview-switcher deb locales test test-services test-build iso iso-clean qemu qemu-uefi qemu-disk clean
 
 help: ## Kullanılabilir hedefleri listele
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -16,6 +16,9 @@ preview-switcher: ## Alt+Tab pencere değiştirici ekranını test pencereleriyl
 
 deb: ## Tüm Debian (.deb) paketlerini dist/ klasörüne derle
 	$(PYTHON) scripts/build_deb.py
+
+locales: ## Çoklu dil kataloglarını (.pot, .po, .mo) derle
+	$(PYTHON) scripts/compile_locales.py
 
 test: ## Tüm testleri çalıştır (servisler + paket derleme)
 	$(PYTHON) -m unittest discover -s tests -v

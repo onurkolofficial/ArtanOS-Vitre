@@ -50,11 +50,11 @@ class HomeView(QWidget):
 
         info_col = QVBoxLayout()
         info_col.setSpacing(2)
-        self.title_lbl = QLabel(f"Artan Linux {_('Control Center')}")
+        self.title_lbl = QLabel(_("Artan Linux Control Center"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
-        self.sub_lbl = QLabel("Sistem ayarları, kişiselleştirme ve cihaz yönetim merkezi")
+        self.sub_lbl = QLabel(_("System settings, customization and device management center"))
         self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
@@ -72,21 +72,21 @@ class HomeView(QWidget):
         grid.setSpacing(10)
 
         cards_data = [
-            ("network", "wifi", _("Network & Internet"), "Wi-Fi, Ethernet, VPN, Hotspot"),
-            ("bluetooth", "bluetooth", _("Bluetooth"), "BlueZ, Devices, Audio"),
-            ("appearance", "palette", _("Appearance & Theme"), "Dark/Light, Wallpaper, Glass, Blur"),
-            ("icons", "app", _("Icons"), "Vitre Modern, Neon, Pastel simge temaları"),
-            ("desktop", "layout", _("Desktop & Panel"), "Single/Dual panel, Dock sizing"),
-            ("panels", "sliders", _("Quick Settings & Notifications"), "Fullscreen, Columns"),
-            ("display", "display", _("Display & Resolution"), "Monitors, Resolution, Hz, Scale, Night Light"),
-            ("mouse", "mouse", _("Mouse & Touchpad"), "Fare hassasiyeti, Dokunmatik alan, USB işaretçiler"),
+            ("network", "wifi", _("Network & Internet"), _("Wi-Fi, Ethernet, VPN, Hotspot")),
+            ("bluetooth", "bluetooth", _("Bluetooth"), _("BlueZ, Devices, Audio")),
+            ("appearance", "palette", _("Appearance & Theme"), _("Dark/Light, Wallpaper, Glass, Blur")),
+            ("icons", "app", _("Icons"), _("Vitre Modern, Neon, Pastel icon themes")),
+            ("desktop", "layout", _("Desktop & Panel"), _("Single/Dual panel, Dock sizing")),
+            ("panels", "sliders", _("Quick Settings & Notifications"), _("Fullscreen, Columns")),
+            ("display", "display", _("Display & Resolution"), _("Monitors, Resolution, Hz, Scale, Night Light")),
+            ("mouse", "mouse", _("Mouse & Touchpad"), _("Mouse sensitivity, Touchpad, USB pointers")),
             ("shortcuts", "keyboard", _("Shortcuts"), _("Keyboard shortcuts & hotkeys")),
-            ("power", "battery", _("Power Settings"), "Battery, Power Saver, Balanced, Performance"),
-            ("sound", "volume_high", _("Sound & PipeWire"), "Output, Microphone, VU-Meter, PipeWire"),
-            ("language", "language", _("Language & Input"), "Language, Keyboard layouts, Locale"),
-            ("datetime", "clock", _("Date & Time"), "NTP, Timezone, 24-Hour"),
-            ("users", "user", _("User Accounts"), "Kullanıcılar, Şifre Değiştirme, Yetkiler"),
-            ("about", "info", _("About Artan Linux"), "Kernel, Hardware, Developer"),
+            ("power", "battery", _("Power Settings"), _("Battery, Power Saver, Balanced, Performance")),
+            ("sound", "volume_high", _("Sound & PipeWire"), _("Output, Microphone, VU-Meter, PipeWire")),
+            ("language", "language", _("Language & Input"), _("Language, Keyboard layouts, Locale")),
+            ("datetime", "clock", _("Date & Time"), _("NTP, Timezone, 24-Hour")),
+            ("users", "user", _("User Accounts"), _("Users, Password change, Permissions")),
+            ("about", "info", _("About Artan Linux"), _("Kernel, Hardware, Developer")),
         ]
 
         for idx, (tab_id, icon_str, c_title, c_desc) in enumerate(cards_data):
@@ -100,6 +100,10 @@ class HomeView(QWidget):
         layout.addLayout(grid)
         layout.addStretch(1)
         self.update_theme(self.theme)
+
+    def retranslate_ui(self):
+        """Retranslate entire view on dynamic locale change."""
+        self._init_ui()
 
     def update_theme(self, theme=None):
         if theme:

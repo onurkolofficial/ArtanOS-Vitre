@@ -204,3 +204,8 @@ class SegmentedButtonGroup(QWidget):
             btn.style().unpolish(btn)
             btn.style().polish(btn)
         self.selection_changed.emit(self._current_id)
+
+    def set_option_label(self, opt_id: str, new_label: str):
+        """Updates display text of an option button in-place without rebuilding."""
+        if opt_id in self._buttons:
+            self._buttons[opt_id].setText(format_btn_text(new_label))

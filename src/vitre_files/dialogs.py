@@ -907,14 +907,14 @@ class DeleteConfirmDialog(QDialog):
         count = len(self.files)
         norm = self._norm_files()
         if count == 1:
-            title_text = _("1 öğeyi sil")
+            title_text = _("Delete 1 item")
             if self.is_desktop:
-                title_text = _("1 Kısayolu Sil")
+                title_text = _("Delete 1 Shortcut")
         else:
             if self.is_desktop:
-                title_text = _("{n} Kısayolu Sil").format(n=count)
+                title_text = _("Delete {n} Shortcuts").format(n=count)
             else:
-                title_text = _("{n} öğeyi sil").format(n=count)
+                title_text = _("Delete {n} items").format(n=count)
             if title_text and title_text[0].islower():
                 title_text = title_text[0].upper() + title_text[1:]
 
@@ -925,14 +925,14 @@ class DeleteConfirmDialog(QDialog):
 
         if self.is_desktop:
             if count == 1:
-                desc_text = _("Seçili kısayolu masaüstünden kaldırmak istediğinize emin misiniz?")
+                desc_text = _("Are you sure you want to remove the selected shortcut from the desktop?")
             else:
-                desc_text = _("Seçili {n} adet kısayolu masaüstünden kaldırmak istediğinize emin misiniz?").format(n=count)
+                desc_text = _("Are you sure you want to remove {n} selected shortcuts from the desktop?").format(n=count)
         else:
             if count == 1:
-                desc_text = _("Bu öğeyi çöp kutusuna taşımak istediğinize emin misiniz?")
+                desc_text = _("Are you sure you want to move this item to the trash?")
             else:
-                desc_text = _("Bu {n} öğeyi çöp kutusuna taşımak istediğinize emin misiniz?").format(n=count)
+                desc_text = _("Are you sure you want to move these {n} items to the trash?").format(n=count)
         self.lbl_desc = QLabel(desc_text, self.root)
         self.lbl_desc.setObjectName("deleteDesc")
         self.lbl_desc.setWordWrap(True)
@@ -1018,7 +1018,7 @@ class DeleteConfirmDialog(QDialog):
         footer.setSpacing(10)
         footer.addStretch(1)
 
-        self.btn_cancel = QPushButton(_("Vazgeç"), self.root)
+        self.btn_cancel = QPushButton(_("Cancel"), self.root)
         self.btn_cancel.setObjectName("deleteCancelBtn")
         self.btn_cancel.setCursor(Qt.PointingHandCursor)
         self.btn_cancel.setFixedHeight(36)
@@ -1027,12 +1027,12 @@ class DeleteConfirmDialog(QDialog):
         footer.addWidget(self.btn_cancel)
 
         if count == 1:
-            action_text = _("Sil")
+            action_text = _("Delete")
         else:
             if self.is_desktop:
-                action_text = _("{n} Kısayolu Sil").format(n=count)
+                action_text = _("Delete {n} Shortcuts").format(n=count)
             else:
-                action_text = _("{n} öğeyi sil").format(n=count)
+                action_text = _("Delete {n} items").format(n=count)
 
         self.btn_delete = QPushButton(action_text, self.root)
         self.btn_delete.setObjectName("deleteActionBtn")
@@ -1341,7 +1341,7 @@ class AdminAuthDialog(QDialog):
     def __init__(self, theme=None, parent=None, action_text: str = "", username: Optional[str] = None, display_name: Optional[str] = None):
         super().__init__(parent)
         self.theme = theme
-        self.action_text = action_text or _("Bu işlem yönetici izinleri gerektiriyor")
+        self.action_text = action_text or _("This operation requires administrator privileges")
         self._target_user = username
         self._target_display = display_name
         self._authenticated = False
@@ -1567,7 +1567,7 @@ class AdminAuthDialog(QDialog):
         text_col.setSpacing(4)
         text_col.setContentsMargins(0, 0, 0, 0)
 
-        self.lbl_title = QLabel(_("Yönetici Yetkisi Gerekli"), self.root)
+        self.lbl_title = QLabel(_("Administrator Privileges Required"), self.root)
         self.lbl_title.setObjectName("adminTitle")
         self.lbl_title.setWordWrap(True)
         text_col.addWidget(self.lbl_title)
@@ -1623,7 +1623,7 @@ class AdminAuthDialog(QDialog):
         # Verified badge hint (shield_small)
         hint = QLabel(user_row)
         hint.setPixmap(SvgIconHelper.pixmap("shield", "#94a3b8", 14))
-        hint.setToolTip(_("Yönetici hesabı"))
+        hint.setToolTip(_("Administrator account"))
         user_layout.addWidget(hint)
 
         layout.addWidget(user_row)
@@ -1645,7 +1645,7 @@ class AdminAuthDialog(QDialog):
 
         self.txt_password = QLineEdit(self.pw_container)
         self.txt_password.setEchoMode(QLineEdit.Password)
-        self.txt_password.setPlaceholderText(_("Şifrenizi girin..."))
+        self.txt_password.setPlaceholderText(_("Enter your password..."))
         self.txt_password.setObjectName("adminPwInput")
         self.txt_password.returnPressed.connect(self._attempt_auth)
         pw_layout.addWidget(self.txt_password, 1, Qt.AlignVCenter)
@@ -1692,7 +1692,7 @@ class AdminAuthDialog(QDialog):
         caps_icon.setStyleSheet("background: transparent; border: none;")
         caps_layout.addWidget(caps_icon)
 
-        caps_text = QLabel(_("Caps Lock Açık"), self.lbl_caps)
+        caps_text = QLabel(_("Caps Lock is On"), self.lbl_caps)
         caps_text.setStyleSheet("color: #fbbf24; font-size: 11px; font-weight: bold; background: transparent; border: none;")
         caps_layout.addWidget(caps_text)
 
@@ -1700,7 +1700,7 @@ class AdminAuthDialog(QDialog):
         layout.addWidget(self.lbl_caps)
 
         # Hint text
-        hint_lbl = QLabel(_("Şifreniz yerel olarak doğrulanır ve hiçbir yere gönderilmez."), self.root)
+        hint_lbl = QLabel(_("Your password is authenticated locally and never transmitted."), self.root)
         hint_lbl.setObjectName("adminHint")
         hint_lbl.setAlignment(Qt.AlignCenter)
         hint_lbl.setWordWrap(True)
@@ -1713,7 +1713,7 @@ class AdminAuthDialog(QDialog):
         footer.setSpacing(10)
         footer.addStretch(1)
 
-        self.btn_cancel = QPushButton(_("Vazgeç"), self.root)
+        self.btn_cancel = QPushButton(_("Cancel"), self.root)
         self.btn_cancel.setObjectName("adminCancelBtn")
         self.btn_cancel.setCursor(Qt.PointingHandCursor)
         self.btn_cancel.setFixedHeight(36)
@@ -1721,7 +1721,7 @@ class AdminAuthDialog(QDialog):
         self.btn_cancel.clicked.connect(self.reject)
         footer.addWidget(self.btn_cancel)
 
-        self.btn_ok = QPushButton(_("Doğrula"), self.root)
+        self.btn_ok = QPushButton(_("Verify"), self.root)
         self.btn_ok.setObjectName("adminOkBtn")
         self.btn_ok.setCursor(Qt.PointingHandCursor)
         self.btn_ok.setFixedHeight(36)
@@ -2066,7 +2066,7 @@ class AdminAuthDialog(QDialog):
             return
         pwd = self.txt_password.text()
         if not pwd:
-            self.lbl_error.setText(_("Şifre boş olamaz."))
+            self.lbl_error.setText(_("Password cannot be empty."))
             self.lbl_error.show()
             self._shake()
             return
@@ -2088,13 +2088,13 @@ class AdminAuthDialog(QDialog):
         if ok:
             self._authenticated = True
             self.lbl_error.setStyleSheet("color: #4ade80; font-size: 12px; font-weight: 600; background: transparent; border: none;")
-            self.lbl_error.setText(_("✓ Doğrulandı..."))
+            self.lbl_error.setText(_("✓ Verified..."))
             self.lbl_error.show()
             from PySide6.QtCore import QTimer
             QTimer.singleShot(120, self.accept)
         else:
             self.lbl_error.setStyleSheet("color: #f87171; font-size: 12px; font-weight: 600; background: transparent; border: none;")
-            self.lbl_error.setText(_("Hatalı şifre. Lütfen tekrar deneyin."))
+            self.lbl_error.setText(_("Incorrect password. Please try again."))
             self.lbl_error.show()
             self._shake()
             self.txt_password.selectAll()

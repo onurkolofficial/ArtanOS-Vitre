@@ -701,7 +701,7 @@ class DesktopShortcutItem(QToolButton):
             pass
         try:
             from src.vitre_files.dialogs import AdminAuthDialog
-            dlg = AdminAuthDialog(theme=self.theme, parent=self.window() or self, action_text=action_text or _("Yönetici olarak çalıştırmak için şifrenizi girin"))
+            dlg = AdminAuthDialog(theme=self.theme, parent=self.window() or self, action_text=action_text or _("Enter password to run as administrator"))
             from PySide6.QtWidgets import QDialog as _QDialog
             return dlg.exec() == _QDialog.Accepted and dlg.is_authenticated()
         except Exception:
@@ -880,7 +880,7 @@ class DesktopShortcutItem(QToolButton):
                     self.bridge.show_notification({
                         "app_name": "Artan Linux",
                         "summary": _("Trash Emptied"),
-                        "body": _("Çöp kutusu boşaltıldı") if cleared > 0 else _("Trash is empty"),
+                        "body": _("Trash emptied") if cleared > 0 else _("Trash is empty"),
                         "timeout_ms": 10000,
                     })
         except Exception:
@@ -899,10 +899,10 @@ class DesktopShortcutItem(QToolButton):
         else:
             # Admin launch for app shortcuts (.desktop) — Terminal and Files will be elevated
             if self.file_path and self.file_path.suffix.lower() == ".desktop":
-                menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
+                menu.add_action(_("Open as Administrator"), self._launch_item_as_admin, icon_name="shield")
             menu.addSeparator()
             if self.file_path and self.file_path.is_dir():
-                menu.add_action(_("Yönetici olarak aç"), self._launch_item_as_admin, icon_name="shield")
+                menu.add_action(_("Open as Administrator"), self._launch_item_as_admin, icon_name="shield")
                 menu.addSeparator()
             menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
             menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
@@ -1826,19 +1826,42 @@ class ClockWidget(QPushButton):
         self._timer.timeout.connect(self._tick)
         self._timer.start()
 
-        # Connect to event bus for real-time format and config updates
+        # Connect to event bus and VitreLocales for real-time format, config and language updates
         try:
             from src.vitre_shell.core.event_bus import bus
             bus.subscribe("clock_format_changed", self._on_format_changed)
             bus.subscribe("config_changed", self._on_config_changed)
             bus.subscribe("theme_changed", self._on_theme_changed)
+            bus.subscribe("language_changed", self._on_language_changed)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
         except Exception:
             pass
 
         self._tick()
 
+    def closeEvent(self, event):
+        try:
+            from src.vitre_locales import unsubscribe as vl_unsubscribe
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
     def _on_format_changed(self, *args):
         try:
+            self._tick()
+        except (RuntimeError, Exception):
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            from src.vitre_locales import _
+            self.setToolTip(_("Calendar & Clock"))
             self._tick()
         except (RuntimeError, Exception):
             pass
@@ -1874,8 +1897,9 @@ class ClockWidget(QPushButton):
             else:
                 time_format = "HH:mm:ss" if show_sec else "HH:mm"
 
-            date_str = now.toString(date_fmt)
-            time_str = now.toString(time_format)
+            from src.vitre_locales import format_localized_date, format_localized_time
+            date_str = format_localized_date(now, date_fmt)
+            time_str = format_localized_time(now, time_format)
             self.setText(f"{time_str}  |  {date_str}")
         except (RuntimeError, Exception):
             pass
@@ -3461,6 +3485,55 @@ class QuickSettingsFlyout(QFrame):
 
         root.addWidget(self.sliders_capsule, 0)
         self._update_volume_display(65)
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+
+    def closeEvent(self, event):
+        try:
+            from src.vitre_locales import unsubscribe as vl_unsubscribe
+            vl_unsubscribe(self.retranslate_ui)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def retranslate_ui(self, lang_code: str = None):
+        """Dynamically retranslates QuickSettingsFlyout tiles, statuses, and tooltips."""
+        if hasattr(self, "tile_wifi"):
+            self.tile_wifi.title_lbl.setText(_("Wi-Fi"))
+        if hasattr(self, "tile_bt"):
+            self.tile_bt.title_lbl.setText(_("Bluetooth"))
+            if getattr(self.tile_bt, "active", False):
+                self.tile_bt.sub_lbl.setText(_("On (2 Devices)"))
+            else:
+                self.tile_bt.sub_lbl.setText(_("Off"))
+        if hasattr(self, "tile_airplane"):
+            self.tile_airplane.title_lbl.setText(_("Airplane Mode"))
+            self.tile_airplane.sub_lbl.setText(_("On") if self.tile_airplane.active else _("Off"))
+        if hasattr(self, "tile_night"):
+            self.tile_night.title_lbl.setText(_("Night Light"))
+            self.tile_night.sub_lbl.setText(_("On") if self.tile_night.active else _("Off"))
+        if hasattr(self, "tile_power"):
+            self.tile_power.title_lbl.setText(_("Power Saver"))
+            self.tile_power.sub_lbl.setText(_("On") if self.tile_power.active else _("Off"))
+        if hasattr(self, "tile_dark"):
+            self.tile_dark.title_lbl.setText(_("Dark Mode"))
+            self.tile_dark.sub_lbl.setText(_("Dark") if self.theme.mode == "dark" else _("Light"))
+        if hasattr(self, "tile_hotspot"):
+            self.tile_hotspot.title_lbl.setText(_("Hotspot"))
+            self.tile_hotspot.sub_lbl.setText(_("On") if self.tile_hotspot.active else _("Off"))
+        if hasattr(self, "tile_mirror"):
+            self.tile_mirror.title_lbl.setText(_("Screen Mirroring"))
+            self.tile_mirror.sub_lbl.setText(_("On") if self.tile_mirror.active else _("Off"))
+        if hasattr(self, "tile_rec"):
+            self.tile_rec.title_lbl.setText(_("Screen Recording"))
+            self.tile_rec.sub_lbl.setText(_("Recording") if self.tile_rec.active else _("Off"))
+        if hasattr(self, "tile_shot"):
+            self.tile_shot.title_lbl.setText(_("Screenshot"))
+            self.tile_shot.sub_lbl.setText(_("Capture"))
+        self._update_volume_display()
 
     def _ensure_bottom_anchored(self):
         """Ensures grid tiles stay strictly anchored at the bottom right above sliders capsule."""
@@ -4311,7 +4384,7 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
             launcher.animate_close()
         apps_manager.launch(exec_cmd, as_admin=True)
 
-    menu.add_action(_("Yönetici olarak aç"), _action_open_admin, icon_name="shield")
+    menu.add_action(_("Open as Administrator"), _action_open_admin, icon_name="shield")
 
     menu.addSeparator()
 

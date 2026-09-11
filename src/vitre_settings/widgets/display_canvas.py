@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QWidget, QFrame, QVBoxLayout, QLabel
 from PySide6.QtCore import Qt, Signal, QPoint, QRect, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont
 from src.vitre_settings.theme_helper import get_theme_tokens
+from src.vitre_locales import _
 
 
 class DisplayArrangementCanvas(QWidget):
@@ -116,7 +117,7 @@ class DisplayArrangementCanvas(QWidget):
             font_small = QFont(self.font().family(), 9, QFont.DemiBold)
             painter.setFont(font_small)
             label_rect = QRectF(dx + 6, dy + dh - 36, dw - 12, 16)
-            name_txt = disp.get("name", "Ekran")
+            name_txt = disp.get("name") or _("Display")
             painter.drawText(label_rect, Qt.AlignCenter | Qt.TextSingleLine, name_txt)
 
             # Resolution & Hz
@@ -131,12 +132,15 @@ class DisplayArrangementCanvas(QWidget):
             if is_primary:
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(QColor(0, 0, 0, 140))
-                badge_rect = QRectF(dx + 6, dy + 6, 52, 14)
-                painter.drawRoundedRect(badge_rect, 3, 3)
-                painter.setPen(QColor("#ffffff"))
                 font_badge = QFont(self.font().family(), 7, QFont.Bold)
                 painter.setFont(font_badge)
-                painter.drawText(badge_rect, Qt.AlignCenter, "ANA EKRAN")
+                fm = painter.fontMetrics()
+                pri_txt = _("PRIMARY")
+                bw = max(56, fm.horizontalAdvance(pri_txt) + 12)
+                badge_rect = QRectF(dx + 6, dy + 6, bw, 15)
+                painter.drawRoundedRect(badge_rect, 3, 3)
+                painter.setPen(QColor("#ffffff"))
+                painter.drawText(badge_rect, Qt.AlignCenter, pri_txt)
 
     def _get_display_at(self, pos: QPoint):
         for disp in reversed(self.displays):

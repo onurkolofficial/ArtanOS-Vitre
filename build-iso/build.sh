@@ -6,9 +6,10 @@
 
 set -e
 
-DISTRO_NAME="Artan-Linux"
+DISTRO_NAME="Artan"
 DEBIAN_CODENAME="trixie"
 ARCH="amd64"
+LOCALE="multilang"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -407,7 +408,7 @@ lb build
 # Find and move generated ISO to output directory
 ISO_FILE=$(ls -1 live-image-*.iso 2>/dev/null | head -n 1)
 if [ -n "$ISO_FILE" ] && [ -f "$ISO_FILE" ]; then
-  TARGET_ISO="$OUTPUT_DIR/${DISTRO_NAME}-${DISTRO_VERSION}-${ARCH}.iso"
+  TARGET_ISO="$OUTPUT_DIR/${DISTRO_NAME}-${DISTRO_VERSION}-${LOCALE}-${ARCH}.iso"
   mkdir -p "$OUTPUT_DIR"
 
   COPIED=0

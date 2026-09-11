@@ -49,6 +49,104 @@ class ViewMode(Enum):
     LIST = "list"
 
 
+STANDARD_FOLDER_KEYS = {
+    # Desktop
+    "desktop": "Desktop",
+    "masaüstü": "Desktop",
+    "masaustu": "Desktop",
+    "schreibtisch": "Desktop",
+    "bureau": "Desktop",
+    "escritorio": "Desktop",
+    "рабочий стол": "Desktop",
+    # Documents
+    "documents": "Documents",
+    "belgeler": "Documents",
+    "dokumente": "Documents",
+    "documentos": "Documents",
+    "документы": "Documents",
+    # Downloads
+    "downloads": "Downloads",
+    "indirilenler": "Downloads",
+    "i\u0307ndirilenler": "Downloads",
+    "téléchargements": "Downloads",
+    "descargas": "Downloads",
+    "загрузки": "Downloads",
+    # Music
+    "music": "Music",
+    "müzik": "Music",
+    "muzik": "Music",
+    "musik": "Music",
+    "musique": "Music",
+    "música": "Music",
+    "музыка": "Music",
+    # Pictures
+    "pictures": "Pictures",
+    "resimler": "Pictures",
+    "görseller": "Pictures",
+    "bilder": "Pictures",
+    "images": "Pictures",
+    "imágenes": "Pictures",
+    "изображения": "Pictures",
+    # Videos
+    "videos": "Videos",
+    "videolar": "Videos",
+    "vidéos": "Videos",
+    "vídeos": "Videos",
+    "видео": "Videos",
+    # Templates
+    "templates": "Templates",
+    "şablonlar": "Templates",
+    "sablonlar": "Templates",
+    "vorlagen": "Templates",
+    "modèles": "Templates",
+    "plantillas": "Templates",
+    "шаблоны": "Templates",
+    # Public
+    "public": "Public",
+    "genel": "Public",
+    "paylaşılan": "Public",
+    "öffentlich": "Public",
+    "público": "Public",
+    "общедоступные": "Public",
+}
+
+
+def get_standard_folder_display_name(path: Path, raw_name: Optional[str] = None) -> str:
+    """
+    Returns localized folder name if the path represents a standard user directory,
+    otherwise returns the raw folder name.
+    """
+    try:
+        r_path = path.resolve()
+        home = Path.home().resolve()
+        name = raw_name or path.name or str(path)
+
+        if r_path == home:
+            return _("Home")
+
+        # Check if trash
+        trash_files = Path(os.path.expanduser("~/.local/share/Trash/files")).resolve()
+        trash_dir = Path(os.path.expanduser("~/.local/share/Trash")).resolve()
+        if r_path in (trash_files, trash_dir) or name.lower() in ("trash", "çöp kutusu", "cop kutusu"):
+            return _("Trash")
+
+        # Check standard user folders directly under Home or matching standard names
+        is_under_home = False
+        try:
+            is_under_home = (r_path.parent.resolve() == home)
+        except Exception:
+            pass
+
+        norm = name.strip().lower().replace("i\u0307", "i")
+        if (is_under_home or norm in STANDARD_FOLDER_KEYS) and norm in STANDARD_FOLDER_KEYS:
+            canonical = STANDARD_FOLDER_KEYS[norm]
+            return _(canonical)
+
+        return name
+    except Exception:
+        return raw_name or (path.name if hasattr(path, "name") else str(path))
+
+
 class FileInfo:
     """Represents a single file or directory item with rich metadata."""
     def __init__(self, path: Path):
@@ -68,6 +166,20 @@ class FileInfo:
         self.mime_type = "application/octet-stream"
 
         self._load_metadata()
+
+    @property
+    def display_name(self) -> str:
+        """Returns localized display name for standard user folders, otherwise physical name."""
+        if self.is_dir:
+            return get_standard_folder_display_name(self.path, self.name)
+        return self.name
+
+    def get_tooltip_text(self) -> str:
+        """Constructs rich localized tooltip for file manager items."""
+        title = self.display_name
+        if self.is_dir and title != self.name:
+            title = f"{self.display_name} ({self.name})"
+        return f"{title}\n{_('Type')}: {self.file_type}\n{_('Size')}: {self.size_str}\n{_('Modified')}: {self.modified_str}"
 
     def _load_metadata(self):
         try:

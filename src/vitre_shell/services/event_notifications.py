@@ -92,14 +92,14 @@ class EventNotificationManager:
             name = data.get("name", "")
             if ftype == "folder":
                 self._notify(
-                    summary=_("Yeni Klasör Oluşturuldu"),
-                    body=_("'{name}' klasörü oluşturuldu").format(name=name) if name else _("Yeni klasör oluşturuldu"),
+                    summary=_("New Folder Created"),
+                    body=_("Folder '{name}' created").format(name=name) if name else _("New folder created"),
                     icon="folder"
                 )
             else:
                 self._notify(
-                    summary=_("Yeni Dosya Oluşturuldu"),
-                    body=_("'{name}' belgesi oluşturuldu").format(name=name) if name else _("Yeni dosya oluşturuldu"),
+                    summary=_("New File Created"),
+                    body=_("File '{name}' created").format(name=name) if name else _("New file created"),
                     icon="file_text"
                 )
         elif action in ("delete", "trash"):
@@ -110,27 +110,27 @@ class EventNotificationManager:
                 name = names[0]
                 if permanent:
                     self._notify(
-                        summary=_("Öğe Silindi"),
-                        body=_("'{name}' kalıcı olarak silindi").format(name=name),
+                        summary=_("Item Deleted"),
+                        body=_("'{name}' permanently deleted").format(name=name),
                         icon="trash"
                     )
                 else:
                     self._notify(
-                        summary=_("Çöp Kutusuna Taşındı"),
-                        body=_("'{name}' çöp kutusuna taşındı").format(name=name),
+                        summary=_("Moved to Trash"),
+                        body=_("'{name}' moved to trash").format(name=name),
                         icon="trash"
                     )
             elif count > 1:
                 if permanent:
                     self._notify(
-                        summary=_("{count} Öğe Silindi").format(count=count),
-                        body=_("{count} dosya kalıcı olarak silindi").format(count=count),
+                        summary=_("{count} Items Deleted").format(count=count),
+                        body=_("{count} files permanently deleted").format(count=count),
                         icon="trash"
                     )
                 else:
                     self._notify(
-                        summary=_("{count} Öğe Çöpe Taşındı").format(count=count),
-                        body=_("{count} dosya çöp kutusuna taşındı").format(count=count),
+                        summary=_("{count} Items Moved to Trash").format(count=count),
+                        body=_("{count} files moved to trash").format(count=count),
                         icon="trash"
                     )
 
@@ -140,14 +140,14 @@ class EventNotificationManager:
         self._last_theme = mode
         if mode == "dark":
             self._notify(
-                summary=_("Tema Değiştirildi"),
-                body=_("Karanlık tema etkinleştirildi"),
+                summary=_("Theme Changed"),
+                body=_("Dark theme activated"),
                 icon="moon"
             )
         else:
             self._notify(
-                summary=_("Tema Değiştirildi"),
-                body=_("Aydınlık tema etkinleştirildi"),
+                summary=_("Theme Changed"),
+                body=_("Light theme activated"),
                 icon="sun"
             )
 
@@ -157,8 +157,8 @@ class EventNotificationManager:
             return
         self._last_wallpaper = curr
         self._notify(
-            summary=_("Duvar Kağıdı Değiştirildi"),
-            body=_("Yeni masaüstü arka planı uygulandı"),
+            summary=_("Wallpaper Changed"),
+            body=_("New desktop background applied"),
             icon="image"
         )
 
@@ -170,15 +170,15 @@ class EventNotificationManager:
             self._last_power_profile = profile
             if prev is not None:  # Don't notify on initial query
                 name_map = {
-                    "performance": _("Performans (Maksimum Hız)"),
+                    "performance": _("Performance (Maximum Speed)"),
                     "balanced": _("Dengeli"),
-                    "power-saver": _("Güç Tasarrufu")
+                    "power-saver": _("Power Saver")
                 }
                 prof_str = name_map.get(profile, profile.capitalize())
                 icon_name = "zap" if profile == "performance" else ("battery_charging" if profile == "power-saver" else "battery")
                 self._notify(
-                    summary=_("Güç Modu Değiştirildi"),
-                    body=_("{profile} moduna geçildi").format(profile=prof_str),
+                    summary=_("Power Profile Changed"),
+                    body=_("Switched to {profile} mode").format(profile=prof_str),
                     icon=icon_name,
                     force=True
                 )
@@ -194,8 +194,8 @@ class EventNotificationManager:
         }
         lang_name = lang_names.get(lang_code, lang_code.upper())
         self._notify(
-            summary=_("Sistem Dili Değiştirildi"),
-            body=_("Görüntüleme dili '{lang}' olarak ayarlandı").format(lang=lang_name),
+            summary=_("System Language Changed"),
+            body=_("Display language set to '{lang}'").format(lang=lang_name),
             icon="globe"
         )
 
@@ -213,14 +213,14 @@ class EventNotificationManager:
                 wifi_toggled = True
                 if wifi_en:
                     self._notify(
-                        summary=_("Wi-Fi Açıldı"),
-                        body=_("Kablosuz ağlar taranıyor..."),
+                        summary=_("Wi-Fi Turned On"),
+                        body=_("Scanning wireless networks..."),
                         icon="wifi"
                     )
                 else:
                     self._notify(
-                        summary=_("Wi-Fi Kapatıldı"),
-                        body=_("Kablosuz bağlantı devre dışı bırakıldı"),
+                        summary=_("Wi-Fi Turned Off"),
+                        body=_("Wireless connection disabled"),
                         icon="wifi"
                     )
         elif wifi_en is not None:
@@ -232,27 +232,27 @@ class EventNotificationManager:
                 if connected:
                     if conn_type == "wifi":
                         self._notify(
-                            summary=_("Wi-Fi Bağlandı"),
-                            body=_("'{ssid}' ağına bağlanıldı").format(ssid=ssid) if ssid and ssid != "Kapalı" else _("Kablosuz ağa bağlanıldı"),
+                            summary=_("Wi-Fi Connected"),
+                            body=_("Connected to '{ssid}'").format(ssid=ssid) if ssid and ssid != "Kapalı" else _("Connected to wireless network"),
                             icon="wifi"
                         )
                     elif conn_type == "ethernet":
                         self._notify(
-                            summary=_("Kablolu Bağlantı"),
-                            body=_("Ethernet kablosu takıldı ve ağa bağlanıldı"),
+                            summary=_("Wired Connection"),
+                            body=_("Ethernet cable connected and network established"),
                             icon="network"
                         )
                 elif not wifi_toggled:
                     if self._last_net_type == "wifi":
                         self._notify(
-                            summary=_("Wi-Fi Bağlantısı Kesildi"),
-                            body=_("Kablosuz ağ bağlantısı sonlandırıldı"),
+                            summary=_("Wi-Fi Disconnected"),
+                            body=_("Wireless network connection terminated"),
                             icon="wifi"
                         )
                     elif self._last_net_type == "ethernet":
                         self._notify(
-                            summary=_("Kablo Bağlantısı Kesildi"),
-                            body=_("Ethernet kablosu çıkarıldı"),
+                            summary=_("Wired Connection Disconnected"),
+                            body=_("Ethernet cable unplugged"),
                             icon="network"
                         )
         self._last_net_connected = connected
@@ -269,15 +269,15 @@ class EventNotificationManager:
                 self._last_bt_enabled = enabled
                 if enabled:
                     self._notify(
-                        summary=_("Bluetooth Açıldı"),
-                        body=_("Aygıt araması başlatıldı"),
+                        summary=_("Bluetooth Turned On"),
+                        body=_("Device search started"),
                         icon="bluetooth"
                     )
                 else:
                     bt_toggled_off = True
                     self._notify(
-                        summary=_("Bluetooth Kapatıldı"),
-                        body=_("Bluetooth adaptörü kapatıldı"),
+                        summary=_("Bluetooth Turned Off"),
+                        body=_("Bluetooth adapter turned off"),
                         icon="bluetooth"
                     )
         elif enabled is not None:
@@ -291,14 +291,14 @@ class EventNotificationManager:
                 disconnected = self._last_bt_connected_devices - curr_connected
                 for dev in new_connected:
                     self._notify(
-                        summary=_("Bluetooth Cihazı Bağlandı"),
-                        body=_("'{device}' başarıyla bağlandı").format(device=dev),
+                        summary=_("Bluetooth Device Connected"),
+                        body=_("'{device}' connected successfully").format(device=dev),
                         icon="bluetooth"
                     )
                 for dev in disconnected:
                     self._notify(
-                        summary=_("Bluetooth Bağlantısı Kesildi"),
-                        body=_("'{device}' bağlantısı kesildi").format(device=dev),
+                        summary=_("Bluetooth Device Disconnected"),
+                        body=_("'{device}' disconnected").format(device=dev),
                         icon="bluetooth"
                     )
             self._last_bt_connected_devices = curr_connected
@@ -311,14 +311,14 @@ class EventNotificationManager:
             if value != self._last_panel_mode:
                 self._last_panel_mode = value
                 mode_names = {
-                    "dual": _("Çift Panel (Üst Panel + Rıhtım)"),
-                    "dock": _("Yalnızca Rıhtım (Dock)"),
-                    "classic": _("Klasik Panel")
+                    "dual": _("Dual Panel (Top Panel + Dock)"),
+                    "dock": _("Dock Only"),
+                    "classic": _("Classic Panel")
                 }
                 m_str = mode_names.get(value, str(value).capitalize())
                 self._notify(
-                    summary=_("Panel Modu Değiştirildi"),
-                    body=_("{mode} düzeni uygulandı").format(mode=m_str),
+                    summary=_("Panel Mode Changed"),
+                    body=_("{mode} layout applied").format(mode=m_str),
                     icon="layout"
                 )
 
@@ -328,8 +328,8 @@ class EventNotificationManager:
             "panel.panelPos", "panel.appAlign", "dock.size", "dock.position"
         ):
             self._notify(
-                summary=_("Panel Ayarları Güncellendi"),
-                body=_("Panel düzeni ve görsel yerleşimi güncellendi"),
+                summary=_("Panel Settings Updated"),
+                body=_("Panel layout and visual arrangement updated"),
                 icon="sliders"
             )
 
@@ -339,14 +339,14 @@ class EventNotificationManager:
                 self._last_blur = value
                 if value:
                     self._notify(
-                        summary=_("Bulanıklık Efekti"),
-                        body=_("Bulanıklık ve şeffaflık efektleri açıldı"),
+                        summary=_("Blur Effect"),
+                        body=_("Blur and transparency effects enabled"),
                         icon="eye"
                     )
                 else:
                     self._notify(
-                        summary=_("Bulanıklık Efekti"),
-                        body=_("Bulanıklık efektleri kapatıldı (Performans)"),
+                        summary=_("Blur Effect"),
+                        body=_("Blur effects disabled (Performance)"),
                         icon="eye_off"
                     )
 

@@ -205,6 +205,32 @@ class TestVitreLocales(unittest.TestCase):
         vl.set_language("en")
         self.assertEqual(app.layoutDirection(), Qt.LayoutDirection.LeftToRight)
 
+    def test_catalog_key_parity_across_all_languages(self):
+        """Ensure all 30 language catalogs have 100% key parity with English."""
+        from src.vitre_locales.catalogs import CATALOG
+        self.assertEqual(len(CATALOG), 30, f"Expected 30 language catalogs, found {len(CATALOG)}")
+        en_keys = set(CATALOG["en"].keys())
+        self.assertGreater(len(en_keys), 400, "English catalog unexpectedly small")
+
+        for lang, table in CATALOG.items():
+            self.assertEqual(
+                len(table),
+                len(en_keys),
+                f"Language '{lang}' has {len(table)} keys, expected {len(en_keys)}"
+            )
+            missing_in_lang = en_keys - set(table.keys())
+            extra_in_lang = set(table.keys()) - en_keys
+            self.assertEqual(
+                missing_in_lang,
+                set(),
+                f"Language '{lang}' is missing keys: {missing_in_lang}"
+            )
+            self.assertEqual(
+                extra_in_lang,
+                set(),
+                f"Language '{lang}' has unknown extra keys: {extra_in_lang}"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ from PySide6.QtGui import QKeyEvent, QIcon
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_files.file_model import get_standard_folder_display_name
 
 
 class PathLineEdit(QLineEdit):
@@ -126,21 +127,27 @@ class BreadcrumbBar(QFrame):
         except ValueError:
             is_in_home = False
 
-        if is_in_home:
+        # Check if trash
+        trash_files = Path(os.path.expanduser("~/.local/share/Trash/files")).resolve()
+        trash_dir = Path(os.path.expanduser("~/.local/share/Trash")).resolve()
+
+        if curr in (trash_files, trash_dir):
+            parts.append((_("Trash"), curr))
+        elif is_in_home:
             # Build home-relative path
             sub_parts = rel.parts
             cum_path = home
             parts.append((_("Home"), home))
             for sp in sub_parts:
                 cum_path = cum_path / sp
-                parts.append((sp, cum_path))
+                parts.append((get_standard_folder_display_name(cum_path, sp), cum_path))
         else:
             # System root path
             cum_path = Path(curr.anchor)
             parts.append((curr.anchor, cum_path))
             for sp in curr.parts[1:]:
                 cum_path = cum_path / sp
-                parts.append((sp, cum_path))
+                parts.append((get_standard_folder_display_name(cum_path, sp), cum_path))
 
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
@@ -173,6 +180,10 @@ class BreadcrumbBar(QFrame):
     def _on_pill_clicked(self, path: Path):
         if path != self._current_path:
             self.path_selected.emit(path)
+
+    def retranslate_ui(self):
+        """Retranslates breadcrumb labels when locale changes."""
+        self._rebuild_breadcrumbs()
 
     def _install_event_filter(self):
         if not self._filter_installed:

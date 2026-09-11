@@ -3,7 +3,7 @@ Vitre Settings - Display & Multi-Monitor View (Ekran & Çözünürlük)
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QComboBox, QSlider, QGridLayout
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QGridLayout
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QGuiApplication
@@ -15,12 +15,13 @@ from src.vitre_settings.widgets import QVitreSlider
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.brightness import brightness_service
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.i18n import _
+from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
 class DisplayView(QWidget):
     """
     Display configuration: Multi-monitor arrangement, resolution, refresh rate (Hz), scale, night light, HDR.
+    Supports dynamic in-place retranslation and theme updating without layout recreation.
     """
     def __init__(self, parent=None, theme=None):
         super().__init__(parent)
@@ -30,6 +31,20 @@ class DisplayView(QWidget):
         self.display_mode = "extend"
         self.night_light_temp = 45
         self._init_ui()
+        try:
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def closeEvent(self, event):
+        try:
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def _on_language_changed(self, lang_code: str = None):
+        self.retranslate_ui(lang_code)
 
     def _detect_displays_list(self):
         screens = QGuiApplication.screens()
@@ -39,7 +54,7 @@ class DisplayView(QWidget):
             return [{
                 "id": "display-1",
                 "port": "eDP-1",
-                "name": "Dahili Ekran (Laptop)",
+                "name": _("Internal Display (Laptop)"),
                 "num": 1,
                 "isPrimary": True,
                 "x": 50,
@@ -54,11 +69,11 @@ class DisplayView(QWidget):
                 "hdr": False,
                 "nightLight": nl_active,
                 "colorProfile": "sRGB IEC61966-2.1",
-                "availableResolutions": ["1920x1080 (16:9 - Önerilen)", "2560x1440 (2K QHD)", "1600x900 (16:9)", "1366x768 (16:9)", "1280x720 (HD)"],
+                "availableResolutions": [f"1920x1080 (16:9 - {_('Recommended')})", "2560x1440 (2K QHD)", "1600x900 (16:9)", "1366x768 (16:9)", "1280x720 (HD)"],
                 "availableRefreshRates": ["144 Hz", "120 Hz", "75 Hz", "60 Hz"],
-                "availableScales": ["%100 (Varsayılan)", "%125", "%150", "%175", "%200"]
+                "availableScales": [f"%100 ({_('Default')})", "%125", "%150", "%175", "%200"]
             }]
-        
+
         res = []
         for idx, scr in enumerate(screens):
             geom = scr.geometry()
@@ -66,7 +81,7 @@ class DisplayView(QWidget):
             res.append({
                 "id": f"display-{idx+1}",
                 "port": f"eDP-{idx+1}" if idx == 0 else f"HDMI-A-{idx}",
-                "name": scr.name() or (f"Dahili Ekran" if idx == 0 else f"Harici Ekran {idx}"),
+                "name": scr.name() or (_("Internal Display") if idx == 0 else f"{_('External Display')} {idx}"),
                 "num": idx + 1,
                 "isPrimary": (idx == 0),
                 "x": 50 + idx * 180,
@@ -81,25 +96,36 @@ class DisplayView(QWidget):
                 "hdr": False,
                 "nightLight": nl_active,
                 "colorProfile": "sRGB IEC61966-2.1",
-                "availableResolutions": [f"{res_str} (Önerilen)", "1920x1080 (16:9)", "1600x900 (16:9)", "1280x720 (HD)"],
+                "availableResolutions": [f"{res_str} ({_('Recommended')})", "1920x1080 (16:9)", "1600x900 (16:9)", "1280x720 (HD)"],
                 "availableRefreshRates": ["165 Hz", "144 Hz", "120 Hz", "75 Hz", "60 Hz"],
-                "availableScales": ["%100 (Varsayılan)", "%125", "%150", "%175", "%200"]
+                "availableScales": [f"%100 ({_('Default')})", "%125", "%150", "%175", "%200"]
             })
         return res
 
     def _get_current_display(self):
         return next((d for d in self.displays if d["id"] == self.selected_disp_id), self.displays[0])
 
+    def _update_selected_display_header(self):
+        if hasattr(self, "sec_selected"):
+            curr = self._get_current_display()
+            prefix = _("Selected Display Settings")
+            self.sec_selected.setText(f"{prefix}: [{curr.get('num', 1)}] {curr.get('name')} ({curr.get('port')})")
+
+    def _wrap_layout(self, l) -> QWidget:
+        w = QWidget()
+        w.setLayout(l)
+        return w
+
     def _init_ui(self):
-        if self.layout():
-            QWidget().setLayout(self.layout())
+        if self.layout() is not None:
+            self.retranslate_ui()
+            return
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
         tokens = get_theme_tokens(self.theme)
-        is_light = tokens["is_light"]
 
         # 1. Header Banner
         self.banner = QFrame()
@@ -132,40 +158,39 @@ class DisplayView(QWidget):
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
-        self.sub_lbl = QLabel(_("Ekran çözünürlüğü, yenileme hızı, ölçekleme ve çoklu monitör yerleşimi"))
+        self.sub_lbl = QLabel(_("Display resolution, refresh rate, scaling and multi-monitor layout"))
         self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
         b_layout.addStretch(1)
         layout.addWidget(self.banner)
 
-        curr_disp = self._get_current_display()
+        # 2. Multi-Monitor Canvas Section
+        self.sec_canvas = QLabel(_("Multi-Monitor Arrangement"))
+        self.sec_canvas.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        layout.addWidget(self.sec_canvas)
 
-        # 1. Header & Multi-Monitor Canvas
-        sec_canvas = QLabel("Monitör Düzeni ve Yerleşimi")
-        sec_canvas.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
-        layout.addWidget(sec_canvas)
-
-        sub_canvas = QLabel("Monitörlerin masaüstündeki gerçek yerleşimini değiştirmek için kutuları serbestçe sürükleyin.")
-        sub_canvas.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        layout.addWidget(sub_canvas)
+        self.sub_canvas = QLabel(_("Drag displays freely to match their physical arrangement on your desk."))
+        self.sub_canvas.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        layout.addWidget(self.sub_canvas)
 
         # Canvas Wrapper Card
-        canvas_card = SettingCard(theme=self.theme)
+        self.canvas_card = SettingCard(theme=self.theme)
         self.canvas = DisplayArrangementCanvas(self.displays, theme=self.theme)
         self.canvas.set_selected(self.selected_disp_id)
         self.canvas.display_selected.connect(self._on_display_selected)
-        canvas_card.add_widget(self.canvas)
+        self.canvas_card.add_widget(self.canvas)
 
         # Canvas Actions Bar
         actions_bar = QHBoxLayout()
-        tip_lbl = QLabel("İpucu: Monitörleri kenarlara yaklaştırarak manyetik olarak yapıştırabilirsiniz.")
-        tip_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        actions_bar.addWidget(tip_lbl)
+        self.tip_lbl = QLabel(_("Tip: Drag displays close to edges to snap them magnetically."))
+        self.tip_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        actions_bar.addWidget(self.tip_lbl)
         actions_bar.addStretch(1)
 
-        btn_detect = QPushButton("  Algıla")
-        btn_detect.setStyleSheet(f"""
+        self.btn_detect = QPushButton()
+        self.btn_detect.setText("  " + format_btn_text(_("Detect")))
+        self.btn_detect.setStyleSheet(f"""
             QPushButton {{
                 background: {tokens['btn_bg']};
                 border: 1px solid {tokens['btn_border']};
@@ -182,14 +207,15 @@ class DisplayView(QWidget):
                 color: {tokens['btn_hover_text']};
             }}
         """)
-        btn_detect.setCursor(Qt.PointingHandCursor)
-        btn_detect.setIcon(SvgIconHelper.fixed_icon("search", tokens['btn_text'], 13))
-        btn_detect.setIconSize(QSize(13, 13))
-        btn_detect.clicked.connect(self._on_detect_displays)
-        actions_bar.addWidget(btn_detect)
+        self.btn_detect.setCursor(Qt.PointingHandCursor)
+        self.btn_detect.setIcon(SvgIconHelper.fixed_icon("search", tokens['btn_text'], 13))
+        self.btn_detect.setIconSize(QSize(13, 13))
+        self.btn_detect.clicked.connect(self._on_detect_displays)
+        actions_bar.addWidget(self.btn_detect)
 
-        btn_apply = QPushButton("  Uygula")
-        btn_apply.setStyleSheet(f"""
+        self.btn_apply = QPushButton()
+        self.btn_apply.setText("  " + format_btn_text(_("Apply")))
+        self.btn_apply.setStyleSheet(f"""
             QPushButton {{
                 background: {tokens['accent']};
                 border: 1px solid {tokens['accent_light']};
@@ -204,189 +230,562 @@ class DisplayView(QWidget):
                 background: #2563eb;
             }}
         """)
-        btn_apply.setCursor(Qt.PointingHandCursor)
-        btn_apply.setIcon(SvgIconHelper.fixed_icon("check", "#ffffff", 13))
-        btn_apply.setIconSize(QSize(13, 13))
-        btn_apply.clicked.connect(self._on_apply_displays)
-        actions_bar.addWidget(btn_apply)
+        self.btn_apply.setCursor(Qt.PointingHandCursor)
+        self.btn_apply.setIcon(SvgIconHelper.fixed_icon("check", "#ffffff", 13))
+        self.btn_apply.setIconSize(QSize(13, 13))
+        self.btn_apply.clicked.connect(self._on_apply_displays)
+        actions_bar.addWidget(self.btn_apply)
 
-        canvas_card.add_widget(self._wrap_layout(actions_bar))
-        layout.addWidget(canvas_card)
+        self.canvas_card.add_widget(self._wrap_layout(actions_bar))
+        layout.addWidget(self.canvas_card)
 
-        # 2. Multi-Display Mode
-        sec_mode = QLabel("Çoklu Ekran Modu")
-        sec_mode.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(sec_mode)
+        # 3. Multi-Display Mode Section
+        self.sec_mode = QLabel(_("Multi-Display Mode"))
+        self.sec_mode.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_mode)
 
-        card_mode = SettingCard(theme=self.theme)
-        combo_mode = QVitreDropDown(theme=self.theme)
-        combo_mode.addItem("Masaüstünü bu ekranlara genişlet (Önerilen)", "extend")
-        combo_mode.addItem("Ekranları yinele (Ayna / Duplicate)", "duplicate")
-        combo_mode.addItem("Yalnızca 1. Ekran üzerinde göster", "only1")
-        combo_mode.addItem("Yalnızca 2. Ekran üzerinde göster", "only2")
-        row_mode = SettingRow("Ekranları Yönetme Biçimi", "Masaüstünün bağlı ekranlardaki çalışma şekli", combo_mode, theme=self.theme)
-        card_mode.add_widget(row_mode)
-        layout.addWidget(card_mode)
+        self.card_mode = SettingCard(theme=self.theme)
+        self.combo_mode = QVitreDropDown(theme=self.theme)
+        self.combo_mode.addItem(_("Extend desktop across these displays (Recommended)"), "extend")
+        self.combo_mode.addItem(_("Duplicate these displays (Mirror)"), "duplicate")
+        self.combo_mode.addItem(_("Show only on display 1"), "only1")
+        self.combo_mode.addItem(_("Show only on display 2"), "only2")
+        self.row_mode = SettingRow(
+            _("Display Management Mode"),
+            _("How the desktop behaves across connected displays"),
+            self.combo_mode,
+            theme=self.theme
+        )
+        self.card_mode.add_widget(self.row_mode)
+        layout.addWidget(self.card_mode)
 
-        # 3. Selected Display Settings
-        sec_selected = QLabel(f"Seçili Monitör Ayarları: [{curr_disp.get('num', 1)}] {curr_disp.get('name')} ({curr_disp.get('port')})")
-        sec_selected.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['accent']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(sec_selected)
+        # 4. Selected Display Settings Section
+        curr_disp = self._get_current_display()
+        self.sec_selected = QLabel()
+        self._update_selected_display_header()
+        self.sec_selected.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['accent']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_selected)
 
-        card_disp = SettingCard(theme=self.theme)
+        self.card_disp = SettingCard(theme=self.theme)
 
         # Primary Display
         self.sw_primary = ToggleSwitch(curr_disp.get("isPrimary", False), theme=self.theme)
         self.sw_primary.toggled.connect(self._on_toggle_primary)
-        row_pri = SettingRow("Birincil (Ana) Ekran Yap", "Masaüstü paneli ve varsayılan pencereler bu ekranda açılır", self.sw_primary, theme=self.theme)
-        card_disp.add_widget(row_pri)
-        card_disp.add_separator()
+        self.row_pri = SettingRow(
+            _("Make Primary Display"),
+            _("Desktop panel and default windows will open on this screen"),
+            self.sw_primary,
+            theme=self.theme
+        )
+        self.card_disp.add_widget(self.row_pri)
+        self.card_disp.add_separator()
 
         # Orientation
-        combo_orient = QVitreDropDown(theme=self.theme)
-        combo_orient.addItem("Yatay (Varsayılan)", "landscape")
-        combo_orient.addItem("Dikey (90° Döndürülmüş)", "portrait")
-        combo_orient.addItem("Yatay (Ters - 180°)", "landscape-flipped")
-        combo_orient.addItem("Dikey (Ters - 270°)", "portrait-flipped")
-        row_orient = SettingRow("Ekran Yönlendirmesi", "Yatay veya dikey ekran kullanım modu", combo_orient, theme=self.theme)
-        card_disp.add_widget(row_orient)
-        card_disp.add_separator()
+        self.combo_orient = QVitreDropDown(theme=self.theme)
+        self.combo_orient.addItem(_("Landscape (Default)"), "landscape")
+        self.combo_orient.addItem(_("Portrait (Rotated 90°)"), "portrait")
+        self.combo_orient.addItem(_("Landscape (Flipped - 180°)"), "landscape-flipped")
+        self.combo_orient.addItem(_("Portrait (Flipped - 270°)"), "portrait-flipped")
+        self.row_orient = SettingRow(
+            _("Orientation"),
+            _("Landscape or portrait display usage mode"),
+            self.combo_orient,
+            theme=self.theme
+        )
+        self.card_disp.add_widget(self.row_orient)
+        self.card_disp.add_separator()
 
         # Resolution
-        combo_res = QVitreDropDown(theme=self.theme)
+        self.combo_res = QVitreDropDown(theme=self.theme)
         for r in curr_disp.get("availableResolutions", []):
-            combo_res.addItem(r)
-        row_res = SettingRow("Ekran Çözünürlüğü", "Görüntü netliği ve piksel yoğunluğu", combo_res, theme=self.theme)
-        card_disp.add_widget(row_res)
-        card_disp.add_separator()
+            self.combo_res.addItem(r)
+        self.row_res = SettingRow(
+            _("Resolution"),
+            _("Visual clarity and pixel density"),
+            self.combo_res,
+            theme=self.theme
+        )
+        self.card_disp.add_widget(self.row_res)
+        self.card_disp.add_separator()
 
         # Refresh Rate
-        combo_hz = QVitreDropDown(theme=self.theme)
+        self.combo_hz = QVitreDropDown(theme=self.theme)
         for hz in curr_disp.get("availableRefreshRates", []):
-            combo_hz.addItem(hz)
-        row_hz = SettingRow("Ekran Yenileme Hızı (Frekans)", "Hareket akıcılığı ve kare hızı (Hz) | VRR Destekli", combo_hz, theme=self.theme)
-        card_disp.add_widget(row_hz)
-        card_disp.add_separator()
+            self.combo_hz.addItem(hz)
+        self.row_hz = SettingRow(
+            _("Refresh Rate"),
+            _("Motion smoothness and frame rate (Hz) | VRR Supported"),
+            self.combo_hz,
+            theme=self.theme
+        )
+        self.card_disp.add_widget(self.row_hz)
+        self.card_disp.add_separator()
 
         # Scale DPI
-        combo_scale = QVitreDropDown(theme=self.theme)
+        self.combo_scale = QVitreDropDown(theme=self.theme)
         for sc in curr_disp.get("availableScales", []):
-            combo_scale.addItem(sc)
-        row_scale = SettingRow("Ekran Ölçekleme (DPI)", "Metin ve arayüz elemanlarının boyutu", combo_scale, theme=self.theme)
-        card_disp.add_widget(row_scale)
+            self.combo_scale.addItem(sc)
+        self.row_scale = SettingRow(
+            _("Scale (DPI)"),
+            _("Size of text and interface elements"),
+            self.combo_scale,
+            theme=self.theme
+        )
+        self.card_disp.add_widget(self.row_scale)
+        layout.addWidget(self.card_disp)
 
-        layout.addWidget(card_disp)
+        # 5. Brightness, Night Light and HDR Section
+        self.sec_color = QLabel(_("Brightness & Color Settings"))
+        self.sec_color.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_color)
 
-        # 4. Brightness, Night Light and HDR
-        sec_color = QLabel("Parlaklık ve Renk Ayarları")
-        sec_color.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(sec_color)
-
-        card_color = SettingCard(theme=self.theme)
+        self.card_color = SettingCard(theme=self.theme)
 
         # Brightness Slider
         bright_box = QHBoxLayout()
-        bright_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
-        bright_slider.setRange(10, 100)
-        bright_slider.setValue(brightness_service.brightness)
-        bright_slider.setStyleSheet("min-width: 200px;")
-        bright_badge = QLabel(f"%{bright_slider.value()}")
-        bright_badge.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {tokens['text_main']}; min-width: 38px; background: transparent; border: none;")
-        bright_slider.valueChanged.connect(lambda v: (bright_badge.setText(f"%{v}"), brightness_service.set_brightness(v, show_osd=False), curr_disp.update({"brightness": v})))
-        lbl_sun = QLabel()
-        lbl_sun.setPixmap(SvgIconHelper.pixmap("sun", tokens['text_secondary'], 16))
-        bright_box.addWidget(lbl_sun)
-        bright_box.addWidget(bright_slider)
-        bright_box.addWidget(bright_badge)
-        row_bright = SettingRow("Monitör Parlaklığı", "Donanımsal arka aydınlatma seviyesi", self._wrap_layout(bright_box), theme=self.theme)
-        card_color.add_widget(row_bright)
-        card_color.add_separator()
+        self.bright_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
+        self.bright_slider.setRange(10, 100)
+        self.bright_slider.setValue(brightness_service.brightness)
+        self.bright_slider.setStyleSheet("min-width: 200px;")
+        self.bright_badge = QLabel(f"%{self.bright_slider.value()}")
+        self.bright_badge.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {tokens['text_main']}; min-width: 38px; background: transparent; border: none;")
+        self.bright_slider.valueChanged.connect(self._on_brightness_changed)
+        self.lbl_sun = QLabel()
+        self.lbl_sun.setPixmap(SvgIconHelper.pixmap("sun", tokens['text_secondary'], 16))
+        bright_box.addWidget(self.lbl_sun)
+        bright_box.addWidget(self.bright_slider)
+        bright_box.addWidget(self.bright_badge)
+        self.row_bright = SettingRow(
+            _("Monitor Brightness"),
+            _("Hardware backlight illumination level"),
+            self._wrap_layout(bright_box),
+            theme=self.theme
+        )
+        self.card_color.add_widget(self.row_bright)
+        self.card_color.add_separator()
 
         # Night Light Toggle
         is_nl_on = brightness_service.night_light_enabled
         self.sw_night = ToggleSwitch(is_nl_on, theme=self.theme)
         self.sw_night.toggled.connect(self._on_toggle_night_light)
-        row_night = SettingRow("Gece Işığı (Mavi Işık Filtresi)", "Göz yorgunluğunu azaltmak için sıcak renk tonları kullanır", self.sw_night, theme=self.theme)
-        card_color.add_widget(row_night)
+        self.row_night = SettingRow(
+            _("Night Light (Blue Light Filter)"),
+            _("Uses warmer colors to reduce eye strain"),
+            self.sw_night,
+            theme=self.theme
+        )
+        self.card_color.add_widget(self.row_night)
 
-        if is_nl_on:
-            temp_box = QHBoxLayout()
-            temp_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
-            temp_slider.setRange(20, 90)
-            temp_slider.setValue(self.night_light_temp)
-            temp_slider.setStyleSheet("min-width: 200px;")
-            temp_badge = QLabel(f"{self.night_light_temp * 50 + 2500}K")
-            temp_badge.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {tokens['warning']}; min-width: 48px; background: transparent; border: none;")
-            temp_slider.valueChanged.connect(lambda v: (
-                setattr(self, 'night_light_temp', v),
-                temp_badge.setText(f"{v * 50 + 2500}K"),
-                brightness_service.set_night_light(True, v * 50 + 2500)
-            ))
-            lbl_moon = QLabel()
-            lbl_moon.setPixmap(SvgIconHelper.pixmap("moon", tokens['text_secondary'], 16))
-            temp_box.addWidget(lbl_moon)
-            temp_box.addWidget(temp_slider)
-            temp_box.addWidget(temp_badge)
-            row_temp = SettingRow("Renk Sıcaklığı", "Gece ışığı renk tonu sıcaklığı", self._wrap_layout(temp_box), theme=self.theme)
-            card_color.add_widget(row_temp)
-
-        card_color.add_separator()
+        # Color Temperature Slider
+        temp_box = QHBoxLayout()
+        self.temp_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
+        self.temp_slider.setRange(20, 90)
+        self.temp_slider.setValue(self.night_light_temp)
+        self.temp_slider.setStyleSheet("min-width: 200px;")
+        self.temp_badge = QLabel(f"{self.night_light_temp * 50 + 2500}K")
+        self.temp_badge.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {tokens['warning']}; min-width: 48px; background: transparent; border: none;")
+        self.temp_slider.valueChanged.connect(self._on_temp_changed)
+        self.lbl_moon = QLabel()
+        self.lbl_moon.setPixmap(SvgIconHelper.pixmap("moon", tokens['text_secondary'], 16))
+        temp_box.addWidget(self.lbl_moon)
+        temp_box.addWidget(self.temp_slider)
+        temp_box.addWidget(self.temp_badge)
+        self.row_temp = SettingRow(
+            _("Color Temperature"),
+            _("Night light warmth and color temperature"),
+            self._wrap_layout(temp_box),
+            theme=self.theme
+        )
+        self.card_color.add_widget(self.row_temp)
+        self.row_temp.setVisible(is_nl_on)
+        self.card_color.add_separator()
 
         # HDR Toggle
         self.sw_hdr = ToggleSwitch(curr_disp.get("hdr", False), theme=self.theme)
-        self.sw_hdr.toggled.connect(lambda c: curr_disp.update({"hdr": c}))
-        row_hdr = SettingRow("HDR (Yüksek Dinamik Aralık)", "10-bit derin renk ve yüksek kontrast desteği", self.sw_hdr, theme=self.theme)
-        card_color.add_widget(row_hdr)
+        self.sw_hdr.toggled.connect(lambda c: self._get_current_display().update({"hdr": c}))
+        self.row_hdr = SettingRow(
+            _("HDR"),
+            _("10-bit deep color and high dynamic range support"),
+            self.sw_hdr,
+            theme=self.theme
+        )
+        self.card_color.add_widget(self.row_hdr)
+        layout.addWidget(self.card_color)
 
-        layout.addWidget(card_color)
+        # 6. Hardware Info Section
+        self.sec_hw = QLabel(_("Hardware Information & Wayland labwc"))
+        self.sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_hw)
 
-        # 5. Hardware Info
-        sec_hw = QLabel("Donanım Bilgileri & Wayland labwc")
-        sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
-        layout.addWidget(sec_hw)
-
-        card_hw = SettingCard(theme=self.theme)
+        self.card_hw = SettingCard(theme=self.theme)
         grid = QGridLayout()
         grid.setSpacing(8)
-        hw_data = [
-            ("Görüntü Sunucusu:", "Wayland (labwc DRM)"),
-            ("Fiziksel Port:", curr_disp.get("port", "eDP-1")),
-            ("Renk Profili:", curr_disp.get("colorProfile", "sRGB IEC61966-2.1")),
-            ("VRR / FreeSync:", "Destekleniyor (Aktif)"),
-        ]
-        for idx, (label, val) in enumerate(hw_data):
-            row = idx // 2
-            col = (idx % 2) * 2
-            lbl = QLabel(f"<b>{label}</b>")
-            lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-            v = QLabel(val)
-            v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
-            grid.addWidget(lbl, row, col)
-            grid.addWidget(v, row, col + 1)
-        card_hw.add_widget(self._wrap_layout(grid))
-        layout.addWidget(card_hw)
+
+        self.lbl_hw_server = QLabel(f"<b>{_('Display Server:')}</b>")
+        self.lbl_hw_server.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.val_hw_server = QLabel("Wayland (labwc DRM)")
+        self.val_hw_server.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+        grid.addWidget(self.lbl_hw_server, 0, 0)
+        grid.addWidget(self.val_hw_server, 0, 1)
+
+        self.lbl_hw_port = QLabel(f"<b>{_('Physical Port:')}</b>")
+        self.lbl_hw_port.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.val_hw_port = QLabel(curr_disp.get("port", "eDP-1"))
+        self.val_hw_port.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+        grid.addWidget(self.lbl_hw_port, 0, 2)
+        grid.addWidget(self.val_hw_port, 0, 3)
+
+        self.lbl_hw_profile = QLabel(f"<b>{_('Color Profile:')}</b>")
+        self.lbl_hw_profile.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.val_hw_profile = QLabel(curr_disp.get("colorProfile", "sRGB IEC61966-2.1"))
+        self.val_hw_profile.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+        grid.addWidget(self.lbl_hw_profile, 1, 0)
+        grid.addWidget(self.val_hw_profile, 1, 1)
+
+        self.lbl_hw_vrr = QLabel(f"<b>{_('VRR / FreeSync:')}</b>")
+        self.lbl_hw_vrr.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.val_hw_vrr = QLabel(_("Supported (Active)"))
+        self.val_hw_vrr.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+        grid.addWidget(self.lbl_hw_vrr, 1, 2)
+        grid.addWidget(self.val_hw_vrr, 1, 3)
+
+        self.card_hw.add_widget(self._wrap_layout(grid))
+        layout.addWidget(self.card_hw)
 
         layout.addStretch(1)
 
-    def _wrap_layout(self, l) -> QWidget:
-        w = QWidget()
-        w.setLayout(l)
-        return w
+    def retranslate_ui(self, lang_code: str = None):
+        """Retranslates all labels, dropdown options and descriptions in-place."""
+        if hasattr(self, "title_lbl"):
+            self.title_lbl.setText(_("Display & Resolution"))
+        if hasattr(self, "sub_lbl"):
+            self.sub_lbl.setText(_("Display resolution, refresh rate, scaling and multi-monitor layout"))
+
+        # Canvas Section
+        if hasattr(self, "sec_canvas"):
+            self.sec_canvas.setText(_("Multi-Monitor Arrangement"))
+        if hasattr(self, "sub_canvas"):
+            self.sub_canvas.setText(_("Drag displays freely to match their physical arrangement on your desk."))
+        if hasattr(self, "tip_lbl"):
+            self.tip_lbl.setText(_("Tip: Drag displays close to edges to snap them magnetically."))
+        if hasattr(self, "btn_detect"):
+            self.btn_detect.setText("  " + format_btn_text(_("Detect")))
+        if hasattr(self, "btn_apply"):
+            self.btn_apply.setText("  " + format_btn_text(_("Apply")))
+
+        # Multi-Display Mode Section
+        if hasattr(self, "sec_mode"):
+            self.sec_mode.setText(_("Multi-Display Mode"))
+        if hasattr(self, "row_mode"):
+            self.row_mode.retranslate_ui(
+                _("Display Management Mode"),
+                _("How the desktop behaves across connected displays")
+            )
+        if hasattr(self, "combo_mode"):
+            idx = self.combo_mode.currentIndex()
+            self.combo_mode.setItemText(0, _("Extend desktop across these displays (Recommended)"))
+            self.combo_mode.setItemText(1, _("Duplicate these displays (Mirror)"))
+            self.combo_mode.setItemText(2, _("Show only on display 1"))
+            self.combo_mode.setItemText(3, _("Show only on display 2"))
+            if idx >= 0:
+                self.combo_mode.setCurrentIndex(idx)
+
+        # Selected Display Section
+        self._update_selected_display_header()
+        if hasattr(self, "row_pri"):
+            self.row_pri.retranslate_ui(
+                _("Make Primary Display"),
+                _("Desktop panel and default windows will open on this screen")
+            )
+        if hasattr(self, "row_orient"):
+            self.row_orient.retranslate_ui(
+                _("Orientation"),
+                _("Landscape or portrait display usage mode")
+            )
+        if hasattr(self, "combo_orient"):
+            idx_o = self.combo_orient.currentIndex()
+            self.combo_orient.setItemText(0, _("Landscape (Default)"))
+            self.combo_orient.setItemText(1, _("Portrait (Rotated 90°)"))
+            self.combo_orient.setItemText(2, _("Landscape (Flipped - 180°)"))
+            self.combo_orient.setItemText(3, _("Portrait (Flipped - 270°)"))
+            if idx_o >= 0:
+                self.combo_orient.setCurrentIndex(idx_o)
+
+        if hasattr(self, "row_res"):
+            self.row_res.retranslate_ui(
+                _("Resolution"),
+                _("Visual clarity and pixel density")
+            )
+        if hasattr(self, "row_hz"):
+            self.row_hz.retranslate_ui(
+                _("Refresh Rate"),
+                _("Motion smoothness and frame rate (Hz) | VRR Supported")
+            )
+        if hasattr(self, "row_scale"):
+            self.row_scale.retranslate_ui(
+                _("Scale (DPI)"),
+                _("Size of text and interface elements")
+            )
+
+        # Update availableResolutions / availableScales labels in memory
+        for d in self.displays:
+            res_str = d.get("resolution", "1920x1080")
+            d["availableResolutions"] = [
+                f"{res_str} ({_('Recommended')})",
+                "1920x1080 (16:9)",
+                "1600x900 (16:9)",
+                "1280x720 (HD)"
+            ]
+            d["availableScales"] = [
+                f"%100 ({_('Default')})",
+                "%125",
+                "%150",
+                "%175",
+                "%200"
+            ]
+
+        self._update_selected_display_form()
+
+        # Brightness & Color Section
+        if hasattr(self, "sec_color"):
+            self.sec_color.setText(_("Brightness & Color Settings"))
+        if hasattr(self, "row_bright"):
+            self.row_bright.retranslate_ui(
+                _("Monitor Brightness"),
+                _("Hardware backlight illumination level")
+            )
+        if hasattr(self, "row_night"):
+            self.row_night.retranslate_ui(
+                _("Night Light (Blue Light Filter)"),
+                _("Uses warmer colors to reduce eye strain")
+            )
+        if hasattr(self, "row_temp"):
+            self.row_temp.retranslate_ui(
+                _("Color Temperature"),
+                _("Night light warmth and color temperature")
+            )
+        if hasattr(self, "row_hdr"):
+            self.row_hdr.retranslate_ui(
+                _("HDR"),
+                _("10-bit deep color and high dynamic range support")
+            )
+
+        # Hardware Info Section
+        if hasattr(self, "sec_hw"):
+            self.sec_hw.setText(_("Hardware Information & Wayland labwc"))
+        if hasattr(self, "lbl_hw_server"):
+            self.lbl_hw_server.setText(f"<b>{_('Display Server:')}</b>")
+        if hasattr(self, "lbl_hw_port"):
+            self.lbl_hw_port.setText(f"<b>{_('Physical Port:')}</b>")
+        if hasattr(self, "lbl_hw_profile"):
+            self.lbl_hw_profile.setText(f"<b>{_('Color Profile:')}</b>")
+        if hasattr(self, "lbl_hw_vrr"):
+            self.lbl_hw_vrr.setText(f"<b>{_('VRR / FreeSync:')}</b>")
+        if hasattr(self, "val_hw_vrr"):
+            self.val_hw_vrr.setText(_("Supported (Active)"))
+
+        if hasattr(self, "canvas"):
+            self.canvas.update()
 
     def update_theme(self, theme=None):
+        """Live theme update without destroying the widget layout."""
         if theme:
             self.theme = theme
-        self._init_ui()
+        tokens = get_theme_tokens(self.theme)
+
+        if hasattr(self, "banner"):
+            self.banner.setStyleSheet(f"""
+                QFrame#displayBanner {{
+                    background: {tokens['banner_bg']};
+                    border: 1px solid {tokens['banner_border']};
+                    border-radius: 12px;
+                }}
+            """)
+            self.icon_lbl.setStyleSheet(f"""
+                QLabel {{
+                    background: {tokens['banner_icon_bg']};
+                    border: none;
+                    border-radius: 10px;
+                }}
+            """)
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("display", tokens['banner_icon_fg'], 26))
+            self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+            self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+
+        if hasattr(self, "sec_canvas"):
+            self.sec_canvas.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        if hasattr(self, "sub_canvas"):
+            self.sub_canvas.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        if hasattr(self, "tip_lbl"):
+            self.tip_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+
+        if hasattr(self, "btn_detect"):
+            self.btn_detect.setStyleSheet(f"""
+                QPushButton {{
+                    background: {tokens['btn_bg']};
+                    border: 1px solid {tokens['btn_border']};
+                    color: {tokens['btn_text']};
+                    min-height: 28px;
+                    padding: 4px 12px;
+                    border-radius: 6px;
+                    font-size: 12px;
+                    font-weight: 600;
+                }}
+                QPushButton:hover {{
+                    background: {tokens['btn_hover_bg']};
+                    border-color: {tokens['btn_hover_border']};
+                    color: {tokens['btn_hover_text']};
+                }}
+            """)
+            self.btn_detect.setIcon(SvgIconHelper.fixed_icon("search", tokens['btn_text'], 13))
+
+        if hasattr(self, "btn_apply"):
+            self.btn_apply.setStyleSheet(f"""
+                QPushButton {{
+                    background: {tokens['accent']};
+                    border: 1px solid {tokens['accent_light']};
+                    color: #ffffff;
+                    min-height: 28px;
+                    padding: 4px 14px;
+                    border-radius: 6px;
+                    font-size: 12px;
+                    font-weight: 700;
+                }}
+                QPushButton:hover {{
+                    background: #2563eb;
+                }}
+            """)
+            self.btn_apply.setIcon(SvgIconHelper.fixed_icon("check", "#ffffff", 13))
+
+        if hasattr(self, "canvas_card"):
+            self.canvas_card.update_theme(self.theme)
+        if hasattr(self, "canvas"):
+            self.canvas.update_theme(self.theme)
+
+        if hasattr(self, "sec_mode"):
+            self.sec_mode.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        if hasattr(self, "card_mode"):
+            self.card_mode.update_theme(self.theme)
+        if hasattr(self, "combo_mode"):
+            self.combo_mode.update_theme(self.theme)
+
+        if hasattr(self, "sec_selected"):
+            self.sec_selected.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['accent']}; margin-top: 4px; background: transparent; border: none;")
+        if hasattr(self, "card_disp"):
+            self.card_disp.update_theme(self.theme)
+        if hasattr(self, "sw_primary"):
+            self.sw_primary.update_theme(self.theme)
+        if hasattr(self, "combo_orient"):
+            self.combo_orient.update_theme(self.theme)
+        if hasattr(self, "combo_res"):
+            self.combo_res.update_theme(self.theme)
+        if hasattr(self, "combo_hz"):
+            self.combo_hz.update_theme(self.theme)
+        if hasattr(self, "combo_scale"):
+            self.combo_scale.update_theme(self.theme)
+
+        if hasattr(self, "sec_color"):
+            self.sec_color.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        if hasattr(self, "card_color"):
+            self.card_color.update_theme(self.theme)
+        if hasattr(self, "bright_slider"):
+            self.bright_slider.update_theme(self.theme)
+        if hasattr(self, "bright_badge"):
+            self.bright_badge.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {tokens['text_main']}; min-width: 38px; background: transparent; border: none;")
+        if hasattr(self, "lbl_sun"):
+            self.lbl_sun.setPixmap(SvgIconHelper.pixmap("sun", tokens['text_secondary'], 16))
+        if hasattr(self, "sw_night"):
+            self.sw_night.update_theme(self.theme)
+        if hasattr(self, "temp_slider"):
+            self.temp_slider.update_theme(self.theme)
+        if hasattr(self, "temp_badge"):
+            self.temp_badge.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {tokens['warning']}; min-width: 48px; background: transparent; border: none;")
+        if hasattr(self, "lbl_moon"):
+            self.lbl_moon.setPixmap(SvgIconHelper.pixmap("moon", tokens['text_secondary'], 16))
+        if hasattr(self, "sw_hdr"):
+            self.sw_hdr.update_theme(self.theme)
+
+        if hasattr(self, "sec_hw"):
+            self.sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        if hasattr(self, "card_hw"):
+            self.card_hw.update_theme(self.theme)
+        for lbl in [getattr(self, "lbl_hw_server", None), getattr(self, "lbl_hw_port", None), getattr(self, "lbl_hw_profile", None), getattr(self, "lbl_hw_vrr", None)]:
+            if lbl:
+                lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        for val in [getattr(self, "val_hw_server", None), getattr(self, "val_hw_port", None), getattr(self, "val_hw_profile", None), getattr(self, "val_hw_vrr", None)]:
+            if val:
+                val.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
+
+    def _update_selected_display_form(self):
+        curr = self._get_current_display()
+        self._update_selected_display_header()
+
+        if hasattr(self, "sw_primary"):
+            self.sw_primary.blockSignals(True)
+            self.sw_primary.setChecked(curr.get("isPrimary", False))
+            self.sw_primary.blockSignals(False)
+
+        if hasattr(self, "combo_orient"):
+            orient_map = {"landscape": 0, "portrait": 1, "landscape-flipped": 2, "portrait-flipped": 3}
+            self.combo_orient.setCurrentIndex(orient_map.get(curr.get("orientation", "landscape"), 0))
+
+        if hasattr(self, "combo_res"):
+            self.combo_res.blockSignals(True)
+            self.combo_res.clear()
+            for r in curr.get("availableResolutions", []):
+                self.combo_res.addItem(r)
+            self.combo_res.blockSignals(False)
+
+        if hasattr(self, "combo_hz"):
+            self.combo_hz.blockSignals(True)
+            self.combo_hz.clear()
+            for hz in curr.get("availableRefreshRates", []):
+                self.combo_hz.addItem(hz)
+            self.combo_hz.blockSignals(False)
+
+        if hasattr(self, "combo_scale"):
+            self.combo_scale.blockSignals(True)
+            self.combo_scale.clear()
+            for sc in curr.get("availableScales", []):
+                self.combo_scale.addItem(sc)
+            self.combo_scale.blockSignals(False)
+
+        if hasattr(self, "bright_slider"):
+            self.bright_slider.blockSignals(True)
+            self.bright_slider.setValue(curr.get("brightness", brightness_service.brightness))
+            self.bright_slider.blockSignals(False)
+            if hasattr(self, "bright_badge"):
+                self.bright_badge.setText(f"%{self.bright_slider.value()}")
+
+        if hasattr(self, "sw_night"):
+            self.sw_night.blockSignals(True)
+            nl = curr.get("nightLight", brightness_service.night_light_enabled)
+            self.sw_night.setChecked(nl)
+            self.sw_night.blockSignals(False)
+            if hasattr(self, "row_temp"):
+                self.row_temp.setVisible(nl)
+
+        if hasattr(self, "sw_hdr"):
+            self.sw_hdr.blockSignals(True)
+            self.sw_hdr.setChecked(curr.get("hdr", False))
+            self.sw_hdr.blockSignals(False)
+
+        if hasattr(self, "val_hw_port"):
+            self.val_hw_port.setText(curr.get("port", "eDP-1"))
+        if hasattr(self, "val_hw_profile"):
+            self.val_hw_profile.setText(curr.get("colorProfile", "sRGB IEC61966-2.1"))
 
     def _on_display_selected(self, disp_id: str):
         self.selected_disp_id = disp_id
-        self._init_ui()
+        self._update_selected_display_form()
 
     def _on_detect_displays(self):
-        self.canvas.update()
+        self.displays = self._detect_displays_list()
+        self.canvas.set_displays(self.displays, self.selected_disp_id)
+        self._update_selected_display_form()
 
     def _on_apply_displays(self):
-        self._init_ui()
+        self.canvas.update()
 
     def _on_toggle_primary(self, checked: bool):
         for d in self.displays:
@@ -395,5 +794,19 @@ class DisplayView(QWidget):
 
     def _on_toggle_night_light(self, checked: bool):
         brightness_service.set_night_light(checked, self.night_light_temp * 50 + 2500)
-        self._init_ui()
+        curr = self._get_current_display()
+        curr["nightLight"] = checked
+        if hasattr(self, "row_temp"):
+            self.row_temp.setVisible(checked)
 
+    def _on_brightness_changed(self, v: int):
+        if hasattr(self, "bright_badge"):
+            self.bright_badge.setText(f"%{v}")
+        brightness_service.set_brightness(v, show_osd=False)
+        self._get_current_display().update({"brightness": v})
+
+    def _on_temp_changed(self, v: int):
+        self.night_light_temp = v
+        if hasattr(self, "temp_badge"):
+            self.temp_badge.setText(f"{v * 50 + 2500}K")
+        brightness_service.set_night_light(True, v * 50 + 2500)

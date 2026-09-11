@@ -120,9 +120,19 @@ class LocaleManager:
         # Notify subscribers
         for sub in list(self._subscribers):
             try:
-                sub(resolved)
+                try:
+                    sub(resolved)
+                except TypeError:
+                    sub()
             except Exception:
                 pass
+
+        # Emit to shell event bus if available
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("language_changed", resolved)
+        except Exception:
+            pass
 
         return self._lang
 
@@ -220,3 +230,80 @@ _default_manager = LocaleManager()
 
 def get_default_manager() -> LocaleManager:
     return _default_manager
+
+
+def format_localized_date(dt: Any = None, fmt: Optional[str] = None, lang: Optional[str] = None) -> str:
+    """
+    Formats a QDateTime, QDate, or datetime object according to the specified
+    format template and active Vitre locale.
+    """
+    if dt is None:
+        try:
+            from PySide6.QtCore import QDateTime
+            dt = QDateTime.currentDateTime()
+        except Exception:
+            import datetime
+            dt = datetime.datetime.now()
+
+    if lang is None:
+        lang = _default_manager.get_language()
+
+    if fmt is None:
+        try:
+            from src.vitre_shell.core.config import config
+            fmt = str(config.get("panel.dateFormat", "dd.MM.yyyy"))
+        except Exception:
+            fmt = "dd.MM.yyyy"
+
+    try:
+        from PySide6.QtCore import QLocale, QDateTime, QDate
+        loc = QLocale(lang)
+        if isinstance(dt, (QDateTime, QDate)):
+            res = loc.toString(dt, fmt)
+            import re
+            # Ensure word/month initial letter is capitalized across all scripts (e.g. september -> September, septembre -> Septembre, rujna -> Rujna)
+            return re.sub(r'([^\W\d_]+)', lambda m: m.group(1)[0].upper() + m.group(1)[1:], res)
+    except Exception:
+        pass
+
+    return str(dt)
+
+
+def format_localized_time(dt: Any = None, fmt: Optional[str] = None, lang: Optional[str] = None) -> str:
+    """
+    Formats a QDateTime, QTime, or datetime object according to the specified
+    format template and active Vitre locale.
+    """
+    if dt is None:
+        try:
+            from PySide6.QtCore import QDateTime
+            dt = QDateTime.currentDateTime()
+        except Exception:
+            import datetime
+            dt = datetime.datetime.now()
+
+    if lang is None:
+        lang = _default_manager.get_language()
+
+    if fmt is None:
+        try:
+            from src.vitre_shell.core.config import config
+            show_sec = bool(config.get("panel.showSeconds", False))
+            clock_fmt = str(config.get("panel.clockFormat", "24h"))
+            if clock_fmt == "12h":
+                fmt = "hh:mm:ss AP" if show_sec else "hh:mm AP"
+            else:
+                fmt = "HH:mm:ss" if show_sec else "HH:mm"
+        except Exception:
+            fmt = "HH:mm"
+
+    try:
+        from PySide6.QtCore import QLocale, QDateTime, QTime
+        loc = QLocale(lang)
+        if isinstance(dt, (QDateTime, QTime)):
+            return loc.toString(dt, fmt)
+    except Exception:
+        pass
+
+    return str(dt)
+

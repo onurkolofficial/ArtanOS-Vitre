@@ -177,7 +177,7 @@ class AppearanceView(QWidget):
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
-        self.sub_lbl = QLabel("Açık/koyu tema, pencere gölgeleri, bulanıklık efektleri ve masaüstü duvar kağıtları")
+        self.sub_lbl = QLabel(_("Dark/light theme, window shadows, blur effects and desktop wallpapers"))
         self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
@@ -186,7 +186,7 @@ class AppearanceView(QWidget):
         layout.addWidget(self.banner)
 
         # 1. Theme Mode
-        self.sec_theme = QLabel("Tema Modu")
+        self.sec_theme = QLabel(_("Theme Mode"))
         self.sec_theme.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         layout.addWidget(self.sec_theme)
 
@@ -194,12 +194,12 @@ class AppearanceView(QWidget):
         is_dark = (config.get("theme.mode", "dark") == "dark")
         self.sw_dark = ToggleSwitch(is_dark)
         self.sw_dark.toggled.connect(self._on_toggle_theme)
-        row_theme = SettingRow("Karanlık Mod", "Koyu renk teması ve kontrastlı arayüz", self.sw_dark, theme=self.theme)
+        row_theme = SettingRow(_("Dark Mode"), _("Dark color theme and high-contrast interface"), self.sw_dark, theme=self.theme)
         card_theme.add_widget(row_theme)
         layout.addWidget(card_theme)
 
         # 2. Visual Effects
-        self.sec_fx = QLabel("Görsel Efektler")
+        self.sec_fx = QLabel(_("Visual Effects"))
         self.sec_fx.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_fx)
 
@@ -216,7 +216,7 @@ class AppearanceView(QWidget):
             """)
             w_layout = QHBoxLayout(warn)
             w_layout.setContentsMargins(8, 6, 8, 6)
-            w_lbl = QLabel("Güç Tasarrufu modunda şeffaflık ve gölge efektleri pil ömrü için kapalıdır.")
+            w_lbl = QLabel(_("Transparency and shadow effects are disabled in Power Saver mode for battery life."))
             w_lbl.setStyleSheet(f"font-size: 12.5px; color: {tokens['warning']}; background: transparent; border: none;")
             w_layout.addWidget(w_lbl)
             layout.addWidget(warn)
@@ -226,7 +226,7 @@ class AppearanceView(QWidget):
         self.sw_blur = ToggleSwitch(is_blur)
         self.sw_blur.setEnabled(not is_power_saver)
         self.sw_blur.toggled.connect(self._on_toggle_blur)
-        row_blur = SettingRow("Şeffaflık ve Bulanıklık (Blur Efekti)", "Pencere ve panellerde gerçek zamanlı arka plan buzlu cam bulanıklaştırması", self.sw_blur, theme=self.theme)
+        row_blur = SettingRow(_("Transparency & Blur Effects"), _("Real-time background frosted glass blur across windows and panels"), self.sw_blur, theme=self.theme)
         card_fx.add_widget(row_blur)
         card_fx.add_separator()
 
@@ -236,7 +236,7 @@ class AppearanceView(QWidget):
         int_layout.setContentsMargins(0, 0, 0, 0)
         int_layout.setSpacing(10)
 
-        int_desc = QLabel("Bulanıklık Yoğunluğu")
+        int_desc = QLabel(_("Blur Intensity"))
         int_desc.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         int_desc.setMinimumWidth(180)
         int_layout.addWidget(int_desc, 0, Qt.AlignVCenter)
@@ -244,9 +244,9 @@ class AppearanceView(QWidget):
         self.combo_blur_intensity = QVitreSelectBox(theme=self.theme)
         self.combo_blur_intensity.setFixedWidth(200)
         self.combo_blur_intensity.addItems([
-            "Hafif",
-            "Güçlü",
-            "Ultra"
+            _("Light"),
+            _("Strong"),
+            _("Ultra")
         ])
         intensity_keys = ["low", "high", "ultra"]
         current_intensity = config.get("wallpaper.blurIntensity", "high")
@@ -267,18 +267,18 @@ class AppearanceView(QWidget):
         self.sw_shadows = ToggleSwitch(is_shadows)
         self.sw_shadows.setEnabled(not is_power_saver)
         self.sw_shadows.toggled.connect(self._on_toggle_shadows)
-        row_shadows = SettingRow("Pencere Gölgeleri", "Pencereler, bildirimler ve açılır menülerde derinlik gölgesi", self.sw_shadows, theme=self.theme)
+        row_shadows = SettingRow(_("Window Shadows"), _("Depth shadows for windows, notifications and pop-up menus"), self.sw_shadows, theme=self.theme)
         card_fx.add_widget(row_shadows)
         layout.addWidget(card_fx)
 
         # 3. Wallpaper Section
         sec_wp_row = QHBoxLayout()
-        self.sec_wp = QLabel("Masaüstü Duvar Kağıdı")
+        self.sec_wp = QLabel(_("Desktop Wallpaper"))
         self.sec_wp.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         sec_wp_row.addWidget(self.sec_wp)
         sec_wp_row.addStretch(1)
 
-        btn_browse = QPushButton("  Özel Resim Seç...")
+        btn_browse = QPushButton(f"  {_('Choose Custom Image…')}")
         btn_browse.setIcon(SvgIconHelper.fixed_icon("image", tokens['btn_text'], 14))
         btn_browse.setIconSize(QSize(14, 14))
         btn_browse.setStyleSheet(f"""
@@ -338,6 +338,10 @@ class AppearanceView(QWidget):
         w.setLayout(l)
         return w
 
+    def retranslate_ui(self):
+        """Retranslate entire view on dynamic locale change."""
+        self._init_ui()
+
     def update_theme(self, theme=None):
         if theme:
             self.theme = theme
@@ -374,8 +378,8 @@ class AppearanceView(QWidget):
 
     def _on_browse_wallpaper(self):
         from src.vitre_shell.qvitre.dialog import QVitreFileDialog
-        file_path, _ = QVitreFileDialog.getOpenFileName(
-            self, "Duvar Kağıdı Seç", "", "Resim Dosyaları (*.jpg *.jpeg *.png *.webp)"
+        file_path, _filter = QVitreFileDialog.getOpenFileName(
+            self, _("Select Wallpaper"), "", f"{_('Image Files')} (*.jpg *.jpeg *.png *.webp)"
         )
         if file_path:
             wallpaper_service.set_wallpaper(file_path)

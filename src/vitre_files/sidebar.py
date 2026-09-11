@@ -166,14 +166,15 @@ class PlacesSidebar(QFrame):
             ("trash", _("Trash"), "trash", Path(os.path.expanduser("~/.local/share/Trash/files"))),
         ]
 
-        self._add_section_header(_("Places"))
+        self._section_headers = {}
+        self._add_section_header("places", _("Places"))
         for loc_id, title, icon_name, path in places:
             btn = self._create_nav_button(loc_id, title, icon_name, path)
             self.main_layout.addWidget(btn)
 
         # Devices / Drives
         self.main_layout.addSpacing(10)
-        self._add_section_header(_("Drives"))
+        self._add_section_header("drives", _("Drives"))
 
         root_path = Path("/") if sys.platform != "win32" else Path(os.getenv("SystemDrive", "C:") + "\\")
         drives = [
@@ -205,10 +206,36 @@ class PlacesSidebar(QFrame):
         self.scroll.setWidget(container)
         outer_layout.addWidget(self.scroll)
 
-    def _add_section_header(self, text: str):
+    def _add_section_header(self, key: str, text: str):
         lbl = QLabel(text.upper())
         lbl.setObjectName("sidebarHeader")
         self.main_layout.addWidget(lbl)
+        self._section_headers[key] = lbl
+
+    def retranslate_ui(self):
+        """Updates translated texts of headers and navigation buttons."""
+        if "places" in self._section_headers:
+            self._section_headers["places"].setText(_("Places").upper())
+        if "drives" in self._section_headers:
+            self._section_headers["drives"].setText(_("Drives").upper())
+
+        place_labels = {
+            "home": _("Home"),
+            "desktop": _("Desktop"),
+            "documents": _("Documents"),
+            "downloads": _("Downloads"),
+            "music": _("Music"),
+            "pictures": _("Pictures"),
+            "videos": _("Videos"),
+            "trash": _("Trash"),
+            "root": _("System Drive"),
+        }
+        for loc_id, btn in self._nav_buttons.items():
+            if loc_id in place_labels:
+                btn.setText(f"  {place_labels[loc_id]}")
+            elif loc_id.startswith("drive_"):
+                letter = loc_id[6:]
+                btn.setText(f"  {_('Drive')} ({letter}:)")
 
     def _create_nav_button(self, loc_id: str, title: str, icon_name: str, path: Path) -> SidebarNavButton:
         btn = SidebarNavButton(loc_id, title, icon_name, path, parent=self)

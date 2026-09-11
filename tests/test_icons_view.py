@@ -30,6 +30,7 @@ class TestIconsViewAndThemes(unittest.TestCase):
         self.orig_size = config.get("desktop.iconSize", 44)
         self.orig_home = config.get("desktop.showHome", True)
         self.orig_trash = config.get("desktop.showTrash", True)
+        SvgIconHelper._current_theme = "vitre-default"
 
     def tearDown(self):
         # Restore original settings
@@ -170,6 +171,120 @@ class TestIconsViewAndThemes(unittest.TestCase):
         self.assertTrue(config.get("desktop.showTrash"))
         self.assertIn(True, trash_events)
 
+    def test_icons_view_i18n_retranslate(self):
+        from src.vitre_shell.i18n import set_language, _
+        view = IconsView()
+
+        # Turkish verification
+        set_language("tr")
+        view.retranslate_ui()
+        self.assertEqual(view.title_lbl.text(), "Simgeler & Simge Paketleri")
+        self.assertIn("Aktif", view.lbl_active_pill.text())
+        self.assertEqual(view.sec_vitre.text(), "Vitre Simge Paketleri")
+        self.assertEqual(view.sec_sys.text(), "Sistem Simge Paketleri")
+        self.assertEqual(view.combo_sys.itemText(0), "Varsayılan Vitre Temaları Kullanılsın")
+        if view.combo_sys.count() > 1:
+            self.assertIn("(Sistem)", view.combo_sys.itemText(1))
+        self.assertEqual(view.sec_dt.text(), "Masaüstü ve Görünüm Tercihleri")
+        self.assertEqual(view.combo_size.itemText(0), "Küçük (36px)")
+        self.assertEqual(view.combo_size.itemText(1), "Standart (44px)")
+        self.assertEqual(view.combo_size.itemText(2), "Büyük (56px)")
+
+        card_def = view.pack_cards.get("vitre-default")
+        self.assertIsNotNone(card_def)
+        self.assertEqual(card_def.title_lbl.text(), "Vitre Modern")
+        self.assertIn("Varsayılan", card_def.badge_lbl.text())
+        self.assertIn("cam estetiği", card_def.desc_lbl.text())
+
+        # Test system theme selection pill in Turkish
+        view._update_selection_indicators("system:Adwaita")
+        self.assertIn("Aktif", view.lbl_active_pill.text())
+        self.assertIn("(Sistem)", view.lbl_active_pill.text())
+
+        # English verification
+        set_language("en")
+        view.retranslate_ui()
+        self.assertEqual(view.title_lbl.text(), "Icons & Icon Themes")
+        self.assertIn("Active", view.lbl_active_pill.text())
+        self.assertEqual(view.sec_vitre.text(), "Vitre Icon Themes")
+        self.assertEqual(view.sec_sys.text(), "System Icon Themes")
+        self.assertEqual(view.combo_sys.itemText(0), "Use Default Vitre Themes")
+        if view.combo_sys.count() > 1:
+            self.assertIn("(System)", view.combo_sys.itemText(1))
+        self.assertEqual(view.sec_dt.text(), "Desktop & View Preferences")
+        self.assertEqual(view.combo_size.itemText(0), "Small (36px)")
+        self.assertEqual(view.combo_size.itemText(1), "Standard (44px)")
+        self.assertEqual(view.combo_size.itemText(2), "Large (56px)")
+
+        card_def = view.pack_cards.get("vitre-default")
+        self.assertIsNotNone(card_def)
+        self.assertEqual(card_def.title_lbl.text(), "Vitre Modern")
+        self.assertIn("Default", card_def.badge_lbl.text())
+        self.assertIn("glass aesthetics", card_def.desc_lbl.text())
+
+        # Test system theme selection pill in English
+        view._update_selection_indicators("system:Adwaita")
+        self.assertIn("Active", view.lbl_active_pill.text())
+        # Norwegian verification
+        set_language("no")
+        view.retranslate_ui()
+        self.assertEqual(view.title_lbl.text(), "Ikoner og ikontemaer")
+        self.assertIn("Aktiv", view.lbl_active_pill.text())
+        self.assertEqual(view.sec_vitre.text(), "Vitre-ikontemaer")
+        self.assertEqual(view.sec_sys.text(), "System-ikontemaer")
+        self.assertEqual(view.combo_sys.itemText(0), "Bruk standard Vitre-temaer")
+        self.assertEqual(view.sec_dt.text(), "Skrivebords- og visningsinnstillinger")
+        self.assertEqual(view.combo_size.itemText(0), "Liten (36px)")
+        self.assertEqual(view.combo_size.itemText(2), "Stor (56px)")
+        self.assertEqual(view.row_home.title_lbl.text(), "Hjemmemappeikon")
+        self.assertEqual(view.row_trash.title_lbl.text(), "Papirkurvikon")
+
+        card_def = view.pack_cards.get("vitre-default")
+        self.assertEqual(card_def._showcase_items[0][2].text(), "Mappe")
+        self.assertEqual(card_def._showcase_items[1][2].text(), "Bilde")
+
+        # Restore Turkish
+        set_language("tr")
+
+    def test_all_icon_keys_in_all_30_languages(self):
+        from src.vitre_locales.catalogs import CATALOG
+        required_icon_keys = [
+            "Icons & Icon Themes",
+            "Customize theme preferences for desktop, file manager and dock.",
+            "Active",
+            "Vitre Icon Themes",
+            "System Icon Themes",
+            "Use Default Vitre Themes",
+            "Installed System Themes",
+            "System icon packages under /usr/share/icons",
+            "Desktop & View Preferences",
+            "Desktop Icon Size",
+            "Pixel size of desktop icons",
+            "Small",
+            "Standard",
+            "Large",
+            "Home Folder Icon",
+            "Show Home folder shortcut on desktop",
+            "Trash Icon",
+            "Show Trash shortcut on desktop",
+            "Vitre Modern",
+            "Vitre Neon",
+            "Vitre Pastel",
+            "Vitre glass aesthetics, refined cyan and balanced vector lines",
+            "Futuristic cyber colors, electric glow and high-contrast neon tones",
+            "Warm honey yellow folders, mint and peach accents, matte minimalist design",
+            "Cyber / Neon",
+            "Pastel / Minimal",
+            "System",
+            "System Tools",
+            "System icon theme",
+        ]
+        for lang, cat in CATALOG.items():
+            for key in required_icon_keys:
+                self.assertIn(key, cat, f"Language '{lang}' is missing key '{key}'")
+                self.assertTrue(bool(cat[key]), f"Language '{lang}' has empty value for key '{key}'")
+
 
 if __name__ == "__main__":
     unittest.main()
+

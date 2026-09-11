@@ -70,6 +70,18 @@ def unsubscribe(callback) -> None:
     get_default_manager().unsubscribe(callback)
 
 
+def format_localized_date(dt=None, fmt=None, lang=None) -> str:
+    """Formats a date/time using the active or specified Vitre locale."""
+    from src.vitre_locales.core import format_localized_date as _fld
+    return _fld(dt, fmt, lang)
+
+
+def format_localized_time(dt=None, fmt=None, lang=None) -> str:
+    """Formats a time using the active or specified Vitre locale."""
+    from src.vitre_locales.core import format_localized_time as _flt
+    return _flt(dt, fmt, lang)
+
+
 __all__ = [
     "_",
     "ngettext",
@@ -80,6 +92,8 @@ __all__ = [
     "is_rtl",
     "subscribe",
     "unsubscribe",
+    "format_localized_date",
+    "format_localized_time",
     "LocaleManager",
     "get_default_manager",
     "CATALOG",
