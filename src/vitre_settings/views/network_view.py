@@ -72,7 +72,7 @@ class NetworkView(QWidget):
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
-        self.sub_lbl = QLabel(_("Wi-Fi ağları, Ethernet bağlantıları, IP yapılandırması ve internet erişimi"))
+        self.sub_lbl = QLabel(_("Wi-Fi networks, Ethernet connections, IP configuration and internet access"))
         self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
         info_col.addWidget(self.sub_lbl)
         b_layout.addLayout(info_col)
@@ -80,22 +80,22 @@ class NetworkView(QWidget):
         layout.addWidget(self.banner)
 
         # 2. Wi-Fi Section
-        self.sec_wifi = QLabel("Kablosuz Ağ (Wi-Fi)")
+        self.sec_wifi = QLabel(_("Wireless Network (Wi-Fi)"))
         self.sec_wifi.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_wifi)
 
         card_wifi = SettingCard(theme=self.theme)
         self.sw_wifi = ToggleSwitch(is_wifi_on)
         self.sw_wifi.toggled.connect(self._on_toggle_wifi)
-        row_wifi = SettingRow("Wi-Fi", "Kablosuz ağları ara ve otomatik bağlan", self.sw_wifi, theme=self.theme)
+        row_wifi = SettingRow(_("Wi-Fi"), _("Search for wireless networks and connect automatically"), self.sw_wifi, theme=self.theme)
         card_wifi.add_widget(row_wifi)
 
         if is_wifi_on:
             card_wifi.add_separator()
 
             # Connected Network Item (if connected)
-            if is_connected and active_ssid not in ("Bağlı Değil", "Bağlantı Yok", "Kapalı"):
-                lbl_connected = QLabel("BAĞLI AĞ")
+            if is_connected and active_ssid not in ("Bağlı Değil", "Bağlantı Yok", "Kapalı", "Disconnected", "No Connection", "Off"):
+                lbl_connected = QLabel(_("CONNECTED NETWORK"))
                 lbl_connected.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {tokens['text_muted']}; letter-spacing: 0.5px; background: transparent; border: none;")
                 card_wifi.add_widget(lbl_connected)
 
@@ -128,13 +128,17 @@ class NetworkView(QWidget):
                 c_title_row = QHBoxLayout()
                 c_title = QLabel(active_ssid)
                 c_title.setStyleSheet(f"font-size: 13.5px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-                c_badge = StatusBadge("Bağlı", "success", theme=self.theme)
+                c_badge = StatusBadge(_("Connected"), "success", theme=self.theme)
                 c_title_row.addWidget(c_title)
                 c_title_row.addWidget(c_badge)
                 c_title_row.addStretch(1)
                 c_info.addLayout(c_title_row)
 
-                sig_str = f"Sinyal: %{network_service.signal_strength} • IP: {hw_info['ipv4']} • Ağ Geçidi: {hw_info['gateway']}"
+                sig_str = _("Signal: {signal}% • IP: {ip} • Gateway: {gateway}").format(
+                    signal=network_service.signal_strength,
+                    ip=hw_info.get("ipv4", "192.168.1.105"),
+                    gateway=hw_info.get("gateway", "192.168.1.1"),
+                )
                 c_sub = QLabel(sig_str)
                 c_sub.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
                 c_sub.setWordWrap(True)
@@ -143,7 +147,7 @@ class NetworkView(QWidget):
                 c_info.addWidget(c_sub)
                 cf_layout.addLayout(c_info, 1)
 
-                btn_disc = QPushButton("  Bağlantıyı Kes")
+                btn_disc = QPushButton(format_btn_text(_("Disconnect")))
                 btn_disc.setStyleSheet(f"""
                     QPushButton {{
                         background: {tokens['danger_bg']};
@@ -169,12 +173,13 @@ class NetworkView(QWidget):
 
             # Available networks header
             avail_header = QHBoxLayout()
-            lbl_avail = QLabel("KULLANILABİLİR AĞLAR")
+            lbl_avail = QLabel(_("AVAILABLE NETWORKS"))
             lbl_avail.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {tokens['text_muted']}; letter-spacing: 0.5px; background: transparent; border: none;")
             avail_header.addWidget(lbl_avail)
             avail_header.addStretch(1)
 
-            self.btn_refresh = QPushButton("Yenile" if not self.wifi_scanning else "Taranıyor...")
+            refresh_txt = _("Refresh") if not self.wifi_scanning else _("Scanning...")
+            self.btn_refresh = QPushButton(format_btn_text(refresh_txt))
             self.btn_refresh.setStyleSheet(f"""
                 QPushButton {{
                     background: {tokens['btn_bg']};
@@ -202,15 +207,16 @@ class NetworkView(QWidget):
             nets = network_service.available_networks or [
                 {"ssid": "Ofis-Guest-5G", "signal": 80, "security": "WPA2", "connected": False},
                 {"ssid": "Fiber_Net_Home", "signal": 65, "security": "WPA3", "connected": False},
-                {"ssid": "TurkTelekom_WiFi_Free", "signal": 45, "security": "Açık", "connected": False},
+                {"ssid": "TurkTelekom_WiFi_Free", "signal": 45, "security": "Open", "connected": False},
             ]
             for n in nets:
                 if is_connected and n.get("ssid") == active_ssid:
                     continue
-                net_name = n.get("ssid", "Bilinmeyen Ağ")
+                net_name = n.get("ssid", _("Unknown Network"))
                 sec = n.get("security", "WPA2")
+                sec_disp = _("Open") if str(sec).strip().lower() in ("açık", "open") else sec
                 sig = n.get("signal", 50)
-                sub_txt = f"%{sig} | {sec}"
+                sub_txt = f"{sig}% • {sec_disp}"
                 icon = "wifi"
                 net_row = self._create_network_item(net_name, sub_txt, icon, sec, tokens)
                 card_wifi.add_widget(net_row)
@@ -218,48 +224,54 @@ class NetworkView(QWidget):
         layout.addWidget(card_wifi)
 
         # 3. Ethernet Section
-        self.sec_eth = QLabel("Kablolu Ağ (Ethernet)")
+        self.sec_eth = QLabel(_("Wired Network (Ethernet)"))
         self.sec_eth.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_eth)
 
         card_eth = SettingCard(theme=self.theme)
-        eth_badge = "Bağlı" if "UP" in hw_info.get("ethernet_status", "") else "Bağlı Değil"
-        eth_sub = f"Durum: {hw_info.get('ethernet_status', 'eth0')} | MAC: {hw_info.get('mac', '')} | Sürücü: {hw_info.get('driver', '')}"
-        eth_item = self._create_device_item("network", "Ethernet Arayüzü", eth_sub, "Özellikler", eth_badge, tokens)
+        is_eth_up = "UP" in hw_info.get("ethernet_status", "")
+        eth_badge_str = _("Connected") if is_eth_up else _("Disconnected")
+        eth_sub = _("Status: {status} • MAC: {mac} • Driver: {driver}").format(
+            status=hw_info.get("ethernet_status", "eth0"),
+            mac=hw_info.get("mac", ""),
+            driver=hw_info.get("driver", ""),
+        )
+        eth_item = self._create_device_item("network", _("Ethernet Interface"), eth_sub, _("Properties"), eth_badge_str, tokens)
         card_eth.add_widget(eth_item)
         layout.addWidget(card_eth)
 
         # 4. VPN Section
-        self.sec_vpn = QLabel("Sanal Özel Ağ (VPN)")
+        self.sec_vpn = QLabel(_("Virtual Private Network (VPN)"))
         self.sec_vpn.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_vpn)
 
         card_vpn = SettingCard(theme=self.theme)
         self.sw_vpn = ToggleSwitch(False)
-        row_vpn = SettingRow("VPN Bağlantısı", "Güvenli şifreli ağ tüneli (WireGuard / OpenVPN)", self.sw_vpn, theme=self.theme)
+        row_vpn = SettingRow(_("VPN Connection"), _("Secure encrypted network tunnel (WireGuard / OpenVPN)"), self.sw_vpn, theme=self.theme)
         card_vpn.add_widget(row_vpn)
         layout.addWidget(card_vpn)
 
         # 5. Mobile Hotspot & Airplane Mode
-        self.sec_hotspot = QLabel("Mobil Etkin Nokta ve Uçak Modu")
+        self.sec_hotspot = QLabel(_("Mobile Hotspot and Airplane Mode"))
         self.sec_hotspot.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_hotspot)
 
         card_modes = SettingCard(theme=self.theme)
         self.sw_hotspot = ToggleSwitch(network_service.hotspot_enabled)
         self.sw_hotspot.toggled.connect(self._on_toggle_hotspot)
-        row_hotspot = SettingRow("İnternet Paylaşımı (Hotspot)", "Ağ Adı: Artan Linux-Hotspot • Wi-Fi Paylaşımı", self.sw_hotspot, theme=self.theme)
+        hotspot_sub = _("Network Name: {name} • Wi-Fi Sharing").format(name="Artan Linux-Hotspot")
+        row_hotspot = SettingRow(_("Mobile Hotspot"), hotspot_sub, self.sw_hotspot, theme=self.theme)
         card_modes.add_widget(row_hotspot)
         card_modes.add_separator()
 
         self.sw_airplane = ToggleSwitch(network_service.airplane_mode)
         self.sw_airplane.toggled.connect(self._on_toggle_airplane)
-        row_airplane = SettingRow("Uçak Modu", "Wi-Fi, Bluetooth ve tüm kablosuz iletişimi anında kapatır", self.sw_airplane, theme=self.theme)
+        row_airplane = SettingRow(_("Airplane Mode"), _("Disables Wi-Fi, Bluetooth and all wireless communication"), self.sw_airplane, theme=self.theme)
         card_modes.add_widget(row_airplane)
         layout.addWidget(card_modes)
 
         # 6. Advanced Hardware & Network Info Card
-        self.sec_adv = QLabel("Gelişmiş Ağ ve Donanım Bilgileri")
+        self.sec_adv = QLabel(_("Advanced Network & Hardware Details"))
         self.sec_adv.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_adv)
 
@@ -272,14 +284,14 @@ class NetworkView(QWidget):
         adv_grid.setColumnStretch(3, 1)
 
         adv_data = [
-            ("IPv4 Adresi:", hw_info.get("ipv4", "192.168.1.105")),
-            ("Alt Ağ Maskesi:", hw_info.get("subnet", "255.255.255.0")),
-            ("Ağ Geçidi (Gateway):", hw_info.get("gateway", "192.168.1.1")),
-            ("DNS Sunucuları:", hw_info.get("dns", "1.1.1.1, 8.8.8.8")),
-            ("Fiziksel MAC:", hw_info.get("mac", "00:E0:4C:68:01:23")),
-            ("Donanım Adaptörü:", hw_info.get("adapter", "Intel Wi-Fi 6 AX201 160MHz")),
-            ("Kernel Sürücüsü:", hw_info.get("driver", "iwlwifi (Debian Linux)")),
-            ("Bağlantı Türü:", network_service.connection_type.upper()),
+            (_("IPv4 Address:"), hw_info.get("ipv4", "192.168.1.105")),
+            (_("Subnet Mask:"), hw_info.get("subnet", "255.255.255.0")),
+            (_("Gateway:"), hw_info.get("gateway", "192.168.1.1")),
+            (_("DNS Servers:"), hw_info.get("dns", "1.1.1.1, 8.8.8.8")),
+            (_("Physical MAC:"), hw_info.get("mac", "00:E0:4C:68:01:23")),
+            (_("Hardware Adapter:"), hw_info.get("adapter", "Intel Wi-Fi 6 AX201 160MHz")),
+            (_("Kernel Driver:"), hw_info.get("driver", "iwlwifi (Debian Linux)")),
+            (_("Connection Type:"), network_service.connection_type.upper()),
         ]
 
         for idx, (label, val) in enumerate(adv_data):
@@ -336,13 +348,13 @@ class NetworkView(QWidget):
         info.setSpacing(2)
         t_lbl = QLabel(name)
         t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
-        s_lbl = QLabel(f"Sinyal: {sub}")
+        s_lbl = QLabel(_("Signal: {sub}").format(sub=sub))
         s_lbl.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         info.addWidget(t_lbl)
         info.addWidget(s_lbl)
         layout.addLayout(info, 1)
 
-        btn = QPushButton("  Bağlan")
+        btn = QPushButton(format_btn_text(_("Connect")))
         btn.setStyleSheet(f"""
             QPushButton {{
                 background: {tokens['btn_bg']};
@@ -398,7 +410,8 @@ class NetworkView(QWidget):
         t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         title_row.addWidget(t_lbl)
         if badge_txt:
-            b = StatusBadge(badge_txt, "success" if badge_txt == "Bağlı" else "info", theme=self.theme)
+            is_connected_badge = badge_txt in (_("Connected"), "Bağlı", "Connected")
+            b = StatusBadge(badge_txt, "success" if is_connected_badge else "info", theme=self.theme)
             title_row.addWidget(b)
         title_row.addStretch(1)
         info.addLayout(title_row)
@@ -412,7 +425,7 @@ class NetworkView(QWidget):
         layout.addLayout(info, 1)
 
         if action_txt:
-            btn = QPushButton(f"  {action_txt}")
+            btn = QPushButton(format_btn_text(action_txt))
             btn.setStyleSheet(f"""
                 QPushButton {{
                     background: {tokens['btn_bg']};
@@ -441,6 +454,10 @@ class NetworkView(QWidget):
             self.theme = theme
         self._init_ui()
 
+    def retranslate_ui(self):
+        """Retranslate entire view on dynamic locale change."""
+        self._init_ui()
+
     def _on_toggle_vpn(self, vpn_name: str, enable: bool):
         network_service.connect_vpn(vpn_name)
         self._init_ui()
@@ -465,7 +482,12 @@ class NetworkView(QWidget):
         pwd = ""
         if security.lower() not in ("open", "açık"):
             from PySide6.QtWidgets import QInputDialog, QLineEdit
-            pwd, ok = QInputDialog.getText(self, "Ağa Bağlan", f"'{ssid}' ağı için Wi-Fi şifresi girin:", QLineEdit.Password)
+            pwd, ok = QInputDialog.getText(
+                self,
+                _("Connect to Network"),
+                _("Enter Wi-Fi password for '{ssid}':").format(ssid=ssid),
+                QLineEdit.Password,
+            )
             if not ok:
                 return
         network_service.connect_wifi(ssid, pwd)
@@ -473,7 +495,7 @@ class NetworkView(QWidget):
 
     def _on_refresh_wifi(self):
         self.wifi_scanning = True
-        self.btn_refresh.setText("Taranıyor...")
+        self.btn_refresh.setText(format_btn_text(_("Scanning...")))
         QTimer.singleShot(100, self._do_wifi_scan)
 
     def _do_wifi_scan(self):

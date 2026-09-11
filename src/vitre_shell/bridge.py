@@ -116,6 +116,8 @@ class ServiceBridge(QObject):
             session_service.logout()
         elif action == "lock":
             session_service.lock_screen()
+        elif action == "switch_user":
+            session_service.switch_user()
 
     # ---- snapshot ----
     def snapshot(self) -> dict:

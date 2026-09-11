@@ -107,13 +107,15 @@ class TerminalSettingsDialog(QMainWindow):
     remains interactive and window doesn't hide on focus loss.
     """
     def __init__(self, parent=None):
-        # Resolve desktop parent so settings dialog lives on the desktop canvas and never hides behind it
+        # Resolve desktop and parent container
         desktop = None
+        parent_container = None
         curr = parent
         while curr:
             try:
                 from src.vitre_shell.window_manager.container import VitreWindowContainer
                 if isinstance(curr, VitreWindowContainer):
+                    parent_container = curr
                     desktop = curr.parentWidget()
                     break
                 if hasattr(curr, "window_manager") or hasattr(curr, "bridge"):
@@ -123,7 +125,12 @@ class TerminalSettingsDialog(QMainWindow):
                 pass
             curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
         if not desktop and parent:
-            desktop = parent.window()
+            desktop = parent.window() if hasattr(parent, "window") else None
+
+        if not parent_container and desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
+            wm = desktop.window_manager
+            if hasattr(wm, "active_window") and wm.active_window:
+                parent_container = wm.active_window
 
         super().__init__(desktop or parent)
         self.config = terminal_config
@@ -158,18 +165,9 @@ class TerminalSettingsDialog(QMainWindow):
         self._update_preview_text()
 
         # Connect to parent VitreWindowContainer
-        self._parent_container = None
-        curr = parent
-        while curr:
-            try:
-                from src.vitre_shell.window_manager.container import VitreWindowContainer
-                if isinstance(curr, VitreWindowContainer):
-                    self._parent_container = curr
-                    curr.register_child_dialog(self, is_modal=False)
-                    break
-            except Exception:
-                pass
-            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+        self._parent_container = parent_container
+        if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
+            self._parent_container.register_child_dialog(self, is_modal=False)
 
     # QDialog compatibility shims (now QWidget-based)
     def accept(self):
@@ -435,8 +433,27 @@ class TerminalSettingsDialog(QMainWindow):
                     _cb.update_theme()
             except Exception:
                 pass
+
+        # Install focus & raise filter recursively so clicks on dialog elements bring it to front
+        self.installEventFilter(self)
+        self.root.installEventFilter(self)
+        for child in self.findChildren(QWidget):
+            child.installEventFilter(self)
+
         # Re-polish
         self.update()
+
+    def childEvent(self, event):
+        super().childEvent(event)
+        if event.type() == QEvent.Type.ChildAdded and event.child().isWidgetType():
+            event.child().installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
+            self.raise_()
+            if hasattr(self, "activateWindow"):
+                self.activateWindow()
+        return super().eventFilter(watched, event)
 
     # --------------------------------------------------------------------------- #
     # TAB 1: Themes & Appearance
@@ -933,6 +950,9 @@ class TerminalSettingsDialog(QMainWindow):
         event.accept()
 
     def mousePressEvent(self, event):
+        self.raise_()
+        if hasattr(self, "activateWindow"):
+            self.activateWindow()
         if event.button() == Qt.MouseButton.LeftButton:
             pos = event.pos()
             edge = self._get_resize_edge(pos)
@@ -1023,6 +1043,8 @@ class TerminalSettingsDialog(QMainWindow):
                 cy = (p.height() - self.height()) // 2
                 self.move(max(10, cx), max(40, cy))
         self.raise_()
+        if hasattr(self, "activateWindow"):
+            self.activateWindow()
         self.update()
         if hasattr(self, "_parent_container") and self._parent_container:
             self._parent_container.register_child_dialog(self, is_modal=False)

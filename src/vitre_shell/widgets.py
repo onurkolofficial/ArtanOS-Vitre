@@ -2259,8 +2259,22 @@ class WindowPreviewPopup(QFrame):
     def show_previews(self, windows, anchor: Union[QWidget, QPoint]):
         self._hide_timer.stop()
 
+        # Hide any tooltip immediately when preview is opened
+        try:
+            from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+            VitreToolTipManager.hide_tooltip(immediate=True)
+        except Exception:
+            pass
+        QToolTip.hideText()
+
+        if self._anchor_widget and self._anchor_widget != anchor:
+            if hasattr(self._anchor_widget, "_preview_visible"):
+                self._anchor_widget._preview_visible = False
+
         if isinstance(anchor, QWidget):
             self._anchor_widget = anchor
+            if hasattr(self._anchor_widget, "_preview_visible"):
+                self._anchor_widget._preview_visible = True
         else:
             self._anchor_widget = None
 
@@ -2371,6 +2385,11 @@ class WindowPreviewPopup(QFrame):
         if self._anchor_widget and hasattr(self._anchor_widget, "_preview_visible"):
             self._anchor_widget._preview_visible = False
 
+    def hideEvent(self, event):
+        if self._anchor_widget and hasattr(self._anchor_widget, "_preview_visible"):
+            self._anchor_widget._preview_visible = False
+        super().hideEvent(event)
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -2445,6 +2464,12 @@ class DockAppButton(QPushButton):
             if self.instance_count > 0 or getattr(self, "_preview_visible", False):
                 event.accept()
                 return True
+            desktop = self.window()
+            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+            if popup and popup.isVisible():
+                if getattr(popup, "_anchor_widget", None) == self:
+                    event.accept()
+                    return True
         return super().event(event)
 
     def enterEvent(self, event):
@@ -2478,6 +2503,11 @@ class DockAppButton(QPushButton):
 
     def _show_window_preview(self):
         # Hide any existing tooltip bubble immediately
+        try:
+            from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+            VitreToolTipManager.hide_tooltip(immediate=True)
+        except Exception:
+            pass
         QToolTip.hideText()
 
         desktop = self.window()
@@ -5255,13 +5285,13 @@ class Launcher(QWidget):
         from src.vitre_shell.services.session import session_service
         menu = QVitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
-        a_lock = menu.addAction(SvgIconHelper.icon("lock", "#ffffff", 16), "Ekranı Kilitle (Super+L)")
-        a_switch = menu.addAction(SvgIconHelper.icon("user", "#ffffff", 16), "Kullanıcı Değiştir")
-        a_logout = menu.addAction(SvgIconHelper.icon("log_out", "#ffffff", 16), "Oturumu Kapat")
+        a_lock = menu.addAction(SvgIconHelper.icon("lock", "#ffffff", 16), _("Lock Screen (Super+L)"))
+        a_switch = menu.addAction(SvgIconHelper.icon("user", "#ffffff", 16), _("Switch User"))
+        a_logout = menu.addAction(SvgIconHelper.icon("log_out", "#ffffff", 16), _("Log Out"))
         menu.addSeparator()
-        a_suspend = menu.addAction(SvgIconHelper.icon("moon", "#ffffff", 16), "Uyku Modu (Suspend)")
-        a_reboot = menu.addAction(SvgIconHelper.icon("refresh", "#ffffff", 16), "Yeniden Başlat")
-        a_power = menu.addAction(SvgIconHelper.icon("power", "#f87171", 16), "Bilgisayarı Kapat")
+        a_suspend = menu.addAction(SvgIconHelper.icon("moon", "#ffffff", 16), _("Sleep (Suspend)"))
+        a_reboot = menu.addAction(SvgIconHelper.icon("refresh", "#ffffff", 16), _("Restart"))
+        a_power = menu.addAction(SvgIconHelper.icon("power", "#f87171", 16), _("Shut Down"))
 
         pos = self.power_btn.mapToGlobal(QPoint(0, -180))
         act = menu.exec(pos)

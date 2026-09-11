@@ -614,6 +614,41 @@ class VitreToolTipFilter(QObject):
                     if anchor is not None:
                         target_widget = anchor
 
+                    # CRITICAL: Suppress tooltip if dock preview is visible or app is actively running.
+                    # Inactive applications (instance_count == 0, preview closed) will still display tooltips normally.
+                    if (
+                        getattr(target_widget, "_preview_visible", False) or
+                        getattr(target_widget, "instance_count", 0) > 0
+                    ):
+                        VitreToolTipManager.hide_tooltip(immediate=True)
+                        event.accept()
+                        return True
+
+                    # Check if dock preview popup is visible on desktop for dock items
+                    desktop = target_widget.window() if hasattr(target_widget, "window") else None
+                    popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+                    if popup and popup.isVisible():
+                        if (
+                            getattr(popup, "_anchor_widget", None) == target_widget or
+                            getattr(target_widget, "objectName", lambda: "")() == "dockAppBtn"
+                        ):
+                            VitreToolTipManager.hide_tooltip(immediate=True)
+                            event.accept()
+                            return True
+
+                    # Suppress tooltips if hovering inside the preview popup itself (unless it's an explicit action button like close)
+                    curr_p = watched
+                    while curr_p is not None:
+                        if getattr(curr_p, "objectName", lambda: "")() == "windowPreviewPopup":
+                            if not isinstance(watched, QPushButton):
+                                VitreToolTipManager.hide_tooltip(immediate=True)
+                                event.accept()
+                                return True
+                            break
+                        if curr_p.isWindow():
+                            break
+                        curr_p = curr_p.parentWidget()
+
                     global_pos = None
                     if hasattr(event, "globalPosition"):
                         global_pos = event.globalPosition().toPoint()

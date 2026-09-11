@@ -14,14 +14,22 @@ import logging
 from pathlib import Path
 from typing import Any, Optional, List, Dict, Union, Tuple
 
+# Suppress Qt font database OpenType script warnings (e.g. script 11 Arabic/Persian font warnings)
+if "QT_LOGGING_RULES" not in os.environ:
+    os.environ["QT_LOGGING_RULES"] = "qt.text.font.db=false"
+elif "qt.text.font.db=false" not in os.environ["QT_LOGGING_RULES"]:
+    os.environ["QT_LOGGING_RULES"] += ";qt.text.font.db=false"
+
 logger = logging.getLogger("Artan Linux.Shell")
 
 from PySide6.QtWidgets import (
     QApplication, QWidget, QGraphicsScene, QGraphicsPixmapItem, QGraphicsBlurEffect,
     QRubberBand,
 )
-from PySide6.QtCore import Qt, QSize, QPoint, QRectF, QRect, QEvent, QObject
+from PySide6.QtCore import Qt, QSize, QPoint, QRectF, QRect, QEvent, QObject, QLoggingCategory
 from PySide6.QtGui import QGuiApplication, QShortcut, QKeySequence, QPixmap, QImage, QAction, QPainter
+
+QLoggingCategory.setFilterRules("qt.text.font.db=false\nqt.text.font.db.warning=false")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -1085,6 +1093,7 @@ class Desktop(QWidget):
         menu.add_action(_("Shut Down"), lambda: self.bridge.power_action("poweroff"), icon_name="power")
         menu.addSeparator()
         menu.add_action(_("Lock Screen"), lambda: self.bridge.power_action("lock"), icon_name="lock")
+        menu.add_action(_("Switch User"), lambda: self.bridge.power_action("switch_user"), icon_name="user")
         menu.add_action(_("Log Out"), lambda: self.bridge.power_action("logout"), icon_name="log_out")
         menu.exec(global_pos)
 

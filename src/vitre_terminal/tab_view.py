@@ -225,26 +225,41 @@ class VitreTabView(QWidget):
     def open_settings(self):
         """Displays non-modal terminal settings window."""
         from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
+        # Find host container or window
+        container = None
+        curr = self
+        while curr:
+            try:
+                from src.vitre_shell.window_manager.container import VitreWindowContainer
+                if isinstance(curr, VitreWindowContainer):
+                    container = curr
+                    break
+            except Exception:
+                pass
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+
+        target_host = container or self.parentWidget() or self
         # Reuse window's dialog if already open
         try:
-            win = self.window()
-            if hasattr(win, '_settings_dlg') and win._settings_dlg is not None:
+            if hasattr(target_host, '_settings_dlg') and target_host._settings_dlg is not None:
                 try:
-                    if win._settings_dlg.isVisible():
-                        win._settings_dlg.raise_()
-                        win._settings_dlg.activateWindow()
+                    if target_host._settings_dlg.isVisible():
+                        target_host._settings_dlg.show()
+                        target_host._settings_dlg.raise_()
+                        target_host._settings_dlg.activateWindow()
                         return
                 except RuntimeError:
                     pass
         except Exception:
             pass
-        parent_win = self.window() if isinstance(self.window(), QWidget) else self
-        dlg = TerminalSettingsDialog(parent_win)
+
+        dlg = TerminalSettingsDialog(container or self)
         try:
-            if hasattr(parent_win, '_settings_dlg'):
-                parent_win._settings_dlg = dlg
+            target_host._settings_dlg = dlg
         except Exception:
             pass
+        if container and hasattr(container, "register_child_dialog"):
+            container.register_child_dialog(dlg, is_modal=False)
         dlg.show()
         try:
             dlg.raise_()

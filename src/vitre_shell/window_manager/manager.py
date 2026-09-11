@@ -50,6 +50,35 @@ class VitreWindowManager(QObject):
         except Exception:
             pass
 
+        try:
+            from src.vitre_shell.i18n import subscribe
+            subscribe(self.retranslate_windows)
+        except Exception:
+            pass
+
+    def retranslate_windows(self, lang_code: Optional[str] = None):
+        """Retranslates titles and titlebars of all open window containers on language change."""
+        try:
+            from src.vitre_shell.i18n import _
+            app_titles = {
+                "vitre-settings": lambda: f"{_('Vitre Settings')} - {_('Control Center')}",
+                "vitre-terminal": lambda: _("Terminal"),
+                "vitre-files": lambda: _("Files"),
+                "vitre-store": lambda: _("Vitre Store"),
+            }
+            for container in list(self.containers):
+                if container:
+                    try:
+                        title_factory = app_titles.get(container.app_id)
+                        if title_factory:
+                            container.set_title(title_factory())
+                        if hasattr(container, "retranslate_ui"):
+                            container.retranslate_ui()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
     def _on_shadows_changed(self, enabled: bool):
         """Updates window drop shadow effects across all open window containers."""
         for container in list(self.containers):
@@ -157,7 +186,7 @@ class VitreWindowManager(QObject):
                     dlg.show()
                     dlg.raise_()
                     dlg.update()
-                    if getattr(dlg, "_is_modal", True) and hasattr(dlg, "activateWindow"):
+                    if hasattr(dlg, "activateWindow"):
                         dlg.activateWindow()
 
         # If a specific child dialog was the target, focus it directly

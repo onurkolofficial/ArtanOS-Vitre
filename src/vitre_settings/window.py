@@ -35,7 +35,7 @@ from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
 from src.vitre_shell.theme import Theme
-from src.vitre_shell.i18n import _, set_language, get_current_language
+from src.vitre_shell.i18n import _, set_language, get_current_language, subscribe, unsubscribe
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
@@ -554,7 +554,7 @@ class GlassTitleBar(QFrame):
         self.btn_min.setToolTip(_("Minimize"))
         is_max = getattr(self.window, "_is_custom_maximized", False)
         self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
-        self.btn_close.setToolTip(_("Close"))
+        self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -791,6 +791,11 @@ class SettingsContentWidget(QWidget):
         self._init_ui()
         self._select_tab(self.current_tab)
         bus.subscribe("theme_changed", self.update_theme)
+        subscribe(self.retranslate_ui)
+        try:
+            self.destroyed.connect(lambda: unsubscribe(self.retranslate_ui))
+        except Exception:
+            pass
         cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
 
     def contextMenuEvent(self, event):
@@ -830,7 +835,7 @@ class SettingsContentWidget(QWidget):
             view = SoundView(theme=self.theme)
         elif tab_id == "language":
             view = LanguageView(theme=self.theme)
-            view.language_changed.connect(self.retranslate_ui)
+            view.language_changed.connect(self._on_language_changed)
         elif tab_id == "datetime":
             view = DatetimeView(theme=self.theme)
         elif tab_id == "users":
@@ -931,7 +936,7 @@ class SettingsContentWidget(QWidget):
         # Left Sidebar Navigation (Independent scroll without visible scrollbars)
         self.sidebar = QFrame()
         self.sidebar.setObjectName("settingsSidebar")
-        self.sidebar.setFixedWidth(255)
+        self.sidebar.setFixedWidth(265)
 
         sb_outer_layout = QVBoxLayout(self.sidebar)
         sb_outer_layout.setContentsMargins(0, 0, 0, 0)
@@ -943,6 +948,10 @@ class SettingsContentWidget(QWidget):
         self.sidebar_scroll.setFrameShape(QFrame.NoFrame)
         self.sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.sidebar_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sidebar_scroll.horizontalScrollBar().setEnabled(False)
+        self.sidebar_scroll.horizontalScrollBar().valueChanged.connect(
+            lambda v: self.sidebar_scroll.horizontalScrollBar().setValue(0) if v != 0 else None
+        )
         self.sidebar_scroll.setStyleSheet("""
             QScrollArea#settingsSidebarScroll {
                 background: transparent;
@@ -958,36 +967,39 @@ class SettingsContentWidget(QWidget):
 
         self.sidebar_content = QWidget()
         self.sidebar_content.setObjectName("settingsSidebarContent")
+        self.sidebar_content.setMaximumWidth(265)
         self.sidebar_content.setStyleSheet("QWidget#settingsSidebarContent { background: transparent; }")
 
         sb_layout = QVBoxLayout(self.sidebar_content)
-        sb_layout.setContentsMargins(10, 14, 10, 14)
-        sb_layout.setSpacing(6)
+        sb_layout.setContentsMargins(8, 12, 8, 12)
+        sb_layout.setSpacing(4)
 
         nav_items = [
-            ("home", "home", _("Home")),
-            ("network", "wifi", _("Network & Internet")),
-            ("bluetooth", "bluetooth", _("Bluetooth")),
-            ("appearance", "palette", _("Appearance & Theme")),
-            ("icons", "app", _("Icons")),
-            ("desktop", "layout", _("Desktop & Panel")),
-            ("panels", "sliders", _("Quick Settings & Notifications")),
-            ("display", "display", _("Display & Resolution")),
-            ("mouse", "mouse", _("Mouse & Touchpad")),
-            ("shortcuts", "keyboard", _("Shortcuts")),
-            ("power", "battery", _("Power Settings")),
-            ("sound", "volume_high", _("Sound & PipeWire")),
-            ("language", "language", _("Language & Input")),
-            ("datetime", "clock", _("Date & Time")),
-            ("users", "user", _("User Accounts")),
-            ("about", "info", _("About Artan Linux")),
+            ("home", "home", "Home"),
+            ("network", "wifi", "Network & Internet"),
+            ("bluetooth", "bluetooth", "Bluetooth"),
+            ("appearance", "palette", "Appearance & Theme"),
+            ("icons", "app", "Icons"),
+            ("desktop", "layout", "Desktop & Panel"),
+            ("panels", "sliders", "Quick Settings & Notifications"),
+            ("display", "display", "Display & Resolution"),
+            ("mouse", "mouse", "Mouse & Touchpad"),
+            ("shortcuts", "keyboard", "Shortcuts"),
+            ("power", "battery", "Power Settings"),
+            ("sound", "volume_high", "Sound & PipeWire"),
+            ("language", "language", "Language & Input"),
+            ("datetime", "clock", "Date & Time"),
+            ("users", "user", "User Accounts"),
+            ("about", "info", "About Artan Linux"),
         ]
 
         self._nav_items_data = nav_items
-        for tab_id, icon_name, label in nav_items:
-            escaped_label = format_btn_text(label)
+        for tab_id, icon_name, msgid in nav_items:
+            escaped_label = format_btn_text(_(msgid))
             btn = QPushButton(f"  {escaped_label}")
             btn.setObjectName("navBtn")
+            btn.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            btn.setToolTip(_(msgid))
             btn.setIcon(SvgIconHelper.fixed_icon(icon_name, "#cbd5e1", 16))
             btn.setIconSize(QSize(16, 16))
             btn.setCursor(Qt.PointingHandCursor)
@@ -1078,11 +1090,14 @@ class SettingsContentWidget(QWidget):
         btn_active_border = tokens["sidebar_btn_active_border"]
         btn_active_col = tokens["sidebar_btn_active_fg"]
 
+        is_rtl = QApplication.isRightToLeft()
+        align = "right" if is_rtl else "left"
+
         nav_style = f"""
             QPushButton#navBtn {{
-                text-align: left;
-                min-height: 40px;
-                padding: 0px 14px;
+                text-align: {align};
+                min-height: 38px;
+                padding: 0px 10px;
                 border-radius: 8px;
                 border: 1px solid transparent;
                 font-size: 13px;
@@ -1148,22 +1163,100 @@ class SettingsContentWidget(QWidget):
             if hasattr(view_widget, "update_theme"):
                 view_widget.update_theme(self.theme)
 
+    def get_window_title(self) -> str:
+        return f"{_('Vitre Settings')} - {_('Control Center')}"
+
+    def _on_language_changed(self, lang_code: str = None):
+        win = self.window()
+        if win and hasattr(win, "retranslate_ui") and win != self:
+            win.retranslate_ui(lang_code)
+        else:
+            self.retranslate_ui(lang_code)
+
     def retranslate_ui(self, lang_code: str = None):
+        # Keep sidebar strictly aligned without horizontal offset
+        if hasattr(self, "sidebar_scroll") and self.sidebar_scroll:
+            try:
+                self.sidebar_scroll.horizontalScrollBar().setValue(0)
+            except Exception:
+                pass
+
+        # Update host container / window title
+        new_title = self.get_window_title()
+        p = self.parent()
+        while p:
+            if hasattr(p, "set_title") and callable(p.set_title):
+                try:
+                    p.set_title(new_title)
+                except Exception:
+                    pass
+                break
+            if isinstance(p, QMainWindow) or (hasattr(p, "isWindow") and p.isWindow()):
+                try:
+                    p.setWindowTitle(new_title)
+                except Exception:
+                    pass
+                break
+            p = p.parent()
+
         self.search_input.setPlaceholderText(_("Search settings…"))
         tokens = get_theme_tokens(self.theme)
-        for tab_id, icon_name, label_text in self._nav_items_data:
+        is_rtl = QApplication.isRightToLeft()
+        align = "right" if is_rtl else "left"
+        btn_col = tokens["sidebar_btn_fg"]
+        btn_hover_bg = tokens["sidebar_btn_hover"]
+        btn_active_bg = tokens["sidebar_btn_active_bg"]
+        btn_active_border = tokens["sidebar_btn_active_border"]
+        btn_active_col = tokens["sidebar_btn_active_fg"]
+
+        nav_style = f"""
+            QPushButton#navBtn {{
+                text-align: {align};
+                min-height: 38px;
+                padding: 0px 10px;
+                border-radius: 8px;
+                border: 1px solid transparent;
+                font-size: 13px;
+                font-weight: 500;
+                color: {btn_col};
+                background: transparent;
+            }}
+            QPushButton#navBtn:hover {{
+                color: {btn_active_col};
+                background: {btn_hover_bg};
+            }}
+            QPushButton#navBtn[active="true"] {{
+                color: {btn_active_col};
+                font-weight: 600;
+                background: {btn_active_bg};
+                border: 1px solid {btn_active_border};
+            }}
+        """
+
+        for tab_id, icon_name, msgid in self._nav_items_data:
             if tab_id in self._nav_buttons:
-                escaped_text = format_btn_text(_(label_text))
+                escaped_text = format_btn_text(_(msgid))
                 self._nav_buttons[tab_id].setText(f"  {escaped_text}")
+                self._nav_buttons[tab_id].setToolTip(_(msgid))
+                self._nav_buttons[tab_id].setStyleSheet(nav_style)
                 is_active = (tab_id == self.current_tab)
                 icon_color = tokens["sidebar_btn_active_fg"] if is_active else tokens["sidebar_btn_fg"]
                 self._nav_buttons[tab_id].setIcon(SvgIconHelper.fixed_icon(icon_name, icon_color, 16))
 
-        for view_widget in self._loaded_views.values():
+        for tab_id, view_widget in list(self._loaded_views.items()):
             if hasattr(view_widget, "retranslate_ui"):
-                view_widget.retranslate_ui()
-            elif hasattr(view_widget, "_init_ui"):
-                view_widget._init_ui()
+                try:
+                    view_widget.retranslate_ui()
+                except Exception as e:
+                    logger.debug("Error in retranslate_ui for %s: %s", tab_id, e)
+            elif tab_id == self.current_tab:
+                if hasattr(view_widget, "_init_ui"):
+                    try:
+                        view_widget._init_ui()
+                    except Exception as e:
+                        logger.debug("Error in _init_ui for %s: %s", tab_id, e)
+            else:
+                setattr(view_widget, "_needs_refresh", True)
 
     def _select_tab(self, tab_id: str):
         if tab_id not in self._TAB_INDEX:
@@ -1174,7 +1267,13 @@ class SettingsContentWidget(QWidget):
         self.search_input.blockSignals(False)
 
         # Load view on demand
-        self._get_or_create_view(tab_id)
+        view = self._get_or_create_view(tab_id)
+        if getattr(view, "_needs_refresh", False):
+            setattr(view, "_needs_refresh", False)
+            if hasattr(view, "retranslate_ui"):
+                view.retranslate_ui()
+            elif hasattr(view, "_init_ui"):
+                view._init_ui()
 
         idx = self._TAB_INDEX[tab_id]
         self.stack.setCurrentIndex(idx)
@@ -1196,6 +1295,7 @@ class SettingsContentWidget(QWidget):
         active_btn = self._nav_buttons.get(tab_id)
         if active_btn and hasattr(self, "sidebar_scroll"):
             self.sidebar_scroll.ensureWidgetVisible(active_btn, 0, 20)
+            self.sidebar_scroll.horizontalScrollBar().setValue(0)
 
     def _on_search_query_changed(self, query: str):
         q = query.strip().lower()
@@ -1353,6 +1453,7 @@ class SettingsWindow(QMainWindow):
         self._init_ui()
         bus.subscribe("theme_changed", self.update_theme)
         config.subscribe(self._on_config_changed)
+        subscribe(self.retranslate_ui)
         cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
         self.setMinimumSize(400, 300)
         self.resize(1240, 720)
@@ -1383,6 +1484,13 @@ class SettingsWindow(QMainWindow):
         self.title_bar.update_theme(self.theme)
         self.central_widget.update_theme(self.theme)
         self.content_widget.update_theme(self.theme)
+
+    def retranslate_ui(self, lang_code: str = None):
+        self.setWindowTitle(f"{_('Vitre Settings')} - {_('Control Center')}")
+        if hasattr(self, "title_bar") and hasattr(self.title_bar, "retranslate_ui"):
+            self.title_bar.retranslate_ui()
+        if hasattr(self, "content_widget") and hasattr(self.content_widget, "retranslate_ui"):
+            self.content_widget.retranslate_ui(lang_code)
 
     def _on_config_changed(self, key_path: str, value):
         if key_path == "theme.blurEnabled":

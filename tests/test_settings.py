@@ -143,7 +143,7 @@ class TestVitreSettings(unittest.TestCase):
         self.assertGreaterEqual(self.window.minimumHeight(), 300)
         sidebar = self.window.findChild(object, "settingsSidebar")
         if sidebar:
-            self.assertEqual(sidebar.width(), 255)
+            self.assertEqual(sidebar.width(), 265)
 
     def test_window_toggle_maximize(self):
         # Initial state: not custom maximized

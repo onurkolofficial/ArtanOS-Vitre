@@ -289,6 +289,54 @@ class TestSubwindowDialogs(unittest.TestCase):
         layer.keyPressEvent(ev)
         layer.deleteLater()
 
+    def test_file_dialog_stays_open_when_parent_container_clicked(self):
+        """Verify clicking parent container does NOT close or reject QVitreFileDialog/modal dialog."""
+        container = self.wm.open_app("vitre-settings", "Settings", lambda: QWidget(), icon_name="settings")
+        fd = QVitreFileDialog(parent=container._content_widget, title="Dosya Seç", theme=self.theme)
+        fd.show()
+        self.assertIn(fd, container.child_dialogs)
+        self.assertTrue(fd.isVisible())
+
+        # Simulate clicking container titlebar and content while file dialog is open
+        press_ev = QMouseEvent(QEvent.Type.MouseButtonPress, QPoint(100, 20), QPoint(100, 20), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        container.eventFilter(container.titlebar, press_ev)
+
+        # Dialog MUST remain visible and not rejected
+        self.assertTrue(fd.isVisible())
+        self.assertEqual(fd.result(), 0)
+
+        # Direct container click simulation
+        cont_press_ev = QMouseEvent(QEvent.Type.MouseButtonPress, QPoint(150, 150), QPoint(150, 150), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        container.mousePressEvent(cont_press_ev)
+        self.assertTrue(fd.isVisible())
+
+        fd.close()
+        container.close_window()
+
+    def test_tab_view_open_settings_registers_and_stays_front(self):
+        """Verify TerminalSettingsDialog opened via tab_view registers with container and stays in front."""
+        from src.vitre_terminal.tab_view import VitreTabView
+        from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
+
+        container = self.wm.open_app("vitre-terminal", "Terminal", lambda: VitreTabView(), icon_name="terminal")
+        tab_view = container._content_widget
+        self.assertIsInstance(tab_view, VitreTabView)
+
+        # Open settings through tab_view
+        tab_view.open_settings()
+        self.assertTrue(hasattr(container, "_settings_dlg"))
+        dlg = container._settings_dlg
+        self.assertIsInstance(dlg, TerminalSettingsDialog)
+        self.assertIn(dlg, container.child_dialogs)
+        self.assertTrue(dlg.isVisible())
+
+        # Re-activating container raises the dialog
+        container.activate()
+        self.assertTrue(dlg.isVisible())
+
+        dlg.close()
+        container.close_window()
+
 
 if __name__ == "__main__":
     unittest.main()

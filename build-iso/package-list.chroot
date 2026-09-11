@@ -78,6 +78,11 @@ python3-pyside6.qtsvg
 # Fonts & Theming
 fonts-inter
 fonts-dejavu
+fonts-noto-core
+fonts-noto-cjk
+fonts-nanum
+fonts-thai-tlwg
+fonts-deva
 fonts-noto-color-emoji
 papirus-icon-theme
 adwaita-icon-theme

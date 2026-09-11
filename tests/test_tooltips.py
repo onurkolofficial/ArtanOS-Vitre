@@ -347,6 +347,129 @@ class TestVitreTooltips(unittest.TestCase):
         self.assertFalse(VitreToolTipManager.is_visible())
         win.deleteLater()
 
+    def test_dock_button_inactive_shows_tooltip(self):
+        """Inactive dock apps (instance_count == 0, preview closed) must still display tooltip normally."""
+        from src.vitre_shell.widgets import DockAppButton
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+
+        desktop = QWidget()
+        desktop.setGeometry(0, 0, 1920, 1080)
+        desktop.show()
+
+        theme = Theme(config)
+        btn = DockAppButton(
+            app={"id": "vitre-files", "name": "Files", "exec": "vitre-files", "icon": "folder"},
+            theme=theme,
+            parent=desktop
+        )
+        btn.setGeometry(500, 1020, 42, 42)
+        btn.show()
+
+        self.assertEqual(btn.instance_count, 0)
+        self.assertFalse(getattr(btn, "_preview_visible", False))
+
+        flt = getattr(self.app, "_vitre_tooltip_filter")
+        ev_tip = QHelpEvent(QEvent.Type.ToolTip, QPoint(10, 10), btn.mapToGlobal(QPoint(10, 10)))
+        handled = flt.eventFilter(btn, ev_tip)
+
+        self.assertTrue(handled)
+        self.assertTrue(VitreToolTipManager.is_visible())
+        self.assertEqual(VitreToolTipManager.get_tooltip()._text, "Files")
+
+        desktop.deleteLater()
+
+    def test_dock_button_active_suppresses_tooltip_when_preview_open(self):
+        """Active dock apps (instance_count > 0 or _preview_visible) must suppress the tooltip."""
+        from src.vitre_shell.widgets import DockAppButton
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+
+        desktop = QWidget()
+        desktop.setGeometry(0, 0, 1920, 1080)
+        desktop.show()
+
+        theme = Theme(config)
+        btn = DockAppButton(
+            app={"id": "vitre-terminal", "name": "Terminal", "exec": "vitre-terminal", "icon": "terminal"},
+            theme=theme,
+            parent=desktop
+        )
+        btn.setGeometry(500, 1020, 42, 42)
+        btn.show()
+
+        # Simulate running application
+        btn.set_running(1)
+        self.assertEqual(btn.instance_count, 1)
+
+        flt = getattr(self.app, "_vitre_tooltip_filter")
+        ev_tip = QHelpEvent(QEvent.Type.ToolTip, QPoint(10, 10), btn.mapToGlobal(QPoint(10, 10)))
+        handled = flt.eventFilter(btn, ev_tip)
+
+        # Must be handled/accepted by filter but NOT show tooltip
+        self.assertTrue(handled)
+        self.assertFalse(VitreToolTipManager.is_visible())
+
+        desktop.deleteLater()
+
+    def test_dock_preview_popup_suppresses_dock_button_tooltip(self):
+        """When WindowPreviewPopup is visible, dock button tooltip must be suppressed, and reappear when closed."""
+        from src.vitre_shell.widgets import DockAppButton, WindowPreviewPopup
+        from src.vitre_shell.window_manager.container import VitreWindowContainer
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+
+        desktop = QWidget()
+        desktop.setGeometry(0, 0, 1920, 1080)
+        desktop.show()
+
+        theme = Theme(config)
+        btn = DockAppButton(
+            app={"id": "vitre-terminal", "name": "Terminal", "exec": "vitre-terminal", "icon": "terminal"},
+            theme=theme,
+            parent=desktop
+        )
+        btn.setGeometry(900, 1020, 42, 42)
+        btn.show()
+
+        win = VitreWindowContainer(
+            app_id="vitre-terminal",
+            title="Terminal",
+            icon_name="terminal",
+            parent=desktop,
+            initial_size=QSize(400, 300),
+            theme=theme
+        )
+        win.show()
+
+        popup = WindowPreviewPopup(theme, desktop)
+        desktop._dock_preview_popup = popup
+        popup.show_previews([win], btn)
+
+        self.assertTrue(popup.isVisible())
+        self.assertTrue(getattr(btn, "_preview_visible", False))
+
+        flt = getattr(self.app, "_vitre_tooltip_filter")
+        ev_tip = QHelpEvent(QEvent.Type.ToolTip, QPoint(10, 10), btn.mapToGlobal(QPoint(10, 10)))
+        handled = flt.eventFilter(btn, ev_tip)
+
+        self.assertTrue(handled)
+        self.assertFalse(VitreToolTipManager.is_visible())
+
+        # Hide popup and set running to 0 (inactive app)
+        popup.hide()
+        btn.set_running(0)
+        self.assertFalse(getattr(btn, "_preview_visible", False))
+
+        # Now hovering the inactive button should display the tooltip
+        flt.eventFilter(btn, ev_tip)
+        self.assertTrue(VitreToolTipManager.is_visible())
+        self.assertEqual(VitreToolTipManager.get_tooltip()._text, "Terminal")
+
+        popup.deleteLater()
+        win.deleteLater()
+        desktop.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()

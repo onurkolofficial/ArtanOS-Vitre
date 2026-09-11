@@ -334,8 +334,23 @@ class TerminalWindow(QMainWindow):
                     pass
         except Exception:
             pass
-        dlg = TerminalSettingsDialog(self)
+        # Look up parent container if available
+        container = None
+        curr = self
+        while curr:
+            try:
+                from src.vitre_shell.window_manager.container import VitreWindowContainer
+                if isinstance(curr, VitreWindowContainer):
+                    container = curr
+                    break
+            except Exception:
+                pass
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+
+        dlg = TerminalSettingsDialog(container or self)
         self._settings_dlg = dlg
+        if container and hasattr(container, "register_child_dialog"):
+            container.register_child_dialog(dlg, is_modal=False)
         dlg.show()
         try:
             dlg.raise_()

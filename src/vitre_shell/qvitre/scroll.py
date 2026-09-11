@@ -243,8 +243,10 @@ class DragScrollFilter(QObject):
 
                 if self._dragging:
                     try:
-                        self._area.verticalScrollBar().setValue(self._start_v - delta.y())
-                        self._area.horizontalScrollBar().setValue(self._start_h - delta.x())
+                        if self._area.verticalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff:
+                            self._area.verticalScrollBar().setValue(self._start_v - delta.y())
+                        if self._area.horizontalScrollBarPolicy() != Qt.ScrollBarPolicy.ScrollBarAlwaysOff:
+                            self._area.horizontalScrollBar().setValue(self._start_h - delta.x())
                     except RuntimeError:
                         pass
                     return True

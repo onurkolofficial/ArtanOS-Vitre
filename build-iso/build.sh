@@ -70,6 +70,12 @@ fi
 mkdir -p "$BUILD_DIR" "$OUTPUT_DIR"
 cd "$BUILD_DIR"
 
+# Compile latest translations if compiler script is available
+if [ -f "$PROJECT_ROOT/scripts/compile_locales.py" ]; then
+  echo "[+] Dil çeviri katalogları (.mo/.po) derleniyor..."
+  python3 "$PROJECT_ROOT/scripts/compile_locales.py" 2>/dev/null || true
+fi
+
 echo "[+] live-build yapılandırması hazırlanıyor..."
 lb config \
   --distribution "$DEBIAN_CODENAME" \
@@ -79,7 +85,7 @@ lb config \
   --mirror-binary "http://deb.debian.org/debian/" \
   --debootstrap-options "--include=apt,ca-certificates,gnupg,gpgv,debian-archive-keyring" \
   --keyring-packages "debian-archive-keyring" \
-  --bootappend-live "boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan username=artan hostname=artan" \
+  --bootappend-live "boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan username=artan hostname=artan locales=tr_TR.UTF-8 keyboard-layouts=tr" \
   --apt-source-archives false \
   --bootloader "grub-pc,grub-efi" \
   --iso-application "Artan Linux" \
@@ -162,6 +168,13 @@ cp "$PROJECT_ROOT/config/xdg/vitre-session.desktop" config/includes.chroot/usr/s
 cp "$PROJECT_ROOT/config/wayland/vitre-session" config/includes.chroot/usr/bin/
 chmod +x config/includes.chroot/usr/bin/vitre-session
 chmod +x config/includes.chroot/usr/lib/artan/config/wayland/autostart 2>/dev/null || true
+
+# Copy compiled system locale catalogs
+mkdir -p config/includes.chroot/usr/share/locale
+if [ -d "$PROJECT_ROOT/usr/share/locale" ]; then
+  echo "[+] Çok dilli sistem gettext katalogları (/usr/share/locale) ekleniyor..."
+  cp -r "$PROJECT_ROOT/usr/share/locale"/* config/includes.chroot/usr/share/locale/ 2>/dev/null || true
+fi
 
 # Copy System Identification & Distro Branding
 if [ -d "$PROJECT_ROOT/config/system" ]; then
@@ -297,6 +310,26 @@ if command -v update-initramfs >/dev/null 2>&1; then
   echo "[+] Plymouth teması ve plymouthd initramfs içine paketleniyor..."
   update-initramfs -u -k all 2>/dev/null || true
 fi
+
+# Locale configuration (Turkish default + multi-language UTF-8 generation)
+if [ -f /etc/locale.gen ]; then
+  echo "[+] Sistem yerel ayarları (locales) yapılandırılıyor..."
+  sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(tr_TR.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(de_DE.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(fr_FR.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(ru_RU.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(ar_SA.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(zh_CN.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(ja_JP.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(es_ES.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(pt_PT.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(pl_PL.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  sed -i 's/^# *\(fa_IR.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+  locale-gen 2>/dev/null || true
+fi
+mkdir -p /etc/default
+echo "LANG=tr_TR.UTF-8" > /etc/default/locale
 
 # Hostname setup
 echo "artan" > /etc/hostname

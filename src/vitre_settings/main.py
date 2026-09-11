@@ -4,8 +4,15 @@ Entry point for launching the native Qt6 / PySide6 settings control center.
 """
 
 import sys
+import os
 import argparse
 from pathlib import Path
+
+# Suppress Qt font database OpenType script warnings (e.g. script 11 Arabic/Persian font warnings)
+if "QT_LOGGING_RULES" not in os.environ:
+    os.environ["QT_LOGGING_RULES"] = "qt.text.font.db=false"
+elif "qt.text.font.db=false" not in os.environ["QT_LOGGING_RULES"]:
+    os.environ["QT_LOGGING_RULES"] += ";qt.text.font.db=false"
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -18,10 +25,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt, QLoggingCategory
 from PySide6.QtGui import QIcon
+
+QLoggingCategory.setFilterRules("qt.text.font.db=false\nqt.text.font.db.warning=false")
+
 from src.vitre_settings.window import SettingsWindow
 from src.vitre_shell.core.config import config
 from src.vitre_shell.theme import Theme
+from src.vitre_shell.i18n import set_language, is_rtl
 from src.vitre_shell.services.system_info import system_info_service
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.audio import audio_service
@@ -73,6 +85,12 @@ def main():
     app = QApplication.instance()
     if not app:
         app = QApplication(sys.argv)
+
+    set_language(config.get("locale", "auto"))
+    if is_rtl():
+        QApplication.setLayoutDirection(Qt.RightToLeft)
+    else:
+        QApplication.setLayoutDirection(Qt.LeftToRight)
 
     theme = Theme(config)
     theme.apply(app)

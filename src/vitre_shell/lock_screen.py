@@ -19,9 +19,10 @@ from PySide6.QtGui import (
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, QPoint, QRectF, QPropertyAnimation,
-    QEasingCurve, Signal
+    QEasingCurve, Signal, QLocale, QDate
 )
 
+from .i18n import _, get_current_language, subscribe
 from .services.auth_service import auth_service
 from .services.session import session_service
 from .services.wallpaper_service import wallpaper_service
@@ -177,8 +178,8 @@ class UserListDrawer(QFrame):
                 w.deleteLater()
 
         for idx, u in enumerate(users):
-            d_name = u.get("display_name", u["username"])
-            u_name = u["username"]
+            d_name = u.get("display_name") or u.get("username") or _("User")
+            u_name = u.get("username", "")
             is_active = (idx == current_idx)
 
             btn = QPushButton(self)
@@ -187,6 +188,7 @@ class UserListDrawer(QFrame):
             btn.setIcon(SvgIconHelper.icon("user", "#38bdf8" if is_active else "#cbd5e1", 16))
             btn.setIconSize(QSize(16, 16))
             btn.setText(f" {d_name} (@{u_name})")
+            btn.setToolTip(_("Switch to {user}").format(user=d_name))
 
             if is_active:
                 btn.setStyleSheet("""
@@ -270,7 +272,7 @@ class LoginCard(QFrame):
         layout.addWidget(self.avatar, alignment=Qt.AlignCenter)
 
         # 2. Display Name
-        self.lbl_name = QLabel("Artan Linux User", self)
+        self.lbl_name = QLabel(_("Artan Linux User"), self)
         self.lbl_name.setStyleSheet("color: #ffffff; font-size: 19px; font-weight: 700; background: transparent;")
         self.lbl_name.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_name)
@@ -317,7 +319,7 @@ class LoginCard(QFrame):
         # Password LineEdit
         self.txt_password = QLineEdit(self.pw_container)
         self.txt_password.setEchoMode(QLineEdit.Password)
-        self.txt_password.setPlaceholderText("Şifre / Parola girin...")
+        self.txt_password.setPlaceholderText(_("Enter password..."))
         self.txt_password.setStyleSheet("""
             QLineEdit {
                 background: transparent;
@@ -338,6 +340,7 @@ class LoginCard(QFrame):
         self.btn_eye.setCursor(Qt.PointingHandCursor)
         self.btn_eye.setIcon(SvgIconHelper.icon("eye", "#94a3b8", 16))
         self.btn_eye.setIconSize(QSize(16, 16))
+        self.btn_eye.setToolTip(_("Show / Hide Password"))
         self.btn_eye.setStyleSheet("""
             QPushButton {
                 background: transparent;
@@ -357,6 +360,7 @@ class LoginCard(QFrame):
         self.btn_submit.setCursor(Qt.PointingHandCursor)
         self.btn_submit.setIcon(SvgIconHelper.icon("arrow_right", "#ffffff", 16))
         self.btn_submit.setIconSize(QSize(16, 16))
+        self.btn_submit.setToolTip(_("Unlock"))
         self.btn_submit.setStyleSheet("""
             QPushButton {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #3b82f6, stop:1 #2563eb);
@@ -396,18 +400,33 @@ class LoginCard(QFrame):
         caps_icon.setStyleSheet("background: transparent; border: none;")
         caps_layout.addWidget(caps_icon)
 
-        caps_text = QLabel("Caps Lock Açık", self.lbl_caps)
-        caps_text.setStyleSheet("color: #fbbf24; font-size: 11px; font-weight: bold; background: transparent; border: none;")
-        caps_layout.addWidget(caps_text)
+        self.caps_text = QLabel(_("Caps Lock is ON"), self.lbl_caps)
+        self.caps_text.setStyleSheet("color: #fbbf24; font-size: 11px; font-weight: bold; background: transparent; border: none;")
+        caps_layout.addWidget(self.caps_text)
 
         self.lbl_caps.hide()
         layout.addWidget(self.lbl_caps)
+
+    def retranslate_ui(self):
+        """Refreshes localized labels, placeholders, and tooltips in login card."""
+        self.txt_password.setPlaceholderText(_("Enter password..."))
+        self.btn_eye.setToolTip(_("Show / Hide Password"))
+        self.btn_submit.setToolTip(_("Unlock"))
+        if hasattr(self, "caps_text"):
+            self.caps_text.setText(_("Caps Lock is ON"))
+        if self.users and 0 <= self.current_user_idx < len(self.users):
+            u = self.users[self.current_user_idx]
+            d_name = u.get("display_name")
+            if not d_name or d_name in ("Artan Linux User", "Artan Linux Kullanıcısı", "Artan Linux Benutzer", "Utilisateur Artan Linux"):
+                self.lbl_name.setText(_("Artan Linux User"))
+            else:
+                self.lbl_name.setText(d_name)
 
     def load_users(self):
         """Loads system users into card."""
         self.users = auth_service.get_system_users()
         if not self.users:
-            self.users = [{"username": "linos", "display_name": "Artan Linux User", "avatar": None}]
+            self.users = [{"username": "linos", "display_name": _("Artan Linux User"), "avatar": None}]
         self.current_user_idx = 0
         self._update_user_view()
 
@@ -415,7 +434,7 @@ class LoginCard(QFrame):
     def current_user(self) -> Dict[str, Any]:
         if self.users and 0 <= self.current_user_idx < len(self.users):
             return self.users[self.current_user_idx]
-        return {"username": "linos", "display_name": "Artan Linux User", "avatar": None}
+        return {"username": "linos", "display_name": _("Artan Linux User"), "avatar": None}
 
     def select_user(self, idx: int):
         """Selects user by index and refreshes card."""
@@ -474,12 +493,12 @@ class LoginCard(QFrame):
 
         if ok:
             self.lbl_error.setStyleSheet("color: #4ade80; font-size: 12px; font-weight: 600;")
-            self.lbl_error.setText("Giriş başarılı...")
+            self.lbl_error.setText(_("Login successful..."))
             self.lbl_error.show()
             QTimer.singleShot(150, lambda: self.authenticated.emit(username))
         else:
             self.lbl_error.setStyleSheet("color: #f87171; font-size: 12px; font-weight: 600;")
-            self.lbl_error.setText("Hatalı şifre. Lütfen tekrar deneyin.")
+            self.lbl_error.setText(_("Incorrect password. Please try again."))
             self.lbl_error.show()
             self._shake_card()
             self.txt_password.selectAll()
@@ -523,6 +542,7 @@ class LockScreenOverlay(QWidget):
         self._timer.start(1000)
 
         self._init_ui()
+        subscribe(self.retranslate_ui)
 
     def _init_ui(self):
         main_layout = QVBoxLayout(self)
@@ -560,6 +580,7 @@ class LockScreenOverlay(QWidget):
 
         # Keyboard layout pill (TR / EN toggle)
         self.btn_layout = QPushButton("TR", top_bar)
+        self.btn_layout.setToolTip(_("Keyboard Layout"))
         self.btn_layout.setFixedSize(44, 32)
         self.btn_layout.setCursor(Qt.PointingHandCursor)
         self.btn_layout.setStyleSheet("""
@@ -600,7 +621,7 @@ class LockScreenOverlay(QWidget):
         self.lbl_net_icon.setStyleSheet("border: none; background: transparent; padding: 0px; margin: 0px;")
         net_layout.addWidget(self.lbl_net_icon, 0, Qt.AlignVCenter)
 
-        self.lbl_net = QLabel("Bağlı", self.net_pill)
+        self.lbl_net = QLabel(_("Connected"), self.net_pill)
         self.lbl_net.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
         self.lbl_net.setStyleSheet("color: #cbd5e1; font-size: 12px; font-weight: 600; border: none; background: transparent; padding: 0px; margin: 0px;")
         net_layout.addWidget(self.lbl_net, 0, Qt.AlignVCenter)
@@ -683,6 +704,7 @@ class LockScreenOverlay(QWidget):
         self.btn_user_switch = QPushButton(self.user_switcher_container)
         self.btn_user_switch.setCursor(Qt.PointingHandCursor)
         self.btn_user_switch.setMinimumHeight(36)
+        self.btn_user_switch.setToolTip(_("Switch User"))
         self.btn_user_switch.setIcon(SvgIconHelper.icon("user", "#38bdf8", 16))
         self.btn_user_switch.setIconSize(QSize(16, 16))
         self.btn_user_switch.setStyleSheet("""
@@ -733,11 +755,12 @@ class LockScreenOverlay(QWidget):
         f_layout.setSpacing(12)
         f_layout.setAlignment(Qt.AlignCenter)
 
-        btn_logout = QPushButton("Oturumu Kapat", footer)
-        btn_logout.setIcon(SvgIconHelper.icon("log_out", "#cbd5e1", 16))
-        btn_logout.setIconSize(QSize(16, 16))
-        btn_logout.setMinimumHeight(38)
-        btn_logout.setStyleSheet("""
+        self.btn_logout = QPushButton(_("Log Out"), footer)
+        self.btn_logout.setIcon(SvgIconHelper.icon("log_out", "#cbd5e1", 16))
+        self.btn_logout.setIconSize(QSize(16, 16))
+        self.btn_logout.setMinimumHeight(38)
+        self.btn_logout.setToolTip(_("Log out of the current session"))
+        self.btn_logout.setStyleSheet("""
             QPushButton {
                 background: rgba(255, 255, 255, 0.08);
                 border: 1px solid rgba(255, 255, 255, 0.14);
@@ -750,24 +773,26 @@ class LockScreenOverlay(QWidget):
             }
             QPushButton:hover { background: rgba(255, 255, 255, 0.18); color: #ffffff; }
         """)
-        btn_logout.clicked.connect(session_service.logout)
-        f_layout.addWidget(btn_logout)
+        self.btn_logout.clicked.connect(session_service.logout)
+        f_layout.addWidget(self.btn_logout)
 
-        btn_reboot = QPushButton("Yeniden Başlat", footer)
-        btn_reboot.setIcon(SvgIconHelper.icon("refresh", "#cbd5e1", 16))
-        btn_reboot.setIconSize(QSize(16, 16))
-        btn_reboot.setMinimumHeight(38)
-        btn_reboot.setStyleSheet(btn_logout.styleSheet())
-        btn_reboot.clicked.connect(session_service.reboot)
-        f_layout.addWidget(btn_reboot)
+        self.btn_reboot = QPushButton(_("Restart"), footer)
+        self.btn_reboot.setIcon(SvgIconHelper.icon("refresh", "#cbd5e1", 16))
+        self.btn_reboot.setIconSize(QSize(16, 16))
+        self.btn_reboot.setMinimumHeight(38)
+        self.btn_reboot.setToolTip(_("Restart the computer"))
+        self.btn_reboot.setStyleSheet(self.btn_logout.styleSheet())
+        self.btn_reboot.clicked.connect(session_service.reboot)
+        f_layout.addWidget(self.btn_reboot)
 
-        btn_shutdown = QPushButton("Bilgisayarı Kapat", footer)
-        btn_shutdown.setIcon(SvgIconHelper.icon("power", "#f87171", 16))
-        btn_shutdown.setIconSize(QSize(16, 16))
-        btn_shutdown.setMinimumHeight(38)
-        btn_shutdown.setStyleSheet(btn_logout.styleSheet())
-        btn_shutdown.clicked.connect(session_service.power_off)
-        f_layout.addWidget(btn_shutdown)
+        self.btn_shutdown = QPushButton(_("Shut Down"), footer)
+        self.btn_shutdown.setIcon(SvgIconHelper.icon("power", "#f87171", 16))
+        self.btn_shutdown.setIconSize(QSize(16, 16))
+        self.btn_shutdown.setMinimumHeight(38)
+        self.btn_shutdown.setToolTip(_("Shut down the computer"))
+        self.btn_shutdown.setStyleSheet(self.btn_logout.styleSheet())
+        self.btn_shutdown.clicked.connect(session_service.power_off)
+        f_layout.addWidget(self.btn_shutdown)
 
         main_layout.addWidget(footer)
 
@@ -779,11 +804,12 @@ class LockScreenOverlay(QWidget):
         if not hasattr(self, "login_card") or not hasattr(self, "btn_user_switch"):
             return
         u = self.login_card.current_user
-        d_name = u.get("display_name", u.get("username", "Kullanıcı"))
+        d_name = u.get("display_name") or u.get("username") or _("User")
         u_name = u.get("username", "")
         is_open = hasattr(self, "user_drawer") and self.user_drawer.isVisible()
         self.btn_user_switch.setIcon(SvgIconHelper.icon("user_switch" if is_open else "user", "#38bdf8", 16))
         self.btn_user_switch.setText(f" {d_name} (@{u_name})")
+        self.btn_user_switch.setToolTip(_("Switch User"))
 
     def _toggle_user_drawer(self):
         """Toggles visibility of horizontal user list drawer."""
@@ -808,23 +834,25 @@ class LockScreenOverlay(QWidget):
         now = time.localtime()
         self.lbl_clock.setText(time.strftime("%H:%M", now))
 
-        # Localized Turkish date format
-        days = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
-        months = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
-        d_str = f"{days[now.tm_wday]}, {now.tm_mday} {months[now.tm_mon - 1]} {now.tm_year}"
+        # Localized Date via QLocale
+        lang_code = get_current_language() or "tr"
+        loc = QLocale(lang_code)
+        d_str = loc.toString(QDate.currentDate(), QLocale.FormatType.LongFormat)
         self.lbl_date.setText(d_str)
 
         # Dynamic Network update with SVG icons
         if hasattr(self, "lbl_net_icon") and hasattr(self, "lbl_net"):
             is_conn = getattr(network_service, "is_connected", True)
             if is_conn:
-                ssid = getattr(network_service, "ssid", "") or "Bağlı"
+                ssid = getattr(network_service, "ssid", "") or _("Connected")
                 disp_ssid = ssid if len(ssid) <= 16 else (ssid[:14] + "…")
                 self.lbl_net_icon.setPixmap(SvgIconHelper.pixmap("wifi", "#38bdf8", 14))
                 self.lbl_net.setText(disp_ssid)
+                self.net_pill.setToolTip(_("Network: Connected"))
             else:
                 self.lbl_net_icon.setPixmap(SvgIconHelper.pixmap("wifi_off", "#94a3b8", 14))
-                self.lbl_net.setText("Bağlantı Yok")
+                self.lbl_net.setText(_("No Connection"))
+                self.net_pill.setToolTip(_("Network: Disconnected"))
 
         # Battery update with SVG icons
         if hasattr(battery_service, "percent") and hasattr(self, "lbl_bat"):
@@ -835,7 +863,8 @@ class LockScreenOverlay(QWidget):
                     self.lbl_bat_icon.setPixmap(SvgIconHelper.pixmap("battery_charging", "#fbbf24", 14))
                 else:
                     self.lbl_bat_icon.setPixmap(SvgIconHelper.pixmap("battery", "#38bdf8", 14))
-            self.lbl_bat.setText(f"%{pct}")
+            self.lbl_bat.setText(f"%{pct}" if (lang_code == "tr") else f"{pct}%")
+            self.bat_pill.setToolTip(f"{_('Battery')}: {pct}%")
 
     def _toggle_kb_layout(self):
         cur = self.btn_layout.text()
@@ -860,9 +889,9 @@ class LockScreenOverlay(QWidget):
                 background: #2563eb;
             }
         """)
-        a_suspend = menu.addAction(SvgIconHelper.icon("moon", "#94a3b8", 16), "Uyku Modu (Suspend)")
-        a_reboot = menu.addAction(SvgIconHelper.icon("refresh", "#94a3b8", 16), "Yeniden Başlat")
-        a_poweroff = menu.addAction(SvgIconHelper.icon("power", "#f87171", 16), "Bilgisayarı Kapat")
+        a_suspend = menu.addAction(SvgIconHelper.icon("moon", "#94a3b8", 16), _("Sleep (Suspend)"))
+        a_reboot = menu.addAction(SvgIconHelper.icon("refresh", "#94a3b8", 16), _("Restart"))
+        a_poweroff = menu.addAction(SvgIconHelper.icon("power", "#f87171", 16), _("Shut Down"))
 
         action = menu.exec(QCursor.pos())
         if action == a_suspend:
@@ -872,8 +901,29 @@ class LockScreenOverlay(QWidget):
         elif action == a_poweroff:
             session_service.power_off()
 
+    def retranslate_ui(self, lang_code: Optional[str] = None):
+        """Dynamically retranslates all widgets in the lock screen overlay."""
+        if hasattr(self, "login_card"):
+            self.login_card.retranslate_ui()
+        if hasattr(self, "btn_logout"):
+            self.btn_logout.setText(_("Log Out"))
+            self.btn_logout.setToolTip(_("Log out of the current session"))
+        if hasattr(self, "btn_reboot"):
+            self.btn_reboot.setText(_("Restart"))
+            self.btn_reboot.setToolTip(_("Restart the computer"))
+        if hasattr(self, "btn_shutdown"):
+            self.btn_shutdown.setText(_("Shut Down"))
+            self.btn_shutdown.setToolTip(_("Shut down the computer"))
+        if hasattr(self, "btn_layout"):
+            self.btn_layout.setToolTip(_("Keyboard Layout"))
+        if hasattr(self, "btn_user_switch"):
+            self.btn_user_switch.setToolTip(_("Switch User"))
+        self._update_user_switch_button()
+        self._on_tick()
+
     def show_lock(self):
         """Displays lock screen overlay, reloads users, and focuses input."""
+        self.retranslate_ui()
         self.login_card.load_users()
         if hasattr(self, "user_drawer"):
             self.user_drawer.hide()

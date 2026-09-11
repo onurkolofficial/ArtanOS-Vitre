@@ -37,6 +37,41 @@ KEYBOARDS = {
         ["Fest", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä", "Eingabe"],
         ["Shift", "<", "Y", "X", "C", "V", "B", "N", "M", ",", ".", "-", "Shift"],
         ["Strg", "Super", "Alt", "Leertaste", "AltGr", "Win", "Strg"]
+    ],
+    "fa": [
+        ["`", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹", "۰", "-", "=", "Backspace"],
+        ["Tab", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "چ", "\\"],
+        ["Caps", "ش", "س", "ی", "ب", "ل", "ا", "ت", "ن", "م", "ک", "گ", "Enter"],
+        ["Shift", "ظ", "ط", "ز", "ر", "ذ", "د", "پ", "و", "،", "؛", "Shift"],
+        ["Ctrl", "Super", "Alt", "فاصله", "AltGr", "Win", "Ctrl"]
+    ],
+    "ar": [
+        ["`", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩", "٠", "-", "=", "حذف"],
+        ["Tab", "ض", "ص", "ث", "ق", "ف", "غ", "ع", "ه", "خ", "ح", "ج", "د", "\\"],
+        ["Caps", "ش", "س", "ي", "ب", "ل", "ا", "ت", "ن", "م", "ك", "ط", "Enter"],
+        ["Shift", "ئ", "ء", "ؤ", "ر", "لا", "ى", "ة", "و", "ز", "ظ", "Shift"],
+        ["Ctrl", "Super", "Alt", "مسافة", "AltGr", "Win", "Ctrl"]
+    ],
+    "ru": [
+        ["ё", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace"],
+        ["Tab", "Й", "Ц", "У", "К", "Е", "Н", "Г", "Ш", "Щ", "З", "Х", "Ъ", "\\"],
+        ["Caps", "Ф", "Ы", "В", "А", "П", "Р", "О", "Л", "Д", "Ж", "Э", "Enter"],
+        ["Shift", "Я", "Ч", "С", "М", "И", "Т", "Ь", "Б", "Ю", ".", "Shift"],
+        ["Ctrl", "Super", "Alt", "Пробел", "AltGr", "Win", "Ctrl"]
+    ],
+    "fr": [
+        ["²", "&", "é", "\"", "'", "(", "-", "è", "_", "ç", "à", ")", "=", "Retour"],
+        ["Tab", "A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P", "^", "$", "*"],
+        ["Caps", "Q", "S", "D", "F", "G", "H", "J", "K", "L", "M", "ù", "Entrée"],
+        ["Shift", "<", "W", "X", "C", "V", "B", "N", ",", ";", ":", "!", "Shift"],
+        ["Ctrl", "Super", "Alt", "Espace", "AltGr", "Win", "Ctrl"]
+    ],
+    "es": [
+        ["º", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "'", "¡", "Retroceso"],
+        ["Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "`", "+", "ç"],
+        ["Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", "Ñ", "´", "Entrar"],
+        ["Shift", "<", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "-", "Shift"],
+        ["Ctrl", "Super", "Alt", "Espacio", "AltGr", "Win", "Ctrl"]
     ]
 }
 
@@ -64,11 +99,13 @@ class VisualKeyboardWidget(QWidget):
     def highlight_char(self, char: str):
         c = char.upper()
         self._highlighted_keys.add(c)
+        self._highlighted_keys.add(char)
         self.update()
-        QTimer.singleShot(180, lambda: self._remove_highlight(c))
+        QTimer.singleShot(180, lambda: self._remove_highlight(c, char))
 
-    def _remove_highlight(self, char: str):
-        self._highlighted_keys.discard(char)
+    def _remove_highlight(self, char_upper: str, char_raw: str):
+        self._highlighted_keys.discard(char_upper)
+        self._highlighted_keys.discard(char_raw)
         self.update()
 
     def paintEvent(self, event):
@@ -106,15 +143,15 @@ class VisualKeyboardWidget(QWidget):
 
             weights = []
             for key in row:
-                if key in ("Sil", "Backspace", "Rück", "Büyük", "Caps", "Fest"):
+                if key in ("Sil", "Backspace", "Rück", "Büyük", "Caps", "Fest", "Retour", "Retroceso", "حذف"):
                     weights.append(1.6)
                 elif key in ("Sekme", "Tab"):
                     weights.append(1.4)
-                elif key in ("Giriş", "Enter", "Eingabe"):
+                elif key in ("Giriş", "Enter", "Eingabe", "Entrée", "Entrar", "إدخال", "ورود"):
                     weights.append(1.8)
                 elif key in ("Shift",):
                     weights.append(2.1)
-                elif key in ("Boşluk", "Space", "Leertaste"):
+                elif key in ("Boşluk", "Space", "Leertaste", "Espace", "Espacio", "مسافة", "فاصله", "Пробел"):
                     weights.append(5.0)
                 elif key in ("Ctrl", "Super", "Alt", "AltGr", "FN", "Win", "Strg"):
                     weights.append(1.2)
@@ -130,7 +167,7 @@ class VisualKeyboardWidget(QWidget):
                 kw = weights[k_idx] * unit_w
                 key_rect = QRectF(curr_x, y, kw, key_h)
 
-                is_lit = (key.upper() in self._highlighted_keys)
+                is_lit = (key.upper() in self._highlighted_keys or key in self._highlighted_keys)
 
                 if is_lit:
                     painter.setPen(QPen(QColor("#ffffff"), 1.5))

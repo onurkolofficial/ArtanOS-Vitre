@@ -256,6 +256,39 @@ class TestVitreTerminal(unittest.TestCase):
 
         w.close()
 
+    def test_terminal_search_highlight_lifecycle(self):
+        """Tests search bar activation, highlight detection, clearing on close and after clear screen."""
+        term = TerminalWidget()
+        term.resize(800, 600)
+        term.show()
+        # Feed text
+        term.parser.feed_text("echo 'hello vitre world'\r\nwelcome to vitre terminal\r\n")
+
+        # Open search bar and search for "vitre"
+        term.search_bar.show_and_focus()
+        term.search_bar.input_edit.setText("vitre")
+        term._perform_search("vitre", False)
+
+        self.assertTrue(term.search_bar.isVisible())
+        self.assertGreater(len(term.search_matches), 0)
+        # Matches should register in _is_cell_search_match
+        first_match_line, s_col, e_col = term.search_matches[0]
+        self.assertTrue(term._is_cell_search_match(first_match_line, s_col))
+
+        # Close search bar
+        term.search_bar._on_close()
+        self.assertFalse(term.search_bar.isVisible())
+        self.assertEqual(len(term.search_matches), 0)
+        self.assertEqual(term.search_query, "")
+        self.assertFalse(term._is_cell_search_match(first_match_line, s_col))
+
+        # Test screen clear command: \x1b[2J\x1b[H
+        term.parser.feed_text("\x1b[2J\x1b[H")
+        self.assertFalse(term._is_cell_search_match(0, 0))
+        self.assertEqual(len(term.search_matches), 0)
+
+        term.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,7 @@ from src.vitre_shell.window_manager.container import (
     VitreWindowContainer, VitreTitleBar, WindowState, WindowAnimationOverlay
 )
 from src.vitre_shell.window_manager.manager import VitreWindowManager
+from src.vitre_shell.i18n import _
 
 
 class TestVitreWindowManager(unittest.TestCase):
@@ -473,7 +474,7 @@ class TestVitreWindowManager(unittest.TestCase):
         expected_y = 36 + 6
         self.assertEqual(container.y(), expected_y)
         self.assertEqual(container.width(), self.mock_desktop.width())
-        self.assertEqual(container.titlebar.btn_max.toolTip(), "Önceki Boyut")
+        self.assertEqual(container.titlebar.btn_max.toolTip(), _("Restore"))
 
         # Trigger animated restore
         container.restore(animate=True)
@@ -482,7 +483,7 @@ class TestVitreWindowManager(unittest.TestCase):
         self.assertEqual(container.window_state, WindowState.NORMAL)
         self.assertEqual(container.width(), 700)
         self.assertEqual(container.height(), 450)
-        self.assertEqual(container.titlebar.btn_max.toolTip(), "Ekranı Kapla")
+        self.assertEqual(container.titlebar.btn_max.toolTip(), _("Maximize"))
 
     def test_minimize_and_restore_overlay_animation(self):
         """Tests snapshot overlay creation and animation during minimize and un-minimize."""

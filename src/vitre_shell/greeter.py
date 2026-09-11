@@ -19,6 +19,7 @@ from .lock_screen import LockScreenOverlay
 from .services.auth_service import auth_service
 from .theme import Theme
 from .core.config import config
+from .i18n import _, subscribe
 
 logger = logging.getLogger("Vitre.Greeter")
 
@@ -28,7 +29,7 @@ class VitreGreeter(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Artan Linux Login")
+        self.setWindowTitle(f"Artan Linux - {_('Login')}")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
 
@@ -36,6 +37,10 @@ class VitreGreeter(QMainWindow):
         self.lock_screen = LockScreenOverlay(theme=self.theme, parent=self)
         self.setCentralWidget(self.lock_screen)
         self.lock_screen.unlocked.connect(self._on_login_success)
+        subscribe(self._on_language_changed)
+
+    def _on_language_changed(self, lang_code=None):
+        self.setWindowTitle(f"Artan Linux - {_('Login')}")
 
         screen = QGuiApplication.primaryScreen() or QApplication.primaryScreen()
         if screen:

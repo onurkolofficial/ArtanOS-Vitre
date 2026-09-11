@@ -33,6 +33,7 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.services.cursor_service import cursor_service
+from src.vitre_shell.i18n import _
 
 RESIZE_MARGIN = 8
 
@@ -185,7 +186,7 @@ class VitreTitleBar(QFrame):
         self.btn_min.setObjectName("windowMinBtn")
         self.btn_min.setFixedSize(28, 28)
         self.btn_min.setIconSize(QSize(12, 12))
-        self.btn_min.setToolTip("Simge Durumuna Küçült")
+        self.btn_min.setToolTip(_("Minimize"))
         self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_min.clicked.connect(lambda _=False: self.container.minimize())
         layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
@@ -194,7 +195,7 @@ class VitreTitleBar(QFrame):
         self.btn_max.setObjectName("windowMaxBtn")
         self.btn_max.setFixedSize(28, 28)
         self.btn_max.setIconSize(QSize(12, 12))
-        self.btn_max.setToolTip("Ekranı Kapla")
+        self.btn_max.setToolTip(_("Maximize"))
         self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_max.clicked.connect(lambda _=False: self.container.toggle_maximize())
         layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
@@ -203,7 +204,7 @@ class VitreTitleBar(QFrame):
         self.btn_close.setObjectName("windowCloseBtn")
         self.btn_close.setFixedSize(28, 28)
         self.btn_close.setIconSize(QSize(12, 12))
-        self.btn_close.setToolTip("Kapat (Alt+F4)")
+        self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
         self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_close.clicked.connect(lambda _=False: self.container.close_window())
         layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
@@ -218,6 +219,13 @@ class VitreTitleBar(QFrame):
 
     def set_title(self, title: str):
         self.title_lbl.setText(title)
+
+    def retranslate_ui(self):
+        """Retranslates titlebar control tooltips to active system language."""
+        is_max = (self.container.window_state == WindowState.MAXIMIZED)
+        self.btn_min.setToolTip(_("Minimize"))
+        self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
+        self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
 
     def set_badge(self, text: str):
         if text:
@@ -245,7 +253,7 @@ class VitreTitleBar(QFrame):
         btn_icon_col = "#334155" if is_light else "#e2e8f0"
         max_icon_name = "window_restore" if is_max else "window_maximize"
         self.btn_max.setIcon(SvgIconHelper.icon(max_icon_name, btn_icon_col, 12))
-        self.btn_max.setToolTip("Önceki Boyut" if is_max else "Ekranı Kapla")
+        self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
 
     def update_theme(self, theme=None):
         if theme:
@@ -306,7 +314,7 @@ class VitreTitleBar(QFrame):
         self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", icon_col, 12))
         max_icon_name = "window_restore" if is_max else "window_maximize"
         self.btn_max.setIcon(SvgIconHelper.icon(max_icon_name, icon_col, 12))
-        self.btn_max.setToolTip("Önceki Boyut" if is_max else "Ekranı Kapla")
+        self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
         self.btn_close.setIcon(SvgIconHelper.icon("window_close", icon_col, 12))
 
         self.btn_close.setStyleSheet(f"""
@@ -627,14 +635,18 @@ class VitreWindowContainer(QWidget):
 
     def register_child_dialog(self, dlg: QWidget, is_modal: bool = True):
         """Registers a child/secondary dialog associated with this window."""
-        if dlg and dlg not in self.child_dialogs:
-            self.child_dialogs.append(dlg)
+        if dlg:
             setattr(dlg, "_is_modal", is_modal)
             setattr(dlg, "_parent_container", self)
-            try:
-                dlg.destroyed.connect(lambda: self.unregister_child_dialog(dlg))
-            except Exception:
-                pass
+            if dlg not in self.child_dialogs:
+                self.child_dialogs.append(dlg)
+                try:
+                    dlg.destroyed.connect(lambda: self.unregister_child_dialog(dlg))
+                except Exception:
+                    pass
+            dlg.raise_()
+            if hasattr(dlg, "activateWindow"):
+                dlg.activateWindow()
 
     def unregister_child_dialog(self, dlg: QWidget):
         """Unregisters a child dialog when closed."""
@@ -725,16 +737,12 @@ class VitreWindowContainer(QWidget):
             modal_dlgs = self.get_modal_dialogs()
             if modal_dlgs:
                 top_dlg = modal_dlgs[-1]
-                if et == QEvent.Type.MouseButtonPress:
-                    gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-                    dlg_geo = QRect(top_dlg.mapToGlobal(QPoint(0, 0)), top_dlg.size())
-                    if not dlg_geo.contains(gp) and hasattr(top_dlg, "reject"):
-                        top_dlg.reject()
-                        return True
                 self.activate()
                 top_dlg.raise_()
                 if hasattr(top_dlg, "activateWindow"):
                     top_dlg.activateWindow()
+                if hasattr(top_dlg, "setFocus"):
+                    top_dlg.setFocus()
                 return True
             if not getattr(self, "_is_active", False):
                 self.activate()
@@ -840,6 +848,24 @@ class VitreWindowContainer(QWidget):
                 self._content_widget.update_theme(self.theme)
             except Exception:
                 pass
+
+    def set_title(self, title: str):
+        """Updates window title text across titlebar and Qt window metadata."""
+        self.title = title
+        if hasattr(self, "titlebar") and self.titlebar:
+            self.titlebar.set_title(title)
+        self.setWindowTitle(title)
+
+    def retranslate_ui(self):
+        """Retranslates window titlebar tooltips and content widget."""
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "retranslate_ui"):
+            self.titlebar.retranslate_ui()
+        if hasattr(self, "_content_widget") and hasattr(self._content_widget, "retranslate_ui"):
+            try:
+                self._content_widget.retranslate_ui()
+            except Exception:
+                pass
+
     def set_shadow_enabled(self, enabled: bool):
         """Toggles window drop shadow on or off in response to system settings."""
         self._shadows_enabled = bool(enabled)
@@ -1031,7 +1057,7 @@ class VitreWindowContainer(QWidget):
             if dlg and (dlg.isVisible() or not dlg.isHidden()):
                 dlg.raise_()
                 dlg.update()
-                if getattr(dlg, "_is_modal", True) and hasattr(dlg, "activateWindow"):
+                if hasattr(dlg, "activateWindow"):
                     dlg.activateWindow()
 
     def _restore_child_dialogs(self):
@@ -1042,7 +1068,7 @@ class VitreWindowContainer(QWidget):
                 dlg.show()
                 dlg.raise_()
                 dlg.update()
-                if getattr(dlg, "_is_modal", True) and hasattr(dlg, "activateWindow"):
+                if hasattr(dlg, "activateWindow"):
                     dlg.activateWindow()
 
     def get_dock_target_rect(self) -> QRect:
@@ -1378,16 +1404,12 @@ class VitreWindowContainer(QWidget):
         modal_dlgs = self.get_modal_dialogs()
         if modal_dlgs:
             top_dlg = modal_dlgs[-1]
-            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            dlg_geo = QRect(top_dlg.mapToGlobal(QPoint(0, 0)), top_dlg.size())
-            if not dlg_geo.contains(gp) and hasattr(top_dlg, "reject"):
-                top_dlg.reject()
-                event.accept()
-                return
             self.activate()
             top_dlg.raise_()
             if hasattr(top_dlg, "activateWindow"):
                 top_dlg.activateWindow()
+            if hasattr(top_dlg, "setFocus"):
+                top_dlg.setFocus()
             event.accept()
             return
 

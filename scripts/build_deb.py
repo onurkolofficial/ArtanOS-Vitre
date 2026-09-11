@@ -21,6 +21,8 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 BUILD_ROOT = PROJECT_ROOT / "build" / "deb"
 DIST_DIR = PROJECT_ROOT / "dist"
 
@@ -45,12 +47,30 @@ DESKTOP_DEPENDS = ", ".join(
         "upower",
         "brightnessctl",
         "fonts-inter | fonts-dejavu",
+        "fonts-nanum | fonts-noto-cjk",
+        "fonts-thai-tlwg | fonts-noto-core",
+        "fonts-deva | fonts-indic | fonts-noto-core",
         "adwaita-icon-theme | papirus-icon-theme",
+        "vitre-locales",
     ]
 )
 
 
 PACKAGES = [
+    {
+        "name": "vitre-locales",
+        "section": "localization",
+        "summary": "Vitre Desktop Environment - Localization and Translation Catalogs",
+        "body": "Internationalization and localization package for Artan Linux Vitre desktop. "
+                "Provides GNU gettext binary catalogs, Debian system locale integration, "
+                "and Python localization runtime for all native Artan applications.",
+        "depends": "python3",
+        "files": [
+            ("src/vitre_locales", "usr/lib/artan/src", False),
+            ("usr/share/locale", "usr/share", False),
+            ("po", "usr/share/vitre", False),
+        ],
+    },
     {
         "name": "vitre-desktop",
         "section": "x11",
@@ -321,6 +341,13 @@ def build_all_deb(only: list = None):
     if BUILD_ROOT.exists():
         shutil.rmtree(BUILD_ROOT)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
+
+    try:
+        from scripts.compile_locales import main as compile_locales_main
+        print("[I18N] Locales (.po -> .mo) derleniyor...")
+        compile_locales_main()
+    except Exception as e:
+        print(f"[I18N WARN] Locales derleme atlandı: {e}")
 
     built = []
     for pkg in selected:

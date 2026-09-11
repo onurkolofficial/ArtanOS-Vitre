@@ -263,6 +263,12 @@ class QVitreDialog(QDialog):
         self.icon_name = icon_name
         self.titlebar.set_icon(icon_name)
 
+    def mousePressEvent(self, event):
+        self.raise_()
+        if hasattr(self, "activateWindow"):
+            self.activateWindow()
+        super().mousePressEvent(event)
+
     def showEvent(self, event):
         super().showEvent(event)
         if not getattr(self, "_initial_positioned", False):
@@ -278,6 +284,8 @@ class QVitreDialog(QDialog):
                 cy = (p.height() - self.height()) // 2
                 self.move(max(10, cx), max(40, cy))
         self.raise_()
+        if hasattr(self, "activateWindow"):
+            self.activateWindow()
         self.update()
         QTimer.singleShot(100, self._update_cached_pixmap)
         if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):

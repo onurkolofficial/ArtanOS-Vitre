@@ -116,6 +116,22 @@ class TerminalSearchBar(QWidget):
         self.close_btn.clicked.connect(self._on_close)
         layout.addWidget(self.close_btn)
 
+        self.input_edit.installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if watched == self.input_edit and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Escape:
+                self._on_close()
+                return True
+        return super().eventFilter(watched, event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self._on_close()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def show_and_focus(self):
         self.show()
         self.input_edit.setFocus()
@@ -127,13 +143,19 @@ class TerminalSearchBar(QWidget):
             self.find_next.emit(q, False)
         else:
             self.count_lbl.setText("")
+            self.find_next.emit("", False)
 
     def _on_search_prev(self):
         q = self.input_edit.text()
         if q:
             self.find_prev.emit(q, False)
+        else:
+            self.count_lbl.setText("")
+            self.find_next.emit("", False)
 
     def _on_close(self):
+        self.input_edit.clear()
+        self.count_lbl.setText("")
         self.hide()
         self.closed.emit()
 
@@ -300,8 +322,12 @@ class TerminalWidget(QWidget):
 
     def _on_search_closed(self):
         self.search_bar.hide()
+        self.search_matches.clear()
+        self.search_query = ""
+        self.current_match_idx = -1
         self._recalc_grid()
         self.setFocus()
+        self.update()
 
     def _load_theme(self):
         """Loads active color theme."""
@@ -381,6 +407,11 @@ class TerminalWidget(QWidget):
     def _on_pty_data(self, data: bytes):
         """Processes incoming data from PTY process."""
         self.parser.feed_bytes(data)
+        if not getattr(self, "search_bar", None) or not self.search_bar.isVisible():
+            if self.search_matches:
+                self.search_matches.clear()
+        elif self.search_query:
+            self._perform_search(self.search_query, False)
         self._update_scrollbar()
         self.update()
 
@@ -594,6 +625,8 @@ class TerminalWidget(QWidget):
         return True
 
     def _is_cell_search_match(self, line_idx: int, col_idx: int) -> bool:
+        if not getattr(self, "search_bar", None) or not self.search_bar.isVisible() or not self.search_matches:
+            return False
         for match_line, s_col, e_col in self.search_matches:
             if match_line == line_idx and s_col <= col_idx <= e_col:
                 return True
@@ -666,7 +699,7 @@ class TerminalWidget(QWidget):
     def _perform_search(self, query: str, match_case: bool):
         self.search_query = query
         self.search_matches.clear()
-        if not query:
+        if not query or not getattr(self, "search_bar", None) or not self.search_bar.isVisible():
             self.update()
             return
 
