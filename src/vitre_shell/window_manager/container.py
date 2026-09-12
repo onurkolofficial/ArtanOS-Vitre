@@ -154,6 +154,7 @@ class VitreTitleBar(QFrame):
         self.setMouseTracking(True)
 
         layout = QHBoxLayout(self)
+        self.main_layout = layout
         layout.setContentsMargins(12, 0, 8, 0)
         layout.setSpacing(8)
 
@@ -209,7 +210,79 @@ class VitreTitleBar(QFrame):
         self.btn_close.clicked.connect(lambda _=False: self.container.close_window())
         layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
+        self.tab_bar_widget = None
+        self.store_nav_widget = None
+        self.store_title_widget = None
+        self.store_refresh_btn = None
+
         self.update_theme(self.theme)
+
+    def setup_tabbed_header(self, tab_bar_widget: QWidget):
+        """
+        Reconfigures titlebar for tabbed applications (Terminal, Files):
+        [Icon] [TabBar (stretch)] [Min] [Max] [Close]
+        """
+        self.title_lbl.hide()
+        self.badge_lbl.hide()
+        while self.header_actions_layout.count():
+            item = self.header_actions_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        tab_bar_widget.setParent(self)
+        if hasattr(tab_bar_widget, "set_window_handler"):
+            tab_bar_widget.set_window_handler(self)
+        self.header_actions_layout.addWidget(tab_bar_widget, 1)
+        self.tab_bar_widget = tab_bar_widget
+        self.main_layout.setContentsMargins(8, 0, 8, 0)
+        self.main_layout.setSpacing(6)
+
+    def setup_store_header(self, nav_widget: QWidget, title_widget: QWidget, refresh_btn: QPushButton):
+        """
+        Reconfigures titlebar for Vitre Store:
+        [Icon] [Back/Forward] [Title] [Stretch] [Refresh] [Min] [Max] [Close]
+        """
+        self.title_lbl.hide()
+        self.badge_lbl.hide()
+        while self.header_actions_layout.count():
+            item = self.header_actions_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        nav_widget.setParent(self)
+        title_widget.setParent(self)
+        self.header_actions_layout.addWidget(nav_widget, 0, Qt.AlignVCenter)
+        self.header_actions_layout.addWidget(title_widget, 0, Qt.AlignVCenter)
+        self.header_actions_layout.addStretch(1)
+
+        refresh_btn.setParent(self)
+        idx = self.main_layout.indexOf(self.btn_min)
+        if idx >= 0:
+            self.main_layout.insertWidget(idx, refresh_btn, 0, Qt.AlignVCenter)
+        else:
+            self.main_layout.addWidget(refresh_btn, 0, Qt.AlignVCenter)
+
+        self.store_nav_widget = nav_widget
+        self.store_title_widget = title_widget
+        self.store_refresh_btn = refresh_btn
+        self.main_layout.setContentsMargins(10, 0, 8, 0)
+        self.main_layout.setSpacing(8)
+
+    # Event delegation helpers for child widgets embedded in the titlebar
+    def handle_titlebar_mouse_press(self, event: QMouseEvent):
+        self.mousePressEvent(event)
+
+    def handle_titlebar_mouse_move(self, event: QMouseEvent):
+        self.mouseMoveEvent(event)
+
+    def handle_titlebar_mouse_release(self, event: QMouseEvent):
+        self.mouseReleaseEvent(event)
+
+    def handle_titlebar_double_click(self, event: QMouseEvent):
+        self.mouseDoubleClickEvent(event)
+
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        self._show_titlebar_context_menu(global_pos)
 
     def set_icon(self, icon_name: str, color: Optional[str] = None):
         if not color:
@@ -380,7 +453,7 @@ class VitreTitleBar(QFrame):
             if self.container.window_state != WindowState.MAXIMIZED:
                 local_in_container = self.container.mapFromGlobal(gp)
                 edge = self.container._get_resize_edge(local_in_container)
-                if edge != 0:
+                if edge != 0 and (edge not in (4,) or local_in_container.y() <= 2):
                     self.container._resizing = True
                     self.container._resize_edge = edge
                     self.container._drag_pos = gp
@@ -435,6 +508,11 @@ class VitreTitleBar(QFrame):
             self.container._perform_resize(curr_pos)
             event.accept()
             return
+
+        if not self._is_dragging and not self.container._resizing and (event.buttons() & Qt.MouseButton.LeftButton):
+            self._is_dragging = True
+            self._drag_start_pos = curr_pos
+            self._container_start_pos = self.container.pos()
 
         if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
             if self.container.window_state == WindowState.MAXIMIZED:
@@ -705,7 +783,9 @@ class VitreWindowContainer(QWidget):
                 self.register_child_dialog(child)
             self._install_focus_filter_recursive(child)
             if isinstance(child, QScrollArea):
-                enable_drag_scroll(child)
+                is_in_tb = hasattr(self, "titlebar") and self.titlebar and (child is self.titlebar or self.titlebar.isAncestorOf(child))
+                if not is_in_tb:
+                    enable_drag_scroll(child)
 
     def eventFilter(self, watched, event):
         et = event.type()
@@ -758,6 +838,11 @@ class VitreWindowContainer(QWidget):
             if gp is not None:
                 local_pos = self.mapFromGlobal(gp)
                 edge = self._get_resize_edge(local_pos)
+
+                if edge != 0:
+                    is_in_tb = hasattr(self, "titlebar") and self.titlebar and (watched is self.titlebar or self.titlebar.isAncestorOf(watched))
+                    if is_in_tb and edge == 4 and local_pos.y() > 2:
+                        edge = 0
 
                 if edge != 0:
                     if et == QEvent.Type.MouseMove:
@@ -842,6 +927,18 @@ class VitreWindowContainer(QWidget):
         enable_window_drag_scroll(widget)
         if not has_internal_scroll:
             enable_drag_scroll(self.scroll_area)
+
+        # Check if content widget requests custom titlebar header integration (Terminal, Files, Store)
+        if hasattr(widget, "attach_to_titlebar"):
+            try:
+                widget.attach_to_titlebar(self.titlebar)
+            except Exception as e:
+                print(f"[VitreWindowContainer] attach_to_titlebar error: {e}")
+        elif hasattr(widget, "attach_to_container"):
+            try:
+                widget.attach_to_container(self)
+            except Exception as e:
+                print(f"[VitreWindowContainer] attach_to_container error: {e}")
 
         if hasattr(widget, "update_theme") and self.theme:
             try:

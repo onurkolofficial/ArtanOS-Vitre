@@ -139,7 +139,16 @@ def detect_locale(user_preference: Optional[str] = None) -> str:
     if user_preference and user_preference != "auto":
         return normalize_locale_code(user_preference)
 
-    # 2. Environment variables
+    # 2. Vitre Desktop configuration preference (from user config)
+    try:
+        from src.vitre_shell.core.config import config
+        cfg_loc = config.get("locale")
+        if cfg_loc and cfg_loc != "auto":
+            return normalize_locale_code(cfg_loc)
+    except Exception:
+        pass
+
+    # 3. Environment variables
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         val = os.environ.get(var, "")
         if val and val.lower() != "c" and val.lower() != "posix":

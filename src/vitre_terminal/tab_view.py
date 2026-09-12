@@ -108,6 +108,20 @@ class VitreTabView(QWidget):
         self.stack.setStyleSheet("background: transparent;")
         self.main_layout.addWidget(self.stack, 1)
 
+    def attach_to_titlebar(self, titlebar):
+        """Attaches this tab view's tab bar to the host window container's titlebar."""
+        if hasattr(self, "tab_bar") and self.tab_bar:
+            self.main_layout.removeWidget(self.tab_bar)
+            if hasattr(titlebar, "setup_tabbed_header"):
+                titlebar.setup_tabbed_header(self.tab_bar)
+            elif hasattr(titlebar, "header_actions_layout"):
+                titlebar.header_actions_layout.addWidget(self.tab_bar, 1)
+            if hasattr(titlebar, "container") and hasattr(titlebar.container, "close_window"):
+                try:
+                    self.all_tabs_closed.connect(titlebar.container.close_window)
+                except Exception:
+                    pass
+
     def create_tab(self, command: str = "", working_dir: str = "", title: str = "Terminal") -> str:
         """Creates and focuses a new terminal tab."""
         tab_id = f"tab_{uuid.uuid4().hex[:8]}"

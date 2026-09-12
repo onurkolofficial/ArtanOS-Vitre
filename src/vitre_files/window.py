@@ -56,6 +56,8 @@ class FilesContentWidget(QWidget):
         self.service: Optional[FileSystemService] = None
         self._current_displayed_files: List[FileInfo] = []
 
+
+
         self._init_ui()
         self._setup_shortcuts()
         self._connect_signals()
@@ -64,6 +66,7 @@ class FilesContentWidget(QWidget):
         init_p = initial_path or Path.home()
         self.create_tab(initial_path=init_p, switch_to=True)
         self.update_theme(self.theme)
+        self.retranslate_ui()
 
         # Subscribe to icon theme changes for live file manager updates
         try:
@@ -115,9 +118,9 @@ class FilesContentWidget(QWidget):
             self.service.refresh()
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
+        self.root_layout = QVBoxLayout(self)
+        self.root_layout.setContentsMargins(0, 0, 0, 0)
+        self.root_layout.setSpacing(0)
 
         # Admin banner if running as root
         if is_running_as_admin():
@@ -141,15 +144,15 @@ class FilesContentWidget(QWidget):
             hint = QLabel(_("Full access to all files"), admin_banner)
             hint.setStyleSheet("color: rgba(255,255,255,0.85); font-size: 10px; background: transparent; border: none;")
             b_layout.addWidget(hint)
-            root_layout.addWidget(admin_banner)
+            self.root_layout.addWidget(admin_banner)
 
         # 0. Tab Bar
         self.tab_bar = FilesTabBar(theme=self.theme, parent=self)
-        root_layout.addWidget(self.tab_bar)
+        self.root_layout.addWidget(self.tab_bar)
 
         # 1. Header Toolbar
         self.toolbar = FilesToolbar(theme=self.theme, parent=self)
-        root_layout.addWidget(self.toolbar)
+        self.root_layout.addWidget(self.toolbar)
 
         # 2. Main Body (Sidebar + Content View Stack)
         body = QWidget(self)
@@ -254,7 +257,7 @@ class FilesContentWidget(QWidget):
         view_layout.addWidget(self.main_stack, 1)
 
         body_layout.addWidget(view_container, 1)
-        root_layout.addWidget(body, 1)
+        self.root_layout.addWidget(body, 1)
 
         # 3. Status Bar Footer (Permanently pinned to the bottom of the window)
         self.footer = QFrame(self)
@@ -269,7 +272,16 @@ class FilesContentWidget(QWidget):
         footer_layout.addWidget(self.status_lbl)
         footer_layout.addStretch(1)
 
-        root_layout.addWidget(self.footer)
+        self.root_layout.addWidget(self.footer)
+
+    def attach_to_titlebar(self, titlebar):
+        """Attaches this file manager's tab bar to the host window container's titlebar."""
+        if hasattr(self, "tab_bar") and self.tab_bar:
+            self.root_layout.removeWidget(self.tab_bar)
+            if hasattr(titlebar, "setup_tabbed_header"):
+                titlebar.setup_tabbed_header(self.tab_bar)
+            elif hasattr(titlebar, "header_actions_layout"):
+                titlebar.header_actions_layout.addWidget(self.tab_bar, 1)
 
     def create_tab(self, initial_path: Optional[Path] = None, switch_to: bool = True) -> str:
         """Creates a new file browsing tab. Defaults to Home directory (~)."""
@@ -489,6 +501,8 @@ class FilesContentWidget(QWidget):
         self.list_view.set_files(files)
         if self.service:
             self.list_view.set_sorting(self.service.sort_field, self.service.sort_order)
+            if hasattr(self, "toolbar") and hasattr(self.toolbar, "set_sorting"):
+                self.toolbar.set_sorting(self.service.sort_field)
 
         # Handle centered empty / admin states via main_stack
         try:
@@ -904,29 +918,211 @@ def create_files_widget(initial_path: Optional[Path] = None, theme=None) -> File
     return FilesContentWidget(initial_path=initial_path, theme=theme)
 
 
+class FilesTitleBar(QFrame):
+    """
+    Drag-enabled TitleBar for standalone Vitre Files window with tab integration.
+    """
+    def __init__(self, window: 'VitreFilesWindow', parent=None):
+        super().__init__(parent)
+        self.window = window
+        self._is_dragging = False
+        self._drag_start_pos: Optional[QPoint] = None
+        self._window_start_pos: Optional[QPoint] = None
+        self.setFixedHeight(38)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
+
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            self._is_dragging = True
+            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._window_start_pos = self.window.pos()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        if not self._is_dragging and (event.buttons() & Qt.LeftButton):
+            self._is_dragging = True
+            self._drag_start_pos = curr_pos
+            self._window_start_pos = self.window.pos()
+
+        if self._is_dragging and (event.buttons() & Qt.LeftButton):
+            curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if getattr(self.window, "_is_maximized", False):
+                max_w = max(1, self.window.width())
+                ratio_x = max(0.1, min(0.9, (curr_pos.x() - self.window.x()) / max_w))
+                self.window._toggle_maximize()
+                restored_w = self.window.width()
+                new_x = int(curr_pos.x() - (restored_w * ratio_x))
+                new_y = max(0, curr_pos.y() - 15)
+                self.window.move(new_x, new_y)
+                self._window_start_pos = QPoint(new_x, new_y)
+                self._drag_start_pos = curr_pos
+
+            delta = curr_pos - self._drag_start_pos
+            new_pos = self._window_start_pos + delta
+            self.window.move(new_pos)
+            wh = self.window.windowHandle()
+            if wh:
+                wh.setPosition(new_pos)
+            event.accept()
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        self._is_dragging = False
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            self.window._toggle_maximize()
+            event.accept()
+
+    def handle_titlebar_mouse_press(self, event: QMouseEvent):
+        self.mousePressEvent(event)
+
+    def handle_titlebar_mouse_move(self, event: QMouseEvent):
+        self.mouseMoveEvent(event)
+
+    def handle_titlebar_mouse_release(self, event: QMouseEvent):
+        self.mouseReleaseEvent(event)
+
+    def handle_titlebar_double_click(self, event: QMouseEvent):
+        self.mouseDoubleClickEvent(event)
+
+
 class VitreFilesWindow(QMainWindow):
     """
-    Standalone Application Window for Vitre Files.
+    Standalone Application Window for Vitre Files with acrylic glass backdrop and unified header.
     """
     def __init__(self, initial_path: Optional[Path] = None, parent=None):
         super().__init__(parent)
         self._current_path = initial_path or Path.home()
         self._is_admin = is_running_as_admin()
+        self._is_maximized = False
+        self._normal_geometry = QRect()
         self.setMinimumSize(880, 560)
         self.resize(1020, 640)
 
-        # Central Widget (admin banner is inside FilesContentWidget)
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+
+        # Central Widget & Root Layout
+        self.central_container = QWidget(self)
+        self.central_container.setObjectName("filesCentralContainer")
+        self.central_container.setStyleSheet("QWidget#filesCentralContainer { background: transparent; }")
+        self.setCentralWidget(self.central_container)
+
+        self.root_layout = QVBoxLayout(self.central_container)
+        self.root_layout.setContentsMargins(0, 0, 0, 0)
+        self.root_layout.setSpacing(0)
+
+        # 1. Custom Frameless Titlebar with Tabs
+        self.titlebar = FilesTitleBar(self, self.central_container)
+        titlebar_layout = QHBoxLayout(self.titlebar)
+        titlebar_layout.setContentsMargins(8, 0, 8, 0)
+        titlebar_layout.setSpacing(6)
+
+        # App Logo (Vector folder icon)
+        self.app_icon_lbl = QLabel(self.titlebar)
+        self.app_icon_lbl.setPixmap(SvgIconHelper.pixmap("folder", "#38bdf8", 16))
+        self.app_icon_lbl.setFixedSize(18, 18)
+        self.app_icon_lbl.setScaledContents(True)
+        titlebar_layout.addWidget(self.app_icon_lbl)
+
+        # Files Content Widget
         self.content_widget = FilesContentWidget(initial_path=initial_path, parent=self)
         self.content_widget.path_changed.connect(self._on_path_changed)
-        self.setCentralWidget(self.content_widget)
+
+        # Attach tab_bar directly into titlebar
+        self.content_widget.root_layout.removeWidget(self.content_widget.tab_bar)
+        self.content_widget.tab_bar.set_window_handler(self.titlebar)
+        titlebar_layout.addWidget(self.content_widget.tab_bar, 1)
+
+        # Window Controls (—, □, ✕)
+        btn_style = """
+            QPushButton {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.18);
+                border-color: rgba(255, 255, 255, 0.30);
+            }
+        """
+        self.min_btn = QPushButton(self.titlebar)
+        self.min_btn.setFixedSize(26, 26)
+        self.min_btn.setIcon(SvgIconHelper.icon("window_minimize", "#e2e8f0", 12))
+        self.min_btn.setIconSize(QSize(12, 12))
+        self.min_btn.setToolTip(_("Minimize"))
+        self.min_btn.setStyleSheet(btn_style)
+        self.min_btn.clicked.connect(self.showMinimized)
+        titlebar_layout.addWidget(self.min_btn)
+
+        self.max_btn = QPushButton(self.titlebar)
+        self.max_btn.setFixedSize(26, 26)
+        self.max_btn.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
+        self.max_btn.setIconSize(QSize(12, 12))
+        self.max_btn.setToolTip(_("Maximize"))
+        self.max_btn.setStyleSheet(btn_style)
+        self.max_btn.clicked.connect(self._toggle_maximize)
+        titlebar_layout.addWidget(self.max_btn)
+
+        self.close_btn = QPushButton(self.titlebar)
+        self.close_btn.setFixedSize(26, 26)
+        self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 11))
+        self.close_btn.setIconSize(QSize(11, 11))
+        self.close_btn.setToolTip(f"{_('Close')} (Alt+F4)")
+        self.close_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(239, 68, 68, 0.88);
+                border-color: #ef4444;
+            }
+        """)
+        self.close_btn.clicked.connect(self.close)
+        titlebar_layout.addWidget(self.close_btn)
+
+        self.root_layout.addWidget(self.titlebar)
+        self.root_layout.addWidget(self.content_widget, 1)
 
         self._update_window_title(self._current_path)
+        self.retranslate_ui()
 
         try:
             from src.vitre_shell.i18n import subscribe
             subscribe(self.retranslate_ui)
         except Exception:
             pass
+
+    def start_window_drag(self, event: QMouseEvent):
+        """Called by children to initiate window movement."""
+        if hasattr(self, "titlebar") and self.titlebar:
+            self.titlebar._is_dragging = True
+            self.titlebar._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.titlebar._window_start_pos = self.pos()
+
+    def _toggle_maximize(self):
+        if self._is_maximized:
+            self.showNormal()
+            self._is_maximized = False
+            self.max_btn.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
+            self.max_btn.setToolTip(_("Maximize"))
+        else:
+            self._normal_geometry = self.geometry()
+            self.showMaximized()
+            self._is_maximized = True
+            self.max_btn.setIcon(SvgIconHelper.icon("window_restore", "#e2e8f0", 12))
+            self.max_btn.setToolTip(_("Restore"))
 
     def _on_path_changed(self, p: Path):
         self._current_path = p
@@ -942,6 +1138,26 @@ class VitreFilesWindow(QMainWindow):
 
     def retranslate_ui(self, *args):
         self._update_window_title(self._current_path)
+        is_max = self._is_maximized
+        self.min_btn.setToolTip(_("Minimize"))
+        self.max_btn.setToolTip(_("Restore") if is_max else _("Maximize"))
+        self.close_btn.setToolTip(f"{_('Close')} (Alt+F4)")
+        if hasattr(self, "content_widget") and hasattr(self.content_widget, "retranslate_ui"):
+            self.content_widget.retranslate_ui(*args)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        corner_r = 0 if self._is_maximized else 10
+        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
+        SharedBlurProvider.paint_frosted_glass(
+            painter=painter,
+            rect=self.rect(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
+            tint_color=QColor(15, 23, 42, 230),
+            border_color=border_col,
+            corner_radius=corner_r,
+            blur_enabled=True
+        )
 
     def showEvent(self, event):
         super().showEvent(event)

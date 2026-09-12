@@ -1026,15 +1026,7 @@ class DeleteConfirmDialog(QDialog):
         self.btn_cancel.clicked.connect(self.reject)
         footer.addWidget(self.btn_cancel)
 
-        if count == 1:
-            action_text = _("Delete")
-        else:
-            if self.is_desktop:
-                action_text = _("Delete {n} Shortcuts").format(n=count)
-            else:
-                action_text = _("Delete {n} items").format(n=count)
-
-        self.btn_delete = QPushButton(action_text, self.root)
+        self.btn_delete = QPushButton(_("Delete"), self.root)
         self.btn_delete.setObjectName("deleteActionBtn")
         self.btn_delete.setCursor(Qt.PointingHandCursor)
         self.btn_delete.setFixedHeight(36)

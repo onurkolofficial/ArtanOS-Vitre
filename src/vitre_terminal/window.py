@@ -51,10 +51,6 @@ class TerminalTitleBar(QFrame):
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
-            wh = self.window.windowHandle()
-            if not self.window._is_maximized and wh and hasattr(wh, "startSystemMove") and wh.startSystemMove():
-                event.accept()
-                return
             self._is_dragging = True
             self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self._window_start_pos = self.window.pos()
@@ -63,6 +59,12 @@ class TerminalTitleBar(QFrame):
             super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
+        curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        if not self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            self._is_dragging = True
+            self._drag_start_pos = curr_pos
+            self._window_start_pos = self.window.pos()
+
         if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
             curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             
@@ -98,6 +100,18 @@ class TerminalTitleBar(QFrame):
         if event.button() == Qt.MouseButton.LeftButton:
             self.window._toggle_maximize()
             event.accept()
+
+    def handle_titlebar_mouse_press(self, event: QMouseEvent):
+        self.mousePressEvent(event)
+
+    def handle_titlebar_mouse_move(self, event: QMouseEvent):
+        self.mouseMoveEvent(event)
+
+    def handle_titlebar_mouse_release(self, event: QMouseEvent):
+        self.mouseReleaseEvent(event)
+
+    def handle_titlebar_double_click(self, event: QMouseEvent):
+        self.mouseDoubleClickEvent(event)
 
 
 class TerminalWindow(QMainWindow):
@@ -163,6 +177,7 @@ class TerminalWindow(QMainWindow):
 
         # Attach tab_bar directly into titlebar
         self.tab_view.main_layout.removeWidget(self.tab_view.tab_bar)
+        self.tab_view.tab_bar.set_window_handler(self.titlebar)
         titlebar_layout.addWidget(self.tab_view.tab_bar, 1)
 
         # Map action button references to tab_bar buttons (split removed)
@@ -399,9 +414,6 @@ class TerminalWindow(QMainWindow):
 
     def start_window_drag(self, event: QMouseEvent):
         """Called by children to initiate window movement."""
-        wh = self.windowHandle()
-        if not self._is_maximized and wh and hasattr(wh, "startSystemMove") and wh.startSystemMove():
-            return
         self.titlebar._is_dragging = True
         self.titlebar._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         self.titlebar._window_start_pos = self.pos()

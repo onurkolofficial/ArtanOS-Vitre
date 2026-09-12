@@ -42,6 +42,8 @@ class EventNotificationManager:
         self._last_net_type: Optional[str] = None
         self._last_bt_enabled: Optional[bool] = None
         self._last_bt_connected_devices: Set[str] = set()
+        self._last_language: Optional[str] = config.get("locale", "tr")
+        self._last_language_time: float = 0.0
 
         self._subscribe_events()
 
@@ -184,19 +186,51 @@ class EventNotificationManager:
                 )
 
     def _on_language_changed(self, lang_code: str):
+        now = time.time()
+        # Suppress notification if language hasn't actually changed
+        if hasattr(self, "_last_language") and self._last_language == lang_code:
+            return
+        self._last_language = lang_code
+        self._last_language_time = now
+
         lang_names = {
             "tr": "Türkçe (Türkiye)",
             "en": "English (United States)",
+            "pt": "Português (Brasil)",
+            "es": "Español (España)",
             "de": "Deutsch (Deutschland)",
             "fr": "Français (France)",
-            "es": "Español (España)",
+            "ru": "Русский (Россия)",
             "az": "Azərbaycan dili",
+            "nl": "Nederlands (Nederland)",
+            "pl": "Polski (Polska)",
+            "zh": "中文 (简体)",
+            "ja": "日本語",
+            "ko": "한국어",
+            "ar": "العربية",
+            "fa": "فارسی",
+            "sv": "Svenska",
+            "no": "Norsk",
+            "cs": "Čeština",
+            "id": "Bahasa Indonesia",
+            "ro": "Română",
+            "sk": "Slovenčina",
+            "hr": "Hrvatski",
+            "sr": "Српски",
+            "bs": "Bosanski",
+            "uz": "Oʻzbekcha",
+            "ky": "Кыргызча",
+            "hi": "हिन्दी",
+            "sl": "Slovenščina",
+            "sq": "Shqip",
+            "th": "ไทย",
         }
         lang_name = lang_names.get(lang_code, lang_code.upper())
         self._notify(
             summary=_("System Language Changed"),
             body=_("Display language set to '{lang}'").format(lang=lang_name),
-            icon="globe"
+            icon="globe",
+            force=True
         )
 
     def _on_network_changed(self, data: Dict[str, Any]):
@@ -350,9 +384,6 @@ class EventNotificationManager:
                         icon="eye_off"
                     )
 
-        # 4. Locale change via config
-        elif key_path == "locale":
-            self._on_language_changed(str(value))
 
 
 # Global singleton

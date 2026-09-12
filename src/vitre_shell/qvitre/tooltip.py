@@ -15,7 +15,7 @@ import sys
 import weakref
 from typing import Optional, Tuple
 from PySide6.QtWidgets import (
-    QWidget, QApplication, QToolTip, QPushButton
+    QWidget, QApplication, QToolTip, QPushButton, QAbstractItemView
 )
 from PySide6.QtGui import (
     QPainter, QPainterPath, QColor, QFont, QFontMetrics,
@@ -601,12 +601,26 @@ class VitreToolTipFilter(QObject):
                 target_widget = watched
                 if not tip_text:
                     p = watched.parentWidget()
-                    while p and not tip_text and not p.isWindow():
-                        tip_text = p.toolTip()
-                        if tip_text:
-                            target_widget = p
-                            break
-                        p = p.parentWidget()
+                    # If watched is a viewport of an item view (QAbstractItemView such as QTableWidget)
+                    if p and isinstance(p, QAbstractItemView):
+                        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                        idx = p.indexAt(pos)
+                        if idx.isValid():
+                            tip_text = idx.data(Qt.ItemDataRole.ToolTipRole)
+                            if not tip_text and hasattr(p, "model") and p.model() and idx.column() != 0:
+                                row_0_idx = p.model().index(idx.row(), 0)
+                                if row_0_idx.isValid():
+                                    tip_text = row_0_idx.data(Qt.ItemDataRole.ToolTipRole)
+                            if tip_text:
+                                target_widget = watched
+
+                    if not tip_text:
+                        while p and not tip_text and not p.isWindow():
+                            tip_text = p.toolTip()
+                            if tip_text:
+                                target_widget = p
+                                break
+                            p = p.parentWidget()
 
                 if tip_text and tip_text.strip():
                     # Resolve to main button/shortcut if child was hovered

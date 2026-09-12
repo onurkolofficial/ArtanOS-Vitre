@@ -22,6 +22,8 @@ def main():
 
     try:
         from src.vitre_shell.core.config import config
+        from src.vitre_shell.i18n import set_language
+        set_language(config.get("locale", "auto"))
         from src.vitre_shell.theme import Theme
         theme = Theme(config)
         theme.apply(app)

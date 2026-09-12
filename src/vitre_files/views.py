@@ -159,6 +159,8 @@ class FileGridCard(QFrame):
 
     def retranslate_ui(self):
         """Refreshes card display name and tooltip upon language change."""
+        if hasattr(self.file_info, "retranslate"):
+            self.file_info.retranslate()
         self.name_lbl.setText(self.file_info.display_name)
         self.setToolTip(self.file_info.get_tooltip_text())
 
@@ -845,7 +847,7 @@ class FilesListView(QTableWidget):
                 elif event.button() == Qt.RightButton:
                     item = self.itemAt(epos)
                     if item:
-                        if not self.isItemSelected(item):
+                        if not item.isSelected():
                             self.clearSelection()
                             self.selectRow(item.row())
                     else:
@@ -891,13 +893,46 @@ class FilesListView(QTableWidget):
                 item = self.itemAt(pos)
                 if item:
                     r = item.row()
-                    if not self.isItemSelected(item):
+                    if not item.isSelected():
                         self.clearSelection()
                         self.selectRow(r)
                 else:
                     self.clearSelection()
                 self.context_menu_requested.emit(gp)
                 return True
+
+            elif et == QEvent.Type.ToolTip:
+                pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                item = self.itemAt(pos)
+                tip_text = ""
+                if item:
+                    tip_text = item.toolTip()
+                    if not tip_text:
+                        r0 = self.item(item.row(), 0)
+                        if r0:
+                            tip_text = r0.toolTip()
+                if tip_text and tip_text.strip():
+                    try:
+                        from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+                        VitreToolTipManager.show_for_widget(self.viewport(), tip_text.strip(), gp)
+                        event.accept()
+                        return True
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+                        VitreToolTipManager.hide_tooltip(immediate=True)
+                    except Exception:
+                        pass
+
+            elif et == QEvent.Type.Leave:
+                try:
+                    from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+                    VitreToolTipManager.schedule_leave_hide(40)
+                except Exception:
+                    pass
 
             elif et == QEvent.Type.KeyPress:
                 if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
@@ -926,7 +961,7 @@ class FilesListView(QTableWidget):
         item = self.itemAt(pos)
         if item:
             r = item.row()
-            if not self.isItemSelected(item):
+            if not item.isSelected():
                 self.clearSelection()
                 self.selectRow(r)
         else:
@@ -954,7 +989,7 @@ class FilesListView(QTableWidget):
         elif event.button() == Qt.RightButton:
             item = self.itemAt(event.pos())
             if item:
-                if not self.isItemSelected(item):
+                if not item.isSelected():
                     self.clearSelection()
                     self.selectRow(item.row())
             else:
@@ -1085,24 +1120,28 @@ class FilesListView(QTableWidget):
         icon_col = "#0284c7" if mode == "light" else "#38bdf8"
 
         for row, fi in enumerate(files):
+            tip = fi.get_tooltip_text()
             # 1. Name with Icon
             name_item = QTableWidgetItem(fi.display_name)
             name_item.setIcon(SvgIconHelper.icon(fi.icon_name, icon_col, 16))
             name_item.setData(Qt.UserRole, fi)
-            name_item.setToolTip(fi.get_tooltip_text())
+            name_item.setToolTip(tip)
             self.setItem(row, 0, name_item)
 
             # 2. Type
             type_item = QTableWidgetItem(fi.file_type)
+            type_item.setToolTip(tip)
             self.setItem(row, 1, type_item)
 
             # 3. Modified Date
             date_item = QTableWidgetItem(fi.modified_str)
+            date_item.setToolTip(tip)
             self.setItem(row, 2, date_item)
 
             # 4. Size
             size_item = QTableWidgetItem(fi.size_str)
             size_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            size_item.setToolTip(tip)
             self.setItem(row, 3, size_item)
 
             self.setRowHeight(row, 32)
@@ -1129,6 +1168,9 @@ class FilesListView(QTableWidget):
         hdr_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         hdr_col = "rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.70)"
         sel_bg = "rgba(2, 132, 199, 0.18)" if is_light else "rgba(56, 189, 248, 0.20)"
+
+        tip_bg = "rgba(255, 255, 255, 0.95)" if is_light else "rgba(15, 23, 42, 0.95)"
+        tip_border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.18)"
 
         self.setStyleSheet(f"""
             QTableWidget#filesListView {{
@@ -1167,6 +1209,14 @@ class FilesListView(QTableWidget):
                 background-color: {sel_bg};
                 color: {text};
             }}
+            QToolTip {{
+                background-color: {tip_bg};
+                color: {text};
+                border: 1px solid {tip_border};
+                border-radius: 8px;
+                padding: 6px 10px;
+                font-size: 12px;
+            }}
         """)
         if self.viewport():
             self.viewport().setStyleSheet("background: transparent;")
@@ -1179,8 +1229,14 @@ class FilesListView(QTableWidget):
             if item:
                 fi = item.data(Qt.UserRole)
                 if fi:
+                    if hasattr(fi, "retranslate"):
+                        fi.retranslate()
                     item.setText(fi.display_name)
-                    item.setToolTip(fi.get_tooltip_text())
+                    tip = fi.get_tooltip_text()
+                    for col in range(self.columnCount()):
+                        ci = self.item(r, col)
+                        if ci:
+                            ci.setToolTip(tip)
             type_item = self.item(r, 1)
             if type_item:
                 fi = self.item(r, 0).data(Qt.UserRole) if self.item(r, 0) else None

@@ -77,6 +77,8 @@ def main():
 
     # Apply Vitre Shell Theme base styles if available
     try:
+        from src.vitre_shell.i18n import set_language
+        set_language(shell_config.get("locale", "auto"))
         theme = Theme(shell_config)
         theme.apply(app)
     except Exception:

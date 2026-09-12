@@ -7,9 +7,9 @@ middle-click closure, right-click tab management context menu, and keyboard shor
 from pathlib import Path
 from typing import Optional, List
 from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QPushButton, QLabel, QMenu, QFrame, QSizePolicy
+    QWidget, QHBoxLayout, QPushButton, QLabel, QMenu, QFrame, QSizePolicy, QScrollArea
 )
-from PySide6.QtCore import Qt, Signal, QSize, QPoint
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
 from PySide6.QtGui import QMouseEvent
 
 from src.vitre_shell.i18n import _
@@ -35,8 +35,9 @@ class FilesTabItem(QFrame):
         self.setObjectName("filesTabItem")
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(34)
-        self.setFixedWidth(185)
-        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.setMinimumWidth(100)
+        self.setMaximumWidth(180)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.setAttribute(Qt.WA_StyledBackground, True)
 
         self._init_ui()
@@ -94,9 +95,25 @@ class FilesTabItem(QFrame):
         self.is_active = active
         self.update_theme(self.theme)
 
+    def _get_window_handler(self):
+        curr = self.parentWidget()
+        while curr:
+            if hasattr(curr, "_window_handler") and curr._window_handler:
+                return curr._window_handler
+            if hasattr(curr, "titlebar") and curr.titlebar:
+                return curr.titlebar
+            curr = curr.parentWidget()
+        return None
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
+            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self.clicked.emit(self.tab_id)
+            wh = self._get_window_handler()
+            if wh and hasattr(wh, "handle_titlebar_mouse_press"):
+                wh.handle_titlebar_mouse_press(event)
+            elif hasattr(self.window(), "start_window_drag"):
+                self.window().start_window_drag(event)
             event.accept()
             return
         elif event.button() == Qt.MiddleButton:
@@ -104,6 +121,27 @@ class FilesTabItem(QFrame):
             event.accept()
             return
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if event.buttons() & Qt.LeftButton:
+            wh = self._get_window_handler()
+            if wh and hasattr(wh, "handle_titlebar_mouse_move"):
+                wh.handle_titlebar_mouse_move(event)
+                event.accept()
+                return
+            elif hasattr(self.window(), "start_window_drag"):
+                self.window().start_window_drag(event)
+                event.accept()
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        wh = self._get_window_handler()
+        if wh and hasattr(wh, "handle_titlebar_mouse_release"):
+            wh.handle_titlebar_mouse_release(event)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def contextMenuEvent(self, event):
         gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
@@ -148,25 +186,23 @@ class FilesTabItem(QFrame):
         else:
             bg = "rgba(255, 255, 255, 0.45)" if is_light else "rgba(15, 23, 42, 0.40)"
             border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
-            text_col = "rgba(15, 23, 42, 0.70)" if is_light else "rgba(255, 255, 255, 0.70)"
+            text_col = "#475569" if is_light else "#94a3b8"
             font_weight = "500"
-
-        hover_bg = "rgba(255, 255, 255, 0.70)" if is_light else "rgba(30, 41, 59, 0.55)"
-        hover_border = "rgba(0, 0, 0, 0.14)" if is_light else "rgba(255, 255, 255, 0.16)"
 
         self.setStyleSheet(f"""
             QFrame#filesTabItem {{
-                background-color: {bg};
+                background: {bg};
                 border: 1px solid {border};
-                border-radius: 8px;
+                border-top-left-radius: 6px;
+                border-top-right-radius: 6px;
+                border-bottom-left-radius: 0px;
+                border-bottom-right-radius: 0px;
             }}
             QFrame#filesTabItem:hover {{
-                background-color: {hover_bg};
-                border: 1px solid {hover_border};
+                background: {"rgba(255, 255, 255, 0.65)" if is_light else "rgba(30, 41, 59, 0.55)"};
             }}
             QLabel#tabTitle {{
                 color: {text_col};
-                font-size: 11.5px;
                 font-weight: {font_weight};
                 background: transparent;
             }}
@@ -182,9 +218,58 @@ class FilesTabItem(QFrame):
         """)
 
 
+class _FilesScrollAreaViewportFilter(QObject):
+    def __init__(self, tab_bar, parent=None):
+        super().__init__(parent)
+        self.tab_bar = tab_bar
+
+    def eventFilter(self, watched, event):
+        et = event.type()
+        if et == QEvent.Type.MouseButtonPress:
+            self.tab_bar.mousePressEvent(event)
+            return event.isAccepted()
+        elif et == QEvent.Type.MouseMove:
+            self.tab_bar.mouseMoveEvent(event)
+            return event.isAccepted()
+        elif et == QEvent.Type.MouseButtonRelease:
+            self.tab_bar.mouseReleaseEvent(event)
+            return event.isAccepted()
+        elif et == QEvent.Type.MouseButtonDblClick:
+            self.tab_bar.mouseDoubleClickEvent(event)
+            return event.isAccepted()
+        return False
+
+
+class _FilesTabsScrollContainer(QWidget):
+    """Internal container inside QScrollArea that delegates empty-space mouse events to FilesTabBar."""
+    def __init__(self, tab_bar: 'FilesTabBar', parent=None):
+        super().__init__(parent)
+        self.tab_bar = tab_bar
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("background: transparent; border: none;")
+        self.setProperty("no_drag_scroll", True)
+        setattr(self, "no_drag_scroll", True)
+
+    def mousePressEvent(self, event: QMouseEvent):
+        self.tab_bar.mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        self.tab_bar.mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        self.tab_bar.mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        self.tab_bar.mouseDoubleClickEvent(event)
+
+    def wheelEvent(self, event):
+        self.tab_bar.wheelEvent(event)
+
+
 class FilesTabBar(QFrame):
     """
-    Multi-tab bar container for Vitre Files with '+' button and tab context menu.
+    Multi-tab bar container for Vitre Files with '+' button, scrollable tabs overflow,
+    empty-space window dragging and double-click toggle maximize.
     """
     new_tab_requested = Signal()
     tab_selected = Signal(str)           # tab_id
@@ -196,50 +281,85 @@ class FilesTabBar(QFrame):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("filesTabBar")
-        self.setFixedHeight(42)
+        self.setFixedHeight(38)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("background: transparent;")
 
         self._tabs: List[FilesTabItem] = []
         self._active_tab_id: Optional[str] = None
+        self._window_handler = None
+        self._is_embedded_in_titlebar = False
 
         self._init_ui()
         self.update_theme(self.theme)
 
+    def set_window_handler(self, handler):
+        """Sets the parent window manager / titlebar to delegate drag and double-click resize events."""
+        self._window_handler = handler
+        self._is_embedded_in_titlebar = True
+        self.update_theme(self.theme)
+
     def _init_ui(self):
         self.main_layout = QHBoxLayout(self)
-        self.main_layout.setContentsMargins(10, 4, 10, 4)
-        self.main_layout.setSpacing(6)
+        self.main_layout.setContentsMargins(4, 2, 4, 0)
+        self.main_layout.setSpacing(4)
 
-        # Tabs Layout
-        self.tabs_layout = QHBoxLayout()
+        # 1. Scroll Area for horizontal scrolling when many tabs are open
+        self.scroll_area = QScrollArea(self)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll_area.setStyleSheet("background: transparent; border: none;")
+        self.scroll_area.setFixedHeight(36)
+        self.scroll_area.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.scroll_area.wheelEvent = self.wheelEvent
+        self.scroll_area.setProperty("no_drag_scroll", True)
+        setattr(self.scroll_area, "no_drag_scroll", True)
+        self._vp_filter = _FilesScrollAreaViewportFilter(self, self.scroll_area.viewport())
+        self.scroll_area.viewport().installEventFilter(self._vp_filter)
+
+        # Tabs Layout inside Scroll Area
+        self.tabs_container = _FilesTabsScrollContainer(self, self.scroll_area)
+        self.tabs_layout = QHBoxLayout(self.tabs_container)
         self.tabs_layout.setContentsMargins(0, 0, 0, 0)
-        self.tabs_layout.setSpacing(6)
-        self.main_layout.addLayout(self.tabs_layout)
+        self.tabs_layout.setSpacing(4)
 
         # New Tab (+) Button
-        self.btn_new_tab = QPushButton(self)
+        self.btn_new_tab = QPushButton(self.tabs_container)
         self.btn_new_tab.setObjectName("newTabBtn")
         self.btn_new_tab.setFixedSize(28, 28)
         self.btn_new_tab.setIconSize(QSize(13, 13))
         self.btn_new_tab.setToolTip(_("New Tab (Ctrl+T)"))
         self.btn_new_tab.setCursor(Qt.PointingHandCursor)
         self.btn_new_tab.clicked.connect(self.new_tab_requested.emit)
-        self.main_layout.addWidget(self.btn_new_tab, 0, Qt.AlignVCenter)
+        self.tabs_layout.addWidget(self.btn_new_tab, 0, Qt.AlignVCenter)
 
-        self.main_layout.addStretch(1)
+        self.tabs_layout.addStretch(1)
+        self.scroll_area.setWidget(self.tabs_container)
+
+        self.main_layout.addWidget(self.scroll_area, 1)
 
     def add_tab(self, tab_id: str, title: str, path: Optional[Path] = None) -> FilesTabItem:
         if path:
             from src.vitre_files.file_model import get_standard_folder_display_name
             title = get_standard_folder_display_name(path, title)
-        item = FilesTabItem(tab_id=tab_id, title=title, path=path, theme=self.theme, parent=self)
+        item = FilesTabItem(tab_id=tab_id, title=title, path=path, theme=self.theme, parent=self.tabs_container)
         item.clicked.connect(self.tab_selected.emit)
         item.close_requested.connect(self.close_tab_requested.emit)
         item.middle_clicked.connect(self.close_tab_requested.emit)
         item.context_menu_requested.connect(self._show_tab_context_menu)
 
         self._tabs.append(item)
-        self.tabs_layout.addWidget(item)
+
+        # Insert before btn_new_tab
+        idx = self.tabs_layout.indexOf(self.btn_new_tab)
+        if idx >= 0:
+            self.tabs_layout.insertWidget(idx, item)
+        else:
+            self.tabs_layout.addWidget(item)
+
+        self.scroll_area.ensureWidgetVisible(item)
         return item
 
     def retranslate_ui(self):
@@ -259,7 +379,10 @@ class FilesTabBar(QFrame):
     def select_tab(self, tab_id: str, emit_signal: bool = False):
         self._active_tab_id = tab_id
         for item in self._tabs:
-            item.set_active(item.tab_id == tab_id)
+            is_active = (item.tab_id == tab_id)
+            item.set_active(is_active)
+            if is_active:
+                self.scroll_area.ensureWidgetVisible(item)
         if emit_signal:
             self.tab_selected.emit(tab_id)
 
@@ -272,11 +395,88 @@ class FilesTabBar(QFrame):
     def get_tabs(self) -> List[FilesTabItem]:
         return list(self._tabs)
 
-    def mouseDoubleClickEvent(self, event: QMouseEvent):
+    def get_tab(self, tab_id: str) -> Optional[FilesTabItem]:
+        for t in self._tabs:
+            if t.tab_id == tab_id:
+                return t
+        return None
+
+    # --------------------------------------------------------------------------- #
+    # Mouse, Scroll & Window Drag Events on Empty Tab Bar Space
+    # --------------------------------------------------------------------------- #
+    def wheelEvent(self, event):
+        """Scrolls tabs horizontally with mouse wheel."""
+        delta = event.angleDelta().y() or event.angleDelta().x()
+        sb = self.scroll_area.horizontalScrollBar()
+        sb.setValue(sb.value() - delta)
+        event.accept()
+
+    def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
-            self.new_tab_requested.emit()
+            if self._window_handler and hasattr(self._window_handler, "handle_titlebar_mouse_press"):
+                self._window_handler.handle_titlebar_mouse_press(event)
+                event.accept()
+                return
+            top_win = self.window()
+            if hasattr(top_win, "start_window_drag"):
+                top_win.start_window_drag(event)
+                event.accept()
+                return
+        elif event.button() == Qt.RightButton:
+            if self._window_handler and hasattr(self._window_handler, "handle_titlebar_context_menu"):
+                gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                self._window_handler.handle_titlebar_context_menu(gp)
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if self._window_handler and hasattr(self._window_handler, "handle_titlebar_mouse_move"):
+            self._window_handler.handle_titlebar_mouse_move(event)
             event.accept()
             return
+        top_win = self.window()
+        if hasattr(top_win, "titlebar") and hasattr(top_win.titlebar, "mouseMoveEvent"):
+            top_win.titlebar.mouseMoveEvent(event)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        if self._window_handler and hasattr(self._window_handler, "handle_titlebar_mouse_release"):
+            self._window_handler.handle_titlebar_mouse_release(event)
+            event.accept()
+            return
+        top_win = self.window()
+        if hasattr(top_win, "titlebar") and hasattr(top_win.titlebar, "mouseReleaseEvent"):
+            top_win.titlebar.mouseReleaseEvent(event)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        """Double clicking empty space maximizes/restores the window."""
+        if event.button() == Qt.LeftButton:
+            if self._window_handler and hasattr(self._window_handler, "handle_titlebar_double_click"):
+                self._window_handler.handle_titlebar_double_click(event)
+                event.accept()
+                return
+            top_win = self.window()
+            if hasattr(top_win, "_toggle_maximize"):
+                top_win._toggle_maximize()
+                event.accept()
+                return
+            elif hasattr(top_win, "toggle_maximize"):
+                top_win.toggle_maximize()
+                event.accept()
+                return
+            elif hasattr(top_win, "isMaximized"):
+                if top_win.isMaximized():
+                    top_win.showNormal()
+                else:
+                    top_win.showMaximized()
+                event.accept()
+                return
         super().mouseDoubleClickEvent(event)
 
     def _show_tab_context_menu(self, tab_id: str, global_pos: QPoint):
@@ -299,8 +499,13 @@ class FilesTabBar(QFrame):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
 
-        tb_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(0, 0, 0, 0.20)"
-        tb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.07)"
+        if self._is_embedded_in_titlebar:
+            tb_bg = "transparent"
+            tb_border = "transparent"
+        else:
+            tb_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(0, 0, 0, 0.20)"
+            tb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.07)"
+
         btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
         btn_hover = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.15)"
         icon_col = "#334155" if is_light else "#e2e8f0"
@@ -312,7 +517,7 @@ class FilesTabBar(QFrame):
             }}
             QPushButton#newTabBtn {{
                 background: {btn_bg};
-                border: 1px solid {tb_border};
+                border: 1px solid {"rgba(0,0,0,0.08)" if is_light else "rgba(255,255,255,0.08)"};
                 border-radius: 6px;
                 padding: 0px;
             }}
@@ -326,12 +531,3 @@ class FilesTabBar(QFrame):
 
         for tab in self._tabs:
             tab.update_theme(self.theme)
-
-    def get_tabs(self) -> List[FilesTabItem]:
-        return list(self._tabs)
-
-    def get_tab(self, tab_id: str) -> Optional[FilesTabItem]:
-        for t in self._tabs:
-            if t.tab_id == tab_id:
-                return t
-        return None

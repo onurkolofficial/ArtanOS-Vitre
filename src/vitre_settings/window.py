@@ -1164,7 +1164,7 @@ class SettingsContentWidget(QWidget):
                 view_widget.update_theme(self.theme)
 
     def get_window_title(self) -> str:
-        return f"{_('Vitre Settings')} - {_('Control Center')}"
+        return f"{_('Settings')} - {_('Control Center')}"
 
     def _on_language_changed(self, lang_code: str = None):
         win = self.window()
@@ -1463,7 +1463,7 @@ class SettingsWindow(QMainWindow):
         event.accept()
 
     def _init_ui(self):
-        self.setWindowTitle(f"{_('Vitre Settings')} - {_('Control Center')}")
+        self.setWindowTitle(f"{_('Settings')} - {_('Control Center')}")
 
         self.central_widget = GlassCentralWidget(self, theme=self.theme)
         self.setCentralWidget(self.central_widget)
@@ -1486,7 +1486,7 @@ class SettingsWindow(QMainWindow):
         self.content_widget.update_theme(self.theme)
 
     def retranslate_ui(self, lang_code: str = None):
-        self.setWindowTitle(f"{_('Vitre Settings')} - {_('Control Center')}")
+        self.setWindowTitle(f"{_('Settings')} - {_('Control Center')}")
         if hasattr(self, "title_bar") and hasattr(self.title_bar, "retranslate_ui"):
             self.title_bar.retranslate_ui()
         if hasattr(self, "content_widget") and hasattr(self.content_widget, "retranslate_ui"):

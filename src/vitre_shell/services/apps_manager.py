@@ -7,6 +7,8 @@ maps categories dynamically with i18n support, and executes applications.
 import os
 import re
 import sys
+import shutil
+import shlex
 import subprocess
 import configparser
 from pathlib import Path
@@ -42,7 +44,8 @@ CATEGORY_KEY_MAP = {
     "Video": "Multimedia",
     "Network": "Network",
     "System": "System",
-    "Utility": "Utility",
+    "Utility": "Utilities",
+    "Utilities": "Utilities",
     "Settings": "Settings",
     "Game": "Games",
     "Games": "Games",
@@ -56,6 +59,11 @@ class AppsManager:
         self._apps: List[Dict[str, Any]] = []
         self._categories: List[str] = [ALL]
         self.rescan()
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("language_changed", lambda _: self.rescan())
+        except Exception:
+            pass
 
     @property
     def apps(self) -> List[Dict[str, Any]]:
@@ -88,9 +96,20 @@ class AppsManager:
 
         # 3. If no desktop files were discovered at all, provide real Artan Linux system entries
         if not apps_dict:
-            self._apps = self._get_default_linos_apps()
+            self._apps = self._get_default_artan_apps()
         else:
-            self._apps = sorted(list(apps_dict.values()), key=lambda x: x["name"].lower())
+            # Enforce deduplication: ensure only one Settings app entry exists
+            settings_found = False
+            deduped = {}
+            for app_id, app in apps_dict.items():
+                if app_id == "vitre-settings" or app.get("exec") == "vitre-settings" or app.get("name") == _("Settings"):
+                    if settings_found:
+                        continue
+                    settings_found = True
+                    deduped["vitre-settings"] = app
+                else:
+                    deduped[app_id] = app
+            self._apps = sorted(list(deduped.values()), key=lambda x: x["name"].lower())
 
         cats = set()
         for app in self._apps:
@@ -99,7 +118,13 @@ class AppsManager:
 
     def _parse_desktop_file(self, path: Path, lang: str = "tr") -> Dict[str, Any]:
         cp = configparser.ConfigParser(interpolation=None, strict=False)
-        cp.read(path, encoding="utf-8", errors="ignore")
+        try:
+            cp.read(path, encoding="utf-8")
+        except Exception:
+            try:
+                cp.read(path)
+            except Exception:
+                return None
         if not cp.has_section("Desktop Entry"):
             return None
 
@@ -107,30 +132,96 @@ class AppsManager:
         if entry.get("Type", "Application") != "Application":
             return None
 
+        stem_lower = path.stem.lower()
+        nodisplay = entry.getboolean("NoDisplay", fallback=False)
+        categories_raw = [c.strip() for c in entry.get("Categories", "").split(";") if c.strip()]
+        raw_name = entry.get("Name", "")
+
+        # 1. Filter out session components, window managers, compositors, obsolete linos entries, and hidden entries
+        if (
+            nodisplay
+            or stem_lower in ("vitre-session", "session", "openbox", "picom", "compton", "obconf")
+            or any(k in stem_lower for k in ("openbox", "obconf", "picom", "compton", "linos"))
+            or any(k in raw_name.lower() for k in ("openbox", "picom", "compton"))
+            or stem_lower in ("org.gnome.settings", "gnome-control-center")
+            or "WindowManager" in categories_raw
+        ):
+            return None
+
+        # 2. Validate TryExec if present: must exist and be executable
+        try_exec = entry.get("TryExec", "").strip()
+        if try_exec:
+            if not shutil.which(try_exec) and not (Path(try_exec).is_file() and os.access(try_exec, os.X_OK)):
+                return None
+
+        # 3. Validate Exec command and binary
+        exec_cmd = entry.get("Exec", "").strip()
+        if not exec_cmd:
+            return None
+
+        # Remove %u, %f, %U, %F etc.
+        exec_clean = re.sub(r"%[a-zA-Z]", "", exec_cmd).strip()
+        if not exec_clean:
+            return None
+
+        # Extract primary binary to verify installation
+        try:
+            tokens = shlex.split(exec_clean)
+            exec_binary = tokens[0] if tokens else ""
+        except Exception:
+            exec_binary = exec_clean.split()[0] if exec_clean.split() else ""
+
+        # For non-internal applications, verify that executable binary exists on the system
+        if not exec_binary.startswith("vitre-"):
+            if not shutil.which(exec_binary) and not (Path(exec_binary).is_file() and os.access(exec_binary, os.X_OK)):
+                return None
+
         # Multilingual Name: Name[tr], Name[de], Name[fr], fallback to Name
         name = entry.get(f"Name[{lang}]", entry.get("Name", path.stem))
-        exec_cmd = entry.get("Exec", "")
-        # Remove %u, %f, %U etc.
-        exec_clean = re.sub(r"%[a-zA-Z]", "", exec_cmd).strip()
+        system_app_names = {
+            "vitre-files": _("Vitre Files"),
+            "vitre-terminal": _("Vitre Terminal"),
+            "vitre-settings": _("Settings"),
+            "vitre-store": _("Vitre Store"),
+        }
+        app_id = path.stem
+        if stem_lower in system_app_names:
+            name = system_app_names[stem_lower]
+        elif name in ("LinOS Ayarlar", "LinOS Settings", "Vitre Ayarlar", "Vitre Settings") or ("linos" in name.lower() and "ayarlar" in name.lower()):
+            name = _("Settings")
+            app_id = "vitre-settings"
+
+        # CLI / Terminal apps (e.g. Vim, Nano, Htop) must be run inside a terminal emulator
+        terminal = entry.getboolean("Terminal", fallback=False)
+        if terminal and exec_clean:
+            if not exec_clean.startswith("vitre-terminal") and not exec_clean.startswith("x-terminal-emulator"):
+                exec_clean = f"vitre-terminal -e {exec_clean}"
+
         icon = entry.get("Icon", "application-x-executable")
         comment = entry.get(f"Comment[{lang}]", entry.get("Comment", ""))
-        nodisplay = entry.getboolean("NoDisplay", fallback=False)
-        categories_raw = entry.get("Categories", "").split(";")
+        system_app_comments = {
+            "vitre-files": _("Manage, search, and organize files and folders"),
+            "vitre-terminal": _("Modern and tabbed Artan Linux terminal emulator"),
+            "vitre-settings": _("System, desktop, network, and hardware control center"),
+            "vitre-store": _("Application package installer and store"),
+        }
+        if stem_lower in system_app_comments or app_id == "vitre-settings":
+            comment = system_app_comments.get(stem_lower, _("System, desktop, network, and hardware control center"))
 
-        cat_key = "Utility"
+        cat_key = "Utilities"
         for c in categories_raw:
-            c = c.strip()
             if c in CATEGORY_KEY_MAP:
                 cat_key = CATEGORY_KEY_MAP[c]
                 break
 
         return {
-            "id": path.stem,
+            "id": app_id,
             "name": name,
             "exec": exec_clean,
             "icon": icon,
             "comment": comment,
-            "nodisplay": nodisplay,
+            "nodisplay": False,
+            "terminal": terminal,
             "category_key": cat_key,
             "category_display": _(cat_key),
             "path": str(path)
@@ -146,19 +237,34 @@ class AppsManager:
         if progdata:
             dirs_to_scan.append(Path(progdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
 
-        ignore_names = {"uninstall", "help", "readme", "documentation", "settings"}
+        ignore_names = {
+            "uninstall", "help", "readme", "documentation", "settings", "ayarlar",
+            "openbox", "obconf", "picom", "compton", "session", "linos",
+            "vitre-session", "vitre-settings"
+        }
 
         for p_dir in dirs_to_scan:
             if not p_dir.exists():
                 continue
             for lnk in p_dir.rglob("*.lnk"):
-                stem = lnk.stem
-                if any(ign in stem.lower() for ign in ignore_names):
+                lnk_str_lower = str(lnk).lower()
+                # Exclude mirrored WSL / Linux distribution shortcuts to prevent broken stubs & duplicate entries
+                if any(dist in lnk_str_lower for dist in ("\\debian\\", "\\ubuntu\\", "\\wsl\\", "/debian/", "/ubuntu/", "/wsl/")):
                     continue
+
+                stem = lnk.stem
+                stem_lower = stem.lower()
+                if any(ign in stem_lower for ign in ignore_names):
+                    continue
+
+                # Also ignore window managers, compositors, or old linos entries
+                if any(k in stem_lower for k in ("openbox", "obconf", "picom", "compton", "linos")):
+                    continue
+
                 app_id = re.sub(r"[^a-zA-Z0-9_-]", "_", stem.lower())
                 if app_id not in apps_dict:
                     # Categorize based on keywords
-                    cat_key = "Utility"
+                    cat_key = "Utilities"
                     s_lower = stem.lower()
                     if any(k in s_lower for k in ("code", "visual studio", "git", "python", "pycharm")):
                         cat_key = "Development"
@@ -185,33 +291,33 @@ class AppsManager:
                         "path": str(lnk)
                     }
 
-    def _get_default_linos_apps(self) -> List[Dict[str, Any]]:
+    def _get_default_artan_apps(self) -> List[Dict[str, Any]]:
         """Real Artan Linux desktop environment native applications."""
         return [
             {
                 "id": "vitre-settings",
-                "name": _("Vitre Settings"),
+                "name": _("Settings"),
                 "exec": "vitre-settings",
                 "icon": "preferences-system",
-                "comment": _("System & desktop preferences control center"),
+                "comment": _("System, desktop, network, and hardware control center"),
                 "category_key": "Settings",
                 "category_display": _("Settings")
             },
             {
                 "id": "vitre-terminal",
-                "name": _("Terminal"),
+                "name": _("Vitre Terminal"),
                 "exec": "vitre-terminal",
                 "icon": "utilities-terminal",
-                "comment": _("Command line terminal emulator"),
+                "comment": _("Modern and tabbed Artan Linux terminal emulator"),
                 "category_key": "System",
                 "category_display": _("System")
             },
             {
                 "id": "vitre-files",
-                "name": _("Files"),
+                "name": _("Vitre Files"),
                 "exec": "vitre-files",
                 "icon": "system-file-manager",
-                "comment": _("File and folder manager"),
+                "comment": _("Manage, search, and organize files and folders"),
                 "category_key": "System",
                 "category_display": _("System")
             },

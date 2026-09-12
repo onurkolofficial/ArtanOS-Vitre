@@ -9,7 +9,8 @@ from typing import Optional
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLabel, QFrame
 )
-from PySide6.QtCore import Qt, Signal, QSize
+from PySide6.QtCore import Qt, Signal, QSize, QPoint
+from PySide6.QtGui import QMouseEvent
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
@@ -38,17 +39,26 @@ class StoreToolbar(QFrame):
         layout.setSpacing(8)
 
         # 1. Back / Forward Navigation
+        self.nav_widget = QWidget(self)
+        self.nav_widget.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.nav_layout = QHBoxLayout(self.nav_widget)
+        self.nav_layout.setContentsMargins(0, 0, 0, 0)
+        self.nav_layout.setSpacing(4)
+
         self.btn_back = self._create_icon_btn("chevron_left" if "chevron_left" in SvgIconHelper.SVGS else "arrow_left", _("Back"))
         self.btn_back.clicked.connect(self.back_requested.emit)
-        layout.addWidget(self.btn_back)
+        self.nav_layout.addWidget(self.btn_back)
 
         self.btn_forward = self._create_icon_btn("chevron_right" if "chevron_right" in SvgIconHelper.SVGS else "arrow_right", _("Forward"))
         self.btn_forward.clicked.connect(self.forward_requested.emit)
-        layout.addWidget(self.btn_forward)
+        self.nav_layout.addWidget(self.btn_forward)
+
+        layout.addWidget(self.nav_widget)
 
         # 2. View Title
         self.title_lbl = QLabel(_("Discover"), self)
         self.title_lbl.setObjectName("storeTitleLabel")
+        self.title_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.title_lbl)
 
         layout.addStretch(1)
@@ -58,10 +68,72 @@ class StoreToolbar(QFrame):
         self.btn_refresh.clicked.connect(self.refresh_requested.emit)
         layout.addWidget(self.btn_refresh)
 
+    def _get_window_handler(self):
+        curr = self.parentWidget()
+        while curr:
+            if hasattr(curr, "titlebar") and curr.titlebar:
+                return curr.titlebar
+            if hasattr(curr, "_window_handler") and curr._window_handler:
+                return curr._window_handler
+            if hasattr(curr, "start_window_drag"):
+                return curr
+            curr = curr.parentWidget()
+        return None
+
+    def mousePressEvent(self, event: QMouseEvent):
+        wh = self._get_window_handler()
+        if wh and hasattr(wh, "handle_titlebar_mouse_press"):
+            wh.handle_titlebar_mouse_press(event)
+            event.accept()
+            return
+        elif hasattr(self.window(), "start_window_drag"):
+            self.window().start_window_drag(event)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        wh = self._get_window_handler()
+        if wh and hasattr(wh, "handle_titlebar_mouse_move"):
+            wh.handle_titlebar_mouse_move(event)
+            event.accept()
+            return
+        elif hasattr(self.window(), "start_window_drag"):
+            self.window().start_window_drag(event)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        wh = self._get_window_handler()
+        if wh and hasattr(wh, "handle_titlebar_mouse_release"):
+            wh.handle_titlebar_mouse_release(event)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        wh = self._get_window_handler()
+        if wh and hasattr(wh, "handle_titlebar_double_click"):
+            wh.handle_titlebar_double_click(event)
+            event.accept()
+            return
+        top_win = self.window()
+        if hasattr(top_win, "_toggle_maximize"):
+            top_win._toggle_maximize()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def attach_to_titlebar(self, titlebar):
+        """Attaches StoreToolbar navigation, title, and refresh buttons directly into host titlebar."""
+        if hasattr(titlebar, "setup_store_header"):
+            titlebar.setup_store_header(self.nav_widget, self.title_lbl, self.btn_refresh)
+
     def _create_icon_btn(self, icon_name: str, tooltip: str) -> QPushButton:
         btn = QPushButton(self)
         btn.setObjectName("storeToolbarBtn")
-        btn.setFixedSize(32, 32)
+        btn.setFixedSize(28, 28)
         btn.setToolTip(tooltip)
         btn.setCursor(Qt.PointingHandCursor)
         btn.setProperty("icon_name", icon_name)
@@ -72,7 +144,7 @@ class StoreToolbar(QFrame):
 
         icon_lbl = QLabel(btn)
         icon_lbl.setObjectName("toolbarBtnIcon")
-        icon_lbl.setFixedSize(16, 16)
+        icon_lbl.setFixedSize(14, 14)
         icon_lbl.setAlignment(Qt.AlignCenter)
         btn_layout.addWidget(icon_lbl)
         btn.icon_lbl = icon_lbl

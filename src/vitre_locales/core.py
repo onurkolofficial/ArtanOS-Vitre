@@ -96,6 +96,7 @@ class LocaleManager:
         Sets the active language code.
         If code is None or 'auto', automatically detects from Debian system / environment.
         """
+        prev_lang = getattr(self, "_lang", None)
         resolved = detect_locale(code)
         self._lang = resolved
 
@@ -127,12 +128,13 @@ class LocaleManager:
             except Exception:
                 pass
 
-        # Emit to shell event bus if available
-        try:
-            from src.vitre_shell.core.event_bus import bus
-            bus.emit("language_changed", resolved)
-        except Exception:
-            pass
+        # Emit to shell event bus if available and language actually changed
+        if resolved != prev_lang:
+            try:
+                from src.vitre_shell.core.event_bus import bus
+                bus.emit("language_changed", resolved)
+            except Exception:
+                pass
 
         return self._lang
 

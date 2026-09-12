@@ -32,6 +32,7 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper, HAS_SVG
 from src.vitre_shell.qvitre.scroll import enable_drag_scroll
 from src.vitre_shell.qvitre.animation import WidgetAnimator
 from src.vitre_shell.qvitre.slider import QVitreSlider
+from src.vitre_shell.qvitre.dialog import QVitreDialog
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 
 
@@ -1047,6 +1048,7 @@ class DesktopShortcutsLayer(QWidget):
             bus.subscribe("desktop_icon_size_changed", self._on_desktop_icon_size_changed)
             bus.subscribe("desktop_show_home_changed", self._on_show_home_changed)
             bus.subscribe("desktop_show_trash_changed", self._on_show_trash_changed)
+            bus.subscribe("language_changed", self._on_language_changed)
         except Exception:
             pass
 
@@ -1061,6 +1063,19 @@ class DesktopShortcutsLayer(QWidget):
         for btn in self.buttons:
             if hasattr(btn, "update_icon"):
                 btn.update_icon()
+
+    def _on_language_changed(self, lang_code=None):
+        """Retranslates virtual shortcuts (Home, Trash) and desktop app icons."""
+        for btn in self.buttons:
+            if getattr(btn, "is_special", False):
+                if btn.special_id == "home":
+                    btn.setText(_("Home Folder"))
+                elif btn.special_id == "trash":
+                    btn.setText(_("Trash"))
+            elif btn.file_path and btn.file_path.suffix.lower() == ".desktop":
+                name, icon, exec_cmd = self._parse_desktop_file(btn.file_path)
+                btn.setText(name)
+        self.update()
 
     def _on_desktop_icon_size_changed(self, size: int):
         for btn in self.buttons:
@@ -1199,8 +1214,8 @@ class DesktopShortcutsLayer(QWidget):
             if not entries:
                 defaults = [
                     ("vitre-store.desktop", _("Vitre Store"), "store", "vitre-store"),
-                    ("vitre-files.desktop", _("Files"), "folder", "vitre-files"),
-                    ("vitre-terminal.desktop", _("Terminal"), "terminal", "vitre-terminal"),
+                    ("vitre-files.desktop", _("Vitre Files"), "folder", "vitre-files"),
+                    ("vitre-terminal.desktop", _("Vitre Terminal"), "terminal", "vitre-terminal"),
                     ("vitre-settings.desktop", _("Settings"), "settings", "vitre-settings"),
                 ]
                 for filename, name, icon, exec_cmd in defaults:
@@ -1219,19 +1234,44 @@ class DesktopShortcutsLayer(QWidget):
 
     def _parse_desktop_file(self, path: Path) -> Tuple[str, str, str]:
         from src.vitre_shell.qvitre.svgicons import get_icon_for_file
-        name = path.stem
+        from src.vitre_shell.i18n import get_current_language
+        stem = path.stem.lower()
+        system_app_names = {
+            "vitre-files": _("Vitre Files"),
+            "vitre-terminal": _("Vitre Terminal"),
+            "vitre-settings": _("Settings"),
+            "linos-settings": _("Settings"),
+            "org.gnome.settings": _("Settings"),
+            "vitre-store": _("Vitre Store"),
+        }
+        if stem in system_app_names:
+            name = system_app_names[stem]
+        else:
+            name = path.stem
+
         icon = get_icon_for_file(path)
         exec_cmd = path.stem
         try:
+            curr_lang = get_current_language()
             content = path.read_text(encoding="utf-8", errors="ignore")
+            name_generic = None
+            name_localized = None
             for line in content.splitlines():
                 line = line.strip()
-                if line.startswith("Name=") and not line.startswith("Name["):
-                    name = line.split("=", 1)[1].strip()
+                if line.startswith(f"Name[{curr_lang}]="):
+                    name_localized = line.split("=", 1)[1].strip()
+                elif line.startswith("Name=") and not line.startswith("Name["):
+                    name_generic = line.split("=", 1)[1].strip()
                 elif line.startswith("Icon="):
                     icon = line.split("=", 1)[1].strip()
                 elif line.startswith("Exec="):
                     exec_cmd = line.split("=", 1)[1].strip()
+            if stem in system_app_names:
+                name = system_app_names[stem]
+            elif name in ("LinOS Ayarlar", "LinOS Settings", "Vitre Ayarlar", "Vitre Settings") or ("linos" in name.lower() and "ayarlar" in name.lower()):
+                name = _("Settings")
+            else:
+                name = name_localized or name_generic or name
         except Exception:
             pass
         return name, icon, exec_cmd
@@ -1755,6 +1795,18 @@ class BrandButton(QPushButton):
         self.setIcon(SvgIconHelper.icon("artan", theme.text, 16))
         self.setIconSize(QSize(16, 16))
 
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("Application Menu (Super)"))
+        except Exception:
+            pass
+
 
 # --------------------------------------------------------------------------- #
 # Workspace Capsule Bar
@@ -1957,6 +2009,18 @@ class StatusPill(QFrame):
 
         self._refresh_icons()
 
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("Quick Settings & Control Center"))
+        except Exception:
+            pass
+
     def click(self):
         self.clicked.emit()
 
@@ -2039,6 +2103,18 @@ class TrayToggleButton(QPushButton):
         self.setIcon(SvgIconHelper.icon("chevron_up", theme.text, 14))
         self.setIconSize(QSize(14, 14))
 
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("System Tray"))
+        except Exception:
+            pass
+
     def set_open(self, is_open: bool):
         self.is_open = is_open
         icon_name = "chevron_down" if is_open else "chevron_up"
@@ -2057,6 +2133,18 @@ class NotifBadgeButton(QPushButton):
         self.setFixedSize(28, 28)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setToolTip(_("Notification Center"))
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("Notification Center"))
+        except Exception:
+            pass
 
     def set_unread(self, count: int):
         if self._unread_count != count:
@@ -3136,13 +3224,13 @@ class SystemTrayFlyout(QFrame):
         root.setSpacing(6)
 
         # Header
-        lbl_title = QLabel(_("System Tray"))
-        lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
-        root.addWidget(lbl_title)
+        self.lbl_title = QLabel(_("System Tray"))
+        self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
+        root.addWidget(self.lbl_title)
 
-        lbl_sub = QLabel(_("Running in background"))
-        lbl_sub.setStyleSheet(f"font-size: 11.5px; color: {theme.text_secondary};")
-        root.addWidget(lbl_sub)
+        self.lbl_sub = QLabel(_("Running in background"))
+        self.lbl_sub.setStyleSheet(f"font-size: 11.5px; color: {theme.text_secondary};")
+        root.addWidget(self.lbl_sub)
 
         # Divider line
         div = QFrame()
@@ -3154,6 +3242,20 @@ class SystemTrayFlyout(QFrame):
         self.empty_lbl = QLabel(_("No running applications"), alignment=Qt.AlignCenter)
         self.empty_lbl.setStyleSheet(f"color: {theme.text_muted}; font-size: 12.5px; padding: 16px;")
         root.addWidget(self.empty_lbl, 1)
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+
+    def retranslate_ui(self, *args):
+        try:
+            self.lbl_title.setText(_("System Tray"))
+            self.lbl_sub.setText(_("Running in background"))
+            self.empty_lbl.setText(_("No running applications"))
+        except Exception:
+            pass
 
     def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
         self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
@@ -3869,6 +3971,18 @@ class CalendarFlyout(QFrame):
 
         self._update_view()
 
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+
+    def retranslate_ui(self, *args):
+        try:
+            self._update_view()
+        except Exception:
+            pass
+
     @property
     def lbl_month_year(self):
         return self.btn_header
@@ -4189,9 +4303,9 @@ class NotificationCenterFlyout(QFrame):
 
         # Header with Clear All button
         hdr = QHBoxLayout()
-        lbl_title = QLabel(_("Notifications"))
-        lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
-        hdr.addWidget(lbl_title)
+        self.lbl_title = QLabel(_("Notifications"))
+        self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
+        hdr.addWidget(self.lbl_title)
         hdr.addStretch(1)
 
         self.btn_clear = QPushButton(_("Clear All"))
@@ -4248,6 +4362,20 @@ class NotificationCenterFlyout(QFrame):
         # Populate default welcome notifications matching Screenshot 4
         self._seed_default_notifications()
         self._check_empty()
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+
+    def retranslate_ui(self, *args):
+        try:
+            self.lbl_title.setText(_("Notifications"))
+            self.btn_clear.setText(_("Clear All"))
+            self._empty_label.setText(_("No new notifications"))
+        except Exception:
+            pass
 
     def card_count(self) -> int:
         count = 0
@@ -4399,7 +4527,225 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
 
     menu.add_action(_("Create Shortcut"), _action_create_shortcut, icon_name="layout")
 
+    menu.addSeparator()
+
+    # 4. Uygulamayı Kaldır (Uninstall)
+    def _action_uninstall():
+        app_id = app.get("id", "").lower()
+        is_system = app_id in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store") or app.get("is_system", False)
+        if is_system:
+            from src.vitre_shell.qvitre import QVitreAlert
+            QVitreAlert.warning(
+                parent=widget.window(),
+                title=_("System Application"),
+                message=_("This application is a core component of Vitre Desktop Environment and cannot be uninstalled."),
+                theme=theme
+            )
+            return
+
+        from src.vitre_shell.qvitre import QVitreDialog
+        app_name = app.get("name", _("Application"))
+        confirm_dlg = QVitreDialog(
+            title=_("Uninstall Application"),
+            icon_name="trash",
+            theme=theme,
+            parent=widget.window(),
+            modal=True
+        )
+        confirm_dlg.setFixedSize(400, 200)
+        confirm_dlg.setAttribute(Qt.WA_DeleteOnClose, True)
+
+        msg_lbl = QLabel(_("Are you sure you want to uninstall '{name}'?").format(name=app_name))
+        msg_lbl.setWordWrap(True)
+        msg_lbl.setStyleSheet(f"color: {theme.text}; font-size: 13px; background: transparent;")
+        confirm_dlg.content_layout.addWidget(msg_lbl)
+        confirm_dlg.content_layout.addStretch(1)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        btn_cancel = QPushButton(_("Cancel"), confirm_dlg)
+        btn_cancel.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_cancel.setFixedHeight(32)
+        btn_cancel.setStyleSheet(f"""
+            QPushButton {{
+                background: {theme.card_bg};
+                color: {theme.text};
+                border: 1px solid {theme.card_border};
+                border-radius: 8px;
+                padding: 0 14px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background: {theme.hover_bg};
+            }}
+        """)
+        btn_cancel.clicked.connect(confirm_dlg.reject)
+        btn_row.addWidget(btn_cancel)
+
+        btn_uninstall = QPushButton(_("Uninstall"), confirm_dlg)
+        btn_uninstall.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_uninstall.setFixedHeight(32)
+        btn_uninstall.setStyleSheet("""
+            QPushButton {
+                background: #ef4444;
+                color: #ffffff;
+                border: 1px solid #dc2626;
+                border-radius: 8px;
+                padding: 0 16px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background: #dc2626;
+            }
+        """)
+        def _on_confirm():
+            confirm_dlg.accept()
+            path_str = app.get("path", "")
+            if path_str:
+                p = Path(path_str)
+                if p.exists() and str(Path.home()) in str(p):
+                    try:
+                        p.unlink()
+                    except Exception:
+                        pass
+                else:
+                    try:
+                        pkg_id = app_id.replace(".desktop", "")
+                        subprocess.Popen(f"pkexec apt-get remove -y {pkg_id}", shell=True)
+                    except Exception:
+                        pass
+            apps_manager.rescan()
+            launcher = _get_launcher()
+            if launcher and hasattr(launcher, "refresh_apps"):
+                launcher.refresh_apps()
+
+        btn_uninstall.clicked.connect(_on_confirm)
+        btn_row.addWidget(btn_uninstall)
+        confirm_dlg.content_layout.addLayout(btn_row)
+        confirm_dlg.exec()
+
+    menu.add_action(_("Uninstall"), _action_uninstall, icon_name="trash")
+
+    # 5. Özellikler (Properties)
+    def _action_properties():
+        dlg = AppPropertiesDialog(app=app, theme=theme, parent=widget.window())
+        dlg.exec()
+
+    menu.add_action(_("Properties"), _action_properties, icon_name="info")
+
     menu.exec(gpos)
+
+
+class AppPropertiesDialog(QVitreDialog):
+    """Sleek frosted-glass properties dialog for applications in launcher."""
+    def __init__(self, app: dict, theme, parent: Optional[QWidget] = None):
+        super().__init__(
+            title=_("Application Properties"),
+            icon_name="info",
+            theme=theme,
+            parent=parent,
+            modal=True
+        )
+        self.setFixedSize(440, 360)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+
+        app_name = app.get("name", _("Application"))
+        icon_src = app.get("icon", "") or app.get("exec", "") or "application-x-executable"
+        comment = app.get("comment", "")
+        category = app.get("category_display", app.get("category_key", _("Utilities")))
+        exec_cmd = app.get("exec", "")
+        path_str = app.get("path", "")
+        app_id = app.get("id", "")
+        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store")
+
+        # Header with App Icon, Name, and Comment
+        header = QHBoxLayout()
+        header.setSpacing(14)
+
+        icon_lbl = QLabel()
+        icon_lbl.setFixedSize(54, 54)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_src, "#38bdf8", 48))
+        header.addWidget(icon_lbl)
+
+        txt_col = QVBoxLayout()
+        txt_col.setSpacing(3)
+        lbl_title = QLabel(app_name)
+        lbl_title.setStyleSheet(f"color: {theme.text}; font-size: 16px; font-weight: 700; background: transparent;")
+        txt_col.addWidget(lbl_title)
+
+        if comment:
+            lbl_desc = QLabel(comment)
+            lbl_desc.setWordWrap(True)
+            lbl_desc.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; background: transparent;")
+            txt_col.addWidget(lbl_desc)
+
+        header.addLayout(txt_col, 1)
+        self.content_layout.addLayout(header)
+
+        # Separator line
+        sep = QFrame()
+        sep.setFrameShape(QFrame.HLine)
+        border_col = getattr(theme, "border", "rgba(255, 255, 255, 0.12)")
+        sep.setStyleSheet(f"background: {border_col}; max-height: 1px;")
+        self.content_layout.addWidget(sep)
+
+        # Details list
+        details_layout = QVBoxLayout()
+        details_layout.setSpacing(8)
+
+        def _make_row(key_text: str, val_text: str):
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            k = QLabel(key_text)
+            k.setFixedWidth(120)
+            k.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; font-weight: 600; background: transparent;")
+            v = QLabel(val_text)
+            v.setWordWrap(True)
+            v.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            v.setStyleSheet(f"color: {theme.text}; font-size: 12px; background: transparent;")
+            row.addWidget(k)
+            row.addWidget(v, 1)
+            return row
+
+        details_layout.addLayout(_make_row(_("Category:"), category))
+        details_layout.addLayout(_make_row(_("Executable:"), exec_cmd))
+        if path_str:
+            details_layout.addLayout(_make_row(_("Desktop Entry:"), path_str))
+        app_type = _("System Application") if is_system else _("Application")
+        details_layout.addLayout(_make_row(_("Type:"), app_type))
+
+        self.content_layout.addLayout(details_layout)
+        self.content_layout.addStretch(1)
+
+        # Footer close button
+        btn_bar = QHBoxLayout()
+        btn_bar.addStretch(1)
+        btn_close = QPushButton(_("Close"), self)
+        btn_close.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_close.setFixedHeight(32)
+        btn_close.setMinimumWidth(90)
+        btn_bg = getattr(theme, "surface_hover", "rgba(255, 255, 255, 0.10)")
+        btn_border = getattr(theme, "border", "rgba(255, 255, 255, 0.15)")
+        btn_close.setStyleSheet(f"""
+            QPushButton {{
+                background: {btn_bg};
+                color: {theme.text};
+                border: 1px solid {btn_border};
+                border-radius: 8px;
+                font-size: 12.5px;
+                font-weight: 600;
+                padding: 0 14px;
+            }}
+            QPushButton:hover {{
+                background: {theme.accent};
+                color: #ffffff;
+                border-color: {theme.accent};
+            }}
+        """)
+        btn_close.clicked.connect(self.accept)
+        btn_bar.addWidget(btn_close)
+        self.content_layout.addLayout(btn_bar)
 
 
 class _AppGridCard(QToolButton):
@@ -4782,7 +5128,6 @@ class Launcher(QWidget):
         "medium": (32, 56),
         "large":  (40, 64),
     }
-    SIZE_LABEL_TR = {"small": "Küçük", "medium": "Orta", "large": "Büyük"}
     SIZE_ORDER = ["small", "medium", "large"]
 
     def __init__(self, bridge, theme, parent=None):
@@ -4841,7 +5186,7 @@ class Launcher(QWidget):
         search_row.setSpacing(0)
         self.search = QLineEdit()
         self.search.setObjectName("launcherSearch")
-        self.search.setPlaceholderText("Uygulama, ayar veya komut ara...")
+        self.search.setPlaceholderText(_("Search applications, settings, or commands..."))
         self.search.textChanged.connect(self._on_search)
         self.search.returnPressed.connect(self._on_search_return)
         self.search.setMinimumHeight(40)
@@ -4947,7 +5292,7 @@ class Launcher(QWidget):
         self.lbl_user = QLabel(_display)
         self.lbl_user.setStyleSheet(f"color: {self.theme.text}; font-weight: 700; font-size: 13px; background: transparent;")
         name_col.addWidget(self.lbl_user)
-        self.lbl_role = QLabel("Artan Linux Administrator")
+        self.lbl_role = QLabel(_("Artan Linux Administrator"))
         self.lbl_role.setStyleSheet(f"color: {self.theme.text_secondary}; font-size: 11px; background: transparent;")
         name_col.addWidget(self.lbl_role)
         fl.addLayout(name_col)
@@ -4976,12 +5321,25 @@ class Launcher(QWidget):
         self._apply_mode_geometry()
         self._rebuild()
 
-        # Live updates when icon theme changes
+        # Live updates when icon theme or language changes
         try:
             from src.vitre_shell.core.event_bus import bus
             bus.subscribe("icon_theme_changed", lambda _: self._rebuild())
+            bus.subscribe("language_changed", self._on_language_changed)
         except Exception:
             pass
+
+    def _on_language_changed(self, lang_code=None):
+        """Retranslates launcher UI controls and app names live when language changes."""
+        if hasattr(self, "search"):
+            self.search.setPlaceholderText(_("Search applications, settings, or commands..."))
+        if hasattr(self, "lbl_role"):
+            self.lbl_role.setText(_("Artan Linux Administrator"))
+        if hasattr(self, "power_btn"):
+            self.power_btn.setToolTip(_("Shut Down"))
+        self._sync_controls()
+        self._rebuild()
+        self.update()
 
     # -- helpers --
     def _icon_px(self) -> int:
@@ -4993,14 +5351,19 @@ class Launcher(QWidget):
         if self._fullscreen:
             # In fullscreen, button shows "Panel Modu" to go back
             self.btn_fullscreen.setIcon(SvgIconHelper.icon("minimize_screen", icon_color, 14))
-            self.btn_fullscreen.setText(" Panel Modu")
+            self.btn_fullscreen.setText(f" {_('Panel Mode')}")
         else:
             self.btn_fullscreen.setIcon(SvgIconHelper.icon("fullscreen", icon_color, 14))
-            self.btn_fullscreen.setText(" Tam Ekran")
+            self.btn_fullscreen.setText(f" {_('Full Screen')}")
         self.btn_fullscreen.setIconSize(QSize(14, 14))
 
         # Size button — cycles Küçük/Orta/Büyük
-        label = self.SIZE_LABEL_TR.get(self._size_key, "Orta")
+        size_labels = {
+            "small": _("Small"),
+            "medium": _("Medium"),
+            "large": _("Large"),
+        }
+        label = size_labels.get(self._size_key, _("Medium"))
         self.btn_size.setIcon(SvgIconHelper.icon("icon_size", icon_color, 14))
         self.btn_size.setIconSize(QSize(14, 14))
         self.btn_size.setText(f" {label}")
@@ -5008,10 +5371,10 @@ class Launcher(QWidget):
         # View toggle button
         if self._view == "grid":
             self.btn_view.setIcon(SvgIconHelper.icon("grid", icon_color, 14))
-            self.btn_view.setText(" Izgara")
+            self.btn_view.setText(f" {_('Grid')}")
         else:
             self.btn_view.setIcon(SvgIconHelper.icon("list", icon_color, 14))
-            self.btn_view.setText(" Liste")
+            self.btn_view.setText(f" {_('List')}")
         self.btn_view.setIconSize(QSize(14, 14))
 
         # Sort button only visible in Liste mode
@@ -5019,10 +5382,10 @@ class Launcher(QWidget):
             self.btn_sort.show()
             if self._group == "alphabet":
                 self.btn_sort.setIcon(SvgIconHelper.icon("sort_alpha", icon_color, 14))
-                self.btn_sort.setText(" A-Z Harfleri")
+                self.btn_sort.setText(f" {_('A-Z Alphabet')}")
             else:
                 self.btn_sort.setIcon(SvgIconHelper.icon("sort_flat", icon_color, 14))
-                self.btn_sort.setText(" Düz Sıralı")
+                self.btn_sort.setText(f" {_('Flat List')}")
             self.btn_sort.setIconSize(QSize(14, 14))
         else:
             self.btn_sort.hide()
@@ -5207,7 +5570,7 @@ class Launcher(QWidget):
         lay.setRowStretch((len(apps) // cols) + 1, 1)
 
         if not apps:
-            empty = QLabel("Sonuç bulunamadı", alignment=Qt.AlignCenter)
+            empty = QLabel(_("No results found"), alignment=Qt.AlignCenter)
             empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
             lay.addWidget(empty, 0, 0, 1, cols)
 
@@ -5227,7 +5590,7 @@ class Launcher(QWidget):
             self._current_cards.append(row)
 
         if not apps:
-            empty = QLabel("Sonuç bulunamadı", alignment=Qt.AlignCenter)
+            empty = QLabel(_("No results found"), alignment=Qt.AlignCenter)
             empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
             lay.addWidget(empty)
         lay.addStretch(1)
@@ -5263,7 +5626,7 @@ class Launcher(QWidget):
                 self._current_cards.append(row)
 
         if not groups:
-            empty = QLabel("Sonuç bulunamadı", alignment=Qt.AlignCenter)
+            empty = QLabel(_("No results found"), alignment=Qt.AlignCenter)
             empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
             lay.addWidget(empty)
         lay.addStretch(1)

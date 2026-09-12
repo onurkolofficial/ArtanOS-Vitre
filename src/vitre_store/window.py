@@ -9,13 +9,14 @@ from pathlib import Path
 
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget,
-    QApplication, QMessageBox
+    QApplication, QMessageBox, QFrame, QPushButton, QLabel
 )
-from PySide6.QtCore import Qt, QSize, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
+from PySide6.QtGui import QKeySequence, QShortcut, QMouseEvent, QPainter, QColor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.core.blur import enable_window_blur
+from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_store.models import StoreCatalog, StoreCategory, AppItem
 from src.vitre_store.backend import PackageManagerService
 from src.vitre_store.sidebar import StoreSidebar
@@ -65,6 +66,7 @@ class StoreContentWidget(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
+        self.root_layout = root
 
         # 1. Header Toolbar
         self.toolbar = StoreToolbar(theme=self.theme, parent=self)
@@ -102,6 +104,13 @@ class StoreContentWidget(QWidget):
 
         body_layout.addWidget(self.stack, 1)
         root.addWidget(body, 1)
+
+    def attach_to_titlebar(self, titlebar):
+        """Attaches StoreToolbar navigation, title, and refresh buttons into host window titlebar."""
+        if hasattr(self, "toolbar") and self.toolbar:
+            self.root_layout.removeWidget(self.toolbar)
+            self.toolbar.hide()
+            self.toolbar.attach_to_titlebar(titlebar)
 
     def _connect_signals(self):
         # Toolbar signals
@@ -296,19 +305,217 @@ def create_store_widget(start_category: Optional[StoreCategory] = None, start_ap
     return StoreContentWidget(start_category=start_category, start_app_id=start_app_id, theme=theme)
 
 
+class StoreTitleBar(QFrame):
+    """
+    Drag-enabled TitleBar for standalone Vitre Store window.
+    """
+    def __init__(self, window: 'VitreStoreWindow', parent=None):
+        super().__init__(parent)
+        self.window = window
+        self._is_dragging = False
+        self._drag_start_pos: Optional[QPoint] = None
+        self._window_start_pos: Optional[QPoint] = None
+        self.setFixedHeight(40)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
+
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            self._is_dragging = True
+            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._window_start_pos = self.window.pos()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        if not self._is_dragging and (event.buttons() & Qt.LeftButton):
+            self._is_dragging = True
+            self._drag_start_pos = curr_pos
+            self._window_start_pos = self.window.pos()
+
+        if self._is_dragging and (event.buttons() & Qt.LeftButton):
+            curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if getattr(self.window, "_is_maximized", False):
+                max_w = max(1, self.window.width())
+                ratio_x = max(0.1, min(0.9, (curr_pos.x() - self.window.x()) / max_w))
+                self.window._toggle_maximize()
+                restored_w = self.window.width()
+                new_x = int(curr_pos.x() - (restored_w * ratio_x))
+                new_y = max(0, curr_pos.y() - 15)
+                self.window.move(new_x, new_y)
+                self._window_start_pos = QPoint(new_x, new_y)
+                self._drag_start_pos = curr_pos
+
+            delta = curr_pos - self._drag_start_pos
+            new_pos = self._window_start_pos + delta
+            self.window.move(new_pos)
+            wh = self.window.windowHandle()
+            if wh:
+                wh.setPosition(new_pos)
+            event.accept()
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        self._is_dragging = False
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            self.window._toggle_maximize()
+            event.accept()
+
+    def setup_store_header(self, nav_widget: QWidget, title_widget: QWidget, refresh_btn: QPushButton):
+        nav_widget.setParent(self)
+        title_widget.setParent(self)
+        self.header_actions_layout.addWidget(nav_widget, 0, Qt.AlignVCenter)
+        self.header_actions_layout.addWidget(title_widget, 0, Qt.AlignVCenter)
+        self.header_actions_layout.addStretch(1)
+
+        refresh_btn.setParent(self)
+        idx = self.main_layout.indexOf(self.min_btn)
+        if idx >= 0:
+            self.main_layout.insertWidget(idx, refresh_btn, 0, Qt.AlignVCenter)
+        else:
+            self.main_layout.addWidget(refresh_btn, 0, Qt.AlignVCenter)
+
+
 class VitreStoreWindow(QMainWindow):
     """
-    Standalone Application Window for Vitre Store.
+    Standalone Application Window for Vitre Store with acrylic glass backdrop and unified header.
     """
     def __init__(self, start_app_id: Optional[str] = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle(_("Vitre Store") + " - Software Center")
+        self._is_maximized = False
+        self._normal_geometry = QRect()
         self.setMinimumSize(920, 600)
         self.resize(1080, 680)
+
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
+        self.central_container = QWidget(self)
+        self.central_container.setObjectName("storeCentralContainer")
+        self.central_container.setStyleSheet("QWidget#storeCentralContainer { background: transparent; }")
+        self.setCentralWidget(self.central_container)
+
+        self.root_layout = QVBoxLayout(self.central_container)
+        self.root_layout.setContentsMargins(0, 0, 0, 0)
+        self.root_layout.setSpacing(0)
+
+        # 1. Custom Frameless Titlebar
+        self.titlebar = StoreTitleBar(self, self.central_container)
+        self.titlebar.main_layout = QHBoxLayout(self.titlebar)
+        self.titlebar.main_layout.setContentsMargins(10, 0, 8, 0)
+        self.titlebar.main_layout.setSpacing(8)
+
+        # App Icon
+        self.app_icon_lbl = QLabel(self.titlebar)
+        self.app_icon_lbl.setPixmap(SvgIconHelper.pixmap("store", "#38bdf8", 16))
+        self.app_icon_lbl.setFixedSize(18, 18)
+        self.app_icon_lbl.setScaledContents(True)
+        self.titlebar.main_layout.addWidget(self.app_icon_lbl)
+
+        # Header actions layout (Nav + Title + Stretch)
+        self.titlebar.header_actions_layout = QHBoxLayout()
+        self.titlebar.header_actions_layout.setContentsMargins(0, 0, 0, 0)
+        self.titlebar.header_actions_layout.setSpacing(6)
+        self.titlebar.main_layout.addLayout(self.titlebar.header_actions_layout, 1)
+
+        # Window Controls (—, □, ✕)
+        btn_style = """
+            QPushButton {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.18);
+                border-color: rgba(255, 255, 255, 0.30);
+            }
+        """
+        self.titlebar.min_btn = QPushButton(self.titlebar)
+        self.titlebar.min_btn.setFixedSize(26, 26)
+        self.titlebar.min_btn.setIcon(SvgIconHelper.icon("window_minimize", "#e2e8f0", 12))
+        self.titlebar.min_btn.setIconSize(QSize(12, 12))
+        self.titlebar.min_btn.setToolTip(_("Minimize"))
+        self.titlebar.min_btn.setStyleSheet(btn_style)
+        self.titlebar.min_btn.clicked.connect(self.showMinimized)
+        self.titlebar.main_layout.addWidget(self.titlebar.min_btn)
+
+        self.titlebar.max_btn = QPushButton(self.titlebar)
+        self.titlebar.max_btn.setFixedSize(26, 26)
+        self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
+        self.titlebar.max_btn.setIconSize(QSize(12, 12))
+        self.titlebar.max_btn.setToolTip(_("Maximize"))
+        self.titlebar.max_btn.setStyleSheet(btn_style)
+        self.titlebar.max_btn.clicked.connect(self._toggle_maximize)
+        self.titlebar.main_layout.addWidget(self.titlebar.max_btn)
+
+        self.titlebar.close_btn = QPushButton(self.titlebar)
+        self.titlebar.close_btn.setFixedSize(26, 26)
+        self.titlebar.close_btn.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 11))
+        self.titlebar.close_btn.setIconSize(QSize(11, 11))
+        self.titlebar.close_btn.setToolTip(f"{_('Close')} (Alt+F4)")
+        self.titlebar.close_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(239, 68, 68, 0.88);
+                border-color: #ef4444;
+            }
+        """)
+        self.titlebar.close_btn.clicked.connect(self.close)
+        self.titlebar.main_layout.addWidget(self.titlebar.close_btn)
+
+        # Content Widget
         self.content_widget = StoreContentWidget(start_app_id=start_app_id, parent=self)
-        self.setCentralWidget(self.content_widget)
+        self.content_widget.attach_to_titlebar(self.titlebar)
+
+        self.root_layout.addWidget(self.titlebar)
+        self.root_layout.addWidget(self.content_widget, 1)
+
+    def start_window_drag(self, event: QMouseEvent):
+        """Called by children to initiate window movement."""
+        if hasattr(self, "titlebar") and self.titlebar:
+            self.titlebar._is_dragging = True
+            self.titlebar._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.titlebar._window_start_pos = self.pos()
+
+    def _toggle_maximize(self):
+        if self._is_maximized:
+            self.showNormal()
+            self._is_maximized = False
+            self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
+            self.titlebar.max_btn.setToolTip(_("Maximize"))
+        else:
+            self._normal_geometry = self.geometry()
+            self.showMaximized()
+            self._is_maximized = True
+            self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_restore", "#e2e8f0", 12))
+            self.titlebar.max_btn.setToolTip(_("Restore"))
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        corner_r = 0 if self._is_maximized else 10
+        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
+        SharedBlurProvider.paint_frosted_glass(
+            painter=painter,
+            rect=self.rect(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
+            tint_color=QColor(15, 23, 42, 230),
+            border_color=border_col,
+            corner_radius=corner_r,
+            blur_enabled=True
+        )
 
     def showEvent(self, event):
         super().showEvent(event)

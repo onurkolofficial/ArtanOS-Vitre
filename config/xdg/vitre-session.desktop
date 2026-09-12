@@ -5,3 +5,4 @@ Exec=/usr/bin/vitre-session
 Type=Application
 DesktopNames=Vitre
 Keywords=wayland;desktop;session;artan;vitre;
+NoDisplay=true

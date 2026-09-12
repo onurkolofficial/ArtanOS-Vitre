@@ -265,6 +265,13 @@ class FileInfo:
         else:
             self.file_type = _("File")
 
+    def retranslate(self):
+        """Refreshes localized attributes upon language switch."""
+        if self.is_dir:
+            self.file_type = _("Folder")
+        else:
+            self._resolve_type_and_icon()
+
 
 class FileSystemService(QObject):
     """

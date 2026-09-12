@@ -1069,8 +1069,7 @@ class Desktop(QWidget):
         menu.addSeparator()
 
         menu.add_action(_("Vitre Store"), lambda: self.bridge.launch_app("vitre-store"), icon_name="store")
-        menu.add_action(_("Desktop Settings"), lambda: self.bridge.launch_app("vitre-settings"), icon_name="settings")
-        menu.add_action(_("Next Wallpaper"), self.bridge.next_wallpaper, icon_name="image")
+        menu.add_action(_("Settings"), lambda: self.bridge.launch_app("vitre-settings"), icon_name="settings")
         menu.add_action(_("Open Terminal"), lambda: self.bridge.launch_app("vitre-terminal"), icon_name="terminal")
         menu.add_action(_("File Manager"), lambda: self.bridge.launch_app("vitre-files"), icon_name="folder")
 
@@ -1112,7 +1111,7 @@ class Desktop(QWidget):
             from src.vitre_settings.window import create_settings_widget
             self.window_manager.open_app(
                 app_id="vitre-settings",
-                title=f"{_('Vitre Settings')} - {_('Control Center')}",
+                title=f"{_('Settings')} - {_('Control Center')}",
                 content_factory=lambda: create_settings_widget(start_tab="home"),
                 icon_name="settings",
                 initial_size=QSize(1240, 720),

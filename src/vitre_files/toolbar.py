@@ -167,15 +167,25 @@ class FilesToolbar(QFrame):
             (_("Modified Date"), SortField.DATE),
             (_("Type"), SortField.TYPE),
         ]
+        current_f = getattr(self, "_current_sort_field", SortField.NAME)
         for label, field in sort_opts:
             a = sort_menu.addAction(label)
             a.setCheckable(True)
             sort_group.addAction(a)
-            if field == SortField.NAME:
+            if field == current_f:
                 a.setChecked(True)
-            a.triggered.connect(lambda checked=False, f=field: self.sort_changed.emit(f, SortOrder.ASCENDING))
+            def _make_handler(f):
+                return lambda checked=False: self._on_sort_selected(f)
+            a.triggered.connect(_make_handler(field))
 
         menu.exec(self.btn_more.mapToGlobal(self.btn_more.rect().bottomLeft()))
+
+    def _on_sort_selected(self, field: SortField):
+        self._current_sort_field = field
+        self.sort_changed.emit(field, SortOrder.ASCENDING)
+
+    def set_sorting(self, field: SortField):
+        self._current_sort_field = field
 
     def update_history_state(self, can_back: bool, can_forward: bool):
         self.btn_back.setEnabled(can_back)
