@@ -4527,104 +4527,104 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
 
     menu.add_action(_("Create Shortcut"), _action_create_shortcut, icon_name="layout")
 
+    app_id = (app.get("id") or "").lower()
+    app_exec = (app.get("exec") or "").lower()
+    clean_id = app_id.replace(".desktop", "").strip()
+
+    # Core system apps: Ayarlar (vitre-settings) & Dosya Yöneticisi (vitre-files) -> Hide option
+    is_core_system = (
+        clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files")
+        or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
+        or any(app_exec.startswith(x) for x in ("vitre-settings", "vitre-files"))
+    )
+
+    # Built-in apps that can be disabled: Terminal (vitre-terminal) & Mağaza (vitre-store) -> Disable option
+    is_disable_app = (
+        clean_id in ("vitre-terminal", "vitre-store", "linos-terminal", "linos-store")
+        or any(clean_id.startswith(x) for x in ("vitre-terminal", "vitre-store"))
+        or any(app_exec.startswith(x) for x in ("vitre-terminal", "vitre-store"))
+    )
+
+    if not is_core_system:
+        menu.addSeparator()
+
+        if is_disable_app:
+            # 4a. Uygulamayı Devre Dışı Bırak (Disable)
+            def _action_disable():
+                launcher = _get_launcher()
+                if launcher and hasattr(launcher, "animate_close"):
+                    launcher.animate_close()
+
+                from src.vitre_shell.qvitre.confirm_auth import AppActionConfirmDialog
+                from PySide6.QtWidgets import QDialog
+
+                confirm_dlg = AppActionConfirmDialog(
+                    app=app,
+                    action_type="disable",
+                    theme=theme,
+                    parent=widget.window() or widget
+                )
+                if confirm_dlg.exec() in (QDialog.Accepted, 1):
+                    apps_manager.disable_app(clean_id)
+                    if launcher and hasattr(launcher, "refresh_apps"):
+                        launcher.refresh_apps()
+                    elif launcher and hasattr(launcher, "_rebuild"):
+                        launcher._rebuild()
+
+            menu.add_action(_("Disable"), _action_disable, icon_name="eye_off")
+        else:
+            # 4b. Uygulamayı Kaldır (Uninstall)
+            def _action_uninstall():
+                is_system = app.get("is_system", False)
+                if is_system:
+                    from src.vitre_shell.qvitre import QVitreAlert
+                    QVitreAlert.warning(
+                        parent=widget.window(),
+                        title=_("System Application"),
+                        message=_("This application is a core component of Vitre Desktop Environment and cannot be uninstalled."),
+                        theme=theme
+                    )
+                    return
+
+                launcher = _get_launcher()
+                if launcher and hasattr(launcher, "animate_close"):
+                    launcher.animate_close()
+
+                from src.vitre_shell.qvitre.confirm_auth import AppActionConfirmDialog
+                from PySide6.QtWidgets import QDialog
+                import subprocess
+
+                confirm_dlg = AppActionConfirmDialog(
+                    app=app,
+                    action_type="uninstall",
+                    theme=theme,
+                    parent=widget.window() or widget
+                )
+                if confirm_dlg.exec() in (QDialog.Accepted, 1):
+                    path_str = app.get("path", "")
+                    if path_str:
+                        p = Path(path_str)
+                        if p.exists() and str(Path.home()) in str(p):
+                            try:
+                                p.unlink()
+                            except Exception:
+                                pass
+                        else:
+                            try:
+                                pkg_id = app_id.replace(".desktop", "")
+                                subprocess.Popen(f"pkexec apt-get remove -y {pkg_id}", shell=True)
+                            except Exception:
+                                pass
+                    apps_manager.rescan()
+                    if launcher and hasattr(launcher, "refresh_apps"):
+                        launcher.refresh_apps()
+                    elif launcher and hasattr(launcher, "_rebuild"):
+                        launcher._rebuild()
+
+            menu.add_action(_("Uninstall"), _action_uninstall, icon_name="trash")
+
+
     menu.addSeparator()
-
-    # 4. Uygulamayı Kaldır (Uninstall)
-    def _action_uninstall():
-        app_id = app.get("id", "").lower()
-        is_system = app_id in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store") or app.get("is_system", False)
-        if is_system:
-            from src.vitre_shell.qvitre import QVitreAlert
-            QVitreAlert.warning(
-                parent=widget.window(),
-                title=_("System Application"),
-                message=_("This application is a core component of Vitre Desktop Environment and cannot be uninstalled."),
-                theme=theme
-            )
-            return
-
-        from src.vitre_shell.qvitre import QVitreDialog
-        app_name = app.get("name", _("Application"))
-        confirm_dlg = QVitreDialog(
-            title=_("Uninstall Application"),
-            icon_name="trash",
-            theme=theme,
-            parent=widget.window(),
-            modal=True
-        )
-        confirm_dlg.setFixedSize(400, 200)
-        confirm_dlg.setAttribute(Qt.WA_DeleteOnClose, True)
-
-        msg_lbl = QLabel(_("Are you sure you want to uninstall '{name}'?").format(name=app_name))
-        msg_lbl.setWordWrap(True)
-        msg_lbl.setStyleSheet(f"color: {theme.text}; font-size: 13px; background: transparent;")
-        confirm_dlg.content_layout.addWidget(msg_lbl)
-        confirm_dlg.content_layout.addStretch(1)
-
-        btn_row = QHBoxLayout()
-        btn_row.addStretch(1)
-        btn_cancel = QPushButton(_("Cancel"), confirm_dlg)
-        btn_cancel.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_cancel.setFixedHeight(32)
-        btn_cancel.setStyleSheet(f"""
-            QPushButton {{
-                background: {theme.card_bg};
-                color: {theme.text};
-                border: 1px solid {theme.card_border};
-                border-radius: 8px;
-                padding: 0 14px;
-                font-weight: 600;
-            }}
-            QPushButton:hover {{
-                background: {theme.hover_bg};
-            }}
-        """)
-        btn_cancel.clicked.connect(confirm_dlg.reject)
-        btn_row.addWidget(btn_cancel)
-
-        btn_uninstall = QPushButton(_("Uninstall"), confirm_dlg)
-        btn_uninstall.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_uninstall.setFixedHeight(32)
-        btn_uninstall.setStyleSheet("""
-            QPushButton {
-                background: #ef4444;
-                color: #ffffff;
-                border: 1px solid #dc2626;
-                border-radius: 8px;
-                padding: 0 16px;
-                font-weight: 600;
-            }
-            QPushButton:hover {
-                background: #dc2626;
-            }
-        """)
-        def _on_confirm():
-            confirm_dlg.accept()
-            path_str = app.get("path", "")
-            if path_str:
-                p = Path(path_str)
-                if p.exists() and str(Path.home()) in str(p):
-                    try:
-                        p.unlink()
-                    except Exception:
-                        pass
-                else:
-                    try:
-                        pkg_id = app_id.replace(".desktop", "")
-                        subprocess.Popen(f"pkexec apt-get remove -y {pkg_id}", shell=True)
-                    except Exception:
-                        pass
-            apps_manager.rescan()
-            launcher = _get_launcher()
-            if launcher and hasattr(launcher, "refresh_apps"):
-                launcher.refresh_apps()
-
-        btn_uninstall.clicked.connect(_on_confirm)
-        btn_row.addWidget(btn_uninstall)
-        confirm_dlg.content_layout.addLayout(btn_row)
-        confirm_dlg.exec()
-
-    menu.add_action(_("Uninstall"), _action_uninstall, icon_name="trash")
 
     # 5. Özellikler (Properties)
     def _action_properties():

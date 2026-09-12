@@ -23,6 +23,7 @@ from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config as shell_config
 from src.vitre_shell.qvitre.dropdown import QVitreDropDown
 from src.vitre_shell.qvitre.slider import QVitreSlider
+from src.vitre_locales import _
 
 RESIZE_MARGIN = 8
 
@@ -220,7 +221,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.btn_close.setFixedSize(28, 28)
         self.btn_close.setIcon(IconHelper.icon("window_close", "#e2e8f0", 11))
         self.btn_close.setIconSize(QSize(11, 11))
-        self.btn_close.setToolTip("Kapat")
+        self.btn_close.setToolTip(_("Close"))
         self.btn_close.clicked.connect(self.accept)
         self._style_title_btn(self.btn_close, is_close=True)
         tb_layout.addWidget(self.btn_close)
@@ -249,7 +250,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.reset_btn = QPushButton("Varsayılanlara Sıfırla")
         self.reset_btn.setIcon(IconHelper.icon("refresh", "#e2e8f0", 14))
         self.reset_btn.setIconSize(QSize(14, 14))
-        self.reset_btn.setToolTip("Tüm ayarları orijinal varsayılanlarına döndür")
+        self.reset_btn.setToolTip(_("Reset all settings to defaults"))
         self.reset_btn.clicked.connect(self._reset_defaults)
         btn_layout.addWidget(self.reset_btn)
         btn_layout.addStretch(1)

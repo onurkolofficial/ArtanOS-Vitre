@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, Signal
 from src.vitre_settings.widgets.cards import NavCard
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.i18n import _
+from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
 class HomeView(QWidget):
@@ -23,6 +23,15 @@ class HomeView(QWidget):
         self.theme = theme
         self._cards = []
         self._init_ui()
+
+        try:
+            vl_subscribe(self._on_language_changed)
+            self.destroyed.connect(lambda: vl_unsubscribe(self._on_language_changed))
+        except Exception:
+            pass
+
+    def _on_language_changed(self, lang_code: str = None):
+        self.retranslate_ui()
 
     def _init_ui(self):
         if self.layout():
@@ -75,6 +84,7 @@ class HomeView(QWidget):
             ("network", "wifi", _("Network & Internet"), _("Wi-Fi, Ethernet, VPN, Hotspot")),
             ("bluetooth", "bluetooth", _("Bluetooth"), _("BlueZ, Devices, Audio")),
             ("appearance", "palette", _("Appearance & Theme"), _("Dark/Light, Wallpaper, Glass, Blur")),
+            ("apps", "grid", _("Applications"), _("Installed apps, storage, force stop & permissions")),
             ("icons", "app", _("Icons"), _("Vitre Modern, Neon, Pastel icon themes")),
             ("desktop", "layout", _("Desktop & Panel"), _("Single/Dual panel, Dock sizing")),
             ("panels", "sliders", _("Quick Settings & Notifications"), _("Fullscreen, Columns")),

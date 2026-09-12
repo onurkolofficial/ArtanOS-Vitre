@@ -22,7 +22,7 @@ from PySide6.QtGui import (
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_files.file_model import FileInfo, ViewMode, SortField, SortOrder
+from src.vitre_files.file_model import FileInfo, ViewMode, SortField, SortOrder, IconSize
 from src.vitre_files.operations import FileOperations, clipboard
 from src.vitre_files.dialogs import FilePropertiesDialog
 
@@ -75,12 +75,29 @@ class FileGridCard(QFrame):
         self._is_selected = False
         self._is_renaming = False
         self._drag_start_pos: Optional[QPoint] = None
+        self._icon_size: IconSize = IconSize.MEDIUM
         self.no_drag_scroll = True
 
         if self.file_info.is_dir:
             self.setAcceptDrops(True)
 
         self._init_ui()
+        self.update_theme(self.theme)
+
+    def set_icon_size(self, size: IconSize):
+        self._icon_size = size
+        if size == IconSize.SMALL:
+            self.setFixedSize(84, 86)
+            self.icon_lbl.setFixedSize(34, 34)
+            self.name_lbl.setMaximumHeight(26)
+        elif size == IconSize.LARGE:
+            self.setFixedSize(124, 122)
+            self.icon_lbl.setFixedSize(60, 60)
+            self.name_lbl.setMaximumHeight(38)
+        else:
+            self.setFixedSize(100, 98)
+            self.icon_lbl.setFixedSize(44, 44)
+            self.name_lbl.setMaximumHeight(32)
         self.update_theme(self.theme)
 
     def _init_ui(self):
@@ -357,6 +374,15 @@ class FileGridCard(QFrame):
         sel_bg = "rgba(56, 189, 248, 0.20)"
         sel_border = "#38bdf8"
         edit_bg = "rgba(255, 255, 255, 0.95)" if is_light else "rgba(15, 23, 42, 0.90)"
+        f_size = "11.5px"
+        pix_dim = 38
+        sz = getattr(self, "_icon_size", IconSize.MEDIUM)
+        if sz == IconSize.SMALL:
+            f_size = "10px"
+            pix_dim = 30
+        elif sz == IconSize.LARGE:
+            f_size = "12.5px"
+            pix_dim = 52
 
         self.setStyleSheet(f"""
             QFrame#fileGridCard {{
@@ -378,7 +404,7 @@ class FileGridCard(QFrame):
             }}
             QLabel#cardName {{
                 color: {text_col};
-                font-size: 11.5px;
+                font-size: {f_size};
                 font-weight: 500;
                 background: transparent;
             }}
@@ -395,7 +421,7 @@ class FileGridCard(QFrame):
         """)
 
         # Icon
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.file_info.icon_name, icon_col, 38))
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.file_info.icon_name, icon_col, pix_dim))
 
 
 class FilesGridView(QScrollArea):
@@ -427,6 +453,7 @@ class FilesGridView(QScrollArea):
         self._files: List[FileInfo] = []
         self._cards: List[FileGridCard] = []
         self._selected_items: List[FileInfo] = []
+        self._icon_size: IconSize = IconSize.MEDIUM
 
         # Marquee Rubber Band parented to viewport
         self.rubber_band = QRubberBand(QRubberBand.Rectangle, self.viewport())
@@ -435,6 +462,29 @@ class FilesGridView(QScrollArea):
 
         self._init_ui()
         self.update_theme(self.theme)
+
+    def _get_column_step(self) -> int:
+        sz = getattr(self, "_icon_size", IconSize.MEDIUM)
+        if sz == IconSize.SMALL:
+            return 94
+        elif sz == IconSize.LARGE:
+            return 136
+        return 110
+
+    def set_icon_size(self, size: IconSize):
+        self._icon_size = size
+        for card in self._cards:
+            card.set_icon_size(size)
+        self._relayout_cards()
+
+    def _relayout_cards(self):
+        if not self._cards:
+            return
+        step = self._get_column_step()
+        cols = max(1, (self.width() - 32) // step)
+        for i, card in enumerate(self._cards):
+            self.grid_layout.removeWidget(card)
+            self.grid_layout.addWidget(card, i // cols, i % cols)
 
     def _init_ui(self):
         self.container = QWidget(self)
@@ -463,12 +513,19 @@ class FilesGridView(QScrollArea):
         while self.grid_layout.count():
             item = self.grid_layout.takeAt(0)
             if item.widget():
-                item.widget().deleteLater()
+                w = item.widget()
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         self._cards.clear()
 
-        cols = max(1, (self.width() - 32) // 110)
+        step = self._get_column_step()
+        cols = max(1, (self.width() - 32) // step)
+        cur_sz = getattr(self, "_icon_size", IconSize.MEDIUM)
         for i, fi in enumerate(files):
             card = FileGridCard(fi, theme=self.theme, parent_view=self, parent=self.container)
+            if cur_sz != IconSize.MEDIUM:
+                card.set_icon_size(cur_sz)
             card.clicked.connect(self._on_card_clicked)
             card.double_clicked.connect(self.item_opened.emit)
             card.context_menu_requested.connect(lambda fi, gp: self.context_menu_requested.emit(gp))
@@ -510,11 +567,7 @@ class FilesGridView(QScrollArea):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self._files:
-            cols = max(1, (self.width() - 32) // 110)
-            for i, card in enumerate(self._cards):
-                self.grid_layout.removeWidget(card)
-                self.grid_layout.addWidget(card, i // cols, i % cols)
+        self._relayout_cards()
 
     def _on_card_clicked(self, file_info: FileInfo, event: Optional[QMouseEvent]):
         is_ctrl = bool(event and (event.modifiers() & Qt.ControlModifier))
@@ -722,12 +775,14 @@ class FilesListView(QTableWidget):
         self.setAcceptDrops(True)
         self.setDropIndicatorShown(True)
         self.setDragDropMode(QAbstractItemView.DragDrop)
+        self.setMouseTracking(True)
 
         if self.viewport():
             self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
             self.viewport().setAutoFillBackground(False)
             self.viewport().no_drag_scroll = True
             self.viewport().setAcceptDrops(True)
+            self.viewport().setMouseTracking(True)
             self.viewport().installEventFilter(self)
 
         self.rubber_band = QRubberBand(QRubberBand.Rectangle, self.viewport())
@@ -737,11 +792,38 @@ class FilesListView(QTableWidget):
         self._files: List[FileInfo] = []
         self._drag_start_pos: Optional[QPoint] = None
         self._is_editing: bool = False
+        self._last_hovered_row: int = -1
+        self._icon_size: IconSize = IconSize.MEDIUM
+        icon_dim, _row_h = self._get_icon_dim_and_height()
+        self.setIconSize(QSize(icon_dim, icon_dim))
 
         self.itemDoubleClicked.connect(self._on_double_click)
         self.itemSelectionChanged.connect(self._on_selection_changed)
         self.itemChanged.connect(self._on_item_changed)
 
+        self.update_theme(self.theme)
+
+    def _get_icon_dim_and_height(self) -> tuple:
+        sz = getattr(self, "_icon_size", IconSize.MEDIUM)
+        if sz == IconSize.SMALL:
+            return 14, 26
+        elif sz == IconSize.LARGE:
+            return 24, 40
+        return 18, 32
+
+    def set_icon_size(self, size: IconSize):
+        self._icon_size = size
+        icon_dim, row_h = self._get_icon_dim_and_height()
+        self.setIconSize(QSize(icon_dim, icon_dim))
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        icon_col = "#0284c7" if mode == "light" else "#38bdf8"
+        for r in range(self.rowCount()):
+            self.setRowHeight(r, row_h)
+            name_item = self.item(r, 0)
+            if name_item:
+                fi = name_item.data(Qt.UserRole)
+                if fi:
+                    name_item.setIcon(SvgIconHelper.icon(fi.icon_name, icon_col, icon_dim))
         self.update_theme(self.theme)
 
     def _on_header_section_clicked(self, logical_index: int):
@@ -879,6 +961,25 @@ class FilesListView(QTableWidget):
 
                     self.selection_changed.emit(self.get_selected_files())
                     return True
+                elif not (event.buttons() & Qt.LeftButton):
+                    item = self.itemAt(epos)
+                    current_row = item.row() if item else -1
+                    if current_row != getattr(self, "_last_hovered_row", -1):
+                        self._last_hovered_row = current_row
+                        try:
+                            from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+                            if current_row >= 0:
+                                r0 = self.item(current_row, 0)
+                                tip_text = r0.toolTip() if r0 else ""
+                                if tip_text and tip_text.strip():
+                                    gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                                    if VitreToolTipManager.is_visible():
+                                        VitreToolTipManager.show_for_widget(self.viewport(), tip_text.strip(), gp)
+                            else:
+                                if VitreToolTipManager.is_visible():
+                                    VitreToolTipManager.hide_tooltip(immediate=True)
+                        except Exception:
+                            pass
 
             elif et == QEvent.Type.MouseButtonRelease:
                 if self._marquee_active:
@@ -905,6 +1006,7 @@ class FilesListView(QTableWidget):
                 pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
                 gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
                 item = self.itemAt(pos)
+                self._last_hovered_row = item.row() if item else -1
                 tip_text = ""
                 if item:
                     tip_text = item.toolTip()
@@ -928,6 +1030,7 @@ class FilesListView(QTableWidget):
                         pass
 
             elif et == QEvent.Type.Leave:
+                self._last_hovered_row = -1
                 try:
                     from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
                     VitreToolTipManager.schedule_leave_hide(40)
@@ -1116,6 +1219,9 @@ class FilesListView(QTableWidget):
         self._files = files
         self.setRowCount(len(files))
 
+        icon_dim, row_h = self._get_icon_dim_and_height()
+        self.setIconSize(QSize(icon_dim, icon_dim))
+
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         icon_col = "#0284c7" if mode == "light" else "#38bdf8"
 
@@ -1123,7 +1229,7 @@ class FilesListView(QTableWidget):
             tip = fi.get_tooltip_text()
             # 1. Name with Icon
             name_item = QTableWidgetItem(fi.display_name)
-            name_item.setIcon(SvgIconHelper.icon(fi.icon_name, icon_col, 16))
+            name_item.setIcon(SvgIconHelper.icon(fi.icon_name, icon_col, icon_dim))
             name_item.setData(Qt.UserRole, fi)
             name_item.setToolTip(tip)
             self.setItem(row, 0, name_item)
@@ -1144,7 +1250,7 @@ class FilesListView(QTableWidget):
             size_item.setToolTip(tip)
             self.setItem(row, 3, size_item)
 
-            self.setRowHeight(row, 32)
+            self.setRowHeight(row, row_h)
 
     def _on_double_click(self, item: QTableWidgetItem):
         fi = self.item(item.row(), 0).data(Qt.UserRole)
@@ -1172,12 +1278,22 @@ class FilesListView(QTableWidget):
         tip_bg = "rgba(255, 255, 255, 0.95)" if is_light else "rgba(15, 23, 42, 0.95)"
         tip_border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.18)"
 
+        f_size = "12.5px"
+        i_pad = "2px 8px"
+        sz = getattr(self, "_icon_size", IconSize.MEDIUM)
+        if sz == IconSize.SMALL:
+            f_size = "11px"
+            i_pad = "1px 6px"
+        elif sz == IconSize.LARGE:
+            f_size = "13.5px"
+            i_pad = "4px 10px"
+
         self.setStyleSheet(f"""
             QTableWidget#filesListView {{
                 background-color: {bg_col};
                 border: none;
                 color: {text};
-                font-size: 12.5px;
+                font-size: {f_size};
             }}
             QTableWidget#filesListView > QWidget > QWidget {{
                 background: transparent;
@@ -1202,7 +1318,7 @@ class FilesListView(QTableWidget):
                 color: {text};
             }}
             QTableWidget::item {{
-                padding: 2px 8px;
+                padding: {i_pad};
                 border-radius: 4px;
             }}
             QTableWidget::item:selected {{

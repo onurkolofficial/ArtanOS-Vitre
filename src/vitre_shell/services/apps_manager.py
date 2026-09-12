@@ -12,7 +12,7 @@ import shlex
 import subprocess
 import configparser
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional, Set, Tuple
 import logging
 
 from src.vitre_shell.i18n import _, get_current_language
@@ -109,12 +109,261 @@ class AppsManager:
                     deduped["vitre-settings"] = app
                 else:
                     deduped[app_id] = app
-            self._apps = sorted(list(deduped.values()), key=lambda x: x["name"].lower())
+            self._all_apps = sorted(list(deduped.values()), key=lambda x: x["name"].lower())
+            self._apps = list(self._all_apps)
+
+        from src.vitre_shell.core.config import config
+        disabled_apps = set(config.get("launcher.disabled_apps", default=[]))
+        for a in self._all_apps:
+            a_id = a.get("id", "").lower().replace(".desktop", "").strip()
+            a_exec = a.get("exec", "").lower().split()[0] if a.get("exec") else ""
+            a["is_disabled"] = (a_id in disabled_apps or a_exec in disabled_apps)
+
+        if disabled_apps:
+            self._apps = [a for a in self._all_apps if not a.get("is_disabled")]
+        else:
+            self._apps = list(self._all_apps)
 
         cats = set()
         for app in self._apps:
             cats.add(app.get("category_display", _("Utility")))
         self._categories = [ALL] + sorted(list(cats))
+
+    def get_all_apps(self, include_disabled: bool = True) -> List[Dict[str, Any]]:
+        """Returns all discovered applications, optionally including disabled ones."""
+        if not hasattr(self, "_all_apps") or not self._all_apps:
+            return list(self._apps)
+        if include_disabled:
+            return list(self._all_apps)
+        return [a for a in self._all_apps if not a.get("is_disabled")]
+
+    def disable_app(self, app_id: str) -> None:
+        from src.vitre_shell.core.config import config
+        clean_id = app_id.lower().replace(".desktop", "").strip()
+        disabled = list(config.get("launcher.disabled_apps", default=[]))
+        if clean_id not in disabled:
+            disabled.append(clean_id)
+            config.set("launcher.disabled_apps", disabled)
+        self.rescan()
+
+    def enable_app(self, app_id: str) -> None:
+        from src.vitre_shell.core.config import config
+        clean_id = app_id.lower().replace(".desktop", "").strip()
+        disabled = list(config.get("launcher.disabled_apps", default=[]))
+        if clean_id in disabled:
+            disabled.remove(clean_id)
+            config.set("launcher.disabled_apps", disabled)
+        self.rescan()
+
+    def is_app_disabled(self, app_id: str) -> bool:
+        from src.vitre_shell.core.config import config
+        clean_id = app_id.lower().replace(".desktop", "").strip()
+        disabled = config.get("launcher.disabled_apps", default=[])
+        return clean_id in disabled
+
+    def get_app_binary_name(self, app: dict) -> str:
+        """Extracts the primary executable binary name for an application."""
+        exec_cmd = app.get("exec", "")
+        if not exec_cmd:
+            return app.get("id", "").replace(".desktop", "").strip()
+        try:
+            tokens = shlex.split(exec_cmd)
+            for t in tokens:
+                if t.startswith("%") or "=" in t:
+                    continue
+                bn = Path(t).name.lower()
+                if bn:
+                    return bn
+        except Exception:
+            pass
+        return Path(exec_cmd.split()[0]).name.lower() if exec_cmd else ""
+
+    def get_running_process_map(self) -> Dict[str, List[int]]:
+        """
+        Scans system processes once and returns a mapping of
+        {normalized_process_name: [pids]}.
+        Used for fast batch checking of running status across all apps.
+        """
+        proc_map: Dict[str, List[int]] = {}
+        my_pid = os.getpid()
+        my_ppid = os.getppid() if hasattr(os, "getppid") else 0
+
+        if sys.platform != "win32":
+            proc_dir = Path("/proc")
+            if proc_dir.exists():
+                for p in proc_dir.iterdir():
+                    if not p.is_dir() or not p.name.isdigit():
+                        continue
+                    try:
+                        pid = int(p.name)
+                        if pid == my_pid or pid == my_ppid:
+                            continue
+                        cmdline_file = p / "cmdline"
+                        if cmdline_file.exists():
+                            raw = cmdline_file.read_bytes().replace(b"\x00", b" ").decode("utf-8", errors="ignore").lower()
+                            for token in raw.split():
+                                t_base = Path(token).name.lower()
+                                proc_map.setdefault(t_base, []).append(pid)
+                                proc_map.setdefault(token.lower(), []).append(pid)
+                    except Exception:
+                        continue
+        else:
+            try:
+                output = subprocess.check_output(["tasklist", "/FO", "CSV", "/NH"], text=True, stderr=subprocess.DEVNULL)
+                for line in output.splitlines():
+                    parts = [p.strip('"') for p in line.split('","')]
+                    if len(parts) >= 2:
+                        img_name = parts[0].lower()
+                        if parts[1].isdigit():
+                            pid = int(parts[1])
+                            if pid != my_pid:
+                                proc_map.setdefault(img_name, []).append(pid)
+                                base = img_name.replace(".exe", "")
+                                proc_map.setdefault(base, []).append(pid)
+            except Exception:
+                pass
+
+        return proc_map
+
+    def get_app_pids(self, app: dict, proc_map: Optional[Dict[str, List[int]]] = None) -> List[int]:
+        """Finds active process IDs corresponding to this application."""
+        bin_name = self.get_app_binary_name(app)
+        if not bin_name:
+            return []
+        pids = []
+        clean_id = app.get("id", "").lower().replace(".desktop", "").strip()
+
+        if proc_map is not None:
+            bin_lower = bin_name.lower()
+            exe_lower = bin_lower if bin_lower.endswith(".exe") else f"{bin_lower}.exe"
+            if bin_lower in proc_map:
+                pids.extend(proc_map[bin_lower])
+            if exe_lower in proc_map:
+                pids.extend(proc_map[exe_lower])
+            if clean_id and clean_id in proc_map:
+                pids.extend(proc_map[clean_id])
+            return sorted(list(set(pids)))
+
+        # On-demand single scan
+        pm = self.get_running_process_map()
+        return self.get_app_pids(app, proc_map=pm)
+
+    def is_app_running(self, app: dict, proc_map: Optional[Dict[str, List[int]]] = None) -> bool:
+        """Returns True if the application has active running processes."""
+        return len(self.get_app_pids(app, proc_map=proc_map)) > 0
+
+    def force_stop_app(self, app: dict) -> bool:
+        """Forcefully terminates all active processes associated with the app."""
+        pids = self.get_app_pids(app)
+        if not pids:
+            return False
+        success = False
+        for pid in pids:
+            try:
+                if sys.platform != "win32":
+                    import signal
+                    os.kill(pid, signal.SIGKILL)
+                    success = True
+                else:
+                    subprocess.run(["taskkill", "/F", "/PID", str(pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    success = True
+            except Exception as e:
+                logger.debug(f"Failed to kill PID {pid}: {e}")
+        return success
+
+    def get_app_storage_info(self, app: dict) -> Dict[str, Any]:
+        """Calculates cache, user data, and total storage sizes for the application."""
+        bin_name = self.get_app_binary_name(app)
+        clean_id = app.get("id", "").lower().replace(".desktop", "").strip()
+        names = set(filter(None, [bin_name, clean_id, app.get("name", "").lower()]))
+
+        home = Path.home()
+        cache_dirs = []
+        data_dirs = []
+
+        for n in names:
+            # Cache: ~/.cache/<n>
+            c = home / ".cache" / n
+            if c.exists() and c not in cache_dirs:
+                cache_dirs.append(c)
+            # Config: ~/.config/<n>
+            cfg = home / ".config" / n
+            if cfg.exists() and cfg not in data_dirs:
+                data_dirs.append(cfg)
+            # Local Share: ~/.local/share/<n>
+            loc = home / ".local" / "share" / n
+            if loc.exists() and loc not in data_dirs:
+                data_dirs.append(loc)
+
+        def _calc_size(paths: List[Path]) -> int:
+            total = 0
+            for p in paths:
+                try:
+                    if p.is_file():
+                        total += p.stat().st_size
+                    elif p.is_dir():
+                        for root, _, files in os.walk(p):
+                            for f in files:
+                                try:
+                                    fp = Path(root) / f
+                                    if not fp.is_symlink():
+                                        total += fp.stat().st_size
+                                except Exception:
+                                    pass
+                except Exception:
+                    pass
+            return total
+
+        cache_bytes = _calc_size(cache_dirs)
+        data_bytes = _calc_size(data_dirs)
+
+        # App binary / desktop size
+        app_file_bytes = 0
+        path_str = app.get("path", "")
+        if path_str and Path(path_str).exists():
+            try:
+                app_file_bytes = Path(path_str).stat().st_size
+            except Exception:
+                pass
+
+        total_bytes = cache_bytes + data_bytes + app_file_bytes
+
+        return {
+            "cache_bytes": cache_bytes,
+            "data_bytes": data_bytes,
+            "app_bytes": app_file_bytes,
+            "total_bytes": total_bytes,
+            "cache_dirs": cache_dirs,
+            "data_dirs": data_dirs,
+        }
+
+    def clear_app_data(self, app: dict, clear_config: bool = False) -> bool:
+        """Clears cache and optionally user data for the application."""
+        info = self.get_app_storage_info(app)
+        cleared = False
+        for p in info["cache_dirs"]:
+            try:
+                if p.is_dir():
+                    shutil.rmtree(p, ignore_errors=True)
+                elif p.is_file():
+                    p.unlink(missing_ok=True)
+                cleared = True
+            except Exception as e:
+                logger.debug(f"Failed to clear cache {p}: {e}")
+
+        if clear_config:
+            for p in info["data_dirs"]:
+                try:
+                    if p.is_dir():
+                        shutil.rmtree(p, ignore_errors=True)
+                    elif p.is_file():
+                        p.unlink(missing_ok=True)
+                    cleared = True
+                except Exception as e:
+                    logger.debug(f"Failed to clear data {p}: {e}")
+
+        return cleared
+
 
     def _parse_desktop_file(self, path: Path, lang: str = "tr") -> Dict[str, Any]:
         cp = configparser.ConfigParser(interpolation=None, strict=False)

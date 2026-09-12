@@ -4,7 +4,7 @@
 
 **Modern & Frosted Acrylic Desktop Operating System Built on Debian**
 
-[![Base](https://img.shields.io/badge/Base-Debian%2012%20Bookworm%20%2F%2013%20Trixie-A81D33?logo=debian&logoColor=white)](https://www.debian.org)
+[![Base](https://img.shields.io/badge/Base-Debian%2013%20Trixie-A81D33?logo=debian&logoColor=white)](https://www.debian.org)
 [![Desktop](https://img.shields.io/badge/Desktop-Vitre%20DE%20(PySide6%2FQt6)-38bdf8?logo=qt&logoColor=white)](https://github.com/onurkolofficial/ArtanOS-Vitre)
 [![Display Server](https://img.shields.io/badge/Display%20Server-Wayland%20(labwc)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)

@@ -17,34 +17,28 @@ class NeofetchService:
     """Collects and formats system information in classic Neofetch style."""
 
     LOGO_LINES = [
-        "             /\\             ",
-        "            /  \\            ",
-        "           / /\\ \\           ",
-        "          / /  \\ \\          ",
-        "         / /    \\ \\         ",
-        "        / /  /\\  \\ \\        ",
-        "       / /  /  \\  \\ \\       ",
-        "      / /  /____\\  \\ \\      ",
-        "     / /            \\ \\     ",
-        "    / /______________\\ \\    ",
-        "   /                    \\   ",
-        "  /______________________\\  ",
+        "                             ",
+        "                             ",
+        "██▀██ ██▀██ ██▄▄▄ ██▀██ ██▀██",
+        "▄▄▄██ ▓█    ██    ▄▄▄██ █▓ ██",
+        "██ ██ ▒▓ ▄  ▓█ █▓ ██ ██ ▓▒ ▓█",
+        "▓█ █▓ ░▒▀▄▀ ▒▓ ▓▒ ▓█ █▓ ▒░ ▒▓",
+        "▒▓ ▓▒  ░    ░▒ ▒░ ▒▓ ▓▒ ░  ░▒",
+        "░▒ ▒░        ░▄▀▄ ░▒ ▒░     ░",
+        "  ▄           ▄▀    ▄        ",
     ]
 
     # Gradient colors for the logo (RGB: sky blue to indigo)
     LOGO_COLORS = [
+        (0, 0, 0),
+        (0, 0, 0),
         (56, 189, 248),   # #38bdf8 sky blue
-        (56, 189, 248),
-        (56, 189, 248),
-        (56, 189, 248),
+        (56, 189, 248),   # #38bdf8
+        (14, 165, 233),   # #0ea5e9 cyan blue
+        (2, 132, 199),    # #0284c7 ocean blue
         (37, 99, 235),    # #2563eb royal blue
-        (37, 99, 235),
-        (37, 99, 235),
-        (37, 99, 235),
-        (99, 102, 241),   # #6366f1 indigo
-        (99, 102, 241),
-        (99, 102, 241),
-        (99, 102, 241),
+        (79, 70, 229),    # #4f46e5 indigo
+        (99, 102, 241),   # #6366f1 violet
     ]
 
     def __init__(self):
@@ -307,14 +301,14 @@ class NeofetchService:
 
         # Merge logo and info lines
         max_rows = max(len(self.LOGO_LINES), len(info_lines))
-        logo_width = len(self.LOGO_LINES[0])
+        logo_width = max((len(l) for l in self.LOGO_LINES), default=0)
         empty_logo = " " * logo_width
 
         output_rows = []
         for r in range(max_rows):
             # Left side: Logo
             if r < len(self.LOGO_LINES):
-                line_str = self.LOGO_LINES[r]
+                line_str = self.LOGO_LINES[r].ljust(logo_width)
                 if colorize and r < len(self.LOGO_COLORS):
                     cr, cg, cb = self.LOGO_COLORS[r]
                     left = f"\033[38;2;{cr};{cg};{cb}m{line_str}{c_reset}"
@@ -325,7 +319,7 @@ class NeofetchService:
 
             # Right side: Info
             right = info_lines[r] if r < len(info_lines) else ""
-            output_rows.append(f"{left}  {right}")
+            output_rows.append(f"{left}   {right}")
 
         return "\n".join(output_rows)
 
@@ -341,6 +335,12 @@ def main():
     """CLI Entry point for artanfetch / neofetch."""
     import argparse
     import json
+
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
     parser = argparse.ArgumentParser(
         prog="artanfetch",

@@ -16,7 +16,8 @@ from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.qvitre.menu import QVitreMenu
 from src.vitre_files.breadcrumb import BreadcrumbBar
-from src.vitre_files.file_model import ViewMode, SortField, SortOrder
+from src.vitre_files.file_model import ViewMode, SortField, SortOrder, IconSize
+from src.vitre_settings.theme_helper import get_theme_tokens
 
 
 class FilesToolbar(QFrame):
@@ -29,6 +30,7 @@ class FilesToolbar(QFrame):
     refresh_requested = Signal()
     search_changed = Signal(str)
     view_mode_changed = Signal(ViewMode)
+    icon_size_changed = Signal(object)
     sort_changed = Signal(SortField, SortOrder)
     show_hidden_toggled = Signal(bool)
     new_folder_requested = Signal()
@@ -52,6 +54,7 @@ class FilesToolbar(QFrame):
 
         self._show_hidden: bool = False
         self._current_view_mode: ViewMode = ViewMode.GRID
+        self._current_icon_size: IconSize = IconSize.MEDIUM
 
         self._init_ui()
         self.update_theme(self.theme)
@@ -95,11 +98,15 @@ class FilesToolbar(QFrame):
 
         layout.addSpacing(4)
 
-        # 5. View Mode Switcher
+        # 5. View Mode Switcher (Grid / List)
         self.btn_view_mode = self._create_icon_button("list", _("Toggle Grid / List View"), self._toggle_view_mode)
         layout.addWidget(self.btn_view_mode)
 
-        # 6. More Options Button
+        # 6. Icon Size Switcher (Küçük | Orta | Büyük)
+        self.btn_icon_size = self._create_icon_button("icon_size", self._get_icon_size_tooltip(), self._toggle_icon_size)
+        layout.addWidget(self.btn_icon_size)
+
+        # 7. More Options Button
         self.btn_more = self._create_icon_button("sliders", _("Options & Actions"), self._show_more_menu)
         layout.addWidget(self.btn_more)
 
@@ -113,6 +120,38 @@ class FilesToolbar(QFrame):
         if callback:
             btn.clicked.connect(callback)
         return btn
+
+    def _get_icon_size_label(self, size: Optional[IconSize] = None) -> str:
+        s = size or self._current_icon_size
+        if s == IconSize.SMALL:
+            return _("Small")
+        elif s == IconSize.LARGE:
+            return _("Large")
+        return _("Medium")
+
+    def _get_icon_size_tooltip(self) -> str:
+        return f"{_('Icon Size')}: {self._get_icon_size_label()} ({_('Small')} | {_('Medium')} | {_('Large')})"
+
+    def _toggle_icon_size(self):
+        if self._current_icon_size == IconSize.SMALL:
+            self._current_icon_size = IconSize.MEDIUM
+        elif self._current_icon_size == IconSize.MEDIUM:
+            self._current_icon_size = IconSize.LARGE
+        else:
+            self._current_icon_size = IconSize.SMALL
+        self.btn_icon_size.setToolTip(self._get_icon_size_tooltip())
+        self.icon_size_changed.emit(self._current_icon_size)
+
+    def set_icon_size(self, size: IconSize):
+        self._current_icon_size = size
+        if hasattr(self, "btn_icon_size") and self.btn_icon_size:
+            self.btn_icon_size.setToolTip(self._get_icon_size_tooltip())
+
+    def _set_icon_size_from_menu(self, size: IconSize):
+        self._current_icon_size = size
+        if hasattr(self, "btn_icon_size") and self.btn_icon_size:
+            self.btn_icon_size.setToolTip(self._get_icon_size_tooltip())
+        self.icon_size_changed.emit(self._current_icon_size)
 
     def _toggle_view_mode(self):
         if self._current_view_mode == ViewMode.GRID:
@@ -208,37 +247,39 @@ class FilesToolbar(QFrame):
         tb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
         btn_border = "rgba(0, 0, 0, 0.09)" if is_light else "rgba(255, 255, 255, 0.12)"
-        btn_hover_bg = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.18)"
-        btn_hover_border = "rgba(0, 0, 0, 0.18)" if is_light else "rgba(255, 255, 255, 0.30)"
-        btn_icon_col = "#334155" if is_light else "#e2e8f0"
-        dis_icon_col = "rgba(15, 23, 42, 0.35)" if is_light else "rgba(255, 255, 255, 0.28)"
-        search_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
-        search_col = "#0f172a" if is_light else "#ffffff"
-        search_placeholder_col = "#475569" if is_light else "rgba(255, 255, 255, 0.45)"
-        search_icon_col = "#475569" if is_light else "#94a3b8"
+        tokens = get_theme_tokens(self.theme)
+        is_light = tokens.get("is_light", False)
+
+        btn_bg = tokens.get("btn_bg", "rgba(255, 255, 255, 0.08)")
+        btn_border = tokens.get("btn_border", "rgba(255, 255, 255, 0.12)")
+        btn_hover = tokens.get("hover_bg", "rgba(255, 255, 255, 0.15)")
+        btn_active = tokens.get("active_bg", "rgba(255, 255, 255, 0.22)")
+        btn_icon_col = tokens.get("icon_color", "#e2e8f0")
+        dis_icon_col = "rgba(148, 163, 184, 0.35)"
+
+        search_bg = tokens.get("input_bg", "rgba(0, 0, 0, 0.30)")
+        search_border = tokens.get("input_border", "rgba(255, 255, 255, 0.12)")
+        search_text_col = tokens.get("text_main", "#ffffff")
+        search_placeholder_col = tokens.get("text_muted", "#94a3b8")
+        search_icon_col = tokens.get("text_muted", "#94a3b8")
 
         self.setStyleSheet(f"""
             QFrame#filesToolbar {{
-                background: {tb_bg};
-                border-bottom: 1px solid {tb_border};
+                background: transparent;
+                border-bottom: 1px solid {tokens.get('divider', 'rgba(255, 255, 255, 0.08)')};
             }}
             QPushButton#toolbarBtn {{
                 background: {btn_bg};
                 border: 1px solid {btn_border};
                 border-radius: 6px;
-                padding: 0px;
+                color: {btn_icon_col};
             }}
             QPushButton#toolbarBtn:hover {{
-                background: {btn_hover_bg};
-                border-color: {btn_hover_border};
+                background: {btn_hover};
+                border-color: {tokens.get('accent', '#38bdf8')};
             }}
             QPushButton#toolbarBtn:pressed {{
-                background: rgba(56, 189, 248, 0.35);
-                border-color: #38bdf8;
-            }}
-            QPushButton#toolbarBtn:checked {{
-                background: rgba(56, 189, 248, 0.25);
-                border-color: #38bdf8;
+                background: {btn_active};
             }}
             QPushButton#toolbarBtn:disabled {{
                 background: transparent;
@@ -246,11 +287,11 @@ class FilesToolbar(QFrame):
             }}
             QLineEdit#filesSearchInput {{
                 background: {search_bg};
-                border: 1px solid {btn_border};
+                border: 1px solid {search_border};
                 border-radius: 6px;
-                padding: 2px 8px 2px 4px;
-                color: {search_col};
+                padding: 4px 8px 4px 6px;
                 font-size: 12px;
+                color: {search_text_col};
                 placeholder-text-color: {search_placeholder_col};
             }}
             QLineEdit#filesSearchInput:focus {{
@@ -261,7 +302,7 @@ class FilesToolbar(QFrame):
 
         # Refresh icons
         for btn in (self.btn_back, self.btn_forward, self.btn_up, self.btn_refresh,
-                    self.btn_view_mode, self.btn_more):
+                    self.btn_view_mode, self.btn_icon_size, self.btn_more):
             iname = btn.property("icon_name") or "settings"
             btn.setIcon(SvgIconHelper.fixed_icon(iname, btn_icon_col, 14, disabled_color=dis_icon_col))
 
@@ -284,6 +325,8 @@ class FilesToolbar(QFrame):
             self.search_input.setPlaceholderText(_("Search files... (Ctrl+F)"))
         if hasattr(self, "btn_view_mode") and self.btn_view_mode:
             self.btn_view_mode.setToolTip(_("Toggle Grid / List View"))
+        if hasattr(self, "btn_icon_size") and self.btn_icon_size:
+            self.btn_icon_size.setToolTip(self._get_icon_size_tooltip())
         if hasattr(self, "btn_more") and self.btn_more:
             self.btn_more.setToolTip(_("Options & Actions"))
         if hasattr(self, "breadcrumb") and hasattr(self.breadcrumb, "retranslate_ui"):

@@ -128,6 +128,25 @@ class SettingRow(QWidget):
         if self.desc_lbl:
             self.desc_lbl.setText(description)
 
+    def set_description(self, description: str):
+        """Sets or updates the subtitle/description text."""
+        self.raw_desc = description
+        if not self.desc_lbl:
+            tokens = get_theme_tokens(self.theme)
+            self.desc_lbl = QLabel(description)
+            self.desc_lbl.setWordWrap(True)
+            self.desc_lbl.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+            text_layout = self.layout().itemAt(0).layout()
+            if text_layout:
+                text_layout.addWidget(self.desc_lbl)
+        else:
+            self.desc_lbl.setText(description)
+
+    def set_title(self, title: str):
+        """Sets or updates the main title text."""
+        self.raw_title = title
+        self.title_lbl.setText(title)
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             try:

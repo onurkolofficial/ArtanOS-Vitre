@@ -219,6 +219,18 @@ class Theme:
     def icon_color(self) -> str:
         return self.text if self.mode == "dark" else "#111111"
 
+    @property
+    def card_bg(self) -> str:
+        return getattr(self, "surface_hover", "rgba(255, 255, 255, 0.10)")
+
+    @property
+    def card_border(self) -> str:
+        return getattr(self, "border", "rgba(255, 255, 255, 0.15)")
+
+    @property
+    def hover_bg(self) -> str:
+        return getattr(self, "surface_active", "rgba(255, 255, 255, 0.18)")
+
     # ---- global stylesheet loaded from style.css ----
     def stylesheet(self) -> str:
         css_file = Path(__file__).resolve().parent / "style.css"

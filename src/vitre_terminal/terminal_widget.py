@@ -24,6 +24,7 @@ from src.vitre_terminal.pty_session import PtySession
 from src.vitre_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
 from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_locales import _
 
 
 URL_REGEX = re.compile(r"https?://[^\s<>\"']+|www\.[^\s<>\"']+")
@@ -43,7 +44,7 @@ class TerminalSearchBar(QWidget):
                 background: rgba(15, 23, 42, 0.95);
                 border-bottom: 1px solid rgba(56, 189, 248, 0.3);
                 color: #e2e8f0;
-                font-family: 'Inter', -apple-system, sans-serif;
+                font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif;
             }
             QLineEdit {
                 background: rgba(30, 41, 59, 0.8);
@@ -84,7 +85,7 @@ class TerminalSearchBar(QWidget):
         layout.addWidget(self.icon_lbl)
 
         self.input_edit = QLineEdit()
-        self.input_edit.setPlaceholderText("Terminalde ara...")
+        self.input_edit.setPlaceholderText(_("Search in terminal..."))
         self.input_edit.returnPressed.connect(self._on_search_next)
         self.input_edit.textChanged.connect(self._on_search_next)
         layout.addWidget(self.input_edit, 1)
@@ -95,7 +96,7 @@ class TerminalSearchBar(QWidget):
         self.prev_btn = QPushButton()
         self.prev_btn.setIcon(IconHelper.icon("chevron_up", "#e2e8f0", 12))
         self.prev_btn.setIconSize(QSize(12, 12))
-        self.prev_btn.setToolTip("Önceki Eşleşme (Shift+Enter)")
+        self.prev_btn.setToolTip(_("Previous Match (Shift+Enter)"))
         self.prev_btn.setFixedWidth(28)
         self.prev_btn.clicked.connect(self._on_search_prev)
         layout.addWidget(self.prev_btn)
@@ -103,7 +104,7 @@ class TerminalSearchBar(QWidget):
         self.next_btn = QPushButton()
         self.next_btn.setIcon(IconHelper.icon("chevron_down", "#e2e8f0", 12))
         self.next_btn.setIconSize(QSize(12, 12))
-        self.next_btn.setToolTip("Sonraki Eşleşme (Enter)")
+        self.next_btn.setToolTip(_("Next Match (Enter)"))
         self.next_btn.setFixedWidth(28)
         self.next_btn.clicked.connect(self._on_search_next)
         layout.addWidget(self.next_btn)
@@ -111,7 +112,7 @@ class TerminalSearchBar(QWidget):
         self.close_btn = QPushButton()
         self.close_btn.setIcon(IconHelper.icon("window_close", "#e2e8f0", 10))
         self.close_btn.setIconSize(QSize(10, 10))
-        self.close_btn.setToolTip("Aramayı Kapat (Esc)")
+        self.close_btn.setToolTip(_("Close Search (Esc)"))
         self.close_btn.setFixedWidth(28)
         self.close_btn.clicked.connect(self._on_close)
         layout.addWidget(self.close_btn)
@@ -163,7 +164,16 @@ class TerminalSearchBar(QWidget):
         if total > 0:
             self.count_lbl.setText(f"{current} / {total}")
         else:
-            self.count_lbl.setText("Sonuç yok")
+            self.count_lbl.setText(_("No results"))
+
+    def retranslate_ui(self):
+        """Refreshes search bar tooltips and placeholder text on language change."""
+        self.input_edit.setPlaceholderText(_("Search in terminal..."))
+        self.prev_btn.setToolTip(_("Previous Match (Shift+Enter)"))
+        self.next_btn.setToolTip(_("Next Match (Enter)"))
+        self.close_btn.setToolTip(_("Close Search (Esc)"))
+        if self.count_lbl.text() and "/" not in self.count_lbl.text():
+            self.count_lbl.setText(_("No results"))
 
 
 class TerminalWidget(QWidget):
@@ -888,6 +898,11 @@ class TerminalWidget(QWidget):
                 self.selection_end = (line_idx, end)
                 self.update()
 
+    def retranslate_ui(self):
+        """Propagates retranslation to child search bar."""
+        if hasattr(self, "search_bar") and self.search_bar:
+            self.search_bar.retranslate_ui()
+
     def wheelEvent(self, event: QWheelEvent):
         delta = event.angleDelta().y()
         step = -3 if delta > 0 else 3
@@ -897,33 +912,33 @@ class TerminalWidget(QWidget):
         menu = QVitreMenu(parent=self)
 
         has_selection = self.selection_start is not None and self.selection_start != self.selection_end
-        copy_act = menu.addAction("Kopyala (Ctrl+Shift+C)", self.copy_selection)
+        copy_act = menu.addAction(_("Copy (Ctrl+Shift+C)"), self.copy_selection)
         copy_act.setIcon(IconHelper.icon("copy", "#38bdf8", 14))
         copy_act.setEnabled(has_selection)
 
-        paste_act = menu.addAction("Yapıştır (Ctrl+Shift+V)", self.paste_clipboard)
+        paste_act = menu.addAction(_("Paste (Ctrl+Shift+V)"), self.paste_clipboard)
         paste_act.setIcon(IconHelper.icon("paste", "#38bdf8", 14))
         paste_act.setEnabled(bool(QApplication.clipboard().text()))
 
-        select_all_act = menu.addAction("Tümünü Seç (Ctrl+Shift+A)", self.select_all)
+        select_all_act = menu.addAction(_("Select All (Ctrl+Shift+A)"), self.select_all)
         select_all_act.setIcon(IconHelper.icon("layout", "#38bdf8", 14))
 
         menu.addSeparator()
 
         url = self._get_url_at_pos(event.pos())
         if url:
-            url_act = menu.addAction(f"Bağlantıyı Aç: {url[:30]}...", lambda: QDesktopServices.openUrl(QUrl(url)))
+            url_act = menu.addAction(f"{_('Open Link')}: {url[:30]}...", lambda: QDesktopServices.openUrl(QUrl(url)))
             url_act.setIcon(IconHelper.icon("network", "#38bdf8", 14))
             menu.addSeparator()
 
-        find_act = menu.addAction("Bul... (Ctrl+Shift+F)", self.open_search)
+        find_act = menu.addAction(_("Find... (Ctrl+Shift+F)"), self.open_search)
         find_act.setIcon(IconHelper.icon("search", "#38bdf8", 14))
 
-        clear_act = menu.addAction("Ekranı Temizle (Ctrl+L)", lambda: self.pty.write(b"\x0c"))
+        clear_act = menu.addAction(_("Clear Screen (Ctrl+L)"), lambda: self.pty.write(b"\x0c"))
         clear_act.setIcon(IconHelper.icon("refresh", "#38bdf8", 14))
 
         menu.addSeparator()
-        settings_act = menu.addAction("Terminal Ayarları...", lambda: self.request_settings.emit())
+        settings_act = menu.addAction(_("Terminal Settings..."), lambda: self.request_settings.emit())
         settings_act.setIcon(IconHelper.icon("settings", "#38bdf8", 14))
 
         menu.exec(event.globalPos())

@@ -144,6 +144,21 @@ class TerminalWindow(QMainWindow):
         # Subscribe to config changes
         self.config.subscribe(self._on_config_changed)
 
+        # Subscribe to language changes
+        try:
+            from src.vitre_shell.i18n import subscribe
+            subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+
+    def closeEvent(self, event):
+        try:
+            from src.vitre_shell.i18n import unsubscribe
+            unsubscribe(self.retranslate_ui)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
     def _init_ui(self):
         # Central Container
         self.central_widget = QWidget(self)
@@ -192,7 +207,7 @@ class TerminalWindow(QMainWindow):
         self.min_btn.setFixedSize(26, 26)
         self.min_btn.setIcon(IconHelper.icon("window_minimize", "#e2e8f0", 12))
         self.min_btn.setIconSize(QSize(12, 12))
-        self.min_btn.setToolTip("Simge Durumuna Küçült")
+        self.min_btn.setToolTip(_("Minimize"))
         self.min_btn.clicked.connect(self.showMinimized)
         self._style_header_btn(self.min_btn)
         titlebar_layout.addWidget(self.min_btn)
@@ -201,7 +216,7 @@ class TerminalWindow(QMainWindow):
         self.max_btn.setFixedSize(26, 26)
         self.max_btn.setIcon(IconHelper.icon("window_maximize", "#e2e8f0", 12))
         self.max_btn.setIconSize(QSize(12, 12))
-        self.max_btn.setToolTip("Ekranı Kapla (Alt+F10)")
+        self.max_btn.setToolTip(_("Maximize (Alt+F10)"))
         self.max_btn.clicked.connect(self._toggle_maximize)
         self._style_header_btn(self.max_btn)
         titlebar_layout.addWidget(self.max_btn)
@@ -210,7 +225,7 @@ class TerminalWindow(QMainWindow):
         self.close_btn.setFixedSize(26, 26)
         self.close_btn.setIcon(IconHelper.icon("window_close", "#e2e8f0", 11))
         self.close_btn.setIconSize(QSize(11, 11))
-        self.close_btn.setToolTip("Kapat (Alt+F4)")
+        self.close_btn.setToolTip(_("Close (Alt+F4)"))
         self.close_btn.clicked.connect(self.close)
         self._style_close_btn(self.close_btn)
         titlebar_layout.addWidget(self.close_btn)
@@ -378,17 +393,28 @@ class TerminalWindow(QMainWindow):
         if term:
             term.open_search()
 
+    def retranslate_ui(self):
+        """Refreshes localized tooltips and propagates to tab view."""
+        self.min_btn.setToolTip(_("Minimize"))
+        if self.isMaximized() or getattr(self, "_is_maximized", False):
+            self.max_btn.setToolTip(_("Restore (Alt+F10)"))
+        else:
+            self.max_btn.setToolTip(_("Maximize (Alt+F10)"))
+        self.close_btn.setToolTip(_("Close (Alt+F4)"))
+        if hasattr(self, "tab_view") and self.tab_view:
+            self.tab_view.retranslate_ui()
+
     def _show_quick_commands_menu(self):
         """Displays quick execution commands popup."""
         menu = QVitreMenu(parent=self)
 
         commands = [
-            ("Sistem Kaynakları (top / htop)", "htop\n" if os.name != "nt" else "Get-Process\n", "sliders"),
-            ("Disk Kullanımı (df -h)", "df -h\n" if os.name != "nt" else "Get-PSDrive\n", "folder"),
-            ("Bellek Durumu (free -m)", "free -m\n" if os.name != "nt" else "Get-CimInstance Win32_OperatingSystem\n", "battery"),
-            ("Ağ Bilgileri (ip addr)", "ip addr\n" if os.name != "nt" else "ipconfig\n", "network"),
-            ("Sistem Bilgisi (uname -a / neofetch)", "uname -a\n" if os.name != "nt" else "systeminfo\n", "info"),
-            ("Ekranı Temizle (clear)", "clear\n" if os.name != "nt" else "cls\n", "refresh"),
+            (_("System Resources (top / htop)"), "htop\n" if os.name != "nt" else "Get-Process\n", "sliders"),
+            (_("Disk Usage (df -h)"), "df -h\n" if os.name != "nt" else "Get-PSDrive\n", "folder"),
+            (_("Memory Status (free -m)"), "free -m\n" if os.name != "nt" else "Get-CimInstance Win32_OperatingSystem\n", "battery"),
+            (_("Network Info (ip addr)"), "ip addr\n" if os.name != "nt" else "ipconfig\n", "network"),
+            (_("System Information (uname -a / neofetch)"), "uname -a\n" if os.name != "nt" else "systeminfo\n", "info"),
+            (_("Clear Screen (clear)"), "clear\n" if os.name != "nt" else "cls\n", "refresh"),
         ]
 
         for title, cmd, icon_name in commands:
@@ -435,10 +461,10 @@ class TerminalWindow(QMainWindow):
             self._is_maximized = is_max
             if is_max:
                 self.max_btn.setIcon(IconHelper.icon("window_restore", "#e2e8f0", 12))
-                self.max_btn.setToolTip("Geri Yükle (Alt+F10)")
+                self.max_btn.setToolTip(_("Restore (Alt+F10)"))
             else:
                 self.max_btn.setIcon(IconHelper.icon("window_maximize", "#e2e8f0", 12))
-                self.max_btn.setToolTip("Ekranı Kapla (Alt+F10)")
+                self.max_btn.setToolTip(_("Maximize (Alt+F10)"))
             self._apply_theme_style()
         elif event.type() == QEvent.Type.ActivationChange:
             # Propagate activation to active terminal so cursor hides when window inactive

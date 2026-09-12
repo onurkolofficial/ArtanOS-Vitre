@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEv
 
 from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_locales import _
 
 
 class TabItemWidget(QFrame):
@@ -55,7 +56,7 @@ class TabItemWidget(QFrame):
         self.title_lbl = QLabel(self._title)
         self.title_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.title_lbl.setStyleSheet("""
-            font-family: 'Inter', -apple-system, sans-serif;
+            font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif;
             font-size: 11px;
             font-weight: 500;
         """)
@@ -66,7 +67,7 @@ class TabItemWidget(QFrame):
         self.close_btn.setFixedSize(18, 18)
         self.close_btn.setIcon(IconHelper.icon("window_close", "#94a3b8", 10))
         self.close_btn.setIconSize(QSize(10, 10))
-        self.close_btn.setToolTip("Sekmeyi Kapat (Ctrl+Shift+W)")
+        self.close_btn.setToolTip(_("Close Tab (Ctrl+Shift+W)"))
         self.close_btn.setStyleSheet("""
             QPushButton {
                 background: transparent;
@@ -87,6 +88,10 @@ class TabItemWidget(QFrame):
         display_text = title if len(title) <= 22 else title[:20] + "..."
         self.title_lbl.setText(display_text)
         self.setToolTip(title)
+
+    def retranslate_ui(self):
+        """Refreshes tab item localized tooltips."""
+        self.close_btn.setToolTip(_("Close Tab (Ctrl+Shift+W)"))
 
     def set_active(self, active: bool):
         self.is_active = active
@@ -308,7 +313,7 @@ class VitreTabBar(QWidget):
         self.new_tab_btn.setFixedSize(28, 28)
         self.new_tab_btn.setIcon(IconHelper.icon("plus", "#e2e8f0", 12))
         self.new_tab_btn.setIconSize(QSize(12, 12))
-        self.new_tab_btn.setToolTip("Yeni Sekme Aç (Ctrl+Shift+T)")
+        self.new_tab_btn.setToolTip(_("Open New Tab (Ctrl+Shift+T)"))
         self._style_btn(self.new_tab_btn)
         self.new_tab_btn.clicked.connect(self.new_tab_requested.emit)
         self.tabs_layout.addWidget(self.new_tab_btn)
@@ -327,7 +332,7 @@ class VitreTabBar(QWidget):
         self.search_btn.setFixedSize(28, 28)
         self.search_btn.setIcon(IconHelper.icon("search", "#e2e8f0", 13))
         self.search_btn.setIconSize(QSize(13, 13))
-        self.search_btn.setToolTip("Terminalde Ara (Ctrl+Shift+F)")
+        self.search_btn.setToolTip(_("Search in Terminal (Ctrl+Shift+F)"))
         self._style_btn(self.search_btn)
         self.search_btn.clicked.connect(self.search_requested.emit)
         self.main_layout.addWidget(self.search_btn)
@@ -337,7 +342,7 @@ class VitreTabBar(QWidget):
         self.quick_cmd_btn.setFixedSize(28, 28)
         self.quick_cmd_btn.setIcon(IconHelper.icon("zap", "#e2e8f0", 13))
         self.quick_cmd_btn.setIconSize(QSize(13, 13))
-        self.quick_cmd_btn.setToolTip("Hızlı Komutlar Menüsü")
+        self.quick_cmd_btn.setToolTip(_("Quick Commands Menu"))
         self._style_btn(self.quick_cmd_btn)
         self.quick_cmd_btn.clicked.connect(self.quick_commands_requested.emit)
         self.main_layout.addWidget(self.quick_cmd_btn)
@@ -347,10 +352,20 @@ class VitreTabBar(QWidget):
         self.settings_btn.setFixedSize(28, 28)
         self.settings_btn.setIcon(IconHelper.icon("settings", "#e2e8f0", 14))
         self.settings_btn.setIconSize(QSize(14, 14))
-        self.settings_btn.setToolTip("Terminal Ayarları (Ctrl+,)")
+        self.settings_btn.setToolTip(_("Terminal Settings (Ctrl+,)"))
         self._style_btn(self.settings_btn)
         self.settings_btn.clicked.connect(self.settings_requested.emit)
         self.main_layout.addWidget(self.settings_btn)
+
+    def retranslate_ui(self):
+        """Updates tooltips across tab bar buttons and all tab pills on language change."""
+        self.new_tab_btn.setToolTip(_("Open New Tab (Ctrl+Shift+T)"))
+        self.search_btn.setToolTip(_("Search in Terminal (Ctrl+Shift+F)"))
+        self.quick_cmd_btn.setToolTip(_("Quick Commands Menu"))
+        self.settings_btn.setToolTip(_("Terminal Settings (Ctrl+,)"))
+        for item in self.tabs:
+            if hasattr(item, "retranslate_ui"):
+                item.retranslate_ui()
 
     def add_tab(self, tab_id: str, title: str = "Terminal") -> TabItemWidget:
         """Adds a new tab pill to the tab bar."""
@@ -408,25 +423,25 @@ class VitreTabBar(QWidget):
         """Context menu for tabs."""
         menu = QVitreMenu(parent=self)
 
-        act_new = menu.addAction("Yeni Sekme (Ctrl+Shift+T)", self.new_tab_requested.emit)
+        act_new = menu.addAction(_("New Tab (Ctrl+Shift+T)"), self.new_tab_requested.emit)
         act_new.setIcon(IconHelper.icon("plus", "#38bdf8", 14))
 
-        act_dup = menu.addAction("Sekmeyi Çoğalt", lambda: self.duplicate_tab_requested.emit(tab_id))
+        act_dup = menu.addAction(_("Duplicate Tab"), lambda: self.duplicate_tab_requested.emit(tab_id))
         act_dup.setIcon(IconHelper.icon("copy", "#38bdf8", 14))
 
-        act_ren = menu.addAction("Yeniden Adlandır...", lambda: self._prompt_rename(tab_id))
+        act_ren = menu.addAction(_("Rename..."), lambda: self._prompt_rename(tab_id))
         act_ren.setIcon(IconHelper.icon("sliders", "#38bdf8", 14))
 
         menu.addSeparator()
 
-        act_close = menu.addAction("Sekmeyi Kapat (Ctrl+Shift+W)", lambda: self.close_tab_requested.emit(tab_id))
+        act_close = menu.addAction(_("Close Tab (Ctrl+Shift+W)"), lambda: self.close_tab_requested.emit(tab_id))
         act_close.setIcon(IconHelper.icon("window_close", "#ef4444", 14))
 
         if len(self.tabs) > 1:
-            act_other = menu.addAction("Diğer Sekmeleri Kapat", lambda: self.close_other_tabs_requested.emit(tab_id))
+            act_other = menu.addAction(_("Close Other Tabs"), lambda: self.close_other_tabs_requested.emit(tab_id))
             act_other.setIcon(IconHelper.icon("trash", "#ef4444", 14))
 
-            act_right = menu.addAction("Sağdaki Sekmeleri Kapat", lambda: self.close_right_tabs_requested.emit(tab_id))
+            act_right = menu.addAction(_("Close Tabs to the Right"), lambda: self.close_right_tabs_requested.emit(tab_id))
             act_right.setIcon(IconHelper.icon("trash", "#ef4444", 14))
 
         menu.exec(global_pos)
@@ -440,7 +455,7 @@ class VitreTabBar(QWidget):
                 break
 
         new_title, ok = QInputDialog.getText(
-            self, "Sekmeyi Yeniden Adlandır", "Yeni sekme adı:", text=current_title
+            self, _("Rename Tab"), _("New tab name:"), text=current_title
         )
         if ok and new_title.strip():
             self.update_tab_title(tab_id, new_title.strip())

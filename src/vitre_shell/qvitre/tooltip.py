@@ -498,14 +498,16 @@ class VitreToolTipManager:
         cls._cancel_leave_timer()
         tip = cls.get_tooltip()
 
-        # If already showing for this exact widget and text, do nothing
+        # If already showing for this exact widget, text, and close position, do nothing
         current = cls.current_widget()
+        cpos = cursor_pos or QCursor.pos()
         if (
             current is not None and
             current == widget and
             tip.isVisible() and
             not tip._is_hiding and
-            tip._text == text
+            tip._text == text and
+            (tip._target_pos - cpos).manhattanLength() < 25
         ):
             return
 

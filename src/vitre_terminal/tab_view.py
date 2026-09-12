@@ -14,6 +14,7 @@ from src.vitre_terminal.tab_bar import VitreTabBar
 from src.vitre_terminal.terminal_widget import TerminalWidget
 from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_locales import _
 
 
 class TerminalPaneContainer(QWidget):
@@ -172,7 +173,7 @@ class VitreTabView(QWidget):
         """Duplicates tab with the same working directory."""
         if tab_id in self.tab_containers:
             orig = self.tab_containers[tab_id]
-            self.create_tab(working_dir=orig.working_dir, title="Terminal (Kopya)")
+            self.create_tab(working_dir=orig.working_dir, title=_("Terminal (Copy)"))
 
     def close_other_tabs(self, keep_tab_id: str):
         """Closes all tabs except the specified one."""
@@ -281,6 +282,15 @@ class VitreTabView(QWidget):
         except Exception:
             pass
 
+    def retranslate_ui(self):
+        """Propagates language changes to tab bar and active terminal pages."""
+        if hasattr(self, "tab_bar") and self.tab_bar:
+            self.tab_bar.retranslate_ui()
+        for container in self.tab_containers.values():
+            for term in container.terminals:
+                if hasattr(term, "retranslate_ui"):
+                    term.retranslate_ui()
+
     def _trigger_search(self):
         term = self.get_active_terminal()
         if term:
@@ -291,12 +301,12 @@ class VitreTabView(QWidget):
         menu = QVitreMenu(parent=self)
 
         commands = [
-            ("Sistem Kaynakları (top / htop)", "htop\n" if os.name != "nt" else "Get-Process\n", "sliders"),
-            ("Disk Kullanımı (df -h)", "df -h\n" if os.name != "nt" else "Get-PSDrive\n", "folder"),
-            ("Bellek Durumu (free -m)", "free -m\n" if os.name != "nt" else "Get-CimInstance Win32_OperatingSystem\n", "battery"),
-            ("Ağ Bilgileri (ip addr)", "ip addr\n" if os.name != "nt" else "ipconfig\n", "network"),
-            ("Sistem Bilgisi (uname -a / neofetch)", "uname -a\n" if os.name != "nt" else "systeminfo\n", "info"),
-            ("Ekranı Temizle (clear)", "clear\n" if os.name != "nt" else "cls\n", "refresh"),
+            (_("System Resources (top / htop)"), "htop\n" if os.name != "nt" else "Get-Process\n", "sliders"),
+            (_("Disk Usage (df -h)"), "df -h\n" if os.name != "nt" else "Get-PSDrive\n", "folder"),
+            (_("Memory Status (free -m)"), "free -m\n" if os.name != "nt" else "Get-CimInstance Win32_OperatingSystem\n", "battery"),
+            (_("Network Info (ip addr)"), "ip addr\n" if os.name != "nt" else "ipconfig\n", "network"),
+            (_("System Information (uname -a / neofetch)"), "uname -a\n" if os.name != "nt" else "systeminfo\n", "info"),
+            (_("Clear Screen (clear)"), "clear\n" if os.name != "nt" else "cls\n", "refresh"),
         ]
 
         for title, cmd, icon_name in commands:

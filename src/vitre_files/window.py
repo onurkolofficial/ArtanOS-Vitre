@@ -21,7 +21,7 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.qvitre.menu import QVitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.auth_service import is_running_as_admin
-from src.vitre_files.file_model import FileSystemService, FileInfo, ViewMode, SortField, SortOrder
+from src.vitre_files.file_model import FileSystemService, FileInfo, ViewMode, SortField, SortOrder, IconSize
 from src.vitre_files.tab_bar import FilesTabBar
 from src.vitre_files.sidebar import PlacesSidebar
 from src.vitre_files.toolbar import FilesToolbar
@@ -61,6 +61,18 @@ class FilesContentWidget(QWidget):
         self._init_ui()
         self._setup_shortcuts()
         self._connect_signals()
+
+        # Load persisted icon size
+        try:
+            from src.vitre_shell.core.config import config
+            saved_size = config.get("files.icon_size", "medium")
+            self._current_icon_size = IconSize(saved_size)
+        except Exception:
+            self._current_icon_size = IconSize.MEDIUM
+
+        self.toolbar.set_icon_size(self._current_icon_size)
+        self.grid_view.set_icon_size(self._current_icon_size)
+        self.list_view.set_icon_size(self._current_icon_size)
 
         # Initialize first tab
         init_p = initial_path or Path.home()
@@ -410,6 +422,7 @@ class FilesContentWidget(QWidget):
         self.toolbar.show_hidden_toggled.connect(lambda h: self.service.set_show_hidden(h) if self.service else None)
         self.toolbar.sort_changed.connect(lambda f, o: self.service.set_sorting(f, o) if self.service else None)
         self.toolbar.view_mode_changed.connect(self._set_view_mode)
+        self.toolbar.icon_size_changed.connect(self._set_icon_size)
         self.toolbar.breadcrumb.path_selected.connect(lambda p: self.service.set_path(p) if self.service else None)
         self.toolbar.new_folder_requested.connect(self._action_new_folder)
         self.toolbar.new_file_requested.connect(self._action_new_file)
@@ -461,6 +474,16 @@ class FilesContentWidget(QWidget):
             self.stack.setCurrentIndex(0)
         else:
             self.stack.setCurrentIndex(1)
+
+    def _set_icon_size(self, size: IconSize):
+        self._current_icon_size = size
+        self.grid_view.set_icon_size(size)
+        self.list_view.set_icon_size(size)
+        try:
+            from src.vitre_shell.core.config import config
+            config.set("files.icon_size", size.value)
+        except Exception:
+            pass
 
     def _on_dir_changed(self, path: Path):
         folder_name = path.name or str(path)

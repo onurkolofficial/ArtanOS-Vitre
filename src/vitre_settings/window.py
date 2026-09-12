@@ -27,7 +27,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_settings.views import (
-    HomeView, NetworkView, BluetoothView, AppearanceView, IconsView,
+    HomeView, NetworkView, BluetoothView, AppearanceView, AppsView, IconsView,
     DesktopView, PanelsView, DisplayView, MouseView, ShortcutsView,
     PowerView, SoundView, LanguageView, DatetimeView, UsersView, AboutView
 )
@@ -765,18 +765,19 @@ class SettingsContentWidget(QWidget):
         "network": 1,
         "bluetooth": 2,
         "appearance": 3,
-        "icons": 4,
-        "desktop": 5,
-        "panels": 6,
-        "display": 7,
-        "mouse": 8,
-        "shortcuts": 9,
-        "power": 10,
-        "sound": 11,
-        "language": 12,
-        "datetime": 13,
-        "users": 14,
-        "about": 15,
+        "apps": 4,
+        "icons": 5,
+        "desktop": 6,
+        "panels": 7,
+        "display": 8,
+        "mouse": 9,
+        "shortcuts": 10,
+        "power": 11,
+        "sound": 12,
+        "language": 13,
+        "datetime": 14,
+        "users": 15,
+        "about": 16,
     }
 
     def __init__(self, start_tab: str = "home", parent=None, theme=None):
@@ -817,6 +818,8 @@ class SettingsContentWidget(QWidget):
         elif tab_id == "appearance":
             view = AppearanceView(theme=self.theme)
             view.theme_changed.connect(self.update_theme)
+        elif tab_id == "apps":
+            view = AppsView(theme=self.theme)
         elif tab_id == "icons":
             view = IconsView(theme=self.theme)
         elif tab_id == "desktop":
@@ -872,6 +875,10 @@ class SettingsContentWidget(QWidget):
     @property
     def view_appearance(self):
         return self._get_or_create_view("appearance")
+
+    @property
+    def view_apps(self):
+        return self._get_or_create_view("apps")
 
     @property
     def view_icons(self):
@@ -979,6 +986,7 @@ class SettingsContentWidget(QWidget):
             ("network", "wifi", "Network & Internet"),
             ("bluetooth", "bluetooth", "Bluetooth"),
             ("appearance", "palette", "Appearance & Theme"),
+            ("apps", "grid", "Applications"),
             ("icons", "app", "Icons"),
             ("desktop", "layout", "Desktop & Panel"),
             ("panels", "sliders", "Quick Settings & Notifications"),
@@ -1322,6 +1330,7 @@ class SettingsContentWidget(QWidget):
             ("network", _("Network & Internet"), "Wi-Fi, Ethernet, IP, DNS, VPN, Hotspot", "wifi"),
             ("bluetooth", _("Bluetooth"), "Bluetooth, Pairing, BlueZ", "bluetooth"),
             ("appearance", _("Appearance & Theme"), "Dark Theme, Light Theme, Wallpaper, Blur", "palette"),
+            ("apps", _("Applications"), "Applications, Apps, Uygulamalar, Installed Apps, Clear Data, Force Stop, Cache", "grid"),
             ("icons", _("Icons"), "Simgeler, Simge Teması, Icon Themes, Vitre Modern, Vitre Neon, Vitre Pastel, Klasör Simgeleri, Folder Icons, Desktop Icons", "app"),
             ("desktop", _("Desktop & Panel"), "Single Panel, Dual Panel, Dock, Taskbar", "layout"),
             ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings, Notifications, Hızlı Ayarlar, Bildirimler, Denetim Merkezi, Buton Sütun Sayısı, Tam Ekran Panel", "sliders"),
@@ -1513,6 +1522,10 @@ class SettingsWindow(QMainWindow):
     @property
     def view_display(self):
         return self.content_widget.view_display
+
+    @property
+    def view_apps(self):
+        return self.content_widget.view_apps
 
     @property
     def _tabs_map(self):

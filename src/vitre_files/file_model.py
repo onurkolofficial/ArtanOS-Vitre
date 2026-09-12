@@ -49,6 +49,12 @@ class ViewMode(Enum):
     LIST = "list"
 
 
+class IconSize(Enum):
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+
+
 STANDARD_FOLDER_KEYS = {
     # Desktop
     "desktop": "Desktop",
