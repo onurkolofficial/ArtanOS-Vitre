@@ -98,8 +98,9 @@ class AppsManager:
         if not apps_dict:
             self._apps = self._get_default_artan_apps()
         else:
-            # Enforce deduplication: ensure only one Settings app entry exists
+            # Enforce deduplication: ensure only one Settings and System Manager entry exists
             settings_found = False
+            sysman_found = False
             deduped = {}
             for app_id, app in apps_dict.items():
                 if app_id == "vitre-settings" or app.get("exec") == "vitre-settings" or app.get("name") == _("Settings"):
@@ -107,6 +108,12 @@ class AppsManager:
                         continue
                     settings_found = True
                     deduped["vitre-settings"] = app
+                elif app_id in ("vitra-sysman", "vitre-sysman") or app.get("exec") in ("vitra-sysman", "vitre-sysman") or app.get("name") == _("System Manager"):
+                    if sysman_found:
+                        continue
+                    sysman_found = True
+                    app["id"] = "vitre-sysman"
+                    deduped["vitre-sysman"] = app
                 else:
                     deduped[app_id] = app
             self._all_apps = sorted(list(deduped.values()), key=lambda x: x["name"].lower())
@@ -421,7 +428,7 @@ class AppsManager:
             exec_binary = exec_clean.split()[0] if exec_clean.split() else ""
 
         # For non-internal applications, verify that executable binary exists on the system
-        if not exec_binary.startswith("vitre-"):
+        if not (exec_binary.startswith("vitre-") or exec_binary.startswith("vitra-")):
             if not shutil.which(exec_binary) and not (Path(exec_binary).is_file() and os.access(exec_binary, os.X_OK)):
                 return None
 
@@ -432,13 +439,11 @@ class AppsManager:
             "vitre-terminal": _("Vitre Terminal"),
             "vitre-settings": _("Settings"),
             "vitre-store": _("Vitre Store"),
+            "vitre-sysman": _("System Manager"),
         }
         app_id = path.stem
         if stem_lower in system_app_names:
             name = system_app_names[stem_lower]
-        elif name in ("LinOS Ayarlar", "LinOS Settings", "Vitre Ayarlar", "Vitre Settings") or ("linos" in name.lower() and "ayarlar" in name.lower()):
-            name = _("Settings")
-            app_id = "vitre-settings"
 
         # CLI / Terminal apps (e.g. Vim, Nano, Htop) must be run inside a terminal emulator
         terminal = entry.getboolean("Terminal", fallback=False)
@@ -453,9 +458,10 @@ class AppsManager:
             "vitre-terminal": _("Modern and tabbed Artan Linux terminal emulator"),
             "vitre-settings": _("System, desktop, network, and hardware control center"),
             "vitre-store": _("Application package installer and store"),
+            "vitre-sysman": _("System Manager"),
         }
-        if stem_lower in system_app_comments or app_id == "vitre-settings":
-            comment = system_app_comments.get(stem_lower, _("System, desktop, network, and hardware control center"))
+        if stem_lower in system_app_comments:
+            comment = system_app_comments[stem_lower]
 
         cat_key = "Utilities"
         for c in categories_raw:
@@ -463,12 +469,15 @@ class AppsManager:
                 cat_key = CATEGORY_KEY_MAP[c]
                 break
 
+        keywords = entry.get(f"Keywords[{lang}]", entry.get("Keywords", ""))
+
         return {
             "id": app_id,
             "name": name,
             "exec": exec_clean,
             "icon": icon,
             "comment": comment,
+            "keywords": keywords,
             "nodisplay": False,
             "terminal": terminal,
             "category_key": cat_key,
@@ -487,8 +496,8 @@ class AppsManager:
             dirs_to_scan.append(Path(progdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs")
 
         ignore_names = {
-            "uninstall", "help", "readme", "documentation", "settings", "ayarlar",
-            "openbox", "obconf", "picom", "compton", "session", "linos",
+            "uninstall", "help", "readme", "documentation", "settings",
+            "openbox", "obconf", "picom", "compton", "session",
             "vitre-session", "vitre-settings"
         }
 
@@ -506,8 +515,8 @@ class AppsManager:
                 if any(ign in stem_lower for ign in ignore_names):
                     continue
 
-                # Also ignore window managers, compositors, or old linos entries
-                if any(k in stem_lower for k in ("openbox", "obconf", "picom", "compton", "linos")):
+                # Also ignore window managers or compositors
+                if any(k in stem_lower for k in ("openbox", "obconf", "picom", "compton")):
                     continue
 
                 app_id = re.sub(r"[^a-zA-Z0-9_-]", "_", stem.lower())
@@ -578,6 +587,15 @@ class AppsManager:
                 "comment": _("Application package installer and store"),
                 "category_key": "System",
                 "category_display": _("System")
+            },
+            {
+                "id": "vitre-sysman",
+                "name": _("System Manager"),
+                "exec": "vitre-sysman",
+                "icon": "cpu",
+                "comment": _("System Manager"),
+                "category_key": "System",
+                "category_display": _("System")
             }
         ]
 
@@ -590,9 +608,12 @@ class AppsManager:
             if not q:
                 results.append(app)
                 continue
-            name_score = app["name"].lower().find(q)
-            comm_score = app["comment"].lower().find(q)
-            if name_score != -1 or comm_score != -1:
+            name_score = app.get("name", "").lower().find(q)
+            comm_score = app.get("comment", "").lower().find(q)
+            id_score = app.get("id", "").lower().find(q)
+            exec_score = app.get("exec", "").lower().find(q)
+            kw_score = app.get("keywords", "").lower().find(q)
+            if name_score != -1 or comm_score != -1 or id_score != -1 or exec_score != -1 or kw_score != -1:
                 results.append(app)
         return results
 
@@ -667,16 +688,19 @@ class AppsManager:
             if as_admin:
                 return self._launch_elevated(target_exec)
 
-        # Generic Vitre apps (vitre-files, vitre-store, etc.)
-        if target_stripped.startswith("vitre-") or app_stripped.startswith("vitre-"):
+        # Generic Vitre / Vitra apps (vitre-files, vitre-store, vitra-sysman, vitre-sysman, etc.)
+        if target_stripped.startswith(("vitre-", "vitra-")) or app_stripped.startswith(("vitre-", "vitra-")):
             import shlex
 
             try:
                 parts = shlex.split(target_exec, posix=True)
                 app_name = parts[0] if parts else ""
                 extra = parts[1:] if len(parts) > 1 else []
-                # Map vitre-* to src path: vitre-files -> src/vitre_files/main.py
-                if app_name.startswith("vitre-"):
+                if app_name in ("vitra-sysman", "vitre-sysman") or app_name.startswith(("vitra-sysman", "vitre-sysman")):
+                    script_rel = "src/vitre_sysman/main.py"
+                    if _launch_python_script(script_rel, extra, elevated=as_admin):
+                        return True
+                elif app_name.startswith("vitre-"):
                     mod = app_name.replace("-", "_")
                     script_rel = f"src/{mod}/main.py"
                     if _launch_python_script(script_rel, extra, elevated=as_admin):

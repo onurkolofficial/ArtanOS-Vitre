@@ -239,6 +239,7 @@ class Desktop(QWidget):
         bus.on("quick_settings_columns_changed", self._on_quick_settings_columns_changed)
         bus.on("session_logout", lambda d: self.close())
         bus.on("battery_changed", self._on_battery_changed)
+        bus.on("wallpaper_changed", self._on_bus_wallpaper_changed)
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
@@ -247,14 +248,18 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: self.bridge.launch_app("vitre-terminal"))
         QShortcut(QKeySequence("Meta+I"), self, lambda: self.open_embedded_app("vitre-settings"))
 
-        # 6a. Workspace switching shortcuts (Meta+1..4, Ctrl+Alt+Left/Right)
+        # 6a. Workspace switching & moving shortcuts (Meta+1..4, Meta+Shift+1..4, Ctrl+Alt(+Shift)+Left/Right)
         for ws_i in range(4):
             QShortcut(QKeySequence(f"Meta+{ws_i + 1}"), self, lambda idx=ws_i: self.set_workspace(idx))
+            QShortcut(QKeySequence(f"Meta+Shift+{ws_i + 1}"), self, lambda _=False, idx=ws_i: self._move_active_window_to_workspace(idx))
         QShortcut(QKeySequence("Ctrl+Alt+Left"), self, self._prev_workspace)
         QShortcut(QKeySequence("Ctrl+Alt+Right"), self, self._next_workspace)
+        QShortcut(QKeySequence("Ctrl+Alt+Shift+Left"), self, self._move_active_window_to_prev_workspace)
+        QShortcut(QKeySequence("Ctrl+Alt+Shift+Right"), self, self._move_active_window_to_next_workspace)
 
-        # 6b. Window management & utility shortcuts (Alt+F4, Meta+D, PrintScreen)
+        # 6b. Window management & utility shortcuts (Alt+F4, Ctrl+Q, Meta+D, PrintScreen)
         QShortcut(QKeySequence("Alt+F4"), self, self._close_active_window)
+        QShortcut(QKeySequence("Ctrl+Q"), self, self.close)
         QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop)
         def _take_screenshot():
             self.bridge.play_sound("notification")
@@ -404,10 +409,12 @@ class Desktop(QWidget):
             self._force_repaint_all()
         elif key_path in ("wallpaper.current", "wallpaper.blurIntensity"):
             if key_path == "wallpaper.current":
-                wp = str(value) if value else config.get("wallpaper.current", "")
+                from src.vitre_shell.services.wallpaper_service import wallpaper_service
+                wp = wallpaper_service.current_wallpaper or (str(value) if value else config.get("wallpaper.current", ""))
                 if wp:
                     self.wallpaper.set_wallpaper(wp)
             self._update_blurred_backdrop()
+            self._force_repaint_all()
         elif key_path.startswith("desktop."):
             if hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_on_config_changed"):
                 self.shortcuts._on_config_changed(key_path, value)
@@ -454,10 +461,38 @@ class Desktop(QWidget):
             curr = self.window_manager.active_workspace
             self.set_workspace((curr + 1) % 4)
 
+    def _move_active_window_to_workspace(self, ws_idx: int):
+        """Moves the currently active window to workspace ws_idx (0..3)."""
+        hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+        if hide_ws:
+            return
+        if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
+            self.window_manager.move_window_to_workspace(self.window_manager.active_window, ws_idx)
+
+    def _move_active_window_to_prev_workspace(self):
+        """Moves the currently active window to the previous workspace."""
+        hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+        if hide_ws:
+            return
+        if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
+            curr = self.window_manager.active_workspace
+            self.window_manager.move_window_to_workspace(self.window_manager.active_window, (curr - 1) % 4)
+
+    def _move_active_window_to_next_workspace(self):
+        """Moves the currently active window to the next workspace."""
+        hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+        if hide_ws:
+            return
+        if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
+            curr = self.window_manager.active_workspace
+            self.window_manager.move_window_to_workspace(self.window_manager.active_window, (curr + 1) % 4)
+
     def _close_active_window(self):
-        """Closes the currently active window (Alt+F4)."""
+        """Closes the currently active window (Alt+F4). If no window is open, closes desktop."""
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
             self.window_manager.active_window.close_window()
+        else:
+            self.close()
 
     def _handle_alt_tab(self, reverse: bool = False):
         """Toggles or cycles windows in the Alt+Tab switcher."""
@@ -539,27 +574,35 @@ class Desktop(QWidget):
         is_saver = (profile == "power-saver")
         current_blur = bool(config.get("theme.blurEnabled", True))
         current_shadows = bool(config.get("theme.shadowsEnabled", True))
-        self._blur_updating = True
-        try:
-            if is_saver:
-                if current_blur:
-                    self._power_saver_disabled_blur = True
-                    config.set("theme.blurEnabled", False, auto_save=False)
-                if current_shadows:
-                    self._power_saver_disabled_shadows = True
-                    config.set("theme.shadowsEnabled", False, auto_save=False)
-            else:
-                if self._power_saver_disabled_blur and not current_blur:
-                    config.set("theme.blurEnabled", True, auto_save=False)
-                if self._power_saver_disabled_shadows and not current_shadows:
-                    config.set("theme.shadowsEnabled", True, auto_save=False)
-                self._power_saver_disabled_blur = False
-                self._power_saver_disabled_shadows = False
-        finally:
-            self._blur_updating = False
-            config.save()
-        self._update_blurred_backdrop()
-        self._force_repaint_all()
+        changed = False
+
+        if is_saver:
+            if current_blur:
+                self._power_saver_disabled_blur = True
+                config.set("theme.blurEnabled", False, auto_save=False)
+                changed = True
+            if current_shadows:
+                self._power_saver_disabled_shadows = True
+                config.set("theme.shadowsEnabled", False, auto_save=False)
+                changed = True
+        else:
+            if getattr(self, "_power_saver_disabled_blur", False) and not current_blur:
+                config.set("theme.blurEnabled", True, auto_save=False)
+                changed = True
+            if getattr(self, "_power_saver_disabled_shadows", False) and not current_shadows:
+                config.set("theme.shadowsEnabled", True, auto_save=False)
+                changed = True
+            self._power_saver_disabled_blur = False
+            self._power_saver_disabled_shadows = False
+
+        if changed:
+            self._blur_updating = True
+            try:
+                config.save()
+                self._update_blurred_backdrop()
+                self._force_repaint_all()
+            finally:
+                self._blur_updating = False
 
     def _force_repaint_all(self):
         """Force repaint on all panels, flyouts, dock and windows after blur changes."""
@@ -591,7 +634,12 @@ class Desktop(QWidget):
 
         wp_path = getattr(self.wallpaper, "_path", "")
         if not wp_path or not Path(wp_path).exists():
-            return
+            from src.vitre_shell.services.wallpaper_service import wallpaper_service
+            if wallpaper_service.current_wallpaper and Path(wallpaper_service.current_wallpaper).exists():
+                wp_path = wallpaper_service.current_wallpaper
+                self.wallpaper.set_wallpaper(wp_path)
+            else:
+                return
         pm = QPixmap(wp_path)
         if pm.isNull():
             return
@@ -623,9 +671,7 @@ class Desktop(QWidget):
 
         try:
             if hasattr(self, "blurred_wallpaper") and self.blurred_wallpaper and not self.blurred_wallpaper.isNull():
-                SharedBlurProvider._cached_pixmap = self.blurred_wallpaper
-            if hasattr(self.wallpaper, "_pixmap") and not self.wallpaper._pixmap.isNull():
-                SharedBlurProvider.save_blurred_wallpaper(self.wallpaper._pixmap, intensity=blur_intensity)
+                SharedBlurProvider.update_cache(self.blurred_wallpaper, wallpaper_path=wp_path, intensity=blur_intensity)
         except Exception:
             pass
 
@@ -1104,19 +1150,92 @@ class Desktop(QWidget):
             return True
         return self._orig_bridge_launch(app_id_or_exec)
 
+    def open_settings_app_info(self, app_id: str):
+        """Navigates to Settings > Applications > App Detail for the given app_id."""
+        clean_id = (app_id or "").replace(".desktop", "").strip()
+        from src.vitre_settings.window import create_settings_widget, SettingsContentWidget, SettingsWindow
+        from src.vitre_shell.window_manager.manager import WindowState
+        from src.vitre_shell.core.event_bus import bus
+
+        existing_windows = self.window_manager.get_windows_for_app("vitre-settings")
+        if existing_windows:
+            container = existing_windows[-1]
+            if getattr(container, "workspace", 0) != self.window_manager.active_workspace:
+                self.window_manager.set_workspace(getattr(container, "workspace", 0))
+            if container.window_state == WindowState.MINIMIZED:
+                container.show()
+                container.restore()
+            self.window_manager.activate_window(container)
+            content = getattr(container, "content_widget", None) or getattr(container, "_content_widget", None)
+            if content and hasattr(content, "open_app_detail"):
+                content.open_app_detail(clean_id)
+            bus.emit("open_settings_app", clean_id)
+            return container
+
+        for top in QApplication.topLevelWidgets():
+            if isinstance(top, SettingsWindow):
+                top.show()
+                top.raise_()
+                top.activateWindow()
+                top.open_app_detail(clean_id)
+                bus.emit("open_settings_app", clean_id)
+                return top
+            content = top.findChild(SettingsContentWidget)
+            if content:
+                top.show()
+                top.raise_()
+                top.activateWindow()
+                content.open_app_detail(clean_id)
+                bus.emit("open_settings_app", clean_id)
+                return top
+
+        container = self.window_manager.open_app(
+            app_id="vitre-settings",
+            title=f"{_('Settings')} - {_('Control Center')}",
+            content_factory=lambda: create_settings_widget(start_tab="apps", app_id=clean_id),
+            icon_name="settings",
+            initial_size=QSize(1240, 720)
+        )
+        content = getattr(container, "content_widget", None) or getattr(container, "_content_widget", None)
+        if content and hasattr(content, "open_app_detail"):
+            content.open_app_detail(clean_id)
+        bus.emit("open_settings_app", clean_id)
+        return container
+
     def open_embedded_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
         """Opens or focuses native in-process embedded applications."""
         clean_id = (app_id_or_exec or "").strip().lower()
         if "settings" in clean_id or "preferences" in clean_id:
+            import shlex
+            target_tab = "home"
+            target_app = None
+            try:
+                parts = shlex.split(app_id_or_exec)
+                for i, p in enumerate(parts):
+                    if p in ("-t", "--tab") and i + 1 < len(parts):
+                        target_tab = parts[i + 1]
+                    elif p == "--app" and i + 1 < len(parts):
+                        target_app = parts[i + 1]
+                        target_tab = "apps"
+            except Exception:
+                pass
+
+            if target_app:
+                return bool(self.open_settings_app_info(target_app))
+
             from src.vitre_settings.window import create_settings_widget
-            self.window_manager.open_app(
+            container = self.window_manager.open_app(
                 app_id="vitre-settings",
                 title=f"{_('Settings')} - {_('Control Center')}",
-                content_factory=lambda: create_settings_widget(start_tab="home"),
+                content_factory=lambda: create_settings_widget(start_tab=target_tab),
                 icon_name="settings",
                 initial_size=QSize(1240, 720),
                 force_new=force_new
             )
+            if target_tab != "home" and container:
+                content = getattr(container, "content_widget", None)
+                if content and hasattr(content, "_select_tab"):
+                    content._select_tab(target_tab)
             return True
         elif "terminal" in clean_id:
             from src.vitre_terminal.window import create_terminal_widget
@@ -1160,6 +1279,17 @@ class Desktop(QWidget):
                 content_factory=lambda: create_store_widget(),
                 icon_name="store",
                 initial_size=QSize(1040, 680),
+                force_new=force_new
+            )
+            return True
+        elif "sysman" in clean_id or "taskmgr" in clean_id or "system-monitor" in clean_id:
+            from src.vitre_sysman.window import create_sysman_widget
+            self.window_manager.open_app(
+                app_id="vitre-sysman",
+                title=_("System Manager"),
+                content_factory=lambda: create_sysman_widget(),
+                icon_name="cpu",
+                initial_size=QSize(1000, 640),
                 force_new=force_new
             )
             return True
@@ -1208,6 +1338,16 @@ class Desktop(QWidget):
                 initial_size=QSize(1040, 680)
             )
             return True
+        elif "sysman" in clean_id or "taskmgr" in clean_id or "system-monitor" in clean_id:
+            from src.vitre_sysman.window import create_sysman_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-sysman",
+                title=_("System Manager"),
+                content_factory=lambda: create_sysman_widget(),
+                icon_name="cpu",
+                initial_size=QSize(1000, 640)
+            )
+            return True
         return False
 
     def _update_dock_indicators(self):
@@ -1228,7 +1368,8 @@ class Desktop(QWidget):
                     ("files" in aid_clean and "files" in w_clean) or
                     ("nautilus" in aid_clean and "files" in w_clean) or
                     ("settings" in aid_clean and "settings" in w_clean) or
-                    ("store" in aid_clean and "store" in w_clean)):
+                    ("store" in aid_clean and "store" in w_clean) or
+                    ("sysman" in aid_clean and "sysman" in w_clean)):
                     c = max(c, win_count)
             return c
 
@@ -1322,6 +1463,13 @@ class Desktop(QWidget):
         else:
             if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
                 self.lock_screen_overlay.hide_lock()
+
+    def _on_bus_wallpaper_changed(self, data: dict):
+        new_path = data.get("path", "") if isinstance(data, dict) else ""
+        if new_path:
+            self.wallpaper.set_wallpaper(new_path)
+            self._update_blurred_backdrop()
+            self._force_repaint_all()
 
     def _on_lock_screen_unlocked(self, username: str):
         logger.info(f"Lock screen unlocked for {username}")
@@ -1685,8 +1833,32 @@ class Desktop(QWidget):
                     return
         super().keyPressEvent(event)
 
+    def closeEvent(self, event):
+        """Cleanly shuts down shell services, saves shortcut positions, and exits QApplication."""
+        try:
+            if hasattr(self, "bridge") and self.bridge:
+                self.bridge.stop()
+        except Exception:
+            pass
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            try:
+                self.shortcuts.save_shortcut_positions()
+            except Exception:
+                pass
+        if hasattr(self, "window_manager") and self.window_manager:
+            try:
+                for c in list(self.window_manager.containers):
+                    c.close_window()
+            except Exception:
+                pass
+        event.accept()
+        QApplication.quit()
+
 
 def main():
+    import signal
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
     app = QApplication(sys.argv)
     app.setApplicationName("Vitre Shell")
     app.setDesktopFileName("vitre-session")
@@ -1704,7 +1876,10 @@ def main():
     bridge = ServiceBridge(poll_ms=1000)
 
     desktop = Desktop(bridge, theme)
-    desktop.showFullScreen()
+    if "--windowed" in sys.argv or "-w" in sys.argv:
+        desktop.show()
+    else:
+        desktop.showFullScreen()
 
     # Play system startup greeting chime
     try:
@@ -1714,7 +1889,8 @@ def main():
 
     bridge.poll()
 
-    sys.exit(app.exec())
+    exit_code = app.exec()
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":

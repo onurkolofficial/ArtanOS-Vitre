@@ -66,6 +66,11 @@ def main():
         help="Açılacak başlangıç sekmesi (home, network, bluetooth, appearance, desktop, panels, display, mouse, power, sound, language, datetime, users, about)"
     )
     parser.add_argument(
+        "--app",
+        default=None,
+        help="Doğrudan açılacak uygulama kimliği (app id)"
+    )
+    parser.add_argument(
         "--cli",
         action="store_true",
         help="Grafik arayüz yerine terminal özetini yazdır"
@@ -95,7 +100,8 @@ def main():
     theme = Theme(config)
     theme.apply(app)
 
-    window = SettingsWindow(start_tab=args.tab)
+    start_tab = "apps" if args.app else args.tab
+    window = SettingsWindow(start_tab=start_tab, app_id=args.app)
     window.show()
 
     return app.exec()

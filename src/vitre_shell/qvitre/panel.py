@@ -232,7 +232,7 @@ class QVitrePanel(QVitreWindow):
                 for a in apps_manager.apps:
                     aid = a["id"].lower()
                     aname = a.get("name", "").lower()
-                    if cleaned in aid or cleaned in aname or (cleaned == "nautilus" and "files" in aid) or (cleaned == "systemmonitor" and "sysmon" in aid) or (cleaned == "firefox" and "browser" in aid):
+                    if cleaned in aid or cleaned in aname or (cleaned == "nautilus" and "files" in aid) or (cleaned == "systemmonitor" and ("sysmon" in aid or "sysman" in aid)) or (cleaned == "firefox" and "browser" in aid):
                         if a not in matched:
                             matched.append(a)
                             break

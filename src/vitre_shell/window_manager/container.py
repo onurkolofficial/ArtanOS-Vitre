@@ -268,6 +268,52 @@ class VitreTitleBar(QFrame):
         self.main_layout.setContentsMargins(10, 0, 8, 0)
         self.main_layout.setSpacing(8)
 
+        self._update_store_header_theme()
+
+    def _update_store_header_theme(self):
+        if not hasattr(self, "store_refresh_btn") or not self.store_refresh_btn:
+            return
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+
+        btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
+        btn_border = "rgba(0, 0, 0, 0.09)" if is_light else "rgba(255, 255, 255, 0.12)"
+        btn_hover_bg = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.20)"
+        btn_hover_border = "rgba(0, 0, 0, 0.20)" if is_light else "rgba(255, 255, 255, 0.35)"
+        btn_disabled_bg = "rgba(0, 0, 0, 0.02)" if is_light else "rgba(255, 255, 255, 0.02)"
+        btn_disabled_border = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.05)"
+
+        store_btn_style = f"""
+            QPushButton#storeToolbarBtn, QPushButton {{
+                background: {btn_bg};
+                border: 1px solid {btn_border};
+                border-radius: 6px;
+                padding: 0px;
+            }}
+            QPushButton#storeToolbarBtn:hover, QPushButton:hover {{
+                background: {btn_hover_bg};
+                border-color: {btn_hover_border};
+            }}
+            QPushButton#storeToolbarBtn:pressed, QPushButton:pressed {{
+                background: rgba(56, 189, 248, 0.35);
+                border-color: #38bdf8;
+            }}
+            QPushButton#storeToolbarBtn:disabled, QPushButton:disabled {{
+                background: {btn_disabled_bg};
+                border: 1px solid {btn_disabled_border};
+            }}
+        """
+        self.store_refresh_btn.setStyleSheet(store_btn_style)
+
+        if hasattr(self, "store_nav_widget") and self.store_nav_widget:
+            for btn in self.store_nav_widget.findChildren(QPushButton):
+                btn.setStyleSheet(store_btn_style)
+
+        if hasattr(self, "store_title_widget") and self.store_title_widget:
+            title_col = "#0f172a" if is_light else "#ffffff"
+            self.store_title_widget.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {title_col}; margin-left: 6px; background: transparent;")
+
+
     # Event delegation helpers for child widgets embedded in the titlebar
     def handle_titlebar_mouse_press(self, event: QMouseEvent):
         self.mousePressEvent(event)
@@ -299,6 +345,15 @@ class VitreTitleBar(QFrame):
         self.btn_min.setToolTip(_("Minimize"))
         self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
         self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
+
+        if hasattr(self, "store_refresh_btn") and self.store_refresh_btn:
+            self.store_refresh_btn.setToolTip(_("Refresh Catalog"))
+        if hasattr(self, "store_nav_widget") and self.store_nav_widget:
+            nav_btns = self.store_nav_widget.findChildren(QPushButton)
+            if len(nav_btns) >= 2:
+                nav_btns[0].setToolTip(_("Back"))
+                nav_btns[1].setToolTip(_("Forward"))
+
 
     def set_badge(self, text: str):
         if text:
@@ -408,6 +463,7 @@ class VitreTitleBar(QFrame):
         """)
 
         self._apply_style(is_maximized=is_max)
+        self._update_store_header_theme()
 
     def _apply_style(self, is_maximized: bool = False):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
@@ -485,15 +541,22 @@ class VitreTitleBar(QFrame):
                 menu.add_action(_("Maximize"), lambda: self.container.maximize(), icon_name="window_maximize")
 
             menu.add_action(_("Minimize"), lambda: self.container.minimize(), icon_name="window_minimize")
-            menu.add_separator()
 
-            ws_submenu = menu.add_submenu(_("Move to Workspace"), icon_name="layers")
-            current_ws = getattr(self.container, "workspace", 0)
-            for i in range(4):
-                ws_name = f"{_('Workspace')} {i + 1}"
-                if i == current_ws:
-                    ws_name = f"✓  {ws_name}"
-                ws_submenu.add_action(ws_name, lambda idx=i: self.container.set_workspace(idx))
+            try:
+                from src.vitre_shell.core.config import config as _cfg
+                hide_ws = bool(_cfg.get("panel.hideWorkspaces", not _cfg.get("panel.showWorkspaces", True)))
+            except Exception:
+                hide_ws = False
+
+            if not hide_ws:
+                menu.add_separator()
+                ws_submenu = menu.add_submenu(_("Move to Workspace"), icon_name="layers")
+                current_ws = getattr(self.container, "workspace", 0)
+                for i in range(4):
+                    ws_name = f"{_('Workspace')} {i + 1}"
+                    if i == current_ws:
+                        ws_name = f"✓  {ws_name}"
+                    ws_submenu.add_action(ws_name, lambda _=False, idx=i: self.container.set_workspace(idx))
 
             menu.add_separator()
             menu.add_action(_("Close"), lambda: self.container.close_window(), icon_name="x")
@@ -737,13 +800,17 @@ class VitreWindowContainer(QWidget):
         """Returns all visible modal dialogs belonging to this container."""
         return [d for d in self.child_dialogs if getattr(d, "_is_modal", True) and (d.isVisible() or not d.isHidden())]
 
-    def set_workspace(self, ws: int):
+    def set_workspace(self, ws: int, animate: Optional[bool] = None):
         """Assigns this container to a workspace (0..3) and synchronizes visibility."""
+        parent = self.parentWidget()
+        wm = getattr(self, "_window_manager", None) or getattr(parent, "window_manager", None)
+        if wm and hasattr(wm, "move_window_to_workspace"):
+            wm.move_window_to_workspace(self, ws, animate=animate)
+            return
+
         if getattr(self, "workspace", 0) != ws:
             self.workspace = ws
             self.workspace_changed.emit(ws)
-            parent = self.parentWidget()
-            wm = getattr(self, "_window_manager", None) or getattr(parent, "window_manager", None)
             if wm:
                 if wm.active_workspace == ws:
                     if self.window_state != WindowState.MINIMIZED:
@@ -768,6 +835,7 @@ class VitreWindowContainer(QWidget):
                         wm.desktop._update_dock_indicators()
                     except Exception:
                         pass
+                if hasattr(wm, "desktop") and wm.desktop and hasattr(wm.desktop, "_update_dock_active_app"):
                     try:
                         active_app = wm.active_window.app_id if wm.active_window else None
                         wm.desktop._update_dock_active_app(active_app)
@@ -895,6 +963,14 @@ class VitreWindowContainer(QWidget):
     def contextMenuEvent(self, event):
         """Consume context menu events so they do not bubble to the underlying desktop."""
         event.accept()
+
+    @property
+    def content_widget(self) -> Optional[QWidget]:
+        return getattr(self, "_content_widget", None)
+
+    @content_widget.setter
+    def content_widget(self, widget: QWidget):
+        self.set_content_widget(widget)
 
     def set_content_widget(self, widget: QWidget):
         """Attaches application content widget inside the container and enables universal drag-scroll."""
@@ -1083,6 +1159,10 @@ class VitreWindowContainer(QWidget):
                 pass
 
         self.update()
+
+    @property
+    def is_active(self) -> bool:
+        return getattr(self, "_is_active", False)
 
     def set_active(self, active: bool):
         self._is_active = active
@@ -1472,6 +1552,12 @@ class VitreWindowContainer(QWidget):
             bus.unsubscribe("shadows_changed", self.set_shadow_enabled)
         except Exception:
             pass
+        if hasattr(self, "_content_widget") and self._content_widget:
+            if hasattr(self._content_widget, "cleanup"):
+                try:
+                    self._content_widget.cleanup()
+                except Exception:
+                    pass
         self._stop_animations()
         self.closed.emit()
         self.deleteLater()
@@ -1482,6 +1568,12 @@ class VitreWindowContainer(QWidget):
             bus.unsubscribe("shadows_changed", self.set_shadow_enabled)
         except Exception:
             pass
+        if hasattr(self, "_content_widget") and self._content_widget:
+            if hasattr(self._content_widget, "cleanup"):
+                try:
+                    self._content_widget.cleanup()
+                except Exception:
+                    pass
         super().closeEvent(event)
 
     # --------------------------------------------------------------------------- #

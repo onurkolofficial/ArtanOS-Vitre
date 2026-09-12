@@ -89,11 +89,11 @@ class ConfigManager:
                 "magnification": False,
                 "autoHide": False,
                 "pinnedApps": [
-                    "org.gnome.Nautilus.desktop",
+                    "vitre-files.desktop",
                     "vitre-terminal.desktop",
                     "vitre-store.desktop",
                     "vitre-settings.desktop",
-                    "org.gnome.SystemMonitor.desktop",
+                    "vitra-sysman.desktop",
                     "firefox.desktop"
                 ]
             },

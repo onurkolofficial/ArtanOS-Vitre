@@ -25,7 +25,7 @@ class AppDetailView(QScrollArea):
     uninstall_requested = Signal(object)  # (AppItem)
     launch_requested = Signal(object)     # (AppItem)
 
-    def __init__(self, theme=None, parent=None):
+    def __init__(self, app: Optional[AppItem] = None, theme=None, parent=None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("appDetailView")
@@ -40,6 +40,8 @@ class AppDetailView(QScrollArea):
         self._app: Optional[AppItem] = None
 
         self._init_ui()
+        if app is not None:
+            self.set_app(app)
 
     def _init_ui(self):
         self.container = QWidget(self)
@@ -242,6 +244,8 @@ class AppDetailView(QScrollArea):
         add_info_row(_("Category:"), app.category.title)
         add_info_row(_("Version:"), app.version)
         add_info_row(_("Package:"), app.package_name or app.id)
+        source_val = _("Debian APT (.deb)") if getattr(app, "source", "") == "Debian APT (.deb)" else getattr(app, "source", "Debian APT (.deb)")
+        add_info_row(_("Source:"), source_val)
         add_info_row(_("Website:"), app.website)
 
         self.layout.addLayout(info_grid)

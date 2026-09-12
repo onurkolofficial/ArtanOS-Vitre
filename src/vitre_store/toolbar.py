@@ -146,13 +146,23 @@ class StoreToolbar(QFrame):
         icon_lbl.setObjectName("toolbarBtnIcon")
         icon_lbl.setFixedSize(14, 14)
         icon_lbl.setAlignment(Qt.AlignCenter)
+        icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        icon_lbl.setStyleSheet("background: transparent; border: none;")
         btn_layout.addWidget(icon_lbl)
         btn.icon_lbl = icon_lbl
 
         return btn
 
     def set_title(self, title: str):
+        self._is_discover_title = (title == "Discover" or title == _("Discover"))
         self.title_lbl.setText(title)
+
+    def retranslate_ui(self):
+        self.btn_back.setToolTip(_("Back"))
+        self.btn_forward.setToolTip(_("Forward"))
+        self.btn_refresh.setToolTip(_("Refresh Catalog"))
+        if getattr(self, "_is_discover_title", True):
+            self.title_lbl.setText(_("Discover"))
 
     def set_nav_state(self, can_back: bool, can_forward: bool):
         self.btn_back.setEnabled(can_back)
@@ -181,29 +191,40 @@ class StoreToolbar(QFrame):
         tb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
         btn_border = "rgba(0, 0, 0, 0.09)" if is_light else "rgba(255, 255, 255, 0.12)"
-        btn_hover_bg = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.18)"
-        btn_hover_border = "rgba(0, 0, 0, 0.18)" if is_light else "rgba(255, 255, 255, 0.30)"
+        btn_hover_bg = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.20)"
+        btn_hover_border = "rgba(0, 0, 0, 0.20)" if is_light else "rgba(255, 255, 255, 0.35)"
         btn_disabled_bg = "rgba(0, 0, 0, 0.02)" if is_light else "rgba(255, 255, 255, 0.02)"
-        btn_disabled_border = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
+        btn_disabled_border = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.05)"
         title_col = "#0f172a" if is_light else "#ffffff"
+
+        btn_style = f"""
+            QPushButton#storeToolbarBtn, QPushButton {{
+                background: {btn_bg};
+                border: 1px solid {btn_border};
+                border-radius: 6px;
+                padding: 0px;
+            }}
+            QPushButton#storeToolbarBtn:hover, QPushButton:hover {{
+                background: {btn_hover_bg};
+                border-color: {btn_hover_border};
+            }}
+            QPushButton#storeToolbarBtn:pressed, QPushButton:pressed {{
+                background: rgba(56, 189, 248, 0.35);
+                border-color: #38bdf8;
+            }}
+            QPushButton#storeToolbarBtn:disabled, QPushButton:disabled {{
+                background: {btn_disabled_bg};
+                border: 1px solid {btn_disabled_border};
+            }}
+        """
+
+        for btn in (self.btn_back, self.btn_forward, self.btn_refresh):
+            btn.setStyleSheet(btn_style)
 
         self.setStyleSheet(f"""
             QFrame#storeToolbar {{
                 background: {tb_bg};
                 border-bottom: 1px solid {tb_border};
-            }}
-            QPushButton#storeToolbarBtn {{
-                background: {btn_bg};
-                border: 1px solid {btn_border};
-                border-radius: 6px;
-            }}
-            QPushButton#storeToolbarBtn:hover {{
-                background: {btn_hover_bg};
-                border-color: {btn_hover_border};
-            }}
-            QPushButton#storeToolbarBtn:disabled {{
-                background: {btn_disabled_bg};
-                border: 1px solid {btn_disabled_border};
             }}
             QLabel#storeTitleLabel {{
                 font-size: 14px;
@@ -214,3 +235,4 @@ class StoreToolbar(QFrame):
         """)
 
         self._update_btn_icons()
+

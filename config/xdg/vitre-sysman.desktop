@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Sistem Yöneticisi
+Name[tr]=Sistem Yöneticisi
+Name[en]=System Manager
+Comment=Sistem işlemleri, donanım kaynakları, aktif uygulamalar ve hizmetler monitörü
+Comment[tr]=Sistem işlemleri, donanım kaynakları, aktif uygulamalar ve hizmetler monitörü
+Comment[en]=System resource, process, application, and service monitor
+Exec=vitre-sysman
+Icon=cpu
+Categories=System;Monitor;Utility;Core;
+Keywords=System;Task Manager;Processes;CPU;RAM;Memory;Services;Monitor;Artan Linux;
+StartupNotify=true
+Terminal=false

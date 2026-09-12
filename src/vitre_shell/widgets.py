@@ -214,7 +214,17 @@ class WallpaperLayer(QLabel):
     def set_wallpaper(self, path: str):
         if not path:
             return
-        self._path = path
+        resolved = str(path)
+        if not Path(resolved).exists():
+            try:
+                from src.vitre_shell.services.wallpaper_service import wallpaper_service
+                for w in wallpaper_service.wallpapers:
+                    if w["name"] == resolved or w["path"] == resolved:
+                        resolved = w["path"]
+                        break
+            except Exception:
+                pass
+        self._path = resolved
         self._rescale()
 
     def _rescale(self):
@@ -223,6 +233,7 @@ class WallpaperLayer(QLabel):
         pm = QPixmap(self._path)
         if pm.isNull():
             return
+        self._pixmap = pm
         w = max(self.width(), 320)
         h = max(self.height(), 240)
         scaled = pm.scaled(
@@ -985,7 +996,7 @@ class DesktopShortcutsLayer(QWidget):
             return 106
         return self.GRID_CELL_H
 
-    def __init__(self, bridge, theme, parent=None):
+    def __init__(self, bridge, theme, parent=None, desktop_dir: Optional[Path] = None):
         super().__init__(parent)
         self.bridge = bridge
         self.theme = theme
@@ -996,7 +1007,7 @@ class DesktopShortcutsLayer(QWidget):
         self.buttons: List[DesktopShortcutItem] = []
         self._initial_placed = False
 
-        self.desktop_dir = (Path.home() / "Desktop").resolve()
+        self.desktop_dir = (Path(desktop_dir) if desktop_dir else Path.home() / "Desktop").resolve()
         try:
             self.desktop_dir.mkdir(parents=True, exist_ok=True)
         except PermissionError:
@@ -1173,7 +1184,8 @@ class DesktopShortcutsLayer(QWidget):
                 needs_layout = True
 
         if needs_layout:
-            self.arrange_default_grid()
+            if self._initial_placed:
+                self.arrange_default_grid()
         self.update()
 
     def _handle_delete_key(self):
@@ -1208,17 +1220,29 @@ class DesktopShortcutsLayer(QWidget):
         self.load_desktop_items()
 
     def ensure_default_shortcuts(self):
-        """Ensures essential system .desktop entries exist in ~/Desktop if empty."""
+        """Ensures essential system .desktop entries exist in ~/Desktop."""
+        from src.vitre_shell.core.config import config
+        if config.get("desktop.initialized_defaults", False):
+            return
+
         try:
-            entries = [e for e in self.desktop_dir.iterdir() if not e.name.startswith(".")]
-            if not entries:
-                defaults = [
-                    ("vitre-store.desktop", _("Vitre Store"), "store", "vitre-store"),
-                    ("vitre-files.desktop", _("Vitre Files"), "folder", "vitre-files"),
-                    ("vitre-terminal.desktop", _("Vitre Terminal"), "terminal", "vitre-terminal"),
-                    ("vitre-settings.desktop", _("Settings"), "settings", "vitre-settings"),
-                ]
-                for filename, name, icon, exec_cmd in defaults:
+            defaults = [
+                ("vitre-store.desktop", _("Vitre Store"), "store", "vitre-store"),
+                ("vitre-files.desktop", _("Vitre Files"), "folder", "vitre-files"),
+                ("vitre-terminal.desktop", _("Vitre Terminal"), "terminal", "vitre-terminal"),
+                ("vitre-settings.desktop", _("Settings"), "settings", "vitre-settings"),
+                ("vitre-sysman.desktop", _("System Manager"), "cpu", "vitre-sysman"),
+            ]
+            try:
+                entries = [e for e in self.desktop_dir.iterdir() if not e.name.startswith(".")]
+            except Exception:
+                entries = []
+
+            existing_filenames = {e.name.lower() for e in entries}
+
+            for filename, name, icon, exec_cmd in defaults:
+                alt_filename = filename.replace("vitra-", "vitre-") if "vitra-" in filename else filename.replace("vitre-", "vitra-")
+                if filename.lower() not in existing_filenames and alt_filename.lower() not in existing_filenames:
                     fpath = self.desktop_dir / filename
                     content = (
                         "[Desktop Entry]\n"
@@ -1229,6 +1253,9 @@ class DesktopShortcutsLayer(QWidget):
                         "Terminal=false\n"
                     )
                     fpath.write_text(content, encoding="utf-8")
+
+            config.set("desktop.initialized_defaults", True)
+            config.save()
         except Exception:
             pass
 
@@ -1240,9 +1267,8 @@ class DesktopShortcutsLayer(QWidget):
             "vitre-files": _("Vitre Files"),
             "vitre-terminal": _("Vitre Terminal"),
             "vitre-settings": _("Settings"),
-            "linos-settings": _("Settings"),
-            "org.gnome.settings": _("Settings"),
             "vitre-store": _("Vitre Store"),
+            "vitre-sysman": _("System Manager"),
         }
         if stem in system_app_names:
             name = system_app_names[stem]
@@ -1268,8 +1294,6 @@ class DesktopShortcutsLayer(QWidget):
                     exec_cmd = line.split("=", 1)[1].strip()
             if stem in system_app_names:
                 name = system_app_names[stem]
-            elif name in ("LinOS Ayarlar", "LinOS Settings", "Vitre Ayarlar", "Vitre Settings") or ("linos" in name.lower() and "ayarlar" in name.lower()):
-                name = _("Settings")
             else:
                 name = name_localized or name_generic or name
         except Exception:
@@ -1350,7 +1374,7 @@ class DesktopShortcutsLayer(QWidget):
 
         if not self._initial_placed:
             self.arrange_default_grid()
-        elif new_buttons:
+        elif new_buttons and self._initial_placed and self.width() > 300 and self.height() > 300:
             self.snap_buttons_to_grid(new_buttons)
 
         self.update()
@@ -1364,6 +1388,8 @@ class DesktopShortcutsLayer(QWidget):
 
     def save_shortcut_positions(self):
         """Saves current grid coordinates of all desktop shortcuts to config."""
+        if not self.buttons:
+            return
         from src.vitre_shell.core.config import config
         cw = self.cell_width
         ch = self.cell_height
@@ -1412,6 +1438,9 @@ class DesktopShortcutsLayer(QWidget):
             for btn in self.buttons:
                 sid = self._get_shortcut_id(btn)
                 pos_info = saved_positions.get(sid)
+                if not pos_info and "sysman" in sid:
+                    alt_sid = sid.replace("vitra-", "vitre-") if "vitra-" in sid else sid.replace("vitre-", "vitra-")
+                    pos_info = saved_positions.get(alt_sid)
                 if pos_info and "col" in pos_info and "row" in pos_info:
                     c = int(pos_info["col"])
                     r = int(pos_info["row"])
@@ -1444,7 +1473,8 @@ class DesktopShortcutsLayer(QWidget):
             cur_row += 1
 
         self._initial_placed = True
-        self.save_shortcut_positions()
+        if reset_to_default or unpositioned:
+            self.save_shortcut_positions()
 
     def snap_buttons_to_grid(self, moved_buttons=None):
         if not moved_buttons:
@@ -1502,13 +1532,18 @@ class DesktopShortcutsLayer(QWidget):
         super().resizeEvent(event)
         if not self._initial_placed and self.width() > 200 and self.height() > 200:
             self.arrange_default_grid()
-        elif self._initial_placed and self.width() > 200 and self.height() > 200:
-            offscreen = [
-                b for b in self.buttons
-                if (b.x() + b.width() > self.width()) or (b.y() + b.height() > self.height())
-            ]
-            if offscreen:
-                self.snap_buttons_to_grid(offscreen)
+        elif self._initial_placed:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            screen_w = screen.geometry().width() if screen else 1024
+            screen_h = screen.geometry().height() if screen else 768
+            # Only pull back offscreen icons when desktop layer is at or near full display resolution
+            if self.width() >= (screen_w - 60) and self.height() >= (screen_h - 100):
+                offscreen = [
+                    b for b in self.buttons
+                    if (b.x() + b.width() > self.width()) or (b.y() + b.height() > self.height())
+                ]
+                if offscreen:
+                    self.snap_buttons_to_grid(offscreen)
 
     def mousePressEvent(self, event):
         desktop = self.window()
@@ -2998,7 +3033,7 @@ class Dock(QFrame):
                     aname = a.get("name", "").lower()
                     if (cleaned in aid or cleaned in aname or
                         (cleaned == "nautilus" and "files" in aid) or
-                        (cleaned == "systemmonitor" and "sysmon" in aid) or
+                        (cleaned == "systemmonitor" and ("sysmon" in aid or "sysman" in aid)) or
                         (cleaned == "firefox" and "browser" in aid)):
                         if a not in matched:
                             matched.append(a)
@@ -3140,7 +3175,7 @@ class Panel(QFrame):
                     aname = a.get("name", "").lower()
                     if (cleaned in aid or cleaned in aname or
                         (cleaned == "nautilus" and "files" in aid) or
-                        (cleaned == "systemmonitor" and "sysmon" in aid) or
+                        (cleaned == "systemmonitor" and ("sysmon" in aid or "sysman" in aid)) or
                         (cleaned == "firefox" and "browser" in aid)):
                         if a not in matched_apps:
                             matched_apps.append(a)
@@ -4533,9 +4568,9 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
 
     # Core system apps: Ayarlar (vitre-settings) & Dosya Yöneticisi (vitre-files) -> Hide option
     is_core_system = (
-        clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files")
-        or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
-        or any(app_exec.startswith(x) for x in ("vitre-settings", "vitre-files"))
+        clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files", "vitra-sysman", "vitre-sysman")
+        or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files", "vitra-sysman", "vitre-sysman"))
+        or any(app_exec.startswith(x) for x in ("vitre-settings", "vitre-files", "vitra-sysman", "vitre-sysman"))
     )
 
     # Built-in apps that can be disabled: Terminal (vitre-terminal) & Mağaza (vitre-store) -> Disable option
@@ -4579,7 +4614,7 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
                 if is_system:
                     from src.vitre_shell.qvitre import QVitreAlert
                     QVitreAlert.warning(
-                        parent=widget.window(),
+                        parent=widget,
                         title=_("System Application"),
                         message=_("This application is a core component of Vitre Desktop Environment and cannot be uninstalled."),
                         theme=theme
@@ -4626,12 +4661,34 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
 
     menu.addSeparator()
 
-    # 5. Özellikler (Properties)
-    def _action_properties():
-        dlg = AppPropertiesDialog(app=app, theme=theme, parent=widget.window())
-        dlg.exec()
+    # 5. Uygulama Bilgisi (App Info) -> Ayarlar > Uygulamalar > [app_id]
+    def _action_app_info():
+        launcher = _get_launcher()
+        if launcher and hasattr(launcher, "animate_close"):
+            launcher.animate_close()
 
-    menu.add_action(_("Properties"), _action_properties, icon_name="info")
+        app_id_val = app.get("id", "") or app.get("exec", "") or ""
+        target_id = app_id_val.replace(".desktop", "").strip()
+
+        desktop = widget.window()
+        if not hasattr(desktop, "open_settings_app_info") and launcher:
+            desktop = launcher.parent()
+        if not hasattr(desktop, "open_settings_app_info"):
+            for top in QApplication.topLevelWidgets():
+                if hasattr(top, "open_settings_app_info"):
+                    desktop = top
+                    break
+
+        from src.vitre_shell.core.event_bus import bus
+        if desktop and hasattr(desktop, "open_settings_app_info"):
+            desktop.open_settings_app_info(target_id)
+        elif desktop and hasattr(desktop, "open_embedded_app"):
+            desktop.open_embedded_app(f"vitre-settings -t apps --app {target_id}")
+        else:
+            bus.emit("open_settings_app", target_id)
+            apps_manager.launch(f"vitre-settings -t apps --app {target_id}")
+
+    menu.add_action(_("App Info"), _action_app_info, icon_name="info")
 
     menu.exec(gpos)
 
@@ -4656,7 +4713,7 @@ class AppPropertiesDialog(QVitreDialog):
         exec_cmd = app.get("exec", "")
         path_str = app.get("path", "")
         app_id = app.get("id", "")
-        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store")
+        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitra-sysman", "vitre-sysman")
 
         # Header with App Icon, Name, and Comment
         header = QHBoxLayout()

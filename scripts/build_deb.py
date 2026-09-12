@@ -87,6 +87,7 @@ PACKAGES = [
             ("config/xdg/vitre-terminal.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
             ("config/picom.conf", "etc/xdg", False),
             ("config/wayland/labwc", "etc/xdg", False),
             ("config/wayland/vitre-session", "usr/bin", True),
@@ -94,6 +95,7 @@ PACKAGES = [
             ("config/bin/vitre-terminal", "usr/bin", True),
             ("config/bin/vitre-files", "usr/bin", True),
             ("config/bin/vitre-store", "usr/bin", True),
+            ("config/bin/vitre-sysman", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -169,6 +171,22 @@ PACKAGES = [
             ("wallpapers", "usr/share/backgrounds/artan", False),
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/bin/vitre-store", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-sysman",
+        "section": "utils",
+        "summary": "Vitre System Manager - Native Task & Resource Monitor",
+        "body": "Modern, fast, and feature-rich PySide6 system manager for Artan Linux. "
+                "Provides live CPU/RAM dashboards, application and process tables, "
+                "system services control, and startup (autostart) management.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
+        "files": [
+            ("src", "usr/lib/artan", False),
+            ("config", "usr/lib/artan", False),
+            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-sysman", "usr/bin", True),
         ],
     },
 ]

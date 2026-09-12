@@ -17,7 +17,7 @@ import ctypes
 import time
 import random
 from pathlib import Path
-from typing import Optional, Union
+from typing import Optional, Union, List
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtCore import Qt, QRect, QPoint, QSize
@@ -92,6 +92,8 @@ class SharedBlurProvider:
     by reading a shared high-resolution wallpaper blur cache.
     """
     _cached_pixmap: Optional[QPixmap] = None
+    _cached_wallpaper_path: str = ""
+    _cached_intensity: str = ""
     _last_mtime: float = 0.0
     _last_check_time: float = 0.0
 
@@ -102,17 +104,88 @@ class SharedBlurProvider:
         return FALLBACK_CACHE_PATH
 
     @classmethod
-    def save_blurred_wallpaper(cls, source_pixmap: QPixmap, intensity: str = "high"):
+    def get_meta_file(cls) -> Path:
+        cache_path = cls.get_cache_file()
+        return cache_path.parent / (cache_path.stem + ".meta")
+
+    @classmethod
+    def _get_wallpaper_dirs(cls) -> List[Path]:
+        return [
+            Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",
+            Path(__file__).resolve().parents[2] / "wallpapers" if len(Path(__file__).resolve().parents) > 2 else Path("/usr/share/backgrounds/artan"),
+            Path("/usr/share/backgrounds/artan"),
+            Path("/usr/share/backgrounds/linos"),
+            Path("/usr/share/wallpapers"),
+            Path.home() / ".config" / "vitre" / "wallpapers",
+            Path.home() / "Pictures" / "Wallpapers",
+            Path.home() / ".local/share/wallpapers",
+        ]
+
+    @classmethod
+    def get_current_wallpaper_path(cls) -> Optional[Path]:
+        """Resolves the currently active wallpaper image path from service, config or known folders."""
+        try:
+            from src.vitre_shell.services.wallpaper_service import wallpaper_service
+            if wallpaper_service.current_wallpaper:
+                p = Path(wallpaper_service.current_wallpaper)
+                if p.exists() and p.is_file():
+                    return p
+        except Exception:
+            pass
+
+        try:
+            from .config import config
+            cur = config.get("wallpaper.current", "")
+            if cur:
+                p = Path(cur)
+                if p.exists() and p.is_file():
+                    return p
+                # Check candidate directories if cur is a filename
+                for d in cls._get_wallpaper_dirs():
+                    cand = d / cur
+                    if cand.exists() and cand.is_file():
+                        return cand
+        except Exception:
+            pass
+
+        for d in cls._get_wallpaper_dirs():
+            if d.exists() and d.is_dir():
+                for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
+                    matches = sorted(d.glob(ext))
+                    if matches:
+                        return matches[0]
+        return None
+
+    @classmethod
+    def update_cache(cls, pixmap: QPixmap, wallpaper_path: str = "", intensity: str = "high"):
+        """
+        Directly sets the pre-rendered blurred pixmap in-memory and syncs to shared disk cache.
+        Used by Desktop shell to avoid redundant blur passes across child/embedded windows.
+        """
+        if pixmap.isNull():
+            return
+        resolved_wp = str(Path(wallpaper_path).resolve()) if wallpaper_path else ""
+        cls._cached_pixmap = pixmap
+        cls._cached_wallpaper_path = resolved_wp
+        cls._cached_intensity = intensity
+        cls._last_check_time = time.time()
+
+        try:
+            cache_path = cls.get_cache_file()
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            pixmap.save(str(cache_path), "JPG", 92)
+            cls._last_mtime = cache_path.stat().st_mtime
+
+            meta_file = cls.get_meta_file()
+            meta_file.write_text(f"{resolved_wp}|{intensity}", encoding="utf-8")
+        except Exception:
+            pass
+
+    @classmethod
+    def save_blurred_wallpaper(cls, source_pixmap: QPixmap, intensity: str = "high", wallpaper_path: str = ""):
         """
         Creates a strong, smooth Gaussian-like frosted glass blurred wallpaper using
         iterative box-blur approximation (multiple downscale/upscale passes).
-
-        Each pass downscales to 1/N then upscales back, applying ~sigma=2 Gaussian blur
-        per iteration. More passes and lower scale factors give stronger blur.
-
-        Args:
-            source_pixmap: The original wallpaper pixmap to blur.
-            intensity: Blur intensity level - "low", "medium", "high", "very_high", "ultra".
         """
         if source_pixmap.isNull():
             return
@@ -138,75 +211,59 @@ class SharedBlurProvider:
                     Qt.TransformationMode.SmoothTransformation
                 )
 
-            cache_path = cls.get_cache_file()
-            cache_path.parent.mkdir(parents=True, exist_ok=True)
-            current.save(str(cache_path), "JPG", 92)
-
-            cls._cached_pixmap = current
-            cls._last_mtime = time.time()
+            cls.update_cache(current, wallpaper_path=wallpaper_path, intensity=intensity)
         except Exception:
             pass
-
-    @classmethod
-    def _find_default_wallpaper(cls) -> Optional[Path]:
-        """Searches for an available wallpaper image to pre-generate blur cache if missing."""
-        try:
-            from .config import config
-            cur = config.get("wallpaper.current", "")
-            if cur:
-                p = Path(cur)
-                if p.exists() and p.is_file():
-                    return p
-        except Exception:
-            pass
-
-        candidate_dirs = [
-            Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",
-            Path("/usr/share/backgrounds/linos"),
-            Path("/usr/share/wallpapers"),
-            Path.home() / ".config" / "vitre" / "wallpapers",
-        ]
-        for d in candidate_dirs:
-            if d.exists() and d.is_dir():
-                for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
-                    matches = sorted(d.glob(ext))
-                    if matches:
-                        return matches[0]
-        return None
 
     @classmethod
     def get_blurred_pixmap(cls) -> Optional[QPixmap]:
-        """Loads and returns the shared blurred wallpaper pixmap with timestamp cache checking."""
-        now = time.time()
-        if cls._cached_pixmap and (now - cls._last_check_time) < 1.0:
-            return cls._cached_pixmap
+        """Loads and returns the shared blurred wallpaper pixmap, validated against the active wallpaper."""
+        active_wp = cls.get_current_wallpaper_path()
+        active_wp_str = str(active_wp.resolve()) if active_wp else ""
 
-        cls._last_check_time = now
+        # Fast path: in-memory cached pixmap matches the active wallpaper
+        if cls._cached_pixmap and not cls._cached_pixmap.isNull():
+            if not active_wp_str or cls._cached_wallpaper_path == active_wp_str:
+                return cls._cached_pixmap
+
         cache_path = cls.get_cache_file()
-        if not cache_path.exists():
-            # Try fallback path
-            cache_path = FALLBACK_CACHE_PATH
-            if not cache_path.exists():
-                wp = cls._find_default_wallpaper()
-                if wp and wp.exists():
-                    try:
-                        pm = QPixmap(str(wp))
-                        if not pm.isNull():
-                            cls.save_blurred_wallpaper(pm, intensity="high")
-                    except Exception:
-                        pass
-                if not cache_path.exists():
-                    return cls._cached_pixmap
+        meta_file = cls.get_meta_file()
 
-        try:
-            mtime = cache_path.stat().st_mtime
-            if cls._cached_pixmap is None or mtime > cls._last_mtime:
-                pm = QPixmap(str(cache_path))
+        # Check if disk cache matches active wallpaper
+        disk_valid = False
+        if cache_path.exists() and meta_file.exists():
+            try:
+                meta_content = meta_file.read_text(encoding="utf-8").strip()
+                cached_wp = meta_content.split("|")[0]
+                if cached_wp == active_wp_str:
+                    disk_valid = True
+            except Exception:
+                disk_valid = False
+
+        if not disk_valid and active_wp and active_wp.exists():
+            # Disk cache is stale or missing; regenerate for active wallpaper
+            try:
+                from .config import config
+                intensity = config.get("wallpaper.blurIntensity", "very_high")
+                pm = QPixmap(str(active_wp))
                 if not pm.isNull():
-                    cls._cached_pixmap = pm
-                    cls._last_mtime = mtime
-        except Exception:
-            pass
+                    cls.save_blurred_wallpaper(pm, intensity=intensity, wallpaper_path=active_wp_str)
+                    return cls._cached_pixmap
+            except Exception:
+                pass
+
+        if cache_path.exists():
+            try:
+                mtime = cache_path.stat().st_mtime
+                if cls._cached_pixmap is None or mtime > cls._last_mtime or cls._cached_wallpaper_path != active_wp_str:
+                    pm = QPixmap(str(cache_path))
+                    if not pm.isNull():
+                        cls._cached_pixmap = pm
+                        cls._cached_wallpaper_path = active_wp_str
+                        cls._last_mtime = mtime
+                        cls._last_check_time = time.time()
+            except Exception:
+                pass
 
         return cls._cached_pixmap
 

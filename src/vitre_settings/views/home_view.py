@@ -81,21 +81,28 @@ class HomeView(QWidget):
         grid.setSpacing(10)
 
         cards_data = [
+            # Connections
             ("network", "wifi", _("Network & Internet"), _("Wi-Fi, Ethernet, VPN, Hotspot")),
             ("bluetooth", "bluetooth", _("Bluetooth"), _("BlueZ, Devices, Audio")),
+            # Devices
+            ("display", "display", _("Display"), _("Monitors, Resolution, Hz, Scale, Night Light")),
+            ("sound", "volume_high", _("Sound & PipeWire"), _("Output, Microphone, VU-Meter, PipeWire")),
+            ("mouse", "mouse", _("Mouse & Touchpad"), _("Mouse sensitivity, Touchpad, USB pointers")),
+            ("power", "battery", _("Power Settings"), _("Battery, Power Saver, Balanced, Performance")),
+            # Personalization
             ("appearance", "palette", _("Appearance & Theme"), _("Dark/Light, Wallpaper, Glass, Blur")),
-            ("apps", "grid", _("Applications"), _("Installed apps, storage, force stop & permissions")),
-            ("icons", "app", _("Icons"), _("Vitre Modern, Neon, Pastel icon themes")),
             ("desktop", "layout", _("Desktop & Panel"), _("Single/Dual panel, Dock sizing")),
             ("panels", "sliders", _("Quick Settings & Notifications"), _("Fullscreen, Columns")),
-            ("display", "display", _("Display & Resolution"), _("Monitors, Resolution, Hz, Scale, Night Light")),
-            ("mouse", "mouse", _("Mouse & Touchpad"), _("Mouse sensitivity, Touchpad, USB pointers")),
+            ("icons", "app", _("Icons"), _("Vitre Modern, Neon, Pastel icon themes")),
+            # Applications
+            ("apps", "grid", _("Applications"), _("Installed apps, storage, force stop & permissions")),
             ("shortcuts", "keyboard", _("Shortcuts"), _("Keyboard shortcuts & hotkeys")),
-            ("power", "battery", _("Power Settings"), _("Battery, Power Saver, Balanced, Performance")),
-            ("sound", "volume_high", _("Sound & PipeWire"), _("Output, Microphone, VU-Meter, PipeWire")),
+            # Account
+            ("users", "user", _("User Accounts"), _("Users, Password change, Permissions")),
+            # Localization
             ("language", "language", _("Language & Input"), _("Language, Keyboard layouts, Locale")),
             ("datetime", "clock", _("Date & Time"), _("NTP, Timezone, 24-Hour")),
-            ("users", "user", _("User Accounts"), _("Users, Password change, Permissions")),
+            # About
             ("about", "info", _("About Artan Linux"), _("Kernel, Hardware, Developer")),
         ]
 

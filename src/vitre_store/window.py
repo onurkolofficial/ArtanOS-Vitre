@@ -62,6 +62,11 @@ class StoreContentWidget(QWidget):
 
         self.update_theme(self.theme)
 
+        from src.vitre_locales import subscribe, unsubscribe
+        subscribe(self.retranslate_ui)
+        self.destroyed.connect(lambda: unsubscribe(self.retranslate_ui))
+
+
     def _init_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -299,6 +304,28 @@ class StoreContentWidget(QWidget):
         self.view_updates.update_theme(self.theme)
         self.view_detail.update_theme(self.theme)
 
+    def retranslate_ui(self, *args):
+        """Retranslates all child widgets and views when system language changes."""
+        if hasattr(self, "toolbar") and hasattr(self.toolbar, "retranslate_ui"):
+            self.toolbar.retranslate_ui()
+        if hasattr(self, "sidebar") and hasattr(self.sidebar, "retranslate_ui"):
+            self.sidebar.retranslate_ui()
+        if hasattr(self, "view_discover") and hasattr(self.view_discover, "retranslate_ui"):
+            self.view_discover.retranslate_ui()
+        if hasattr(self, "view_category") and hasattr(self.view_category, "retranslate_ui"):
+            cat = getattr(self.sidebar, "_current_category", None)
+            self.view_category.retranslate_ui(cat)
+        if hasattr(self, "view_installed") and hasattr(self.view_installed, "refresh_list"):
+            self.view_installed.refresh_list()
+        if hasattr(self, "view_updates") and hasattr(self.view_updates, "refresh_list"):
+            self.view_updates.refresh_list()
+        # Update current view title
+        curr_cat = getattr(self.sidebar, "_current_category", None)
+        if curr_cat == StoreCategory.DISCOVER:
+            self.toolbar.set_title(_("Discover"))
+        elif curr_cat:
+            self.toolbar.set_title(curr_cat.title)
+
 
 def create_store_widget(start_category: Optional[StoreCategory] = None, start_app_id: Optional[str] = None, theme=None) -> StoreContentWidget:
     """Factory creating Vitre Store content widget for embedded hosting."""
@@ -380,6 +407,31 @@ class StoreTitleBar(QFrame):
             self.main_layout.insertWidget(idx, refresh_btn, 0, Qt.AlignVCenter)
         else:
             self.main_layout.addWidget(refresh_btn, 0, Qt.AlignVCenter)
+
+        btn_style = """
+            QPushButton#storeToolbarBtn, QPushButton {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton#storeToolbarBtn:hover, QPushButton:hover {
+                background: rgba(255, 255, 255, 0.18);
+                border-color: rgba(255, 255, 255, 0.30);
+            }
+            QPushButton#storeToolbarBtn:pressed, QPushButton:pressed {
+                background: rgba(56, 189, 248, 0.35);
+                border-color: #38bdf8;
+            }
+            QPushButton#storeToolbarBtn:disabled, QPushButton:disabled {
+                background: rgba(255, 255, 255, 0.02);
+                border: 1px solid rgba(255, 255, 255, 0.05);
+            }
+        """
+        refresh_btn.setStyleSheet(btn_style)
+        for btn in nav_widget.findChildren(QPushButton):
+            btn.setStyleSheet(btn_style)
+
 
 
 class VitreStoreWindow(QMainWindow):

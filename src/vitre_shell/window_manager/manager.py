@@ -7,13 +7,13 @@ import uuid
 import json
 from pathlib import Path
 from typing import Dict, Optional, List, Callable, Union
-from PySide6.QtCore import QObject, Signal, QSize, QPoint, QRect
+from PySide6.QtCore import QObject, Signal, QSize, QPoint, QRect, QEasingCurve
 from PySide6.QtWidgets import QWidget
 
-from src.vitre_shell.window_manager.container import VitreWindowContainer, WindowState
+from src.vitre_shell.window_manager.container import VitreWindowContainer, WindowState, WindowAnimationOverlay
 
-# Applications that are restricted to a single window instance (Settings and Store)
-SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store"}
+# Applications that are restricted to a single window instance (Settings, Store, System Manager)
+SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitra-sysman", "vitre-sysman"}
 
 
 class VitreWindowManager(QObject):
@@ -65,6 +65,8 @@ class VitreWindowManager(QObject):
                 "vitre-terminal": lambda: _("Terminal"),
                 "vitre-files": lambda: _("Files"),
                 "vitre-store": lambda: _("Vitre Store"),
+                "vitra-sysman": lambda: _("System Manager"),
+                "vitre-sysman": lambda: _("System Manager"),
             }
             for container in list(self.containers):
                 if container:
@@ -279,6 +281,93 @@ class VitreWindowManager(QObject):
                 self.desktop._update_dock_active_app(active_app)
             except Exception:
                 pass
+
+    def move_window_to_workspace(self, container: VitreWindowContainer, target_ws: int, animate: Optional[bool] = None):
+        """Moves a window container to target_ws (0..3), performing an exit animation if on active workspace."""
+        target_ws = max(0, min(3, int(target_ws)))
+        current_ws = getattr(container, "workspace", 0)
+        if current_ws == target_ws:
+            return
+
+        is_current_active_ws = (self.active_workspace == current_ws)
+        was_active_window = (self.active_window == container)
+
+        # 1. Slide and fade out exit animation if currently visible on active workspace
+        if is_current_active_ws and container.isVisible() and container.window_state != WindowState.MINIMIZED:
+            should_anim = container._should_animate(animate)
+            pixmap = None
+            try:
+                if container.width() > 0 and container.height() > 0:
+                    pixmap = container.grab()
+            except Exception:
+                pixmap = None
+
+            if should_anim and pixmap and not pixmap.isNull():
+                parent = container.parentWidget() or self.desktop
+                start_rect = container.geometry()
+                dx = 220 if target_ws > current_ws else -220
+                end_rect = start_rect.translated(dx, 0)
+                end_rect = end_rect.adjusted(16, 16, -16, -16)
+
+                overlay = WindowAnimationOverlay(pixmap, parent=parent)
+                container._current_overlay = overlay
+                overlay.animate(
+                    start_rect=start_rect,
+                    end_rect=end_rect,
+                    start_opacity=1.0,
+                    end_opacity=0.0,
+                    duration=240,
+                    easing=QEasingCurve.Type.OutCubic,
+                    on_finished=lambda: setattr(container, "_current_overlay", None)
+                )
+
+        # 2. Update container's workspace
+        container.workspace = target_ws
+        container.workspace_changed.emit(target_ws)
+
+        # 3. Handle visibility & child dialogs
+        if self.active_workspace == target_ws:
+            if container.window_state != WindowState.MINIMIZED:
+                container.show()
+                container.raise_()
+                if hasattr(container, "_raise_child_dialogs"):
+                    container._raise_child_dialogs()
+                self.activate_window(container)
+        else:
+            container.hide()
+            for dlg in getattr(container, "child_dialogs", []):
+                if dlg and hasattr(dlg, "hide"):
+                    dlg.hide()
+
+        # 4. Update focus on the current workspace if this window was active
+        if was_active_window:
+            ws_wins = [w for w in self.containers if getattr(w, "workspace", 0) == self.active_workspace and w != container and w.window_state != WindowState.MINIMIZED]
+            if ws_wins:
+                self.activate_window(ws_wins[-1])
+            else:
+                self.clear_active_focus()
+
+        # 5. Track active window candidate for workspaces
+        self._active_window_per_ws[target_ws] = container
+        if self._active_window_per_ws.get(current_ws) == container:
+            self._active_window_per_ws[current_ws] = self.active_window
+
+        # 6. Emit window count change and refresh dock
+        self.window_count_changed.emit(container.app_id, self.get_window_count_for_app(container.app_id))
+        self.save_workspaces_state()
+
+        if hasattr(self.desktop, "_update_dock_indicators"):
+            try:
+                self.desktop._update_dock_indicators()
+            except Exception:
+                pass
+        if hasattr(self.desktop, "_update_dock_active_app"):
+            try:
+                active_app = self.active_window.app_id if self.active_window else None
+                self.desktop._update_dock_active_app(active_app)
+            except Exception:
+                pass
+
 
     def save_workspaces_state(self):
         """Persists the layout, geometry, states, and open windows of all 4 workspaces."""

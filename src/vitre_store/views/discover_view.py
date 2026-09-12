@@ -89,6 +89,7 @@ class DiscoverView(QWidget):
 
         # 2b. Trending Apps Section
         t_title = self._create_section_title(_("Trending Applications"), "flame", "#f59e0b")
+        self._t_title_container = t_title
         self._section_titles.append(t_title)
         self.content_layout.addWidget(t_title)
 
@@ -106,6 +107,7 @@ class DiscoverView(QWidget):
 
         # 2c. Editor's Choice Section
         e_title = self._create_section_title(_("Editor's Choice"), "star", "#38bdf8")
+        self._e_title_container = e_title
         self._section_titles.append(e_title)
         self.content_layout.addWidget(e_title)
 
@@ -212,3 +214,21 @@ class DiscoverView(QWidget):
                 ic_name = title_widget.property("icon_name")
                 ic_col = title_widget.property("icon_color")
                 ic_lbl.setPixmap(SvgIconHelper.fixed_pixmap(ic_name, ic_col, 18))
+
+    def retranslate_ui(self):
+        """Retranslates discover view search placeholder, hero banner, and section titles."""
+        if hasattr(self, "search_header") and self.search_header:
+            self.search_header.retranslate_ui()
+        if getattr(self, "_hero_banner", None) and hasattr(self._hero_banner, "retranslate_ui"):
+            self._hero_banner.retranslate_ui()
+        if hasattr(self, "_t_title_container") and self._t_title_container:
+            lbl = self._t_title_container.findChild(QLabel, "sectionTitleText")
+            if lbl:
+                lbl.setText(_("Trending Applications"))
+        if hasattr(self, "_e_title_container") and self._e_title_container:
+            lbl = self._e_title_container.findChild(QLabel, "sectionTitleText")
+            if lbl:
+                lbl.setText(_("Editor's Choice"))
+        self.refresh_ui()
+
+

@@ -23,9 +23,29 @@ from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config as shell_config
 from src.vitre_shell.qvitre.dropdown import QVitreDropDown
 from src.vitre_shell.qvitre.slider import QVitreSlider
-from src.vitre_locales import _
+from src.vitre_locales import _, subscribe, unsubscribe
 
 RESIZE_MARGIN = 8
+
+SHORTCUTS_MAP = [
+    ("Open New Tab", "Ctrl + Shift + T"),
+    ("Close Active Tab", "Ctrl + Shift + W"),
+    ("Switch to Next Tab", "Ctrl + Tab"),
+    ("Switch to Previous Tab", "Ctrl + Shift + Tab"),
+    ("Switch to Specific Tab", "Alt + 1 ... 9"),
+    ("Paste Clipboard to Terminal", "Ctrl + Shift + V"),
+    ("Copy Selected Text", "Ctrl + Shift + C"),
+    ("Select All Output", "Ctrl + Shift + A"),
+    ("Find / Search Text in Terminal", "Ctrl + Shift + F"),
+    ("Zoom In / Increase Font Size", "Ctrl + +"),
+    ("Zoom Out / Decrease Font Size", "Ctrl + -"),
+    ("Reset Font Size (13pt)", "Ctrl + 0"),
+    ("Open Horizontal Split", "Ctrl + Shift + O"),
+    ("Open Vertical Split", "Ctrl + Shift + E"),
+    ("Clear Screen", "Ctrl + L"),
+    ("Interrupt Running Process (SIGINT)", "Ctrl + C"),
+    ("Close Session (EOF)", "Ctrl + D"),
+]
 
 
 class ThemeCardWidget(QFrame):
@@ -46,8 +66,9 @@ class ThemeCardWidget(QFrame):
         layout.setSpacing(4)
 
         # Theme Name
-        self.name_lbl = QLabel(self.theme_data.get("name", self.theme_id))
+        self.name_lbl = QLabel()
         self.name_lbl.setStyleSheet("font-size: 11px; font-weight: bold; color: #f8fafc;")
+        self.update_text()
         layout.addWidget(self.name_lbl)
 
         # Swatch bar
@@ -72,6 +93,14 @@ class ThemeCardWidget(QFrame):
         sample_lbl = QLabel("$ echo 'Artan Linux'")
         sample_lbl.setStyleSheet(f"color: {self.theme_data.get('green', '#4ade80')}; font-family: monospace; font-size: 9px;")
         layout.addWidget(sample_lbl)
+
+    def update_text(self):
+        raw_name = self.theme_data.get("name", self.theme_id)
+        if "(Varsayılan)" in raw_name or "(Default)" in raw_name:
+            base = raw_name.replace("(Varsayılan)", "").replace("(Default)", "").strip()
+            self.name_lbl.setText(f"{base} ({_('Default')})")
+        else:
+            self.name_lbl.setText(raw_name)
 
     def set_selected(self, selected: bool):
         self.is_selected = selected
@@ -135,7 +164,7 @@ class TerminalSettingsDialog(QMainWindow):
 
         super().__init__(desktop or parent)
         self.config = terminal_config
-        self.setWindowTitle("Vitre Terminal Ayarları")
+        self.setWindowTitle(_("Vitre Terminal Settings"))
         self.resize(740, 580)
         self.setMinimumSize(620, 440)
         self.setWindowModality(Qt.WindowModality.NonModal)
@@ -169,6 +198,12 @@ class TerminalSettingsDialog(QMainWindow):
         self._parent_container = parent_container
         if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
             self._parent_container.register_child_dialog(self, is_modal=False)
+
+        # Subscribe to language changes for live retranslation
+        try:
+            subscribe(self.retranslate_ui)
+        except Exception:
+            pass
 
     # QDialog compatibility shims (now QWidget-based)
     def accept(self):
@@ -207,11 +242,11 @@ class TerminalSettingsDialog(QMainWindow):
         self.header_icon.setScaledContents(True)
         tb_layout.addWidget(self.header_icon)
 
-        self.header_title = QLabel("Vitre Terminal Ayarları")
+        self.header_title = QLabel(_("Vitre Terminal Settings"))
         self.header_title.setStyleSheet("font-size: 13.5px; font-weight: 700; background: transparent; border: none;")
         tb_layout.addWidget(self.header_title)
 
-        self.header_badge = QLabel("Terminal")
+        self.header_badge = QLabel(_("Terminal"))
         self.header_badge.setStyleSheet("font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px;")
         tb_layout.addWidget(self.header_badge)
         tb_layout.addStretch(1)
@@ -236,25 +271,25 @@ class TerminalSettingsDialog(QMainWindow):
         content_layout.setContentsMargins(14, 10, 14, 12)
         content_layout.setSpacing(10)
 
-        # Tabs Widget
+        # Tabs Widget - Escape '&' as '&&' so Qt QTabBar renders literal '&' without accelerator underscores
         self.tabs = QTabWidget()
         self.tabs.setIconSize(QSize(16, 16))
-        self.tabs.addTab(self._create_themes_tab(), IconHelper.icon("palette", "#38bdf8", 16), "Görünüm & Temalar")
-        self.tabs.addTab(self._create_typography_tab(), IconHelper.icon("font", "#38bdf8", 16), "Yazı Tipi & Boyut")
-        self.tabs.addTab(self._create_shell_tab(), IconHelper.icon("terminal", "#38bdf8", 16), "Kabuk & Davranış")
-        self.tabs.addTab(self._create_shortcuts_tab(), IconHelper.icon("keyboard", "#38bdf8", 16), "Kısayollar")
+        self.tabs.addTab(self._create_themes_tab(), IconHelper.icon("palette", "#38bdf8", 16), _("Appearance & Themes").replace("&", "&&"))
+        self.tabs.addTab(self._create_typography_tab(), IconHelper.icon("font", "#38bdf8", 16), _("Font & Size").replace("&", "&&"))
+        self.tabs.addTab(self._create_shell_tab(), IconHelper.icon("terminal", "#38bdf8", 16), _("Shell & Behavior").replace("&", "&&"))
+        self.tabs.addTab(self._create_shortcuts_tab(), IconHelper.icon("keyboard", "#38bdf8", 16), _("Shortcuts").replace("&", "&&"))
         content_layout.addWidget(self.tabs, 1)
 
         # Bottom Button Bar
         btn_layout = QHBoxLayout()
-        self.reset_btn = QPushButton("Varsayılanlara Sıfırla")
+        self.reset_btn = QPushButton(_("Reset to Defaults"))
         self.reset_btn.setIcon(IconHelper.icon("refresh", "#e2e8f0", 14))
         self.reset_btn.setIconSize(QSize(14, 14))
         self.reset_btn.setToolTip(_("Reset all settings to defaults"))
         self.reset_btn.clicked.connect(self._reset_defaults)
         btn_layout.addWidget(self.reset_btn)
         btn_layout.addStretch(1)
-        self.close_btn = QPushButton("Kapat")
+        self.close_btn = QPushButton(_("Close"))
         self.close_btn.setObjectName("primary_btn")
         self.close_btn.setIcon(IconHelper.icon("check", "#ffffff", 14))
         self.close_btn.setIconSize(QSize(14, 14))
@@ -465,9 +500,9 @@ class TerminalSettingsDialog(QMainWindow):
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(12)
 
-        theme_title = QLabel("Renk Teması Seçin:")
-        theme_title.setStyleSheet("font-weight: bold; color: #38bdf8;")
-        layout.addWidget(theme_title)
+        self.theme_title = QLabel(_("Choose Color Theme:"))
+        self.theme_title.setStyleSheet("font-weight: bold; color: #38bdf8;")
+        layout.addWidget(self.theme_title)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -496,9 +531,9 @@ class TerminalSettingsDialog(QMainWindow):
         layout.addWidget(scroll)
 
         opacity_layout = QHBoxLayout()
-        opacity_lbl = QLabel("Pencere Saydamlığı (%):")
-        opacity_lbl.setFixedWidth(140)
-        opacity_layout.addWidget(opacity_lbl)
+        self.opacity_lbl = QLabel(_("Window Opacity (%):"))
+        self.opacity_lbl.setFixedWidth(140)
+        opacity_layout.addWidget(self.opacity_lbl)
 
         self.opacity_slider = QVitreSlider(Qt.Orientation.Horizontal)
         self.opacity_slider.setRange(50, 100)
@@ -511,20 +546,20 @@ class TerminalSettingsDialog(QMainWindow):
         opacity_layout.addWidget(self.opacity_val_lbl)
         layout.addLayout(opacity_layout)
 
-        self.blur_cb = QCheckBox("Buzlu Cam (Frosted Glass Acrylic) Arka Plan Efekti")
+        self.blur_cb = QCheckBox(_("Frosted glass background blur effect"))
         self.blur_cb.setChecked(self.config.blur_enabled)
         self.blur_cb.toggled.connect(lambda v: self.config.set("blur_enabled", v))
         layout.addWidget(self.blur_cb)
 
         cursor_layout = QHBoxLayout()
-        cursor_lbl = QLabel("İmleç Stili:")
-        cursor_lbl.setFixedWidth(100)
-        cursor_layout.addWidget(cursor_lbl)
+        self.cursor_lbl = QLabel(_("Cursor Style:"))
+        self.cursor_lbl.setFixedWidth(100)
+        cursor_layout.addWidget(self.cursor_lbl)
 
         self.cursor_group = QButtonGroup(self)
-        self.radio_block = QRadioButton("Blok (█)")
-        self.radio_beam = QRadioButton("Dikey Çizgi (|)")
-        self.radio_underline = QRadioButton("Alt Çizgi (_)")
+        self.radio_block = QRadioButton(_("Block (█)"))
+        self.radio_beam = QRadioButton(_("Beam (|)"))
+        self.radio_underline = QRadioButton(_("Underline (_)"))
 
         self.cursor_group.addButton(self.radio_block, 0)
         self.cursor_group.addButton(self.radio_beam, 1)
@@ -546,7 +581,7 @@ class TerminalSettingsDialog(QMainWindow):
         cursor_layout.addStretch(1)
         layout.addLayout(cursor_layout)
 
-        self.blink_cb = QCheckBox("İmleç Yanıp Sönsün")
+        self.blink_cb = QCheckBox(_("Blinking cursor"))
         self.blink_cb.setChecked(self.config.cursor_blink)
         self.blink_cb.toggled.connect(lambda v: self.config.set("cursor_blink", v))
         layout.addWidget(self.blink_cb)
@@ -578,9 +613,9 @@ class TerminalSettingsDialog(QMainWindow):
         layout.setSpacing(12)
 
         font_layout = QHBoxLayout()
-        font_lbl = QLabel("Yazı Tipi (Font):")
-        font_lbl.setFixedWidth(120)
-        font_layout.addWidget(font_lbl)
+        self.font_lbl = QLabel(_("Font Family:"))
+        self.font_lbl.setFixedWidth(120)
+        font_layout.addWidget(self.font_lbl)
 
         self.font_combo = QVitreDropDown()
         font_options = [
@@ -603,14 +638,14 @@ class TerminalSettingsDialog(QMainWindow):
         layout.addLayout(font_layout)
 
         size_layout = QHBoxLayout()
-        size_lbl = QLabel("Yazı Boyutu (pt):")
-        size_lbl.setFixedWidth(120)
-        size_layout.addWidget(size_lbl)
+        self.size_lbl = QLabel(_("Font Size (pt):"))
+        self.size_lbl.setFixedWidth(120)
+        size_layout.addWidget(self.size_lbl)
 
         self.size_spin = QSpinBox()
         self.size_spin.setRange(8, 36)
         self.size_spin.setValue(self.config.font_size)
-        self.size_spin.setSuffix(" pt")
+        self.size_spin.setSuffix(f" {_('pt')}")
         self.size_spin.valueChanged.connect(self._on_font_size_changed)
         size_layout.addWidget(self.size_spin)
 
@@ -622,15 +657,15 @@ class TerminalSettingsDialog(QMainWindow):
         layout.addLayout(size_layout)
 
         line_layout = QHBoxLayout()
-        line_lbl = QLabel("Satır Aralığı:")
-        line_lbl.setFixedWidth(120)
-        line_layout.addWidget(line_lbl)
+        self.line_lbl = QLabel(_("Line Spacing:"))
+        self.line_lbl.setFixedWidth(120)
+        line_layout.addWidget(self.line_lbl)
 
         self.line_combo = QVitreDropDown()
-        self.line_combo.addItem("Sıkı (1.0x)", 1.0)
-        self.line_combo.addItem("Normal (1.2x)", 1.2)
-        self.line_combo.addItem("Geniş (1.4x)", 1.4)
-        self.line_combo.addItem("Çok Geniş (1.6x)", 1.6)
+        self.line_combo.addItem(_("Tight (1.0x)"), 1.0)
+        self.line_combo.addItem(_("Normal (1.2x)"), 1.2)
+        self.line_combo.addItem(_("Loose (1.4x)"), 1.4)
+        self.line_combo.addItem(_("Very Loose (1.6x)"), 1.6)
         curr_lh = self.config.line_height
         for i in range(self.line_combo.count()):
             if abs(self.line_combo.itemData(i) - curr_lh) < 0.05:
@@ -640,9 +675,9 @@ class TerminalSettingsDialog(QMainWindow):
         line_layout.addWidget(self.line_combo, 1)
         layout.addLayout(line_layout)
 
-        preview_title = QLabel("Canlı Yazı Tipi Önizlemesi:")
-        preview_title.setStyleSheet("font-weight: bold; color: #38bdf8; margin-top: 8px;")
-        layout.addWidget(preview_title)
+        self.preview_title = QLabel(_("Live Font Preview:"))
+        self.preview_title.setStyleSheet("font-weight: bold; color: #38bdf8; margin-top: 8px;")
+        layout.addWidget(self.preview_title)
 
         self.preview_box = QLabel()
         # Use theme-aware preview background
@@ -692,9 +727,11 @@ class TerminalSettingsDialog(QMainWindow):
         except Exception:
             pass
         self.preview_box.setFont(QFont(family, size))
+        ok_txt = _("OK")
+        pkg_txt = _("Package lists read...")
         self.preview_box.setText(
             f"user@linos:~$ sudo apt update && sudo apt upgrade\n"
-            f"[OK] Paket listeleri okundu... ({family} {size}pt)\n"
+            f"[{ok_txt}] {pkg_txt} ({family} {size}pt)\n"
             f"const Artan Linux = {{ version: '1.0.0', status: 'Active' }};"
         )
 
@@ -708,26 +745,26 @@ class TerminalSettingsDialog(QMainWindow):
         layout.setSpacing(12)
 
         shell_layout = QHBoxLayout()
-        shell_lbl = QLabel("Varsayılan Kabuk:")
-        shell_lbl.setFixedWidth(130)
-        shell_layout.addWidget(shell_lbl)
+        self.shell_lbl = QLabel(_("Default Shell:"))
+        self.shell_lbl.setFixedWidth(130)
+        shell_layout.addWidget(self.shell_lbl)
 
         self.shell_edit = QLineEdit()
-        self.shell_edit.setPlaceholderText("Boş bırakılırsa sistem kabuğu otomatik algılanır (/bin/bash, powershell)")
+        self.shell_edit.setPlaceholderText(_("Leave empty to auto-detect system shell (/bin/bash, powershell)"))
         self.shell_edit.setText(self.config.get("shell", ""))
         self.shell_edit.textChanged.connect(lambda t: self.config.set("shell", t))
         shell_layout.addWidget(self.shell_edit, 1)
         layout.addLayout(shell_layout)
 
         dir_layout = QHBoxLayout()
-        dir_lbl = QLabel("Başlangıç Dizini:")
-        dir_lbl.setFixedWidth(130)
-        dir_layout.addWidget(dir_lbl)
+        self.dir_lbl = QLabel(_("Initial Directory:"))
+        self.dir_lbl.setFixedWidth(130)
+        dir_layout.addWidget(self.dir_lbl)
 
         self.dir_combo = QVitreDropDown()
-        self.dir_combo.addItem("Kullanıcı Ev Dizini (~)", "home")
-        self.dir_combo.addItem("Son Kullanılan Dizin", "last")
-        self.dir_combo.addItem("Özel Belirtilen Dizin", "custom")
+        self.dir_combo.addItem(_("User Home Directory (~)"), "home")
+        self.dir_combo.addItem(_("Last Used Directory"), "last")
+        self.dir_combo.addItem(_("Custom Specified Directory"), "custom")
         mode = self.config.get("working_dir_mode", "home")
         idx = self.dir_combo.findData(mode)
         if idx >= 0:
@@ -737,7 +774,7 @@ class TerminalSettingsDialog(QMainWindow):
         layout.addLayout(dir_layout)
 
         self.custom_dir_layout = QHBoxLayout()
-        self.custom_dir_lbl = QLabel("Özel Dizin Yolu:")
+        self.custom_dir_lbl = QLabel(_("Custom Directory Path:"))
         self.custom_dir_lbl.setFixedWidth(130)
         self.custom_dir_layout.addWidget(self.custom_dir_lbl)
 
@@ -746,35 +783,35 @@ class TerminalSettingsDialog(QMainWindow):
         self.custom_dir_edit.textChanged.connect(lambda t: self.config.set("custom_working_dir", t))
         self.custom_dir_layout.addWidget(self.custom_dir_edit, 1)
 
-        self.browse_dir_btn = QPushButton("Gözat...")
+        self.browse_dir_btn = QPushButton(_("Browse..."))
         self.browse_dir_btn.clicked.connect(self._browse_custom_dir)
         self.custom_dir_layout.addWidget(self.browse_dir_btn)
         layout.addLayout(self.custom_dir_layout)
         self._toggle_custom_dir_visibility(mode == "custom")
 
         scroll_layout = QHBoxLayout()
-        scroll_lbl = QLabel("Geçmiş Tamponu:")
-        scroll_lbl.setFixedWidth(130)
-        scroll_layout.addWidget(scroll_lbl)
+        self.scroll_lbl = QLabel(_("Scrollback Buffer:"))
+        self.scroll_lbl.setFixedWidth(130)
+        scroll_layout.addWidget(self.scroll_lbl)
 
         self.scroll_spin = QSpinBox()
         self.scroll_spin.setRange(500, 100000)
         self.scroll_spin.setSingleStep(1000)
         self.scroll_spin.setValue(self.config.scrollback_lines)
-        self.scroll_spin.setSuffix(" satır")
+        self.scroll_spin.setSuffix(f" {_('lines')}")
         self.scroll_spin.valueChanged.connect(lambda v: self.config.set("scrollback_lines", v))
         scroll_layout.addWidget(self.scroll_spin, 1)
         layout.addLayout(scroll_layout)
 
         bell_layout = QHBoxLayout()
-        bell_lbl = QLabel("Zil / Uyarı Modu:")
-        bell_lbl.setFixedWidth(130)
-        bell_layout.addWidget(bell_lbl)
+        self.bell_lbl = QLabel(_("Bell / Alert Mode:"))
+        self.bell_lbl.setFixedWidth(130)
+        bell_layout.addWidget(self.bell_lbl)
 
         self.bell_combo = QVitreDropDown()
-        self.bell_combo.addItem("Görsel Flaş (Visual Flash)", "visual")
-        self.bell_combo.addItem("Sesli Uyarı (Audio Beep)", "sound")
-        self.bell_combo.addItem("Kapalı (None)", "none")
+        self.bell_combo.addItem(_("Visual Flash"), "visual")
+        self.bell_combo.addItem(_("Audio Beep"), "sound")
+        self.bell_combo.addItem(_("None (Disabled)"), "none")
         bell_mode = self.config.bell_mode
         b_idx = self.bell_combo.findData(bell_mode)
         if b_idx >= 0:
@@ -783,12 +820,12 @@ class TerminalSettingsDialog(QMainWindow):
         bell_layout.addWidget(self.bell_combo, 1)
         layout.addLayout(bell_layout)
 
-        self.copy_sel_cb = QCheckBox("Metin seçildiğinde panoya otomatik kopyala (Copy on Select)")
+        self.copy_sel_cb = QCheckBox(_("Copy text to clipboard on selection (Copy on Select)"))
         self.copy_sel_cb.setChecked(self.config.copy_on_select)
         self.copy_sel_cb.toggled.connect(lambda v: self.config.set("copy_on_select", v))
         layout.addWidget(self.copy_sel_cb)
 
-        self.close_tab_exit_cb = QCheckBox("Kabuk kapandığında sekmeyi otomatik kapat")
+        self.close_tab_exit_cb = QCheckBox(_("Automatically close tab when process exits"))
         self.close_tab_exit_cb.setChecked(self.config.close_tab_on_exit)
         self.close_tab_exit_cb.toggled.connect(lambda v: self.config.set("close_tab_on_exit", v))
         layout.addWidget(self.close_tab_exit_cb)
@@ -806,8 +843,29 @@ class TerminalSettingsDialog(QMainWindow):
         self.custom_dir_edit.setVisible(visible)
         self.browse_dir_btn.setVisible(visible)
 
+    @property
+    def theme(self):
+        class _ThemeWrapper:
+            def __init__(self, is_light: bool):
+                self.mode = "light" if is_light else "dark"
+        is_light = self._tokens.get("is_light", False) if hasattr(self, "_tokens") and self._tokens else False
+        return _ThemeWrapper(is_light)
+
     def _browse_custom_dir(self):
-        d = QFileDialog.getExistingDirectory(self, "Başlangıç Dizinini Seç", self.custom_dir_edit.text())
+        initial_dir = self.custom_dir_edit.text().strip()
+        try:
+            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            d = QVitreFileDialog.getExistingDirectory(
+                self,
+                _("Select Initial Directory"),
+                initial_dir
+            )
+        except Exception:
+            d = QFileDialog.getExistingDirectory(
+                self,
+                _("Select Initial Directory"),
+                initial_dir
+            )
         if d:
             self.custom_dir_edit.setText(d)
 
@@ -820,46 +878,27 @@ class TerminalSettingsDialog(QMainWindow):
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(8)
 
-        desc = QLabel("Vitre Terminal klavye kısayolları ve komutları:")
-        desc.setStyleSheet(f"color: {self._tokens.get('text_muted', '#94a3b8')};")
-        layout.addWidget(desc)
+        self.shortcuts_desc = QLabel(_("Vitre Terminal keyboard shortcuts and commands:"))
+        self.shortcuts_desc.setStyleSheet(f"color: {self._tokens.get('text_muted', '#94a3b8')};")
+        layout.addWidget(self.shortcuts_desc)
 
-        table = QTableWidget()
-        table.setColumnCount(2)
-        table.setHorizontalHeaderLabels(["İşlem / Aksiyon", "Klavye Kısayolu"])
-        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        table.verticalHeader().setVisible(False)
-        table.setShowGrid(False)
+        self.shortcuts_table = QTableWidget()
+        self.shortcuts_table.setColumnCount(2)
+        self.shortcuts_table.setHorizontalHeaderLabels([_("Action"), _("Keyboard Shortcut")])
+        self.shortcuts_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.shortcuts_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.shortcuts_table.verticalHeader().setVisible(False)
+        self.shortcuts_table.setShowGrid(False)
 
-        shortcuts = [
-            ("Yeni Sekme Aç", "Ctrl + Shift + T"),
-            ("Aktif Sekmeyi Kapat", "Ctrl + Shift + W"),
-            ("Sonraki Sekmeye Geç", "Ctrl + Tab"),
-            ("Önceki Sekmeye Geç", "Ctrl + Shift + Tab"),
-            ("Belirli Sekmeye Geç", "Alt + 1 ... 9"),
-            ("Panoyu Terminale Yapıştır", "Ctrl + Shift + V"),
-            ("Seçili Metni Kopyala", "Ctrl + Shift + C"),
-            ("Tüm Çıktıyı Seç", "Ctrl + Shift + A"),
-            ("Terminalde Metin Ara / Bul", "Ctrl + Shift + F"),
-            ("Yazı Boyutunu Büyüt", "Ctrl + +"),
-            ("Yazı Boyutunu Küçült", "Ctrl + -"),
-            ("Yazı Boyutunu Sıfırla (13pt)", "Ctrl + 0"),
-            ("Yatay Bölünmüş Panel Aç", "Ctrl + Shift + O"),
-            ("Dikey Bölünmüş Panel Aç", "Ctrl + Shift + E"),
-            ("Ekranı Temizle", "Ctrl + L"),
-            ("Çalışan Süreci Durdur (SIGINT)", "Ctrl + C"),
-            ("Oturumu Kapat (EOF)", "Ctrl + D"),
-        ]
-        table.setRowCount(len(shortcuts))
-        for r, (action, sc) in enumerate(shortcuts):
-            item_act = QTableWidgetItem(action)
+        self.shortcuts_table.setRowCount(len(SHORTCUTS_MAP))
+        for r, (action_key, sc) in enumerate(SHORTCUTS_MAP):
+            item_act = QTableWidgetItem(_(action_key))
             item_sc = QTableWidgetItem(sc)
             item_sc.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             item_sc.setForeground(QColor(self._tokens.get('accent', '#38bdf8')))
-            table.setItem(r, 0, item_act)
-            table.setItem(r, 1, item_sc)
-        layout.addWidget(table, 1)
+            self.shortcuts_table.setItem(r, 0, item_act)
+            self.shortcuts_table.setItem(r, 1, item_sc)
+        layout.addWidget(self.shortcuts_table, 1)
         return tab
 
     # --------------------------------------------------------------------------- #
@@ -876,36 +915,7 @@ class TerminalSettingsDialog(QMainWindow):
         self._select_theme("linos-dark")
         self._update_preview_text()
 
-    # ------------------------------------------------------------------ #
-    # Frosted glass painting & window chrome
-    # ------------------------------------------------------------------ #
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        tokens = self._tokens
-        is_light = tokens["is_light"]
-        # Corner radius 14 matches Settings window
-        radius = 14
-        if is_light:
-            tint = QColor(248, 250, 252, 210) if self._blur_enabled else QColor(241, 245, 249, 248)
-            border = QColor(0, 0, 0, 28) if is_light else QColor(56, 189, 248, 80)
-        else:
-            tint = QColor(16, 20, 32, 215) if self._blur_enabled else QColor(16, 18, 24, 252)
-            border = QColor(56, 189, 248, 70)
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=tint,
-            border_color=border,
-            corner_radius=radius,
-            blur_enabled=self._blur_enabled
-        )
 
-    def showEvent(self, event):
-        super().showEvent(event)
-        if self._blur_enabled:
-            enable_window_blur(self, "vitre-terminal-settings")
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -1031,6 +1041,8 @@ class TerminalSettingsDialog(QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if self._blur_enabled:
+            enable_window_blur(self, "vitre-terminal-settings")
         if not getattr(self, "_initial_positioned", False):
             self._initial_positioned = True
             p = self.parentWidget()
@@ -1051,6 +1063,10 @@ class TerminalSettingsDialog(QMainWindow):
             self._parent_container.register_child_dialog(self, is_modal=False)
 
     def closeEvent(self, event):
+        try:
+            unsubscribe(self.retranslate_ui)
+        except Exception:
+            pass
         if hasattr(self, "_parent_container") and self._parent_container:
             self._parent_container.unregister_child_dialog(self)
         super().closeEvent(event)
@@ -1076,3 +1092,101 @@ class TerminalSettingsDialog(QMainWindow):
             blur_enabled=self._blur_enabled,
             border_width=border_w
         )
+
+    def retranslate_ui(self, lang_code=None):
+        """Dynamically retranslates all dialog text on language change."""
+        self.setWindowTitle(_("Vitre Terminal Settings"))
+        self.header_title.setText(_("Vitre Terminal Settings"))
+        self.header_badge.setText(_("Terminal"))
+        self.btn_close.setToolTip(_("Close"))
+
+        # Tabs - .replace("&", "&&") prevents Qt QTabBar mnemonic from showing '&' as '_'
+        self.tabs.setTabText(0, _("Appearance & Themes").replace("&", "&&"))
+        self.tabs.setTabText(1, _("Font & Size").replace("&", "&&"))
+        self.tabs.setTabText(2, _("Shell & Behavior").replace("&", "&&"))
+        self.tabs.setTabText(3, _("Shortcuts").replace("&", "&&"))
+
+        # Bottom buttons
+        self.reset_btn.setText(_("Reset to Defaults"))
+        self.reset_btn.setToolTip(_("Reset all settings to defaults"))
+        self.close_btn.setText(_("Close"))
+
+        # Tab 1: Themes
+        if hasattr(self, "theme_cards"):
+            for card in self.theme_cards.values():
+                card.update_text()
+        if hasattr(self, "theme_title"):
+            self.theme_title.setText(_("Choose Color Theme:"))
+        if hasattr(self, "opacity_lbl"):
+            self.opacity_lbl.setText(_("Window Opacity (%):"))
+        if hasattr(self, "blur_cb"):
+            self.blur_cb.setText(_("Frosted glass background blur effect"))
+        if hasattr(self, "cursor_lbl"):
+            self.cursor_lbl.setText(_("Cursor Style:"))
+        if hasattr(self, "radio_block"):
+            self.radio_block.setText(_("Block (█)"))
+        if hasattr(self, "radio_beam"):
+            self.radio_beam.setText(_("Beam (|)"))
+        if hasattr(self, "radio_underline"):
+            self.radio_underline.setText(_("Underline (_)"))
+        if hasattr(self, "blink_cb"):
+            self.blink_cb.setText(_("Blinking cursor"))
+
+        # Tab 2: Typography
+        if hasattr(self, "font_lbl"):
+            self.font_lbl.setText(_("Font Family:"))
+        if hasattr(self, "size_lbl"):
+            self.size_lbl.setText(_("Font Size (pt):"))
+        if hasattr(self, "size_spin"):
+            self.size_spin.setSuffix(f" {_('pt')}")
+        if hasattr(self, "line_lbl"):
+            self.line_lbl.setText(_("Line Spacing:"))
+        if hasattr(self, "line_combo"):
+            self.line_combo.setItemText(0, _("Tight (1.0x)"))
+            self.line_combo.setItemText(1, _("Normal (1.2x)"))
+            self.line_combo.setItemText(2, _("Loose (1.4x)"))
+            self.line_combo.setItemText(3, _("Very Loose (1.6x)"))
+        if hasattr(self, "preview_title"):
+            self.preview_title.setText(_("Live Font Preview:"))
+        self._update_preview_text()
+
+        # Tab 3: Shell & Behavior
+        if hasattr(self, "shell_lbl"):
+            self.shell_lbl.setText(_("Default Shell:"))
+        if hasattr(self, "shell_edit"):
+            self.shell_edit.setPlaceholderText(_("Leave empty to auto-detect system shell (/bin/bash, powershell)"))
+        if hasattr(self, "dir_lbl"):
+            self.dir_lbl.setText(_("Initial Directory:"))
+        if hasattr(self, "dir_combo"):
+            self.dir_combo.setItemText(0, _("User Home Directory (~)"))
+            self.dir_combo.setItemText(1, _("Last Used Directory"))
+            self.dir_combo.setItemText(2, _("Custom Specified Directory"))
+        if hasattr(self, "custom_dir_lbl"):
+            self.custom_dir_lbl.setText(_("Custom Directory Path:"))
+        if hasattr(self, "browse_dir_btn"):
+            self.browse_dir_btn.setText(_("Browse..."))
+        if hasattr(self, "scroll_lbl"):
+            self.scroll_lbl.setText(_("Scrollback Buffer:"))
+        if hasattr(self, "scroll_spin"):
+            self.scroll_spin.setSuffix(f" {_('lines')}")
+        if hasattr(self, "bell_lbl"):
+            self.bell_lbl.setText(_("Bell / Alert Mode:"))
+        if hasattr(self, "bell_combo"):
+            self.bell_combo.setItemText(0, _("Visual Flash"))
+            self.bell_combo.setItemText(1, _("Audio Beep"))
+            self.bell_combo.setItemText(2, _("None (Disabled)"))
+        if hasattr(self, "copy_sel_cb"):
+            self.copy_sel_cb.setText(_("Copy text to clipboard on selection (Copy on Select)"))
+        if hasattr(self, "close_tab_exit_cb"):
+            self.close_tab_exit_cb.setText(_("Automatically close tab when process exits"))
+
+        # Tab 4: Shortcuts
+        if hasattr(self, "shortcuts_desc"):
+            self.shortcuts_desc.setText(_("Vitre Terminal keyboard shortcuts and commands:"))
+        if hasattr(self, "shortcuts_table"):
+            self.shortcuts_table.setHorizontalHeaderLabels([_("Action"), _("Keyboard Shortcut")])
+            for r, (action_key, sc_key) in enumerate(SHORTCUTS_MAP):
+                item = self.shortcuts_table.item(r, 0)
+                if item:
+                    item.setText(_(action_key))
+

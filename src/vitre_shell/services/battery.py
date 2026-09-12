@@ -22,6 +22,7 @@ class BatteryService:
         self._cycle_count = 214
         self._power_profile = "balanced"  # "power-saver", "balanced", "performance"
         self._has_upower = shutil.which("upower") is not None
+        self._last_emitted_state = None
         self.refresh()
 
     @property
@@ -47,6 +48,19 @@ class BatteryService:
     @property
     def power_profile(self) -> str:
         return self._power_profile
+
+    def _emit_if_changed(self) -> None:
+        state = {
+            "percentage": self._percentage,
+            "charging": self._charging,
+            "present": self._present,
+            "health": self._health_percent,
+            "cycles": self._cycle_count,
+            "profile": self._power_profile
+        }
+        if state != getattr(self, "_last_emitted_state", None):
+            self._last_emitted_state = state
+            bus.emit("battery_changed", state)
 
     def refresh(self) -> None:
         # Check sysfs directly
@@ -78,27 +92,13 @@ class BatteryService:
                         if cyc.isdigit():
                             self._cycle_count = int(cyc)
 
-                    bus.emit("battery_changed", {
-                        "percentage": self._percentage,
-                        "charging": self._charging,
-                        "present": self._present,
-                        "health": self._health_percent,
-                        "cycles": self._cycle_count,
-                        "profile": self._power_profile
-                    })
+                    self._emit_if_changed()
                     return
                 except Exception as e:
                     logger.debug(f"sysfs battery read error: {e}")
 
         # Fallback simulation
-        bus.emit("battery_changed", {
-            "percentage": self._percentage,
-            "charging": self._charging,
-            "present": self._present,
-            "health": self._health_percent,
-            "cycles": self._cycle_count,
-            "profile": self._power_profile
-        })
+        self._emit_if_changed()
 
     def set_profile(self, profile: str) -> None:
         if profile in ["power-saver", "balanced", "performance"]:
@@ -108,14 +108,7 @@ class BatteryService:
                     subprocess.run(["powerprofilesctl", "set", profile], check=False, timeout=1.5)
                 except Exception as e:
                     logger.debug(f"powerprofilesctl error: {e}")
-            bus.emit("battery_changed", {
-                "percentage": self._percentage,
-                "charging": self._charging,
-                "present": self._present,
-                "health": self._health_percent,
-                "cycles": self._cycle_count,
-                "profile": self._power_profile
-            })
+            self._emit_if_changed()
 
 
 battery_service = BatteryService()

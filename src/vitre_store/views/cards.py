@@ -344,6 +344,7 @@ class HeroBannerCard(QFrame):
 
         feat_badge = QLabel(_("FEATURED APPLICATION"), self)
         feat_badge.setObjectName("heroBadge")
+        self.feat_badge = feat_badge
         text_col.addWidget(feat_badge)
 
         title_lbl = QLabel(self.app.name, self)
@@ -364,6 +365,10 @@ class HeroBannerCard(QFrame):
         self.icon_lbl.setFixedSize(96, 96)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.icon_lbl)
+
+    def retranslate_ui(self):
+        if hasattr(self, "feat_badge") and self.feat_badge:
+            self.feat_badge.setText(_("FEATURED APPLICATION"))
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -454,6 +459,9 @@ class FixedSearchHeader(QFrame):
 
     def clear(self):
         self.search_input.clear()
+
+    def retranslate_ui(self, placeholder: Optional[str] = None):
+        self.search_input.setPlaceholderText(placeholder or _("Search apps, games, tools..."))
 
     def update_theme(self, theme=None):
         if theme:

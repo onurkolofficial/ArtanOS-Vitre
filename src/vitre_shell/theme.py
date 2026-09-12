@@ -61,6 +61,9 @@ def load_unicode_fallback_fonts():
         "/mnt/c/Windows/Fonts/tahomabd.ttf",
         "/mnt/c/Windows/Fonts/seguiemj.ttf",
         # Windows native paths
+        "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf",
+        "C:/Windows/Fonts/arial.ttf",
         # Devanagari / Hindi
         "C:/Windows/Fonts/Nirmala.ttc",
         "C:/Windows/Fonts/NirmalaB.ttf",

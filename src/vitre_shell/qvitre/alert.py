@@ -4,8 +4,8 @@ QVitreWindow tabanlı, ortada konumlanır, frosted.
 """
 
 from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame
-from PySide6.QtCore import Qt, Signal, QPoint
-from PySide6.QtGui import QCursor
+from PySide6.QtCore import Qt, Signal, QPoint, QEvent
+from PySide6.QtGui import QCursor, QMouseEvent
 from .base import QVitreWindow
 from .animation import WidgetAnimator
 from src.vitre_shell.i18n import _
@@ -15,11 +15,39 @@ class QVitreAlert(QVitreWindow):
     accepted = Signal()
     rejected = Signal()
 
-    def __init__(self, theme=None, title: str = "", message: str = "", parent=None):
+    @staticmethod
+    def _find_parent_container(widget):
+        """Walks up to the hosting VitreWindowContainer, if any."""
+        curr = widget
+        while curr is not None:
+            try:
+                from src.vitre_shell.window_manager.container import VitreWindowContainer
+                if isinstance(curr, VitreWindowContainer):
+                    return curr
+            except Exception:
+                pass
+            try:
+                curr = curr.parentWidget()
+            except Exception:
+                return None
+        return None
+
+    def __init__(self, theme=None, title: str = "", message: str = "", parent=None,
+                 movable: bool = False, container=None):
+        # NOTE: classmethods resolve parent to the desktop shell before calling
+        # here, so they hand the discovered container over explicitly.
+        self._parent_container = container if container is not None else self._find_parent_container(parent)
         super().__init__(theme=theme, parent=parent)
         self.setObjectName("linosAlert")
         self.setFixedSize(380, 160)
         self.animator = WidgetAnimator(self)
+
+        # Drag state (only active when movable=True, e.g. System Manager alerts;
+        # Settings alerts stay fixed at their centered position).
+        self._movable = bool(movable)
+        self._dragging = False
+        self._drag_offset = QPoint()
+
         self.hide()
 
         root = QVBoxLayout(self)
@@ -90,30 +118,198 @@ class QVitreAlert(QVitreWindow):
         btn_row.addWidget(self.btn_ok)
         root.addLayout(btn_row)
 
+        # Register with the hosting app window so the alert is kept on top
+        # whenever the app is focused (see VitreWindowContainer._raise_child_dialogs).
+        # Destroyed alerts unregister automatically via the container hook.
+        try:
+            if self._parent_container is not None and hasattr(self._parent_container, "register_child_dialog"):
+                self._parent_container.register_child_dialog(self, is_modal=True)
+        except Exception:
+            pass
+
+        # Drag handles (title + message labels forward to the frame handlers).
+        try:
+            self.lbl_title.installEventFilter(self)
+            self.lbl_msg.installEventFilter(self)
+            if self._movable:
+                self.lbl_title.setCursor(QCursor(Qt.OpenHandCursor))
+                self.lbl_msg.setCursor(QCursor(Qt.OpenHandCursor))
+        except Exception:
+            pass
+
+    def setMovable(self, movable: bool):
+        """Enables/disables dragging (fixed alerts stay at show_centered position)."""
+        self._movable = bool(movable)
+        try:
+            cur = QCursor(Qt.OpenHandCursor if self._movable else Qt.ArrowCursor)
+            self.lbl_title.setCursor(cur)
+            self.lbl_msg.setCursor(cur)
+        except Exception:
+            pass
+
+    def isMovable(self) -> bool:
+        return bool(getattr(self, "_movable", False))
+
+    def _drag_allowed(self) -> bool:
+        try:
+            if not self.isMovable():
+                return False
+            anim = getattr(self, "animator", None)
+            if anim is not None and (anim.is_opening or anim.is_closing):
+                return False
+            return True
+        except Exception:
+            return False
+
+    def _begin_drag(self, global_pos: QPoint):
+        if not self._drag_allowed():
+            return
+        self._dragging = True
+        try:
+            self._drag_offset = global_pos - self.pos()
+            self.grabMouse()
+            self.lbl_title.setCursor(QCursor(Qt.ClosedHandCursor))
+            self.lbl_msg.setCursor(QCursor(Qt.ClosedHandCursor))
+        except Exception:
+            pass
+
+    def _update_drag(self, global_pos: QPoint):
+        if not getattr(self, "_dragging", False):
+            return
+        try:
+            new_pos = global_pos - self._drag_offset
+            p = self.parentWidget()
+            if p is not None:
+                new_x = max(0, min(new_pos.x(), max(0, p.width() - self.width())))
+                new_y = max(0, min(new_pos.y(), max(0, p.height() - self.height())))
+                self.move(new_x, new_y)
+            else:
+                self.move(new_pos)
+        except Exception:
+            pass
+
+    def _end_drag(self):
+        if not getattr(self, "_dragging", False):
+            return
+        self._dragging = False
+        try:
+            self.releaseMouse()
+        except Exception:
+            pass
+        try:
+            if self.isMovable():
+                self.lbl_title.setCursor(QCursor(Qt.OpenHandCursor))
+                self.lbl_msg.setCursor(QCursor(Qt.OpenHandCursor))
+        except Exception:
+            pass
+
+    def eventFilter(self, watched, event):
+        try:
+            if watched in (getattr(self, "lbl_title", None), getattr(self, "lbl_msg", None)):
+                et = event.type()
+                if et == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+                    self.raise_()
+                    gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                    self._begin_drag(gp)
+                    return True
+                elif et == QEvent.MouseMove:
+                    if getattr(self, "_dragging", False):
+                        gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                        self._update_drag(gp)
+                        return True
+                elif et == QEvent.MouseButtonRelease:
+                    if getattr(self, "_dragging", False):
+                        self._end_drag()
+                        return True
+        except Exception:
+            pass
+        return super().eventFilter(watched, event)
+
+    def mousePressEvent(self, event: QMouseEvent):
+        # Clicking the alert always brings it above its app window.
+        try:
+            self.raise_()
+            if hasattr(self, "activateWindow"):
+                self.activateWindow()
+        except Exception:
+            pass
+        if event.button() == Qt.LeftButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._begin_drag(gp)
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if getattr(self, "_dragging", False):
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self._update_drag(gp)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        if getattr(self, "_dragging", False):
+            self._end_drag()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
     @classmethod
-    def warning(cls, parent=None, title: str = "", message: str = "", theme=None):
+    def warning(cls, parent=None, title: str = "", message: str = "", theme=None,
+                movable: bool = False):
+        container = cls._find_parent_container(parent)
         desktop = parent.window() if parent else None
-        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent)
+        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent,
+                   movable=movable, container=container)
         inst.btn_cancel.hide()
         inst.btn_ok.setText(_("OK"))
         inst.show_centered()
         return inst
 
     @classmethod
-    def information(cls, parent=None, title: str = "", message: str = "", theme=None):
+    def information(cls, parent=None, title: str = "", message: str = "", theme=None,
+                    movable: bool = False):
+        container = cls._find_parent_container(parent)
         desktop = parent.window() if parent else None
-        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent)
+        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent,
+                   movable=movable, container=container)
         inst.btn_cancel.hide()
         inst.btn_ok.setText(_("OK"))
         inst.show_centered()
         return inst
 
     @classmethod
-    def question(cls, parent=None, title: str = "", message: str = "", theme=None):
+    def question(cls, parent=None, title: str = "", message: str = "", theme=None,
+                 ok_text: str = None, danger: bool = False, movable: bool = False):
+        """Shared desktop confirm dialog (e.g. destructive End Task / cache clear).
+
+        ok_text overrides the confirm button label; danger=True paints it red.
+        movable=True allows dragging (System Manager); fixed by default (Settings).
+        """
+        container = cls._find_parent_container(parent)
         desktop = parent.window() if parent else None
-        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent)
+        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent,
+                   movable=movable, container=container)
         inst.btn_cancel.setText(_("Cancel"))
-        inst.btn_ok.setText(_("OK"))
+        inst.btn_ok.setText(ok_text if ok_text else _("OK"))
+        if danger:
+            inst.btn_ok.setStyleSheet("""
+                QPushButton {
+                    background: #dc2626;
+                    color: #ffffff;
+                    border: 1px solid #b91c1c;
+                    border-radius: 6px;
+                    padding: 0 16px;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+                QPushButton:hover {
+                    background: #b91c1c;
+                    border-color: #7f1d1d;
+                }
+                QPushButton:pressed {
+                    background: #991b1b;
+                }
+            """)
         inst.show_centered()
         return inst
 

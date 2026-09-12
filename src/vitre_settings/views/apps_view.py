@@ -655,6 +655,34 @@ class AppsView(QWidget):
         self._populate_detail_view(app)
         self.stack.setCurrentIndex(1)
 
+    def open_app_by_id(self, target_id: str) -> bool:
+        """Finds an application by ID/name/exec and directly navigates to its detail view."""
+        if not target_id:
+            return False
+        target_clean = target_id.lower().replace(".desktop", "").strip()
+        all_apps = apps_manager.get_all_apps(include_disabled=True)
+        # 1. Exact ID or clean ID match
+        for app in all_apps:
+            cur_id = (app.get("id") or "").lower()
+            clean_cur = cur_id.replace(".desktop", "").strip()
+            if target_clean == clean_cur or target_id.lower() == cur_id:
+                self._open_app_detail(app)
+                return True
+        # 2. Exec command match
+        for app in all_apps:
+            cur_exec = (app.get("exec") or "").lower()
+            if target_clean == cur_exec or target_clean in cur_exec.split():
+                self._open_app_detail(app)
+                return True
+        # 3. Name or path substring fallback
+        for app in all_apps:
+            cur_name = (app.get("name") or "").lower()
+            cur_path = (app.get("path") or "").lower()
+            if target_clean in cur_name or target_clean in cur_path:
+                self._open_app_detail(app)
+                return True
+        return False
+
     def _back_to_list(self):
         """Returns to the master applications list."""
         self.stack.setCurrentIndex(0)
@@ -670,9 +698,13 @@ class AppsView(QWidget):
         category = _(cat_key)
         is_disabled = bool(app.get("is_disabled", False))
 
-        # Core system apps check
+        # Core system apps check: Settings & Files
         clean_id = app_id.lower()
-        is_core_system = clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files")
+        is_core_system = (
+            clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files")
+            or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
+            or any(exec_cmd.lower().startswith(x) for x in ("vitre-settings", "vitre-files"))
+        )
 
         system_app_names = {
             "vitre-files": _("Vitre Files"),
@@ -710,10 +742,12 @@ class AppsView(QWidget):
 
         # Disable / Enable Button
         if is_core_system:
+            self.btn_toggle_disabled.setVisible(False)
             self.btn_toggle_disabled.setEnabled(False)
             self.btn_toggle_disabled.setText(_("Disable"))
             self.btn_toggle_disabled.setToolTip(_("System application cannot be modified or disabled"))
         else:
+            self.btn_toggle_disabled.setVisible(True)
             self.btn_toggle_disabled.setEnabled(True)
             self.btn_toggle_disabled.setText(_("Enable") if is_disabled else _("Disable"))
             self.btn_toggle_disabled.setToolTip(_("Enable") if is_disabled else _("Disable"))
@@ -773,7 +807,7 @@ class AppsView(QWidget):
             ok = apps_manager.force_stop_app(self.current_app)
             if ok:
                 QVitreAlert.information(
-                    parent=self.window(),
+                    parent=self,
                     title=_("Force Stop"),
                     message=_("Process terminated successfully"),
                     theme=self.theme
@@ -781,7 +815,7 @@ class AppsView(QWidget):
             self._populate_detail_view(self.current_app)
 
         alert = QVitreAlert.question(
-            parent=self.window(),
+            parent=self,
             title=_("Force Stop"),
             message=_("Are you sure you want to force stop '{name}'?").format(name=app_name),
             theme=self.theme
@@ -792,6 +826,14 @@ class AppsView(QWidget):
         if not self.current_app:
             return
         app_id = self.current_app.get("id", "")
+        clean_id = (app_id or "").replace(".desktop", "").strip().lower()
+        exec_cmd = (self.current_app.get("exec") or "").lower()
+        if (
+            clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files")
+            or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
+            or any(exec_cmd.startswith(x) for x in ("vitre-settings", "vitre-files"))
+        ):
+            return
         if self.current_app.get("is_disabled", False):
             apps_manager.enable_app(app_id)
             self.current_app["is_disabled"] = False
@@ -808,7 +850,7 @@ class AppsView(QWidget):
         def _do_clear():
             apps_manager.clear_app_data(self.current_app, clear_config=False)
             QVitreAlert.information(
-                parent=self.window(),
+                parent=self,
                 title=_("Clear Cache"),
                 message=_("Application cache cleared successfully"),
                 theme=self.theme
@@ -816,7 +858,7 @@ class AppsView(QWidget):
             self._populate_detail_view(self.current_app)
 
         alert = QVitreAlert.question(
-            parent=self.window(),
+            parent=self,
             title=_("Clear Cache"),
             message=_("Are you sure you want to clear cache for '{name}'?").format(name=app_name),
             theme=self.theme
@@ -831,7 +873,7 @@ class AppsView(QWidget):
         def _do_clear():
             apps_manager.clear_app_data(self.current_app, clear_config=True)
             QVitreAlert.information(
-                parent=self.window(),
+                parent=self,
                 title=_("Clear Data & Cache"),
                 message=_("Application data cleared successfully"),
                 theme=self.theme
@@ -840,7 +882,7 @@ class AppsView(QWidget):
 
         # Show prompt
         alert = QVitreAlert.question(
-            parent=self.window(),
+            parent=self,
             title=_("Clear Data & Cache"),
             message=_("Are you sure you want to clear cache and data for '{name}'?").format(name=app_name),
             theme=self.theme

@@ -14,6 +14,7 @@ Features:
 import sys
 import ctypes
 from pathlib import Path
+from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QStackedWidget,
@@ -764,40 +765,59 @@ class SettingsContentWidget(QWidget):
         "home": 0,
         "network": 1,
         "bluetooth": 2,
-        "appearance": 3,
-        "apps": 4,
-        "icons": 5,
-        "desktop": 6,
-        "panels": 7,
-        "display": 8,
-        "mouse": 9,
-        "shortcuts": 10,
-        "power": 11,
-        "sound": 12,
-        "language": 13,
-        "datetime": 14,
-        "users": 15,
+        "display": 3,
+        "sound": 4,
+        "mouse": 5,
+        "power": 6,
+        "appearance": 7,
+        "desktop": 8,
+        "panels": 9,
+        "icons": 10,
+        "apps": 11,
+        "shortcuts": 12,
+        "users": 13,
+        "language": 14,
+        "datetime": 15,
         "about": 16,
     }
 
-    def __init__(self, start_tab: str = "home", parent=None, theme=None):
+    def __init__(self, start_tab: str = "home", app_id: Optional[str] = None, parent=None, theme=None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("settingsContentWidget")
         self.setStyleSheet("QWidget#settingsContentWidget { background: transparent; }")
-        self.current_tab = start_tab if start_tab in self._TAB_INDEX else "home"
+        self._initial_app_id = app_id
+        if app_id:
+            self.current_tab = "apps"
+        else:
+            self.current_tab = start_tab if start_tab in self._TAB_INDEX else "home"
         self._nav_buttons = {}
+        self._category_labels = {}
+        self._nav_separators = []
         self._loaded_views = {}
         self._scroll_containers = {}
         self._init_ui()
-        self._select_tab(self.current_tab)
+        if self._initial_app_id:
+            self.open_app_detail(self._initial_app_id)
+        else:
+            self._select_tab(self.current_tab)
         bus.subscribe("theme_changed", self.update_theme)
+        bus.subscribe("open_settings_app", self.open_app_detail)
         subscribe(self.retranslate_ui)
         try:
             self.destroyed.connect(lambda: unsubscribe(self.retranslate_ui))
+            self.destroyed.connect(lambda: bus.unsubscribe("open_settings_app", self.open_app_detail))
         except Exception:
             pass
         cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
+
+    def open_app_detail(self, target_id: str) -> bool:
+        """Switches to the Applications tab and opens the specific application's detail page."""
+        self._select_tab("apps")
+        apps_view = self._get_or_create_view("apps")
+        if hasattr(apps_view, "open_app_by_id"):
+            return apps_view.open_app_by_id(target_id)
+        return False
 
     def contextMenuEvent(self, event):
         """Prevent unhandled context menu events from bubbling up to desktop."""
@@ -981,39 +1001,81 @@ class SettingsContentWidget(QWidget):
         sb_layout.setContentsMargins(8, 12, 8, 12)
         sb_layout.setSpacing(4)
 
-        nav_items = [
-            ("home", "home", "Home"),
-            ("network", "wifi", "Network & Internet"),
-            ("bluetooth", "bluetooth", "Bluetooth"),
-            ("appearance", "palette", "Appearance & Theme"),
-            ("apps", "grid", "Applications"),
-            ("icons", "app", "Icons"),
-            ("desktop", "layout", "Desktop & Panel"),
-            ("panels", "sliders", "Quick Settings & Notifications"),
-            ("display", "display", "Display & Resolution"),
-            ("mouse", "mouse", "Mouse & Touchpad"),
-            ("shortcuts", "keyboard", "Shortcuts"),
-            ("power", "battery", "Power Settings"),
-            ("sound", "volume_high", "Sound & PipeWire"),
-            ("language", "language", "Language & Input"),
-            ("datetime", "clock", "Date & Time"),
-            ("users", "user", "User Accounts"),
-            ("about", "info", "About Artan Linux"),
+        nav_structure = [
+            # 1: Ana Sayfa
+            ("item", "home", "home", "Home Page"),
+
+            # Kategori: Bağlantılar
+            ("category", "connections", "Connections"),
+            ("item", "network", "wifi", "Network & Internet"),
+            ("item", "bluetooth", "bluetooth", "Bluetooth"),
+
+            # Kategori: Cihazlar
+            ("category", "devices", "Devices"),
+            ("item", "display", "display", "Display"),
+            ("item", "sound", "volume_high", "Sound & PipeWire"),
+            ("item", "mouse", "mouse", "Mouse & Touchpad"),
+            ("item", "power", "battery", "Power Settings"),
+
+            # Kategori: Kişiselleştirme
+            ("category", "personalization", "Personalization"),
+            ("item", "appearance", "palette", "Appearance & Theme"),
+            ("item", "desktop", "layout", "Desktop & Panel"),
+            ("item", "panels", "sliders", "Quick Settings & Notifications"),
+            ("item", "icons", "app", "Icons"),
+
+            # Kategori: Uygulamalar
+            ("category", "applications", "Applications"),
+            ("item", "apps", "grid", "Applications"),
+            ("item", "shortcuts", "keyboard", "Shortcuts"),
+
+            # Kategori: Hesap
+            ("category", "account", "Account"),
+            ("item", "users", "user", "User Accounts"),
+
+            # Kategori: Yerelleştirme
+            ("category", "localization", "Localization"),
+            ("item", "language", "language", "Language & Input"),
+            ("item", "datetime", "clock", "Date & Time"),
+
+            # (en son) Artan Linux Hakkında
+            ("separator", None, None),
+            ("item", "about", "info", "About Artan Linux"),
         ]
 
-        self._nav_items_data = nav_items
-        for tab_id, icon_name, msgid in nav_items:
-            escaped_label = format_btn_text(_(msgid))
-            btn = QPushButton(f"  {escaped_label}")
-            btn.setObjectName("navBtn")
-            btn.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
-            btn.setToolTip(_(msgid))
-            btn.setIcon(SvgIconHelper.fixed_icon(icon_name, "#cbd5e1", 16))
-            btn.setIconSize(QSize(16, 16))
-            btn.setCursor(Qt.PointingHandCursor)
-            btn.clicked.connect(lambda checked=False, tid=tab_id: self._select_tab(tid))
-            self._nav_buttons[tab_id] = btn
-            sb_layout.addWidget(btn)
+        self._nav_structure = nav_structure
+        self._nav_items_data = [(elem[1], elem[2], elem[3]) for elem in nav_structure if elem[0] == "item"]
+
+        for elem in nav_structure:
+            kind = elem[0]
+            if kind == "category":
+                cat_id, cat_msgid = elem[1], elem[2]
+                lbl = QLabel(_(cat_msgid))
+                lbl.setObjectName(f"navCategory_{cat_id}")
+                lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+                self._category_labels[cat_id] = (lbl, cat_msgid)
+                sb_layout.addWidget(lbl)
+            elif kind == "separator":
+                sep = QFrame()
+                sep.setObjectName("navCategorySeparator")
+                sep.setFrameShape(QFrame.HLine)
+                sep.setFrameShadow(QFrame.Plain)
+                sep.setFixedHeight(1)
+                self._nav_separators.append(sep)
+                sb_layout.addWidget(sep)
+            elif kind == "item":
+                tab_id, icon_name, msgid = elem[1], elem[2], elem[3]
+                escaped_label = format_btn_text(_(msgid))
+                btn = QPushButton(f"  {escaped_label}")
+                btn.setObjectName("navBtn")
+                btn.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+                btn.setToolTip(_(msgid))
+                btn.setIcon(SvgIconHelper.fixed_icon(icon_name, "#cbd5e1", 16))
+                btn.setIconSize(QSize(16, 16))
+                btn.setCursor(Qt.PointingHandCursor)
+                btn.clicked.connect(lambda checked=False, tid=tab_id: self._select_tab(tid))
+                self._nav_buttons[tab_id] = btn
+                sb_layout.addWidget(btn)
 
         sb_layout.addStretch(1)
         self.sidebar_scroll.setWidget(self.sidebar_content)
@@ -1135,6 +1197,30 @@ class SettingsContentWidget(QWidget):
                     break
             btn.setIcon(SvgIconHelper.fixed_icon(icon_name, icon_col, 16))
 
+        # Category headers and separators styling
+        cat_col = tokens.get("text_muted", "#94a3b8")
+        cat_style = f"""
+            QLabel {{
+                color: {cat_col};
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+                background: transparent;
+                border: none;
+                margin-top: 10px;
+                margin-bottom: 2px;
+                padding-left: 10px;
+                padding-right: 10px;
+                text-align: {align};
+            }}
+        """
+        for lbl, _cat_msgid in getattr(self, "_category_labels", {}).values():
+            lbl.setStyleSheet(cat_style)
+
+        sep_col = tokens.get("card_border", "rgba(255, 255, 255, 0.08)")
+        for sep in getattr(self, "_nav_separators", []):
+            sep.setStyleSheet(f"background-color: {sep_col}; margin: 8px 10px 6px 10px; border: none;")
+
         # Search input styling
         input_bg = tokens["input_bg"]
         input_border = tokens["input_border"]
@@ -1251,6 +1337,31 @@ class SettingsContentWidget(QWidget):
                 icon_color = tokens["sidebar_btn_active_fg"] if is_active else tokens["sidebar_btn_fg"]
                 self._nav_buttons[tab_id].setIcon(SvgIconHelper.fixed_icon(icon_name, icon_color, 16))
 
+        # Retranslate category headers
+        cat_col = tokens.get("text_muted", "#94a3b8")
+        cat_style = f"""
+            QLabel {{
+                color: {cat_col};
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
+                background: transparent;
+                border: none;
+                margin-top: 10px;
+                margin-bottom: 2px;
+                padding-left: 10px;
+                padding-right: 10px;
+                text-align: {align};
+            }}
+        """
+        for cat_id, (lbl, cat_msgid) in getattr(self, "_category_labels", {}).items():
+            lbl.setText(_(cat_msgid))
+            lbl.setStyleSheet(cat_style)
+
+        sep_col = tokens.get("card_border", "rgba(255, 255, 255, 0.08)")
+        for sep in getattr(self, "_nav_separators", []):
+            sep.setStyleSheet(f"background-color: {sep_col}; margin: 8px 10px 6px 10px; border: none;")
+
         for tab_id, view_widget in list(self._loaded_views.items()):
             if hasattr(view_widget, "retranslate_ui"):
                 try:
@@ -1327,22 +1438,23 @@ class SettingsContentWidget(QWidget):
         self.search_results_layout.addWidget(header_lbl)
 
         search_index = [
-            ("network", _("Network & Internet"), "Wi-Fi, Ethernet, IP, DNS, VPN, Hotspot", "wifi"),
-            ("bluetooth", _("Bluetooth"), "Bluetooth, Pairing, BlueZ", "bluetooth"),
-            ("appearance", _("Appearance & Theme"), "Dark Theme, Light Theme, Wallpaper, Blur", "palette"),
+            ("home", _("Home Page"), "Ana Sayfa, Home, Overview, Başlangıç, Genel Bakış", "home"),
+            ("network", _("Network & Internet"), "Wi-Fi, Ethernet, IP, DNS, VPN, Hotspot, Bağlantılar, Ağ", "wifi"),
+            ("bluetooth", _("Bluetooth"), "Bluetooth, Pairing, BlueZ, Bağlantılar", "bluetooth"),
+            ("display", _("Display"), "Ekran, Monitor, Resolution, Hz, Scale, Night Light, HDR, Cihazlar, Çözünürlük", "display"),
+            ("sound", _("Sound & PipeWire"), "Volume, Speakers, Microphone, VU-Meter, PipeWire, Ses, Cihazlar", "volume_high"),
+            ("mouse", _("Mouse & Touchpad"), "Fare, Dokunmatik Alan, Touchpad, Mouse, Trackpad, Hassasiyet, Sensitivity, Pointer, USB Fare, Sol El, Sağ El, Çift Tıklama, Tap to Click, Natural Scrolling, Cihazlar", "mouse"),
+            ("power", _("Power Settings"), "Battery, Power Saver, Balanced, Performance, Güç, Pil, Cihazlar", "battery"),
+            ("appearance", _("Appearance & Theme"), "Dark Theme, Light Theme, Wallpaper, Blur, Görünüm, Tema, Kişiselleştirme", "palette"),
+            ("desktop", _("Desktop & Panel"), "Single Panel, Dual Panel, Dock, Taskbar, Masaüstü, Panel, Kişiselleştirme", "layout"),
+            ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings, Notifications, Hızlı Ayarlar, Bildirimler, Denetim Merkezi, Buton Sütun Sayısı, Tam Ekran Panel, Kişiselleştirme", "sliders"),
+            ("icons", _("Icons"), "Simgeler, Simge Teması, Icon Themes, Vitre Modern, Vitre Neon, Vitre Pastel, Klasör Simgeleri, Folder Icons, Desktop Icons, Kişiselleştirme", "app"),
             ("apps", _("Applications"), "Applications, Apps, Uygulamalar, Installed Apps, Clear Data, Force Stop, Cache", "grid"),
-            ("icons", _("Icons"), "Simgeler, Simge Teması, Icon Themes, Vitre Modern, Vitre Neon, Vitre Pastel, Klasör Simgeleri, Folder Icons, Desktop Icons", "app"),
-            ("desktop", _("Desktop & Panel"), "Single Panel, Dual Panel, Dock, Taskbar", "layout"),
-            ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings, Notifications, Hızlı Ayarlar, Bildirimler, Denetim Merkezi, Buton Sütun Sayısı, Tam Ekran Panel", "sliders"),
-            ("display", _("Display & Resolution"), "Monitor, Resolution, Hz, Scale, Night Light, HDR", "display"),
-            ("mouse", _("Mouse & Touchpad"), "Fare, Dokunmatik Alan, Touchpad, Mouse, Trackpad, Hassasiyet, Sensitivity, Pointer, USB Fare, Sol El, Sağ El, Çift Tıklama, Tap to Click, Natural Scrolling", "mouse"),
-            ("shortcuts", _("Shortcuts"), "Kısayollar, Klavye Kısayolları, Tuşlar, Shortcuts, Hotkeys, Keybindings, Super, Alt+Tab, Alt+F4, Ctrl+Alt+T, Workspaces, Pencereler, Tuş Kombinasyonları", "keyboard"),
-            ("power", _("Power Settings"), "Battery, Power Saver, Balanced, Performance", "battery"),
-            ("sound", _("Sound & PipeWire"), "Volume, Speakers, Microphone, VU-Meter, PipeWire", "volume_high"),
-            ("language", _("Language & Input"), "Language, Keyboard, Locale, TR-Q, TR-F", "language"),
-            ("datetime", _("Date & Time"), "Clock, NTP, Timezone, 24-Hour", "clock"),
-            ("users", _("User Accounts"), "Kullanıcılar, Şifre Değiştirme, Yeni Kullanıcı, Parola, Yetkiler, Users, Password, Accounts", "user"),
-            ("about", _("About Artan Linux"), "Artan Linux, Kernel, CPU, RAM, Specs, Onur Kol", "info"),
+            ("shortcuts", _("Shortcuts"), "Kısayollar, Klavye Kısayolları, Tuşlar, Shortcuts, Hotkeys, Keybindings, Super, Alt+Tab, Alt+F4, Ctrl+Alt+T, Workspaces, Pencereler, Tuş Kombinasyonları, Uygulamalar", "keyboard"),
+            ("users", _("User Accounts"), "Kullanıcılar, Şifre Değiştirme, Yeni Kullanıcı, Parola, Yetkiler, Users, Password, Accounts, Hesap", "user"),
+            ("language", _("Language & Input"), "Language, Keyboard, Locale, TR-Q, TR-F, Dil, Giriş, Klavye, Yerelleştirme", "language"),
+            ("datetime", _("Date & Time"), "Clock, NTP, Timezone, 24-Hour, Tarih, Saat, Saat Dilimi, Yerelleştirme", "clock"),
+            ("about", _("About Artan Linux"), "Artan Linux, Kernel, CPU, RAM, Specs, Onur Kol, Sistem Bilgisi, Hakkında", "info"),
         ]
 
         matches = 0
@@ -1429,18 +1541,19 @@ class SettingsContentWidget(QWidget):
         return card
 
 
-def create_settings_widget(start_tab: str = "home", theme=None) -> QWidget:
-    return SettingsContentWidget(start_tab=start_tab, theme=theme)
+def create_settings_widget(start_tab: str = "home", app_id: Optional[str] = None, theme=None) -> QWidget:
+    return SettingsContentWidget(start_tab=start_tab, app_id=app_id, theme=theme)
 
 
 class SettingsWindow(QMainWindow):
     """
     Standalone Vitre Settings Window Wrapper with Frosted Glass Aesthetics.
     """
-    def __init__(self, start_tab: str = "home", parent=None, theme=None):
+    def __init__(self, start_tab: str = "home", app_id: Optional[str] = None, parent=None, theme=None):
         super().__init__(parent)
         self.theme = theme or Theme(config)
-        self.current_tab = start_tab
+        self.current_tab = "apps" if app_id else start_tab
+        self._initial_app_id = app_id
 
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Window)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -1467,6 +1580,12 @@ class SettingsWindow(QMainWindow):
         self.setMinimumSize(400, 300)
         self.resize(1240, 720)
 
+    def open_app_detail(self, app_id: str) -> bool:
+        """Navigates to the app detail page in Settings."""
+        if hasattr(self, "content_widget") and hasattr(self.content_widget, "open_app_detail"):
+            return self.content_widget.open_app_detail(app_id)
+        return False
+
     def contextMenuEvent(self, event):
         """Prevent context menu from bubbling up to parent desktop."""
         event.accept()
@@ -1484,7 +1603,12 @@ class SettingsWindow(QMainWindow):
         self.title_bar = GlassTitleBar(self, theme=self.theme)
         root_layout.addWidget(self.title_bar)
 
-        self.content_widget = SettingsContentWidget(start_tab=self.current_tab, parent=self.central_widget, theme=self.theme)
+        self.content_widget = SettingsContentWidget(
+            start_tab=self.current_tab,
+            app_id=self._initial_app_id,
+            parent=self.central_widget,
+            theme=self.theme
+        )
         root_layout.addWidget(self.content_widget, 1)
 
     def update_theme(self, theme=None):

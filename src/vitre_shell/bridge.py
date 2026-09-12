@@ -40,6 +40,11 @@ class ServiceBridge(QObject):
         self._timer.timeout.connect(self.poll)
         self._timer.start()
 
+    def stop(self):
+        """Stops the recurring polling timer."""
+        if hasattr(self, "_timer") and self._timer and self._timer.isActive():
+            self._timer.stop()
+
     # ---- public API used by widgets ----
     def set_volume(self, value: int, show_osd: bool = False):
         # Varsayılan False — sadece klavye kısayolları True ile çağırır, slider/panel tekerleği OSD göstermez

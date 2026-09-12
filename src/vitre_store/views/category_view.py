@@ -144,7 +144,15 @@ class CategoryView(QWidget):
         self.search_header.update_theme(self.theme)
         for card in self._cards:
             card.update_theme(self.theme)
-        if self._empty_lbl:
-            mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-            col = "rgba(15, 23, 42, 0.45)" if mode == "light" else "rgba(255, 255, 255, 0.45)"
             self._empty_lbl.setStyleSheet(f"color: {col}; font-size: 13.5px; padding: 60px; background: transparent;")
+
+    def retranslate_ui(self, category: Optional[StoreCategory] = None):
+        """Retranslates category search placeholder and cards."""
+        if category:
+            self.search_header.search_input.setPlaceholderText(f"{_('Search in')} {category.title}...")
+        else:
+            self.search_header.retranslate_ui()
+        if self._empty_lbl:
+            self._empty_lbl.setText(_("No applications found matching your criteria."))
+        self.refresh_ui()
+

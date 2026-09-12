@@ -32,6 +32,9 @@ class StoreSidebar(QFrame):
         self._nav_buttons: Dict[StoreCategory, QPushButton] = {}
         self._current_category: StoreCategory = StoreCategory.DISCOVER
         self._badge_labels: Dict[StoreCategory, QLabel] = {}
+        self._text_labels: Dict[StoreCategory, QLabel] = {}
+        self.lbl_categories: Optional[QLabel] = None
+        self.lbl_manage: Optional[QLabel] = None
 
         self._init_ui()
         self.update_theme(self.theme)
@@ -46,7 +49,7 @@ class StoreSidebar(QFrame):
         root.addWidget(btn_discover)
 
         root.addSpacing(10)
-        self._add_section_header(_("Categories"))
+        self.lbl_categories = self._add_section_header(_("Categories"))
 
         # 2. Categories
         categories = [
@@ -63,7 +66,7 @@ class StoreSidebar(QFrame):
             root.addWidget(btn)
 
         root.addSpacing(10)
-        self._add_section_header(_("Manage"))
+        self.lbl_manage = self._add_section_header(_("Manage"))
 
         # 3. Installed & Updates
         for cat in (StoreCategory.INSTALLED, StoreCategory.UPDATES):
@@ -73,10 +76,11 @@ class StoreSidebar(QFrame):
         root.addStretch(1)
         self.update_badges()
 
-    def _add_section_header(self, text: str):
+    def _add_section_header(self, text: str) -> QLabel:
         lbl = QLabel(text.upper())
         lbl.setObjectName("storeSidebarHeader")
         self.layout().addWidget(lbl)
+        return lbl
 
     def _create_nav_btn(self, category: StoreCategory) -> QPushButton:
         btn = QPushButton(self)
@@ -103,9 +107,20 @@ class StoreSidebar(QFrame):
         btn_layout.addWidget(badge_lbl)
 
         self._badge_labels[category] = badge_lbl
+        self._text_labels[category] = txt_lbl
         btn.clicked.connect(lambda: self._on_nav_clicked(category))
         self._nav_buttons[category] = btn
         return btn
+
+    def retranslate_ui(self):
+        """Dynamically retranslates section headers and category titles."""
+        if hasattr(self, "lbl_categories") and self.lbl_categories:
+            self.lbl_categories.setText(_("Categories").upper())
+        if hasattr(self, "lbl_manage") and self.lbl_manage:
+            self.lbl_manage.setText(_("Manage").upper())
+        if hasattr(self, "_text_labels"):
+            for cat, lbl in self._text_labels.items():
+                lbl.setText(cat.title)
 
     def _on_nav_clicked(self, category: StoreCategory):
         self.set_active_category(category)
@@ -113,6 +128,7 @@ class StoreSidebar(QFrame):
 
     def set_active_category(self, category: StoreCategory):
         self._current_category = category
+
         for cat, btn in self._nav_buttons.items():
             is_active = (cat == category)
             btn.setProperty("active", is_active)
