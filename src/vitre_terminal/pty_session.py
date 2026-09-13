@@ -96,7 +96,7 @@ class PtySession(QObject):
                 env = os.environ.copy()
                 env["TERM"] = "xterm-256color"
                 env["COLORTERM"] = "truecolor"
-                env["LINOS_TERMINAL"] = "1.0.0"
+                env["VITRE_TERMINAL"] = "1.0.0"
                 env["PWD"] = cwd
                 env.update(self.custom_env)
 
@@ -172,7 +172,7 @@ class PtySession(QObject):
             env_vars = QProcess.systemEnvironment()
             env_vars.append("TERM=xterm-256color")
             env_vars.append("COLORTERM=truecolor")
-            env_vars.append("LINOS_TERMINAL=1.0.0")
+            env_vars.append("VITRE_TERMINAL=1.0.0")
             self._qprocess.setEnvironment(env_vars)
 
             self._qprocess.readyReadStandardOutput.connect(self._on_win_stdout)

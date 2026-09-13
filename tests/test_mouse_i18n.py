@@ -213,7 +213,7 @@ class TestMouseAndTouchpadI18n(unittest.TestCase):
         self.assertEqual(_("Vitre Light Aero"), "Vitre Light Aero (светлый)")
 
     def test_all_languages_mouse_coverage(self):
-        """Verify that all 68 mouse/touchpad/cursor keys are properly translated across all 30 languages."""
+        """Verify that all 68 mouse/touchpad/cursor keys are properly translated across all 36 languages."""
         keys = [
             'Detect', 'Display resolution, refresh rate, scaling and multi-monitor layout',
             'Mouse sensitivity, touchpad control and connected pointing devices',

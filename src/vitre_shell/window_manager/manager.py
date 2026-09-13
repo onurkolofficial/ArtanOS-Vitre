@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QWidget
 from src.vitre_shell.window_manager.container import VitreWindowContainer, WindowState, WindowAnimationOverlay
 
 # Applications that are restricted to a single window instance (Settings, Store, System Manager)
-SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitra-sysman", "vitre-sysman"}
+SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitre-sysman"}
 
 
 class VitreWindowManager(QObject):
@@ -65,7 +65,6 @@ class VitreWindowManager(QObject):
                 "vitre-terminal": lambda: _("Terminal"),
                 "vitre-files": lambda: _("Files"),
                 "vitre-store": lambda: _("Vitre Store"),
-                "vitra-sysman": lambda: _("System Manager"),
                 "vitre-sysman": lambda: _("System Manager"),
             }
             for container in list(self.containers):
@@ -102,12 +101,14 @@ class VitreWindowManager(QObject):
         """
         Opens an application in the embedded window host.
         - Single-instance apps (Settings, Store): if already open -> restores & brings to front.
+          The `force_new` flag is ignored for these apps: a second window is never created.
         - Multi-instance apps (Terminal, Files, etc.): creates a new window instance with staggered positioning.
         """
         existing_windows = self.get_windows_for_app(app_id, workspace=self.active_workspace)
 
-        # Single-instance apps rule (Ayarlar ve Mağaza: varsa o çalışma alanına geçilir ve odaklanır)
-        if not force_new and app_id in SINGLE_INSTANCE_APPS:
+        # Single-instance apps rule (Ayarlar ve Mağaza: varsa o çalışma alanına geçilir ve odaklanır;
+        # force_new bile verilse yeni pencere açılmaz)
+        if app_id in SINGLE_INSTANCE_APPS:
             all_existing = self.get_windows_for_app(app_id)
             if all_existing:
                 container = all_existing[-1]

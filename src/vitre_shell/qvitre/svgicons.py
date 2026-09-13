@@ -182,7 +182,6 @@ class SvgIconHelper:
     SVGS = {
         "artan": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
         "vitre": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
-        "linos": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
         "home": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "network": '<svg viewBox="0 0 24 24"><rect width="6" height="6" x="2" y="2" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="6" height="6" x="16" y="2" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="6" height="6" x="9" y="16" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M5 8v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M12 13v3"/></svg>',
         "chevron_up": '<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -224,7 +223,8 @@ class SvgIconHelper:
         "file_sheet": '<svg viewBox="0 0 24 24"><path fill="#10b981" fill-opacity="0.12" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#10b981" fill-opacity="0.25" stroke="#10b981" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#10b981"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">XLS</text></svg>',
         "file_slide": '<svg viewBox="0 0 24 24"><path fill="#f97316" fill-opacity="0.12" stroke="#f97316" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#f97316" fill-opacity="0.25" stroke="#f97316" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#f97316"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">PPT</text></svg>',
         "file_code": '<svg viewBox="0 0 24 24"><path fill="#8b5cf6" fill-opacity="0.12" stroke="#8b5cf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#8b5cf6" fill-opacity="0.25" stroke="#8b5cf6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#8b5cf6"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">&lt;/&gt;</text></svg>',
-        "file_text": '<svg viewBox="0 0 24 24"><path fill="#64748b" fill-opacity="0.12" stroke="#64748b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#64748b" fill-opacity="0.25" stroke="#64748b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" y1="12" x2="16" y2="12" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="15" x2="16" y2="15" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="18" x2="13" y2="18" stroke="#64748b" stroke-width="1.8" stroke-linecap="round"/></svg>',
+        "file_text": '<svg viewBox="0 0 24 24"><path fill="#334155" fill-opacity="0.12" stroke="#334155" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#334155" fill-opacity="0.25" stroke="#334155" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#334155"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">TXT</text></svg>',
+        "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1.1" fill="{stroke}"/><circle cx="14.5" cy="9.5" r="1.1" fill="{stroke}"/></svg>',
         "file_plain": '<svg viewBox="0 0 24 24"><path fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#94a3b8" fill-opacity="0.15" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "palette": '<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="{fill}"/><circle cx="17.5" cy="10.5" r=".5" fill="{fill}"/><circle cx="8.5" cy="7.5" r=".5" fill="{fill}"/><circle cx="6.5" cy="12.5" r=".5" fill="{fill}"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2Z"/></svg>',
         "layout": '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="3" y1="15" x2="21" y2="15" stroke="{stroke}" stroke-width="2"/></svg>',
@@ -253,6 +253,7 @@ class SvgIconHelper:
         "paste": '<svg viewBox="0 0 24 24"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><rect x="8" y="2" width="8" height="4" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
         "link": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
         "unlink": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5.16 11.75-1.72 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71"/><line x1="2" y1="2" x2="22" y2="22" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "pin": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.25" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 3h6v6l3 5H6l3-5z"/><line x1="12" y1="14" x2="12" y2="21" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="21" r="1" fill="{stroke}"/></svg>',
         "zap": '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "font": '<svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="4" x2="12" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="20" x2="15" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "keyboard": '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="6" y1="8" x2="6.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="8" x2="10.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="8" x2="14.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="18" y1="8" x2="18.01" y2="8" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="6" y1="12" x2="6.01" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="18" y1="12" x2="18.01" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="16" x2="14" y2="16" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -398,9 +399,14 @@ class SvgIconHelper:
         "vitre-terminal": "terminal",
         "vitre-store": "store",
         "vitre-files": "folder",
-        "vitra-sysman": "cpu",
-        "vitre-sysman": "cpu",
-        "sysman": "cpu",
+        "vitre-sysman": "sysman",
+        "sysman": "sysman",
+        "system-manager": "sysman",
+        "system_manager": "sysman",
+        "administrator": "sysman",
+        "task-manager": "sysman",
+        "gnome-system-monitor": "sysman",
+        "utilities-system-monitor": "sysman",
         "file_image": "image",
         "file_video": "video",
         "file_audio": "volume_high",
@@ -485,6 +491,7 @@ class SvgIconHelper:
         "file_plus": ["document-new", "text-x-generic", "accessories-text-editor"],
         "zap": ["application-x-executable", "system-run", "utilities-terminal"],
         "app": ["application-x-executable", "application-default-icon", "system-run"],
+        "sysman": ["utilities-system-monitor", "gnome-system-monitor", "system-monitor", "task-manager", "sysman", "vitre-sysman"],
     }
 
     # ----------------------------------------------------------------------- #
@@ -496,7 +503,7 @@ class SvgIconHelper:
         "vitre-default": {
             "id": "vitre-default",
             "name": "Vitre Modern",
-            "description": "Vitre glass aesthetics, refined cyan and balanced vector lines",
+            "description": "Solid filled interiors, bold matte surfaces and high-legibility badges",
             "accent": "#38bdf8",
             "badge": "Default",
             "colors": {
@@ -513,19 +520,20 @@ class SvgIconHelper:
                 "file_sheet": "#10b981",
                 "file_slide": "#f97316",
                 "file_code": "#8b5cf6",
-                "file_text": "#64748b",
+                "file_text": "#334155",
                 "file_plain": "#94a3b8",
                 "terminal": "#38bdf8",
                 "settings": "#38bdf8",
                 "trash": "#ef4444",
                 "zap": "#38bdf8",
                 "store": "#38bdf8",
+                "sysman": "#38bdf8",
             }
         },
         "vitre-neon": {
             "id": "vitre-neon",
             "name": "Vitre Neon",
-            "description": "Futuristic cyber colors, electric glow and high-contrast neon tones",
+            "description": "Classic Modern linework in futuristic neon colors, electric glow and high contrast",
             "accent": "#00f5d4",
             "badge": "Cyber / Neon",
             "colors": {
@@ -549,6 +557,7 @@ class SvgIconHelper:
                 "trash": "#ff0055",
                 "zap": "#fee440",
                 "store": "#00f5d4",
+                "sysman": "#c084fc",
             }
         },
         "vitre-pastel": {
@@ -571,13 +580,14 @@ class SvgIconHelper:
                 "file_sheet": "#6ee7b7",
                 "file_slide": "#fdba74",
                 "file_code": "#c084fc",
-                "file_text": "#94a3b8",
+                "file_text": "#64748b",
                 "file_plain": "#cbd5e1",
                 "terminal": "#94a3b8",
                 "settings": "#a78bfa",
                 "trash": "#fca5a5",
                 "zap": "#c084fc",
                 "store": "#93c5fd",
+                "sysman": "#a78bfa",
             }
         }
     }
@@ -597,19 +607,20 @@ class SvgIconHelper:
             "file_sheet": "#26a269",
             "file_slide": "#e66100",
             "file_code": "#9141ac",
-            "file_text": "#77767b",
+            "file_text": "#4a4a49",
             "file_plain": "#9a9996",
             "terminal": "#241f31",
             "settings": "#77767b",
             "trash": "#3584e4",
             "zap": "#e66100",
             "store": "#3584e4",
+            "sysman": "#3584e4",
         }
     }
 
     THEME_SVGS = {
         "vitre-neon": {
-            "folder": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="2" y1="11" x2="22" y2="11" stroke="{stroke}" stroke-width="1.6" stroke-dasharray="3 2"/><polygon points="12 14 14 16 10 16" fill="{fill}"/></svg>',
+            "folder": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="2" y1="11" x2="22" y2="11" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/></svg>',
             "image": '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="3" fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2"/><polygon points="3 17 8 11 13 16 17 12 21 16 21 21 3 21" fill="{fill}" fill-opacity="0.5"/><circle cx="8" cy="8" r="2.5" fill="{fill}" stroke="{stroke}" stroke-width="1"/></svg>',
             "video": '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3" fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2"/><polygon points="10 8 16 12 10 16" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/></svg>',
             "terminal": '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3" fill="#031503" stroke="{stroke}" stroke-width="2"/><polyline points="6 12 10 9 6 6" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/><line x1="12" y1="13" x2="17" y2="13" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -620,12 +631,34 @@ class SvgIconHelper:
             "file_doc": '<svg viewBox="0 0 24 24"><path fill="#00b4d8" fill-opacity="0.16" stroke="#00b4d8" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#00b4d8" stroke-width="2"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#00b4d8"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#031503" text-anchor="middle">DOC</text></svg>',
             "file_sheet": '<svg viewBox="0 0 24 24"><path fill="#00f5d4" fill-opacity="0.16" stroke="#00f5d4" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#00f5d4" stroke-width="2"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#00f5d4"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#031503" text-anchor="middle">XLS</text></svg>',
             "file_slide": '<svg viewBox="0 0 24 24"><path fill="#ff5400" fill-opacity="0.16" stroke="#ff5400" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#ff5400" stroke-width="2"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#ff5400"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#031503" text-anchor="middle">PPT</text></svg>',
-            "file_text": '<svg viewBox="0 0 24 24"><path fill="#72efdd" fill-opacity="0.16" stroke="#72efdd" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#72efdd" stroke-width="2"/><line x1="8" y1="13" x2="16" y2="13" stroke="#72efdd" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="17" x2="13" y2="17" stroke="#72efdd" stroke-width="2" stroke-linecap="round"/></svg>',
+            "file_text": '<svg viewBox="0 0 24 24"><path fill="#72efdd" fill-opacity="0.16" stroke="#72efdd" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#72efdd" stroke-width="2"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#72efdd"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#031503" text-anchor="middle">TXT</text></svg>',
+            "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1.1" fill="{stroke}"/><circle cx="14.5" cy="9.5" r="1.1" fill="{stroke}"/></svg>',
             "file_plain": '<svg viewBox="0 0 24 24"><path fill="#48cae4" fill-opacity="0.1" stroke="#48cae4" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#48cae4" stroke-width="2"/></svg>',
             "settings": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
             "home": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
             "trash": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="11" x2="14" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
             "store": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" d="M16 10a4 4 0 0 1-8 0"/></svg>',
+        },
+        "vitre-default": {
+            "folder": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#ffffff" fill-opacity="0.30" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/></svg>',
+            "folder_plus": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#ffffff" fill-opacity="0.30" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/><line x1="12" y1="12" x2="12" y2="17" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><line x1="9.5" y1="14.5" x2="14.5" y2="14.5" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>',
+            "home": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><rect x="9.5" y="13" width="5" height="9" rx="1.5" fill="#ffffff" stroke="{stroke}" stroke-width="1.5"/></svg>',
+            "trash": '<svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="15" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><rect x="4" y="3" width="16" height="3.5" rx="1.5" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><line x1="9" y1="10" x2="9" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="12" y1="10" x2="12" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="15" y1="10" x2="15" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+            "store": '<svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="16" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><path d="M8 6V4a4 4 0 0 1 8 0v2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13" r="2" fill="#ffffff"/></svg>',
+            "image": '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="4" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><circle cx="8.5" cy="8.5" r="2" fill="#ffffff"/><path d="M21 16l-4.5-4.5a2 2 0 0 0-2.8 0L6 19" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>',
+            "video": '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><circle cx="12" cy="12" r="3.5" fill="#ffffff"/><polygon points="11 10.5 14 12 11 13.5" fill="{fill}"/></svg>',
+            "terminal": '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4" fill="#0b1526" stroke="{stroke}" stroke-width="1.8"/><polyline points="7 10 10 12 7 14" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="14" x2="16" y2="14" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>',
+            "package": '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><line x1="12" y1="4" x2="12" y2="20" stroke="#ffffff" stroke-width="1.5"/><line x1="3" y1="10" x2="21" y2="10" stroke="#ffffff" stroke-width="1.5"/></svg>',
+            "settings": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2"/><circle cx="12" cy="12" r="3.6" fill="#ffffff" stroke="{stroke}" stroke-width="2"/><circle cx="12" cy="12" r="1.8" fill="{fill}"/><circle cx="12" cy="12" r="0.65" fill="#ffffff"/></svg>',
+            "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1" fill="#ffffff"/><circle cx="14.5" cy="9.5" r="1" fill="#ffffff"/></svg>',
+            "file_pdf": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#ef4444" stroke="#dc2626" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#dc2626" text-anchor="middle">PDF</text></svg>',
+            "file_doc": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#2563eb" stroke="#1d4ed8" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#1d4ed8" text-anchor="middle">DOC</text></svg>',
+            "file_sheet": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#10b981" stroke="#059669" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#059669" text-anchor="middle">XLS</text></svg>',
+            "file_slide": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#f97316" stroke="#ea580c" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#ea580c" text-anchor="middle">PPT</text></svg>',
+            "file_code": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#8b5cf6" stroke="#7c3aed" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="5" font-weight="900" fill="#7c3aed" text-anchor="middle">&lt;/&gt;</text></svg>',
+            "file_plus": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><line x1="8" y1="8" x2="16" y2="8" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="12" x2="14" y2="12" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="16" x2="11" y2="16" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+            "file_text": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#334155" stroke="#1e293b" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#1e293b" text-anchor="middle">TXT</text></svg>',
+            "file_plain": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.5"/><rect x="7" y="7" width="10" height="2" rx="1" fill="#ffffff"/><rect x="7" y="11" width="7" height="2" rx="1" fill="#ffffff"/></svg>',
         },
         "vitre-pastel": {
             "folder": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#ffffff" fill-opacity="0.35" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/></svg>',
@@ -639,7 +672,8 @@ class SvgIconHelper:
             "file_doc": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#93c5fd" stroke="#60a5fa" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#60a5fa" text-anchor="middle">DOC</text></svg>',
             "file_sheet": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#6ee7b7" stroke="#34d399" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#34d399" text-anchor="middle">XLS</text></svg>',
             "file_slide": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#fdba74" stroke="#fb923c" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#fb923c" text-anchor="middle">PPT</text></svg>',
-            "file_text": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.5"/><line x1="8" y1="8" x2="16" y2="8" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="12" x2="14" y2="12" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="8" y1="16" x2="11" y2="16" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+            "file_text": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#64748b" stroke="#475569" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#475569" text-anchor="middle">TXT</text></svg>',
+            "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1" fill="#ffffff"/><circle cx="14.5" cy="9.5" r="1" fill="#ffffff"/></svg>',
             "file_plain": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></svg>',
             "settings": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><path fill="{fill}" fill-opacity="0.4" stroke="{stroke}" stroke-width="1.5" stroke-linecap="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
             "home": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><rect x="9.5" y="13" width="5" height="9" rx="1.5" fill="#ffffff" stroke="{stroke}" stroke-width="1.5"/></svg>',
@@ -661,7 +695,8 @@ class SvgIconHelper:
             "file_sheet": '<svg viewBox="0 0 24 24"><path fill="#f6f5f4" stroke="#deddda" stroke-width="1.5" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#deddda"/><rect x="4" y="9" width="16" height="7" rx="1" fill="#26a269"/><text x="12" y="14.3" font-family="sans-serif" font-size="5" font-weight="bold" fill="#ffffff" text-anchor="middle">XLS</text></svg>',
             "file_slide": '<svg viewBox="0 0 24 24"><path fill="#f6f5f4" stroke="#deddda" stroke-width="1.5" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#deddda"/><rect x="4" y="9" width="16" height="7" rx="1" fill="#e66100"/><text x="12" y="14.3" font-family="sans-serif" font-size="5" font-weight="bold" fill="#ffffff" text-anchor="middle">PPT</text></svg>',
             "file_code": '<svg viewBox="0 0 24 24"><path fill="#f6f5f4" stroke="#deddda" stroke-width="1.5" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#deddda"/><rect x="4" y="9" width="16" height="7" rx="1" fill="#9141ac"/><text x="12" y="14.3" font-family="sans-serif" font-size="5" font-weight="bold" fill="#ffffff" text-anchor="middle">&lt;/&gt;</text></svg>',
-            "file_text": '<svg viewBox="0 0 24 24"><path fill="#f6f5f4" stroke="#deddda" stroke-width="1.5" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#deddda"/><line x1="8" y1="12" x2="16" y2="12" stroke="#77767b" stroke-width="1.5"/><line x1="8" y1="15" x2="16" y2="15" stroke="#77767b" stroke-width="1.5"/><line x1="8" y1="18" x2="13" y2="18" stroke="#77767b" stroke-width="1.5"/></svg>',
+            "file_text": '<svg viewBox="0 0 24 24"><path fill="#f6f5f4" stroke="#deddda" stroke-width="1.5" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#deddda"/><rect x="4" y="9" width="16" height="7" rx="1" fill="#4a4a49"/><text x="12" y="14.3" font-family="sans-serif" font-size="5" font-weight="bold" fill="#ffffff" text-anchor="middle">TXT</text></svg>',
+            "sysman": '<svg viewBox="0 0 24 24"><path fill="#3584e4" stroke="#1c71d8" stroke-width="1.5" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/></svg>',
             "file_plain": '<svg viewBox="0 0 24 24"><path fill="#f6f5f4" stroke="#deddda" stroke-width="1.5" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#deddda"/></svg>',
             "file_plus": '<svg viewBox="0 0 24 24"><path fill="#f6f5f4" stroke="#deddda" stroke-width="1.5" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#deddda"/><line x1="12" y1="12" x2="12" y2="17" stroke="#3584e4" stroke-width="1.8" stroke-linecap="round"/><line x1="9.5" y1="14.5" x2="14.5" y2="14.5" stroke="#3584e4" stroke-width="1.8" stroke-linecap="round"/></svg>',
             "store": '<svg viewBox="0 0 24 24"><path fill="#3584e4" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6" stroke="#ffffff" stroke-width="2"/><path fill="none" stroke="#ffffff" stroke-width="2" d="M16 10a4 4 0 0 1-8 0"/></svg>',
@@ -1067,7 +1102,7 @@ class SvgIconHelper:
         c = QColor(color)
         scale = size / 24.0
 
-        if name in ("artan", "vitre", "linos"):
+        if name in ("artan", "vitre"):
             path = QPainterPath()
             path.moveTo(12 * scale, 2 * scale)
             path.lineTo(2 * scale, 19.5 * scale)

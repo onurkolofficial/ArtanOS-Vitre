@@ -9,7 +9,8 @@ from typing import List, Dict, Any, Optional
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView
+    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
+    QApplication
 )
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
@@ -35,8 +36,11 @@ class NumericTableWidgetItem(QTableWidgetItem):
 class ProcessesView(QWidget):
     """
     Shows detailed system processes with sorting and termination.
+    Native (embedded) Vitre apps appear on top as process rows with their
+    application names (marked `native`), mirroring the Applications tab.
     """
     terminate_requested = Signal(int)  # (pid)
+    terminate_native_requested = Signal(str)  # (app_id) for native embedded apps
 
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
@@ -114,6 +118,9 @@ class ProcessesView(QWidget):
 
         layout.addWidget(self.table, 1)
 
+        # NOT: DEL için ayrıca QShortcut kullanılmıyor; keyPressEvent kabarcığı
+        # + VitreWindowContainer iletimi yeterli. İkisi birden çift diyalog açar.
+
     def set_processes(self, processes: List[Dict[str, Any]]):
         self._processes_data = processes
         self._refresh_table()
@@ -122,64 +129,116 @@ class ProcessesView(QWidget):
         self._filter_query = text.strip().lower()
         self._refresh_table()
 
+    def _proc_key(self, proc: Dict[str, Any]) -> str:
+        """Stabil seçim anahtarı: native satırlarda app_id, diğerlerinde pid."""
+        app_id = str(proc.get("app_id", "") or "").strip()
+        if app_id:
+            return f"app:{app_id.lower()}"
+        return f"pid:{proc.get('pid')}"
+
+    def _selected_key(self) -> Optional[str]:
+        curr_row = self.table.currentRow()
+        if 0 <= curr_row < self.table.rowCount():
+            name_item = self.table.item(curr_row, 1)
+            if name_item is not None:
+                stored = name_item.data(Qt.UserRole)
+                if stored:
+                    return str(stored)
+            pid_item = self.table.item(curr_row, 0)
+            if pid_item is not None:
+                return f"pid:{pid_item.text()}"
+        return None
+
     def _refresh_table(self):
         q = self._filter_query
         filtered = [
             p for p in self._processes_data
-            if not q or q in p["name"].lower() or q in str(p["pid"]) or q in p.get("user", "").lower()
+            if not q or q in str(p.get("name", "")).lower()
+            or q in str(p.get("app_id", "")).lower()
+            or q in str(p["pid"]) or q in p.get("user", "").lower()
         ]
 
         self.count_badge.setText(f"{len(filtered)} {_('All Processes')}")
 
-        # Preserve selection
-        curr_row = self.table.currentRow()
-        selected_pid = None
-        if 0 <= curr_row < self.table.rowCount():
-            pid_item = self.table.item(curr_row, 0)
-            if pid_item:
-                selected_pid = pid_item.text()
+        # Preserve selection (stabil anahtarla; PID tek başına benzersiz
+        # değildir çünkü native satırlar host PID'i paylaşır) + kaydırma konumu
+        selected_key = self._selected_key()
+        try:
+            v_scroll = self.table.verticalScrollBar().value()
+            h_scroll = self.table.horizontalScrollBar().value()
+        except Exception:
+            v_scroll, h_scroll = 0, 0
 
-        self.table.setSortingEnabled(False)
-        self.table.setRowCount(len(filtered))
-        reselect_row = -1
+        self.table.blockSignals(True)
+        try:
+            self.table.setSortingEnabled(False)
+            self.table.setRowCount(len(filtered))
 
-        for row, proc in enumerate(filtered):
-            pid = proc["pid"]
-            pid_item = NumericTableWidgetItem(str(pid), float(pid))
-            pid_item.setTextAlignment(Qt.AlignCenter)
-            if str(pid) == selected_pid:
-                reselect_row = row
+            for row, proc in enumerate(filtered):
+                pid = proc["pid"]
+                pid_item = NumericTableWidgetItem(str(pid), float(pid))
+                pid_item.setTextAlignment(Qt.AlignCenter)
 
-            name_item = QTableWidgetItem(proc["name"])
-            name_item.setFont(QFont("Inter", 9, QFont.Bold))
-            name_item.setIcon(SvgIconHelper.icon("terminal" if "sh" in proc["name"] else "cpu", "#64748b", 14))
+                name_item = QTableWidgetItem(proc["name"])
+                name_item.setData(Qt.UserRole, self._proc_key(proc))
+                name_item.setFont(QFont("Inter", 9, QFont.Bold))
+                if proc.get("native"):
+                    icon_name = str(proc.get("icon", "app") or "app")
+                    try:
+                        icon_col = SvgIconHelper.get_theme_color(icon_name, "#38bdf8")
+                    except Exception:
+                        icon_col = "#38bdf8"
+                    name_item.setIcon(SvgIconHelper.icon(icon_name, icon_col, 14))
+                else:
+                    name_item.setIcon(SvgIconHelper.icon("terminal" if "sh" in proc["name"] else "cpu", "#64748b", 14))
 
-            user_item = QTableWidgetItem(proc.get("user", "user"))
-            user_item.setTextAlignment(Qt.AlignCenter)
+                user_item = QTableWidgetItem(proc.get("user", "user"))
+                user_item.setTextAlignment(Qt.AlignCenter)
 
-            cpu_val = proc.get("cpu_percent", 0.0)
-            cpu_item = NumericTableWidgetItem(f"{cpu_val:.1f}%", cpu_val)
-            cpu_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                cpu_val = proc.get("cpu_percent", 0.0)
+                cpu_item = NumericTableWidgetItem(f"{cpu_val:.1f}%", cpu_val)
+                cpu_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
-            mem_mb = proc.get("mem_mb", 0.0)
-            mem_text = f"{mem_mb:.1f} MB" if mem_mb < 1024 else f"{mem_mb/1024.0:.2f} GB"
-            mem_item = NumericTableWidgetItem(mem_text, mem_mb)
-            mem_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                mem_mb = proc.get("mem_mb", 0.0)
+                mem_text = f"{mem_mb:.1f} MB" if mem_mb < 1024 else f"{mem_mb/1024.0:.2f} GB"
+                mem_item = NumericTableWidgetItem(mem_text, mem_mb)
+                mem_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
-            status_item = QTableWidgetItem(_(proc.get("status", "Running")))
-            status_item.setTextAlignment(Qt.AlignCenter)
+                status_item = QTableWidgetItem(_(proc.get("status", "Running")))
+                status_item.setTextAlignment(Qt.AlignCenter)
 
-            self.table.setItem(row, 0, pid_item)
-            self.table.setItem(row, 1, name_item)
-            self.table.setItem(row, 2, user_item)
-            self.table.setItem(row, 3, cpu_item)
-            self.table.setItem(row, 4, mem_item)
-            self.table.setItem(row, 5, status_item)
-            self.table.setRowHeight(row, 32)
+                self.table.setItem(row, 0, pid_item)
+                self.table.setItem(row, 1, name_item)
+                self.table.setItem(row, 2, user_item)
+                self.table.setItem(row, 3, cpu_item)
+                self.table.setItem(row, 4, mem_item)
+                self.table.setItem(row, 5, status_item)
+                self.table.setRowHeight(row, 32)
 
-        self.table.setSortingEnabled(True)
-        if reselect_row >= 0:
-            self.table.selectRow(reselect_row)
+            self.table.setSortingEnabled(True)
+            # Sıralama satırların görsel sırasını değiştirebileceğinden,
+            # önceden hesaplanan indeksle değil stabil anahtarla yeniden seç.
+            if selected_key is not None:
+                for row in range(self.table.rowCount()):
+                    item = self.table.item(row, 1)
+                    if item is not None and str(item.data(Qt.UserRole) or "") == selected_key:
+                        self.table.selectRow(row)
+                        break
+                    # Geri uyumluluk: UserRole yoksa PID ile eşleştir
+                    if item is None:
+                        pid_item = self.table.item(row, 0)
+                        if pid_item is not None and f"pid:{pid_item.text()}" == selected_key:
+                            self.table.selectRow(row)
+                            break
+        finally:
+            self.table.blockSignals(False)
+
+        try:
+            self.table.verticalScrollBar().setValue(v_scroll)
+            self.table.horizontalScrollBar().setValue(h_scroll)
+        except Exception:
+            pass
+        self._on_selection_changed()
 
     def _on_selection_changed(self):
         has_sel = len(self.table.selectedItems()) > 0
@@ -194,8 +253,29 @@ class ProcessesView(QWidget):
         if not pid_item or not name_item:
             return
 
-        pid = int(pid_item.text())
+        try:
+            pid = int(pid_item.text())
+        except Exception:
+            return
         name = name_item.text()
+
+        # Native satırlar host PID'i paylaşır: pencere kapatma ile sonlandır.
+        selected_app_id = None
+        try:
+            stored = name_item.data(Qt.UserRole)
+            if stored and str(stored).startswith("app:"):
+                selected_app_id = str(stored)[4:]
+        except Exception:
+            selected_app_id = None
+        entry = None
+        if selected_app_id:
+            for p in self._processes_data:
+                try:
+                    if str(p.get("app_id", "") or "").lower() == selected_app_id:
+                        entry = p
+                        break
+                except Exception:
+                    continue
 
         # Shared desktop confirm dialog (hareket ettirilebilir)
         alert = QVitreAlert.question(
@@ -207,7 +287,46 @@ class ProcessesView(QWidget):
             danger=True,
             movable=True,
         )
-        alert.accepted.connect(lambda pid=pid: self.terminate_requested.emit(pid))
+        if entry is not None and entry.get("native"):
+            app_id = str(entry.get("app_id", "") or name)
+            alert.accepted.connect(lambda app_id=app_id: self.terminate_native_requested.emit(app_id))
+        else:
+            alert.accepted.connect(lambda pid=pid: self.terminate_requested.emit(pid))
+
+    def _action_delete(self):
+        """DEL tuşu / pencere kapsayıcısı için: seçili işlemi sonlandırma diyaloğu."""
+        try:
+            fw = QApplication.focusWidget()
+            if fw is not None and hasattr(fw, "hasFocus") and fw.hasFocus():
+                from PySide6.QtWidgets import QLineEdit as _LE
+                if isinstance(fw, _LE) and not fw.isReadOnly():
+                    return
+        except Exception:
+            pass
+        if self.table.currentRow() < 0 and not self.table.selectedItems():
+            return
+        if not self.btn_end_proc.isEnabled():
+            # Seçim yoksa diyalog açma
+            if self.table.currentRow() < 0:
+                return
+        self._on_end_process_clicked()
+
+    def keyPressEvent(self, event):
+        try:
+            if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace, Qt.Key.Key_Back):
+                fw = QApplication.focusWidget()
+                if fw is not None:
+                    from PySide6.QtWidgets import QLineEdit as _LE
+                    if isinstance(fw, _LE) and fw.hasFocus() and not fw.isReadOnly():
+                        super().keyPressEvent(event)
+                        return
+                if self.table.currentRow() >= 0 or self.table.selectedItems():
+                    self._on_end_process_clicked()
+                    event.accept()
+                    return
+        except Exception:
+            pass
+        super().keyPressEvent(event)
 
     def update_theme(self, theme):
         self.theme = theme

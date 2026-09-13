@@ -105,6 +105,7 @@ class IconPackCard(QFrame):
             ("video", "Video"),
             ("volume_high", "Audio"),
             ("package", "Archive"),
+            ("file_text", "Text"),
             ("file_code", "Code"),
             ("terminal", "Terminal"),
         ]

@@ -5,8 +5,9 @@ Integrates sidebar, application views, hardware dashboards, background collector
 and frosted glass window menu with configurable update intervals (1s, 3s, 5s, 10s).
 """
 
+import os
 import sys
-from typing import Optional
+from typing import Dict, List, Optional
 
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget,
@@ -42,6 +43,7 @@ class SysmanContentWidget(QWidget):
 
         # Background collector thread (default 1.0 second update, detached from widget tree)
         self.collector = SystemMetricsCollector(interval_sec=1.0, parent=None)
+        self.collector.set_native_app_provider(self._native_apps_provider)
 
         self._current_interval = 1.0
         self._init_ui()
@@ -229,9 +231,57 @@ class SysmanContentWidget(QWidget):
 
         # Termination actions
         self.view_apps.terminate_requested.connect(self.collector.kill_process)
+        self.view_apps.terminate_native_requested.connect(self._on_terminate_native_app)
         self.view_processes.terminate_requested.connect(self.collector.kill_process)
+        self.view_processes.terminate_native_requested.connect(self._on_terminate_native_app)
         self.view_services.service_action_requested.connect(self.collector.toggle_service)
         self.view_startup.startup_action_requested.connect(self._on_startup_action)
+
+    def _action_delete(self):
+        """Pencere kapsayıcısının DEL iletimi: aktif sekmedeki diyaloğu açar.
+
+        VitreWindowContainer.keyPressEvent DEL'i içerik widget'a iletir;
+        arama kutusunda yazı yazılıyorsa metin silme korunur.
+        """
+        try:
+            from PySide6.QtWidgets import QApplication as _QApp, QLineEdit as _LE
+            fw = _QApp.focusWidget()
+            if fw is not None and isinstance(fw, _LE) and fw.hasFocus() and not fw.isReadOnly():
+                return
+        except Exception:
+            pass
+        try:
+            idx = self.stack.currentIndex()
+        except Exception:
+            return
+        try:
+            if idx == 0 and hasattr(self.view_apps, "_action_delete"):
+                self.view_apps._action_delete()
+            elif idx == 1 and hasattr(self.view_processes, "_action_delete"):
+                self.view_processes._action_delete()
+            elif idx == 3 and hasattr(self.view_services, "_action_delete"):
+                self.view_services._action_delete()
+        except Exception:
+            pass
+
+    def keyPressEvent(self, event):
+        """Standalone modda DEL kabarcıklanması: odakta tablo yoksa da çalışır."""
+        try:
+            if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace, Qt.Key.Key_Back):
+                from PySide6.QtWidgets import QApplication as _QApp, QLineEdit as _LE
+                fw = _QApp.focusWidget()
+                if fw is not None and isinstance(fw, _LE) and fw.hasFocus() and not fw.isReadOnly():
+                    super().keyPressEvent(event)
+                    return
+                # Görünüm kendi tablosunda seçim varsa zaten işlemiştir;
+                # burada yalnızca olay kabardıysa (başka odakta) ele al.
+                before = event.isAccepted()
+                self._action_delete()
+                event.accept()
+                return
+        except Exception:
+            pass
+        super().keyPressEvent(event)
 
     def _on_category_selected(self, category_id: str):
         mapping = {
@@ -266,26 +316,107 @@ class SysmanContentWidget(QWidget):
             except Exception:
                 pass
 
-        # Sidebar badge
-        self.sidebar.set_badge("system", f"{cpu_pct:.0f}%")
-
     def _on_applications_updated(self, apps: list):
         self.view_apps.set_applications(apps)
-        self.sidebar.set_badge("apps", str(len(apps)))
 
     def _on_processes_updated(self, procs: list):
         self.view_processes.set_processes(procs)
-        self.sidebar.set_badge("processes", str(len(procs)))
 
     def _on_services_updated(self, services: list):
         self.view_services.set_services(services)
-        self.sidebar.set_badge("services", str(len(services)))
 
     def _on_startup_updated(self, entries: list):
         self.view_startup.set_entries(entries or [])
+
+    def _get_window_manager(self):
+        """Returns the hosting VitreWindowManager for embedded instances (None standalone).
+
+        The desktop shell exposes it as `window_manager`, while embedded
+        containers carry `_window_manager`; both are accepted.
+        """
+        def _pick(obj):
+            try:
+                for attr in ("_window_manager", "window_manager"):
+                    wm = getattr(obj, attr, None)
+                    if wm is not None and hasattr(wm, "containers"):
+                        return wm
+            except Exception:
+                pass
+            return None
+
         try:
-            enabled_count = sum(1 for e in (entries or []) if e.get("enabled"))
-            self.sidebar.set_badge("startup", str(enabled_count))
+            wm = _pick(self.window())
+            if wm is not None:
+                return wm
+        except Exception:
+            pass
+        # Fallback: walk up the parent chain (container-embedded hosts).
+        try:
+            obj = self.parent()
+            while obj is not None:
+                wm = _pick(obj)
+                if wm is not None:
+                    return wm
+                obj = obj.parent() if hasattr(obj, "parent") else None
+        except Exception:
+            pass
+        return None
+
+    def _native_apps_provider(self) -> List[Dict]:
+        """Exposes embedded native apps as process-application rows.
+
+        Runs in the collector thread: plain data only, no GUI access.
+        Application list shows friendly names, process list keeps OS names.
+        """
+        try:
+            wm = self._get_window_manager()
+            if wm is None:
+                return []
+            containers = list(getattr(wm, "containers", []) or [])
+        except Exception:
+            return []
+        friendly = {
+            "vitre-files": (_("Vitre Files"), "folder"),
+            "vitre-terminal": (_("Vitre Terminal"), "terminal"),
+            "vitre-settings": (_("Settings"), "settings"),
+            "vitre-store": (_("Vitre Store"), "store"),
+            "vitre-sysman": (_("System Manager"), "sysman"),
+        }
+        entries = []
+        try:
+            pid = os.getpid()
+        except Exception:
+            pid = 0
+        for c in containers:
+            try:
+                app_id = str(getattr(c, "app_id", "") or "")
+                if not app_id:
+                    continue
+                name, icon = friendly.get(
+                    app_id,
+                    (str(getattr(c, "title", "") or app_id),
+                     str(getattr(c, "icon_name", "") or "app")),
+                )
+                entries.append({
+                    "pid": pid,
+                    "name": name,
+                    "app_id": app_id,
+                    "icon": icon,
+                })
+            except Exception:
+                continue
+        return entries
+
+    def _on_terminate_native_app(self, app_id: str):
+        """Closes a native embedded app's windows; its row vanishes on instant refresh."""
+        try:
+            wm = self._get_window_manager()
+            if wm is not None and app_id:
+                wm.close_app(app_id)
+        except Exception:
+            pass
+        try:
+            self.collector.refresh_now()
         except Exception:
             pass
 
@@ -467,10 +598,15 @@ class _SysmanStandaloneTitleBar(QFrame):
         self.main_layout.setContentsMargins(12, 0, 8, 0)
         self.main_layout.setSpacing(8)
 
-        icon_lbl = QLabel(self)
-        icon_lbl.setFixedSize(18, 18)
-        icon_lbl.setPixmap(SvgIconHelper.pixmap("cpu", "#38bdf8", 16))
-        self.main_layout.addWidget(icon_lbl)
+        self.icon_lbl = QLabel(self)
+        self.icon_lbl.setFixedSize(18, 18)
+        self._refresh_icon()
+        self.main_layout.addWidget(self.icon_lbl)
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("icon_theme_changed", self._on_icon_theme_changed)
+        except Exception:
+            pass
 
         self.title_lbl = QLabel(_("System Manager"), self)
         self.title_lbl.setStyleSheet("font-weight: 700; font-size: 13px;")
@@ -505,6 +641,17 @@ class _SysmanStandaloneTitleBar(QFrame):
         self.main_layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         self._drag_pos = None
+
+    def _refresh_icon(self):
+        """Simge paketi temasına bağlı sysman simgesini yeniden çizer."""
+        try:
+            color = SvgIconHelper.get_theme_color("sysman", "#38bdf8")
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("sysman", color, 16))
+        except Exception:
+            pass
+
+    def _on_icon_theme_changed(self, *args):
+        self._refresh_icon()
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
@@ -598,7 +745,7 @@ class VitreSysmanWindow(QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
-        enable_window_blur(self, "vitra-sysman")
+        enable_window_blur(self, "vitre-sysman")
 
     def closeEvent(self, event):
         if hasattr(self, "content_widget") and self.content_widget:

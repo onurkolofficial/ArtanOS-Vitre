@@ -313,13 +313,18 @@ def build_package(pkg: dict, version: str = DEB_VERSION):
 
     installed_size = calculate_size_kb(data_dir)
 
+    extra_fields = ""
+    if pkg.get("replaces"):
+        extra_fields += f"Replaces: {pkg['replaces']}\n"
+    if pkg.get("conflicts"):
+        extra_fields += f"Conflicts: {pkg['conflicts']}\n"
     control_content = f"""Package: {pkg_name}
 Version: {version}
 Section: {pkg['section']}
 Priority: optional
 Architecture: all
 Depends: {pkg['depends']}
-Installed-Size: {installed_size}
+{extra_fields}Installed-Size: {installed_size}
 Maintainer: Artan Linux Core Team <dev@artanlinux.org>
 Homepage: https://github.com/onurkolofficial/ArtanOS-Vitre
 Description: {pkg['summary']}

@@ -20,15 +20,15 @@ class DockContainer(QWidget):
         self.dock_layout.setSpacing(6)
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 import json
                 app_info = json.loads(raw)
@@ -42,9 +42,9 @@ class DockContainer(QWidget):
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 import json
                 app_info = json.loads(raw)
@@ -223,7 +223,7 @@ class QVitrePanel(QVitreWindow):
             app_map[f"{a['id']}.desktop"] = a
         matched = []
         for pid in pinned:
-            cleaned = pid.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+            cleaned = pid.replace(".desktop", "").replace("org.gnome.", "").lower()
             if pid in app_map:
                 matched.append(app_map[pid])
             elif cleaned in app_map:

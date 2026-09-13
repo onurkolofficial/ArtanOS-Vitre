@@ -250,12 +250,6 @@ BUILTIN_THEMES: Dict[str, Dict[str, Any]] = {
     }
 }
 
-# Compatibility aliases
-BUILTIN_THEMES["linos-dark"] = BUILTIN_THEMES["vitre-dark"]
-BUILTIN_THEMES["linos-cyberpunk"] = BUILTIN_THEMES["vitre-cyberpunk"]
-BUILTIN_THEMES["linos-light"] = BUILTIN_THEMES["vitre-light"]
-
-
 class ThemeResolver:
     """Resolves and builds full ANSI color arrays and QColor maps for themes."""
     
@@ -268,7 +262,7 @@ class ThemeResolver:
             base["id"] = "custom"
             base["name"] = custom_data.get("name", "Özel Tema")
             return base
-        return BUILTIN_THEMES.get(theme_id, BUILTIN_THEMES.get("vitre-dark", BUILTIN_THEMES.get("linos-dark")))
+        return BUILTIN_THEMES.get(theme_id, BUILTIN_THEMES["vitre-dark"])
 
     @staticmethod
     def get_ansi_colors(theme: Dict[str, Any]) -> List[QColor]:

@@ -194,7 +194,7 @@ class TestIconsViewAndThemes(unittest.TestCase):
         self.assertIsNotNone(card_def)
         self.assertEqual(card_def.title_lbl.text(), "Vitre Modern")
         self.assertIn("Varsayılan", card_def.badge_lbl.text())
-        self.assertIn("cam estetiği", card_def.desc_lbl.text())
+        self.assertIn("dolu modern yüzeyler", card_def.desc_lbl.text())
 
         # Test system theme selection pill in Turkish
         view._update_selection_indicators("system:Adwaita")
@@ -220,7 +220,7 @@ class TestIconsViewAndThemes(unittest.TestCase):
         self.assertIsNotNone(card_def)
         self.assertEqual(card_def.title_lbl.text(), "Vitre Modern")
         self.assertIn("Default", card_def.badge_lbl.text())
-        self.assertIn("glass aesthetics", card_def.desc_lbl.text())
+        self.assertIn("Solid filled interiors", card_def.desc_lbl.text())
 
         # Test system theme selection pill in English
         view._update_selection_indicators("system:Adwaita")

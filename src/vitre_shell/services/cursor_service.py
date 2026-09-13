@@ -151,6 +151,8 @@ class CursorService(QObject):
 
         # 1. Standard Cursors
         self._cursors_cache["arrow"] = self._render_arrow_cursor()
+        self._cursors_cache["uparrow"] = self._render_uparrow_cursor()
+        self._cursors_cache["up_arrow"] = self._cursors_cache["uparrow"]
         self._cursors_cache["pointer"] = self._render_pointer_cursor()
         self._cursors_cache["hand"] = self._cursors_cache["pointer"]
         self._cursors_cache["ibeam"] = self._render_ibeam_cursor()
@@ -167,6 +169,17 @@ class CursorService(QObject):
         self._cursors_cache["cross"] = self._render_cross_cursor()
         self._cursors_cache["openhand"] = self._render_openhand_cursor()
         self._cursors_cache["closedhand"] = self._render_closedhand_cursor()
+        # Eksik standart imleçler: tüm temalara uyarlanmış vektör karşılıklar
+        self._cursors_cache["blank"] = self._render_blank_cursor()
+        self._cursors_cache["split_h"] = self._render_split_h_cursor()
+        self._cursors_cache["split_v"] = self._render_split_v_cursor()
+        self._cursors_cache["split_hor"] = self._cursors_cache["split_h"]
+        self._cursors_cache["split_ver"] = self._cursors_cache["split_v"]
+        self._cursors_cache["whatsthis"] = self._render_whatsthis_cursor()
+        self._cursors_cache["whats_this"] = self._cursors_cache["whatsthis"]
+        self._cursors_cache["drag_copy"] = self._render_drag_copy_cursor()
+        self._cursors_cache["drag_move"] = self._render_drag_move_cursor()
+        self._cursors_cache["drag_link"] = self._render_drag_link_cursor()
 
         # 2. Pre-render 36 Launching Animation Frames
         for i in range(self.NUM_FRAMES):
@@ -523,7 +536,7 @@ class CursorService(QObject):
         return QCursor(pix, int(cx), int(cy))
 
     def _render_size_all_cursor(self) -> QCursor:
-        """Renders 4-way move cursor (✥)."""
+        """Renders 4-way move cursor (+) unified plus with arrowheads, theme-adapted."""
         s = self._size
         canvas_size = int(s * 1.5)
         pix = QPixmap(canvas_size, canvas_size)
@@ -534,38 +547,76 @@ class CursorService(QObject):
         scale = s / 28.0
         cols = self._get_theme_colors()
         cx, cy = canvas_size / 2.0, canvas_size / 2.0
+        bw = cols.get("border_width", 1.3)
 
-        for rot in (0, 90, 180, 270):
-            painter.save()
-            painter.translate(cx, cy)
-            painter.rotate(rot)
+        # Birleşik artı (+) gövde: yatay + dikey şerit, tek path olarak
+        arm_len = 12.5 * scale
+        arm_w = 3.4 * scale
+        head_len = 5.2 * scale
+        head_w = 9.0 * scale
 
-            t_path = QPainterPath()
-            t_path.moveTo(0, -13 * scale)
-            t_path.lineTo(-4.5 * scale, -7.5 * scale)
-            t_path.lineTo(-1.8 * scale, -7.5 * scale)
-            t_path.lineTo(-1.8 * scale, -2.5 * scale)
-            t_path.lineTo(1.8 * scale, -2.5 * scale)
-            t_path.lineTo(1.8 * scale, -7.5 * scale)
-            t_path.lineTo(4.5 * scale, -7.5 * scale)
-            t_path.closeSubpath()
+        plus_path = QPainterPath()
+        # Dikey kol (üst ok başı hariç gövde)
+        plus_path.moveTo(cx - arm_w / 2, cy - arm_len + head_len)
+        plus_path.lineTo(cx - arm_w / 2, cy + arm_len - head_len)
+        plus_path.lineTo(cx + arm_w / 2, cy + arm_len - head_len)
+        plus_path.lineTo(cx + arm_w / 2, cy - arm_len + head_len)
+        plus_path.closeSubpath()
+        # Yatay kol
+        h_path = QPainterPath()
+        h_path.moveTo(cx - arm_len + head_len, cy - arm_w / 2)
+        h_path.lineTo(cx + arm_len - head_len, cy - arm_w / 2)
+        h_path.lineTo(cx + arm_len - head_len, cy + arm_w / 2)
+        h_path.lineTo(cx - arm_len + head_len, cy + arm_w / 2)
+        h_path.closeSubpath()
+        plus_path = plus_path.united(h_path)
 
-            shadow_path = QPainterPath(t_path)
-            shadow_path.translate(1.0, 1.0)
-            painter.fillPath(shadow_path, cols["shadow"])
+        # 4 yön ok başları (üst/alt/sol/sağ üçgenler)
+        heads = QPainterPath()
+        # Üst
+        t = QPainterPath()
+        t.moveTo(cx, cy - arm_len)
+        t.lineTo(cx - head_w / 2, cy - arm_len + head_len)
+        t.lineTo(cx + head_w / 2, cy - arm_len + head_len)
+        t.closeSubpath()
+        heads = heads.united(t)
+        # Alt
+        t = QPainterPath()
+        t.moveTo(cx, cy + arm_len)
+        t.lineTo(cx - head_w / 2, cy + arm_len - head_len)
+        t.lineTo(cx + head_w / 2, cy + arm_len - head_len)
+        t.closeSubpath()
+        heads = heads.united(t)
+        # Sol
+        t = QPainterPath()
+        t.moveTo(cx - arm_len, cy)
+        t.lineTo(cx - arm_len + head_len, cy - head_w / 2)
+        t.lineTo(cx - arm_len + head_len, cy + head_w / 2)
+        t.closeSubpath()
+        heads = heads.united(t)
+        # Sağ
+        t = QPainterPath()
+        t.moveTo(cx + arm_len, cy)
+        t.lineTo(cx + arm_len - head_len, cy - head_w / 2)
+        t.lineTo(cx + arm_len - head_len, cy + head_w / 2)
+        t.closeSubpath()
+        heads = heads.united(t)
 
-            bw = cols.get("border_width", 1.3)
-            pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
-            painter.setPen(pen)
-            painter.setBrush(QBrush(cols["body_start"]))
-            painter.drawPath(t_path)
+        full_path = plus_path.united(heads)
 
-            painter.restore()
+        shadow_path = QPainterPath(full_path)
+        shadow_path.translate(1.0, 1.5)
+        painter.fillPath(shadow_path, cols["shadow"])
 
-        # Center dot
-        painter.setPen(QPen(cols["border"], 1.2 * scale))
+        pen = QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(QBrush(cols["body_start"]))
+        painter.drawPath(full_path)
+
+        # Merkez vurgu noktası (tema accent)
+        painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(cols["accent"]))
-        painter.drawEllipse(QPoint(int(cx), int(cy)), int(2.5 * scale), int(2.5 * scale))
+        painter.drawEllipse(QPoint(int(cx), int(cy)), max(2, int(2.2 * scale)), max(2, int(2.2 * scale)))
 
         painter.end()
         return QCursor(pix, int(cx), int(cy))
@@ -625,9 +676,9 @@ class CursorService(QObject):
         return QCursor(pix, int(cx), int(cy))
 
     def _render_openhand_cursor(self) -> QCursor:
-        """Renders modern aerodynamic open hand cursor for draggable surfaces."""
+        """Renders improved open-hand (taşıma/sürükleme öncesi) cursor, theme-adapted."""
         s = self._size
-        canvas_size = int(s * 1.5)
+        canvas_size = int(s * 1.6)
         pix = QPixmap(canvas_size, canvas_size)
         pix.fill(Qt.transparent)
 
@@ -637,47 +688,59 @@ class CursorService(QObject):
         cols = self._get_theme_colors()
         scale = s / 28.0
         bw = cols.get("border_width", 1.4)
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+
+        # Avuç + 4 parmak + başparmak: canvas içine sığan dengeli el formu
+        # Ölçüler canvas merkezine göre normalize edildi (taşma yok)
+        w = 20 * scale
+        h = 24 * scale
+        x0, y0 = cx - w / 2, cy - h / 2 + 1 * scale
 
         base_path = QPainterPath()
-        base_path.moveTo(6 * scale, 22 * scale)
-        # Thumb
-        base_path.lineTo(3 * scale, 17 * scale)
-        base_path.lineTo(0.5 * scale, 13.5 * scale)
-        base_path.lineTo(1 * scale, 10 * scale)
-        base_path.lineTo(3.5 * scale, 9.5 * scale)
-        base_path.lineTo(7 * scale, 12.5 * scale)
-        # Index finger
-        base_path.lineTo(7.5 * scale, 5 * scale)
-        base_path.lineTo(9.5 * scale, 3 * scale)
-        base_path.lineTo(11.5 * scale, 4.5 * scale)
-        base_path.lineTo(12 * scale, 11 * scale)
-        # Middle finger
-        base_path.lineTo(13 * scale, 2.5 * scale)
-        base_path.lineTo(15 * scale, 1 * scale)
-        base_path.lineTo(17 * scale, 2.5 * scale)
-        base_path.lineTo(17 * scale, 11 * scale)
-        # Ring finger
-        base_path.lineTo(18 * scale, 4 * scale)
-        base_path.lineTo(20 * scale, 2.8 * scale)
-        base_path.lineTo(22 * scale, 4.5 * scale)
-        base_path.lineTo(22 * scale, 12 * scale)
-        # Pinky finger
-        base_path.lineTo(23.5 * scale, 7.5 * scale)
-        base_path.lineTo(25.5 * scale, 6.5 * scale)
-        base_path.lineTo(27 * scale, 8.5 * scale)
-        base_path.lineTo(26 * scale, 16 * scale)
-        base_path.lineTo(22 * scale, 21 * scale)
-        base_path.lineTo(15 * scale, 22.5 * scale)
-        base_path.lineTo(6 * scale, 22 * scale)
+        # Başparmak (sol)
+        base_path.moveTo(x0 + 1 * scale, y0 + 16 * scale)
+        base_path.cubicTo(x0 - 1 * scale, y0 + 13 * scale,
+                          x0 - 0.5 * scale, y0 + 10 * scale,
+                          x0 + 2 * scale, y0 + 9 * scale)
+        base_path.lineTo(x0 + 5 * scale, y0 + 11.5 * scale)
+        # İşaret parmağı
+        base_path.lineTo(x0 + 5.2 * scale, y0 + 3.5 * scale)
+        base_path.cubicTo(x0 + 5.2 * scale, y0 + 1.2 * scale,
+                          x0 + 8.2 * scale, y0 + 1.2 * scale,
+                          x0 + 8.2 * scale, y0 + 3.8 * scale)
+        base_path.lineTo(x0 + 8.4 * scale, y0 + 9.5 * scale)
+        # Orta parmak (en uzun)
+        base_path.lineTo(x0 + 9.6 * scale, y0 + 1.0 * scale)
+        base_path.cubicTo(x0 + 9.8 * scale, y0 - 1.2 * scale,
+                          x0 + 12.8 * scale, y0 - 1.2 * scale,
+                          x0 + 12.8 * scale, y0 + 1.2 * scale)
+        base_path.lineTo(x0 + 12.6 * scale, y0 + 9.5 * scale)
+        # Yüzük parmağı
+        base_path.lineTo(x0 + 13.8 * scale, y0 + 2.5 * scale)
+        base_path.cubicTo(x0 + 14.0 * scale, y0 + 0.5 * scale,
+                          x0 + 17.0 * scale, y0 + 0.5 * scale,
+                          x0 + 16.8 * scale, y0 + 3.0 * scale)
+        base_path.lineTo(x0 + 16.4 * scale, y0 + 10.5 * scale)
+        # Serçe parmak (kısa, sağa yatık)
+        base_path.lineTo(x0 + 17.6 * scale, y0 + 6.0 * scale)
+        base_path.cubicTo(x0 + 17.8 * scale, y0 + 4.2 * scale,
+                          x0 + 20.4 * scale, y0 + 4.5 * scale,
+                          x0 + 20.0 * scale, y0 + 6.8 * scale)
+        base_path.lineTo(x0 + 18.8 * scale, y0 + 14 * scale)
+        base_path.cubicTo(x0 + 18.2 * scale, y0 + 19 * scale,
+                          x0 + 15.0 * scale, y0 + 22 * scale,
+                          x0 + 10.0 * scale, y0 + 22 * scale)
+        base_path.lineTo(x0 + 4.5 * scale, y0 + 21.5 * scale)
+        base_path.cubicTo(x0 + 1.5 * scale, y0 + 20.5 * scale,
+                          x0 + 0.5 * scale, y0 + 18.5 * scale,
+                          x0 + 1 * scale, y0 + 16 * scale)
         base_path.closeSubpath()
 
-        # Shadow
         sh = QPainterPath(base_path)
         sh.translate(1.5, 2.0)
         painter.fillPath(sh, cols["shadow"])
 
-        # Body Gradient
-        grad = QLinearGradient(0, 0, 27 * scale, 22 * scale)
+        grad = QLinearGradient(x0, y0, x0 + w, y0 + h)
         grad.setColorAt(0.0, cols["body_start"])
         grad.setColorAt(1.0, cols["body_end"])
 
@@ -685,27 +748,29 @@ class CursorService(QObject):
         painter.setBrush(QBrush(grad))
         painter.drawPath(base_path)
 
-        # Inner crease lines between fingers
+        # Parmak ayrım çizgileri (iç detay, tema kenarlığı ile)
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(cols["border"], max(0.9, (bw - 0.2) * scale), Qt.SolidLine, Qt.RoundCap))
-        
-        c1 = QPainterPath()
-        c1.moveTo(12 * scale, 11 * scale)
-        c1.lineTo(12 * scale, 14.5 * scale)
-        painter.drawPath(c1)
-        
-        c2 = QPainterPath()
-        c2.moveTo(17 * scale, 11 * scale)
-        c2.lineTo(17 * scale, 15 * scale)
-        painter.drawPath(c2)
+        painter.setPen(QPen(cols["border"], max(0.8, (bw - 0.3) * scale), Qt.SolidLine, Qt.RoundCap))
+        for fx in (x0 + 8.4 * scale, x0 + 12.6 * scale, x0 + 16.4 * scale):
+            seg = QPainterPath()
+            seg.moveTo(fx, y0 + 9.5 * scale)
+            seg.lineTo(fx - 0.2 * scale, y0 + 13.5 * scale)
+            painter.drawPath(seg)
+        # Avuç içi yön çizgisi (sürükleme hissi)
+        palm = QPainterPath()
+        palm.moveTo(x0 + 6 * scale, y0 + 17.5 * scale)
+        palm.cubicTo(x0 + 9 * scale, y0 + 19 * scale,
+                     x0 + 12 * scale, y0 + 19 * scale,
+                     x0 + 15 * scale, y0 + 17.5 * scale)
+        painter.drawPath(palm)
 
         painter.end()
-        return QCursor(pix, int(13 * scale), int(13 * scale))
+        return QCursor(pix, int(cx), int(cy))
 
     def _render_closedhand_cursor(self) -> QCursor:
-        """Renders modern aerodynamic closed grabbing hand (fist) for drag scroll / grab."""
+        """Renders improved closed grabbing hand (sol tuş basılı sürükleme), theme-adapted."""
         s = self._size
-        canvas_size = int(s * 1.5)
+        canvas_size = int(s * 1.6)
         pix = QPixmap(canvas_size, canvas_size)
         pix.fill(Qt.transparent)
 
@@ -715,39 +780,42 @@ class CursorService(QObject):
         cols = self._get_theme_colors()
         scale = s / 28.0
         bw = cols.get("border_width", 1.4)
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
 
+        w = 20 * scale
+        h = 21 * scale
+        x0, y0 = cx - w / 2, cy - h / 2 + 2 * scale
+
+        # Yumruk formu: üstte 4 boğum kubbesi, altta sarılı başparmak
         base_path = QPainterPath()
-        base_path.moveTo(6 * scale, 21 * scale)
-        base_path.lineTo(3 * scale, 16 * scale)
-        base_path.lineTo(2 * scale, 12.5 * scale)
-        base_path.lineTo(3.5 * scale, 10 * scale)
-        base_path.lineTo(6.5 * scale, 9.5 * scale)
-        base_path.lineTo(9.5 * scale, 11 * scale)
-        base_path.lineTo(10 * scale, 8 * scale)
-        base_path.lineTo(12.5 * scale, 6.5 * scale)
-        base_path.lineTo(14.5 * scale, 7.5 * scale)
-        base_path.lineTo(15 * scale, 6 * scale)
-        base_path.lineTo(17.5 * scale, 5.5 * scale)
-        base_path.lineTo(19.5 * scale, 7 * scale)
-        base_path.lineTo(20 * scale, 6.5 * scale)
-        base_path.lineTo(22 * scale, 6.5 * scale)
-        base_path.lineTo(23.5 * scale, 8.5 * scale)
-        base_path.lineTo(24.5 * scale, 9.5 * scale)
-        base_path.lineTo(25.5 * scale, 11.5 * scale)
-        base_path.lineTo(25 * scale, 14 * scale)
-        base_path.lineTo(24 * scale, 17 * scale)
-        base_path.lineTo(20 * scale, 21 * scale)
-        base_path.lineTo(15 * scale, 22 * scale)
-        base_path.lineTo(6 * scale, 21 * scale)
+        base_path.moveTo(x0 + 2 * scale, y0 + 18 * scale)
+        base_path.cubicTo(x0 - 0.5 * scale, y0 + 15 * scale,
+                          x0 - 0.5 * scale, y0 + 11 * scale,
+                          x0 + 2.5 * scale, y0 + 9.5 * scale)
+        # 4 boğum (üst yaylar)
+        for i, bx in enumerate([3.2, 7.0, 10.8, 14.2]):
+            bx_abs = x0 + bx * scale
+            bw_seg = 3.6 * scale
+            base_path.cubicTo(bx_abs - 0.5 * scale, y0 + 5.5 * scale,
+                              bx_abs, y0 + 4.2 * scale,
+                              bx_abs + bw_seg / 2, y0 + 4.2 * scale)
+            base_path.cubicTo(bx_abs + bw_seg, y0 + 4.2 * scale,
+                              bx_abs + bw_seg + 0.3 * scale, y0 + 5.8 * scale,
+                              bx_abs + bw_seg - 0.2 * scale, y0 + 8.0 * scale)
+        base_path.lineTo(x0 + 19 * scale, y0 + 10 * scale)
+        base_path.cubicTo(x0 + 20.5 * scale, y0 + 12 * scale,
+                          x0 + 19.5 * scale, y0 + 16 * scale,
+                          x0 + 16.5 * scale, y0 + 18.5 * scale)
+        base_path.cubicTo(x0 + 13.5 * scale, y0 + 20.5 * scale,
+                          x0 + 6.0 * scale, y0 + 20.5 * scale,
+                          x0 + 2 * scale, y0 + 18 * scale)
         base_path.closeSubpath()
 
-        # Shadow
         sh = QPainterPath(base_path)
         sh.translate(1.5, 2.0)
         painter.fillPath(sh, cols["shadow"])
 
-        # Body Gradient
-        grad = QLinearGradient(0, 0, 25 * scale, 22 * scale)
+        grad = QLinearGradient(x0, y0, x0 + w, y0 + h)
         grad.setColorAt(0.0, cols["body_start"])
         grad.setColorAt(1.0, cols["body_end"])
 
@@ -755,27 +823,207 @@ class CursorService(QObject):
         painter.setBrush(QBrush(grad))
         painter.drawPath(base_path)
 
-        # Inner crease lines (thumb wrap and finger joints)
+        # Boğum ayrımları + sarılı başparmak çizgisi
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(cols["border"], max(0.9, (bw - 0.2) * scale), Qt.SolidLine, Qt.RoundCap))
-        
-        d1 = QPainterPath()
-        d1.moveTo(3.5 * scale, 10 * scale)
-        d1.cubicTo(6 * scale, 12 * scale, 8 * scale, 13 * scale, 11 * scale, 14 * scale)
-        painter.drawPath(d1)
-        
-        f1 = QPainterPath()
-        f1.moveTo(14.5 * scale, 7.5 * scale)
-        f1.lineTo(14 * scale, 14 * scale)
-        painter.drawPath(f1)
-
-        f2 = QPainterPath()
-        f2.moveTo(19.5 * scale, 7 * scale)
-        f2.lineTo(19 * scale, 14 * scale)
-        painter.drawPath(f2)
+        painter.setPen(QPen(cols["border"], max(0.8, (bw - 0.3) * scale), Qt.SolidLine, Qt.RoundCap))
+        for bx in [6.6, 10.4, 14.0]:
+            seg = QPainterPath()
+            seg.moveTo(x0 + bx * scale, y0 + 5.2 * scale)
+            seg.lineTo(x0 + (bx - 0.3) * scale, y0 + 11.5 * scale)
+            painter.drawPath(seg)
+        thumb = QPainterPath()
+        thumb.moveTo(x0 + 2.5 * scale, y0 + 9.5 * scale)
+        thumb.cubicTo(x0 + 6 * scale, y0 + 11.5 * scale,
+                      x0 + 10 * scale, y0 + 12.5 * scale,
+                      x0 + 14 * scale, y0 + 12.0 * scale)
+        painter.drawPath(thumb)
+        # Kavrama vurgusu: alt yay
+        grip = QPainterPath()
+        grip.moveTo(x0 + 5 * scale, y0 + 16.5 * scale)
+        grip.cubicTo(x0 + 9 * scale, y0 + 18.0 * scale,
+                     x0 + 12 * scale, y0 + 18.0 * scale,
+                     x0 + 15.5 * scale, y0 + 16.0 * scale)
+        painter.setPen(QPen(cols["accent"], max(1.0, 1.1 * scale), Qt.SolidLine, Qt.RoundCap))
+        painter.drawPath(grip)
 
         painter.end()
-        return QCursor(pix, int(13 * scale), int(13 * scale))
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_uparrow_cursor(self) -> QCursor:
+        """Renders UpArrow cursor (ince yukarı ok), theme-adapted."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+        path = QPainterPath()
+        path.moveTo(cx, cy - 11 * scale)
+        path.lineTo(cx - 5 * scale, cy - 5 * scale)
+        path.lineTo(cx - 2 * scale, cy - 5 * scale)
+        path.lineTo(cx - 2 * scale, cy + 11 * scale)
+        path.lineTo(cx + 2 * scale, cy + 11 * scale)
+        path.lineTo(cx + 2 * scale, cy - 5 * scale)
+        path.lineTo(cx + 5 * scale, cy - 5 * scale)
+        path.closeSubpath()
+        sh = QPainterPath(path)
+        sh.translate(1.0, 1.5)
+        painter.fillPath(sh, cols["shadow"])
+        bw = cols.get("border_width", 1.3)
+        painter.setPen(QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(QBrush(cols["body_start"]))
+        painter.drawPath(path)
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_blank_cursor(self) -> QCursor:
+        """Fully transparent cursor for BlankCursor."""
+        pix = QPixmap(8, 8)
+        pix.fill(Qt.transparent)
+        return QCursor(pix, 0, 0)
+
+    def _render_split_h_cursor(self) -> QCursor:
+        """Horizontal split resize (çift ok + orta çizgi), theme-adapted."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+        bw = cols.get("border_width", 1.3)
+        # Orta ayırıcı çizgi
+        painter.setPen(QPen(cols["border"], max(1.2, 1.6 * scale), Qt.DashLine, Qt.RoundCap))
+        painter.drawLine(int(cx), int(cy - 12 * scale), int(cx), int(cy + 12 * scale))
+        for sign in (-1, 1):
+            t = QPainterPath()
+            t.moveTo(cx + sign * 11 * scale, cy)
+            t.lineTo(cx + sign * 5 * scale, cy - 4.5 * scale)
+            t.lineTo(cx + sign * 5 * scale, cy + 4.5 * scale)
+            t.closeSubpath()
+            sh = QPainterPath(t)
+            sh.translate(1.0, 1.0)
+            painter.fillPath(sh, cols["shadow"])
+            painter.setPen(QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.setBrush(QBrush(cols["body_start"]))
+            painter.drawPath(t)
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_split_v_cursor(self) -> QCursor:
+        """Vertical split resize, theme-adapted."""
+        s = self._size
+        canvas_size = int(s * 1.5)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        cx, cy = canvas_size / 2.0, canvas_size / 2.0
+        bw = cols.get("border_width", 1.3)
+        painter.setPen(QPen(cols["border"], max(1.2, 1.6 * scale), Qt.DashLine, Qt.RoundCap))
+        painter.drawLine(int(cx - 12 * scale), int(cy), int(cx + 12 * scale), int(cy))
+        for sign in (-1, 1):
+            t = QPainterPath()
+            t.moveTo(cx, cy + sign * 11 * scale)
+            t.lineTo(cx - 4.5 * scale, cy + sign * 5 * scale)
+            t.lineTo(cx + 4.5 * scale, cy + sign * 5 * scale)
+            t.closeSubpath()
+            sh = QPainterPath(t)
+            sh.translate(1.0, 1.0)
+            painter.fillPath(sh, cols["shadow"])
+            painter.setPen(QPen(cols["border"], max(1.0, bw * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.setBrush(QBrush(cols["body_start"]))
+            painter.drawPath(t)
+        painter.end()
+        return QCursor(pix, int(cx), int(cy))
+
+    def _badge_circle(self, painter, cx, cy, r, cols):
+        painter.setPen(QPen(cols["border"], max(1.0, 1.2 * (self._size / 28.0))))
+        grad = QLinearGradient(cx - r, cy - r, cx + r, cy + r)
+        grad.setColorAt(0.0, cols["body_start"])
+        grad.setColorAt(1.0, cols["body_end"])
+        painter.setBrush(QBrush(grad))
+        painter.drawEllipse(QPoint(int(cx), int(cy)), int(r), int(r))
+
+    def _render_whatsthis_cursor(self) -> QCursor:
+        """Arrow + '?' badge (WhatsThis), theme-adapted."""
+        base = self._render_arrow_cursor()
+        s = self._size
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+        pm = base.pixmap().copy()
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        cx, cy = pm.width() - 11 * scale, pm.height() - 11 * scale
+        r = 8 * scale
+        self._badge_circle(painter, cx, cy, r, cols)
+        painter.setPen(QPen(cols["accent"], max(1.4, 2.0 * scale), Qt.SolidLine, Qt.RoundCap))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawText(int(cx - r), int(cy - r), int(2 * r), int(2 * r), Qt.AlignCenter, "?")
+        painter.end()
+        return QCursor(pm, 2, 2)
+
+    def _render_drag_copy_cursor(self) -> QCursor:
+        """Arrow + '+' badge (DragCopy), theme-adapted."""
+        base = self._render_arrow_cursor()
+        scale = self._size / 28.0
+        cols = self._get_theme_colors()
+        pm = base.pixmap().copy()
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        cx, cy = pm.width() - 11 * scale, pm.height() - 11 * scale
+        r = 8 * scale
+        self._badge_circle(painter, cx, cy, r, cols)
+        painter.setPen(QPen(cols["accent"], max(1.4, 2.0 * scale), Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(int(cx - 3.5 * scale), int(cy), int(cx + 3.5 * scale), int(cy))
+        painter.drawLine(int(cx), int(cy - 3.5 * scale), int(cx), int(cy + 3.5 * scale))
+        painter.end()
+        return QCursor(pm, 2, 2)
+
+    def _render_drag_move_cursor(self) -> QCursor:
+        """Arrow + 4-way mini badge (DragMove), theme-adapted."""
+        base = self._render_arrow_cursor()
+        scale = self._size / 28.0
+        cols = self._get_theme_colors()
+        pm = base.pixmap().copy()
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        cx, cy = pm.width() - 11 * scale, pm.height() - 11 * scale
+        r = 8 * scale
+        self._badge_circle(painter, cx, cy, r, cols)
+        painter.setPen(QPen(cols["accent"], max(1.2, 1.6 * scale), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawLine(int(cx - 4 * scale), int(cy), int(cx + 4 * scale), int(cy))
+        painter.drawLine(int(cx), int(cy - 4 * scale), int(cx), int(cy + 4 * scale))
+        for dx, dy in ((-4, 0), (4, 0), (0, -4), (0, 4)):
+            painter.drawPoint(int(cx + dx * scale), int(cy + dy * scale))
+        painter.end()
+        return QCursor(pm, 2, 2)
+
+    def _render_drag_link_cursor(self) -> QCursor:
+        """Arrow + link badge (DragLink), theme-adapted."""
+        base = self._render_arrow_cursor()
+        scale = self._size / 28.0
+        cols = self._get_theme_colors()
+        pm = base.pixmap().copy()
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        cx, cy = pm.width() - 11 * scale, pm.height() - 11 * scale
+        r = 8 * scale
+        self._badge_circle(painter, cx, cy, r, cols)
+        painter.setPen(QPen(cols["accent"], max(1.2, 1.6 * scale), Qt.SolidLine, Qt.RoundCap))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawEllipse(QRectF(cx - 4.5 * scale, cy - 2.5 * scale, 5 * scale, 5 * scale))
+        painter.drawEllipse(QRectF(cx - 0.5 * scale, cy - 2.5 * scale, 5 * scale, 5 * scale))
+        painter.end()
+        return QCursor(pm, 2, 2)
 
     def _render_launch_frame(self, rotation_deg: float) -> QCursor:
         """
@@ -968,8 +1216,9 @@ class CursorService(QObject):
     def cursor(self, shape_or_name: Union[Qt.CursorShape, str] = "arrow") -> QCursor:
         """
         Returns the themed vector QCursor for any Qt.CursorShape or string name.
-        Supports: arrow, pointer/hand, ibeam, size_hor, size_ver, size_fdiag,
-        size_bdiag, size_all/move, busy/wait, forbidden, cross, openhand, closedhand.
+        Supports: arrow, uparrow, pointer/hand, ibeam, size_hor/ver/fdiag/bdiag/all,
+        split_h/v, blank, whatsthis, drag_copy/move/link, busy/wait, forbidden,
+        cross, openhand, closedhand.
         """
         self._ensure_cache()
         if QApplication.instance() is None:
@@ -981,11 +1230,22 @@ class CursorService(QObject):
             name = shape_or_name.lower().replace("-", "_")
             aliases = {
                 "drag_scroll": "closedhand",
-                "drag": "closedhand",
+                "drag": "drag_move",
                 "grab": "openhand",
                 "grabbing": "closedhand",
                 "open_hand": "openhand",
                 "closed_hand": "closedhand",
+                "uparrow": "uparrow",
+                "up_arrow": "uparrow",
+                "whats_this": "whatsthis",
+                "whats-this": "whatsthis",
+                "split_hor": "split_h",
+                "split_ver": "split_v",
+                "splith": "split_h",
+                "splitv": "split_v",
+                "copy": "drag_copy",
+                "link": "drag_link",
+                "moves": "drag_move",
             }
             name = aliases.get(name, name)
             if name in self._cursors_cache:
@@ -993,7 +1253,7 @@ class CursorService(QObject):
         elif isinstance(shape_or_name, Qt.CursorShape):
             mapping = {
                 Qt.CursorShape.ArrowCursor: "arrow",
-                Qt.CursorShape.UpArrowCursor: "arrow",
+                Qt.CursorShape.UpArrowCursor: "uparrow",
                 Qt.CursorShape.PointingHandCursor: "pointer",
                 Qt.CursorShape.IBeamCursor: "ibeam",
                 Qt.CursorShape.WaitCursor: "busy",
@@ -1007,6 +1267,13 @@ class CursorService(QObject):
                 Qt.CursorShape.SizeAllCursor: "size_all",
                 Qt.CursorShape.OpenHandCursor: "openhand",
                 Qt.CursorShape.ClosedHandCursor: "closedhand",
+                Qt.CursorShape.BlankCursor: "blank",
+                Qt.CursorShape.SplitVCursor: "split_v",
+                Qt.CursorShape.SplitHCursor: "split_h",
+                Qt.CursorShape.WhatsThisCursor: "whatsthis",
+                Qt.CursorShape.DragCopyCursor: "drag_copy",
+                Qt.CursorShape.DragMoveCursor: "drag_move",
+                Qt.CursorShape.DragLinkCursor: "drag_link",
             }
             key = mapping.get(shape_or_name, "arrow")
             if key == "launch" and self._frames_cache:
@@ -1027,11 +1294,13 @@ class CursorService(QObject):
         if shape in (
             Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeVerCursor,
             Qt.CursorShape.SizeFDiagCursor, Qt.CursorShape.SizeBDiagCursor,
-            Qt.CursorShape.SizeAllCursor
+            Qt.CursorShape.SizeAllCursor, Qt.CursorShape.SplitVCursor,
+            Qt.CursorShape.SplitHCursor
         ):
             return True
         # Check against cached custom resize cursors by pixmap cacheKey
-        for name in ("size_hor", "size_ver", "size_fdiag", "size_bdiag", "size_all"):
+        for name in ("size_hor", "size_ver", "size_fdiag", "size_bdiag", "size_all",
+                     "split_h", "split_v", "drag_move"):
             cached = self._cursors_cache.get(name)
             if cached is not None:
                 if cur == cached or (not cur.pixmap().isNull() and cur.pixmap().cacheKey() == cached.pixmap().cacheKey()):
@@ -1092,8 +1361,24 @@ class CursorService(QObject):
                                 role = "ibeam"
                             else:
                                 role = "arrow"
-                        elif shape in (Qt.CursorShape.ArrowCursor, Qt.CursorShape.UpArrowCursor):
+                        elif shape == Qt.CursorShape.ArrowCursor:
                             role = "arrow"
+                        elif shape == Qt.CursorShape.UpArrowCursor:
+                            role = "uparrow"
+                        elif shape == Qt.CursorShape.BlankCursor:
+                            role = "blank"
+                        elif shape == Qt.CursorShape.SplitHCursor:
+                            role = "split_h"
+                        elif shape == Qt.CursorShape.SplitVCursor:
+                            role = "split_v"
+                        elif shape == Qt.CursorShape.WhatsThisCursor:
+                            role = "whatsthis"
+                        elif shape == Qt.CursorShape.DragCopyCursor:
+                            role = "drag_copy"
+                        elif shape == Qt.CursorShape.DragMoveCursor:
+                            role = "drag_move"
+                        elif shape == Qt.CursorShape.DragLinkCursor:
+                            role = "drag_link"
                         elif shape == Qt.CursorShape.PointingHandCursor or isinstance(widget, (QAbstractButton, QComboBox)):
                             role = "pointer"
                         elif shape == Qt.CursorShape.IBeamCursor or isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)):
@@ -1171,6 +1456,7 @@ class CursorService(QObject):
             if isinstance(shape_or_name, Qt.CursorShape):
                 mapping = {
                     Qt.CursorShape.ArrowCursor: "arrow",
+                    Qt.CursorShape.UpArrowCursor: "uparrow",
                     Qt.CursorShape.PointingHandCursor: "pointer",
                     Qt.CursorShape.IBeamCursor: "ibeam",
                     Qt.CursorShape.SizeHorCursor: "size_hor",
@@ -1182,6 +1468,13 @@ class CursorService(QObject):
                     Qt.CursorShape.ClosedHandCursor: "closedhand",
                     Qt.CursorShape.ForbiddenCursor: "forbidden",
                     Qt.CursorShape.CrossCursor: "cross",
+                    Qt.CursorShape.BlankCursor: "blank",
+                    Qt.CursorShape.SplitHCursor: "split_h",
+                    Qt.CursorShape.SplitVCursor: "split_v",
+                    Qt.CursorShape.WhatsThisCursor: "whatsthis",
+                    Qt.CursorShape.DragCopyCursor: "drag_copy",
+                    Qt.CursorShape.DragMoveCursor: "drag_move",
+                    Qt.CursorShape.DragLinkCursor: "drag_link",
                 }
                 name = mapping.get(shape_or_name, "arrow")
             widget.setProperty("_vitre_cursor_name", name)
@@ -1281,6 +1574,30 @@ class VitreCursorFilter(QObject):
                 elif shape == Qt.CursorShape.SizeAllCursor:
                     watched.setProperty("_vitre_cursor_name", "size_all")
                     watched.setCursor(self.service.cursor("size_all"))
+                elif shape == Qt.CursorShape.UpArrowCursor:
+                    watched.setProperty("_vitre_cursor_name", "uparrow")
+                    watched.setCursor(self.service.cursor("uparrow"))
+                elif shape == Qt.CursorShape.BlankCursor:
+                    watched.setProperty("_vitre_cursor_name", "blank")
+                    watched.setCursor(self.service.cursor("blank"))
+                elif shape == Qt.CursorShape.SplitHCursor:
+                    watched.setProperty("_vitre_cursor_name", "split_h")
+                    watched.setCursor(self.service.cursor("split_h"))
+                elif shape == Qt.CursorShape.SplitVCursor:
+                    watched.setProperty("_vitre_cursor_name", "split_v")
+                    watched.setCursor(self.service.cursor("split_v"))
+                elif shape == Qt.CursorShape.WhatsThisCursor:
+                    watched.setProperty("_vitre_cursor_name", "whatsthis")
+                    watched.setCursor(self.service.cursor("whatsthis"))
+                elif shape == Qt.CursorShape.DragCopyCursor:
+                    watched.setProperty("_vitre_cursor_name", "drag_copy")
+                    watched.setCursor(self.service.cursor("drag_copy"))
+                elif shape == Qt.CursorShape.DragMoveCursor:
+                    watched.setProperty("_vitre_cursor_name", "drag_move")
+                    watched.setCursor(self.service.cursor("drag_move"))
+                elif shape == Qt.CursorShape.DragLinkCursor:
+                    watched.setProperty("_vitre_cursor_name", "drag_link")
+                    watched.setCursor(self.service.cursor("drag_link"))
                 elif shape == Qt.CursorShape.ForbiddenCursor:
                     watched.setProperty("_vitre_cursor_name", "forbidden")
                     watched.setCursor(self.service.cursor("forbidden"))
@@ -1288,7 +1605,7 @@ class VitreCursorFilter(QObject):
                     watched.setProperty("_vitre_cursor_name", "cross")
                     watched.setCursor(self.service.cursor("cross"))
                 elif (
-                    shape in (Qt.CursorShape.ArrowCursor, Qt.CursorShape.UpArrowCursor)
+                    shape in (Qt.CursorShape.ArrowCursor,)
                     or watched.isWindow()
                     or hasattr(watched, "window_state")
                     or hasattr(watched, "app_id")

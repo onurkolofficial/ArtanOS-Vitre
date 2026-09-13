@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Vitre System Manager (vitra-sysman) - Standalone Entry Point
+Vitre System Manager (vitre-sysman) - Standalone Entry Point
 """
 
 import sys
@@ -18,8 +18,8 @@ from src.vitre_sysman.window import VitreSysmanWindow
 
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
-    app.setApplicationName("vitra-sysman")
-    app.setDesktopFileName("vitra-sysman.desktop")
+    app.setApplicationName("vitre-sysman")
+    app.setDesktopFileName("vitre-sysman.desktop")
 
     win = VitreSysmanWindow()
     win.show()

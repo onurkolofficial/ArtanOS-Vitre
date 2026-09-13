@@ -17,7 +17,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "line_height": 1.2,
     
     # Theme & Visuals
-    "theme": "linos-dark",
+    "theme": "vitre-dark",
     "opacity": 0.78,
     "blur_enabled": True,
     "cursor_shape": "beam",  # "block", "beam", "underline" — thin beam default
@@ -164,7 +164,7 @@ class TerminalConfig:
 
     @property
     def theme_name(self) -> str:
-        return str(self.get("theme", "linos-dark"))
+        return str(self.get("theme", "vitre-dark"))
 
     @property
     def opacity(self) -> float:

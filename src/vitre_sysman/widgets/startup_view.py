@@ -121,35 +121,51 @@ class StartupView(QWidget):
             id_item = self.table.item(curr_row, 0)
             if id_item:
                 selected_id = id_item.data(Qt.UserRole)
+        try:
+            v_scroll = self.table.verticalScrollBar().value()
+            h_scroll = self.table.horizontalScrollBar().value()
+        except Exception:
+            v_scroll, h_scroll = 0, 0
 
-        self.table.setRowCount(len(filtered))
-        reselect_row = -1
+        self.table.blockSignals(True)
+        try:
+            self.table.setRowCount(len(filtered))
+            reselect_row = -1
 
-        for row, e in enumerate(filtered):
-            name_item = QTableWidgetItem(str(e.get("name", e.get("id", ""))))
-            name_item.setFont(QFont("Inter", 9, QFont.Bold))
-            name_item.setIcon(SvgIconHelper.icon(e.get("icon") or "app", "#38bdf8", 14))
-            name_item.setData(Qt.UserRole, e.get("id", ""))
+            for row, e in enumerate(filtered):
+                name_item = QTableWidgetItem(str(e.get("name", e.get("id", ""))))
+                name_item.setFont(QFont("Inter", 9, QFont.Bold))
+                name_item.setIcon(SvgIconHelper.icon(e.get("icon") or "app", "#38bdf8", 14))
+                name_item.setData(Qt.UserRole, e.get("id", ""))
 
-            if e.get("id") == selected_id:
-                reselect_row = row
+                if e.get("id") == selected_id:
+                    if reselect_row < 0:
+                        reselect_row = row
 
-            is_enabled = bool(e.get("enabled", False))
-            status_text = _("Enabled") if is_enabled else _("Disabled")
-            status_item = QTableWidgetItem(status_text)
-            status_item.setTextAlignment(Qt.AlignCenter)
-            status_item.setForeground(QColor("#10b981" if is_enabled else "#ef4444"))
+                is_enabled = bool(e.get("enabled", False))
+                status_text = _("Enabled") if is_enabled else _("Disabled")
+                status_item = QTableWidgetItem(status_text)
+                status_item.setTextAlignment(Qt.AlignCenter)
+                status_item.setForeground(QColor("#10b981" if is_enabled else "#ef4444"))
 
-            desc = e.get("description") or e.get("exec", "")
-            desc_item = QTableWidgetItem(str(desc))
+                desc = e.get("description") or e.get("exec", "")
+                desc_item = QTableWidgetItem(str(desc))
 
-            self.table.setItem(row, 0, name_item)
-            self.table.setItem(row, 1, status_item)
-            self.table.setItem(row, 2, desc_item)
-            self.table.setRowHeight(row, 34)
+                self.table.setItem(row, 0, name_item)
+                self.table.setItem(row, 1, status_item)
+                self.table.setItem(row, 2, desc_item)
+                self.table.setRowHeight(row, 34)
 
-        if reselect_row >= 0:
-            self.table.selectRow(reselect_row)
+            if reselect_row >= 0:
+                self.table.selectRow(reselect_row)
+        finally:
+            self.table.blockSignals(False)
+
+        try:
+            self.table.verticalScrollBar().setValue(v_scroll)
+            self.table.horizontalScrollBar().setValue(h_scroll)
+        except Exception:
+            pass
         self._on_selection_changed()
 
     def _current_entry(self) -> Dict[str, Any]:

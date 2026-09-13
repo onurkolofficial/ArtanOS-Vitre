@@ -49,12 +49,21 @@ class SystemMetricsCollector(QThread):
         self._running: bool = True
         self._mutex = QMutex()
         self._force_refresh: bool = False
+        # Optional provider for native (in-process) Vitre apps which have no
+        # dedicated OS process: callable returning a list of dicts with
+        # {app_id, name, icon}. Called from the sampler thread; must not
+        # touch GUI objects, only plain data.
+        self._native_app_provider = None
 
         # Previous state for CPU delta calculation
         self._prev_times = None
         self._prev_linux_stat = None
         self._cached_gpu_info = None
         self._cached_cpu_model = None
+
+    def set_native_app_provider(self, fn):
+        """Registers the native (embedded) application provider."""
+        self._native_app_provider = fn
 
     def set_interval(self, seconds: float):
         """Changes the sampling interval dynamically."""
@@ -84,7 +93,9 @@ class SystemMetricsCollector(QThread):
                 self.metrics_updated.emit(metrics)
 
                 processes = self.sample_processes()
-                self.processes_updated.emit(processes)
+                # Çalışan native (gömülü) uygulamalar İşlemler sekmesinde de
+                # işlem satırı olarak görünsün (uygulama adıyla, en üstte).
+                self.processes_updated.emit(self.processes_for_view(processes))
 
                 # Active applications are GUI/top-level processes or interactive user apps
                 apps = self._filter_active_applications(processes)
@@ -454,8 +465,45 @@ class SystemMetricsCollector(QThread):
             for p in defaults
         ]
 
+    def _native_applications(self) -> List[Dict[str, Any]]:
+        """Returns native (in-process) Vitre apps from the registered provider."""
+        provider = self._native_app_provider
+        if provider is None:
+            return []
+        try:
+            entries = provider() or []
+        except Exception:
+            return []
+        apps = []
+        seen_ids = set()
+        for e in entries:
+            try:
+                app_id = str(e.get("app_id", "") or "")
+                if not app_id or app_id in seen_ids:
+                    continue
+                seen_ids.add(app_id)
+                apps.append({
+                    "pid": int(e.get("pid", os.getpid())),
+                    "name": str(e.get("name", app_id)),
+                    "app_id": app_id,
+                    "user": str(e.get("user", "user")),
+                    "cpu_percent": float(e.get("cpu_percent", 0.0)),
+                    "mem_mb": float(e.get("mem_mb", 0.0)),
+                    "status": str(e.get("status", "Running")),
+                    "icon": str(e.get("icon", "app")),
+                    "native": True,
+                })
+            except Exception:
+                continue
+        return apps
+
     def _filter_active_applications(self, processes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Extracts user-facing applications (GUI apps, terminals, editors, browsers, store, etc.)."""
+        """Extracts user-facing applications (GUI apps, terminals, editors, browsers, store, etc.).
+
+        Native (embedded) Vitre apps come first with friendly application names;
+        OS processes keep their raw process names.
+        """
+        apps = self._native_applications()
         app_keywords = {
             "vitre-": "package",
             "terminal": "terminal",
@@ -481,8 +529,8 @@ class SystemMetricsCollector(QThread):
             "explorer": "folder",
         }
 
-        apps = []
-        seen_names = set()
+        seen_names = {str(a.get("name", "")).lower() for a in apps}
+        seen_app_ids = {str(a.get("app_id", "")).lower() for a in apps}
         for p in processes:
             name_lower = p["name"].lower()
             matched_icon = None
@@ -492,7 +540,7 @@ class SystemMetricsCollector(QThread):
                     matched_icon = icon
                     break
 
-            if matched_icon and name_lower not in seen_names:
+            if matched_icon and name_lower not in seen_names and name_lower not in seen_app_ids:
                 seen_names.add(name_lower)
                 apps.append({
                     "pid": p["pid"],
@@ -567,14 +615,56 @@ class SystemMetricsCollector(QThread):
     # Actions
     # -------------------------------------------------------------------------
 
-    def kill_process(self, pid: int) -> bool:
-        """Terminates a process by PID."""
+    def processes_for_view(self, processes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """OS süreçlerinin başına native (gömülü) uygulamaları ekler.
+
+        Böylece Uygulamalar sekmesinde görünen çalışan uygulama, İşlemler
+        sekmesinde de aynı uygulama adıyla bir işlem satırı olarak görünür.
+        Native satırlar `native=True` + `app_id` taşır; PID host PID'dir ve
+        öldürme yerine pencere kapatma ile sonlandırılmalıdır.
+        """
         try:
+            native = self._native_applications()
+        except Exception:
+            native = []
+        if not native:
+            return processes
+        try:
+            return list(native) + list(processes or [])
+        except Exception:
+            return processes
+
+    def refresh_now(self):
+        """Re-samples processes/applications and emits them immediately.
+
+        Used right after termination actions so killed rows vanish instantly
+        instead of waiting for the next sample tick.
+        """
+        try:
+            processes = self.sample_processes()
+            self.processes_updated.emit(self.processes_for_view(processes))
+            try:
+                self.applications_updated.emit(self._filter_active_applications(processes))
+            except Exception:
+                pass
+        except Exception:
+            pass
+        self.trigger_refresh()
+
+    def kill_process(self, pid: int) -> bool:
+        """Terminates a process by PID (never the sysman host process itself)."""
+        try:
+            pid = int(pid)
+        except Exception:
+            return False
+        try:
+            if pid <= 0 or pid == os.getpid():
+                return False
             if sys.platform == "win32":
                 subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, timeout=2)
             else:
                 os.kill(pid, 15)  # SIGTERM
-            self.trigger_refresh()
+            self.refresh_now()
             return True
         except Exception:
             return False

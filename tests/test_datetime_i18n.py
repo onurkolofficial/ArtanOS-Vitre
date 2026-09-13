@@ -41,9 +41,9 @@ class TestDatetimeI18n(unittest.TestCase):
         config.save()
 
     def test_catalog_key_parity_across_30_languages(self):
-        """Verify all 30 supported languages exist and share exactly 759 keys."""
+        """Verify all 36 supported languages exist and share exactly 759 keys."""
         langs = available_languages()
-        self.assertEqual(len(langs), 30)
+        self.assertEqual(len(langs), 36)
 
         en_keys = set(CATALOG["en"].keys())
         self.assertGreaterEqual(len(en_keys), 759)

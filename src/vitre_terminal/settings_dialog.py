@@ -912,7 +912,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.blur_cb.setChecked(self.config.blur_enabled)
         self.blink_cb.setChecked(self.config.cursor_blink)
         self.radio_block.setChecked(True)
-        self._select_theme("linos-dark")
+        self._select_theme("vitre-dark")
         self._update_preview_text()
 
 

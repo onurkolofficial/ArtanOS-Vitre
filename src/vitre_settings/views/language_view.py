@@ -5,7 +5,8 @@ Zero-crash in-place updates without layout destruction.
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QComboBox, QLineEdit, QSlider, QGridLayout
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QComboBox, QLineEdit, QSlider, QGridLayout,
+    QScrollArea
 )
 from PySide6.QtCore import Qt, Signal, QSize, QTimer
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
@@ -163,6 +164,12 @@ LANG_META = {
     "id": ("Bahasa Indonesia (Indonesia)", "id_ID.UTF-8"),
     "th": ("ไทย (Thai)", "th_TH.UTF-8"),
     "hi": ("हिन्दी (Hindi)", "hi_IN.UTF-8"),
+    "el": ("Ελληνικά (Ελλάδα)", "el_GR.UTF-8"),
+    "da": ("Dansk (Danmark)", "da_DK.UTF-8"),
+    "fil": ("Wikang Filipino (Pilipinas)", "fil_PH.UTF-8"),
+    "hu": ("Magyar (Magyarország)", "hu_HU.UTF-8"),
+    "ur": ("اردو (پاکستان)", "ur_PK.UTF-8"),
+    "la": ("Latina (Latinitas)", "la_VA.UTF-8"),
 }
 
 
@@ -191,6 +198,12 @@ class LanguageView(QWidget):
             "ko": ("ko_KR", "en-us"),
             "pt": ("pt_BR", "en-us"),
             "az": ("az_AZ", "tr-q"),
+            "el": ("en_US", "en-us"),
+            "da": ("en_US", "en-us"),
+            "fil": ("en_US", "en-us"),
+            "hu": ("en_US", "en-us"),
+            "ur": ("en_US", "ar"),
+            "la": ("en_US", "en-us"),
         }
         def_fmt, def_kb = lang_defaults.get(curr_lang, ("tr_TR", "tr-q"))
         self.active_kb_id = def_kb
@@ -257,7 +270,7 @@ class LanguageView(QWidget):
         # 2. Language Card & Dropdown
         self.card_lang = SettingCard(theme=self.theme)
         self.combo_lang = QVitreDropDown(theme=self.theme)
-        for code, (display_name, deb_locale) in LANG_META.items():
+        for code, (display_name, deb_locale) in sorted(LANG_META.items(), key=lambda kv: kv[1][0].casefold()):
             self.combo_lang.addItem(f"{display_name} ({deb_locale})", code)
 
         # Set combo to current language
@@ -278,16 +291,25 @@ class LanguageView(QWidget):
         self.lbl_pkgs.setStyleSheet(f"font-size: 11.5px; font-weight: 700; color: {tokens['text_muted']}; letter-spacing: 0.5px; background: transparent; border: none;")
         self.card_lang.add_widget(self.lbl_pkgs)
 
-        langs = [
-            ("Türkçe (Türkiye)", "tr", "tr_TR.UTF-8"),
-            ("English (United States)", "en", "en_US.UTF-8"),
-            ("العربية (Arabic)", "ar", "ar_SA.UTF-8"),
-            ("فارسی (Persian)", "fa", "fa_IR.UTF-8"),
-            ("Русский (Russian)", "ru", "ru_RU.UTF-8"),
-            ("Deutsch (Deutschland)", "de", "de_DE.UTF-8"),
-            ("Français (France)", "fr", "fr_FR.UTF-8"),
-            ("Azərbaycan dili (Azərbaycan)", "az", "az_AZ.UTF-8"),
-        ]
+        # Kaydırılabilir dil listesi: tüm diller alfabetik (görünen ada göre)
+        self.lang_list_scroll = QScrollArea()
+        self.lang_list_scroll.setWidgetResizable(True)
+        self.lang_list_scroll.setFrameShape(QFrame.NoFrame)
+        self.lang_list_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.lang_list_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.lang_list_scroll.setMaximumHeight(300)
+        self.lang_list_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        self.lang_list_container = QWidget()
+        self.lang_list_container.setStyleSheet("background: transparent; border: none;")
+        self.lang_list_layout = QVBoxLayout(self.lang_list_container)
+        self.lang_list_layout.setContentsMargins(0, 0, 0, 0)
+        self.lang_list_layout.setSpacing(8)
+        self.lang_list_scroll.setWidget(self.lang_list_container)
+
+        langs = sorted(
+            ((display, code, locale) for code, (display, locale) in LANG_META.items()),
+            key=lambda t: t[0].casefold(),
+        )
         self.lang_rows = {}
         for l_name, l_code, l_info in langs:
             is_def = (curr_lang == l_code)
@@ -357,7 +379,9 @@ class LanguageView(QWidget):
                 "lbl_pr": lbl_pr
             }
 
-            self.card_lang.add_widget(l_frame)
+            self.lang_list_layout.addWidget(l_frame)
+
+        self.card_lang.add_widget(self.lang_list_scroll)
 
         layout.addWidget(self.card_lang)
 
@@ -594,6 +618,12 @@ class LanguageView(QWidget):
             "ko": ("ko_KR", "en-us"),
             "pt": ("pt_BR", "en-us"),
             "az": ("az_AZ", "tr-q"),
+            "el": ("en_US", "en-us"),
+            "da": ("en_US", "en-us"),
+            "fil": ("en_US", "en-us"),
+            "hu": ("en_US", "en-us"),
+            "ur": ("en_US", "ar"),
+            "la": ("en_US", "en-us"),
         }
         if lang_code in lang_defaults:
             self.regional_format, self.active_kb_id = lang_defaults[lang_code]

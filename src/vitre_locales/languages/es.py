@@ -1135,4 +1135,9 @@ CATALOG = {
     "Do you want to terminate this process?": "¿Desea terminar este proceso?",
     "System processes, hardware resources, active applications and services monitor.": "Monitor de procesos del sistema, recursos de hardware, aplicaciones activas y servicios.",
     "Search startup...": "Buscar inicio...",
+    "Solid filled interiors, bold matte surfaces and high-legibility badges": "Superficies modernas bien rellenas, textura mate e insignias muy legibles",
+    "Classic Modern linework in futuristic neon colors, electric glow and high contrast": "Trazos Modern clásicos en colores neón futuristas, brillo eléctrico y alto contraste",
+    "Pin to Dock": "Fijar al Dock",
+    "Unpin from Dock": "Quitar del Dock",
+    "Close All": "Cerrar todo",
 }

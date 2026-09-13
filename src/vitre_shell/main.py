@@ -263,7 +263,7 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop)
         def _take_screenshot():
             self.bridge.play_sound("notification")
-            self.bridge.launch_app("linos-screenshot")
+            self.bridge.launch_app("vitre-screenshot")
         QShortcut(QKeySequence("Print"), self, _take_screenshot)
 
         # 6c. Klavye ses/parlaklık kısayolları — sadece klavyede OSD gösterilir
@@ -1288,7 +1288,7 @@ class Desktop(QWidget):
                 app_id="vitre-sysman",
                 title=_("System Manager"),
                 content_factory=lambda: create_sysman_widget(),
-                icon_name="cpu",
+                icon_name="sysman",
                 initial_size=QSize(1000, 640),
                 force_new=force_new
             )
@@ -1344,7 +1344,7 @@ class Desktop(QWidget):
                 app_id="vitre-sysman",
                 title=_("System Manager"),
                 content_factory=lambda: create_sysman_widget(),
-                icon_name="cpu",
+                icon_name="sysman",
                 initial_size=QSize(1000, 640)
             )
             return True
@@ -1359,7 +1359,7 @@ class Desktop(QWidget):
         def get_count_for_id(aid: str) -> int:
             if not aid:
                 return 0
-            aid_clean = aid.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+            aid_clean = aid.replace(".desktop", "").replace("org.gnome.", "").lower()
             c = 0
             for win_app_id, win_count in counts.items():
                 w_clean = win_app_id.lower()
@@ -1381,6 +1381,69 @@ class Desktop(QWidget):
             if hasattr(p, "app_buttons") and p.app_buttons:
                 for app_id, btn in p.app_buttons.items():
                     btn.set_running(get_count_for_id(app_id))
+
+        # Sabitlenmemiş ama çalışan uygulamalar dock'ta görünsün;
+        # kapanıp sabitli olmayanlar kaldırılsın.
+        self._sync_dock_running_buttons(counts)
+
+    def _dock_hosts(self):
+        hosts = []
+        if getattr(self, "dock", None) is not None and hasattr(self.dock, "app_buttons"):
+            hosts.append(self.dock)
+        for p in getattr(self, "panels", []):
+            if hasattr(p, "app_buttons") and p is not getattr(self, "dock", None):
+                hosts.append(p)
+        return hosts
+
+    def _find_app_dict_for_window(self, win_app_id: str) -> dict:
+        from src.vitre_shell.services.apps_manager import apps_manager
+        wl = (win_app_id or "").lower()
+        if wl:
+            for a in apps_manager.apps:
+                for cand in (a.get("id", ""), (a.get("exec", "") or "").split()[0] if a.get("exec") else ""):
+                    c = (cand or "").replace(".desktop", "").lower()
+                    if c and (c in wl or wl in c):
+                        return a
+        icon = "app"
+        try:
+            for c in getattr(self.window_manager, "containers", []):
+                cid = (getattr(c, "app_id", "") or "").lower()
+                if cid and (cid in wl or wl in cid):
+                    icon = getattr(c, "icon_name", "app") or "app"
+                    break
+        except Exception:
+            pass
+        return {"id": win_app_id, "name": win_app_id, "icon": icon, "exec": win_app_id}
+
+    def _sync_dock_running_buttons(self, counts: dict):
+        """Ensures running (even unpinned) apps have dock buttons; prunes idle transient ones."""
+        try:
+            hosts = self._dock_hosts()
+        except Exception:
+            return
+        if not hosts:
+            return
+        for win_app_id, win_count in (counts or {}).items():
+            if not win_app_id or int(win_count or 0) <= 0:
+                continue
+            try:
+                app_dict = self._find_app_dict_for_window(win_app_id)
+            except Exception:
+                continue
+            for host in hosts:
+                try:
+                    if hasattr(host, "ensure_running_button"):
+                        btn = host.ensure_running_button(app_dict)
+                        if btn is not None:
+                            btn.set_running(max(int(win_count), 1))
+                except Exception:
+                    continue
+        for host in hosts:
+            try:
+                if hasattr(host, "prune_idle_transient_buttons"):
+                    host.prune_idle_transient_buttons()
+            except Exception:
+                continue
 
     def _update_dock_active_app(self, app_id):
         """Highlights the active app in the dock."""
@@ -1657,22 +1720,22 @@ class Desktop(QWidget):
 
     def dragEnterEvent(self, event):
         mime = event.mimeData()
-        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
         mime = event.mimeData()
-        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
         mime = event.mimeData()
-        if mime.hasFormat("application/x-linos-shortcut"):
-            raw = mime.data("application/x-linos-shortcut").data().decode("utf-8")
+        if mime.hasFormat("application/x-vitre-shortcut"):
+            raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
             except Exception:
@@ -1822,6 +1885,15 @@ class Desktop(QWidget):
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
+            # Aktif pencere varken DEL pencereye aittir; masaüstü kısayol
+            # silme diyaloğu açılmamalı (odak tablodayken kabaran olayı yutma).
+            try:
+                wm = getattr(self, "window_manager", None)
+                if wm is not None and getattr(wm, "active_window", None) is not None:
+                    super().keyPressEvent(event)
+                    return
+            except Exception:
+                pass
             if hasattr(self, "shortcuts") and self.shortcuts:
                 if any(getattr(b, "_is_renaming", False) for b in getattr(self.shortcuts, "buttons", [])):
                     super().keyPressEvent(event)

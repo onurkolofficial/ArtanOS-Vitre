@@ -44,6 +44,12 @@ CANONICAL_DEBIAN_LOCALES: Dict[str, str] = {
     "pl": "pl_PL.UTF-8",
     "nl": "nl_NL.UTF-8",
     "it": "it_IT.UTF-8",
+    "el": "el_GR.UTF-8",
+    "da": "da_DK.UTF-8",
+    "fil": "fil_PH.UTF-8",
+    "hu": "hu_HU.UTF-8",
+    "ur": "ur_PK.UTF-8",
+    "la": "la_VA.UTF-8",
 }
 
 

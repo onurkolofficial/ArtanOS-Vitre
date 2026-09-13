@@ -252,7 +252,7 @@ class QVitreDropDownView(QListView):
     def __init__(self, combo, parent=None):
         super().__init__(parent)
         self.combo = combo
-        self.setObjectName("linosDropDownView")
+        self.setObjectName("vitreDropDownView")
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
@@ -297,7 +297,7 @@ class QVitreSelectBox(QComboBox):
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
         self.theme = theme
-        self.setObjectName("linosDropDown")
+        self.setObjectName("vitreDropDown")
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setMaxVisibleItems(12)
 
@@ -509,7 +509,7 @@ class QVitreSelectBox(QComboBox):
         scroll_thumb = "rgba(0, 0, 0, 0.20)" if is_light else "rgba(255, 255, 255, 0.25)"
 
         self.setStyleSheet(f"""
-            QComboBox#linosDropDown {{
+            QComboBox#vitreDropDown {{
                 background: transparent;
                 border: none;
                 padding: 6px 32px 6px 14px;
@@ -518,17 +518,17 @@ class QVitreSelectBox(QComboBox):
                 font-weight: 500;
                 min-height: 24px;
             }}
-            QComboBox#linosDropDown::drop-down {{
+            QComboBox#vitreDropDown::drop-down {{
                 border: none;
                 background: transparent;
                 width: 0px;
             }}
-            QComboBox#linosDropDown::down-arrow {{
+            QComboBox#vitreDropDown::down-arrow {{
                 image: none;
                 width: 0px;
                 height: 0px;
             }}
-            QListView#linosDropDownView {{
+            QListView#vitreDropDownView {{
                 background: transparent;
                 border: none;
                 outline: none;

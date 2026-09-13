@@ -701,7 +701,7 @@ class AppsView(QWidget):
         # Core system apps check: Settings & Files
         clean_id = app_id.lower()
         is_core_system = (
-            clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files")
+            clean_id in ("vitre-settings", "vitre-files")
             or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
             or any(exec_cmd.lower().startswith(x) for x in ("vitre-settings", "vitre-files"))
         )
@@ -829,7 +829,7 @@ class AppsView(QWidget):
         clean_id = (app_id or "").replace(".desktop", "").strip().lower()
         exec_cmd = (self.current_app.get("exec") or "").lower()
         if (
-            clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files")
+            clean_id in ("vitre-settings", "vitre-files")
             or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
             or any(exec_cmd.startswith(x) for x in ("vitre-settings", "vitre-files"))
         ):

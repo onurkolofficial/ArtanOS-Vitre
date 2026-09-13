@@ -9,7 +9,7 @@ import copy
 from pathlib import Path
 from typing import Any, Dict, Callable, List
 
-DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent.parent.parent / "config" / "linos-default-config.json"
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent.parent.parent / "config" / "vitre-default-config.json"
 USER_CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "vitre"
 USER_CONFIG_FILE = USER_CONFIG_DIR / "config.json"
 
@@ -93,7 +93,7 @@ class ConfigManager:
                     "vitre-terminal.desktop",
                     "vitre-store.desktop",
                     "vitre-settings.desktop",
-                    "vitra-sysman.desktop",
+                    "vitre-sysman.desktop",
                     "firefox.desktop"
                 ]
             },

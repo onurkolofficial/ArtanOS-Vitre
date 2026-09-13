@@ -42,7 +42,7 @@ class SysmanSidebar(QWidget):
         self._current_tab = "apps"
         self._interval_text = "1s"
         self._buttons: Dict[str, QPushButton] = {}
-        self._badge_labels: Dict[str, QLabel] = {}
+        self._icon_labels: Dict[str, tuple] = {}
         self._text_labels: Dict[str, QLabel] = {}
 
         self._init_ui()
@@ -76,19 +76,13 @@ class SysmanSidebar(QWidget):
             ic_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, "#38bdf8", 16))
             ic_lbl.setAlignment(Qt.AlignCenter)
             btn_layout.addWidget(ic_lbl)
+            self._icon_labels[tab_id] = (ic_lbl, icon_name)
 
             # Title
             t_lbl = QLabel(_(label_key), btn)
             t_lbl.setObjectName("sidebarBtnLabel")
             btn_layout.addWidget(t_lbl, 1)
             self._text_labels[tab_id] = t_lbl
-
-            # Badge pill (count or metric)
-            b_lbl = QLabel("", btn)
-            b_lbl.setObjectName("sidebarBadge")
-            b_lbl.hide()
-            btn_layout.addWidget(b_lbl)
-            self._badge_labels[tab_id] = b_lbl
 
             # Click handler
             btn.clicked.connect(lambda _, tid=tab_id: self.select_tab(tid))
@@ -109,10 +103,6 @@ class SysmanSidebar(QWidget):
         self.footer_os.setStyleSheet("font-size: 11px; font-weight: 700; color: #38bdf8;")
         s_layout.addWidget(self.footer_os)
 
-        self.footer_stat = QLabel(_("Update Interval") + ": 1s", self.sys_info_box)
-        self.footer_stat.setStyleSheet("font-size: 10.5px; color: rgba(255, 255, 255, 0.55);")
-        s_layout.addWidget(self.footer_stat)
-
         layout.addWidget(self.sys_info_box)
 
     def select_tab(self, tab_id: str):
@@ -123,18 +113,26 @@ class SysmanSidebar(QWidget):
         self.category_selected.emit(tab_id)
 
     def set_badge(self, tab_id: str, text: str):
-        """Sets badge text for a category."""
-        if tab_id in self._badge_labels:
-            lbl = self._badge_labels[tab_id]
-            if text:
-                lbl.setText(str(text))
-                lbl.show()
-            else:
-                lbl.hide()
+        """Kept for backward compatibility; badges were removed from the sidebar."""
 
     def set_interval_text(self, text: str):
+        """Kept for backward compatibility; the footer interval line was removed."""
         self._interval_text = str(text)
-        self.footer_stat.setText(f"{_('Update Interval')}: {self._interval_text}")
+
+    def _update_icon_colors(self):
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+
+        for tab_id, (ic_lbl, icon_name) in self._icon_labels.items():
+            is_active = (tab_id == self._current_tab)
+            if is_active:
+                col = "#0284c7" if is_light else "#38bdf8"
+            else:
+                col = "#475569" if is_light else "#cbd5e1"
+            try:
+                ic_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, col, 16))
+            except Exception:
+                pass
 
     def _update_button_states(self):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
@@ -145,22 +143,14 @@ class SysmanSidebar(QWidget):
             if is_active:
                 btn.setStyleSheet(f"""
                     QPushButton#sidebarBtn {{
-                        background: {"rgba(14, 165, 233, 0.16)" if is_light else "rgba(56, 189, 248, 0.20)"};
-                        border: 1px solid {"rgba(14, 165, 233, 0.40)" if is_light else "rgba(56, 189, 248, 0.45)"};
+                        background: {"rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.14)"};
+                        border: 1px solid {"rgba(0, 0, 0, 0.18)" if is_light else "rgba(255, 255, 255, 0.24)"};
                         border-radius: 8px;
                     }}
                     QLabel#sidebarBtnLabel {{
-                        color: {"#0284c7" if is_light else "#38bdf8"};
-                        font-weight: 700;
+                        color: {"#0f172a" if is_light else "#ffffff"};
+                        font-weight: 600;
                         font-size: 12.5px;
-                    }}
-                    QLabel#sidebarBadge {{
-                        background: {"rgba(14, 165, 233, 0.25)" if is_light else "rgba(56, 189, 248, 0.35)"};
-                        color: {"#0369a1" if is_light else "#e0f2fe"};
-                        border-radius: 9px;
-                        padding: 2px 7px;
-                        font-size: 10px;
-                        font-weight: 700;
                     }}
                 """)
             else:
@@ -171,23 +161,16 @@ class SysmanSidebar(QWidget):
                         border-radius: 8px;
                     }}
                     QPushButton#sidebarBtn:hover {{
-                        background: {"rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.08)"};
-                        border-color: {"rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.12)"};
+                        background: {"rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"};
+                        border-color: {"rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.12)"};
                     }}
                     QLabel#sidebarBtnLabel {{
-                        color: {"#334155" if is_light else "#cbd5e1"};
+                        color: {"rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.75)"};
                         font-weight: 500;
                         font-size: 12.5px;
                     }}
-                    QLabel#sidebarBadge {{
-                        background: {"rgba(0, 0, 0, 0.07)" if is_light else "rgba(255, 255, 255, 0.10)"};
-                        color: {"#64748b" if is_light else "#94a3b8"};
-                        border-radius: 9px;
-                        padding: 2px 6px;
-                        font-size: 10px;
-                        font-weight: 600;
-                    }}
                 """)
+        self._update_icon_colors()
 
     def update_theme(self, theme):
         self.theme = theme
@@ -225,7 +208,3 @@ class SysmanSidebar(QWidget):
         for tab_id, label_key, _icon_name in self.ITEMS:
             if tab_id in self._text_labels:
                 self._text_labels[tab_id].setText(_(label_key))
-        try:
-            self.footer_stat.setText(f"{_('Update Interval')}: {self._interval_text}")
-        except Exception:
-            pass

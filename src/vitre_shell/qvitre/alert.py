@@ -38,7 +38,7 @@ class QVitreAlert(QVitreWindow):
         # here, so they hand the discovered container over explicitly.
         self._parent_container = container if container is not None else self._find_parent_container(parent)
         super().__init__(theme=theme, parent=parent)
-        self.setObjectName("linosAlert")
+        self.setObjectName("vitreAlert")
         self.setFixedSize(380, 160)
         self.animator = WidgetAnimator(self)
 

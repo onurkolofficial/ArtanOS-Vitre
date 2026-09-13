@@ -149,7 +149,7 @@ class VitreTitleBar(QFrame):
         self._drag_start_pos = QPoint()
         self._container_start_pos = QPoint()
 
-        self.setObjectName("linosTitleBar")
+        self.setObjectName("vitreTitleBar")
         self.setFixedHeight(40)
         self.setMouseTracking(True)
 
@@ -483,7 +483,7 @@ class VitreTitleBar(QFrame):
         border_b = "1px solid rgba(0, 0, 0, 0.08)" if is_light else "1px solid rgba(255, 255, 255, 0.08)"
 
         self.setStyleSheet(f"""
-            QFrame#linosTitleBar {{
+            QFrame#vitreTitleBar {{
                 background: {bg_col};
                 border-bottom: {border_b};
                 border-top-left-radius: {tl_radius};
@@ -698,7 +698,7 @@ class VitreWindowContainer(QWidget):
         self._is_animating_geometry: bool = False
         self._was_maximized_before_minimize: bool = False
 
-        self.setObjectName(f"linosWindowContainer_{app_id}")
+        self.setObjectName(f"vitreWindowContainer_{app_id}")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setMouseTracking(True)
         self.setGeometry(self._normal_geometry)
@@ -740,7 +740,7 @@ class VitreWindowContainer(QWidget):
 
         # 2. Window Scroll Area & Content Container
         self.scroll_area = QScrollArea(self)
-        self.scroll_area.setObjectName("linosWindowScrollArea")
+        self.scroll_area.setObjectName("vitreWindowScrollArea")
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -748,7 +748,7 @@ class VitreWindowContainer(QWidget):
         self.scroll_area.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
         self.content_area = QWidget(self.scroll_area)
-        self.content_area.setObjectName("linosWindowContentArea")
+        self.content_area.setObjectName("vitreWindowContentArea")
         self.content_layout = QVBoxLayout(self.content_area)
         self.content_layout.setContentsMargins(0, 0, 0, 0)
         self.content_layout.setSpacing(0)
@@ -1082,11 +1082,11 @@ class VitreWindowContainer(QWidget):
             self.shadow.setEnabled(self._shadows_enabled and not is_max)
 
         self.scroll_area.setStyleSheet(f"""
-            QScrollArea#linosWindowScrollArea {{
+            QScrollArea#vitreWindowScrollArea {{
                 background: transparent;
                 border: none;
             }}
-            QScrollArea#linosWindowScrollArea > QWidget > QWidget {{
+            QScrollArea#vitreWindowScrollArea > QWidget > QWidget {{
                 background: transparent;
             }}
             QScrollBar:vertical {{
@@ -1142,7 +1142,7 @@ class VitreWindowContainer(QWidget):
         """)
 
         self.content_area.setStyleSheet(f"""
-            QWidget#linosWindowContentArea {{
+            QWidget#vitreWindowContentArea {{
                 background: transparent;
                 border-bottom-left-radius: {content_radius};
                 border-bottom-right-radius: {content_radius};
@@ -1222,7 +1222,7 @@ class VitreWindowContainer(QWidget):
     def _apply_content_area_style(self, is_maximized: bool):
         radius = "0px" if is_maximized else "12px"
         self.content_area.setStyleSheet(f"""
-            QWidget#linosWindowContentArea {{
+            QWidget#vitreWindowContentArea {{
                 background: transparent;
                 border-bottom-left-radius: {radius};
                 border-bottom-right-radius: {radius};
@@ -1270,6 +1270,46 @@ class VitreWindowContainer(QWidget):
         if desktop and hasattr(desktop, "raise_notifications"):
             desktop.raise_notifications()
 
+    def _focus_content(self):
+        """Transfers keyboard focus inside this window (Alt+Tab / preview activation).
+
+        Keeps focus untouched when it is already inside this window; otherwise
+        focuses the content widget (or its first focusable descendant).
+        """
+        try:
+            fw = QApplication.focusWidget()
+            if fw is not None:
+                p = fw
+                while p is not None:
+                    if p is self:
+                        return
+                    p = p.parentWidget()
+            cw = getattr(self, "content_widget", None) or getattr(self, "_content_widget", None)
+            candidates = []
+            if cw is not None:
+                try:
+                    if cw.isEnabled() and cw.focusPolicy() != Qt.NoFocus:
+                        candidates.append(cw)
+                    for child in cw.findChildren(QWidget):
+                        try:
+                            if (child.isVisibleTo(self) and child.isEnabled()
+                                    and child.focusPolicy() != Qt.NoFocus
+                                    and child not in candidates):
+                                candidates.append(child)
+                        except Exception:
+                            continue
+                except Exception:
+                    pass
+            for w in candidates:
+                try:
+                    w.setFocus(Qt.ActiveWindowFocusReason)
+                    if QApplication.focusWidget() is w:
+                        return
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
     def activate(self, *args, animate: Optional[bool] = None):
         """Brings this window to the top and sets active focus."""
         if self.window_state == WindowState.MINIMIZED:
@@ -1281,6 +1321,7 @@ class VitreWindowContainer(QWidget):
         self.activated.emit()
         self._raise_child_dialogs()
         self._notify_desktop_raise()
+        self._focus_content()
 
     def toggle_maximize(self, *args, animate: Optional[bool] = None):
         if self.window_state == WindowState.MAXIMIZED:
@@ -1512,6 +1553,7 @@ class VitreWindowContainer(QWidget):
             self._restore_child_dialogs()
             self._notify_desktop_raise()
             self.update()
+            self._focus_content()
             return
 
         # Animated restore from dock
@@ -1533,6 +1575,7 @@ class VitreWindowContainer(QWidget):
             self._restore_child_dialogs()
             self._notify_desktop_raise()
             self.update()
+            self._focus_content()
 
         overlay = WindowAnimationOverlay(self._cached_preview_pixmap, parent=parent)
         self._current_overlay = overlay

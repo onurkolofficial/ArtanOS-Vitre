@@ -419,6 +419,23 @@ class TestVitreWindowManager(unittest.TestCase):
         self.assertEqual(st1, st2)
         self.assertEqual(self.wm.get_window_count_for_app("vitre-store"), 1)
 
+    def test_single_instance_ignores_force_new(self):
+        """Tests that force_new never creates a second window for single-instance apps."""
+        s1 = self.wm.open_app(
+            app_id="vitre-settings",
+            title="Ayarlar",
+            content_factory=lambda: QLabel("Settings")
+        )
+        s2 = self.wm.open_app(
+            app_id="vitre-settings",
+            title="Ayarlar Yeni",
+            content_factory=lambda: QLabel("Settings 2"),
+            force_new=True
+        )
+
+        self.assertEqual(s1, s2)
+        self.assertEqual(self.wm.get_window_count_for_app("vitre-settings"), 1)
+
     def test_dock_app_button_multi_instance_indicators(self):
         """Tests DockAppButton multi-dot indicator rendering."""
         from src.vitre_shell.widgets import DockAppButton
@@ -670,6 +687,40 @@ class TestVitreWindowManager(unittest.TestCase):
         # Current workspace window counts
         current_counts = self.wm.get_app_window_counts(current_workspace_only=True)
         self.assertEqual(current_counts.get("shared-app"), 1)
+
+    def test_activation_transfers_keyboard_focus(self):
+        """Tests that activating a window (Alt+Tab path) moves keyboard focus inside it."""
+        from PySide6.QtWidgets import QLineEdit, QVBoxLayout, QWidget
+
+        def make_content(name):
+            w = QWidget()
+            lay = QVBoxLayout(w)
+            edit = QLineEdit(w)
+            edit.setObjectName(name)
+            lay.addWidget(edit)
+            return w
+
+        a = self.wm.open_app("focus-a", "A", lambda: make_content("editA"), initial_size=QSize(600, 400))
+        b = self.wm.open_app("focus-b", "B", lambda: make_content("editB"), initial_size=QSize(600, 400))
+
+        self.mock_desktop.activateWindow()
+        QApplication.processEvents()
+        b.content_widget.findChild(QLineEdit).setFocus()
+        QApplication.processEvents()
+        self.assertEqual(QApplication.focusWidget().objectName(), "editB")
+
+        self.wm.activate_window(a)
+
+        fw = QApplication.focusWidget()
+        self.assertIsNotNone(fw)
+        p = fw
+        inside_a = False
+        while p is not None:
+            if p is a:
+                inside_a = True
+                break
+            p = p.parentWidget()
+        self.assertTrue(inside_a, f"Focus stayed outside activated window: {fw.objectName() if fw else None}")
 
     def test_single_instance_app_workspace_switch(self):
         """Tests that opening a single-instance app on another workspace automatically switches to its workspace."""

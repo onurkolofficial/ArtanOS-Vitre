@@ -29,9 +29,9 @@ class TestShortcutsI18n(unittest.TestCase):
         set_language(self.initial_lang)
 
     def test_catalog_key_parity_across_30_languages(self):
-        """Verify all 30 supported languages exist and share exactly 674 keys."""
+        """Verify all 36 supported languages exist and share exactly 674 keys."""
         langs = available_languages()
-        self.assertEqual(len(langs), 30)
+        self.assertEqual(len(langs), 36)
 
         en_keys = set(CATALOG["en"].keys())
         self.assertGreaterEqual(len(en_keys), 674)

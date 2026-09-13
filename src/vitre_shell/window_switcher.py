@@ -522,6 +522,7 @@ class AltTabSwitcherOverlay(QWidget):
 
     def commit_selection(self):
         """Activates the selected window and closes the switcher."""
+        target = None
         if self._windows and 0 <= self._selected_index < len(self._windows):
             target = self._windows[self._selected_index]
             target_ws = getattr(target, "workspace", 0)
@@ -534,7 +535,23 @@ class AltTabSwitcherOverlay(QWidget):
             if hasattr(self.window_manager, "activate_window"):
                 self.window_manager.activate_window(target)
 
-        self.fade_out(120)
+        # Re-assert focus after the overlay fades out so hiding it
+        # cannot pull keyboard focus away from the target window.
+        self.fade_out(120, callback=lambda: self._refocus_target(target))
+
+    def _refocus_target(self, target):
+        """Ensures keyboard focus lands inside the committed window."""
+        try:
+            if target is None:
+                return
+            if hasattr(target, "isVisible") and (not target.isVisible() or target.isHidden()):
+                return
+            if hasattr(target, "_focus_content"):
+                target._focus_content()
+            elif hasattr(self.window_manager, "activate_window"):
+                self.window_manager.activate_window(target)
+        except Exception:
+            pass
 
     def cancel(self):
         """Dismisses the switcher without changing active window focus."""

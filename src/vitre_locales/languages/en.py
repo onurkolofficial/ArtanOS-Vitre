@@ -1139,4 +1139,9 @@ CATALOG = {
     "Do you want to end this application task?": "Do you want to end this application task?",
     "Do you want to terminate this process?": "Do you want to terminate this process?",
     "System processes, hardware resources, active applications and services monitor.": "System processes, hardware resources, active applications and services monitor.",
+    "Solid filled interiors, bold matte surfaces and high-legibility badges": "Solid filled interiors, bold matte surfaces and high-legibility badges",
+    "Classic Modern linework in futuristic neon colors, electric glow and high contrast": "Classic Modern linework in futuristic neon colors, electric glow and high contrast",
+    "Pin to Dock": "Pin to Dock",
+    "Unpin from Dock": "Unpin from Dock",
+    "Close All": "Close All",
 }

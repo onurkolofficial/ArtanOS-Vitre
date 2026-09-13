@@ -197,6 +197,10 @@ class TestVitreLocales(unittest.TestCase):
         vl.set_language("fa")
         self.assertEqual(app.layoutDirection(), Qt.LayoutDirection.RightToLeft)
 
+        # Urdu -> RightToLeft
+        vl.set_language("ur")
+        self.assertEqual(app.layoutDirection(), Qt.LayoutDirection.RightToLeft)
+
         # Turkish -> LeftToRight
         vl.set_language("tr")
         self.assertEqual(app.layoutDirection(), Qt.LayoutDirection.LeftToRight)
@@ -206,9 +210,9 @@ class TestVitreLocales(unittest.TestCase):
         self.assertEqual(app.layoutDirection(), Qt.LayoutDirection.LeftToRight)
 
     def test_catalog_key_parity_across_all_languages(self):
-        """Ensure all 30 language catalogs have 100% key parity with English."""
+        """Ensure all language catalogs have 100% key parity with English."""
         from src.vitre_locales.catalogs import CATALOG
-        self.assertEqual(len(CATALOG), 30, f"Expected 30 language catalogs, found {len(CATALOG)}")
+        self.assertEqual(len(CATALOG), 36, f"Expected 36 language catalogs, found {len(CATALOG)}")
         en_keys = set(CATALOG["en"].keys())
         self.assertGreater(len(en_keys), 400, "English catalog unexpectedly small")
 

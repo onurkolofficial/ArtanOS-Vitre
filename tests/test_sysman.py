@@ -147,14 +147,71 @@ class TestSystemManager(unittest.TestCase):
 
         widget.collector.stop()
 
+    def test_native_apps_visible_with_friendly_names(self):
+        """Verify native embedded apps appear first with application names, OS rows keep process names."""
+        self.collector.set_native_app_provider(lambda: [
+            {"pid": 99999, "name": "Vitre Terminal", "app_id": "vitre-terminal", "icon": "terminal"},
+            {"pid": 99999, "name": "Vitre Terminal", "app_id": "vitre-terminal", "icon": "terminal"},
+        ])
+        procs = [
+            {"pid": 100, "name": "firefox", "user": "u", "cpu_percent": 1.0, "mem_mb": 10.0, "status": "Running"},
+            {"pid": 101, "name": "vitre-terminal", "user": "u", "cpu_percent": 1.0, "mem_mb": 10.0, "status": "Running"},
+        ]
+        apps = self.collector._filter_active_applications(procs)
+        self.assertEqual(apps[0]["name"], "Vitre Terminal")
+        self.assertTrue(apps[0].get("native"))
+        self.assertEqual(apps[0]["icon"], "terminal")
+        self.assertEqual(sum(1 for a in apps if a["name"] == "Vitre Terminal"), 1)
+        self.assertTrue(any(a["name"] == "firefox" and not a.get("native") for a in apps))
+        self.assertFalse(any(a["name"] == "vitre-terminal" and not a.get("native") for a in apps))
+
+    def test_kill_process_refuses_own_pid_and_refreshes_instantly(self):
+        """Verify suicide kill is refused and refresh_now emits synchronously."""
+        self.assertFalse(self.collector.kill_process(os.getpid()))
+        self.assertFalse(self.collector.kill_process(-5))
+        received = {}
+        self.collector.processes_updated.connect(lambda p: received.setdefault("procs", p))
+        self.collector.applications_updated.connect(lambda a: received.setdefault("apps", a))
+        self.collector.refresh_now()
+        self.assertIn("procs", received)
+        self.assertIn("apps", received)
+
+    def test_native_provider_finds_desktop_window_manager(self):
+        """Verify provider works in `make preview` topology (desktop exposes window_manager)."""
+        from src.vitre_sysman.window import SysmanContentWidget
+
+        class FakeContainer:
+            def __init__(self, app_id, title, icon):
+                self.app_id = app_id
+                self.title = title
+                self.icon_name = icon
+
+        class FakeWM:
+            def __init__(self):
+                self.containers = [FakeContainer("vitre-files", "Dosyalar", "folder")]
+
+        desktop = QWidget()
+        desktop.window_manager = FakeWM()
+        widget = SysmanContentWidget(theme=None)
+        widget.setParent(desktop)
+
+        try:
+            entries = widget._native_apps_provider()
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["app_id"], "vitre-files")
+            self.assertEqual(entries[0]["icon"], "folder")
+        finally:
+            widget.collector.stop()
+            widget.cleanup()
+
     def test_container_integration(self):
         """Verify embedding SysmanContentWidget inside VitreWindowContainer."""
         dummy_parent = QWidget()
-        container = VitreWindowContainer("vitra-sysman", "Sistem Yöneticisi", "cpu", dummy_parent)
+        container = VitreWindowContainer("vitre-sysman", "Sistem Yöneticisi", "sysman", dummy_parent)
         content = create_sysman_widget()
         container.set_content_widget(content)
 
-        self.assertEqual(container.app_id, "vitra-sysman")
+        self.assertEqual(container.app_id, "vitre-sysman")
         self.assertEqual(container.title, "Sistem Yöneticisi")
         self.assertIsNotNone(container.content_widget)
 

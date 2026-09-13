@@ -407,7 +407,7 @@ def is_picom_running() -> bool:
         return False
 
 
-def enable_linux_blur_atoms(window: QWidget, app_class: str = "linos-app") -> bool:
+def enable_linux_blur_atoms(window: QWidget, app_class: str = "vitre-app") -> bool:
     if is_wsl():
         return False
 
@@ -450,7 +450,7 @@ def enable_linux_blur_atoms(window: QWidget, app_class: str = "linos-app") -> bo
     return False
 
 
-def enable_window_blur(window: QWidget, app_class: str = "linos-app") -> bool:
+def enable_window_blur(window: QWidget, app_class: str = "vitre-app") -> bool:
     """Universal entry point to enable hardware-accelerated frosted glass blur."""
     if sys.platform == "win32":
         try:

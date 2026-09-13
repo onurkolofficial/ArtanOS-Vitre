@@ -729,7 +729,7 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
 }
 
 /* --------------------------------------------------------------------------
-   SelectBox / ComboBox & Frosted Dropdown Popup (#linosDropDown)
+   SelectBox / ComboBox & Frosted Dropdown Popup (#vitreDropDown)
    -------------------------------------------------------------------------- */
 QComboBox {
     background: var(--btn-bg);
@@ -751,13 +751,13 @@ QComboBox:focus {
     border-color: var(--accent-primary);
 }
 
-QComboBox#linosDropDown::drop-down {
+QComboBox#vitreDropDown::drop-down {
     border: none;
     background: transparent;
     width: 0px;
 }
 
-QComboBox#linosDropDown::down-arrow {
+QComboBox#vitreDropDown::down-arrow {
     image: none;
     width: 0px;
     height: 0px;

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Vitre System Manager (vitra-sysman) - Package Exports
+Vitre System Manager (vitre-sysman) - Package Exports
 """
 
 from .window import SysmanContentWidget, VitreSysmanWindow, create_sysman_widget

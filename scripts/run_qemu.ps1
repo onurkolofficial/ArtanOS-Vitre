@@ -145,7 +145,7 @@ $QemuArgs = @(
 
 # Optional disk
 if ($CreateDisk) {
-    $DiskPath = Join-Path $ProjectRoot "build-iso\output\linos-test-disk.qcow2"
+    $DiskPath = Join-Path $ProjectRoot "build-iso\output\artan-test-disk.qcow2"
     $QemuImg = Join-Path (Split-Path -Parent $QemuExe) "qemu-img.exe"
     if (-not (Test-Path $DiskPath)) {
         if (Test-Path $QemuImg) {

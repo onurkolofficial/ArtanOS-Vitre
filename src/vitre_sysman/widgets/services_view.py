@@ -9,12 +9,14 @@ from typing import List, Dict, Any, Optional
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QMessageBox
+    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QMessageBox,
+    QApplication
 )
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QColor
 
 from src.vitre_shell.i18n import _
+from src.vitre_shell.qvitre.alert import QVitreAlert
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -106,6 +108,9 @@ class ServicesView(QWidget):
 
         layout.addWidget(self.table, 1)
 
+        # NOT: DEL için ayrıca QShortcut kullanılmıyor; keyPressEvent kabarcığı
+        # + VitreWindowContainer iletimi yeterli. İkisi birden çift diyalog açar.
+
     def set_services(self, services: List[Dict[str, Any]]):
         self._services_data = services
         self._refresh_table()
@@ -127,37 +132,53 @@ class ServicesView(QWidget):
             name_item = self.table.item(curr_row, 0)
             if name_item:
                 selected_name = name_item.text()
+        try:
+            v_scroll = self.table.verticalScrollBar().value()
+            h_scroll = self.table.horizontalScrollBar().value()
+        except Exception:
+            v_scroll, h_scroll = 0, 0
 
-        self.table.setRowCount(len(filtered))
-        reselect_row = -1
+        self.table.blockSignals(True)
+        try:
+            self.table.setRowCount(len(filtered))
+            reselect_row = -1
 
-        for row, s in enumerate(filtered):
-            name = s["name"]
-            name_item = QTableWidgetItem(name)
-            name_item.setFont(QFont("Inter", 9, QFont.Bold))
-            name_item.setIcon(SvgIconHelper.icon("settings", "#38bdf8", 14))
+            for row, s in enumerate(filtered):
+                name = s["name"]
+                name_item = QTableWidgetItem(name)
+                name_item.setFont(QFont("Inter", 9, QFont.Bold))
+                name_item.setIcon(SvgIconHelper.icon("settings", "#38bdf8", 14))
 
-            if name == selected_name:
-                reselect_row = row
+                if name == selected_name:
+                    if reselect_row < 0:
+                        reselect_row = row
 
-            is_running = (s.get("status") == "Running")
-            status_text = _("Running") if is_running else _("Stopped")
-            status_item = QTableWidgetItem(status_text)
-            status_item.setTextAlignment(Qt.AlignCenter)
-            if is_running:
-                status_item.setForeground(QColor("#10b981"))
-            else:
-                status_item.setForeground(QColor("#ef4444"))
+                is_running = (s.get("status") == "Running")
+                status_text = _("Running") if is_running else _("Stopped")
+                status_item = QTableWidgetItem(status_text)
+                status_item.setTextAlignment(Qt.AlignCenter)
+                if is_running:
+                    status_item.setForeground(QColor("#10b981"))
+                else:
+                    status_item.setForeground(QColor("#ef4444"))
 
-            desc_item = QTableWidgetItem(s.get("description", ""))
+                desc_item = QTableWidgetItem(s.get("description", ""))
 
-            self.table.setItem(row, 0, name_item)
-            self.table.setItem(row, 1, status_item)
-            self.table.setItem(row, 2, desc_item)
-            self.table.setRowHeight(row, 34)
+                self.table.setItem(row, 0, name_item)
+                self.table.setItem(row, 1, status_item)
+                self.table.setItem(row, 2, desc_item)
+                self.table.setRowHeight(row, 34)
 
-        if reselect_row >= 0:
-            self.table.selectRow(reselect_row)
+            if reselect_row >= 0:
+                self.table.selectRow(reselect_row)
+        finally:
+            self.table.blockSignals(False)
+
+        try:
+            self.table.verticalScrollBar().setValue(v_scroll)
+            self.table.horizontalScrollBar().setValue(h_scroll)
+        except Exception:
+            pass
 
     def _on_selection_changed(self):
         has_sel = len(self.table.selectedItems()) > 0
@@ -174,6 +195,78 @@ class ServicesView(QWidget):
             return
         service_name = name_item.text()
         self.service_action_requested.emit(service_name, action)
+
+    def _action_delete(self):
+        """DEL tuşu / pencere kapsayıcısı için: seçili hizmeti durdurma diyaloğu.
+
+        Çalışan hizmet seçiliyse sonlandırma (stop) onayı açılır; durmuş
+        hizmette diyalog açılmaz.
+        """
+        try:
+            fw = QApplication.focusWidget()
+            if fw is not None and hasattr(fw, "hasFocus") and fw.hasFocus():
+                from PySide6.QtWidgets import QLineEdit as _LE
+                if isinstance(fw, _LE) and not fw.isReadOnly():
+                    return
+        except Exception:
+            pass
+        curr_row = self.table.currentRow()
+        if curr_row < 0 and not self.table.selectedItems():
+            return
+        if curr_row < 0:
+            return
+        name_item = self.table.item(curr_row, 0)
+        status_item = self.table.item(curr_row, 1)
+        if not name_item:
+            return
+        service_name = name_item.text()
+        # Yalnızca çalışan hizmet sonlandırılabilir
+        is_running = True
+        try:
+            for s in self._services_data:
+                if str(s.get("name", "")) == service_name:
+                    is_running = (s.get("status") == "Running")
+                    break
+            else:
+                # Tablodaki yerelleşmiş metinden düş
+                if status_item is not None:
+                    txt = status_item.text().strip().lower()
+                    stopped_words = {_("Stopped").lower(), "stopped", "durmuş", "durdu"}
+                    if txt in stopped_words:
+                        is_running = False
+        except Exception:
+            pass
+        if not is_running:
+            return
+        alert = QVitreAlert.question(
+            parent=self,
+            title=_("Stop"),
+            message=f"{service_name} {_('Do you want to stop this service?')}",
+            theme=self.theme,
+            ok_text=_("Stop"),
+            danger=True,
+            movable=True,
+        )
+        alert.accepted.connect(
+            lambda name=service_name: self.service_action_requested.emit(name, "stop")
+        )
+
+    def keyPressEvent(self, event):
+        try:
+            if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace, Qt.Key.Key_Back):
+                fw = QApplication.focusWidget()
+                if fw is not None:
+                    from PySide6.QtWidgets import QLineEdit as _LE
+                    if isinstance(fw, _LE) and fw.hasFocus() and not fw.isReadOnly():
+                        super().keyPressEvent(event)
+                        return
+                if self.table.currentRow() >= 0 or self.table.selectedItems():
+                    self._action_delete()
+                    event.accept()
+                    return
+        except Exception:
+            pass
+        super().keyPressEvent(event)
 
     def update_theme(self, theme):
         self.theme = theme

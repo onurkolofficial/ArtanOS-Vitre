@@ -224,6 +224,12 @@ class EventNotificationManager:
             "sl": "Slovenščina",
             "sq": "Shqip",
             "th": "ไทย",
+            "el": "Ελληνικά",
+            "da": "Dansk",
+            "fil": "Wikang Filipino",
+            "hu": "Magyar",
+            "ur": "اردو",
+            "la": "Latina",
         }
         lang_name = lang_names.get(lang_code, lang_code.upper())
         self._notify(

@@ -42,7 +42,7 @@ class QVitreMenu(QMenu):
                 theme = title
 
         self.theme = theme
-        self.setObjectName("linosMenu")
+        self.setObjectName("vitreMenu")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
 
@@ -203,13 +203,13 @@ class QVitreMenu(QMenu):
         sep_color = "rgba(255, 255, 255, 0.08)" if is_dark else "rgba(0, 0, 0, 0.08)"
 
         self.setStyleSheet(f"""
-            QMenu#linosMenu {{
+            QMenu#vitreMenu {{
                 background-color: transparent;
                 border: none;
                 border-radius: 12px;
                 padding: 6px;
             }}
-            QMenu#linosMenu::item {{
+            QMenu#vitreMenu::item {{
                 background-color: transparent;
                 color: {text};
                 font-size: 12.5px;
@@ -220,23 +220,23 @@ class QVitreMenu(QMenu):
                 border-radius: 7px;
                 min-height: 22px;
             }}
-            QMenu#linosMenu::item:selected {{
+            QMenu#vitreMenu::item:selected {{
                 background-color: {hover_bg};
                 border: 1px solid {hover_border};
                 color: {text};
             }}
-            QMenu#linosMenu::item:checked {{
+            QMenu#vitreMenu::item:checked {{
                 font-weight: 600;
                 color: {accent};
             }}
-            QMenu#linosMenu::item:disabled {{
+            QMenu#vitreMenu::item:disabled {{
                 color: {text_muted};
             }}
-            QMenu#linosMenu::icon {{
+            QMenu#vitreMenu::icon {{
                 padding-left: 4px;
                 padding-right: 8px;
             }}
-            QMenu#linosMenu::separator {{
+            QMenu#vitreMenu::separator {{
                 height: 1px;
                 background: {sep_color};
                 margin: 4px 6px;

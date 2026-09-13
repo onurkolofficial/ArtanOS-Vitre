@@ -71,7 +71,7 @@ class VitreGreeter(QMainWindow):
         session_cmd = None
         for cand in [
             "/usr/bin/vitre-session",
-            "/usr/lib/linos/config/wayland/vitre-session",
+            "/usr/lib/artan/config/wayland/vitre-session",
             str(Path(__file__).resolve().parent.parent.parent / "config" / "wayland" / "vitre-session"),
         ]:
             if Path(cand).exists():
@@ -113,7 +113,6 @@ def main():
 
 # Compatibility Aliases
 ArtanGreeter = VitreGreeter
-LinOSGreeter = VitreGreeter
 
 
 if __name__ == "__main__":

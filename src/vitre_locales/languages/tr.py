@@ -1139,4 +1139,9 @@ CATALOG = {
     "Do you want to end this application task?": "Bu uygulamanın görevini sonlandırmak istiyor musunuz?",
     "Do you want to terminate this process?": "Bu işlemi sonlandırmak istiyor musunuz?",
     "System processes, hardware resources, active applications and services monitor.": "Sistem işlemleri, donanım kaynakları, aktif uygulamalar ve hizmetler monitörü.",
+    "Solid filled interiors, bold matte surfaces and high-legibility badges": "İçi dolu modern yüzeyler, mat doku ve yüksek okunurluklu rozetler",
+    "Classic Modern linework in futuristic neon colors, electric glow and high contrast": "Fütüristik neon renklerde klasik Modern çizgiler, elektrik ışıltısı ve yüksek kontrast",
+    "Pin to Dock": "Panele Sabitle",
+    "Unpin from Dock": "Panelden Kaldır",
+    "Close All": "Tüm Pencereleri Kapat",
 }

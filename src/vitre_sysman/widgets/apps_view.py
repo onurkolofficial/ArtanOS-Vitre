@@ -9,7 +9,8 @@ from typing import List, Dict, Any, Optional
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QFrame
+    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView, QFrame,
+    QApplication
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QColor, QFont
@@ -24,7 +25,8 @@ class ApplicationsView(QWidget):
     """
     Shows running user applications with process termination capabilities.
     """
-    terminate_requested = Signal(int)  # (pid)
+    terminate_requested = Signal(int)  # (pid) for OS processes
+    terminate_native_requested = Signal(str)  # (app_id) for native embedded apps
 
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
@@ -100,6 +102,9 @@ class ApplicationsView(QWidget):
 
         layout.addWidget(self.table, 1)
 
+        # NOT: DEL için ayrıca QShortcut kullanılmıyor; keyPressEvent kabarcığı
+        # + VitreWindowContainer iletimi yeterli. İkisi birden çift diyalog açar.
+
     def set_applications(self, apps: List[Dict[str, Any]]):
         """Updates the table with refreshed application data."""
         self._apps_data = apps
@@ -108,6 +113,34 @@ class ApplicationsView(QWidget):
     def _on_search_changed(self, text: str):
         self._filter_query = text.strip().lower()
         self._refresh_table()
+
+    def _app_key(self, app: Dict[str, Any]) -> str:
+        """Stabil seçim anahtarı: native uygulamalarda app_id, diğerlerinde pid+isim.
+
+        Native (gömülü) uygulamaların tamamı aynı host PID'i paylaştığı için
+        yalnız PID ile eşleştirme yapmak seçimi her yenilemede aynı PID'li
+        son satıra (en alttaki eşleşmeye) kaydırır.
+        """
+        app_id = str(app.get("app_id", "") or "").strip()
+        if app_id:
+            return f"app:{app_id.lower()}"
+        return f"pid:{app.get('pid')}|{str(app.get('name', '')).lower()}"
+
+    def _selected_key(self) -> Optional[str]:
+        curr_row = self.table.currentRow()
+        if 0 <= curr_row < self.table.rowCount():
+            name_item = self.table.item(curr_row, 0)
+            if name_item is not None:
+                stored = name_item.data(Qt.UserRole)
+                if stored:
+                    return str(stored)
+            # Eski satırlar (UserRole yoksa) için geri uyumluluk
+            pid_item = self.table.item(curr_row, 1)
+            if pid_item is not None and name_item is not None:
+                return f"pid:{pid_item.text()}|{name_item.text().lower()}"
+            if pid_item is not None:
+                return f"pid:{pid_item.text()}|"
+        return None
 
     def _refresh_table(self):
         # Filter data
@@ -119,57 +152,104 @@ class ApplicationsView(QWidget):
 
         self.count_badge.setText(f"{len(filtered)} {_('Active Applications')}")
 
-        # Preserve selected PID
-        curr_row = self.table.currentRow()
-        selected_pid = None
-        if 0 <= curr_row < self.table.rowCount():
-            pid_item = self.table.item(curr_row, 1)
-            if pid_item:
-                selected_pid = pid_item.text()
+        # Seçimi + kaydırma konumunu koru (saniyelik yenilemede zıplamayı önler)
+        selected_key = self._selected_key()
+        try:
+            v_scroll = self.table.verticalScrollBar().value()
+            h_scroll = self.table.horizontalScrollBar().value()
+        except Exception:
+            v_scroll, h_scroll = 0, 0
 
-        self.table.setRowCount(len(filtered))
-        reselect_row = -1
+        self.table.blockSignals(True)
+        try:
+            self.table.setRowCount(len(filtered))
+            reselect_row = -1
 
-        for row, app in enumerate(filtered):
-            # Name + Icon
-            name_item = QTableWidgetItem(app["name"])
-            icon_name = app.get("icon", "package")
-            name_item.setIcon(SvgIconHelper.icon(icon_name, "#38bdf8", 16))
-            name_item.setFont(QFont("Inter", 9, QFont.Bold))
+            for row, app in enumerate(filtered):
+                # Name + Icon (themed icon-pack color for native apps)
+                name_item = QTableWidgetItem(app["name"])
+                name_item.setData(Qt.UserRole, self._app_key(app))
+                icon_name = app.get("icon", "package")
+                icon_col = SvgIconHelper.get_theme_color(icon_name, "#38bdf8")
+                name_item.setIcon(SvgIconHelper.icon(icon_name, icon_col, 16))
+                name_item.setFont(QFont("Inter", 9, QFont.Bold))
 
-            # PID
-            pid_item = QTableWidgetItem(str(app["pid"]))
-            pid_item.setTextAlignment(Qt.AlignCenter)
-            if str(app["pid"]) == selected_pid:
-                reselect_row = row
+                # PID
+                pid_item = QTableWidgetItem(str(app["pid"]))
+                pid_item.setTextAlignment(Qt.AlignCenter)
 
-            # CPU
-            cpu_item = QTableWidgetItem(f"{app.get('cpu_percent', 0.0):.1f}%")
-            cpu_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if self._app_key(app) == selected_key:
+                    # Anahtar benzersiz olduğundan ilk eşleşme doğru satırdır
+                    if reselect_row < 0:
+                        reselect_row = row
 
-            # Memory
-            mem_mb = app.get("mem_mb", 0.0)
-            mem_text = f"{mem_mb:.1f} MB" if mem_mb < 1024 else f"{mem_mb/1024.0:.2f} GB"
-            mem_item = QTableWidgetItem(mem_text)
-            mem_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                # CPU
+                cpu_item = QTableWidgetItem(f"{app.get('cpu_percent', 0.0):.1f}%")
+                cpu_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
-            # Status
-            status_item = QTableWidgetItem(_(app.get("status", "Running")))
-            status_item.setTextAlignment(Qt.AlignCenter)
+                # Memory
+                mem_mb = app.get("mem_mb", 0.0)
+                mem_text = f"{mem_mb:.1f} MB" if mem_mb < 1024 else f"{mem_mb/1024.0:.2f} GB"
+                mem_item = QTableWidgetItem(mem_text)
+                mem_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
-            self.table.setItem(row, 0, name_item)
-            self.table.setItem(row, 1, pid_item)
-            self.table.setItem(row, 2, cpu_item)
-            self.table.setItem(row, 3, mem_item)
-            self.table.setItem(row, 4, status_item)
-            self.table.setRowHeight(row, 36)
+                # Status
+                status_item = QTableWidgetItem(_(app.get("status", "Running")))
+                status_item.setTextAlignment(Qt.AlignCenter)
 
-        if reselect_row >= 0:
-            self.table.selectRow(reselect_row)
+                self.table.setItem(row, 0, name_item)
+                self.table.setItem(row, 1, pid_item)
+                self.table.setItem(row, 2, cpu_item)
+                self.table.setItem(row, 3, mem_item)
+                self.table.setItem(row, 4, status_item)
+                self.table.setRowHeight(row, 36)
+
+            if reselect_row >= 0:
+                self.table.selectRow(reselect_row)
+        finally:
+            self.table.blockSignals(False)
+
+        # Kaydırma konumunu geri yükle (seçim değişse bile görünüm zıplamasın)
+        try:
+            self.table.verticalScrollBar().setValue(v_scroll)
+            self.table.horizontalScrollBar().setValue(h_scroll)
+        except Exception:
+            pass
 
     def _on_selection_changed(self):
         has_sel = len(self.table.selectedItems()) > 0
         self.btn_end_task.setEnabled(has_sel)
+
+    def _action_delete(self):
+        """DEL tuşu / pencere kapsayıcısı için: seçili uygulamanın diyaloğu."""
+        try:
+            fw = QApplication.focusWidget()
+            if fw is not None and hasattr(fw, "hasFocus") and fw.hasFocus():
+                from PySide6.QtWidgets import QLineEdit as _LE
+                if isinstance(fw, _LE) and not fw.isReadOnly():
+                    return
+        except Exception:
+            pass
+        if self.table.currentRow() < 0 and not self.table.selectedItems():
+            return
+        self._on_end_task_clicked()
+
+    def keyPressEvent(self, event):
+        try:
+            if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace, Qt.Key.Key_Back):
+                fw = QApplication.focusWidget()
+                if fw is not None:
+                    from PySide6.QtWidgets import QLineEdit as _LE
+                    if isinstance(fw, _LE) and fw.hasFocus() and not fw.isReadOnly():
+                        super().keyPressEvent(event)
+                        return
+                if self.table.currentRow() >= 0 or self.table.selectedItems():
+                    self._on_end_task_clicked()
+                    event.accept()
+                    return
+        except Exception:
+            pass
+        super().keyPressEvent(event)
 
     def _on_end_task_clicked(self):
         curr_row = self.table.currentRow()
@@ -183,6 +263,31 @@ class ApplicationsView(QWidget):
         pid = int(pid_item.text())
         name = name_item.text()
 
+        # Native embedded apps share the shell process: close their windows
+        # instead of killing a PID. PID tek başına ayırt edici değildir
+        # (tüm native uygulamalar aynı host PID'i paylaşır), bu yüzden
+        # satırda saklanan app_id (UserRole) esas alınır.
+        entry = None
+        selected_app_id = None
+        try:
+            stored = name_item.data(Qt.UserRole)
+            if stored and str(stored).startswith("app:"):
+                selected_app_id = str(stored)[4:]
+        except Exception:
+            selected_app_id = None
+        for a in self._apps_data:
+            try:
+                a_app_id = str(a.get("app_id", "") or "")
+                if selected_app_id and a_app_id and a_app_id.lower() == selected_app_id:
+                    entry = a
+                    break
+                if not selected_app_id and int(a.get("pid", -1)) == pid and a.get("name") == name:
+                    entry = a
+                    if not a.get("native"):
+                        break
+            except Exception:
+                continue
+
         # Shared desktop confirm dialog (hareket ettirilebilir)
         alert = QVitreAlert.question(
             parent=self,
@@ -193,7 +298,11 @@ class ApplicationsView(QWidget):
             danger=True,
             movable=True,
         )
-        alert.accepted.connect(lambda pid=pid: self.terminate_requested.emit(pid))
+        if entry is not None:
+            app_id = str(entry.get("app_id", "") or name)
+            alert.accepted.connect(lambda app_id=app_id: self.terminate_native_requested.emit(app_id))
+        else:
+            alert.accepted.connect(lambda pid=pid: self.terminate_requested.emit(pid))
 
     def update_theme(self, theme):
         self.theme = theme

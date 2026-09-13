@@ -1135,4 +1135,9 @@ CATALOG = {
     "Do you want to terminate this process?": "Bu prosesi bitirmək istəyirsiniz?",
     "System processes, hardware resources, active applications and services monitor.": "Sistem prosesləri, avadanlıq resursları, aktiv tətbiqlər və xidmətlər monitoru.",
     "Search startup...": "Açılışı axtar...",
+    "Solid filled interiors, bold matte surfaces and high-legibility badges": "Tam dolu müasir səthlər, mat tekstura və oxunaqlı rozetlər",
+    "Classic Modern linework in futuristic neon colors, electric glow and high contrast": "Futuristik neon rənglərdə klassik Modern xətlər, elektrik parıltısı və yüksək kontrast",
+    "Pin to Dock": "Dock-a Sabitlə",
+    "Unpin from Dock": "Dock-dan Çıxar",
+    "Close All": "Hamısını Bağla",
 }

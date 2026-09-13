@@ -1,6 +1,6 @@
 """
 Artan Linux Boot Splash Animation Generator
-Generates the official Artan Linux Plymouth boot theme using the logo from config/grub/themes/linos.
+Generates the official Artan Linux Plymouth boot theme using the logo from config/grub/themes/artan.
 Creates smooth multi-frame cyan glow spinner, progress indicator, and Plymouth script.
 """
 

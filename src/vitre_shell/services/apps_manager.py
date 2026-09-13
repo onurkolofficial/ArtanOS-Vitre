@@ -34,6 +34,17 @@ APP_DIRS = [
     PROJECT_ROOT / "config" / "xdg",
 ]
 
+# Eski LinOS döneminden kalma paketlerin .desktop gövdeleri. Bu dosyalar
+# sistemde mevcutsa başlatıcıdan gizlenir; paketlerin kendisiyse dpkg
+# `Conflicts`/`Replaces` ile kaldırılır (bkz. scripts/build_deb.py).
+LEGACY_DESKTOP_STEMS = frozenset({
+    "linos-settings",
+    "linos-files",
+    "linos-terminal",
+    "linos-store",
+    "linos-sysman",
+})
+
 CATEGORY_KEY_MAP = {
     "Development": "Development",
     "Office": "Office",
@@ -108,7 +119,7 @@ class AppsManager:
                         continue
                     settings_found = True
                     deduped["vitre-settings"] = app
-                elif app_id in ("vitra-sysman", "vitre-sysman") or app.get("exec") in ("vitra-sysman", "vitre-sysman") or app.get("name") == _("System Manager"):
+                elif app_id in ("vitre-sysman",) or app.get("exec") in ("vitre-sysman",) or app.get("name") == _("System Manager"):
                     if sysman_found:
                         continue
                     sysman_found = True
@@ -389,15 +400,21 @@ class AppsManager:
             return None
 
         stem_lower = path.stem.lower()
+        # Eski LinOS dönemi paket artıkları (örn. linos-settings.desktop):
+        # sistemde kalmış olsalar bile başlatıcıda asla gösterilmezler.
+        # Kaldırma işlemi dpkg tarafında `vitre-*` paketlerinin
+        # Conflicts/Replaces bildirimiyle yapılır.
+        if stem_lower in LEGACY_DESKTOP_STEMS:
+            return None
         nodisplay = entry.getboolean("NoDisplay", fallback=False)
         categories_raw = [c.strip() for c in entry.get("Categories", "").split(";") if c.strip()]
         raw_name = entry.get("Name", "")
 
-        # 1. Filter out session components, window managers, compositors, obsolete linos entries, and hidden entries
+        # 1. Filter out session components, window managers, compositors, and hidden entries
         if (
             nodisplay
             or stem_lower in ("vitre-session", "session", "openbox", "picom", "compton", "obconf")
-            or any(k in stem_lower for k in ("openbox", "obconf", "picom", "compton", "linos"))
+            or any(k in stem_lower for k in ("openbox", "obconf", "picom", "compton"))
             or any(k in raw_name.lower() for k in ("openbox", "picom", "compton"))
             or stem_lower in ("org.gnome.settings", "gnome-control-center")
             or "WindowManager" in categories_raw
@@ -428,7 +445,7 @@ class AppsManager:
             exec_binary = exec_clean.split()[0] if exec_clean.split() else ""
 
         # For non-internal applications, verify that executable binary exists on the system
-        if not (exec_binary.startswith("vitre-") or exec_binary.startswith("vitra-")):
+        if not exec_binary.startswith("vitre-"):
             if not shutil.which(exec_binary) and not (Path(exec_binary).is_file() and os.access(exec_binary, os.X_OK)):
                 return None
 
@@ -688,15 +705,15 @@ class AppsManager:
             if as_admin:
                 return self._launch_elevated(target_exec)
 
-        # Generic Vitre / Vitra apps (vitre-files, vitre-store, vitra-sysman, vitre-sysman, etc.)
-        if target_stripped.startswith(("vitre-", "vitra-")) or app_stripped.startswith(("vitre-", "vitra-")):
+        # Generic Vitre apps (vitre-files, vitre-store, vitre-sysman, etc.)
+        if target_stripped.startswith("vitre-") or app_stripped.startswith("vitre-"):
             import shlex
 
             try:
                 parts = shlex.split(target_exec, posix=True)
                 app_name = parts[0] if parts else ""
                 extra = parts[1:] if len(parts) > 1 else []
-                if app_name in ("vitra-sysman", "vitre-sysman") or app_name.startswith(("vitra-sysman", "vitre-sysman")):
+                if app_name == "vitre-sysman" or app_name.startswith("vitre-sysman"):
                     script_rel = "src/vitre_sysman/main.py"
                     if _launch_python_script(script_rel, extra, elevated=as_admin):
                         return True

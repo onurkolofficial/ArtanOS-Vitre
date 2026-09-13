@@ -1219,20 +1219,47 @@ class DesktopShortcutsLayer(QWidget):
     def _on_desktop_dir_changed(self, path_str: str):
         self.load_desktop_items()
 
+    # Canonical English names for built-in apps (stable `Name=` fallback).
+    SYSTEM_DESKTOP_NAMES_EN = {
+        "vitre-store": "Vitre Store",
+        "vitre-files": "Vitre Files",
+        "vitre-terminal": "Vitre Terminal",
+        "vitre-settings": "Settings",
+        "vitre-sysman": "System Manager",
+    }
+
     def ensure_default_shortcuts(self):
-        """Ensures essential system .desktop entries exist in ~/Desktop."""
+        """Ensures essential system .desktop entries exist in ~/Desktop.
+
+        Writes a stable English `Name=` plus a `Name[<lang>]=` entry for the
+        current language (when not English), so desktop shortcuts keep working
+        and re-localize after a language switch instead of freezing the name
+        that was active at creation time.
+        """
         from src.vitre_shell.core.config import config
         if config.get("desktop.initialized_defaults", False):
             return
 
         try:
+            try:
+                from src.vitre_shell.i18n import get_current_language
+                curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
+            except Exception:
+                curr_lang = "en"
             defaults = [
-                ("vitre-store.desktop", _("Vitre Store"), "store", "vitre-store"),
-                ("vitre-files.desktop", _("Vitre Files"), "folder", "vitre-files"),
-                ("vitre-terminal.desktop", _("Vitre Terminal"), "terminal", "vitre-terminal"),
-                ("vitre-settings.desktop", _("Settings"), "settings", "vitre-settings"),
-                ("vitre-sysman.desktop", _("System Manager"), "cpu", "vitre-sysman"),
+                ("vitre-store.desktop", "vitre-store", "store", "vitre-store"),
+                ("vitre-files.desktop", "vitre-files", "folder", "vitre-files"),
+                ("vitre-terminal.desktop", "vitre-terminal", "terminal", "vitre-terminal"),
+                ("vitre-settings.desktop", "vitre-settings", "settings", "vitre-settings"),
+                ("vitre-sysman.desktop", "vitre-sysman", "sysman", "vitre-sysman"),
             ]
+            live_names = {
+                "vitre-store": _("Vitre Store"),
+                "vitre-files": _("Vitre Files"),
+                "vitre-terminal": _("Vitre Terminal"),
+                "vitre-settings": _("Settings"),
+                "vitre-sysman": _("System Manager"),
+            }
             try:
                 entries = [e for e in self.desktop_dir.iterdir() if not e.name.startswith(".")]
             except Exception:
@@ -1240,19 +1267,24 @@ class DesktopShortcutsLayer(QWidget):
 
             existing_filenames = {e.name.lower() for e in entries}
 
-            for filename, name, icon, exec_cmd in defaults:
-                alt_filename = filename.replace("vitra-", "vitre-") if "vitra-" in filename else filename.replace("vitre-", "vitra-")
-                if filename.lower() not in existing_filenames and alt_filename.lower() not in existing_filenames:
+            for filename, app_id, icon, exec_cmd in defaults:
+                if filename.lower() not in existing_filenames:
                     fpath = self.desktop_dir / filename
-                    content = (
-                        "[Desktop Entry]\n"
-                        "Type=Application\n"
-                        f"Name={name}\n"
-                        f"Exec={exec_cmd}\n"
-                        f"Icon={icon}\n"
-                        "Terminal=false\n"
-                    )
-                    fpath.write_text(content, encoding="utf-8")
+                    name_en = self.SYSTEM_DESKTOP_NAMES_EN[app_id]
+                    name_live = live_names[app_id]
+                    lines = [
+                        "[Desktop Entry]",
+                        "Type=Application",
+                        f"Name={name_en}",
+                    ]
+                    if curr_lang not in ("en", "") and name_live and name_live != name_en:
+                        lines.append(f"Name[{curr_lang}]={name_live}")
+                    lines += [
+                        f"Exec={exec_cmd}",
+                        f"Icon={icon}",
+                        "Terminal=false",
+                    ]
+                    fpath.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
             config.set("desktop.initialized_defaults", True)
             config.save()
@@ -1260,9 +1292,12 @@ class DesktopShortcutsLayer(QWidget):
             pass
 
     def _parse_desktop_file(self, path: Path) -> Tuple[str, str, str]:
+        import re
         from src.vitre_shell.qvitre.svgicons import get_icon_for_file
         from src.vitre_shell.i18n import get_current_language
         stem = path.stem.lower()
+        # Yinelenen kısayolların `_1`, `_2` ekini yoksay (örn. `vitre-terminal_1`).
+        norm_stem = re.sub(r'_\d+$', '', stem)
         system_app_names = {
             "vitre-files": _("Vitre Files"),
             "vitre-terminal": _("Vitre Terminal"),
@@ -1270,15 +1305,15 @@ class DesktopShortcutsLayer(QWidget):
             "vitre-store": _("Vitre Store"),
             "vitre-sysman": _("System Manager"),
         }
-        if stem in system_app_names:
-            name = system_app_names[stem]
+        if norm_stem in system_app_names:
+            name = system_app_names[norm_stem]
         else:
             name = path.stem
 
         icon = get_icon_for_file(path)
         exec_cmd = path.stem
         try:
-            curr_lang = get_current_language()
+            curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
             content = path.read_text(encoding="utf-8", errors="ignore")
             name_generic = None
             name_localized = None
@@ -1292,8 +1327,11 @@ class DesktopShortcutsLayer(QWidget):
                     icon = line.split("=", 1)[1].strip()
                 elif line.startswith("Exec="):
                     exec_cmd = line.split("=", 1)[1].strip()
-            if stem in system_app_names:
-                name = system_app_names[stem]
+            if norm_stem in system_app_names:
+                # Prefer the file's own localization when available so shipped
+                # localized desktop files are honored; otherwise fall back to
+                # the live in-app translation (updates on language switch).
+                name = name_localized or system_app_names[norm_stem]
             else:
                 name = name_localized or name_generic or name
         except Exception:
@@ -1438,9 +1476,6 @@ class DesktopShortcutsLayer(QWidget):
             for btn in self.buttons:
                 sid = self._get_shortcut_id(btn)
                 pos_info = saved_positions.get(sid)
-                if not pos_info and "sysman" in sid:
-                    alt_sid = sid.replace("vitra-", "vitre-") if "vitra-" in sid else sid.replace("vitre-", "vitra-")
-                    pos_info = saved_positions.get(alt_sid)
                 if pos_info and "col" in pos_info and "row" in pos_info:
                     c = int(pos_info["col"])
                     r = int(pos_info["row"])
@@ -1615,14 +1650,14 @@ class DesktopShortcutsLayer(QWidget):
 
     def dragEnterEvent(self, event):
         mime = event.mimeData()
-        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
         mime = event.mimeData()
-        if mime.hasFormat("application/x-linos-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
@@ -1631,8 +1666,8 @@ class DesktopShortcutsLayer(QWidget):
         mime = event.mimeData()
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
 
-        if mime.hasFormat("application/x-linos-shortcut"):
-            raw = mime.data("application/x-linos-shortcut").data().decode("utf-8")
+        if mime.hasFormat("application/x-vitre-shortcut"):
+            raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
             except Exception:
@@ -1689,7 +1724,14 @@ class DesktopShortcutsLayer(QWidget):
             return
 
         import re
-        slug = re.sub(r'[^a-zA-Z0-9_\-]', '_', base_name.lower())
+        # Dosya adını yerelleşmiş görünen addan değil, gerçek paket/uygulama
+        # kimliğinden üret (örn. "vitre-terminal.desktop"). Böylece dil
+        # değişiminde `_parse_desktop_file` doğru paketi bulur.
+        app_id = (app_info.get("id") or "").strip()
+        if app_id:
+            slug = re.sub(r'[^a-zA-Z0-9_.\-]', '_', app_id)
+        else:
+            slug = re.sub(r'[^a-zA-Z0-9_\-]', '_', base_name.lower())
         desktop_file = self.desktop_dir / f"{slug}.desktop"
         idx = 1
         while desktop_file.exists():
@@ -2554,6 +2596,11 @@ class WindowPreviewPopup(QFrame):
 # --------------------------------------------------------------------------- #
 # Dock App Icon Button (42x42px with active running indicator dot)
 # --------------------------------------------------------------------------- #
+def _normalize_pin_id(pid: str) -> str:
+    """Normalizes app ids for pinned/running comparisons (strips .desktop, case)."""
+    return (pid or "").replace(".desktop", "").strip().lower()
+
+
 class DockAppButton(QPushButton):
     def __init__(self, app: dict, theme=None, parent=None, icon_size: int = 28):
         super().__init__(parent)
@@ -2573,6 +2620,8 @@ class DockAppButton(QPushButton):
         self.setToolTip(app.get("name", ""))
         self.setMouseTracking(True)
 
+        # True when auto-added for a running app that is NOT pinned.
+        self._transient = False
         self._drag_start_pos = None
         self._preview_popup = None
         self._preview_visible = False
@@ -2637,7 +2686,7 @@ class DockAppButton(QPushButton):
         if not check_id:
             return False
         app_id = self.app.get("id", "")
-        aid_clean = app_id.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+        aid_clean = app_id.replace(".desktop", "").replace("org.gnome.", "").lower()
         w_clean = check_id.lower()
         return (
             aid_clean in w_clean or w_clean in aid_clean or
@@ -2745,7 +2794,7 @@ class DockAppButton(QPushButton):
                     "icon": self.app.get("icon", ""),
                     "exec": self.app.get("exec", ""),
                 })
-                mime.setData("application/x-linos-shortcut", data.encode("utf-8"))
+                mime.setData("application/x-vitre-shortcut", data.encode("utf-8"))
                 mime.setText(self.app.get("name", ""))
                 drag.setMimeData(mime)
                 pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
@@ -2763,9 +2812,23 @@ class DockAppButton(QPushButton):
         self.update()
         super().mouseReleaseEvent(event)
 
+    def _owning_dock(self):
+        """Walks up the parent chain to find the Dock/Panel hosting this button."""
+        obj = self.parent()
+        while obj is not None:
+            if isinstance(obj, (Dock, Panel)) and hasattr(obj, "app_buttons"):
+                return obj
+            obj = obj.parent() if hasattr(obj, "parent") else None
+        return None
+
+    def _set_pinned(self, pin: bool):
+        owner = self._owning_dock()
+        if owner is not None and hasattr(owner, "set_pinned"):
+            owner.set_pinned(self.app.get("id", ""), pin)
+
     def contextMenuEvent(self, event):
         from src.vitre_shell.qvitre.menu import QVitreMenu
-        from src.vitre_shell.core.i18n import _
+        from src.vitre_shell.i18n import _
         menu = QVitreMenu(theme=getattr(self, "theme", None), parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
@@ -2773,15 +2836,47 @@ class DockAppButton(QPushButton):
         app_id = self.app.get("id", "")
         desktop = self.window()
 
-        act_new = menu.addAction(f"➕  {_('New Window')}")
-        act_new.triggered.connect(lambda: desktop.open_embedded_app(exec_name, force_new=True) if hasattr(desktop, "open_embedded_app") else desktop.bridge.launch_app(exec_name))
+        try:
+            from src.vitre_shell.window_manager.manager import SINGLE_INSTANCE_APPS
+            is_single_instance = _normalize_pin_id(app_id) in {_normalize_pin_id(s) for s in SINGLE_INSTANCE_APPS}
+        except Exception:
+            is_single_instance = False
+
+        # Tek pencereli uygulamalarda (Ayarlar, Mağaza) "yeni pencere" anlamsız:
+        # zaten açıksa mevcut pencereye odaklanılır, menüde gösterilmez.
+        if not is_single_instance:
+            menu.add_action(
+                _('Open in New Window'),
+                lambda: desktop.open_embedded_app(exec_name, force_new=True) if hasattr(desktop, "open_embedded_app") else desktop.bridge.launch_app(exec_name),
+                icon_name="plus",
+            )
 
         if self.instance_count > 0:
-            act_close = menu.addAction(f"✕  {_('Close All') if self.instance_count > 1 else _('Close Window')}")
-            act_close.triggered.connect(lambda: desktop.window_manager.close_app(
-                app_id,
-                workspace=getattr(desktop.window_manager, "active_workspace", None)
-            ) if hasattr(desktop, "window_manager") else None)
+            menu.add_action(
+                _('Close All') if self.instance_count > 1 else _('Close Window'),
+                lambda: desktop.window_manager.close_app(
+                    app_id,
+                    workspace=getattr(desktop.window_manager, "active_workspace", None)
+                ) if hasattr(desktop, "window_manager") else None,
+                icon_name="window_close",
+            )
+
+        owner = self._owning_dock()
+        if owner is not None and hasattr(owner, "is_pinned"):
+            if any(not a.isSeparator() for a in menu.actions()):
+                menu.add_separator()
+            if owner.is_pinned(app_id):
+                menu.add_action(
+                    _('Unpin from Dock'),
+                    lambda: self._set_pinned(False),
+                    icon_name="pin",
+                )
+            else:
+                menu.add_action(
+                    _('Pin to Dock'),
+                    lambda: self._set_pinned(True),
+                    icon_name="pin",
+                )
 
         gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
         menu.exec(gp)
@@ -2932,15 +3027,15 @@ class Dock(QFrame):
             btn.set_active_app(match)
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
             except Exception:
@@ -2954,9 +3049,9 @@ class Dock(QFrame):
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
-        if event.mimeData().hasFormat("application/x-linos-shortcut"):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            raw = event.mimeData().data("application/x-linos-shortcut").data().decode("utf-8")
+            raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
             except Exception:
@@ -3005,11 +3100,109 @@ class Dock(QFrame):
             item = lay.itemAt(i)
             w = item.widget() if item else None
             if isinstance(w, DockAppButton) and hasattr(w, "app"):
+                if getattr(w, "_transient", False):
+                    continue
                 app_id = w.app.get("id", "")
                 if app_id:
                     new_pinned.append(app_id)
         if hasattr(self.theme, "config"):
             self.theme.config.set("dock.pinnedApps", new_pinned)
+
+    def _pinned_ids(self):
+        try:
+            return list(self.theme.config.get("dock.pinnedApps", []))
+        except Exception:
+            return []
+
+    def is_pinned(self, app_id: str) -> bool:
+        norm = _normalize_pin_id(app_id)
+        return any(_normalize_pin_id(p) == norm for p in self._pinned_ids())
+
+    def set_pinned(self, app_id: str, pin: bool):
+        """Pins/unpins an app and syncs the visible buttons."""
+        try:
+            cfg = self.theme.config
+        except Exception:
+            return
+        pinned = self._pinned_ids()
+        norm = _normalize_pin_id(app_id)
+        if pin:
+            if not any(_normalize_pin_id(p) == norm for p in pinned):
+                pinned.append(app_id)
+        else:
+            pinned = [p for p in pinned if _normalize_pin_id(p) != norm]
+        try:
+            cfg.set("dock.pinnedApps", pinned)
+            cfg.save()
+        except Exception:
+            pass
+        btn = self._find_button(app_id)
+        if btn is not None:
+            if pin:
+                btn._transient = False
+            elif btn.instance_count == 0:
+                self._remove_button(app_id)
+            else:
+                btn._transient = True
+
+    def _find_button(self, app_id: str):
+        for btn in list(self.app_buttons.values()):
+            try:
+                if btn._matches_app(app_id):
+                    return btn
+            except Exception:
+                continue
+        return None
+
+    def ensure_running_button(self, app_dict: dict):
+        """Adds a transient button for a running app that has none. Returns the button."""
+        aid = (app_dict or {}).get("id", "")
+        if not aid:
+            return None
+        existing = self._find_button(aid)
+        if existing is not None:
+            return existing
+        btn = DockAppButton(dict(app_dict), self.theme, self)
+        btn._transient = True
+        btn.clicked.connect(lambda _=False, e=app_dict.get("exec", ""): self._on_app_clicked(e))
+        self.dock_layout.addWidget(btn)
+        self.app_buttons[aid] = btn
+        return btn
+
+    def _remove_button(self, app_id: str) -> bool:
+        target = None
+        target_key = None
+        for key, btn in list(self.app_buttons.items()):
+            try:
+                if btn._matches_app(app_id):
+                    target, target_key = btn, key
+                    break
+            except Exception:
+                continue
+        if target is None:
+            return False
+        try:
+            self.dock_layout.removeWidget(target)
+            target.hide()
+            target.deleteLater()
+        except Exception:
+            pass
+        try:
+            del self.app_buttons[target_key]
+        except KeyError:
+            pass
+        return True
+
+    def prune_idle_transient_buttons(self):
+        """Removes transient buttons that are neither pinned nor running."""
+        for key, btn in list(self.app_buttons.items()):
+            try:
+                if (getattr(btn, "_transient", False)
+                        and btn.instance_count == 0
+                        and not self.is_pinned(btn.app.get("id", ""))):
+                    self._remove_button(btn.app.get("id", ""))
+            except Exception:
+                continue
 
     def sizeHint(self):
         count = len(self.app_buttons)
@@ -3022,7 +3215,7 @@ class Dock(QFrame):
         app_map = {a["id"]: a for a in apps_manager.apps}
         matched = []
         for pid in pinned:
-            cleaned = pid.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+            cleaned = pid.replace(".desktop", "").replace("org.gnome.", "").lower()
             if pid in app_map:
                 matched.append(app_map[pid])
             elif cleaned in app_map:
@@ -3164,7 +3357,7 @@ class Panel(QFrame):
 
         matched_apps = []
         for pid in pinned:
-            cleaned = pid.replace(".desktop", "").replace("linos-", "").replace("org.gnome.", "").lower()
+            cleaned = pid.replace(".desktop", "").replace("org.gnome.", "").lower()
             if pid in app_map:
                 matched_apps.append(app_map[pid])
             elif cleaned in app_map:
@@ -3187,11 +3380,111 @@ class Panel(QFrame):
         self.app_buttons = {}
         dock_icon_h = self.theme.dock_height - 6
         for app in matched_apps:
-            btn = DockAppButton(app, self.theme, self)
-            btn.setFixedSize(dock_icon_h, dock_icon_h)
-            btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
+            btn = self._make_dock_button(app, dock_icon_h)
             self.dock_layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
+
+    def _make_dock_button(self, app: dict, icon_h: int = None):
+        btn = DockAppButton(app, self.theme, self)
+        if icon_h is not None:
+            btn.setFixedSize(icon_h, icon_h)
+        btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
+        return btn
+
+    def _pinned_ids(self):
+        try:
+            return list(self.theme.config.get("dock.pinnedApps", []))
+        except Exception:
+            return []
+
+    def is_pinned(self, app_id: str) -> bool:
+        norm = _normalize_pin_id(app_id)
+        return any(_normalize_pin_id(p) == norm for p in self._pinned_ids())
+
+    def set_pinned(self, app_id: str, pin: bool):
+        """Pins/unpins an app and syncs the visible buttons."""
+        try:
+            cfg = self.theme.config
+        except Exception:
+            return
+        pinned = self._pinned_ids()
+        norm = _normalize_pin_id(app_id)
+        if pin:
+            if not any(_normalize_pin_id(p) == norm for p in pinned):
+                pinned.append(app_id)
+        else:
+            pinned = [p for p in pinned if _normalize_pin_id(p) != norm]
+        try:
+            cfg.set("dock.pinnedApps", pinned)
+            cfg.save()
+        except Exception:
+            pass
+        btn = self._find_button(app_id)
+        if btn is not None:
+            if pin:
+                btn._transient = False
+            elif btn.instance_count == 0:
+                self._remove_button(app_id)
+            else:
+                btn._transient = True
+
+    def _find_button(self, app_id: str):
+        for btn in list(getattr(self, "app_buttons", {}).values()):
+            try:
+                if btn._matches_app(app_id):
+                    return btn
+            except Exception:
+                continue
+        return None
+
+    def ensure_running_button(self, app_dict: dict):
+        """Adds a transient button for a running app that has none. Returns the button."""
+        aid = (app_dict or {}).get("id", "")
+        if not aid:
+            return None
+        existing = self._find_button(aid)
+        if existing is not None:
+            return existing
+        btn = self._make_dock_button(dict(app_dict), getattr(self.theme, "dock_height", 52) - 6)
+        btn._transient = True
+        self.dock_layout.addWidget(btn)
+        self.app_buttons[aid] = btn
+        return btn
+
+    def _remove_button(self, app_id: str) -> bool:
+        target = None
+        target_key = None
+        for key, btn in list(getattr(self, "app_buttons", {}).items()):
+            try:
+                if btn._matches_app(app_id):
+                    target, target_key = btn, key
+                    break
+            except Exception:
+                continue
+        if target is None:
+            return False
+        try:
+            self.dock_layout.removeWidget(target)
+            target.hide()
+            target.deleteLater()
+        except Exception:
+            pass
+        try:
+            del self.app_buttons[target_key]
+        except KeyError:
+            pass
+        return True
+
+    def prune_idle_transient_buttons(self):
+        """Removes transient buttons that are neither pinned nor running."""
+        for key, btn in list(getattr(self, "app_buttons", {}).items()):
+            try:
+                if (getattr(btn, "_transient", False)
+                        and btn.instance_count == 0
+                        and not self.is_pinned(btn.app.get("id", ""))):
+                    self._remove_button(btn.app.get("id", ""))
+            except Exception:
+                continue
 
     def _power_menu(self):
         desktop = self.window()
@@ -3808,7 +4101,7 @@ class QuickSettingsFlyout(QFrame):
 
     def _take_screenshot(self):
         self.hide()
-        QTimer.singleShot(200, lambda: self.bridge.launch_app("linos-screenshot"))
+        QTimer.singleShot(200, lambda: self.bridge.launch_app("vitre-screenshot"))
 
     def _on_vol_changed(self, val):
         self.bridge.set_volume(val)
@@ -4568,14 +4861,14 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
 
     # Core system apps: Ayarlar (vitre-settings) & Dosya Yöneticisi (vitre-files) -> Hide option
     is_core_system = (
-        clean_id in ("vitre-settings", "vitre-files", "linos-settings", "linos-files", "vitra-sysman", "vitre-sysman")
-        or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files", "vitra-sysman", "vitre-sysman"))
-        or any(app_exec.startswith(x) for x in ("vitre-settings", "vitre-files", "vitra-sysman", "vitre-sysman"))
+        clean_id in ("vitre-settings", "vitre-files", "vitre-sysman")
+        or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files", "vitre-sysman"))
+        or any(app_exec.startswith(x) for x in ("vitre-settings", "vitre-files", "vitre-sysman"))
     )
 
     # Built-in apps that can be disabled: Terminal (vitre-terminal) & Mağaza (vitre-store) -> Disable option
     is_disable_app = (
-        clean_id in ("vitre-terminal", "vitre-store", "linos-terminal", "linos-store")
+        clean_id in ("vitre-terminal", "vitre-store")
         or any(clean_id.startswith(x) for x in ("vitre-terminal", "vitre-store"))
         or any(app_exec.startswith(x) for x in ("vitre-terminal", "vitre-store"))
     )
@@ -4713,7 +5006,7 @@ class AppPropertiesDialog(QVitreDialog):
         exec_cmd = app.get("exec", "")
         path_str = app.get("path", "")
         app_id = app.get("id", "")
-        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitra-sysman", "vitre-sysman")
+        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitre-sysman")
 
         # Header with App Icon, Name, and Comment
         header = QHBoxLayout()
@@ -4846,7 +5139,7 @@ class _AppGridCard(QToolButton):
                     "icon": self.app.get("icon", ""),
                     "exec": self.app.get("exec", ""),
                 })
-                mime.setData("application/x-linos-shortcut", data.encode("utf-8"))
+                mime.setData("application/x-vitre-shortcut", data.encode("utf-8"))
                 mime.setText(self.app.get("name", ""))
                 drag.setMimeData(mime)
                 pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
@@ -4942,7 +5235,7 @@ class _AppListRow(QFrame):
                     "icon": self.app.get("icon", ""),
                     "exec": self.app.get("exec", ""),
                 })
-                mime.setData("application/x-linos-shortcut", data.encode("utf-8"))
+                mime.setData("application/x-vitre-shortcut", data.encode("utf-8"))
                 mime.setText(self.app.get("name", ""))
                 drag.setMimeData(mime)
                 pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
