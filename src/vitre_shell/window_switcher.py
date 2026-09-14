@@ -6,7 +6,7 @@ MRU (Most Recently Used) navigation, and an empty state when no windows are open
 
 from typing import List, Optional
 from PySide6.QtCore import (
-    Qt, Signal, Property, QPropertyAnimation, QEasingCurve
+    Qt, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer
 )
 from PySide6.QtGui import (
     QPainter, QColor, QCursor, QLinearGradient
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QScrollArea, QGraphicsDropShadowEffect
 )
 
-from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
+from src.vitre_shell.core.blur import SharedBlurProvider, _get_tiled_noise_pixmap
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 from src.vitre_shell.window_manager.container import VitreWindowContainer
@@ -31,7 +31,7 @@ class AltTabCardWidget(QFrame):
     clicked = Signal(object)
     close_requested = Signal(object)
 
-    def __init__(self, container: VitreWindowContainer, theme, current_workspace: int, parent=None):
+    def __init__(self, container: VitreWindowContainer, theme, current_workspace: int, parent=None, grab_live: bool = True):
         super().__init__(parent)
         self.container = container
         self.theme = theme
@@ -42,10 +42,17 @@ class AltTabCardWidget(QFrame):
         self.setFixedWidth(236)
         self.setFixedHeight(180)
 
-        self._build_ui()
+        self._build_ui(grab_live=grab_live)
         self.set_selected(False)
 
-    def _build_ui(self):
+    def refresh_thumbnail(self, grab_live: bool = True):
+        """Re-renders the thumbnail (used for deferred live grabs)."""
+        try:
+            self._load_thumbnail(grab_live=grab_live)
+        except Exception:
+            pass
+
+    def _build_ui(self, grab_live: bool = True):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 10)
         lay.setSpacing(6)
@@ -128,20 +135,22 @@ class AltTabCardWidget(QFrame):
             border: 1px solid rgba(255, 255, 255, 0.06);
         """)
 
-        self._load_thumbnail()
+        self._load_thumbnail(grab_live=grab_live)
         lay.addWidget(self.thumb_lbl, 0, Qt.AlignCenter)
 
-    def _load_thumbnail(self):
-        """Grabs the live window screenshot or uses cached preview."""
-        pixmap = None
-        try:
-            if self.container.isVisible() and self.container.width() > 0 and self.container.height() > 0:
-                pixmap = self.container.grab()
-        except Exception:
-            pixmap = None
+    def _load_thumbnail(self, grab_live: bool = True):
+        """Loads cached preview first; live grab only when needed (Faz 0).
 
-        if pixmap is None or pixmap.isNull():
-            pixmap = getattr(self.container, "_cached_preview_pixmap", None)
+        grab() tam pencereyi ana thread'de yakalar — Alt+Tab açılışında
+        her karta uygulamak donma yapar. Önce önbellek, yoksa canlı.
+        """
+        pixmap = getattr(self.container, "_cached_preview_pixmap", None)
+        if (pixmap is None or pixmap.isNull()) and grab_live:
+            try:
+                if self.container.isVisible() and self.container.width() > 0 and self.container.height() > 0:
+                    pixmap = self.container.grab()
+            except Exception:
+                pixmap = None
 
         target_w = 216
         target_h = 126
@@ -419,8 +428,10 @@ class AltTabSwitcherOverlay(QWidget):
             self.scroll_area.show()
             self.footer_lbl.show()
 
+            # Faz 0: açılışı bloklamamak için önce önbellek/yer tutucu;
+            # canlı grab seçili karta + kuyruğa bölünür.
             for win in self._windows:
-                card = AltTabCardWidget(win, self.theme, current_ws, self.scroll_content)
+                card = AltTabCardWidget(win, self.theme, current_ws, self.scroll_content, grab_live=False)
                 card.clicked.connect(self._on_card_clicked)
                 card.close_requested.connect(self._on_card_close_requested)
                 self._cards.append(card)
@@ -439,6 +450,24 @@ class AltTabSwitcherOverlay(QWidget):
 
             self._update_selection()
             self._update_container_geometry()
+            # Seçili kartın canlı önizlemesi hemen, kalanlar olay döngüsüne yayılır.
+            try:
+                if 0 <= self._selected_index < len(self._cards):
+                    self._cards[self._selected_index].refresh_thumbnail(grab_live=True)
+                rest = [c for i, c in enumerate(self._cards) if i != self._selected_index]
+                if rest:
+                    def _fill_rest(cards=rest, idx=0):
+                        try:
+                            if not self.isVisible():
+                                return
+                            cards[idx].refresh_thumbnail(grab_live=True)
+                        except Exception:
+                            pass
+                        if idx + 1 < len(cards) and self.isVisible():
+                            QTimer.singleShot(16, lambda: _fill_rest(cards, idx + 1))
+                    QTimer.singleShot(32, lambda: _fill_rest())
+            except Exception:
+                pass
         else:
             # 0 windows: Empty state
             self.header_title.setText(_("No active tasks"))
@@ -666,16 +695,12 @@ class AltTabSwitcherOverlay(QWidget):
             grad.setColorAt(1.0, QColor(3, 7, 18, 250))
             p.fillRect(self.rect(), grad)
 
-        # 2. Acrylic noise grain
-        noise_pm = _generate_noise_pixmap()
+        # 2. Acrylic noise grain (Faz 0: önbellekli tek çizim, aynı pikseller)
+        noise_pm = _get_tiled_noise_pixmap(self.width(), self.height())
         if not noise_pm.isNull():
             old_op = p.compositionMode()
             p.setCompositionMode(QPainter.CompositionMode_Overlay)
-            nx = self.width() // noise_pm.width() + 1
-            ny = self.height() // noise_pm.height() + 1
-            for ix in range(nx):
-                for iy in range(ny):
-                    p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
+            p.drawPixmap(self.rect(), noise_pm)
             p.setCompositionMode(old_op)
 
         # 3. Translucent deep glass tint

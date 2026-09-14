@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Donanım Özellikleri',
     'Hardware & System Specifications': 'Donanım ve Sistem Özellikleri',
     'Hardware Adapter:': 'Donanım Adaptörü:',
-    'Hardware Information & Wayland labwc': 'Donanım Bilgileri & Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Donanım Bilgileri & Wayland Arvit',
     'Hardware backlight illumination level': 'Donanımsal arka aydınlatma seviyesi',
     'Hardware specifications, OS version, kernel and system info': 'Donanım özellikleri, işletim sistemi sürümü, çekirdek ve sistem bilgileri',
     'Headphones (Bluetooth / Analog)': 'Kulaklık (Bluetooth / Analog)',

@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Оборудование',
     'Hardware & System Specifications': 'Характеристики оборудования и системы',
     'Hardware Adapter:': 'Аппаратный адаптер:',
-    'Hardware Information & Wayland labwc': 'Информация об оборудовании и Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Информация об оборудовании и Wayland Arvit',
     'Hardware backlight illumination level': 'Аппаратный уровень подсветки',
     'Hardware specifications, OS version, kernel and system info': 'Спецификации оборудования, версия ОС, ядро и информация о системе',
     'Headphones (Bluetooth / Analog)': 'Наушники (Bluetooth / Аналоговый)',

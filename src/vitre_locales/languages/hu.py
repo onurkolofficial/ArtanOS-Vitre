@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Hardveradatok',
     'Hardware & System Specifications': 'Hardver- és rendszeradatok',
     'Hardware Adapter:': 'Hardveradapter:',
-    'Hardware Information & Wayland labwc': 'Hardveradatok és Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Hardveradatok és Wayland Arvit',
     'Hardware backlight illumination level': 'Hardveres háttérvilágítás szintje',
     'Hardware specifications, OS version, kernel and system info': 'Hardveradatok, OS-verzió, kernel és rendszeradatok',
     'Headphones (Bluetooth / Analog)': 'Fejhallgató (Bluetooth / analóg)',

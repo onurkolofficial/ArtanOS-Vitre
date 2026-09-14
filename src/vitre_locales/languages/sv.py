@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Hardware Specifications',
     'Hardware & System Specifications': 'Maskinvaru- och systemspecifikationer',
     'Hardware Adapter:': 'Maskinvaruadapter:',
-    'Hardware Information & Wayland labwc': 'Hårdvaruinformation & Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Hårdvaruinformation & Wayland Arvit',
     'Hardware backlight illumination level': 'Hårdvarubakgrundsbelysningsnivå',
     'Hardware specifications, OS version, kernel and system info': 'Hårdvaruspecifikationer, OS-version, kärna och systeminformation',
     'Headphones (Bluetooth / Analog)': 'Hörlurar (Bluetooth / Analog)',

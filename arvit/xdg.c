@@ -1,0 +1,438 @@
+/*
+ * xdg.c — XDG toplevel, popup, and Xwayland handling.
+ */
+#include "arvit.h"
+
+/* ------------------------------------------------------------------ */
+/* XDG toplevels                                                      */
+/* ------------------------------------------------------------------ */
+
+static void view_handle_commit(struct wl_listener *listener, void *data) {
+	struct arvit_view *view = wl_container_of(listener, view, commit);
+	(void)data;
+	struct wlr_xdg_surface *xdg_surface = view->xdg_toplevel->base;
+	wlr_log(WLR_DEBUG, "Arvit: surface commit (configured=%d, mapped=%d)",
+		xdg_surface->configured,
+		xdg_surface->surface->mapped);
+	if (xdg_surface->initial_commit) {
+		wlr_log(WLR_DEBUG, "Arvit: scheduling initial configure");
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+	}
+	view_resolve_scene_buffer(view);
+
+	/* F3: per-app frame budget — track commit timing. */
+	if (view->server->frame_budget_enabled) {
+		struct timespec ts;
+		clock_gettime(CLOCK_MONOTONIC, &ts);
+		uint64_t now_ns = (uint64_t)ts.tv_sec * 1000000000ULL
+			+ (uint64_t)ts.tv_nsec;
+		if (view->frame_budget.last_commit_ns > 0) {
+			uint64_t delta_ns = now_ns
+				- view->frame_budget.last_commit_ns;
+			double delta_ms = (double)delta_ns / 1000000.0;
+			view->frame_budget.avg_commit_ms =
+				0.8 * view->frame_budget.avg_commit_ms
+				+ 0.2 * delta_ms;
+		}
+		view->frame_budget.last_commit_ns = now_ns;
+		view->frame_budget.commit_count++;
+		view->frame_budget.dirty = true;
+	}
+}
+
+static void view_handle_map(struct wl_listener *listener, void *data) {
+	struct arvit_view *view = wl_container_of(listener, view, map);
+	(void)data;
+	struct wlr_surface *surface = view_surface(view);
+	view->mapped = true;
+	wlr_log(WLR_DEBUG, "Arvit: view mapped (%s)",
+		view->xdg_toplevel->app_id ?
+		view->xdg_toplevel->app_id : "?");
+	if (view->xdg_toplevel->requested.fullscreen ||
+			view->xdg_toplevel->requested.maximized) {
+		size_view_to_output(view);
+	}
+	animation_start_open(view);
+	focus_view(view, surface);
+}
+
+static void view_handle_unmap(struct wl_listener *listener, void *data) {
+	struct arvit_view *view = wl_container_of(listener, view, unmap);
+	(void)data;
+	if (view->anim.type == ARVIT_ANIM_CLOSE && view->anim.unmap_deferred) {
+		wlr_log(WLR_DEBUG, "Arvit: close anim running, deferring unmap");
+		return;
+	}
+	view->mapped = false;
+	wlr_log(WLR_DEBUG, "Arvit: view unmapped");
+	if (view->server->focused_view == view) {
+		view->server->focused_view = NULL;
+		view_activate(view, false);
+		focus_topmost(view->server);
+	}
+}
+
+static void view_handle_destroy(struct wl_listener *listener, void *data) {
+	struct arvit_view *view = wl_container_of(listener, view, destroy);
+	(void)data;
+	if (view->server->grabbed_view == view) {
+		view->server->grabbed_view = NULL;
+		view->server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
+	}
+	if (view->server->focused_view == view) {
+		view->server->focused_view = NULL;
+	}
+	view->anim.armed = false;
+	wl_list_remove(&view->commit.link);
+	wl_list_remove(&view->map.link);
+	wl_list_remove(&view->unmap.link);
+	wl_list_remove(&view->destroy.link);
+	wl_list_remove(&view->request_move.link);
+	wl_list_remove(&view->request_resize.link);
+	wl_list_remove(&view->request_maximize.link);
+	wl_list_remove(&view->request_fullscreen.link);
+	if (view->tree) {
+		wlr_scene_node_destroy(&view->tree->node);
+	}
+	wl_list_remove(&view->link);
+	struct arvit_server *server = view->server;
+	free(view);
+	focus_topmost(server);
+}
+
+static void begin_interactive(struct arvit_view *view,
+		enum arvit_cursor_mode mode, uint32_t edges) {
+	struct arvit_server *server = view->server;
+	struct wlr_surface *focused_surface =
+		server->seat->pointer_state.focused_surface;
+	if (view_surface(view) != focused_surface) {
+		return;
+	}
+	server->grabbed_view = view;
+	server->cursor_mode = mode;
+
+	int base_x, base_y;
+	struct wlr_box geo_box;
+	if (view->type == ARVIT_VIEW_XDG) {
+		wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &geo_box);
+		base_x = view->x;
+		base_y = view->y;
+	}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	else {
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		geo_box.x = 0;
+		geo_box.y = 0;
+		geo_box.width = s->width;
+		geo_box.height = s->height;
+		base_x = s->x;
+		base_y = s->y;
+	}
+#endif
+
+	if (mode == ARVIT_CURSOR_MOVE) {
+		server->grab_x = server->cursor->x - base_x;
+		server->grab_y = server->cursor->y - base_y;
+	} else {
+		double border_x = (base_x + geo_box.x) +
+			((edges & WLR_EDGE_RIGHT) ? geo_box.width : 0);
+		double border_y = (base_y + geo_box.y) +
+			((edges & WLR_EDGE_BOTTOM) ? geo_box.height : 0);
+		server->grab_x = server->cursor->x - border_x;
+		server->grab_y = server->cursor->y - border_y;
+		server->grab_geobox = geo_box;
+		server->grab_geobox.x += base_x;
+		server->grab_geobox.y += base_y;
+		server->resize_edges = edges;
+	}
+}
+
+static void xdg_toplevel_request_move(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view = wl_container_of(listener, view, request_move);
+	(void)data;
+	begin_interactive(view, ARVIT_CURSOR_MOVE, 0);
+}
+
+static void xdg_toplevel_request_resize(struct wl_listener *listener,
+		void *data) {
+	struct wlr_xdg_toplevel_resize_event *event = data;
+	struct arvit_view *view =
+		wl_container_of(listener, view, request_resize);
+	begin_interactive(view, ARVIT_CURSOR_RESIZE, event->edges);
+}
+
+static void xdg_toplevel_request_maximize(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view =
+		wl_container_of(listener, view, request_maximize);
+	(void)data;
+	if (view->xdg_toplevel->requested.maximized) {
+		size_view_to_output(view);
+	}
+}
+
+static void xdg_toplevel_request_fullscreen(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view =
+		wl_container_of(listener, view, request_fullscreen);
+	(void)data;
+	wlr_log(WLR_DEBUG, "Arvit: fullscreen request (want=%d)",
+		view->xdg_toplevel->requested.fullscreen);
+	if (view->xdg_toplevel->requested.fullscreen) {
+		size_view_to_output(view);
+	}
+}
+
+void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
+	struct arvit_server *server =
+		wl_container_of(listener, server, new_xdg_toplevel);
+	struct wlr_xdg_toplevel *xdg_toplevel = data;
+	struct wlr_xdg_surface *xdg_surface = xdg_toplevel->base;
+
+	/* F4: resource limit. */
+	int view_count = 0;
+	struct arvit_view *v;
+	wl_list_for_each(v, &server->views, link) {
+		view_count++;
+	}
+	if (view_count >= ARVIT_MAX_VIEWS) {
+		wlr_log(WLR_ERROR, "Arvit: max views (%d) reached, "
+			"rejecting new toplevel", ARVIT_MAX_VIEWS);
+		wlr_xdg_toplevel_send_close(xdg_toplevel);
+		return;
+	}
+
+	struct arvit_view *view = calloc(1, sizeof(*view));
+	if (!view) {
+		return;
+	}
+	view->server = server;
+	view->type = ARVIT_VIEW_XDG;
+	view->xdg_toplevel = xdg_toplevel;
+	view->tree = wlr_scene_xdg_surface_create(&server->scene->tree,
+		xdg_surface);
+	xdg_surface->data = view->tree;
+
+	wlr_fractional_scale_v1_notify_scale(xdg_surface->surface,
+		arvit_output_scale());
+
+	view->commit.notify = view_handle_commit;
+	wl_signal_add(&xdg_surface->surface->events.commit, &view->commit);
+	view->map.notify = view_handle_map;
+	wl_signal_add(&xdg_surface->surface->events.map, &view->map);
+	view->unmap.notify = view_handle_unmap;
+	wl_signal_add(&xdg_surface->surface->events.unmap, &view->unmap);
+	view->destroy.notify = view_handle_destroy;
+	wl_signal_add(&xdg_toplevel->events.destroy, &view->destroy);
+
+	view->request_move.notify = xdg_toplevel_request_move;
+	wl_signal_add(&xdg_toplevel->events.request_move, &view->request_move);
+	view->request_resize.notify = xdg_toplevel_request_resize;
+	wl_signal_add(&xdg_toplevel->events.request_resize, &view->request_resize);
+	view->request_maximize.notify = xdg_toplevel_request_maximize;
+	wl_signal_add(&xdg_toplevel->events.request_maximize,
+			&view->request_maximize);
+	view->request_fullscreen.notify = xdg_toplevel_request_fullscreen;
+	wl_signal_add(&xdg_toplevel->events.request_fullscreen,
+			&view->request_fullscreen);
+
+	wl_list_insert(&server->views, &view->link);
+}
+
+/* ------------------------------------------------------------------ */
+/* XDG popups                                                         */
+/* ------------------------------------------------------------------ */
+
+static void xdg_popup_commit(struct wl_listener *listener, void *data) {
+	struct arvit_popup *popup = wl_container_of(listener, popup, commit);
+	(void)data;
+	if (popup->xdg_popup->base->initial_commit) {
+		wlr_xdg_surface_schedule_configure(popup->xdg_popup->base);
+	}
+}
+
+static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
+	struct arvit_popup *popup = wl_container_of(listener, popup, destroy);
+	(void)data;
+	wl_list_remove(&popup->commit.link);
+	wl_list_remove(&popup->destroy.link);
+	free(popup);
+}
+
+void server_new_xdg_popup(struct wl_listener *listener, void *data) {
+	(void)listener;
+	struct wlr_xdg_popup *xdg_popup = data;
+
+	struct arvit_popup *popup = calloc(1, sizeof(*popup));
+	if (!popup) {
+		return;
+	}
+	popup->xdg_popup = xdg_popup;
+
+	struct wlr_xdg_surface *parent =
+		wlr_xdg_surface_try_from_wlr_surface(xdg_popup->parent);
+	if (parent) {
+		struct wlr_scene_tree *parent_tree = parent->data;
+		if (parent_tree) {
+			xdg_popup->base->data =
+				wlr_scene_xdg_surface_create(parent_tree,
+					xdg_popup->base);
+		}
+	}
+
+	popup->commit.notify = xdg_popup_commit;
+	wl_signal_add(&xdg_popup->base->surface->events.commit, &popup->commit);
+	popup->destroy.notify = xdg_popup_destroy;
+	wl_signal_add(&xdg_popup->events.destroy, &popup->destroy);
+}
+
+/* ------------------------------------------------------------------ */
+/* Xwayland                                                           */
+/* ------------------------------------------------------------------ */
+
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+
+void xwayland_poll_views(struct arvit_server *server) {
+	struct arvit_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->type != ARVIT_VIEW_XWAYLAND) {
+			continue;
+		}
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		bool is_mapped = s->surface && s->surface->mapped;
+		if (is_mapped && !view->mapped) {
+			view->mapped = true;
+			if (!view->tree) {
+				view->tree = wlr_scene_tree_create(
+					&server->scene->tree);
+				wlr_scene_node_set_position(&view->tree->node,
+					s->x, s->y);
+			}
+			wlr_scene_node_set_enabled(&view->tree->node, true);
+			wlr_scene_subsurface_tree_create(view->tree,
+				s->surface);
+			if (!view->override_redirect) {
+				focus_view(view, s->surface);
+			}
+		} else if (!is_mapped && view->mapped) {
+			view->mapped = false;
+			if (view->tree) {
+				wlr_scene_node_destroy(&view->tree->node);
+				view->tree = NULL;
+			}
+			if (server->focused_view == view) {
+				server->focused_view = NULL;
+				focus_topmost(server);
+			}
+		}
+	}
+}
+
+static void xwayland_handle_destroy(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view = wl_container_of(listener, view, destroy);
+	(void)data;
+	if (view->server->grabbed_view == view) {
+		view->server->grabbed_view = NULL;
+		view->server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
+	}
+	if (view->server->focused_view == view) {
+		view->server->focused_view = NULL;
+	}
+	wl_list_remove(&view->destroy.link);
+	wl_list_remove(&view->xwayland_configure.link);
+	wl_list_remove(&view->xwayland_minimize.link);
+	if (view->tree) {
+		wlr_scene_node_destroy(&view->tree->node);
+	}
+	wl_list_remove(&view->link);
+	struct arvit_server *server = view->server;
+	free(view);
+	focus_topmost(server);
+}
+
+static void xwayland_surface_configure(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view =
+		wl_container_of(listener, view, xwayland_configure);
+	struct wlr_xwayland_surface_configure_event *event = data;
+	struct wlr_xwayland_surface *s = view->xwayland_surface;
+	if (s->fullscreen) {
+		return;
+	}
+	int16_t x = (event->mask & XCB_CONFIG_WINDOW_X) ? event->x : s->x;
+	int16_t y = (event->mask & XCB_CONFIG_WINDOW_Y) ? event->y : s->y;
+	uint16_t w = (event->mask & XCB_CONFIG_WINDOW_WIDTH)
+		? event->width : s->width;
+	uint16_t h = (event->mask & XCB_CONFIG_WINDOW_HEIGHT)
+		? event->height : s->height;
+	if (w == 0 || h == 0) {
+		return;
+	}
+	wlr_xwayland_surface_configure(s, x, y, w, h);
+	if (view->tree) {
+		wlr_scene_node_set_position(&view->tree->node, x, y);
+	}
+}
+
+static void xwayland_surface_fullscreen(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view =
+		wl_container_of(listener, view, request_fullscreen);
+	(void)data;
+	if (view->xwayland_surface->fullscreen) {
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		struct wlr_output *wlr_output = first_output(view->server);
+		if (wlr_output) {
+			int width, height;
+			wlr_output_effective_resolution(wlr_output,
+				&width, &height);
+			wlr_xwayland_surface_configure(s, 0, 0,
+				(uint16_t)width, (uint16_t)height);
+			if (view->tree) {
+				wlr_scene_node_set_position(&view->tree->node,
+					0, 0);
+			}
+		}
+	}
+}
+
+static void xwayland_surface_minimize(struct wl_listener *listener,
+		void *data) {
+	(void)listener;
+	(void)data;
+}
+
+void server_new_xwayland_surface(struct wl_listener *listener,
+		void *data) {
+	struct arvit_server *server =
+		wl_container_of(listener, server, new_xwayland);
+	struct wlr_xwayland_surface *xsurface = data;
+
+	struct arvit_view *view = calloc(1, sizeof(*view));
+	if (!view) {
+		return;
+	}
+	view->server = server;
+	view->type = ARVIT_VIEW_XWAYLAND;
+	view->xwayland_surface = xsurface;
+	view->override_redirect = xsurface->override_redirect;
+	view->tree = NULL;
+
+	view->destroy.notify = xwayland_handle_destroy;
+	wl_signal_add(&xsurface->events.destroy, &view->destroy);
+	view->xwayland_configure.notify = xwayland_surface_configure;
+	wl_signal_add(&xsurface->events.request_configure,
+		&view->xwayland_configure);
+	view->request_fullscreen.notify = xwayland_surface_fullscreen;
+	wl_signal_add(&xsurface->events.request_fullscreen,
+		&view->request_fullscreen);
+	view->xwayland_minimize.notify = xwayland_surface_minimize;
+	wl_signal_add(&xsurface->events.request_minimize,
+		&view->xwayland_minimize);
+
+	wl_list_insert(&server->views, &view->link);
+}
+
+#endif /* ARVIT_HAVE_XWAYLAND */

@@ -413,7 +413,7 @@ class DisplayView(QWidget):
         layout.addWidget(self.card_color)
 
         # 6. Hardware Info Section
-        self.sec_hw = QLabel(_("Hardware Information & Wayland labwc"))
+        self.sec_hw = QLabel(_("Hardware Information & Wayland Arvit"))
         self.sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_hw)
 
@@ -423,7 +423,7 @@ class DisplayView(QWidget):
 
         self.lbl_hw_server = QLabel(f"<b>{_('Display Server:')}</b>")
         self.lbl_hw_server.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        self.val_hw_server = QLabel("Wayland (labwc DRM)")
+        self.val_hw_server = QLabel("Wayland (Arvit DRM)")
         self.val_hw_server.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
         grid.addWidget(self.lbl_hw_server, 0, 0)
         grid.addWidget(self.val_hw_server, 0, 1)
@@ -572,7 +572,7 @@ class DisplayView(QWidget):
 
         # Hardware Info Section
         if hasattr(self, "sec_hw"):
-            self.sec_hw.setText(_("Hardware Information & Wayland labwc"))
+            self.sec_hw.setText(_("Hardware Information & Wayland Arvit"))
         if hasattr(self, "lbl_hw_server"):
             self.lbl_hw_server.setText(f"<b>{_('Display Server:')}</b>")
         if hasattr(self, "lbl_hw_port"):

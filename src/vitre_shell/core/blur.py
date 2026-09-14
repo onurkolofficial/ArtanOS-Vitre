@@ -37,6 +37,11 @@ BLUR_INTENSITY_CONFIG = {
     "ultra":    {"passes": 18, "scale_factor": 4,  "desc": "Maksimum bulaniklik"},
 }
 
+# Faz 0: blur geçişlerini tam çözünürlükte değil, kapaklı çalışma
+# çözünürlüğünde yap (görünüm aynı — blur zaten detayı yok eder —
+# maliyet ~ (W*H / cap^2) oranında düşer).
+BLUR_WORKING_MAX_DIM = 960
+
 
 # Windows DWM structures for Acrylic / Mica
 if sys.platform == "win32":
@@ -83,6 +88,48 @@ def _generate_noise_pixmap(size: tuple = (256, 256)) -> QPixmap:
     pm = QPixmap.fromImage(img)
     _noise_cache = pm
     return pm
+
+
+# Faz 0: döşenmiş noise önbelleği. Her boyamada nx*ny adet drawPixmap
+# yerine boyuta göre bir kez döşenmiş tek pixmap çizilir — pikseller aynı.
+_tiled_noise_cache: dict = {}
+
+
+def _get_tiled_noise_pixmap(w: int, h: int) -> QPixmap:
+    """Returns a pre-tiled noise pixmap of (w, h), cached per size bucket."""
+    base = _generate_noise_pixmap()
+    if base.isNull() or w <= 0 or h <= 0:
+        return base
+    # 64px kova: yakın boyutlar aynı önbelleği paylaşır (bellek sınırlı)
+    bw = max(64, ((int(w) + 63) // 64) * 64)
+    bh = max(64, ((int(h) + 63) // 64) * 64)
+    key = (bw, bh)
+    cached = _tiled_noise_cache.get(key)
+    if cached is not None and not cached.isNull():
+        # Önbellek isabeti: sözlük sırasını tazele (basit LRU)
+        try:
+            del _tiled_noise_cache[key]
+        except KeyError:
+            pass
+        _tiled_noise_cache[key] = cached
+        return cached
+    tiled = QPixmap(bw, bh)
+    tiled.fill(Qt.transparent)
+    p = QPainter(tiled)
+    try:
+        nw, nh = base.width(), base.height()
+        for y in range(0, bh, nh):
+            for x in range(0, bw, nw):
+                p.drawPixmap(x, y, base)
+    finally:
+        p.end()
+    _tiled_noise_cache[key] = tiled
+    while len(_tiled_noise_cache) > 8:
+        try:
+            _tiled_noise_cache.pop(next(iter(_tiled_noise_cache)))
+        except Exception:
+            break
+    return tiled
 
 
 class SharedBlurProvider:
@@ -195,9 +242,22 @@ class SharedBlurProvider:
             passes = cfg["passes"]
             scale_factor = cfg["scale_factor"]
 
-            w = max(320, source_pixmap.width())
-            h = max(320, source_pixmap.height())
-            current = source_pixmap
+            full_w = max(320, source_pixmap.width())
+            full_h = max(320, source_pixmap.height())
+            # Çalışma çözünürlüğü kapağı (en-boy korunur)
+            longest = max(full_w, full_h)
+            if longest > BLUR_WORKING_MAX_DIM:
+                ratio = BLUR_WORKING_MAX_DIM / float(longest)
+                w = max(160, int(full_w * ratio))
+                h = max(160, int(full_h * ratio))
+                current = source_pixmap.scaled(
+                    QSize(w, h),
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
+            else:
+                w, h = full_w, full_h
+                current = source_pixmap
 
             for _ in range(passes):
                 small = current.scaled(
@@ -206,7 +266,14 @@ class SharedBlurProvider:
                     Qt.TransformationMode.SmoothTransformation
                 )
                 current = small.scaled(
-                    source_pixmap.size(),
+                    QSize(w, h),
+                    Qt.AspectRatioMode.IgnoreAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation
+                )
+
+            if (w, h) != (full_w, full_h):
+                current = current.scaled(
+                    QSize(full_w, full_h),
                     Qt.AspectRatioMode.IgnoreAspectRatio,
                     Qt.TransformationMode.SmoothTransformation
                 )
@@ -347,15 +414,12 @@ class SharedBlurProvider:
                 painter.fillRect(rect, grad)
 
             # 2. Paint noise grain overlay (Windows Acrylic style)
-            noise_pm = _generate_noise_pixmap()
+            # Faz 0: döngüyle döşeme yerine önbellekli tek çizim (aynı pikseller).
+            noise_pm = _get_tiled_noise_pixmap(rect.width(), rect.height())
             if not noise_pm.isNull():
                 old_op = painter.compositionMode()
                 painter.setCompositionMode(QPainter.CompositionMode_Overlay)
-                # Tile the noise across the entire rect
-                noise_w, noise_h = noise_pm.width(), noise_pm.height()
-                for y in range(0, rect.height(), noise_h):
-                    for x in range(0, rect.width(), noise_w):
-                        painter.drawPixmap(rect.x() + x, rect.y() + y, noise_pm)
+                painter.drawPixmap(rect, noise_pm)
                 painter.setCompositionMode(old_op)
 
         # 3. Paint Translucent Tint Overlay

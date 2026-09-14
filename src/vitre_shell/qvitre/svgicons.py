@@ -499,6 +499,12 @@ class SvgIconHelper:
     # ----------------------------------------------------------------------- #
     _current_theme = "vitre-default"
 
+    # Faz 1: render edilmiş ikon önbelleği. pixmap() her çağrıda QSvgRenderer +
+    # QPainter ile yeniden çiziyordu (snapshot başına panel ikonları, her
+    # repaint'te bildirim zili vb.). Aynı pikseller önbellekten döner.
+    _pixmap_cache: dict = {}
+    _PIXMAP_CACHE_MAX = 256
+
     VITRE_THEMES = {
         "vitre-default": {
             "id": "vitre-default",
@@ -763,6 +769,11 @@ class SvgIconHelper:
         if not theme_id or theme_id == cls._current_theme:
             return
         cls._current_theme = theme_id
+        # Tema değişince renkler değişir — ikon önbelleğini temizle.
+        try:
+            cls._pixmap_cache.clear()
+        except Exception:
+            pass
 
         # Update Qt XDG icon theme name if system theme
         if theme_id.startswith("system:"):
@@ -876,6 +887,40 @@ class SvgIconHelper:
 
     @classmethod
     def pixmap(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16, fixed: bool = False) -> QPixmap:
+        """Önbellekli ikon çözümleyici (aynı (kaynak, renk, boyut, tema) aynı pikseli döner)."""
+        if isinstance(name_or_source, str) and name_or_source.strip():
+            try:
+                key = (
+                    name_or_source.strip().lower(),
+                    str(color),
+                    int(size),
+                    bool(fixed),
+                    cls._current_theme,
+                )
+                hit = cls._pixmap_cache.get(key)
+                if hit is not None and not hit.isNull():
+                    # Basit LRU: isabeti tazele
+                    try:
+                        del cls._pixmap_cache[key]
+                    except KeyError:
+                        pass
+                    cls._pixmap_cache[key] = hit
+                    return hit
+                pm = cls._render_pixmap(name_or_source, color, size, fixed=fixed)
+                if pm is not None and not pm.isNull():
+                    cls._pixmap_cache[key] = pm
+                    while len(cls._pixmap_cache) > cls._PIXMAP_CACHE_MAX:
+                        try:
+                            cls._pixmap_cache.pop(next(iter(cls._pixmap_cache)))
+                        except Exception:
+                            break
+                return pm
+            except Exception:
+                pass
+        return cls._render_pixmap(name_or_source, color, size, fixed=fixed)
+
+    @classmethod
+    def _render_pixmap(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16, fixed: bool = False) -> QPixmap:
         """
         Universal pixmap resolver.
         Accepts:

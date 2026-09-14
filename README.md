@@ -6,7 +6,7 @@
 
 [![Base](https://img.shields.io/badge/Base-Debian%2013%20Trixie-A81D33?logo=debian&logoColor=white)](https://www.debian.org)
 [![Desktop](https://img.shields.io/badge/Desktop-Vitre%20DE%20(PySide6%2FQt6)-38bdf8?logo=qt&logoColor=white)](https://github.com/onurkolofficial/ArtanOS-Vitre)
-[![Display Server](https://img.shields.io/badge/Display%20Server-Wayland%20(labwc)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
+[![Display Server](https://img.shields.io/badge/Display%20Server-Wayland%20(Arvit)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-1.0.0.202609-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
 [![Tests](https://img.shields.io/badge/Tests-108%20Passing-success)](tests/)
@@ -40,6 +40,9 @@
 - 💫 **Glowing Plymouth Boot Splash** — Vector cyan diamond logo with breathing glow animation, 36-frame rotating spinner, progress bar, and interactive LUKS password prompt.
 - 🚀 **Unified GRUB2 Theme** — 9-slice translucent glass card, elevated selection pill, circular vector boot icons, and unified BIOS/UEFI bootloaders.
 - 🔊 **Modern Hardware Integration** — PipeWire audio routing, NetworkManager, UPower battery monitoring, BlueZ, and D-Bus services.
+- ⚡ **Performance-First Pipeline** — Split service polling (1s light / 3s heavy), cached system-info statics, capped working-resolution blur with debounced regeneration, cached icon/noise rendering, snapshot diffing, and software-rendering-aware animations (`scripts/perf_probe.py`).
+- 🪟 **Vitre-Owned Alt+Tab** — The Arvit compositor keybindings for window switching are disabled so the native Vitre switcher overlay always receives `Alt+Tab`.
+- 🖥️ **VM-Aware Session** — No forced output mode: the compositor follows the VirtualBox/QEMU window size automatically (`VITRE_FORCE_RESOLUTION` overrides when needed).
 
 ---
 
@@ -62,17 +65,19 @@ ArtanOS-Vitre/
 │   ├── vitre_settings/           # Vitre Settings Control Center
 │   ├── vitre_terminal/           # Vitre Terminal (tabbed & split-pane)
 │   ├── vitre_files/              # Vitre Files (native file manager)
-│   └── vitre_store/              # Vitre Store (software store & package manager)
+│   ├── vitre_store/              # Vitre Store (software store & package manager)
+│   └── vitre_sysman/             # Vitre System Manager (task & resource monitor)
 ├── config/                       # Configuration files & system templates
 │   ├── grub/                     # GRUB2 theme & installer scripts
 │   ├── bootloaders/              # Live ISO GRUB configurations (grub-efi & grub-pc)
 │   ├── plymouth/                 # Plymouth boot splash theme & hook
 │   ├── system/                   # /etc/os-release, lsb-release, issue, hostname
 │   ├── bin/                      # CLI launcher wrappers
-│   ├── wayland/                  # labwc / Wayfire compositor configurations
+│   ├── wayland/                  # Arvit compositor and Wayfire/sway configs
 │   └── xdg/                      # XDG .desktop menu entries & session descriptors
 ├── scripts/                      # Build, test & automation scripts
-│   ├── build_deb.py              # 5 modular Debian (.deb) package builder
+│   ├── build_deb.py              # 7 modular Debian (.deb) package builder
+│   ├── perf_probe.py             # Performance probe (poll/blur/cache checks)
 │   ├── generate_grub_theme.py    # Unified GRUB theme & bootloader generator
 │   ├── generate_boot_splash.py   # Plymouth boot animation generator
 │   ├── run_qemu.sh               # QEMU live test runner (Linux/WSL2)
@@ -122,18 +127,20 @@ python3 src/vitre_store/main.py     # Vitre Store
 ### Building Debian (.deb) Packages
 
 ```bash
-# Build all 5 modular packages into dist/:
+# Build all 7 modular packages into dist/:
 make deb
 # or:
 python3 scripts/build_deb.py
 ```
 
 Built packages:
+- `dist/vitre-locales_1.0.0.202609-1_all.deb` — Localization & translation catalogs
 - `dist/vitre-desktop_1.0.0.202609-1_all.deb` — Desktop shell, window manager, greeter, lock screen & services
 - `dist/vitre-settings_1.0.0.202609-1_all.deb` — System Control Center
 - `dist/vitre-terminal_1.0.0.202609-1_all.deb` — Tabbed & split-pane terminal emulator
 - `dist/vitre-files_1.0.0.202609-1_all.deb` — Native file manager
 - `dist/vitre-store_1.0.0.202609-1_all.deb` — Software Store & package manager
+- `dist/vitre-sysman_1.0.0.202609-1_all.deb` — System Manager & resource monitor
 
 ### Running the Test Suite
 
@@ -157,6 +164,12 @@ make qemu        # Legacy BIOS Mode
 make qemu-uefi   # UEFI Mode (Recommended)
 ```
 
+Live session notes:
+- **Alt+Tab belongs to Vitre** — Arvit compositor keybindings are disabled; the native overlay always receives the keys.
+- **VM resolution follows the window** — no forced output mode (`wlr-randr` only pins scale to 1.0); set `VITRE_FORCE_RESOLUTION=1920x1080` to pin a mode.
+- **Lean app set** — the ISO ships no Calamares installer, no `pavucontrol`, and no KDE System Settings (purged via chroot hook; audio lives in Vitre Settings / Quick Settings).
+- **Animation budget** — flyouts slide everywhere; opacity fades are skipped only under software rendering (VM). Override with `VITRE_ANIMATIONS=full|minimal`.
+
 ---
 
 ## 📚 Documentation
@@ -166,6 +179,7 @@ make qemu-uefi   # UEFI Mode (Recommended)
 | [🏗️ Architecture Guide](docs/ARCHITECTURE.md) | Layered architecture, PySide6 components, D-Bus services, and window manager lifecycle |
 | [🔨 Build & Packaging Guide](docs/BUILD.md) | Debian packaging (`.deb`), ISO construction, dependencies, and deployment |
 | [🧪 Testing Guide](docs/TESTING.md) | 108-test automated suite, widget verification, PAM testing, and mock fallbacks |
+| [🖥️ Arvit Compositor Plan](docs/COMPOSITOR.md) | Own wlroots-based display server roadmap: phases, effort/risk, repo impact |
 
 ---
 

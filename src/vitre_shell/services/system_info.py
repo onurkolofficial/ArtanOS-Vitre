@@ -14,19 +14,24 @@ from typing import Dict, Any, Optional
 
 
 class SystemInfoService:
+    # Faz 0: pahalı statik bilgiler (dpkg taraması, lspci, cpuinfo, os-release)
+    # her poll'da tekrar okunmaz; TTL ile önbelleğe alınır. Dinamik bilgiler
+    # (mem/disk/uptime) her çağrıda ucuz şekilde okunur. Görünüm değişmez.
+    _STATIC_TTL_S = 300.0
+
     def __init__(self):
         self._boot_time = time.time()
+        self._static_cache: Optional[Dict[str, Any]] = None
+        self._static_ts: float = 0.0
 
-    def get_stats(self) -> Dict[str, Any]:
+    def _get_static(self) -> Dict[str, Any]:
+        """Statik donanım/dağıtım bilgileri (önbellekli, TTL'li)."""
+        now = time.time()
+        if self._static_cache is not None and (now - self._static_ts) < self._STATIC_TTL_S:
+            return self._static_cache
+
         cpu_model = "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)"
-        cpu_usage = 12
-        mem_used_mb = 2100
-        mem_total_mb = 16384
-        mem_percent = 18
         gpu_name = "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)"
-        disk_total_gb = 512
-        disk_free_gb = 214
-        disk_percent = 58
         os_pretty = "Artan Linux 1.0.0.202609 (Vitre DE)"
         base_distro = "Debian GNU/Linux 13 (Trixie)"
         developer = "Onur KOL"
@@ -59,34 +64,7 @@ class SystemInfoService:
             except Exception:
                 pass
 
-        # Read /proc/meminfo
-        if os.path.exists("/proc/meminfo"):
-            try:
-                meminfo = {}
-                with open("/proc/meminfo", "r") as f:
-                    for line in f:
-                        p = line.split(":")
-                        if len(p) == 2:
-                            meminfo[p[0].strip()] = int(p[1].strip().split()[0])
-                total = meminfo.get("MemTotal", 16000000) // 1024
-                avail = meminfo.get("MemAvailable", 8000000) // 1024
-                used = total - avail
-                mem_total_mb = total
-                mem_used_mb = used
-                mem_percent = int((used / max(1, total)) * 100)
-            except Exception:
-                pass
-
-        # Read disk usage
-        try:
-            root_usage = shutil.disk_usage("/")
-            disk_total_gb = root_usage.total // (1024 ** 3)
-            disk_free_gb = root_usage.free // (1024 ** 3)
-            disk_percent = int(((root_usage.total - root_usage.free) / max(1, root_usage.total)) * 100)
-        except Exception:
-            pass
-
-        # Read GPU via lspci
+        # Read GPU via lspci (sıcak yolda çalışmaz; sadece TTL dolunca)
         if shutil.which("lspci"):
             try:
                 lspci_out = subprocess.check_output(["lspci"], text=True, timeout=1.0)
@@ -127,6 +105,65 @@ class SystemInfoService:
                                 os_pretty = rel_pretty.replace("Artan Linux", "Artan Linux ver.")
                 except Exception:
                     pass
+
+        self._static_cache = {
+            "cpu_model": cpu_model,
+            "gpu_name": gpu_name,
+            "os_name": os_pretty,
+            "base_distro": base_distro,
+            "developer": developer,
+            "country": country,
+            "packages": packages_str,
+        }
+        self._static_ts = now
+        return self._static_cache
+
+    def get_stats(self) -> Dict[str, Any]:
+        static = self._get_static()
+        cpu_model = static["cpu_model"]
+        gpu_name = static["gpu_name"]
+        os_pretty = static["os_name"]
+        base_distro = static["base_distro"]
+        developer = static["developer"]
+        country = static["country"]
+        packages_str = static["packages"]
+        cpu_usage = 12
+        mem_used_mb = 2100
+        mem_total_mb = 16384
+        mem_percent = 18
+        disk_total_gb = 512
+        disk_free_gb = 214
+        disk_percent = 58
+
+        # Read /proc/meminfo
+        if os.path.exists("/proc/meminfo"):
+            try:
+                meminfo = {}
+                with open("/proc/meminfo", "r") as f:
+                    for line in f:
+                        p = line.split(":")
+                        if len(p) == 2:
+                            meminfo[p[0].strip()] = int(p[1].strip().split()[0])
+                total = meminfo.get("MemTotal", 16000000) // 1024
+                avail = meminfo.get("MemAvailable", 8000000) // 1024
+                used = total - avail
+                mem_total_mb = total
+                mem_used_mb = used
+                mem_percent = int((used / max(1, total)) * 100)
+            except Exception:
+                pass
+
+        # Read disk usage
+        try:
+            root_usage = shutil.disk_usage("/")
+            disk_total_gb = root_usage.total // (1024 ** 3)
+            disk_free_gb = root_usage.free // (1024 ** 3)
+            disk_percent = int(((root_usage.total - root_usage.free) / max(1, root_usage.total)) * 100)
+        except Exception:
+            pass
+
+        # NOT (Faz 0): lspci + os-release artık _get_static() önbelleğinden
+        # gelir; sıcak yolda subprocess/dosya taraması yok.
 
         # Read uptime
         uptime_seconds = int(time.time() - self._boot_time)

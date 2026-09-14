@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Hardware Specifications',
     'Hardware & System Specifications': 'Špecifikácie hardvéru a systému',
     'Hardware Adapter:': 'Hardvérový adaptér:',
-    'Hardware Information & Wayland labwc': 'Informácie o hardvéri a Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Informácie o hardvéri a Wayland Arvit',
     'Hardware backlight illumination level': 'Úroveň hardvérového podsvietenia',
     'Hardware specifications, OS version, kernel and system info': 'Hardvérové špecifikácie, verzia OS, jadro a systémové informácie',
     'Headphones (Bluetooth / Analog)': 'Slúchadlá (Bluetooth / Analóg)',

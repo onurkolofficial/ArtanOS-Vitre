@@ -45,12 +45,12 @@ curl
 wget
 
 # Audio Subsystem (PipeWire)
+# NOT: pavucontrol bilerek yok — ses kontrolü Vitre Ayarlar / Hızlı Ayarlar üzerinden yapılır.
 pipewire
 pipewire-pulse
 pipewire-alsa
 wireplumber
 alsa-utils
-pavucontrol
 
 # Power & Hardware Control
 upower
@@ -61,10 +61,20 @@ power-profiles-daemon
 wayfire
 sway
 swaybg
-labwc
 weston
 seatd
 picom
+# Arvit compositor runtime dependencies
+libwlroots-0.18-0
+libwayland-server0
+libwayland-client0
+libxkbcommon0
+libpixman-1-0
+libxcb1
+libxcb-icccm4
+libseat1
+libgles2
+libegl1
 
 # X11 yedeği (Wayland compositor çökerse masaüstü yine de açılır)
 xvfb
@@ -92,9 +102,10 @@ python3
 python3-pip
 python3-psutil
 
-# Graphical Installer (Calamares)
-calamares
-calamares-settings-debian
+# Graphical Installer
+# NOT: Calamares bilerek yok — ileride kendi yükleyicimiz gelecek.
+# (calamares / calamares-settings-debian ayrıca KDE System Settings'i
+# bağımlılık olarak çekiyordu; kaldırılınca systemsettings de gelmez.)
 
 # GRUB2 Bootloader & Fonts
 grub-common

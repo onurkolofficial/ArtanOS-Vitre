@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Mga detalye ng hardware',
     'Hardware & System Specifications': 'Mga detalye ng hardware at system',
     'Hardware Adapter:': 'Adapter ng hardware:',
-    'Hardware Information & Wayland labwc': 'Impormasyon ng hardware at Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Impormasyon ng hardware at Wayland Arvit',
     'Hardware backlight illumination level': 'Antas ng backlight illumination ng hardware',
     'Hardware specifications, OS version, kernel and system info': 'Mga detalye ng hardware, bersyon ng OS, kernel at impormasyon ng system',
     'Headphones (Bluetooth / Analog)': 'Mga headphone (Bluetooth / Analog)',

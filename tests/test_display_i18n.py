@@ -84,7 +84,7 @@ class TestDisplayAndNotificationsI18n(unittest.TestCase):
         self.assertEqual(_("Night Light (Blue Light Filter)"), "Gece Işığı (Mavi Işık Filtresi)")
         self.assertEqual(_("Color Temperature"), "Renk Sıcaklığı")
         self.assertEqual(_("HDR"), "HDR (Yüksek Dinamik Aralık)")
-        self.assertEqual(_("Hardware Information & Wayland labwc"), "Donanım Bilgileri & Wayland labwc")
+        self.assertEqual(_("Hardware Information & Wayland Arvit"), "Donanım Bilgileri & Wayland Arvit")
         self.assertEqual(_("Supported (Active)"), "Destekleniyor (Aktif)")
 
         # Norwegian
@@ -100,7 +100,7 @@ class TestDisplayAndNotificationsI18n(unittest.TestCase):
         self.assertEqual(_("Brightness & Color Settings"), "Lysstyrke- og fargeinnstillinger")
         self.assertEqual(_("Monitor Brightness"), "Skjermlysstyrke")
         self.assertEqual(_("Night Light (Blue Light Filter)"), "Nattlys (Blålysfilter)")
-        self.assertEqual(_("Hardware Information & Wayland labwc"), "Maskinvareinformasjon og Wayland labwc")
+        self.assertEqual(_("Hardware Information & Wayland Arvit"), "Maskinvareinformasjon og Wayland Arvit")
         self.assertEqual(_("Supported (Active)"), "Støttes (Aktiv)")
 
         # English
@@ -126,7 +126,7 @@ class TestDisplayAndNotificationsI18n(unittest.TestCase):
         self.assertTrue(view.sec_selected.text().startswith("Seçili Monitör Ayarları"))
         self.assertEqual(view.row_bright.title_lbl.text(), "Monitör Parlaklığı")
         self.assertEqual(view.row_night.title_lbl.text(), "Gece Işığı (Mavi Işık Filtresi)")
-        self.assertEqual(view.sec_hw.text(), "Donanım Bilgileri & Wayland labwc")
+        self.assertEqual(view.sec_hw.text(), "Donanım Bilgileri & Wayland Arvit")
 
         # Switch to Norwegian
         set_language("no")
@@ -140,7 +140,7 @@ class TestDisplayAndNotificationsI18n(unittest.TestCase):
         self.assertTrue(view.sec_selected.text().startswith("Innstillinger for valgt skjerm"))
         self.assertEqual(view.row_bright.title_lbl.text(), "Skjermlysstyrke")
         self.assertEqual(view.row_night.title_lbl.text(), "Nattlys (Blålysfilter)")
-        self.assertEqual(view.sec_hw.text(), "Maskinvareinformasjon og Wayland labwc")
+        self.assertEqual(view.sec_hw.text(), "Maskinvareinformasjon og Wayland Arvit")
 
         # Switch to English
         set_language("en")

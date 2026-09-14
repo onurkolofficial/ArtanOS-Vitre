@@ -88,6 +88,8 @@ lb config \
   --keyring-packages "debian-archive-keyring" \
   --bootappend-live "boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan username=artan hostname=artan locales=tr_TR.UTF-8 keyboard-layouts=tr" \
   --apt-source-archives false \
+  --apt-recommends false \
+  --apt-suggests false \
   --bootloader "grub-pc,grub-efi" \
   --iso-application "Artan Linux" \
   --iso-publisher "Artan Linux Core Team" \
@@ -170,6 +172,38 @@ cp "$PROJECT_ROOT/config/wayland/vitre-session" config/includes.chroot/usr/bin/
 chmod +x config/includes.chroot/usr/bin/vitre-session
 chmod +x config/includes.chroot/usr/lib/artan/config/wayland/autostart 2>/dev/null || true
 
+# Build Arvit compositor from source on the build host.
+# Non-fatal: if the toolchain is missing, the ISO still works via
+# sway/wayfire fallbacks (vitre-session tries arvit first).
+echo "[+] Arvit bileştiricisi derleniyor..."
+ARVIT_SRC="$PROJECT_ROOT/arvit"
+ARVIT_BIN="$ARVIT_SRC/build/arvit"
+if [ -d "$ARVIT_SRC" ] && command -v gcc >/dev/null 2>&1 && command -v meson >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
+  if ! pkg-config --exists wlroots-0.18 2>/dev/null && ! pkg-config --exists wlroots 2>/dev/null; then
+    echo "[!] wlroots geliştirme paketi yok, kurulması deneniyor (başarısız olursa atlanır)..."
+    apt-get install -y libwlroots-0.18-dev libwayland-dev wayland-protocols libxkbcommon-dev libxcb1-dev libxcb-icccm4-dev 2>/dev/null || \
+    apt-get install -y libwlroots-dev libwayland-dev wayland-protocols libxkbcommon-dev libxcb1-dev libxcb-icccm4-dev 2>/dev/null || true
+  fi
+  if (pkg-config --exists wlroots-0.18 2>/dev/null || pkg-config --exists wlroots 2>/dev/null); then
+    if [ ! -f "$ARVIT_SRC/build/build.ninja" ]; then
+      (cd "$ARVIT_SRC" && meson setup build 2>/dev/null) || true
+    else
+      (cd "$ARVIT_SRC" && meson setup build --reconfigure 2>/dev/null) || \
+        (cd "$ARVIT_SRC" && meson setup build 2>/dev/null) || true
+    fi
+    (ninja -C "$ARVIT_SRC/build" 2>/dev/null) || echo "[!] Arvit derlenemedi."
+  else
+    echo "[!] wlroots bulunamadı, Arvit atlanıyor."
+  fi
+else
+  echo "[!] gcc/meson/ninja yok, Arvit atlanıyor."
+fi
+if [ -x "$ARVIT_BIN" ]; then
+  cp "$ARVIT_BIN" config/includes.chroot/usr/bin/arvit
+  chmod +x config/includes.chroot/usr/bin/arvit
+  echo "[+] Arvit ISO'ya eklendi: /usr/bin/arvit"
+fi
+
 # Copy compiled system locale catalogs
 mkdir -p config/includes.chroot/usr/share/locale
 if [ -d "$PROJECT_ROOT/usr/share/locale" ]; then
@@ -188,14 +222,8 @@ if [ -d "$PROJECT_ROOT/config/system" ]; then
   cp "$PROJECT_ROOT/config/system/hostname" config/includes.chroot/etc/hostname 2>/dev/null || true
 fi
 
-# Copy labwc, wayfire and sway configurations
-mkdir -p config/includes.chroot/etc/xdg/labwc config/includes.chroot/etc/skel/.config/labwc config/includes.chroot/etc/wayfire config/includes.chroot/etc/sway config/includes.chroot/etc/skel/.config/sway config/includes.chroot/etc/skel/.config/wayfire
-if [ -d "$PROJECT_ROOT/config/wayland/labwc" ]; then
-  cp -r "$PROJECT_ROOT/config/wayland/labwc"/* config/includes.chroot/etc/xdg/labwc/
-  cp -r "$PROJECT_ROOT/config/wayland/labwc"/* config/includes.chroot/etc/skel/.config/labwc/
-  chmod +x config/includes.chroot/etc/xdg/labwc/autostart 2>/dev/null || true
-  chmod +x config/includes.chroot/etc/skel/.config/labwc/autostart 2>/dev/null || true
-fi
+# Copy wayfire and sway configurations
+mkdir -p config/includes.chroot/etc/wayfire config/includes.chroot/etc/sway config/includes.chroot/etc/skel/.config/sway config/includes.chroot/etc/skel/.config/wayfire
 if [ -f "$PROJECT_ROOT/config/wayland/wayfire.ini" ]; then
   cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/wayfire/wayfire.ini
   cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/skel/.config/wayfire/wayfire.ini
@@ -341,6 +369,24 @@ fi
 if [ -f /usr/lib/os-release ]; then
   cp /usr/lib/os-release /etc/os-release 2>/dev/null || true
 fi
+
+# Strip unwanted apps pulled in as dependencies/recommends:
+# - KDE System Settings (systemsettings / kdesystemsettings / plasma-systemsettings)
+# - Debian Calamares installer (ileride kendi yükleyicimiz gelecek)
+# - Volume Control (pavucontrol — ses Vitre üzerinden yönetiliyor)
+echo "[+] Gereksiz uygulamalar temizleniyor (systemsettings, calamares, pavucontrol)..."
+apt-get purge -y \
+  systemsettings kdesystemsettings plasma-systemsettings \
+  calamares calamares-settings-debian calamares-settings-* \
+  pavucontrol \
+  2>/dev/null || true
+apt-get autoremove --purge -y 2>/dev/null || true
+rm -f /usr/share/applications/org.kde.systemsettings.desktop \
+  /usr/share/applications/systemsettings.desktop \
+  /usr/share/applications/kdesystemsettings.desktop \
+  /usr/share/applications/calamares*.desktop \
+  /usr/share/applications/org.pulseaudio.pavucontrol.desktop \
+  /usr/share/applications/pavucontrol*.desktop 2>/dev/null || true
 
 # Create default live user 'artan'
 if ! id -u artan >/dev/null 2>&1; then

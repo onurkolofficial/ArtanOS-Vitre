@@ -1,6 +1,6 @@
 #!/bin/sh
 # Vitre Desktop Environment - Session Starter (Native / PySide6)
-# Boots a Wayland compositor (labwc / sway / wayfire / weston) and launches the PySide6 shell.
+# Boots the Arvit Wayland compositor and launches the PySide6 shell.
 # Fully optimized for bare-metal GPUs and Virtual Machines (VirtualBox, QEMU, VMware).
 
 export XDG_CURRENT_DESKTOP=Vitre
@@ -60,7 +60,9 @@ fi
 # ------------------------------------------------------------------------------
 # Wayland Compositor Startup
 # ------------------------------------------------------------------------------
-CANDIDATES="labwc sway wayfire weston"
+# Arvit is the sole compositor. sway/wayfire/weston kept as last-resort
+# fallbacks (see docs/COMPOSITOR.md).
+CANDIDATES="arvit sway wayfire weston"
 
 for cand in $CANDIDATES; do
   command -v "$cand" >/dev/null 2>&1 || continue
@@ -68,8 +70,8 @@ for cand in $CANDIDATES; do
   rm -f "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null || true
 
   case "$cand" in
-    labwc)
-      labwc -s "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
+    arvit)
+      arvit -s "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
       ;;
     sway)
       sway --unsupported-gpu -c "$CONFIG_DIR/sway.conf" >>"$LOG" 2>&1 &
@@ -103,7 +105,18 @@ for cand in $CANDIDATES; do
     echo "[$(date)] Başarılı! WAYLAND_DISPLAY=$WAYLAND_DISPLAY (Compositor: $cand)" >> "$LOG"
     # Always launch Vitre Desktop autostart once WAYLAND_DISPLAY is confirmed active!
     "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
+    _SESS_START=$(date +%s)
     wait "$PID"
+    _SESS_END=$(date +%s)
+    # F2 crash-to-fallback: a session that lived 90s+ counts as healthy —
+    # clear the crash counter so one old crash can never lock out login,
+    # and fall through to the next compositor candidate (never a black freeze).
+    if [ $((_SESS_END - _SESS_START)) -ge 90 ]; then
+      rm -f /tmp/.vitre-session-crashes 2>/dev/null || true
+      echo "[$(date)] Oturum sağlıklı kapandı ($((_SESS_END - _SESS_START))sn), sayaç temizlendi" >> "$LOG"
+    else
+      echo "[$(date)] Oturum erken sonlandı ($((_SESS_END - _SESS_START))sn), sıradaki aday deneniyor" >> "$LOG"
+    fi
     cleanup_clients
     continue
   else

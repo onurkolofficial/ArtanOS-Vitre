@@ -2139,23 +2139,39 @@ class StatusPill(QFrame):
         self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", self.theme.text, 14, fixed=True))
 
     def update_state(self, state: dict):
+        # Faz 1: değer değişmediyse pahalı ikon render + label/layout işini atla.
+        # (Her snapshot + bus olayında çağrılır; çoğu zaman hiçbir şey değişmez.)
         net = state.get("network", {})
-        self._wifi_on = net.get("wifi_enabled", True)
+        wifi_on = net.get("wifi_enabled", True)
 
         bt = state.get("bluetooth", {})
-        self._bt_on = bt.get("enabled", False)
+        bt_on = bt.get("enabled", False)
 
         aud = state.get("audio", {})
-        self._muted = aud.get("muted", False)
-        self._vol = aud.get("volume", 65)
+        muted = aud.get("muted", False)
+        vol = aud.get("volume", 65)
+
+        bat = state.get("battery", {})
+        bat_present = bat.get("present", True)
+        bat_pct = bat.get("percentage", 88)
+        bat_charging = bat.get("charging", False)
+
+        sig = (wifi_on, bt_on, muted, vol, bat_present, bat_pct, bat_charging)
+        if sig == getattr(self, "_last_state_sig", None):
+            return
+        self._last_state_sig = sig
+
+        self._wifi_on = wifi_on
+        self._bt_on = bt_on
+        self._muted = muted
+        self._vol = vol
 
         self._refresh_icons()
 
-        bat = state.get("battery", {})
-        self._bat_present = bat.get("present", True)
+        self._bat_present = bat_present
         if self._bat_present:
-            self._bat_pct = bat.get("percentage", 88)
-            self._bat_charging = bat.get("charging", False)
+            self._bat_pct = bat_pct
+            self._bat_charging = bat_charging
             ch_suffix = " ⚡" if self._bat_charging else ""
             self.bat_label.setText(f"%{self._bat_pct}{ch_suffix}")
             self.bat_label.show()
@@ -4114,24 +4130,36 @@ class QuickSettingsFlyout(QFrame):
         self.bridge.set_brightness(val)
 
     def update_state(self, state: dict):
+        # Faz 1: değişmeyen bölümleri atla (stylesheet re-polish + ikon
+        # render + slider/layout maliyetini her snapshot'ta ödeme).
         net = state.get("network", {})
         wifi_on = net.get("wifi_enabled", True)
         ssid = net.get("ssid", "Artan Linux-Secure-5G")
-        self.tile_wifi.set_active(wifi_on, ssid if wifi_on else _("Off"))
 
         bt = state.get("bluetooth", {})
         bt_on = bt.get("enabled", False)
-        self.tile_bt.set_active(bt_on, _("On (2 Devices)") if bt_on else _("Off"))
 
         aud = state.get("audio", {})
         vol = aud.get("volume", 65)
-        self._muted = aud.get("muted", False)
+        muted = aud.get("muted", False)
+
+        bright = state.get("brightness", {}).get("value", 80)
+
+        sig = (wifi_on, ssid, bt_on, vol, muted, bright)
+        if sig == getattr(self, "_last_state_sig", None):
+            return
+        self._last_state_sig = sig
+
+        self.tile_wifi.set_active(wifi_on, ssid if wifi_on else _("Off"))
+
+        self.tile_bt.set_active(bt_on, _("On (2 Devices)") if bt_on else _("Off"))
+
+        self._muted = muted
         self.vol_slider.blockSignals(True)
         self.vol_slider.setValue(vol)
         self.vol_slider.blockSignals(False)
         self._update_volume_display(vol)
 
-        bright = state.get("brightness", {}).get("value", 80)
         self.bright_slider.blockSignals(True)
         self.bright_slider.setValue(bright)
         self.bright_label.setText(f"%{bright}")

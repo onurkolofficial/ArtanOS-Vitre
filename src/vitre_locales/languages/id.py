@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Hardware Specifications',
     'Hardware & System Specifications': 'Spesifikasi Perangkat Keras & Sistem',
     'Hardware Adapter:': 'Adaptor Perangkat Keras:',
-    'Hardware Information & Wayland labwc': 'Informasi Perangkat Keras & Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Informasi Perangkat Keras & Wayland Arvit',
     'Hardware backlight illumination level': 'Tingkat pencahayaan lampu latar perangkat keras',
     'Hardware specifications, OS version, kernel and system info': 'Spesifikasi perangkat keras, versi OS, kernel, dan info sistem',
     'Headphones (Bluetooth / Analog)': 'Headphone (Bluetooth / Analog)',

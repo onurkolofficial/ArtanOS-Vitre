@@ -82,18 +82,15 @@ python3 src/vitre_store/main.py
 
 ## 3. Debian (.deb) Paketlerini Derleme
 
-Artan Linux, `debian/control` dosyasında tanımlanan ve `scripts/build_deb.py` aracıyla derlenen 5 modüler paket kullanır.
+Artan Linux, `debian/control` dosyasında tanımlanan ve `scripts/build_deb.py` aracıyla derlenen 7 modüler paket kullanır.
 
 ### Derleme Komutları
 
 ```bash
-# 5 paketin tamamını dist/ dizinine derleyin:
+# 7 paketin tamamını dist/ dizinine derleyin:
 make deb
 # veya:
 python3 scripts/build_deb.py
-
-# Tanımlı paket listesini görüntüleyin:
-python3 scripts/build_deb.py --list
 
 # Sadece belirli paketleri derleyin:
 python3 scripts/build_deb.py --only vitre-terminal vitre-files
@@ -105,11 +102,13 @@ Derlenen tüm `.deb` paketleri `dist/` dizinine kaydedilir:
 
 | Paket | Dosya Adı | İçerik |
 | :--- | :--- | :--- |
+| **`vitre-locales`** | `dist/vitre-locales_1.0.0.202609-1_all.deb` | Yerelleştirme ve çeviri katalogları (gettext `.mo`, sistem yerelleri) |
 | **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202609-1_all.deb` | Masaüstü kabuğu, pencere yöneticisi, kilit ekranı, servisler, ikonlar, duvar kağıtları |
 | **`vitre-settings`** | `dist/vitre-settings_1.0.0.202609-1_all.deb` | Ayarlar Kontrol Merkezi, 11 kategori görünümü, masaüstü başlatıcısı |
 | **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202609-1_all.deb` | Sekmeli terminal emülatörü, VT100 ayrıştırıcısı, temalar |
 | **`vitre-files`** | `dist/vitre-files_1.0.0.202609-1_all.deb` | Yerel dosya yöneticisi, Konumlar kenar çubuğu, kırıntı çubuğu |
 | **`vitre-store`** | `dist/vitre-store_1.0.0.202609-1_all.deb` | Yazılım Mağazası, kategori katalogları, APT arka plan yöneticisi |
+| **`vitre-sysman`** | `dist/vitre-sysman_1.0.0.202609-1_all.deb` | Sistem Yöneticisi, canlı CPU/RAM panoları, süreç ve servis denetimi |
 
 ### Paketleri Debian Üzerine Kurma
 
@@ -167,11 +166,18 @@ make iso
 
 ### Derleme Süreci Özeti
 
-1. `live-build`, Debian 12 Bookworm temel sistemini kurar (`debootstrap`).
-2. `package-list.chroot` içindeki bağımlılıkları yükler (Python 3, PySide6, PipeWire, NetworkManager, labwc).
-3. `dist/` içindeki 5 adet Vitre DE `.deb` paketini canlı sisteme kurar.
+1. `live-build`, Debian 13 Trixie temel sistemini kurar (`debootstrap`).
+2. `package-list.chroot` içindeki bağımlılıkları yükler (Python 3, PySide6, PipeWire, NetworkManager, Arvit). İmajı sade tutmak için önerilen/isteğe bağlı paketler kapalıdır (`--apt-recommends false --apt-suggests false`).
+3. `dist/` içindeki 7 adet Vitre DE `.deb` paketini canlı sisteme kurar.
 4. GRUB2 temasını, Plymouth açılış animasyonunu ve duvar kağıtlarını sisteme entegre eder.
 5. Kök dosya sistemini SquashFS formatında sıkıştırarak önyüklenebilir ISO üretir.
+
+### Canlı Oturum Varsayılanları (`build-iso/`, `config/wayland/`)
+
+- **Sade uygulama seti** — `package-list.chroot` içinde Calamares kurulumcu ve `pavucontrol` yoktur (ses, Vitre Ayarlar / Hızlı Ayarlar ile yönetilir). Bir chroot kancası ayrıca `systemsettings` / `kdesystemsettings` / `calamares*` / `pavucontrol` kalıntılarını ve `.desktop` dosyalarını temizler.
+- **Alt+Tab Vitre'nindir** — Arvit tuş sahipliğini doğrudan yönetir; `config/wayland/wayfire.ini` ise `switcher` / `fast-switcher` eklentilerini çıkarır; yerel katman tuşları her zaman alır.
+- **VM çözünürlüğü pencereyi izler** — `config/wayland/autostart` çıktı modunu asla dayatmaz (yalnızca ölçeği 1.0'da tutar); Arvit/wlroots VirtualBox/QEMU penceresini DRM üzerinden izler. Sabitlemek için `VITRE_FORCE_RESOLUTION=1920x1080`.
+- **Animasyon bütçesi** — uçuş menüleri her yerde kayar; opaklık geçişleri yalnızca yazılım-render (VM) altında atlanır. `VITRE_ANIMATIONS=full|minimal` ile geçersiz kılınabilir.
 
 ---
 
@@ -210,10 +216,17 @@ make qemu-uefi
 | Komut | Eşdeğer İşlem | Açıklama |
 | :--- | :--- | :--- |
 | `make preview` | `python3 src/vitre_shell/main.py` | Vitre Masaüstünü geliştirme modunda başlatır |
-| `make test` | `python3 -m unittest discover -s tests -v` | 108 birim testinin tamamını çalıştırır |
-| `make deb` | `python3 scripts/build_deb.py` | 5 modüler paketi `dist/` dizinine derler |
-| `make assets` | `python3 scripts/generate_grub_theme.py ...` | GRUB ve Plymouth temalarını yeniden üretir |
+| `make preview-switcher` | `python3 scripts/preview_switcher.py` | Alt+Tab değiştiriciyi test pencereleriyle açar |
+| `make deb` | `python3 scripts/build_deb.py` | 7 modüler paketi `dist/` dizinine derler |
+| `make locales` | `python3 scripts/compile_locales.py` | Çeviri kataloglarını derler (`.po` → `.mo`) |
+| `make test` | `python3 -m unittest discover -s tests -v` | Otomatik test paketinin tamamını çalıştırır |
+| `make test-services` | `python3 -m unittest tests.test_services -v` | Kabuk servis testlerini çalıştırır |
+| `make test-build` | `python3 -m unittest tests.test_build -v` | Paket derleme ve bütünlük testlerini çalıştırır |
 | `make iso` | `cd build-iso && sudo ./build.sh` | Canlı ISO imajını derler |
+| `make iso-clean` | `cd build-iso && sudo ./build.sh clean` | ISO derleme çalışma alanını temizler |
 | `make qemu` | `./scripts/run_qemu.sh` | Canlı ISO'yu QEMU BIOS modunda açar |
 | `make qemu-uefi` | `./scripts/run_qemu.sh --uefi` | Canlı ISO'yu QEMU UEFI modunda açar |
-| `make clean` | `rm -rf dist/ build-iso/.build ...` | Geçici derleme dosyalarını temizler |
+| `make qemu-disk` | `./scripts/run_qemu.sh --disk` | ISO'yu 20G test diskiyle açar |
+| `make generate-boot` | `python3 scripts/generate_boot_splash.py` | Plymouth açılış varlıklarını yeniden üretir |
+| `make generate-grub` | `python3 scripts/generate_grub_theme.py` | GRUB temasını ve önyükleyicileri yeniden üretir |
+| `make clean` | `rm -rf dist build_deb_tmp` | Geçici derleme dosyalarını temizler |

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QGraphicsScene, QGraphicsPixmapItem, QGraphicsBlurEffect,
     QRubberBand,
 )
-from PySide6.QtCore import Qt, QSize, QPoint, QRectF, QRect, QEvent, QObject, QLoggingCategory
+from PySide6.QtCore import Qt, QSize, QPoint, QRectF, QRect, QEvent, QObject, QLoggingCategory, QTimer
 from PySide6.QtGui import QGuiApplication, QShortcut, QKeySequence, QPixmap, QImage, QAction, QPainter
 
 QLoggingCategory.setFilterRules("qt.text.font.db=false\nqt.text.font.db.warning=false")
@@ -183,6 +183,14 @@ class Desktop(QWidget):
 
         self.blurred_wallpaper = None
         self._blur_updating = False
+        self._blur_last_size = QSize(0, 0)
+        self._blur_last_path = ""
+        # Faz 0: resize/show sırasında blur'u her karede yeniden üretme;
+        # 120ms debounce ile tek üretim (görünüm aynı).
+        self._blur_rebuild_timer = QTimer(self)
+        self._blur_rebuild_timer.setSingleShot(True)
+        self._blur_rebuild_timer.setInterval(120)
+        self._blur_rebuild_timer.timeout.connect(self._update_blurred_backdrop)
         self._power_saver_disabled_blur = False
         self._power_saver_disabled_shadows = False
 
@@ -625,12 +633,45 @@ class Desktop(QWidget):
                 win.update()
 
 
+    def _schedule_blurred_backdrop_update(self, ms: int = 120):
+        """Debounce'lu blur üretim zamanlayıcı (resize/show sıcak yolu)."""
+        try:
+            timer = getattr(self, "_blur_rebuild_timer", None)
+            if timer is None:
+                self._update_blurred_backdrop()
+                return
+            timer.setInterval(max(0, int(ms)))
+            if timer.isActive():
+                timer.stop()
+            timer.start()
+        except Exception:
+            try:
+                self._update_blurred_backdrop()
+            except Exception:
+                pass
+
     def _update_blurred_backdrop(self):
         """Generates a real Gaussian-blurred (QGraphicsBlurEffect) frosted glass backdrop."""
         blur_enabled = bool(config.get("theme.blurEnabled", True))
         if not blur_enabled:
             self.blurred_wallpaper = None
             return
+
+        # Faz 0: boyut pratikte değişmediyse ve duvar kağıdı aynıysa
+        # pahalı yeniden üretimi atla (sürükleme sırasında kritik).
+        try:
+            cur_size = self.size()
+            last_size = getattr(self, "_blur_last_size", QSize(0, 0))
+            if (
+                self.blurred_wallpaper is not None
+                and not self.blurred_wallpaper.isNull()
+                and abs(cur_size.width() - last_size.width()) <= 32
+                and abs(cur_size.height() - last_size.height()) <= 32
+                and getattr(self.wallpaper, "_path", "") == getattr(self, "_blur_last_path", "")
+            ):
+                return
+        except Exception:
+            pass
 
         wp_path = getattr(self.wallpaper, "_path", "")
         if not wp_path or not Path(wp_path).exists():
@@ -668,6 +709,11 @@ class Desktop(QWidget):
                 Qt.IgnoreAspectRatio, Qt.SmoothTransformation
             )
         self.blurred_wallpaper = current.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        try:
+            self._blur_last_size = QSize(w, h)
+            self._blur_last_path = wp_path
+        except Exception:
+            pass
 
         try:
             if hasattr(self, "blurred_wallpaper") and self.blurred_wallpaper and not self.blurred_wallpaper.isNull():
@@ -1467,9 +1513,29 @@ class Desktop(QWidget):
                 self.shortcuts.load_desktop_items()
 
     def on_snapshot(self, state: dict):
-        for p in self.panels:
-            p.update_state(state)
-        self.quick_settings.update_state(state)
+        # Faz 1: ilgili bölüm değişmediyse update_state çağrısını atla.
+        # (Her yavaş poll + her bus olayında çağrılır; widget'lar zaten
+        # kendi içinde de korunur — bu, çağrı ve sinyal maliyetini keser.)
+        try:
+            panel_sig = repr((
+                state.get("audio"), state.get("network"), state.get("battery"),
+                state.get("bluetooth"), state.get("notifications"),
+            ))
+            if panel_sig != getattr(self, "_last_panel_sig", None):
+                self._last_panel_sig = panel_sig
+                for p in self.panels:
+                    p.update_state(state)
+            qs_sig = repr((
+                state.get("network"), state.get("bluetooth"), state.get("audio"),
+                state.get("brightness"),
+            ))
+            if qs_sig != getattr(self, "_last_qs_sig", None):
+                self._last_qs_sig = qs_sig
+                self.quick_settings.update_state(state)
+        except Exception:
+            for p in self.panels:
+                p.update_state(state)
+            self.quick_settings.update_state(state)
         wp = state.get("wallpaper", {}).get("current", "")
         if wp and wp != getattr(self.wallpaper, "_path", ""):
             self.wallpaper.set_wallpaper(wp)
@@ -1490,7 +1556,7 @@ class Desktop(QWidget):
             self.lock_screen_overlay.setGeometry(self.rect())
         if hasattr(self, "window_switcher") and self.window_switcher:
             self.window_switcher.setGeometry(self.rect())
-        self._update_blurred_backdrop()
+        self._schedule_blurred_backdrop_update(120)
         self._layout_floating_widgets()
         self._update_background_blur()
 
@@ -1509,7 +1575,8 @@ class Desktop(QWidget):
             self.lock_screen_overlay.setGeometry(self.rect())
         if hasattr(self, "window_switcher") and self.window_switcher:
             self.window_switcher.setGeometry(self.rect())
-        self._update_blurred_backdrop()
+        # Faz 0: sürükleme sırasında her karede blur üretme, debounce'la.
+        self._schedule_blurred_backdrop_update(120)
         self._layout_floating_widgets()
 
     def lock_screen(self):

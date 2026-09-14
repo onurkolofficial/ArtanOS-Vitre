@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Singula instrumentorum',
     'Hardware & System Specifications': 'Singula instrumentorum et systematis',
     'Hardware Adapter:': 'Adaptro instrumenti:',
-    'Hardware Information & Wayland labwc': 'Informatio instrumentorum et Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Informatio instrumentorum et Wayland Arvit',
     'Hardware backlight illumination level': 'Gradus illuminationis instrumenti',
     'Hardware specifications, OS version, kernel and system info': 'Singula instrumentorum, versio OS, nucleus et informatio systematis',
     'Headphones (Bluetooth / Analog)': 'Auriculae (Bluetooth / Analoga)',

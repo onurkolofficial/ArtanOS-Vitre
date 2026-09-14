@@ -1,0 +1,592 @@
+/*
+ * core.c — Main compositor entry, helpers, focus, output management.
+ */
+#define _POSIX_C_SOURCE 200112L
+#include <getopt.h>
+#include <stdio.h>
+#include <math.h>
+#include <errno.h>
+#include <unistd.h>
+
+#include "arvit.h"
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+struct wlr_output *first_output(struct arvit_server *server) {
+	struct arvit_output *output;
+	wl_list_for_each(output, &server->outputs, link) {
+		return output->wlr_output;
+	}
+	return NULL;
+}
+
+void size_view_to_output(struct arvit_view *view) {
+	struct wlr_output *wlr_output = first_output(view->server);
+	if (!wlr_output) {
+		return;
+	}
+	int width, height;
+	wlr_output_effective_resolution(wlr_output, &width, &height);
+	if (view->type == ARVIT_VIEW_XDG) {
+		view->x = 0;
+		view->y = 0;
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node, 0, 0);
+		}
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel,
+			width, height);
+	}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	else {
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		wlr_xwayland_surface_configure(s, 0, 0,
+			(uint16_t)width, (uint16_t)height);
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node, 0, 0);
+		}
+	}
+#endif
+}
+
+float arvit_output_scale(void) {
+	const char *env = getenv("ARVIT_SCALE");
+	if (env && env[0]) {
+		float s = strtof(env, NULL);
+		if (s >= 1.0f && s <= 3.0f) {
+			return s;
+		}
+	}
+	return 1.0f;
+}
+
+struct wlr_surface *view_surface(struct arvit_view *view) {
+	if (view->type == ARVIT_VIEW_XDG) {
+		return view->xdg_toplevel->base->surface;
+	}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	return view->xwayland_surface->surface;
+#else
+	return NULL;
+#endif
+}
+
+/* ------------------------------------------------------------------ */
+/* View activation                                                    */
+/* ------------------------------------------------------------------ */
+
+void view_activate(struct arvit_view *view, bool active) {
+	if (view->type == ARVIT_VIEW_XDG) {
+		wlr_xdg_toplevel_set_activated(view->xdg_toplevel,
+			active);
+	}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	else if (!view->override_redirect) {
+		wlr_xwayland_surface_activate(view->xwayland_surface, active);
+	}
+#endif
+}
+
+/* ------------------------------------------------------------------ */
+/* Focus                                                              */
+/* ------------------------------------------------------------------ */
+
+void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
+	if (view == NULL || view->override_redirect) {
+		return;
+	}
+	struct arvit_server *server = view->server;
+	struct wlr_seat *seat = server->seat;
+	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(seat);
+	struct wlr_surface *prev_surface = seat->keyboard_state.focused_surface;
+	if (prev_surface == surface) {
+		server->focused_view = view;
+		return;
+	}
+	if (server->focused_view && server->focused_view != view) {
+		view_activate(server->focused_view, false);
+	}
+	wl_list_remove(&view->link);
+	wl_list_insert(&server->views, &view->link);
+	wlr_scene_node_raise_to_top(&view->tree->node);
+	view_activate(view, true);
+	server->focused_view = view;
+	static const struct wlr_keyboard_modifiers empty_mods;
+	wlr_seat_keyboard_notify_enter(seat, surface,
+		keyboard ? keyboard->keycodes : NULL,
+		keyboard ? keyboard->num_keycodes : 0,
+		keyboard ? &keyboard->modifiers : &empty_mods);
+}
+
+void focus_layer(struct arvit_server *server,
+		struct wlr_surface *surface) {
+	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(server->seat);
+	static const struct wlr_keyboard_modifiers empty_mods;
+	wlr_seat_keyboard_notify_enter(server->seat, surface,
+		keyboard ? keyboard->keycodes : NULL,
+		keyboard ? keyboard->num_keycodes : 0,
+		keyboard ? &keyboard->modifiers : &empty_mods);
+}
+
+void focus_topmost(struct arvit_server *server) {
+	if (server->locked) {
+		return;
+	}
+	struct arvit_layer *layer;
+	wl_list_for_each(layer, &server->layers, link) {
+		if (layer->mapped && layer->layer_surface->current.keyboard_interactive ==
+				ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
+			focus_layer(server, layer->layer_surface->surface);
+			return;
+		}
+	}
+	struct arvit_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->mapped) {
+			focus_view(view, view_surface(view));
+			return;
+		}
+	}
+}
+
+/* ------------------------------------------------------------------ */
+/* View positioning                                                   */
+/* ------------------------------------------------------------------ */
+
+void view_set_position(struct arvit_view *view, int x, int y) {
+	if (!view->tree) {
+		return;
+	}
+	if (view->type == ARVIT_VIEW_XDG) {
+		view->x = x;
+		view->y = y;
+	}
+	wlr_scene_node_set_position(&view->tree->node, x, y);
+}
+
+/* ------------------------------------------------------------------ */
+/* Outputs                                                            */
+/* ------------------------------------------------------------------ */
+
+static void output_frame(struct wl_listener *listener, void *data) {
+	struct arvit_output *output =
+		wl_container_of(listener, output, frame);
+	(void)data;
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	xwayland_poll_views(output->server);
+#endif
+
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_scene_output_commit(output->scene_output, NULL);
+	wlr_scene_output_send_frame_done(output->scene_output, &now);
+
+	/* F3: per-app frame budget. */
+	if (output->server->frame_budget_enabled) {
+		uint64_t now_ns = (uint64_t)now.tv_sec * 1000000000ULL
+			+ (uint64_t)now.tv_nsec;
+		struct arvit_view *view;
+		wl_list_for_each(view, &output->server->views, link) {
+			if (!view->mapped) {
+				continue;
+			}
+			view->frame_budget.frame_count++;
+			view->frame_budget.dirty = false;
+			view->frame_budget.last_frame_ns = now_ns;
+			view->frame_budget.commit_count = 0;
+		}
+	}
+}
+
+static void output_handle_destroy(struct wl_listener *listener, void *data) {
+	struct arvit_output *output =
+		wl_container_of(listener, output, destroy);
+	(void)data;
+	struct arvit_server *server = output->server;
+	wlr_scene_output_destroy(output->scene_output);
+	wlr_output_layout_remove(server->output_layout, output->wlr_output);
+	wl_list_remove(&output->frame.link);
+	wl_list_remove(&output->destroy.link);
+	wl_list_remove(&output->link);
+	free(output);
+}
+
+static void server_new_output(struct wl_listener *listener, void *data) {
+	struct arvit_server *server =
+		wl_container_of(listener, server, new_output);
+	struct wlr_output *wlr_output = data;
+
+	if (!wlr_output_init_render(wlr_output, server->allocator,
+			server->renderer)) {
+		wlr_log(WLR_ERROR, "Unable to init output rendering");
+		return;
+	}
+
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, true);
+	if (!wl_list_empty(&wlr_output->modes)) {
+		wlr_output_state_set_mode(&state,
+			wlr_output_preferred_mode(wlr_output));
+	}
+	wlr_output_state_set_scale(&state, arvit_output_scale());
+	if (!wlr_output_commit_state(wlr_output, &state)) {
+		wlr_output_state_finish(&state);
+		return;
+	}
+	wlr_output_state_finish(&state);
+
+	struct arvit_output *output = calloc(1, sizeof(*output));
+	if (!output) {
+		return;
+	}
+	output->wlr_output = wlr_output;
+	output->server = server;
+	output->scene_output =
+		wlr_scene_output_create(server->scene, wlr_output);
+	if (!output->scene_output) {
+		free(output);
+		return;
+	}
+	output->frame.notify = output_frame;
+	wl_signal_add(&wlr_output->events.frame, &output->frame);
+	output->destroy.notify = output_handle_destroy;
+	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
+	wl_list_insert(&server->outputs, &output->link);
+
+	struct wlr_output_layout_output *lo =
+		wlr_output_layout_add_auto(server->output_layout, wlr_output);
+	wlr_scene_output_layout_add_output(server->scene_layout, lo,
+		output->scene_output);
+}
+
+/* ------------------------------------------------------------------ */
+/* Main                                                               */
+/* ------------------------------------------------------------------ */
+
+static void print_usage(const char *prog) {
+	printf("Usage: %s [-s startup command]\n"
+		"\n"
+		"Arvit " ARVIT_VERSION " - Artan-Vitre Wayland compositor (F2).\n"
+		"Example: %s -s /usr/bin/vitre-session\n",
+		prog, prog);
+}
+
+int main(int argc, char *argv[]) {
+	wlr_log_init(WLR_DEBUG, NULL);
+	char *startup_cmd = NULL;
+
+	int c;
+	while ((c = getopt(argc, argv, "s:h")) != -1) {
+		switch (c) {
+		case 's':
+			startup_cmd = optarg;
+			break;
+		case 'h':
+		default:
+			print_usage(argv[0]);
+			return 0;
+		}
+	}
+	if (optind < argc) {
+		print_usage(argv[0]);
+		return 0;
+	}
+
+	struct arvit_server server = {0};
+	server.wl_display = wl_display_create();
+	if (!server.wl_display) {
+		wlr_log(WLR_ERROR, "Unable to create Wayland display");
+		return 1;
+	}
+	struct wl_event_loop *loop =
+		wl_display_get_event_loop(server.wl_display);
+	server.backend = wlr_backend_autocreate(loop, &server.session);
+	if (!server.backend) {
+		wlr_log(WLR_ERROR, "Unable to create backend");
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+	server.renderer = wlr_renderer_autocreate(server.backend);
+	if (!server.renderer) {
+		wlr_log(WLR_ERROR, "Unable to create renderer");
+		wlr_backend_destroy(server.backend);
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+	server.allocator =
+		wlr_allocator_autocreate(server.backend, server.renderer);
+	if (!server.allocator) {
+		wlr_log(WLR_ERROR, "Unable to create allocator");
+		wlr_backend_destroy(server.backend);
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+	wlr_renderer_init_wl_display(server.renderer, server.wl_display);
+
+	/* F4: Detect GPU vendor and apply driver quirks. */
+	arvit_detect_gpu(&server);
+
+	server.compositor = wlr_compositor_create(server.wl_display,
+		ARVIT_WL_COMPOSITOR_VERSION, server.renderer);
+	wlr_subcompositor_create(server.wl_display);
+	wlr_data_device_manager_create(server.wl_display);
+	wlr_export_dmabuf_manager_v1_create(server.wl_display);
+	wlr_screencopy_manager_v1_create(server.wl_display);
+	wlr_data_control_manager_v1_create(server.wl_display);
+	wlr_primary_selection_v1_device_manager_create(server.wl_display);
+	wlr_viewporter_create(server.wl_display);
+	wlr_single_pixel_buffer_manager_v1_create(server.wl_display);
+	wlr_fractional_scale_manager_v1_create(server.wl_display, 1);
+	wlr_presentation_create(server.wl_display, server.backend);
+
+	server.scene = wlr_scene_create();
+	if (!server.scene) {
+		wlr_log(WLR_ERROR, "Unable to create scene");
+		wlr_backend_destroy(server.backend);
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+
+	server.output_layout = wlr_output_layout_create(server.wl_display);
+	if (!server.output_layout) {
+		wlr_log(WLR_ERROR, "Unable to create output layout");
+		wlr_backend_destroy(server.backend);
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+	server.scene_layout =
+		wlr_scene_attach_output_layout(server.scene,
+			server.output_layout);
+
+	wl_list_init(&server.outputs);
+	wl_list_init(&server.lock_surfaces);
+	server.new_output.notify = server_new_output;
+	wl_signal_add(&server.backend->events.new_output, &server.new_output);
+
+	wl_list_init(&server.views);
+	server.xdg_shell = wlr_xdg_shell_create(server.wl_display,
+		ARVIT_XDG_SHELL_VERSION);
+	server.new_xdg_toplevel.notify = server_new_xdg_toplevel;
+	wl_signal_add(&server.xdg_shell->events.new_toplevel,
+			&server.new_xdg_toplevel);
+	server.new_xdg_popup.notify = server_new_xdg_popup;
+	wl_signal_add(&server.xdg_shell->events.new_popup,
+			&server.new_xdg_popup);
+
+	wl_list_init(&server.layers);
+	server.layer_shell = wlr_layer_shell_v1_create(server.wl_display,
+		ARVIT_LAYER_SHELL_VERSION);
+	server.new_layer_surface.notify = server_new_layer_surface;
+	wl_signal_add(&server.layer_shell->events.new_surface,
+		&server.new_layer_surface);
+
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	server.xwayland = wlr_xwayland_create(server.wl_display,
+		server.compositor, true);
+	if (server.xwayland) {
+		server.new_xwayland.notify = server_new_xwayland_surface;
+		wl_signal_add(&server.xwayland->events.new_surface,
+			&server.new_xwayland);
+	} else {
+		wlr_log(WLR_ERROR, "Unable to create Xwayland "
+			"(X11 clients will not run)");
+	}
+#else
+	wlr_log(WLR_INFO, "Arvit built without Xwayland "
+		"(X11 clients unsupported)");
+#endif
+
+	server.lock_manager =
+		wlr_session_lock_manager_v1_create(server.wl_display);
+	server.new_lock.notify = server_new_lock;
+	wl_signal_add(&server.lock_manager->events.new_lock,
+		&server.new_lock);
+	wlr_idle_notifier_v1_create(server.wl_display);
+	wlr_idle_inhibit_v1_create(server.wl_display);
+
+	/* F4: Pointer gestures (touchpad swipe/pinch/hold forwarding). */
+	server.gestures = wlr_pointer_gestures_v1_create(server.wl_display);
+
+	struct wlr_xdg_decoration_manager_v1 *xdg_decor_mgr =
+		wlr_xdg_decoration_manager_v1_create(server.wl_display);
+	static struct wl_listener new_toplevel_decoration;
+	new_toplevel_decoration.notify = server_new_toplevel_decoration;
+	wl_signal_add(&xdg_decor_mgr->events.new_toplevel_decoration,
+		&new_toplevel_decoration);
+
+	server.cursor = wlr_cursor_create();
+	if (!server.cursor) {
+		wlr_log(WLR_ERROR, "Unable to create cursor");
+		wlr_backend_destroy(server.backend);
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+	wlr_cursor_attach_output_layout(server.cursor, server.output_layout);
+	server.cursor_mgr = wlr_xcursor_manager_create(NULL, 24);
+	wlr_xcursor_manager_load(server.cursor_mgr, 1);
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_mgr, "left_ptr");
+
+	/* F3: window animation infrastructure. */
+	server.animations_enabled = true;
+	const char *anim_env = getenv("ARVIT_ANIMATIONS");
+	if (anim_env && strcmp(anim_env, "off") == 0) {
+		server.animations_enabled = false;
+	}
+	server.anim_timer = wl_event_loop_add_timer(loop,
+		animation_tick, &server);
+	wl_event_source_timer_update(server.anim_timer, 0);
+
+	/* F3: GPU blur pipeline. */
+	server.blur = arvit_blur_create(server.renderer);
+	server.blur_passes = 3;
+	server.blur_radius = 5.0f;
+	const char *blur_env = getenv("ARVIT_BLUR");
+	if (blur_env && strcmp(blur_env, "off") == 0) {
+		arvit_blur_destroy(server.blur);
+		server.blur = NULL;
+	}
+	const char *br_env = getenv("ARVIT_BLUR_RADIUS");
+	if (br_env) {
+		server.blur_radius = strtof(br_env, NULL);
+		if (server.blur_radius < 1.0f) server.blur_radius = 1.0f;
+		if (server.blur_radius > 20.0f) server.blur_radius = 20.0f;
+	}
+	const char *bp_env = getenv("ARVIT_BLUR_PASSES");
+	if (bp_env) {
+		server.blur_passes = atoi(bp_env);
+		if (server.blur_passes < 1) server.blur_passes = 1;
+		if (server.blur_passes > 10) server.blur_passes = 10;
+	}
+	if (arvit_blur_enabled(server.blur)) {
+		wlr_log(WLR_INFO, "Arvit: GPU blur enabled (passes=%d, "
+			"radius=%.1f)", server.blur_passes,
+			server.blur_radius);
+	}
+
+	/* F3: per-app frame budget tracking. */
+	server.frame_budget_enabled = true;
+	const char *fb_env = getenv("ARVIT_FRAME_BUDGET");
+	if (fb_env && strcmp(fb_env, "off") == 0) {
+		server.frame_budget_enabled = false;
+	}
+
+	server.cursor_motion.notify = server_cursor_motion;
+	wl_signal_add(&server.cursor->events.motion, &server.cursor_motion);
+	server.cursor_motion_absolute.notify = server_cursor_motion_absolute;
+	wl_signal_add(&server.cursor->events.motion_absolute,
+		&server.cursor_motion_absolute);
+	server.cursor_button.notify = server_cursor_button;
+	wl_signal_add(&server.cursor->events.button, &server.cursor_button);
+	server.cursor_axis.notify = server_cursor_axis;
+	wl_signal_add(&server.cursor->events.axis, &server.cursor_axis);
+	server.cursor_frame.notify = server_cursor_frame;
+	wl_signal_add(&server.cursor->events.frame, &server.cursor_frame);
+
+	/* F4: Touch event listeners. */
+	server.cursor_touch_down.notify = server_cursor_touch_down;
+	wl_signal_add(&server.cursor->events.touch_down,
+		&server.cursor_touch_down);
+	server.cursor_touch_up.notify = server_cursor_touch_up;
+	wl_signal_add(&server.cursor->events.touch_up,
+		&server.cursor_touch_up);
+	server.cursor_touch_motion.notify = server_cursor_touch_motion;
+	wl_signal_add(&server.cursor->events.touch_motion,
+		&server.cursor_touch_motion);
+	server.cursor_touch_cancel.notify = server_cursor_touch_cancel;
+	wl_signal_add(&server.cursor->events.touch_cancel,
+		&server.cursor_touch_cancel);
+	server.cursor_touch_frame.notify = server_cursor_touch_frame;
+	wl_signal_add(&server.cursor->events.touch_frame,
+		&server.cursor_touch_frame);
+
+	/* F4: Touchpad gesture forwarding (swipe / pinch / hold). */
+	server.cursor_swipe_begin.notify = server_cursor_swipe_begin;
+	wl_signal_add(&server.cursor->events.swipe_begin,
+		&server.cursor_swipe_begin);
+	server.cursor_swipe_update.notify = server_cursor_swipe_update;
+	wl_signal_add(&server.cursor->events.swipe_update,
+		&server.cursor_swipe_update);
+	server.cursor_swipe_end.notify = server_cursor_swipe_end;
+	wl_signal_add(&server.cursor->events.swipe_end,
+		&server.cursor_swipe_end);
+	server.cursor_pinch_begin.notify = server_cursor_pinch_begin;
+	wl_signal_add(&server.cursor->events.pinch_begin,
+		&server.cursor_pinch_begin);
+	server.cursor_pinch_update.notify = server_cursor_pinch_update;
+	wl_signal_add(&server.cursor->events.pinch_update,
+		&server.cursor_pinch_update);
+	server.cursor_pinch_end.notify = server_cursor_pinch_end;
+	wl_signal_add(&server.cursor->events.pinch_end,
+		&server.cursor_pinch_end);
+	server.cursor_hold_begin.notify = server_cursor_hold_begin;
+	wl_signal_add(&server.cursor->events.hold_begin,
+		&server.cursor_hold_begin);
+	server.cursor_hold_end.notify = server_cursor_hold_end;
+	wl_signal_add(&server.cursor->events.hold_end,
+		&server.cursor_hold_end);
+
+	wl_list_init(&server.keyboards);
+	server.new_input.notify = server_new_input;
+	wl_signal_add(&server.backend->events.new_input, &server.new_input);
+	server.seat = wlr_seat_create(server.wl_display, "seat0");
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	if (server.xwayland) {
+		wlr_xwayland_set_seat(server.xwayland, server.seat);
+	}
+#endif
+	server.request_cursor.notify = seat_request_cursor;
+	wl_signal_add(&server.seat->events.request_set_cursor,
+		&server.request_cursor);
+	server.request_set_selection.notify = seat_request_set_selection;
+	wl_signal_add(&server.seat->events.request_set_selection,
+		&server.request_set_selection);
+
+	const char *socket = wl_display_add_socket_auto(server.wl_display);
+	if (!socket) {
+		wlr_backend_destroy(server.backend);
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+
+	if (!wlr_backend_start(server.backend)) {
+		wlr_log(WLR_ERROR, "Unable to start backend");
+		wlr_backend_destroy(server.backend);
+		wl_display_destroy(server.wl_display);
+		return 1;
+	}
+
+	setenv("WAYLAND_DISPLAY", socket, 1);
+	if (startup_cmd) {
+		/* F4: startup command hardening. */
+		pid_t pid = fork();
+		if (pid < 0) {
+			wlr_log(WLR_ERROR, "Arvit: fork() for startup "
+				"command failed: %s", strerror(errno));
+		} else if (pid == 0) {
+			if (getenv("ARVIT_NO_SHELL")) {
+				char *argv[] = { startup_cmd, NULL };
+				execvp(startup_cmd, argv);
+			} else {
+				execl("/bin/sh", "/bin/sh", "-c", startup_cmd,
+					(void *)NULL);
+			}
+			wlr_log(WLR_ERROR, "Arvit: exec of startup command "
+				"failed: %s", strerror(errno));
+			_exit(EXIT_FAILURE);
+		}
+	}
+	wlr_log(WLR_INFO, "Arvit " ARVIT_VERSION
+		" running on WAYLAND_DISPLAY=%s", socket);
+	wl_display_run(server.wl_display);
+
+	if (server.anim_timer) {
+		wl_event_source_remove(server.anim_timer);
+		server.anim_timer = NULL;
+	}
+	arvit_blur_destroy(server.blur);
+	wl_display_destroy_clients(server.wl_display);
+	wl_display_destroy(server.wl_display);
+	return 0;
+}

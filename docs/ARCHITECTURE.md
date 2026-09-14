@@ -19,6 +19,7 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 - [9. Boot & Authentication Subsystems](#9-boot--authentication-subsystems)
 - [10. Wayland Session & Startup Lifecycle](#10-wayland-session--startup-lifecycle)
 - [11. Packaging Architecture](#11-packaging-architecture)
+- [12. Performance & Rendering Pipeline](#12-performance--rendering-pipeline)
 
 ---
 
@@ -50,6 +51,7 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 │  │  ├── Vitre Terminal (src/vitre_terminal/)                             │  │
 │  │  ├── Vitre Files    (src/vitre_files/)                                │  │
 │  │  ├── Vitre Store    (src/vitre_store/)                                │  │
+│  │  ├── Vitre Sysman   (src/vitre_sysman/)                               │  │
 │  │  └── Vitre Shell Native Widgets (Panel, Dock, Flyouts, QuickTiles)     │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
@@ -72,7 +74,7 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                     WAYLAND COMPOSITOR / DISPLAY SERVER                     │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ labwc (wlroots) / Wayfire / X11 Server                                 │  │
+│  │ wlroots (Arvit) / Wayfire / X11 Server                                  │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                         DEBIAN SYSTEM & KERNEL                              │
@@ -88,10 +90,10 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 
 | Layer | Primary Technologies | Responsibility |
 | :--- | :--- | :--- |
-| **Layer 5: Applications** | PySide6, Qt6, Python 3 | End-user applications (`vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`) |
+| **Layer 5: Applications** | PySide6, Qt6, Python 3 | End-user applications (`vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`, `vitre-sysman`) |
 | **Layer 4: Desktop Shell** | PySide6, `VitreWindowManager`, `qvitre` | Panels, Dock, App Launcher, Workspace Bar, Notification Center, OSD, Lock Screen |
 | **Layer 3: Core & Services** | Python `ctypes`, `dbus`, `asyncio`, PAM | Service singleton managers, configuration store, event bus, hardware communication |
-| **Layer 2: Compositor & Session** | `labwc`, `wlroots`, `xwayland` | Wayland compositing, seat management, input event dispatching, server decoration bypass |
+| **Layer 2: Compositor & Session** | `Arvit`, `wlroots`, `xwayland` | Wayland compositing, seat management, input event dispatching, server decoration bypass |
 | **Layer 1: System Base** | Debian GNU/Linux 12/13, systemd, GRUB2 | Linux kernel, hardware drivers, audio routing (PipeWire), boot splash (Plymouth) |
 
 ---
@@ -164,12 +166,13 @@ DesktopWindow (QWidget)
 
 - `src/vitre_shell/qvitre/svgicons.py` provides crisp vector icon generation for over 60 standard system icons.
 - Renders scalable SVGs with customized dynamic fill/stroke colors on the fly, eliminating blurred PNG assets on high-DPI (4K) displays.
+- Rendered pixmaps are memoized in a 256-entry LRU cache keyed by (source, color, size, theme); theme switches flush the cache.
 
 ---
 
 ## 7. Core Services & Hardware Integration
 
-System services are implemented as singletons in `src/vitre_shell/services/` and coordinated by `ServiceBridge` in `src/vitre_shell/bridge.py`:
+System services are implemented as singletons in `src/vitre_shell/services/` and coordinated by `ServiceBridge` in `src/vitre_shell/bridge.py`. The bridge runs two loops: a fast 1s loop for cheap work (external config check + sysfs battery) and a slow 3s loop for subprocess work (`wpctl`, `nmcli`) plus snapshot broadcast. `SystemInfoService` caches static data (`lspci`, dpkg count, cpuinfo, os-release) with a 5-minute TTL so the hot path only reads mem/disk/uptime:
 
 ```
 ┌────────────────────────────────────────────────────────┐
@@ -197,7 +200,7 @@ System services are implemented as singletons in `src/vitre_shell/services/` and
 
 ## 8. Modular Native Applications
 
-Artan Linux ships with 4 core native applications that can run embedded inside `VitreWindowManager` or standalone:
+Artan Linux ships with 5 core native applications that can run embedded inside `VitreWindowManager` or standalone:
 
 ```
 src/
@@ -221,6 +224,9 @@ src/
     ├── window.py     # StoreWindow with category sidebar & search
     ├── catalog.py    # 7 Application categories & package definitions
     └── package_mgr.py # Asynchronous background package manager
+└── vitre_sysman/     # Vitre System Manager
+    ├── main.py       # Standalone launcher
+    └── window.py     # Live CPU/RAM dashboards, process & service control
 ```
 
 ---
@@ -246,24 +252,49 @@ src/
    - `vitre-greeter` displays the frosted acrylic login window.
    - User authenticates via PAM against `/etc/pam.d/login`.
 2. **Session Launch**:
-   - `wayland-session` launches `labwc` compositor with configuration from `config/wayland/labwc/rc.xml`.
-3. **Shell Initialization**:
+   - `vitre-session` (`config/wayland/vitre-session`) tries `Arvit` → `sway` → `wayfire` → `weston`, then falls back to Xvfb+X11. In VMs it exports pixman/software-render guards (`WLR_RENDERER=pixman`, `LIBGL_ALWAYS_SOFTWARE=1`, `QT_QUICK_BACKEND=software`).
+   - `config/wayland/autostart` never forces an output mode — the compositor tracks the VM window size via DRM (only scale is pinned to 1.0). `VITRE_FORCE_RESOLUTION=1920x1080` pins a mode when needed.
+3. **Key Ownership**:
+   - Arvit owns the key bindings directly; `config/wayland/wayfire.ini` drops the `switcher` / `fast-switcher` plugins. The native Vitre Alt+Tab overlay therefore always receives the keys.
+4. **Shell Initialization**:
    - `vitre-shell` starts as the primary bottom layer (`layer="bottom"`), bypassing server decorations.
-   - `ServiceBridge` starts background polling and connects hardware signals to UI elements.
+   - `ServiceBridge` starts split background polling (1s light / 3s heavy) and connects hardware signals to UI elements.
+
+> **Direction: Arvit.** Arvit is now the sole compositor — see
+> [COMPOSITOR.md](COMPOSITOR.md). labwc has been removed.
 
 ---
 
 ## 11. Packaging Architecture
 
-Artan Linux uses a 5-package modular Debian layout built via `scripts/build_deb.py`:
+Artan Linux uses a 7-package modular Debian layout built via `scripts/build_deb.py`:
 
 ```
 dist/
+├── vitre-locales_1.0.0.202609-1_all.deb   # Localization & translation catalogs
 ├── vitre-desktop_1.0.0.202609-1_all.deb   # Core shell, window manager, services, wallpapers
 ├── vitre-settings_1.0.0.202609-1_all.deb  # Vitre Settings Control Center
 ├── vitre-terminal_1.0.0.202609-1_all.deb  # Vitre Terminal emulator
 ├── vitre-files_1.0.0.202609-1_all.deb     # Vitre Files file manager
-└── vitre-store_1.0.0.202609-1_all.deb     # Vitre Store package center
+├── vitre-store_1.0.0.202609-1_all.deb     # Vitre Store package center
+└── vitre-sysman_1.0.0.202609-1_all.deb    # Vitre System Manager & resource monitor
 ```
 
 All packages adhere to standard Debian directory hierarchies (`/usr/lib/artan/`, `/usr/bin/`, `/usr/share/applications/`, `/usr/share/backgrounds/artan/`).
+
+---
+
+## 12. Performance & Rendering Pipeline
+
+The frosted-glass look is preserved while keeping the main thread free. Measured with `python3 scripts/perf_probe.py` (also `--json`):
+
+| Optimization | Location | Effect |
+| :--- | :--- | :--- |
+| Split polling (1s light / 3s heavy) | `bridge.py` (`FAST_POLL_MS` / `SLOW_POLL_MS`) | ~3× fewer `wpctl`/`nmcli` subprocess spawns; `poll_ms` ctor arg stays backward compatible |
+| Static system-info cache (5-min TTL) | `services/system_info.py` | Hot path skips `lspci` + full dpkg scan; warm `get_stats()` ≈ 0ms |
+| Snapshot diffing | `main.py:on_snapshot`, `widgets.py` (`StatusPill`, `QuickSettingsFlyout`) | Unchanged sections skip `update_state` entirely (no icon re-render, no stylesheet re-polish) |
+| Capped blur working resolution (960px) | `core/blur.py` (`BLUR_WORKING_MAX_DIM`) | Blur passes run on ~¼ pixels, then upscale — identical look |
+| Debounced blur regeneration (120ms + ±32px tolerance) | `main.py` (`_schedule_blurred_backdrop_update`) | Window drags no longer rebuild blur every frame |
+| Pre-tiled noise cache | `core/blur.py` (`_get_tiled_noise_pixmap`) | One cached `drawPixmap` instead of an `nx×ny` tiling loop per paint |
+| Deferred Alt+Tab thumbnails | `window_switcher.py` | Cached/placeholder first; live `grab()` for the selected card, rest queued at ~16ms steps |
+| Software-rendering-aware animations | `qvitre/animation.py` (`low_end_mode()`) | Under pixman/llvmpipe the `QGraphicsOpacityEffect` fade is skipped (slide kept); bare metal unchanged. Override: `VITRE_ANIMATIONS=full\|minimal` |

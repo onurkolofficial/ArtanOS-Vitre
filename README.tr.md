@@ -6,7 +6,7 @@
 
 [![Base](https://img.shields.io/badge/Base-Debian%2013%20Trixie-A81D33?logo=debian&logoColor=white)](https://www.debian.org)
 [![Desktop](https://img.shields.io/badge/Masa%C3%BCst%C3%BC-Vitre%20DE%20(PySide6%2FQt6)-38bdf8?logo=qt&logoColor=white)](https://github.com/onurkolofficial/ArtanOS-Vitre)
-[![Display Server](https://img.shields.io/badge/G%C3%B6r%C3%BCnt%C3%BC%20Sunucusu-Wayland%20(labwc)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
+[![Display Server](https://img.shields.io/badge/G%C3%B6r%C3%BCnt%C3%BC%20Sunucusu-Wayland%20(Arvit)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
 [![License](https://img.shields.io/badge/Lisans-GPL--3.0-blue)](LICENSE)
 [![Version](https://img.shields.io/badge/S%C3%BCr%C3%BCm-1.0.0.202609-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
 [![Tests](https://img.shields.io/badge/Testler-108%20Ba%C5%9Far%C4%B1l%C4%B1-success)](tests/)
@@ -40,6 +40,9 @@
 - 💫 **Işıltılı Plymouth Açılış Animasyonu** — Nefes alan ışıltı efektli mavi elmas logosu, 36 kareli vektör döner yükleyici, ilerleme çubuğu ve etkileşimli LUKS şifre ekranı.
 - 🚀 **Birleşik GRUB2 Teması** — 9 dilimli yarı saydam akrilik cam kart, yükseltilmiş seçim kapsülü, dairesel vektör ikonlar ve birleşik BIOS/UEFI önyükleme yapılandırması.
 - 🔊 **Modern Donanım Entegrasyonu** — PipeWire ses mimarisi, NetworkManager, UPower pil izleme, BlueZ ve D-Bus sistem servisleri.
+- ⚡ **Performans Odaklı İş Hattı** — Bölünmüş servis yoklaması (1 sn hafif / 3 sn ağır), önbellekli sistem bilgisi, kapaklı çalışma çözünürlüklü bulanıklık, önbellekli ikon/gürültü çizimi, snapshot farkı ve yazılım-render uyumlu animasyonlar (`scripts/perf_probe.py`).
+- 🪟 **Alt+Tab Vitre'nindir** — Arvit bileştirici kısayolları kapalıdır; yerel değiştirici katmanı tuşları her zaman alır.
+- 🖥️ **VM Uyumlu Oturum** — Zorunlu çıktı modu yok: bileştirici VirtualBox/QEMU pencere boyutunu otomatik izler (gerekirse `VITRE_FORCE_RESOLUTION` ile sabitlenir).
 
 ---
 
@@ -63,16 +66,18 @@ ArtanOS-Vitre/
 │   ├── vitre_terminal/           # Vitre Terminal (sekmeli ve çoklu bölmeli)
 │   ├── vitre_files/              # Vitre Dosyalar (yerel dosya yöneticisi)
 │   └── vitre_store/              # Vitre Mağaza (yazılım merkezi ve paket yöneticisi)
+│   └── vitre_sysman/             # Vitre Sistem Yöneticisi (görev ve kaynak izleyici)
 ├── config/                       # Sistem yapılandırmaları ve şablonlar
 │   ├── grub/                     # GRUB2 teması ve kurulum betikleri
 │   ├── bootloaders/              # Canlı ISO GRUB yapılandırmaları (grub-efi & grub-pc)
 │   ├── plymouth/                 # Plymouth açılış teması ve initramfs kancası
 │   ├── system/                   # /etc/os-release, lsb-release, issue, hostname
 │   ├── bin/                      # Komut satırı sarmalayıcıları
-│   ├── wayland/                  # labwc / Wayfire oturum ve pencere kuralları
+│   ├── wayland/                  # Arvit bileştirici ve Wayfire/sway yapılandırmaları
 │   └── xdg/                      # XDG .desktop menü girdileri ve oturum tanımları
 ├── scripts/                      # Derleme, test ve otomasyon betikleri
-│   ├── build_deb.py              # 5 modüler Debian (.deb) paket derleyicisi
+│   ├── build_deb.py              # 7 modüler Debian (.deb) paket derleyicisi
+│   ├── perf_probe.py             # Performans ölçüm betiği (yoklama/bulanıklık/önbellek kontrolleri)
 │   ├── generate_grub_theme.py    # GRUB teması ve önyükleyici oluşturucusu
 │   ├── generate_boot_splash.py   # Plymouth açılış animasyonu üreticisi
 │   ├── run_qemu.sh               # QEMU canlı test aracı (Linux/WSL2)
@@ -122,18 +127,20 @@ python3 src/vitre_store/main.py     # Vitre Mağaza
 ### Debian (.deb) Paketlerini Derleme
 
 ```bash
-# 5 modüler paketi dist/ dizinine derleyin:
+# 7 modüler paketi dist/ dizinine derleyin:
 make deb
 # veya:
 python3 scripts/build_deb.py
 ```
 
 Derlenen paketler:
+- `dist/vitre-locales_1.0.0.202609-1_all.deb` — Yerelleştirme ve çeviri katalogları
 - `dist/vitre-desktop_1.0.0.202609-1_all.deb` — Masaüstü kabuğu, pencere yöneticisi, karşılama/kilit ekranı ve servisler
 - `dist/vitre-settings_1.0.0.202609-1_all.deb` — Sistem Kontrol Merkezi
 - `dist/vitre-terminal_1.0.0.202609-1_all.deb` — Sekmeli ve çok panelli terminal
 - `dist/vitre-files_1.0.0.202609-1_all.deb` — Yerel dosya yöneticisi
 - `dist/vitre-store_1.0.0.202609-1_all.deb` — Yazılım Mağazası ve paket yöneticisi
+- `dist/vitre-sysman_1.0.0.202609-1_all.deb` — Sistem Yöneticisi ve kaynak izleyici
 
 ### Test Paketini Çalıştırma
 
@@ -157,6 +164,12 @@ make qemu        # Legacy BIOS Modu
 make qemu-uefi   # UEFI Modu (Önerilen)
 ```
 
+Canlı oturum notları:
+- **Alt+Tab Vitre'nindir** — Arvit bileştirici kısayolları kapalıdır; yerel katman tuşları her zaman alır.
+- **VM çözünürlüğü pencereyi izler** — zorunlu çıktı modu yok (`wlr-randr` yalnızca ölçeği 1.0'da tutar); sabitlemek için `VITRE_FORCE_RESOLUTION=1920x1080`.
+- **Sade uygulama seti** — Calamares kurulumcu, `pavucontrol` ve KDE Sistem Ayarları ISO'da yoktur (chroot kancasıyla temizlenir; ses Vitre Ayarlar / Hızlı Ayarlar içindedir).
+- **Animasyon bütçesi** — kaydırma her yerde vardır; opaklık geçişleri yalnızca yazılım-render (VM) altında atlanır. `VITRE_ANIMATIONS=full|minimal` ile geçersiz kılınabilir.
+
 ---
 
 ## 📚 Dokümantasyon
@@ -166,6 +179,7 @@ make qemu-uefi   # UEFI Modu (Önerilen)
 | [🏗️ Mimari Kılavuzu](docs/ARCHITECTURE.tr.md) | Katmanlı mimari, PySide6 bileşenleri, D-Bus servisleri ve pencere yaşam döngüsü |
 | [🔨 Derleme ve Paketleme Kılavuzu](docs/BUILD.tr.md) | Debian paketleme (`.deb`), ISO inşası, bağımlılıklar ve dağıtım adımları |
 | [🧪 Test ve Doğrulama Kılavuzu](docs/TESTING.tr.md) | 108 testlik otomatik test paketi, görsel bileşen testleri ve sahte servis doğrulama |
+| [🖥️ Arvit Bileştirici Planı](docs/COMPOSITOR.tr.md) | Kendi wlroots tabanlı görüntü sunucusu yol haritası: aşamalar, efor/risk, depo etkisi |
 
 ---
 

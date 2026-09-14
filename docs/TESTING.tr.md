@@ -16,6 +16,7 @@ Bu doküman; Artan Linux işletim sistemi ve Vitre DE masaüstü ortamının tes
 - [6. Paket Derleme ve Bütünlük Doğrulaması](#6-paket-derleme-ve-bütünlük-doğrulaması)
 - [7. Manuel Arayüz Doğrulama Kontrol Listesi](#7-manuel-arayüz-doğrulama-kontrol-listesi)
 - [8. Yeni Birim Testi Yazma Kılavuzu](#8-yeni-birim-testi-yazma-kılavuzu)
+- [9. Performans Ölçümü (`perf_probe.py`)](#9-performans-ölçümü-perf_probepy)
 
 ---
 
@@ -74,7 +75,8 @@ python3 -m unittest discover -s tests -v
 | **`test_services_and_settings.py`** | 7 | Donanım Katmanı | Ses, Ağ, Pil, Bluetooth, Parlaklık, Duvar Kağıdı ve Sistem Bilgisi tekilleri |
 | **`test_boot_splash.py`** | 4 | Plymouth Animasyonu | `artan.plymouth`, `artan.script` sözdizimi, 36 döner yükleyici karesi, `BootSplashScreen` çizimi |
 | **`test_grub.py`** | 7 | GRUB2 Teması ve Kimlikler | 9-dilim cam kart dilimleri, dairesel boot ikonları, `artan-theme.cfg`, birleşik BIOS/UEFI `grub.cfg`, `/etc/os-release` |
-| **`test_build.py`** | 13 | Debian Paketleme | `scripts/build_deb.py`, 5 adet `.deb` paket çıktısı, tar/ar arşiv geçerliliği, `debian/control` alanları |
+| **`test_build.py`** | 13 | Debian Paketleme | `scripts/build_deb.py`, 7 adet `.deb` paket çıktısı, tar/ar arşiv geçerliliği, `debian/control` alanları |
+| **`test_arvit.py`** | 18 | Arvit Bileştirici (statik) | wlroots 0.18 API yüzeyi, bileştiricide Alt+Tab yakalama yok, dayatılan mod yok, oturum sırası, ölümcül olmayan ISO kancası, Xwayland, ölçek/tak-çıkar, kilit/boşta, çökme muhasebesi, protokol başlığı üretimi |
 
 ---
 
@@ -121,7 +123,7 @@ Testler çalıştırılırken veya Linux dışı platformlarda (Windows/macOS ya
 
 ## 6. Paket Derleme ve Bütünlük Doğrulaması
 
-`tests/test_build.py` modülü, 5 Debian paketinin tamamını otomatik derleyerek doğrular:
+`tests/test_build.py` modülü, 7 Debian paketinin tamamını otomatik derleyerek doğrular:
 
 ```bash
 python3 -m unittest tests.test_build -v
@@ -146,6 +148,9 @@ Geliştirme önizleme modunda (`make preview`) arayüz değişikliklerini test e
 | **Dock Yakınlaştırma** | İmleci dock simgeleri üzerine getirme | Simgeler parabolik büyüme animasyonuyla ölçeklenir |
 | **Uygulama Arama** | Uygulama Menüsü'nü açıp arama yapma | Uygulama listesi canlı olarak filtrelenir |
 | **Kilit Ekranı** | Super+L ile veya oturum menüsünden kilitleme | Buzlu cam kilit ekranı belirir; parola ile oturum açılır |
+| **Alt+Tab Sahipliği** | Açık pencerelerle Alt+Tab (canlı ISO) | Vitre değiştirici katmanı açılır; yabancı seçici görünmez |
+| **VM Çözünürlüğü** | VirtualBox/QEMU penceresini boyutlandırma | Masaüstü pencereyi kayma/kesilme olmadan izler |
+| **Animasyon Akıcılığı** | Uçuş menüleri, pencere sürükleme, Alt+Tab | Kaydırmalar akıcı kalır; bulanıklık görünümü değişmez (VM'de yalnızca opaklık geçişi atlanır) |
 
 ---
 
@@ -179,3 +184,30 @@ class TestYeniOzellik(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 ```
+
+---
+
+## 9. Performans Ölçümü (`perf_probe.py`)
+
+`scripts/perf_probe.py` betiği, Faz 0 / Faz 1 optimizasyonlarını PySide6 veya görüntü sunucusu gerektirmeden doğrular — performans değişikliklerinden önce/sonra çalıştırın:
+
+```bash
+python3 scripts/perf_probe.py
+# Faz0 aktif: EVET
+# Faz1 aktif: EVET
+
+# Önce/sonra karşılaştırma için makinece okunabilir çıktı:
+python3 scripts/perf_probe.py --json
+```
+
+Kontroller:
+
+| Kontrol | Kanıtladığı şey |
+| :--- | :--- |
+| `system_info_cold_ms` / `warm_ms` / `cached` | Statik sistem bilgisi önbelleği çalışıyor (sıcak `get_stats()` ≈ 0ms) |
+| `bridge_fast_poll_ms` / `bridge_slow_poll_ms` / `split_poll` | Bölünmüş yoklama aktif (1 sn hafif / 3 sn ağır) |
+| `blur_working_max_dim` / `blur_passes` | Kapaklı bulanıklık çalışma çözünürlüğü yapılandırılmış |
+| `noise_tile_cache`, `blur_debounce` | Önceden döşenmiş gürültü + gecikmeli bulanıklık üretimi mevcut |
+| `icon_cache`, `snapshot_diff`, `widget_state_guards`, `anim_low_end` | Faz 1 korumaları ve düşük-seviye animasyon modu mevcut |
+
+Servis `refresh()` süreleri (`audio` / `network` / `battery`) de ölçülür; sıcak yoldaki gerilemeler hemen görünür.

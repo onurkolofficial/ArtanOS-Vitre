@@ -31,19 +31,42 @@ class ServiceBridge(QObject):
     notification_popup = Signal(dict)
     osd_show = Signal(dict)
 
+    # Faz 0: poll bölme — hızlı döngü ucuz işler (config + sysfs pil),
+    # yavaş döngü subprocess işleri (wpctl/nmcli) + snapshot yayını.
+    # Görünüm/davranış değişmez, sadece ana-thread subprocess yükü ~3 kat azalır.
+    FAST_POLL_MS = 1000
+    SLOW_POLL_MS = 3000
+
     def __init__(self, parent=None, poll_ms: int = 1000):
         super().__init__(parent)
         self._poll_ms = poll_ms
         self._wire_bus()
-        self._timer = QTimer(self)
-        self._timer.setInterval(poll_ms)
-        self._timer.timeout.connect(self.poll)
-        self._timer.start()
+        # Geriye uyumluluk: poll_ms testlerde (örn. 10000) yavaşlatma için
+        # kullanılır; yavaş döngü ondan hızlı olmaz, hızlı döngü 1 sn'yi aşmaz.
+        fast_ms = max(250, min(self.FAST_POLL_MS, int(poll_ms or self.FAST_POLL_MS)))
+        slow_ms = max(self.SLOW_POLL_MS, int(poll_ms or self.SLOW_POLL_MS))
+        # Hızlı döngü: ucuz işler (config + sysfs pil)
+        self._fast_timer = QTimer(self)
+        self._fast_timer.setInterval(fast_ms)
+        self._fast_timer.timeout.connect(self.poll_fast)
+        self._fast_timer.start()
+        # Yavaş döngü: subprocess + snapshot
+        self._slow_timer = QTimer(self)
+        self._slow_timer.setInterval(slow_ms)
+        self._slow_timer.timeout.connect(self.poll_slow)
+        self._slow_timer.start()
+        # Geriye uyumluluk: eski tek timer adı
+        self._timer = self._slow_timer
 
     def stop(self):
-        """Stops the recurring polling timer."""
-        if hasattr(self, "_timer") and self._timer and self._timer.isActive():
-            self._timer.stop()
+        """Stops the recurring polling timers."""
+        for name in ("_fast_timer", "_slow_timer"):
+            t = getattr(self, name, None)
+            try:
+                if t is not None and t.isActive():
+                    t.stop()
+            except Exception:
+                pass
 
     # ---- public API used by widgets ----
     def set_volume(self, value: int, show_osd: bool = False):
@@ -174,15 +197,28 @@ class ServiceBridge(QObject):
         except Exception as e:
             return {"error": str(e)}
 
-    def poll(self):
+    def poll_fast(self):
+        """Hızlı döngü: config + pil (sysfs, ucuz). Snapshot yayını yok."""
         try:
             config.check_for_external_changes()
+            battery_service.refresh()
+        except Exception:
+            pass
+
+    def poll_slow(self):
+        """Yavaş döngü: ses/ağ (subprocess) + pil + snapshot yayını."""
+        try:
             audio_service.refresh()
             network_service.refresh()
             battery_service.refresh()
         except Exception:
             pass
         self.snapshot_ready.emit(self.snapshot())
+
+    def poll(self):
+        """Geriye uyumluluk: tek çağrıda hızlı + yavaş döngü."""
+        self.poll_fast()
+        self.poll_slow()
 
     # ---- bus wiring ----
     def _wire_bus(self):

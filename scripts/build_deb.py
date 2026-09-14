@@ -37,7 +37,7 @@ DESKTOP_DEPENDS = ", ".join(
         "python3-pyside6.qtwidgets",
         "python3-pyside6.qtsvg",
         "python3-psutil",
-        "labwc | wayfire | sway",
+        "wayfire | sway",
         "picom | compton",
         "swaybg | wbg",
         "pipewire",
@@ -89,7 +89,6 @@ PACKAGES = [
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
             ("config/picom.conf", "etc/xdg", False),
-            ("config/wayland/labwc", "etc/xdg", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
             ("config/bin/vitre-terminal", "usr/bin", True),
@@ -106,7 +105,6 @@ PACKAGES = [
             ("config/system/issue", "etc", False),
             ("config/system/issue.net", "etc", False),
             ("config/wayland/autostart", "usr/lib/artan/config/wayland", True),
-            ("config/wayland/labwc/autostart", "etc/xdg/labwc", True),
         ],
     },
     {
@@ -322,7 +320,7 @@ def build_package(pkg: dict, version: str = DEB_VERSION):
 Version: {version}
 Section: {pkg['section']}
 Priority: optional
-Architecture: all
+Architecture: {pkg.get('arch', 'all')}
 Depends: {pkg['depends']}
 {extra_fields}Installed-Size: {installed_size}
 Maintainer: Artan Linux Core Team <dev@artanlinux.org>
@@ -343,7 +341,7 @@ exit 0
     postinst.write_bytes(postinst_content.encode("utf-8"))
     os.chmod(postinst, 0o755)
 
-    deb_filename = f"{pkg_name}_{version}_all.deb"
+    deb_filename = f"{pkg_name}_{version}_{pkg.get('arch', 'all')}.deb"
     deb_path = DIST_DIR / deb_filename
     package_deb(pkg_build_dir, deb_path)
     size_kb = deb_path.stat().st_size / 1024

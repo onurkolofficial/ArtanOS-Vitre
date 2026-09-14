@@ -404,7 +404,7 @@ CATALOG = {
     'Hardware': 'Προδιαγραφές υλικού',
     'Hardware & System Specifications': 'Προδιαγραφές υλικού & συστήματος',
     'Hardware Adapter:': 'Προσαρμογέας υλικού:',
-    'Hardware Information & Wayland labwc': 'Πληροφορίες υλικού & Wayland labwc',
+    'Hardware Information & Wayland Arvit': 'Πληροφορίες υλικού & Wayland Arvit',
     'Hardware backlight illumination level': 'Επίπεδο οπίσθιου φωτισμού υλικού',
     'Hardware specifications, OS version, kernel and system info': 'Προδιαγραφές υλικού, έκδοση OS, πυρήνας και πληροφορίες συστήματος',
     'Headphones (Bluetooth / Analog)': 'Ακουστικά (Bluetooth / Αναλογικά)',

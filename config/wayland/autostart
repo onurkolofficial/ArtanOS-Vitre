@@ -1,6 +1,6 @@
 #!/bin/sh
 # Artan Linux Native Shell - Autostart Script
-# Runs inside the active Wayland compositor (labwc / wayfire / sway / weston) or X11 session.
+# Runs inside the active Wayland compositor (Arvit / wayfire / sway / weston) or X11 session.
 
 export XDG_CURRENT_DESKTOP=Vitre
 export XDG_SESSION_DESKTOP=Vitre
@@ -28,13 +28,22 @@ LOG=/tmp/vitre.log
 echo "[$(date)] native autostart başladı (WAYLAND_DISPLAY=$WAYLAND_DISPLAY, DISPLAY=$DISPLAY, ARTAN_ROOT=$ARTAN_ROOT)" > "$LOG"
 
 # 0. Sanal Makine Otomatik Çözünürlük ve Misafir Entegrasyonu (QEMU / VirtualBox)
+# NOT: Compositor çıktısına zorla mod DAYATMA. Arvit/wlroots, VirtualBox (VMSVGA) ve
+# QEMU pencere boyutunu DRM üzerinden otomatik takip eder. Zorla 1920x1080 vermek,
+# VM penceresi daha küçükken "panning/taşma" yapar (görünmeyen alanlar). Bu yüzden
+# varsayılan olarak moda dokunmuyoruz; sadece ölçeği 1.0'da tutuyoruz.
+# Gerekirse tek seferlik sabit çözünürlük için: VITRE_FORCE_RESOLUTION=1920x1080
 if command -v wlr-randr >/dev/null 2>&1; then
-  for out in $(wlr-randr 2>/dev/null | grep -E '^[A-Za-z0-9_-]+' | awk '{print $1}'); do
-    wlr-randr --output "$out" --mode 1920x1080 2>/dev/null || \
-    wlr-randr --output "$out" --mode 1600x900 2>/dev/null || \
-    wlr-randr --output "$out" --mode 1366x768 2>/dev/null || \
-    wlr-randr --output "$out" --mode 1280x800 2>/dev/null || true
-  done
+  if [ -n "$VITRE_FORCE_RESOLUTION" ]; then
+    for out in $(wlr-randr 2>/dev/null | grep -E '^[A-Za-z0-9_-]+' | awk '{print $1}'); do
+      wlr-randr --output "$out" --mode "$VITRE_FORCE_RESOLUTION" 2>/dev/null || true
+      wlr-randr --output "$out" --scale 1.0 2>/dev/null || true
+    done
+  else
+    for out in $(wlr-randr 2>/dev/null | grep -E '^[A-Za-z0-9_-]+' | awk '{print $1}'); do
+      wlr-randr --output "$out" --scale 1.0 2>/dev/null || true
+    done
+  fi
 fi
 
 if command -v spice-vdagent >/dev/null 2>&1; then

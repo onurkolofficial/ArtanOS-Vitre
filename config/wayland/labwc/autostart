@@ -1,7 +1,0 @@
-#!/bin/sh
-# Labwc native autostart hook
-if [ -x "/usr/lib/artan/config/wayland/autostart" ]; then
-  /usr/lib/artan/config/wayland/autostart
-elif [ -x "/usr/lib/vitre/config/wayland/autostart" ]; then
-  /usr/lib/vitre/config/wayland/autostart
-fi

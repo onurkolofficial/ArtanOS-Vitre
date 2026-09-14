@@ -17,6 +17,9 @@ preview-switcher: ## Alt+Tab pencere değiştirici ekranını test pencereleriyl
 deb: ## Tüm Debian (.deb) paketlerini dist/ klasörüne derle
 	$(PYTHON) scripts/build_deb.py
 
+arvit: ## Arvit Kompositör Build
+	$(PYTHON) scripts/build_arvit.py
+
 locales: ## Çoklu dil kataloglarını (.pot, .po, .mo) derle
 	$(PYTHON) scripts/compile_locales.py
 

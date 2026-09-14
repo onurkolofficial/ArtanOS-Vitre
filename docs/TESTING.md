@@ -16,6 +16,7 @@ This document outlines the testing architecture, automated unit tests, hardware 
 - [6. Package Build & Integrity Verification](#6-package-build--integrity-verification)
 - [7. Manual UI Verification Checklist](#7-manual-ui-verification-checklist)
 - [8. Writing New Unit Tests](#8-writing-new-unit-tests)
+- [9. Performance Probing (`perf_probe.py`)](#9-performance-probing-perf_probepy)
 
 ---
 
@@ -74,7 +75,8 @@ python3 -m unittest discover -s tests -v
 | **`test_services_and_settings.py`** | 7 | Hardware Layer | Audio, Network, Battery, Bluetooth, Brightness, Wallpaper, and SystemInfo singletons |
 | **`test_boot_splash.py`** | 4 | Plymouth Animation | `artan.plymouth`, `artan.script` syntax, 36 spinner frames, `BootSplashScreen` widget rendering |
 | **`test_grub.py`** | 7 | GRUB2 Theme & IDs | 9-slice glass slices, circular vector icons, `artan-theme.cfg`, unified BIOS/UEFI `grub.cfg`, `/etc/os-release` |
-| **`test_build.py`** | 13 | Debian Packaging | `scripts/build_deb.py`, 5 `.deb` package outputs, tar/ar archive validity, `debian/control` fields |
+| **`test_build.py`** | 13 | Debian Packaging | `scripts/build_deb.py`, 7 `.deb` package outputs, tar/ar archive validity, `debian/control` fields |
+| **`test_arvit.py`** | 18 | Arvit Compositor (static) | wlroots 0.18 API surface, no compositor Alt+Tab grab, no forced mode, session order, non-fatal ISO hook, Xwayland, scale/hotplug, lock/idle, crash accounting, protocol header generation |
 
 ---
 
@@ -121,7 +123,7 @@ When running tests or developing on non-Linux platforms (Windows/macOS or CI ser
 
 ## 6. Package Build & Integrity Verification
 
-`tests/test_build.py` automatically builds and validates all 5 Debian packages:
+`tests/test_build.py` automatically builds and validates all 7 Debian packages:
 
 ```bash
 python3 -m unittest tests.test_build -v
@@ -146,6 +148,9 @@ When reviewing UI changes in development preview mode (`make preview`):
 | **Dock Zoom** | Hover cursor over dock icons | Icons scale with smooth parabolic zoom animation |
 | **App Search** | Open App Launcher and type query | App list filters instantaneously with highlighted results |
 | **Lock Screen** | Trigger lock via session menu or Super+L | Frosted glass overlay displays; authenticates user via password |
+| **Alt+Tab Ownership** | Press Alt+Tab with windows open (live ISO) | Vitre switcher overlay opens; no foreign selector appears |
+| **VM Resolution** | Resize the VirtualBox/QEMU window | Desktop follows the window size with no panning or cut-off areas |
+| **Animation Smoothness** | Open flyouts, drag windows, open Alt+Tab | Slides and drags stay fluid; blur look unchanged (VM skips opacity fades only) |
 
 ---
 
@@ -179,3 +184,30 @@ class TestMyFeature(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 ```
+
+---
+
+## 9. Performance Probing (`perf_probe.py`)
+
+`scripts/perf_probe.py` verifies the Faz 0 / Faz 1 optimizations without requiring PySide6 or a display server — run it before/after performance changes:
+
+```bash
+python3 scripts/perf_probe.py
+# Faz0 aktif: EVET
+# Faz1 aktif: EVET
+
+# Machine-readable output for before/after comparison:
+python3 scripts/perf_probe.py --json
+```
+
+Checks include:
+
+| Check | What it proves |
+| :--- | :--- |
+| `system_info_cold_ms` / `warm_ms` / `cached` | Static system-info cache works (warm `get_stats()` ≈ 0ms) |
+| `bridge_fast_poll_ms` / `bridge_slow_poll_ms` / `split_poll` | Split polling is active (1s light / 3s heavy) |
+| `blur_working_max_dim` / `blur_passes` | Capped blur working resolution is configured |
+| `noise_tile_cache`, `blur_debounce` | Pre-tiled noise + debounced blur regeneration present |
+| `icon_cache`, `snapshot_diff`, `widget_state_guards`, `anim_low_end` | Faz 1 guards and low-end animation mode present |
+
+Service `refresh()` timings (`audio` / `network` / `battery`) are also measured so regressions in the hot path show up immediately.

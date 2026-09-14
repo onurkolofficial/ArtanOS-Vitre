@@ -1,0 +1,416 @@
+/*
+ * arvit.h — Shared header for the Arvit compositor modules.
+ *
+ * Contains all struct/enum definitions and cross-module function
+ * declarations. Every .c module includes this header.
+ */
+#ifndef ARVIT_H
+#define ARVIT_H
+
+#define _POSIX_C_SOURCE 200112L
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <wayland-server-core.h>
+#include <xkbcommon/xkbcommon.h>
+
+#include <wlr/backend.h>
+#include <wlr/backend/session.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/wlr_renderer.h>
+#include <wlr/types/wlr_compositor.h>
+#include <wlr/types/wlr_cursor.h>
+#include <wlr/types/wlr_data_control_v1.h>
+#include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_export_dmabuf_v1.h>
+#include <wlr/types/wlr_fractional_scale_v1.h>
+#include <wlr/types/wlr_input_device.h>
+#include <wlr/types/wlr_keyboard.h>
+#include <wlr/types/wlr_layer_shell_v1.h>
+#include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_pointer.h>
+#include <wlr/types/wlr_presentation_time.h>
+#include <wlr/types/wlr_primary_selection_v1.h>
+#include <wlr/types/wlr_scene.h>
+#include <wlr/types/wlr_screencopy_v1.h>
+#include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_single_pixel_buffer_v1.h>
+#include <wlr/types/wlr_subcompositor.h>
+#include <wlr/types/wlr_viewporter.h>
+#include <wlr/types/wlr_session_lock_v1.h>
+#include <wlr/types/wlr_idle_notify_v1.h>
+#include <wlr/types/wlr_idle_inhibit_v1.h>
+#include <wlr/types/wlr_xcursor_manager.h>
+#include <wlr/types/wlr_xdg_decoration_v1.h>
+#include <wlr/types/wlr_xdg_shell.h>
+#include <wlr/util/edges.h>
+#include <wlr/util/log.h>
+
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+#include <wlr/xwayland.h>
+#include <xcb/xproto.h>
+#define ARVIT_HAVE_XWAYLAND 1
+#else
+#define ARVIT_HAVE_XWAYLAND 0
+#endif
+
+#include "config.h"
+#include "blur.h"
+
+/* F4: Touch and gesture support. */
+#include <wlr/types/wlr_touch.h>
+#include <wlr/types/wlr_pointer_gestures_v1.h>
+
+/* Protocol versions. */
+#ifndef ARVIT_WL_COMPOSITOR_VERSION
+#define ARVIT_WL_COMPOSITOR_VERSION 6
+#endif
+#ifndef ARVIT_XDG_SHELL_VERSION
+#define ARVIT_XDG_SHELL_VERSION 3
+#endif
+#ifndef ARVIT_LAYER_SHELL_VERSION
+#define ARVIT_LAYER_SHELL_VERSION 4
+#endif
+
+/* F4: per-client resource limits. */
+#ifndef ARVIT_MAX_VIEWS
+#define ARVIT_MAX_VIEWS 128
+#endif
+
+/* ------------------------------------------------------------------ */
+/* Enums                                                              */
+/* ------------------------------------------------------------------ */
+
+enum arvit_cursor_mode {
+	ARVIT_CURSOR_PASSTHROUGH,
+	ARVIT_CURSOR_MOVE,
+	ARVIT_CURSOR_RESIZE,
+};
+
+enum arvit_view_type {
+	ARVIT_VIEW_XDG,
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	ARVIT_VIEW_XWAYLAND,
+#endif
+};
+
+enum arvit_anim_type {
+	ARVIT_ANIM_NONE,
+	ARVIT_ANIM_OPEN,
+	ARVIT_ANIM_CLOSE,
+};
+
+enum arvit_gpu_vendor {
+	ARVIT_GPU_UNKNOWN,
+	ARVIT_GPU_AMD,
+	ARVIT_GPU_INTEL,
+	ARVIT_GPU_NVIDIA,
+	ARVIT_GPU_QUALCOMM,
+	ARVIT_GPU_ARM_MALI,
+	ARVIT_GPU_BOCHS_VIRTIO,
+	ARVIT_GPU_VMWARE,
+	ARVIT_GPU_VIRTUALBOX,
+};
+
+/* ------------------------------------------------------------------ */
+/* Structs                                                            */
+/* ------------------------------------------------------------------ */
+
+struct arvit_anim {
+	enum arvit_anim_type type;
+	double progress;
+	double duration_ms;
+	bool armed;
+	bool unmap_deferred;
+};
+
+struct arvit_gpu_info {
+	enum arvit_gpu_vendor vendor;
+	char vendor_name[64];
+	char renderer_string[128];
+	bool has_hw_cursor;
+	bool needs_no_hw_cursor;
+};
+
+/* Forward declaration for blur pipeline (defined in blur.h). */
+struct arvit_blur_pipeline;
+
+struct arvit_server {
+	struct wl_display *wl_display;
+	struct wlr_backend *backend;
+	struct wlr_session *session;
+	struct wlr_renderer *renderer;
+	struct wlr_allocator *allocator;
+	struct wlr_compositor *compositor;
+
+	struct wlr_scene *scene;
+	struct wlr_scene_output_layout *scene_layout;
+
+	struct wlr_xdg_shell *xdg_shell;
+	struct wl_listener new_xdg_toplevel;
+	struct wl_listener new_xdg_popup;
+	struct wl_listener new_layer_surface;
+	struct wlr_layer_shell_v1 *layer_shell;
+	struct wl_list views;
+	struct wl_list layers;
+
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	struct wlr_xwayland *xwayland;
+	struct wl_listener new_xwayland;
+#endif
+
+	struct wlr_cursor *cursor;
+	struct wlr_xcursor_manager *cursor_mgr;
+	struct wl_listener cursor_motion;
+	struct wl_listener cursor_motion_absolute;
+	struct wl_listener cursor_button;
+	struct wl_listener cursor_axis;
+	struct wl_listener cursor_frame;
+
+	struct wlr_seat *seat;
+	struct wl_listener new_input;
+	struct wl_listener request_cursor;
+	struct wl_listener request_set_selection;
+	struct wl_list keyboards;
+	enum arvit_cursor_mode cursor_mode;
+	struct arvit_view *grabbed_view;
+	double grab_x, grab_y;
+	struct wlr_box grab_geobox;
+	uint32_t resize_edges;
+
+	struct wlr_output_layout *output_layout;
+	struct wl_list outputs;
+	struct wl_listener new_output;
+
+	struct wlr_session_lock_manager_v1 *lock_manager;
+	struct wl_listener new_lock;
+	struct wlr_session_lock_v1 *lock;
+	bool locked;
+	bool lock_armed;
+	struct wl_listener lock_new_surface;
+	struct wl_listener lock_unlock;
+	struct wl_listener lock_destroy;
+	struct wlr_scene_tree *lock_tree;
+	struct wl_list lock_surfaces;
+	struct wlr_surface *lock_focus_surface;
+
+	struct arvit_view *focused_view;
+
+	/* F3: animation infrastructure */
+	struct wl_event_source *anim_timer;
+	bool animations_enabled;
+
+	/* F3: GPU blur pipeline */
+	struct arvit_blur_pipeline *blur;
+	int blur_passes;
+	float blur_radius;
+
+	/* F3: per-app frame budget tracking */
+	bool frame_budget_enabled;
+
+	/* F4: GPU vendor detection and quirks */
+	struct arvit_gpu_info gpu;
+
+	/* F4: Touch and gesture support */
+	struct wlr_pointer_gestures_v1 *gestures;
+	bool has_touch;
+	struct wl_listener cursor_touch_down;
+	struct wl_listener cursor_touch_up;
+	struct wl_listener cursor_touch_motion;
+	struct wl_listener cursor_touch_cancel;
+	struct wl_listener cursor_touch_frame;
+	struct wl_listener cursor_swipe_begin;
+	struct wl_listener cursor_swipe_update;
+	struct wl_listener cursor_swipe_end;
+	struct wl_listener cursor_pinch_begin;
+	struct wl_listener cursor_pinch_update;
+	struct wl_listener cursor_pinch_end;
+	struct wl_listener cursor_hold_begin;
+	struct wl_listener cursor_hold_end;
+};
+
+struct arvit_output {
+	struct wl_list link;
+	struct arvit_server *server;
+	struct wlr_output *wlr_output;
+	struct wlr_scene_output *scene_output;
+	struct wl_listener frame;
+	struct wl_listener destroy;
+};
+
+struct arvit_view {
+	struct wl_list link;
+	struct arvit_server *server;
+	enum arvit_view_type type;
+	struct wlr_xdg_toplevel *xdg_toplevel;
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	struct wlr_xwayland_surface *xwayland_surface;
+#endif
+	struct wlr_scene_tree *tree;
+	struct wl_listener commit;
+	struct wl_listener map;
+	struct wl_listener unmap;
+	struct wl_listener destroy;
+	struct wl_listener request_move;
+	struct wl_listener request_resize;
+	struct wl_listener request_maximize;
+	struct wl_listener request_fullscreen;
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	struct wl_listener xwayland_configure;
+	struct wl_listener xwayland_minimize;
+#endif
+	bool mapped;
+	bool override_redirect;
+	int x, y;
+	struct arvit_anim anim;
+	struct wlr_scene_buffer *scene_buffer;
+
+	struct {
+		uint64_t last_commit_ns;
+		uint64_t last_frame_ns;
+		uint32_t commit_count;
+		uint32_t frame_count;
+		double   avg_commit_ms;
+		bool     dirty;
+	} frame_budget;
+};
+
+struct arvit_layer {
+	struct wl_list link;
+	struct arvit_server *server;
+	struct wlr_layer_surface_v1 *layer_surface;
+	struct wlr_scene_tree *tree;
+	struct wl_listener map;
+	struct wl_listener unmap;
+	struct wl_listener destroy;
+	bool mapped;
+	bool blur_enabled;
+};
+
+struct arvit_lock_surface {
+	struct wl_list link;
+	struct arvit_server *server;
+	struct wlr_session_lock_surface_v1 *lock_surface;
+	struct wl_listener map;
+	struct wl_listener unmap;
+	struct wl_listener destroy;
+};
+
+struct arvit_keyboard {
+	struct wl_list link;
+	struct arvit_server *server;
+	struct wlr_input_device *device;
+	struct wlr_keyboard *keyboard;
+	struct wl_listener modifiers;
+	struct wl_listener key;
+	struct wl_listener destroy;
+};
+
+struct arvit_popup {
+	struct wlr_xdg_popup *xdg_popup;
+	struct wl_listener commit;
+	struct wl_listener destroy;
+};
+
+struct arvit_decoration {
+	struct wl_listener destroy;
+	struct wl_listener request_mode;
+};
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (core.c)                        */
+/* ------------------------------------------------------------------ */
+
+struct wlr_output *first_output(struct arvit_server *server);
+void size_view_to_output(struct arvit_view *view);
+float arvit_output_scale(void);
+struct wlr_surface *view_surface(struct arvit_view *view);
+void view_activate(struct arvit_view *view, bool active);
+void focus_view(struct arvit_view *view, struct wlr_surface *surface);
+void focus_layer(struct arvit_server *server, struct wlr_surface *surface);
+void focus_topmost(struct arvit_server *server);
+void view_set_position(struct arvit_view *view, int x, int y);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (anim.c)                        */
+/* ------------------------------------------------------------------ */
+
+void view_resolve_scene_buffer(struct arvit_view *view);
+void animation_start_open(struct arvit_view *view);
+void animation_start_close(struct arvit_view *view);
+int  animation_tick(void *data);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (xdg.c)                         */
+/* ------------------------------------------------------------------ */
+
+void xwayland_poll_views(struct arvit_server *server);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (gpu.c)                         */
+/* ------------------------------------------------------------------ */
+
+void arvit_detect_gpu(struct arvit_server *srv);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (layer.c)                       */
+/* ------------------------------------------------------------------ */
+
+void server_new_layer_surface(struct wl_listener *listener, void *data);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (lock.c)                        */
+/* ------------------------------------------------------------------ */
+
+void server_new_lock(struct wl_listener *listener, void *data);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (input.c)                       */
+/* ------------------------------------------------------------------ */
+
+void server_cursor_motion(struct wl_listener *listener, void *data);
+void server_cursor_motion_absolute(struct wl_listener *listener, void *data);
+void server_cursor_button(struct wl_listener *listener, void *data);
+void server_cursor_axis(struct wl_listener *listener, void *data);
+void server_cursor_frame(struct wl_listener *listener, void *data);
+void server_new_input(struct wl_listener *listener, void *data);
+void seat_request_cursor(struct wl_listener *listener, void *data);
+void seat_request_set_selection(struct wl_listener *listener, void *data);
+
+/* F4: Touch event handlers. */
+void server_cursor_touch_down(struct wl_listener *listener, void *data);
+void server_cursor_touch_up(struct wl_listener *listener, void *data);
+void server_cursor_touch_motion(struct wl_listener *listener, void *data);
+void server_cursor_touch_cancel(struct wl_listener *listener, void *data);
+void server_cursor_touch_frame(struct wl_listener *listener, void *data);
+
+/* F4: Touchpad gesture forwarding. */
+void server_cursor_swipe_begin(struct wl_listener *listener, void *data);
+void server_cursor_swipe_update(struct wl_listener *listener, void *data);
+void server_cursor_swipe_end(struct wl_listener *listener, void *data);
+void server_cursor_pinch_begin(struct wl_listener *listener, void *data);
+void server_cursor_pinch_update(struct wl_listener *listener, void *data);
+void server_cursor_pinch_end(struct wl_listener *listener, void *data);
+void server_cursor_hold_begin(struct wl_listener *listener, void *data);
+void server_cursor_hold_end(struct wl_listener *listener, void *data);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (xdg.c)                         */
+/* ------------------------------------------------------------------ */
+
+void server_new_xdg_toplevel(struct wl_listener *listener, void *data);
+void server_new_xdg_popup(struct wl_listener *listener, void *data);
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+void server_new_xwayland_surface(struct wl_listener *listener, void *data);
+#endif
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (deco.c)                        */
+/* ------------------------------------------------------------------ */
+
+void server_new_toplevel_decoration(struct wl_listener *listener, void *data);
+
+#endif /* ARVIT_H */
