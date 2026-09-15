@@ -140,7 +140,11 @@ def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0)
         blur_on = True
 
     if blur_on:
-        # 1. Paint blurred crop slice from desktop or SharedBlurProvider
+        # 1. Paint blurred crop slice from desktop or SharedBlurProvider.
+        # NOTE: on-screen wallpaper is aspect-cover + center-crop, so the
+        # slice must use the same cover mapping (see SharedBlurProvider
+        # .get_slice). Naive stretch mapping shifts left/right and squeezes
+        # the right edge.
         desktop = widget.window()
         bw = None
         if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
@@ -151,25 +155,22 @@ def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0)
             bw = SharedBlurProvider.get_blurred_pixmap()
 
         if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
-            pos = widget.mapTo(desktop, QPoint(0, 0)) if desktop else widget.mapToGlobal(QPoint(0, 0))
-            d_w = max(1, desktop.width() if desktop else bw.width())
-            d_h = max(1, desktop.height() if desktop else bw.height())
-
-            scale_x = bw.width() / float(d_w)
-            scale_y = bw.height() / float(d_h)
-
-            sx = int(pos.x() * scale_x)
-            sy = int(pos.y() * scale_y)
-            sw = int(w_w * scale_x)
-            sh = int(w_h * scale_y)
-
-            sx = max(0, min(sx, bw.width() - 1))
-            sy = max(0, min(sy, bw.height() - 1))
-            sw = max(1, min(sw, bw.width() - sx))
-            sh = max(1, min(sh, bw.height() - sy))
-
-            crop = bw.copy(sx, sy, sw, sh)
-            if not crop.isNull():
+            try:
+                gpos = widget.mapToGlobal(QPoint(0, 0))
+                global_geo = QRect(gpos, QSize(w_w, w_h))
+                crop = SharedBlurProvider.get_slice(global_geo)
+            except Exception:
+                crop = None
+            # Fallback: direct 1:1 crop when blur cache already matches the
+            # desktop size (e.g. in-shell desktop.blurred_wallpaper).
+            if (crop is None or crop.isNull()) and bw is not None and not bw.isNull():
+                try:
+                    pos = widget.mapTo(desktop, QPoint(0, 0)) if desktop else widget.mapToGlobal(QPoint(0, 0))
+                    if bw.width() == (desktop.width() if desktop else bw.width()) and bw.height() == (desktop.height() if desktop else bw.height()):
+                        crop = bw.copy(max(0, pos.x()), max(0, pos.y()), w_w, w_h)
+                except Exception:
+                    pass
+            if crop is not None and not crop.isNull():
                 painter.drawPixmap(QRect(0, 0, w_w, w_h), crop)
 
         # 2. Noise grain overlay (Windows Acrylic style)
@@ -996,6 +997,12 @@ class DesktopShortcutsLayer(QWidget):
             return 106
         return self.GRID_CELL_H
 
+    def set_bottom_reserve(self, reserve: int):
+        if reserve != self._bottom_reserve:
+            self._bottom_reserve = reserve
+            if self._initial_placed:
+                self.arrange_default_grid()
+
     def __init__(self, bridge, theme, parent=None, desktop_dir: Optional[Path] = None):
         super().__init__(parent)
         self.bridge = bridge
@@ -1006,6 +1013,7 @@ class DesktopShortcutsLayer(QWidget):
         self.setObjectName("desktop_shortcuts_layer")
         self.buttons: List[DesktopShortcutItem] = []
         self._initial_placed = False
+        self._bottom_reserve = 100
 
         self.desktop_dir = (Path(desktop_dir) if desktop_dir else Path.home() / "Desktop").resolve()
         try:
@@ -1466,7 +1474,7 @@ class DesktopShortcutsLayer(QWidget):
             else:
                 avail_h = 768
 
-        max_h = max(300, avail_h - 100)
+        max_h = max(300, avail_h - self._bottom_reserve)
         max_rows = max(1, (max_h - self.GRID_START_Y) // ch)
 
         occupied = {}
@@ -1479,7 +1487,7 @@ class DesktopShortcutsLayer(QWidget):
                 if pos_info and "col" in pos_info and "row" in pos_info:
                     c = int(pos_info["col"])
                     r = int(pos_info["row"])
-                    if (c, r) not in occupied:
+                    if (c, r) not in occupied and r < max_rows:
                         occupied[(c, r)] = btn
                         target_x = self.GRID_START_X + c * cw
                         target_y = self.GRID_START_Y + r * ch
@@ -1521,7 +1529,7 @@ class DesktopShortcutsLayer(QWidget):
         btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         max_w = max(100, self.width())
-        max_h = max(100, self.height())
+        max_h = max(100, self.height() - self._bottom_reserve)
         max_cols = max(1, (max_w - self.GRID_START_X - btn_w) // cw + 1)
         max_rows = max(1, (max_h - self.GRID_START_Y - btn_h) // ch + 1)
 
@@ -1573,9 +1581,10 @@ class DesktopShortcutsLayer(QWidget):
             screen_h = screen.geometry().height() if screen else 768
             # Only pull back offscreen icons when desktop layer is at or near full display resolution
             if self.width() >= (screen_w - 60) and self.height() >= (screen_h - 100):
+                usable_h = self.height() - self._bottom_reserve
                 offscreen = [
                     b for b in self.buttons
-                    if (b.x() + b.width() > self.width()) or (b.y() + b.height() > self.height())
+                    if (b.x() + b.width() > self.width()) or (b.y() + b.height() > usable_h)
                 ]
                 if offscreen:
                     self.snap_buttons_to_grid(offscreen)
@@ -4677,7 +4686,8 @@ class NotificationCenterFlyout(QFrame):
                 color: {theme.text_muted};
             }}
         """)
-        self.btn_clear.setCursor(QCursor(Qt.PointingHandCursor))
+        from src.vitre_shell.services.cursor_service import cursor_service
+        self.btn_clear.setCursor(cursor_service.cursor("pointer"))
         self.btn_clear.clicked.connect(self._clear_all)
         hdr.addWidget(self.btn_clear)
         root.addLayout(hdr)
@@ -5453,8 +5463,12 @@ class FullscreenBlurOverlay(QWidget):
 
             if blurred is not None and not blurred.isNull() and blurred.width() > 0:
                 if blurred.size() != self.size():
-                    scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-                    p.drawPixmap(0, 0, scaled)
+                    # Aspect-cover + center-crop (duvar kağıdıyla hizalı)
+                    _cover = blurred.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                    _cx = max(0, (_cover.width() - self.width()) // 2)
+                    _cy = max(0, (_cover.height() - self.height()) // 2)
+                    _crop = _cover.copy(_cx, _cy, self.width(), self.height())
+                    p.drawPixmap(0, 0, _crop if not _crop.isNull() else _cover)
                 else:
                     p.drawPixmap(0, 0, blurred)
 
@@ -6286,8 +6300,12 @@ class Launcher(QWidget):
             blurred = getattr(desktop, "blurred_wallpaper", None)
         if blurred is not None and not blurred.isNull() and blurred.width() > 0:
             if blurred.size() != self.size():
-                scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-                p.drawPixmap(0, 0, scaled)
+                # Aspect-cover + center-crop (duvar kağıdıyla hizalı)
+                _cover = blurred.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                _cx = max(0, (_cover.width() - self.width()) // 2)
+                _cy = max(0, (_cover.height() - self.height()) // 2)
+                _crop = _cover.copy(_cx, _cy, self.width(), self.height())
+                p.drawPixmap(0, 0, _crop if not _crop.isNull() else _cover)
             else:
                 p.drawPixmap(0, 0, blurred)
 

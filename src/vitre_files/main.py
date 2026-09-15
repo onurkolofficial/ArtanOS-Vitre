@@ -35,6 +35,8 @@ def main():
         theme.apply(app)
         from src.vitre_shell.qvitre.tooltip import install_vitre_tooltip_filter
         install_vitre_tooltip_filter(app)
+        from src.vitre_shell.services.cursor_service import install_global_cursor_filter
+        install_global_cursor_filter(app)
     except Exception:
         pass
 

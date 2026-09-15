@@ -681,11 +681,15 @@ class AltTabSwitcherOverlay(QWidget):
         if blurred is None or blurred.isNull():
             blurred = SharedBlurProvider.get_blurred_pixmap()
 
-        # 1. Background Blur Wallpaper
+        # 1. Background Blur Wallpaper (aspect-cover + center-crop: duvar
+        # kağıdıyla birebir hizalı; düz stretch sola kayma yapıyordu)
         if blurred and not blurred.isNull() and blurred.width() > 0:
             if blurred.size() != self.size():
-                scaled = blurred.scaled(self.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-                p.drawPixmap(0, 0, scaled)
+                _cover = blurred.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                _cx = max(0, (_cover.width() - self.width()) // 2)
+                _cy = max(0, (_cover.height() - self.height()) // 2)
+                _crop = _cover.copy(_cx, _cy, self.width(), self.height())
+                p.drawPixmap(0, 0, _crop if not _crop.isNull() else _cover)
             else:
                 p.drawPixmap(0, 0, blurred)
         else:

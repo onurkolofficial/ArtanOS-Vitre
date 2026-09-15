@@ -431,7 +431,7 @@ class ChangePasswordDialog(QDialog):
         SharedBlurProvider.paint_frosted_glass(
             painter=painter,
             rect=self.rect(),
-            global_pos=self.pos(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
             tint_color=tint,
             border_color=border,
             corner_radius=14,
@@ -882,7 +882,7 @@ class AddUserDialog(QDialog):
         SharedBlurProvider.paint_frosted_glass(
             painter=painter,
             rect=self.rect(),
-            global_pos=self.pos(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
             tint_color=tint,
             border_color=border,
             corner_radius=14,

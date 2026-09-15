@@ -105,6 +105,7 @@ PACKAGES = [
             ("config/system/issue", "etc", False),
             ("config/system/issue.net", "etc", False),
             ("config/wayland/autostart", "usr/lib/artan/config/wayland", True),
+            ("config/cursors", "usr/share/icons", False),
         ],
     },
     {

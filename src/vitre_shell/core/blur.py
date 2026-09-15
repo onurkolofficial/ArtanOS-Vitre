@@ -231,54 +231,18 @@ class SharedBlurProvider:
     @classmethod
     def save_blurred_wallpaper(cls, source_pixmap: QPixmap, intensity: str = "high", wallpaper_path: str = ""):
         """
-        Creates a strong, smooth Gaussian-like frosted glass blurred wallpaper using
-        iterative box-blur approximation (multiple downscale/upscale passes).
+        Creates a strong, smooth frosted glass blurred wallpaper.
+        Delegates to the central BlurEngine which selects GPU or CPU backend
+        based on hardware availability and user preference (theme.blurBackend).
         """
         if source_pixmap.isNull():
             return
 
         try:
-            cfg = BLUR_INTENSITY_CONFIG.get(intensity, BLUR_INTENSITY_CONFIG["high"])
-            passes = cfg["passes"]
-            scale_factor = cfg["scale_factor"]
-
-            full_w = max(320, source_pixmap.width())
-            full_h = max(320, source_pixmap.height())
-            # Çalışma çözünürlüğü kapağı (en-boy korunur)
-            longest = max(full_w, full_h)
-            if longest > BLUR_WORKING_MAX_DIM:
-                ratio = BLUR_WORKING_MAX_DIM / float(longest)
-                w = max(160, int(full_w * ratio))
-                h = max(160, int(full_h * ratio))
-                current = source_pixmap.scaled(
-                    QSize(w, h),
-                    Qt.AspectRatioMode.IgnoreAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
-                )
-            else:
-                w, h = full_w, full_h
-                current = source_pixmap
-
-            for _ in range(passes):
-                small = current.scaled(
-                    QSize(max(1, w // scale_factor), max(1, h // scale_factor)),
-                    Qt.AspectRatioMode.IgnoreAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
-                )
-                current = small.scaled(
-                    QSize(w, h),
-                    Qt.AspectRatioMode.IgnoreAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
-                )
-
-            if (w, h) != (full_w, full_h):
-                current = current.scaled(
-                    QSize(full_w, full_h),
-                    Qt.AspectRatioMode.IgnoreAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation
-                )
-
-            cls.update_cache(current, wallpaper_path=wallpaper_path, intensity=intensity)
+            from src.vitre_shell.core.blur_engine import blur_engine
+            blurred = blur_engine.blur(source_pixmap, intensity=intensity)
+            if blurred is not None and not blurred.isNull():
+                cls.update_cache(blurred, wallpaper_path=wallpaper_path, intensity=intensity)
         except Exception:
             pass
 
@@ -339,35 +303,131 @@ class SharedBlurProvider:
         """
         Extracts the precise crop slice of the blurred wallpaper matching the window's
         global screen position and geometry.
+
+        The on-screen wallpaper is rendered with KeepAspectRatioByExpanding
+        (aspect-cover) + center-crop (see WallpaperLayer / Desktop
+       ._update_blurred_backdrop). The shared blur cache keeps the source
+        aspect, so a naive linear stretch mapping misaligns everywhere
+        except the screen center (left shift, right-edge squeeze). This
+        method replicates the exact cover mapping so every window samples
+        the same pixels the compositor shows behind it.
         """
         pm = cls.get_blurred_pixmap()
         if pm is None or pm.isNull():
             return None
+        if global_geo.width() <= 0 or global_geo.height() <= 0:
+            return None
 
-        # Determine reference screen size
-        if screen_size is None or screen_size.width() <= 0:
-            scr = QGuiApplication.primaryScreen()
-            screen_size = scr.size() if scr else pm.size()
+        # Determine the screen containing the window (multi-monitor aware).
+        # An explicit screen_size (tests / callers with known geometry)
+        # overrides the detected screen size but keeps its origin.
+        scr = None
+        screen_geo = None
+        try:
+            scr = QGuiApplication.screenAt(global_geo.center())
+            if scr is None:
+                scr = QGuiApplication.primaryScreen()
+            if scr is not None:
+                screen_geo = scr.geometry()
+        except Exception:
+            scr = None
+        if screen_size is not None and screen_size.width() > 0 and screen_size.height() > 0:
+            ox = screen_geo.x() if screen_geo is not None else 0
+            oy = screen_geo.y() if screen_geo is not None else 0
+            screen_geo = QRect(ox, oy, screen_size.width(), screen_size.height())
+        elif screen_geo is None:
+            scr2 = None
+            try:
+                scr2 = QGuiApplication.primaryScreen()
+            except Exception:
+                scr2 = None
+            if scr2 is not None:
+                screen_geo = scr2.geometry()
+            else:
+                screen_geo = QRect(0, 0, pm.width(), pm.height())
+        screen_size = screen_geo.size()
 
-        # If pixmap dimensions differ from screen, scale coordinates proportionally
-        scale_x = pm.width() / max(1, screen_size.width())
-        scale_y = pm.height() / max(1, screen_size.height())
+        sw = max(1, screen_size.width())
+        sh = max(1, screen_size.height())
+        pw = max(1, pm.width())
+        ph = max(1, pm.height())
 
-        sx = int(global_geo.x() * scale_x)
-        sy = int(global_geo.y() * scale_y)
-        sw = int(global_geo.width() * scale_x)
-        sh = int(global_geo.height() * scale_y)
+        # Screen-local coordinates (virtual-desktop -> screen-local).
+        lx = global_geo.x() - screen_geo.x()
+        ly = global_geo.y() - screen_geo.y()
+        gw = global_geo.width()
+        gh = global_geo.height()
 
-        # Clamp bounds
-        sx = max(0, min(sx, pm.width() - 1))
-        sy = max(0, min(sy, pm.height() - 1))
-        sw = max(1, min(sw, pm.width() - sx))
-        sh = max(1, min(sh, pm.height() - sy))
+        # Aspect-cover mapping: wallpaper scaled by
+        #   scale_cover = max(sw/pw, sh/ph), then center-cropped.
+        scale_cover = max(sw / float(pw), sh / float(ph))
+        if scale_cover <= 0:
+            return None
+        scaled_w = pw * scale_cover
+        scaled_h = ph * scale_cover
+        crop_x = (scaled_w - sw) / 2.0
+        crop_y = (scaled_h - sh) / 2.0
 
-        crop = pm.copy(sx, sy, sw, sh)
-        if crop.size() != global_geo.size():
-            crop = crop.scaled(global_geo.size(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        return crop
+        # Window rect -> blurred-pixmap coordinates (float, then rounded).
+        src_x_f = (lx + crop_x) / scale_cover
+        src_y_f = (ly + crop_y) / scale_cover
+        src_w_f = gw / scale_cover
+        src_h_f = gh / scale_cover
+
+        sx = int(round(src_x_f))
+        sy = int(round(src_y_f))
+        sw_pm = int(round(src_x_f + src_w_f)) - sx
+        sh_pm = int(round(src_y_f + src_h_f)) - sy
+        sw_pm = max(1, sw_pm)
+        sh_pm = max(1, sh_pm)
+
+        # Intersection with pixmap bounds. Fully on-screen windows always
+        # hit the fast path below; off-screen parts are padded instead of
+        # squeezed (squeezing caused the right-edge "wave" distortion).
+        ix0 = max(0, sx)
+        iy0 = max(0, sy)
+        ix1 = min(pw, sx + sw_pm)
+        iy1 = min(ph, sy + sh_pm)
+        if ix1 <= ix0 or iy1 <= iy0:
+            return None
+
+        crop = pm.copy(ix0, iy0, ix1 - ix0, iy1 - iy0)
+        if crop.isNull():
+            return None
+
+        # Fast path: fully visible — single smooth scale back to window size
+        # (≈1:1, only rounding residue).
+        if ix0 == sx and iy0 == sy and (ix1 - ix0) == sw_pm and (iy1 - iy0) == sh_pm:
+            if crop.size() != global_geo.size():
+                crop = crop.scaled(global_geo.size(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            return crop
+
+        # Partial visibility (window straddles screen edge): compose an
+        # exactly-sized target, draw the visible part at its correct offset.
+        try:
+            target = QPixmap(gw, gh)
+            target.fill(Qt.transparent)
+            p = QPainter(target)
+            try:
+                # Source offset within requested slice -> dest offset (screen px).
+                vis_dx_f = (ix0 - sx) * scale_cover
+                vis_dy_f = (iy0 - sy) * scale_cover
+                vis_dw_f = (ix1 - ix0) * scale_cover
+                vis_dh_f = (iy1 - iy0) * scale_cover
+                dest_rect = QRect(int(round(vis_dx_f)), int(round(vis_dy_f)),
+                                  max(1, int(round(vis_dx_f + vis_dw_f)) - int(round(vis_dx_f))),
+                                  max(1, int(round(vis_dy_f + vis_dh_f)) - int(round(vis_dy_f))))
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+                p.drawPixmap(dest_rect, crop)
+            finally:
+                p.end()
+            return target
+        except Exception:
+            # Last resort: return visible part scaled (better than nothing).
+            try:
+                return crop.scaled(global_geo.size(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            except Exception:
+                return crop
 
     @classmethod
     def paint_frosted_glass(

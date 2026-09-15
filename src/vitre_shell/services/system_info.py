@@ -99,10 +99,7 @@ class SystemInfoService:
                             base_distro = rel_pretty
                     elif "artan" in rel_name.lower() or "artan" in rel_pretty.lower():
                         if rel_pretty:
-                            if "ver." in rel_pretty:
-                                os_pretty = rel_pretty
-                            else:
-                                os_pretty = rel_pretty.replace("Artan Linux", "Artan Linux ver.")
+                            os_pretty = rel_pretty
                 except Exception:
                     pass
 
@@ -162,8 +159,8 @@ class SystemInfoService:
         except Exception:
             pass
 
-        # NOT (Faz 0): lspci + os-release artık _get_static() önbelleğinden
-        # gelir; sıcak yolda subprocess/dosya taraması yok.
+        # NOTE: lspci + os-release now come from the _get_static() cache;
+        # no subprocess/file scanning on the fly.
 
         # Read uptime
         uptime_seconds = int(time.time() - self._boot_time)

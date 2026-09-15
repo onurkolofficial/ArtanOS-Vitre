@@ -1795,7 +1795,7 @@ class VitreWindowContainer(QWidget):
                     border_col = QColor(255, 255, 255, 60) if not is_shadow_on else QColor(255, 255, 255, 30)
                     border_w = 1.0
 
-        desktop_pos = self.pos()
+        desktop_pos = self.mapToGlobal(QPoint(0, 0))
         try:
             from src.vitre_shell.core.config import config as _cfg
             blur_on = bool(_cfg.get("theme.blurEnabled", True))

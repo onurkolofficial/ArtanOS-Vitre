@@ -48,7 +48,7 @@ from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContai
 from src.vitre_shell.qvitre import QVitrePanel, QVitreMenu  # noqa: E402
 from src.vitre_shell.lock_screen import LockScreenOverlay  # noqa: E402
 from src.vitre_shell.services.session import session_service  # noqa: E402
-from src.vitre_shell.services.cursor_service import cursor_service  # noqa: E402
+from src.vitre_shell.services.cursor_service import cursor_service, install_global_cursor_filter  # noqa: E402
 from src.vitre_shell.core.event_bus import bus  # noqa: E402
 from src.vitre_shell.window_switcher import AltTabSwitcherOverlay  # noqa: E402
 
@@ -155,7 +155,6 @@ class Desktop(QWidget):
         self.setAcceptDrops(True)
         self.setCursor(cursor_service.cursor("arrow"))
         cursor_service.cursor_changed.connect(lambda *args: self.setCursor(cursor_service.cursor("arrow")))
-        cursor_service.install_global_cursor_filter(QApplication.instance())
         try:
             from src.vitre_shell.qvitre.tooltip import install_vitre_tooltip_filter
             install_vitre_tooltip_filter(QApplication.instance())
@@ -659,6 +658,7 @@ class Desktop(QWidget):
 
         # Faz 0: boyut pratikte değişmediyse ve duvar kağıdı aynıysa
         # pahalı yeniden üretimi atla (sürükleme sırasında kritik).
+        blur_intensity = config.get("wallpaper.blurIntensity", "very_high")
         try:
             cur_size = self.size()
             last_size = getattr(self, "_blur_last_size", QSize(0, 0))
@@ -668,6 +668,7 @@ class Desktop(QWidget):
                 and abs(cur_size.width() - last_size.width()) <= 32
                 and abs(cur_size.height() - last_size.height()) <= 32
                 and getattr(self.wallpaper, "_path", "") == getattr(self, "_blur_last_path", "")
+                and blur_intensity == getattr(self, "_blur_last_intensity", None)
             ):
                 return
         except Exception:
@@ -691,27 +692,21 @@ class Desktop(QWidget):
         crop_y = max(0, (scaled.height() - h) // 2)
         scaled_cropped = scaled.copy(crop_x, crop_y, w, h)
 
-        blur_intensity = config.get("wallpaper.blurIntensity", "very_high")
-
-        intensity_steps = {
-            "low":       [(16, 12), (8, 6)],
-            "medium":    [(16, 12), (8, 8), (4, 4)],
-            "high":      [(32, 24), (16, 12), (8, 8), (4, 4)],
-            "very_high": [(32, 24), (16, 12), (8, 6), (4, 3), (2, 2)],
-            "ultra":     [(64, 48), (32, 24), (16, 12), (8, 8), (4, 4), (2, 2)],
-        }
-
-        steps = intensity_steps.get(blur_intensity, intensity_steps["very_high"])
-        current = scaled_cropped
-        for step_w, step_h in steps:
-            current = current.scaled(
-                QSize(max(1, w // step_w), max(1, h // step_h)),
+        # Delegate blur generation to BlurEngine (GPU or CPU backend)
+        try:
+            from src.vitre_shell.core.blur_engine import blur_engine
+            self.blurred_wallpaper = blur_engine.blur(scaled_cropped, intensity=blur_intensity)
+        except Exception:
+            # Ultimate fallback: simple downscale/upscale if BlurEngine fails to import
+            small = scaled_cropped.scaled(
+                QSize(max(1, w // 8), max(1, h // 8)),
                 Qt.IgnoreAspectRatio, Qt.SmoothTransformation
             )
-        self.blurred_wallpaper = current.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            self.blurred_wallpaper = small.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
         try:
             self._blur_last_size = QSize(w, h)
             self._blur_last_path = wp_path
+            self._blur_last_intensity = blur_intensity
         except Exception:
             pass
 
@@ -1950,6 +1945,19 @@ class Desktop(QWidget):
         if hasattr(self, "quick_settings") and self.quick_settings.isVisible():
             self._sync_quick_settings_geometry()
 
+        # 9. Tell desktop shortcuts layer to reserve space for bottom panel/dock
+        if self.shortcuts:
+            bottom_reserve = 100
+            if self.bottom_panel:
+                panel_h = self.theme.dock_height
+                bot_m = 6 if dock_floating else 0
+                bottom_reserve = panel_h + bot_m + 20
+            elif self.dock:
+                dock_h = self.theme.dock_height
+                bot_m = 10 if dock_floating else 0
+                bottom_reserve = dock_h + bot_m + 20
+            self.shortcuts.set_bottom_reserve(bottom_reserve)
+
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
             # Aktif pencere varken DEL pencereye aittir; masaüstü kısayol
@@ -1998,6 +2006,15 @@ def main():
     import signal
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
+    # Set XCURSOR env vars from config so Qt & XWayland apps get themed cursors
+    # even when not launched via vitre-session (e.g. make preview).
+    # Arvit core.c appends _{size} to build the full directory name (e.g. vitre_dark_24).
+    if "XCURSOR_THEME" not in os.environ:
+        _ct = str(config.get("cursor.theme", default="vitre_dark"))
+        _cs = str(config.get("cursor.size", default=28))
+        os.environ["XCURSOR_THEME"] = _ct
+        os.environ["XCURSOR_SIZE"] = str(_cs)
+
     app = QApplication(sys.argv)
     app.setApplicationName("Vitre Shell")
     app.setDesktopFileName("vitre-session")
@@ -2010,7 +2027,8 @@ def main():
 
     theme = Theme(config)
     theme.apply(app)
-    cursor_service.install_global_cursor_filter(app)
+
+    install_global_cursor_filter(app)
 
     bridge = ServiceBridge(poll_ms=1000)
 

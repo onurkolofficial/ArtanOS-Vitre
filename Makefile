@@ -2,14 +2,40 @@
 # Windows kullanıcıları npm betiklerini kullanabilir: npm run build:deb, npm test, npm run qemu
 
 PYTHON ?= python3
+CURSOR_DIR = $(shell pwd)/config/cursors
+CURSOR_THEMES = vitre_dark_24 vitre_dark_48 vitre_light_24 vitre_light_48 \
+                 vitre_white_glass_24 vitre_white_glass_48 vitre_black_glass_24 vitre_black_glass_48
 
-.PHONY: help preview preview-switcher deb locales test test-services test-build iso iso-clean qemu qemu-uefi qemu-disk clean
+.PHONY: help preview preview-arvit preview-switcher deb locales test test-services test-build iso iso-clean qemu qemu-uefi qemu-disk clean install-cursors uninstall-cursors
 
 help: ## Kullanılabilir hedefleri listele
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-preview: ## Native (PySide6) masaüstü kabuğunu önizleme olarak başlat
+install-cursors: ## Cursor theme'leri ~/.local/share/icons/ altına symlink'le (dev preview için)
+	@echo "  Cursor themes -> ~/.local/share/icons/"
+	@mkdir -p ~/.local/share/icons
+	@for theme in $(CURSOR_THEMES); do \
+		ln -sfn "$(CURSOR_DIR)/$$theme" ~/.local/share/icons/$$theme 2>/dev/null || true; \
+	done
+
+uninstall-cursors: ## Cursor theme symlink'lerini kaldır
+	@echo "  Removing cursor theme symlinks..."
+	@for theme in $(CURSOR_THEMES); do \
+		rm -f ~/.local/share/icons/$$theme 2>/dev/null || true; \
+	done
+
+preview: install-cursors ## Native (PySide6) masaüstü kabuğunu önizleme olarak başlat
 	$(PYTHON) src/vitre_shell/main.py
+
+preview-arvit: install-cursors ## Arvit kompozitorü + PySide6 shell'i başlat (Linux)
+	@if [ ! -f arvit/build/arvit ]; then \
+		echo "  Building arvit..."; \
+		$(PYTHON) scripts/build_arvit.py --build-only; \
+	fi
+	XCURSOR_THEME=vitre_dark XCURSOR_SIZE=28 WAYLAND_DISPLAY=wayland-0 \
+		$(PYTHON) src/vitre_shell/main.py & \
+	arvit/build/arvit -s /dev/null & \
+	wait
 
 preview-switcher: ## Alt+Tab pencere değiştirici ekranını test pencereleriyle doğrudan başlat
 	$(PYTHON) scripts/preview_switcher.py

@@ -14,12 +14,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from PySide6.QtWidgets import QApplication
 from src.vitre_sysman.window import VitreSysmanWindow
+from src.vitre_shell.services.cursor_service import install_global_cursor_filter
 
 
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("vitre-sysman")
     app.setDesktopFileName("vitre-sysman.desktop")
+
+    install_global_cursor_filter(app)
 
     win = VitreSysmanWindow()
     win.show()

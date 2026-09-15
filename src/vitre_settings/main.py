@@ -38,6 +38,7 @@ from src.vitre_shell.services.system_info import system_info_service
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.audio import audio_service
 from src.vitre_shell.services.network import network_service
+from src.vitre_shell.services.cursor_service import install_global_cursor_filter
 
 
 def print_cli_summary():
@@ -99,6 +100,8 @@ def main():
 
     theme = Theme(config)
     theme.apply(app)
+
+    install_global_cursor_filter(app)
 
     start_tab = "apps" if args.app else args.tab
     window = SettingsWindow(start_tab=start_tab, app_id=args.app)

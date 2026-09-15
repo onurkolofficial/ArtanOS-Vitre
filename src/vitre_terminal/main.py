@@ -27,6 +27,7 @@ from src.vitre_terminal.window import TerminalWindow
 from src.vitre_terminal.config import terminal_config
 from src.vitre_shell.core.config import config as shell_config
 from src.vitre_shell.theme import Theme
+from src.vitre_shell.services.cursor_service import install_global_cursor_filter
 
 
 def main():
@@ -81,6 +82,7 @@ def main():
         set_language(shell_config.get("locale", "auto"))
         theme = Theme(shell_config)
         theme.apply(app)
+        install_global_cursor_filter(app)
     except Exception:
         pass
 

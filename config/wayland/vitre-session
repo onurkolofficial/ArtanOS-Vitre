@@ -9,6 +9,31 @@ export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 export GDK_BACKEND="wayland,x11"
 export MOZ_ENABLE_WAYLAND=1
 
+# ------------------------------------------------------------------------------
+# Cursor Theme (read from Vitre config, export for Arvit compositor)
+# ------------------------------------------------------------------------------
+VITRE_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/vitre/config.json"
+CURSOR_THEME="vitre_dark"
+CURSOR_SIZE=28
+if [ -f "$VITRE_CFG" ]; then
+  # Config JSON has nested format: "cursor": {"theme": "...", "size": ...}
+  # Extract using jq if available, fall back to grep
+  if command -v jq >/dev/null 2>&1; then
+    _ct=$(jq -r '.cursor.theme // empty' "$VITRE_CFG" 2>/dev/null)
+    _cs=$(jq -r '.cursor.size // empty' "$VITRE_CFG" 2>/dev/null)
+  else
+    # Fallback: grep for "theme" inside cursor block
+    _ct=$(sed -n '/"cursor"/,/}/p' "$VITRE_CFG" 2>/dev/null | grep -o '"theme"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n1 | cut -d'"' -f4)
+    _cs=$(sed -n '/"cursor"/,/}/p' "$VITRE_CFG" 2>/dev/null | grep -o '"size"[[:space:]]*:[[:space:]]*[0-9]*' | head -n1 | grep -o '[0-9]*$')
+  fi
+  [ -n "$_ct" ] && CURSOR_THEME="$_ct"
+  [ -n "$_cs" ] && CURSOR_SIZE="$_cs"
+fi
+export XCURSOR_THEME="$CURSOR_THEME"
+export XCURSOR_SIZE="$CURSOR_SIZE"
+# Ensure client apps (GTK/Qt/Electron) search our icon dirs for cursors
+export XCURSOR_PATH="${HOME}/.local/share/icons:/usr/share/icons"
+
 if [ -z "$XDG_RUNTIME_DIR" ]; then
   export XDG_RUNTIME_DIR=/run/user/$(id -u)
 fi
@@ -38,6 +63,65 @@ cleanup_clients() {
   pkill -x swaybg 2>/dev/null || true
   pkill -x picom 2>/dev/null || true
 }
+
+# ------------------------------------------------------------------------------
+# Cursor Theme Auto-Install (symlink XCursor themes to ~/.local/share/icons/)
+# ------------------------------------------------------------------------------
+_install_cursor_themes() {
+  _icons_dir="${HOME}/.local/share/icons"
+  mkdir -p "$_icons_dir" 2>/dev/null || return
+  # Find cursor theme directories in the project
+  for _search in /usr/lib/artan/config/cursors /usr/lib/vitre/config/cursors; do
+    if [ -d "$_search" ]; then
+      for _theme_dir in "$_search"/vitre_*_*/; do
+        [ -d "$_theme_dir" ] || continue
+        _name=$(basename "$_theme_dir")
+        if [ ! -e "$_icons_dir/$_name" ]; then
+          ln -sfn "$_theme_dir" "$_icons_dir/$_name" 2>/dev/null || true
+        fi
+      done
+      break
+    fi
+  done
+
+  # Fix broken cursor symlinks: replace 0-byte cursor alias files
+  # with proper symlinks. These can break when cloning on Windows.
+  _fix_cursor_aliases() {
+    _cdir="$1/cursors"
+    [ -d "$_cdir" ] || return 0
+    # Standard XCursor alias -> canonical cursor mappings
+    for _map in \
+      default:left_ptr pointer:hand2 grab:openhand grabbing:closedhand \
+      text:xterm help:whats_this move:fleur progress:left_ptr_watch \
+      wait:left_ptr_watch no-drop:not-allowed col-resize:sb_h_double_arrow \
+      row-resize:sb_v_double_arrow size_hor:sb_h_double_arrow \
+      size_ver:sb_v_double_arrow size_bdiag:nesw-resize \
+      size_fdiag:nwse-resize vertical-text:xterm; do
+      _alias="${_map%%:*}"
+      _target="${_map#*:}"
+      if [ -f "$_cdir/$_target" ] && [ -s "$_cdir/$_target" ] && [ ! -s "$_cdir/$_alias" ]; then
+        rm -f "$_cdir/$_alias"
+        ln -sf "$_target" "$_cdir/$_alias" 2>/dev/null || true
+      fi
+    done
+  }
+
+  # Apply alias fix to all installed cursor themes
+  for _tdir in "$_icons_dir"/vitre_*_*/; do
+    [ -d "$_tdir" ] || continue
+    _fix_cursor_aliases "$_tdir"
+  done
+  # Also fix themes in system paths
+  for _search in /usr/lib/artan/config/cursors /usr/lib/vitre/config/cursors; do
+    for _tdir in "$_search"/vitre_*_*/; do
+      [ -d "$_tdir" ] || continue
+      _fix_cursor_aliases "$_tdir"
+    done
+  done
+  unset -f _fix_cursor_aliases 2>/dev/null
+}
+_install_cursor_themes
+unset -f _install_cursor_themes 2>/dev/null
 
 # ------------------------------------------------------------------------------
 # Virtual Machine & Software Rendering Safeguards (VirtualBox / QEMU / VMware)

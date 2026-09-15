@@ -230,6 +230,9 @@ struct arvit_server {
 	struct wl_listener cursor_pinch_end;
 	struct wl_listener cursor_hold_begin;
 	struct wl_listener cursor_hold_end;
+
+	/* Runtime control socket (control.c) */
+	struct wl_event_source *control_source;
 };
 
 struct arvit_output {
@@ -412,5 +415,12 @@ void server_new_xwayland_surface(struct wl_listener *listener, void *data);
 /* ------------------------------------------------------------------ */
 
 void server_new_toplevel_decoration(struct wl_listener *listener, void *data);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (control.c)                      */
+/* ------------------------------------------------------------------ */
+
+int  control_init(struct arvit_server *server, struct wl_event_loop *loop);
+void control_finish(struct arvit_server *server);
 
 #endif /* ARVIT_H */

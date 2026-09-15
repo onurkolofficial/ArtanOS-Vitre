@@ -917,6 +917,7 @@ class MouseView(QWidget):
     def _on_cursor_theme_changed(self, theme_val: str):
         if theme_val:
             cursor_service.set_theme(theme_val)
+            cursor_service.refresh_all_cursors()
             self.setCursor(cursor_service.cursor("arrow"))
             parent_win = self.window()
             if parent_win:
@@ -925,6 +926,7 @@ class MouseView(QWidget):
     def _on_cursor_size_changed(self, val: int):
         self.lbl_cur_size.setText(f"{val} px")
         cursor_service.set_size(val)
+        cursor_service.refresh_all_cursors()
         self.setCursor(cursor_service.cursor("arrow"))
         parent_win = self.window()
         if parent_win:

@@ -27,6 +27,8 @@ def main():
         from src.vitre_shell.theme import Theme
         theme = Theme(config)
         theme.apply(app)
+        from src.vitre_shell.services.cursor_service import install_global_cursor_filter
+        install_global_cursor_filter(app)
     except Exception:
         pass
 

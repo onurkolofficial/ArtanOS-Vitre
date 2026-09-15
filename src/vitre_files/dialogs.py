@@ -267,7 +267,7 @@ class FilePropertiesDialog(QDialog):
         SharedBlurProvider.paint_frosted_glass(
             painter=painter,
             rect=self.rect(),
-            global_pos=self.pos(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
             tint_color=tint,
             border_color=border,
             corner_radius=14,
@@ -629,7 +629,7 @@ class DialogBackdropBlurOverlay(QWidget):
             if not drew_wallpaper:
                 try:
                     from src.vitre_shell.core.blur import SharedBlurProvider
-                    slice_pm = SharedBlurProvider.get_slice(self.geometry())
+                    slice_pm = SharedBlurProvider.get_slice(QRect(self.mapToGlobal(QPoint(0, 0)), self.size()))
                     if slice_pm and not slice_pm.isNull():
                         p.drawPixmap(0, 0, slice_pm)
                         drew_wallpaper = True
@@ -753,31 +753,28 @@ class DeleteConfirmDialog(QDialog):
                 pass
 
         if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
-            d_w = max(1, desktop.width() if desktop else bw.width())
-            d_h = max(1, desktop.height() if desktop else bw.height())
-            gpos = self.mapToGlobal(QPoint(0, 0))
-            dpos = desktop.mapFromGlobal(gpos) if desktop else gpos
-
-            scale_x = bw.width() / float(d_w)
-            scale_y = bw.height() / float(d_h)
-
-            w_w = max(1, self.width())
-            w_h = max(1, self.height())
-
-            sx = int(dpos.x() * scale_x)
-            sy = int(dpos.y() * scale_y)
-            sw = int(w_w * scale_x)
-            sh = int(w_h * scale_y)
-
-            sx = max(0, min(sx, bw.width() - 1))
-            sy = max(0, min(sy, bw.height() - 1))
-            sw = max(1, min(sw, bw.width() - sx))
-            sh = max(1, min(sh, bw.height() - sy))
-
-            crop = bw.copy(sx, sy, sw, sh)
-            if not crop.isNull():
-                self._blurred_backdrop = crop
-                return
+            # Aspect-cover mapping via SharedBlurProvider (duvar kağıdı
+            # KeepAspectRatioByExpanding + center-crop ile çiziliyor; düz
+            # stretch hesabı sola kayma / sağda ezilme yapıyordu).
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                _crop = SharedBlurProvider.get_slice(QRect(self.mapToGlobal(QPoint(0, 0)), self.size()))
+                if _crop is not None and not _crop.isNull():
+                    self._blurred_backdrop = _crop
+                    return
+            except Exception:
+                pass
+            # Fallback: desktop zaten ekran boyutundaysa birebir kırp.
+            try:
+                _gpos = self.mapToGlobal(QPoint(0, 0))
+                _dpos = desktop.mapFromGlobal(_gpos) if desktop else _gpos
+                if bw.width() == (desktop.width() if desktop else bw.width()) and bw.height() == (desktop.height() if desktop else bw.height()):
+                    _crop = bw.copy(max(0, _dpos.x()), max(0, _dpos.y()), max(1, self.width()), max(1, self.height()))
+                    if not _crop.isNull():
+                        self._blurred_backdrop = _crop
+                        return
+            except Exception:
+                pass
 
         # 2. Fallback: blur target window using the exact blur intensity from Settings
         try:
@@ -1471,31 +1468,28 @@ class AdminAuthDialog(QDialog):
                 pass
 
         if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
-            d_w = max(1, desktop.width() if desktop else bw.width())
-            d_h = max(1, desktop.height() if desktop else bw.height())
-            gpos = self.mapToGlobal(QPoint(0, 0))
-            dpos = desktop.mapFromGlobal(gpos) if desktop else gpos
-
-            scale_x = bw.width() / float(d_w)
-            scale_y = bw.height() / float(d_h)
-
-            w_w = max(1, self.width())
-            w_h = max(1, self.height())
-
-            sx = int(dpos.x() * scale_x)
-            sy = int(dpos.y() * scale_y)
-            sw = int(w_w * scale_x)
-            sh = int(w_h * scale_y)
-
-            sx = max(0, min(sx, bw.width() - 1))
-            sy = max(0, min(sy, bw.height() - 1))
-            sw = max(1, min(sw, bw.width() - sx))
-            sh = max(1, min(sh, bw.height() - sy))
-
-            crop = bw.copy(sx, sy, sw, sh)
-            if not crop.isNull():
-                self._blurred_backdrop = crop
-                return
+            # Aspect-cover mapping via SharedBlurProvider (duvar kağıdı
+            # KeepAspectRatioByExpanding + center-crop ile çiziliyor; düz
+            # stretch hesabı sola kayma / sağda ezilme yapıyordu).
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                _crop = SharedBlurProvider.get_slice(QRect(self.mapToGlobal(QPoint(0, 0)), self.size()))
+                if _crop is not None and not _crop.isNull():
+                    self._blurred_backdrop = _crop
+                    return
+            except Exception:
+                pass
+            # Fallback: desktop zaten ekran boyutundaysa birebir kırp.
+            try:
+                _gpos = self.mapToGlobal(QPoint(0, 0))
+                _dpos = desktop.mapFromGlobal(_gpos) if desktop else _gpos
+                if bw.width() == (desktop.width() if desktop else bw.width()) and bw.height() == (desktop.height() if desktop else bw.height()):
+                    _crop = bw.copy(max(0, _dpos.x()), max(0, _dpos.y()), max(1, self.width()), max(1, self.height()))
+                    if not _crop.isNull():
+                        self._blurred_backdrop = _crop
+                        return
+            except Exception:
+                pass
 
         # 2. Fallback: blur target window using blur steps
         intensity_steps = [
@@ -2243,31 +2237,28 @@ class AppActionConfirmDialog(QDialog):
                 pass
 
         if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
-            d_w = max(1, desktop.width() if desktop else bw.width())
-            d_h = max(1, desktop.height() if desktop else bw.height())
-            gpos = self.mapToGlobal(QPoint(0, 0))
-            dpos = desktop.mapFromGlobal(gpos) if desktop else gpos
-
-            scale_x = bw.width() / float(d_w)
-            scale_y = bw.height() / float(d_h)
-
-            w_w = max(1, self.width())
-            w_h = max(1, self.height())
-
-            sx = int(dpos.x() * scale_x)
-            sy = int(dpos.y() * scale_y)
-            sw = int(w_w * scale_x)
-            sh = int(w_h * scale_y)
-
-            sx = max(0, min(sx, bw.width() - 1))
-            sy = max(0, min(sy, bw.height() - 1))
-            sw = max(1, min(sw, bw.width() - sx))
-            sh = max(1, min(sh, bw.height() - sy))
-
-            crop = bw.copy(sx, sy, sw, sh)
-            if not crop.isNull():
-                self._blurred_backdrop = crop
-                return
+            # Aspect-cover mapping via SharedBlurProvider (duvar kağıdı
+            # KeepAspectRatioByExpanding + center-crop ile çiziliyor; düz
+            # stretch hesabı sola kayma / sağda ezilme yapıyordu).
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                _crop = SharedBlurProvider.get_slice(QRect(self.mapToGlobal(QPoint(0, 0)), self.size()))
+                if _crop is not None and not _crop.isNull():
+                    self._blurred_backdrop = _crop
+                    return
+            except Exception:
+                pass
+            # Fallback: desktop zaten ekran boyutundaysa birebir kırp.
+            try:
+                _gpos = self.mapToGlobal(QPoint(0, 0))
+                _dpos = desktop.mapFromGlobal(_gpos) if desktop else _gpos
+                if bw.width() == (desktop.width() if desktop else bw.width()) and bw.height() == (desktop.height() if desktop else bw.height()):
+                    _crop = bw.copy(max(0, _dpos.x()), max(0, _dpos.y()), max(1, self.width()), max(1, self.height()))
+                    if not _crop.isNull():
+                        self._blurred_backdrop = _crop
+                        return
+            except Exception:
+                pass
 
         # Fallback: snapshot blur
         try:

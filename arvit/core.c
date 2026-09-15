@@ -424,9 +424,89 @@ int main(int argc, char *argv[]) {
 		return 1;
 	}
 	wlr_cursor_attach_output_layout(server.cursor, server.output_layout);
-	server.cursor_mgr = wlr_xcursor_manager_create(NULL, 24);
-	wlr_xcursor_manager_load(server.cursor_mgr, 1);
-	wlr_cursor_set_xcursor(server.cursor, server.cursor_mgr, "left_ptr");
+
+	/* Cursor theme: read XCURSOR_THEME + XCURSOR_SIZE env vars. */
+	const char *cursor_theme = getenv("XCURSOR_THEME");
+	int cursor_size = 24;
+	const char *cursor_size_str = getenv("XCURSOR_SIZE");
+	if (cursor_size_str) {
+		cursor_size = atoi(cursor_size_str);
+		if (cursor_size < 8) cursor_size = 8;
+		if (cursor_size > 128) cursor_size = 128;
+	}
+
+	/*
+	 * Theme directory naming convention:
+	 *   {XCURSOR_THEME}_{XCURSOR_SIZE}/cursors/
+	 * e.g. "vitre_dark_24" when XCURSOR_THEME=vitre_dark XCURSOR_SIZE=24.
+	 *
+	 * Search order:
+	 *   1. /usr/share/icons/{theme}_{size}/cursors/
+	 *   2. ~/.local/share/icons/{theme}_{size}/cursors/
+	 *   3. Fall back to Adwaita (system default)
+	 */
+	char theme_full[256];
+	snprintf(theme_full, sizeof(theme_full), "%s_%d",
+		cursor_theme ? cursor_theme : "Adwaita", cursor_size);
+
+	char theme_path[512];
+	const char *search_dirs[4] = { NULL };
+	int nsearch = 0;
+	search_dirs[nsearch++] = "/usr/share/icons";
+
+	/* Build home path: ~/.local/share/icons */
+	char home_path[256];
+	const char *home = getenv("HOME");
+	if (home) {
+		snprintf(home_path, sizeof(home_path),
+			"%s/.local/share/icons", home);
+		search_dirs[nsearch++] = home_path;
+	}
+
+	/* Optional: ARVIT_CURSOR_DIR env var for dev/testing */
+	const char *env_cursor_dir = getenv("ARVIT_CURSOR_DIR");
+	if (env_cursor_dir) {
+		search_dirs[nsearch++] = env_cursor_dir;
+	}
+
+	const char *found_path = NULL;
+	const char *found_dir = NULL;
+	for (int i = 0; i < nsearch && search_dirs[i]; i++) {
+		snprintf(theme_path, sizeof(theme_path), "%s/%s/cursors",
+			search_dirs[i], theme_full);
+		/* Quick check: does left_ptr exist? */
+		char check[600];
+		snprintf(check, sizeof(check), "%s/left_ptr", theme_path);
+		FILE *f = fopen(check, "r");
+		if (f) {
+			fclose(f);
+			found_path = theme_path;
+			found_dir = search_dirs[i];
+			break;
+		}
+	}
+
+	if (found_path) {
+		wlr_log(WLR_INFO, "Arvit: cursor theme=%s size=%d path=%s",
+			theme_full, cursor_size, found_path);
+		/*
+		 * wlr_xcursor_manager_create() expects a *theme name*,
+		 * not a directory path.  Set XCURSOR_PATH so that
+		 * libxcursor searches the correct parent directory.
+		 */
+		setenv("XCURSOR_PATH", found_dir, 1);
+		server.cursor_mgr = wlr_xcursor_manager_create(
+			theme_full, cursor_size);
+	} else {
+		wlr_log(WLR_INFO, "Arvit: cursor theme '%s' not found, "
+			"using default (Adwaita)", theme_full);
+		server.cursor_mgr = wlr_xcursor_manager_create(NULL,
+			cursor_size);
+	}
+	wlr_xcursor_manager_load(server.cursor_mgr,
+		arvit_output_scale());
+	wlr_cursor_set_xcursor(server.cursor, server.cursor_mgr,
+		"left_ptr");
 
 	/* F3: window animation infrastructure. */
 	server.animations_enabled = true;
@@ -436,6 +516,9 @@ int main(int argc, char *argv[]) {
 	}
 	server.anim_timer = wl_event_loop_add_timer(loop,
 		animation_tick, &server);
+
+	/* F5: Runtime control socket for cursor theme reload etc. */
+	control_init(&server, loop);
 	wl_event_source_timer_update(server.anim_timer, 0);
 
 	/* F3: GPU blur pipeline. */
@@ -585,6 +668,7 @@ int main(int argc, char *argv[]) {
 		wl_event_source_remove(server.anim_timer);
 		server.anim_timer = NULL;
 	}
+	control_finish(&server);
 	arvit_blur_destroy(server.blur);
 	wl_display_destroy_clients(server.wl_display);
 	wl_display_destroy(server.wl_display);
