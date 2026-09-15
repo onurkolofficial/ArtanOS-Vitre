@@ -10,6 +10,9 @@ dist/
 build_deb_tmp/
 build/deb/
 
+# Generated cursor themes (regenerate with: python3 scripts/generate_xcursor_themes.py)
+config/cursors/
+
 # Backup
 backup/
 .BackupWeb/
