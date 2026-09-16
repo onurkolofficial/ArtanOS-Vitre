@@ -173,7 +173,7 @@ class EventNotificationManager:
             if prev is not None:  # Don't notify on initial query
                 name_map = {
                     "performance": _("Performance (Maximum Speed)"),
-                    "balanced": _("Dengeli"),
+                    "balanced": _("Balanced"),
                     "power-saver": _("Power Saver")
                 }
                 prof_str = name_map.get(profile, profile.capitalize())

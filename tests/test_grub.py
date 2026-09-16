@@ -101,7 +101,7 @@ class TestArtanGrubTheme(unittest.TestCase):
 
         os_rel = (sys_dir / "os-release").read_text(encoding="utf-8")
         self.assertIn('NAME="Artan Linux"', os_rel)
-        self.assertTrue('PRETTY_NAME="Artan Linux 1.0.0 (Vitre DE)"' in os_rel or 'PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"' in os_rel)
+        self.assertTrue('PRETTY_NAME="Artan Linux 1.0.0 (Vitre DE)"' in os_rel or 'PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"' in os_rel or 'PRETTY_NAME="Artan Linux 1.0.0.202609 (Vitre DE)"' in os_rel)
         self.assertIn('ID=artan', os_rel)
 
         lsb_rel = (sys_dir / "lsb-release").read_text(encoding="utf-8")

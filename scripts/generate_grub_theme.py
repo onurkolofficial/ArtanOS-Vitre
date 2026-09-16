@@ -83,7 +83,7 @@ def generate_9slice_box(prefix: str, output_dir: Path, bg_color: QColor, border_
 
 def generate_logo(output_path: Path):
     """Generates modern glowing Artan Linux branding badge."""
-    img = QImage(220, 64, QImage.Format_ARGB32_Premultiplied)
+    img = QImage(214, 64, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
 
     painter = QPainter(img)
@@ -104,7 +104,7 @@ def generate_logo(output_path: Path):
     font_sub = QFont("Inter", 24, QFont.Light)
     painter.setFont(font_sub)
     painter.setPen(QColor("#38bdf8"))
-    painter.drawText(166, 42, "OS")
+    painter.drawText(160, 42, "OS")
 
     painter.end()
     img.save(str(output_path))
@@ -225,11 +225,11 @@ title-text: ""
     icon_width = 20
     icon_height = 20
 
-    item_font = "Unifont Regular 16"
+    item_font = "GNU Unifont Regular 16"
     item_color = "#cbd5e1"
 
     # Modern translucent glass pill highlight
-    selected_item_font = "Unifont Regular 16"
+    selected_item_font = "GNU Unifont Regular 16"
     selected_item_color = "#ffffff"
     selected_item_pixmap_style = "select_*.png"
 }
@@ -246,7 +246,7 @@ title-text: ""
     height = 24
     align = "center"
     color = "#38bdf8"
-    font = "Unifont Regular 16"
+    font = "GNU Unifont Regular 16"
 }
 """
     (theme_dir / "theme.txt").write_text(theme_txt_content, encoding="utf-8")

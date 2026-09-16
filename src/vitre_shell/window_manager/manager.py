@@ -158,6 +158,11 @@ class VitreWindowManager(QObject):
         self.activate_window(container)
 
         self.window_opened.emit(app_id, container)
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("window_opened", {"app_id": app_id, "container": container})
+        except Exception:
+            pass
         self.window_count_changed.emit(app_id, self.get_window_count_for_app(app_id))
         self.save_workspaces_state()
         return container

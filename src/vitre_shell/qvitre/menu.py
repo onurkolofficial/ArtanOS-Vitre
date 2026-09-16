@@ -9,7 +9,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtCore import (
     Qt, QSize, QPropertyAnimation, QParallelAnimationGroup,
-    QEasingCurve, QPoint, QRect, QRectF, QObject, QEvent
+    QEasingCurve, QPoint, QRect, QRectF, QObject, QEvent, QTimer
 )
 from .svgicons import SvgIconHelper
 
@@ -51,15 +51,8 @@ class QVitreMenu(QMenu):
         self._opacity_effect.setOpacity(1.0)
         self._group = None
 
-        # Blur state — read from theme or config
-        if self.theme and hasattr(self.theme, "blur"):
-            self._blur_enabled = bool(self.theme.blur)
-        else:
-            try:
-                from ..core.config import config as _cfg
-                self._blur_enabled = bool(_cfg.get("theme.blurEnabled", _cfg.get("theme.blur", True)))
-            except Exception:
-                self._blur_enabled = True
+        # Blur state — dynamically evaluated from battery, config, and theme
+        self._blur_enabled = self.is_blur_enabled()
 
         # Apply Vitre themed cursor
         try:
@@ -69,6 +62,31 @@ class QVitreMenu(QMenu):
             pass
 
         self._apply_style()
+
+    def is_blur_enabled(self) -> bool:
+        """
+        Dynamically determines whether frosted glass blur is active for menus.
+        Returns False if power-saver mode is active, if theme.blurEnabled is False,
+        or if theme.blur is False.
+        """
+        try:
+            from src.vitre_shell.services.battery import battery_service
+            if getattr(battery_service, "power_profile", "") == "power-saver":
+                return False
+        except Exception:
+            pass
+
+        try:
+            from ..core.config import config as _cfg
+            if not bool(_cfg.get("theme.blurEnabled", _cfg.get("theme.blur", True))):
+                return False
+        except Exception:
+            pass
+
+        if self.theme and hasattr(self.theme, "blur"):
+            return bool(self.theme.blur)
+
+        return getattr(self, "_blur_enabled", True)
 
     def enterEvent(self, event):
         super().enterEvent(event)
@@ -86,21 +104,17 @@ class QVitreMenu(QMenu):
         except Exception:
             pass
 
-        # Refresh blur flag live from config (instant toggle from Settings)
-        try:
-            from ..core.config import config as _cfg
-            new_blur = bool(_cfg.get("theme.blurEnabled", _cfg.get("theme.blur", True)))
-            if self.theme and hasattr(self.theme, "blur"):
-                new_blur = bool(self.theme.blur)
-            if new_blur != getattr(self, "_blur_enabled", True):
-                self._blur_enabled = new_blur
-                self._apply_style()
-                self.update()
-        except Exception:
-            pass
+        # Refresh blur flag live from dynamic checks (power-saver, settings toggle)
+        current_blur = self.is_blur_enabled()
+        if current_blur != getattr(self, "_blur_enabled", True):
+            self._blur_enabled = current_blur
+            self._apply_style()
+            self.update()
+        else:
+            self._blur_enabled = current_blur
 
         # Activate/deactivate native compositor blur (picom / kwin / wayfire / DWM)
-        if getattr(self, "_blur_enabled", True) and HAS_BLUR:
+        if current_blur and HAS_BLUR:
             try:
                 enable_window_blur(self, "vitre-menu")
             except Exception:
@@ -137,6 +151,16 @@ class QVitreMenu(QMenu):
 
         self._group.start()
 
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            if not cursor_service.is_animating:
+                while QApplication.overrideCursor() is not None:
+                    QApplication.restoreOverrideCursor()
+        except Exception:
+            pass
+
     def paintEvent(self, event):
         """
         Renders the frosted glass backdrop (or clean solid opaque background when blur is off),
@@ -147,28 +171,32 @@ class QVitreMenu(QMenu):
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
         is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
-        blur_on = getattr(self, "_blur_enabled", True)
+        blur_on = self.is_blur_enabled()
 
         if blur_on:
             # Translucent tint for acrylic frosted glass
             tint = QColor(18, 22, 34, 195) if is_dark else QColor(255, 255, 255, 205)
             border_col = QColor(255, 255, 255, 38) if is_dark else QColor(0, 0, 0, 24)
+            if HAS_BLUR and SharedBlurProvider is not None:
+                SharedBlurProvider.paint_frosted_glass(
+                    painter=painter,
+                    rect=self.rect(),
+                    global_pos=self.mapToGlobal(QPoint(0, 0)),
+                    tint_color=tint,
+                    border_color=border_col,
+                    corner_radius=12,
+                    blur_enabled=True
+                )
+            else:
+                path = QPainterPath()
+                path.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 12.0, 12.0)
+                painter.fillPath(path, QBrush(tint))
+                painter.setPen(QPen(border_col, 1.0))
+                painter.drawPath(path)
         else:
-            # Clean flat solid color
-            tint = QColor(18, 22, 34, 255) if is_dark else QColor(255, 255, 255, 255)
-            border_col = QColor(255, 255, 255, 28) if is_dark else QColor(0, 0, 0, 28)
-
-        if HAS_BLUR and SharedBlurProvider is not None:
-            SharedBlurProvider.paint_frosted_glass(
-                painter=painter,
-                rect=self.rect(),
-                global_pos=self.mapToGlobal(QPoint(0, 0)),
-                tint_color=tint,
-                border_color=border_col,
-                corner_radius=12,
-                blur_enabled=blur_on
-            )
-        else:
+            # Clean flat solid opaque background (no blur slice, no noise overlay)
+            tint = QColor(24, 28, 42, 255) if is_dark else QColor(248, 250, 252, 255)
+            border_col = QColor(255, 255, 255, 32) if is_dark else QColor(0, 0, 0, 32)
             path = QPainterPath()
             path.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 12.0, 12.0)
             painter.fillPath(path, QBrush(tint))
@@ -251,7 +279,24 @@ class QVitreMenu(QMenu):
         elif icon:
             act.setIcon(icon)
         if callback:
-            act.triggered.connect(callback)
+            def _safe_action_invoker(*args, _act=act, _cb=callback):
+                def _run():
+                    if not callable(_cb):
+                        return
+                    try:
+                        _cb(*args)
+                    except TypeError:
+                        try:
+                            _cb()
+                        except TypeError:
+                            try:
+                                _cb(_act.isChecked() if _act else False)
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
+                QTimer.singleShot(0, _run)
+            act.triggered.connect(_safe_action_invoker)
         return act
 
     def add_submenu(self, title: str, icon_name: str = None, icon: QIcon = None) -> 'QVitreMenu':

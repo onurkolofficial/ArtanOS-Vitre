@@ -163,7 +163,7 @@ class FilesTabItem(QFrame):
         elif "download" in p_str or "indirilenler" in p_str:
             icon_name = "download"
         elif "document" in p_str or "belgeler" in p_str:
-            icon_name = "file_text"
+            icon_name = "documents"
         elif "music" in p_str or "müzik" in p_str:
             icon_name = "audio"
         elif "picture" in p_str or "resimler" in p_str:

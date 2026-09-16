@@ -14,7 +14,6 @@ else
 fi
 insmod all_video
 insmod gfxterm
-insmod gfxterm_background
 insmod png
 insmod jpeg
 insmod font
@@ -22,25 +21,30 @@ insmod gfxmenu
 insmod regexp
 
 # 2. Robust Font Loading (Multiple fallbacks)
-for font_file in $prefix/themes/artan/unicode.pf2 $prefix/unicode.pf2 /boot/grub/themes/artan/unicode.pf2 /boot/grub/fonts/unicode.pf2 /boot/grub/unicode.pf2 /themes/artan/unicode.pf2; do
-    if [ -f "$font_file" ]; then
-        loadfont "$font_file"
-    fi
-done
+if [ -f $prefix/unicode.pf2 ]; then
+    loadfont $prefix/unicode.pf2
+fi
+if [ -f $prefix/themes/artan/unicode.pf2 ]; then
+    loadfont $prefix/themes/artan/unicode.pf2
+fi
+if [ -f /boot/grub/unicode.pf2 ]; then
+    loadfont /boot/grub/unicode.pf2
+fi
+if [ -f /boot/grub/fonts/unicode.pf2 ]; then
+    loadfont /boot/grub/fonts/unicode.pf2
+fi
+if [ -f /boot/grub/themes/artan/unicode.pf2 ]; then
+    loadfont /boot/grub/themes/artan/unicode.pf2
+fi
 
 # 3. Graphical Output & Resolution
-set gfxmode=auto,1920x1080,1024x768,800x600
+set gfxmode=auto,1024x768,800x600
 set gfxpayload=keep
 terminal_output gfxterm
 
 # 4. Artan Linux Frosted Acrylic Glass Theme
-for theme_file in $prefix/themes/artan/theme.txt /boot/grub/themes/artan/theme.txt /themes/artan/theme.txt; do
-    if [ -f "$theme_file" ]; then
-        set theme="$theme_file"
-        export theme
-        break
-    fi
-done
+set theme=/boot/grub/themes/artan/theme.txt
+export theme
 
 # 5. Dynamic Live Kernel & Initrd Detection (Supports versioned filenames)
 for k in /live/vmlinuz* /live/vmlinuz; do
@@ -66,7 +70,7 @@ fi
 
 # 6. Boot Menu Entries
 menuentry "Artan Linux 1.0.0.202609 Live (amd64)" --class artan --class gnu-linux --class os {
-    linux $live_kernel boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan username=artan hostname=artan
+    linux $live_kernel boot=live components quiet splash username=artan hostname=artan
     initrd $live_initrd
 }
 

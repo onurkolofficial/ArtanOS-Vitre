@@ -235,6 +235,41 @@ class TestVitreLocales(unittest.TestCase):
                 f"Language '{lang}' has unknown extra keys: {extra_in_lang}"
             )
 
+    def test_newly_added_translations(self):
+        """Verify newly added protected folder dialog and desktop action translations."""
+        # Turkish
+        self.mgr.set_language("tr")
+        self.assertEqual(self.mgr.translate("Delete Protection"), "Silme Koruması")
+        self.assertEqual(self.mgr.translate("System Folder"), "Sistem Klasörü")
+        self.assertEqual(self.mgr.translate("Understood"), "Anladım")
+        self.assertEqual(self.mgr.translate("Paste into Folder"), "Klasörün İçine Yapıştır")
+        self.assertEqual(
+            self.mgr.translate("'{name}' is a protected system folder and cannot be deleted.", name="Belgeler"),
+            "'Belgeler' korumalı bir ana sistem klasörüdür ve silinemez."
+        )
+
+        # English
+        self.mgr.set_language("en")
+        self.assertEqual(self.mgr.translate("Delete Protection"), "Delete Protection")
+        self.assertEqual(self.mgr.translate("System Folder"), "System Folder")
+        self.assertEqual(self.mgr.translate("Understood"), "Understood")
+        self.assertEqual(self.mgr.translate("Paste into Folder"), "Paste into Folder")
+
+        # German
+        self.mgr.set_language("de")
+        self.assertEqual(self.mgr.translate("Delete Protection"), "Löschschutz")
+        self.assertEqual(self.mgr.translate("System Folder"), "Systemordner")
+        self.assertEqual(self.mgr.translate("Understood"), "Verstanden")
+
+        # French
+        self.mgr.set_language("fr")
+        self.assertEqual(self.mgr.translate("Delete Protection"), "Protection contre la suppression")
+        self.assertEqual(self.mgr.translate("System Folder"), "Dossier système")
+        self.assertEqual(self.mgr.translate("Understood"), "Compris")
+
+        # Reset to Turkish
+        self.mgr.set_language("tr")
+
 
 if __name__ == "__main__":
     unittest.main()

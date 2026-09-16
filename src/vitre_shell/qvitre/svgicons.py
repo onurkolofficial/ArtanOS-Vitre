@@ -180,8 +180,8 @@ class SvgIconHelper:
     """
 
     SVGS = {
-        "artan": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
-        "vitre": '<svg viewBox="0 0 24 24"><path fill="{fill}" d="M12 2L2 19.5h20L12 2zm0 4l6.5 11.5h-13L12 6z"/></svg>',
+        "artan": '<svg viewBox="0 0 24 24"><polygon points="8.623,6.247 2.849,13.507 2.849,22 12,10.493" fill="{fill}"/><polygon points="8.623,6.247 2.849,13.507 2.849,22 12,10.493" fill="#000000" fill-opacity="0.37"/><polygon points="7.983,7.052 9.4,5.27 12.8,9.54 11.36,11.299" fill="#000000" fill-opacity="0.30"/><polygon points="12,2 21.151,13.507 21.151,22 12,10.493 8.623,6.247" fill="{fill}"/></svg>',
+        "vitre": '<svg viewBox="0 0 24 24"><polygon points="8.623,6.247 2.849,13.507 2.849,22 12,10.493" fill="{fill}"/><polygon points="8.623,6.247 2.849,13.507 2.849,22 12,10.493" fill="#000000" fill-opacity="0.37"/><polygon points="7.983,7.052 9.4,5.27 12.8,9.54 11.36,11.299" fill="#000000" fill-opacity="0.30"/><polygon points="12,2 21.151,13.507 21.151,22 12,10.493 8.623,6.247" fill="{fill}"/></svg>',
         "home": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "network": '<svg viewBox="0 0 24 24"><rect width="6" height="6" x="2" y="2" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="6" height="6" x="16" y="2" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><rect width="6" height="6" x="9" y="16" rx="1" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M5 8v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M12 13v3"/></svg>',
         "chevron_up": '<svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15" fill="none" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -224,6 +224,8 @@ class SvgIconHelper:
         "file_slide": '<svg viewBox="0 0 24 24"><path fill="#f97316" fill-opacity="0.12" stroke="#f97316" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#f97316" fill-opacity="0.25" stroke="#f97316" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#f97316"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">PPT</text></svg>',
         "file_code": '<svg viewBox="0 0 24 24"><path fill="#8b5cf6" fill-opacity="0.12" stroke="#8b5cf6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#8b5cf6" fill-opacity="0.25" stroke="#8b5cf6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#8b5cf6"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">&lt;/&gt;</text></svg>',
         "file_text": '<svg viewBox="0 0 24 24"><path fill="#334155" fill-opacity="0.12" stroke="#334155" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#334155" fill-opacity="0.25" stroke="#334155" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#334155"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle" letter-spacing="0.5">TXT</text></svg>',
+        "documents": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="16" y1="13" x2="8" y2="13" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="16" y1="17" x2="8" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="9" x2="8" y2="9" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "document": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="16" y1="13" x2="8" y2="13" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="16" y1="17" x2="8" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="10" y1="9" x2="8" y2="9" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1.1" fill="{stroke}"/><circle cx="14.5" cy="9.5" r="1.1" fill="{stroke}"/></svg>',
         "file_plain": '<svg viewBox="0 0 24 24"><path fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="#94a3b8" fill-opacity="0.15" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "palette": '<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5" fill="{fill}"/><circle cx="17.5" cy="10.5" r=".5" fill="{fill}"/><circle cx="8.5" cy="7.5" r=".5" fill="{fill}"/><circle cx="6.5" cy="12.5" r=".5" fill="{fill}"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.563-2.512 5.563-5.563C22 6.5 17.5 2 12 2Z"/></svg>',
@@ -314,6 +316,9 @@ class SvgIconHelper:
         "close": "window_close",
         "file_audio": "audio",
         "downloads": "download",
+        "documents": "documents",
+        "document": "documents",
+        "folder-documents": "documents",
         "monitor": "display",
         "video": "video",
         "videos": "video",
@@ -1148,19 +1153,40 @@ class SvgIconHelper:
         scale = size / 24.0
 
         if name in ("artan", "vitre"):
-            path = QPainterPath()
-            path.moveTo(12 * scale, 2 * scale)
-            path.lineTo(2 * scale, 19.5 * scale)
-            path.lineTo(22 * scale, 19.5 * scale)
-            path.closeSubpath()
-            path.moveTo(12 * scale, 6 * scale)
-            path.lineTo(18.5 * scale, 17.5 * scale)
-            path.lineTo(5.5 * scale, 17.5 * scale)
-            path.closeSubpath()
-            path.setFillRule(Qt.OddEvenFill)
-            p.setBrush(QBrush(c))
             p.setPen(Qt.NoPen)
-            p.drawPath(path)
+            # 1. Left wing base
+            p_left = QPolygonF([
+                QPointF(8.623 * scale, 6.247 * scale),
+                QPointF(2.849 * scale, 13.507 * scale),
+                QPointF(2.849 * scale, 22.0 * scale),
+                QPointF(12.0 * scale, 10.493 * scale)
+            ])
+            p.setBrush(QBrush(c))
+            p.drawPolygon(p_left)
+            # 1b. Left wing shade overlay
+            p.setBrush(QBrush(QColor(0, 0, 0, int(255 * 0.37))))
+            p.drawPolygon(p_left)
+
+            # 2. Shadow fold zone
+            p_shadow = QPolygonF([
+                QPointF(7.983 * scale, 7.052 * scale),
+                QPointF(9.4 * scale, 5.27 * scale),
+                QPointF(12.8 * scale, 9.54 * scale),
+                QPointF(11.36 * scale, 11.299 * scale)
+            ])
+            p.setBrush(QBrush(QColor(0, 0, 0, int(255 * 0.30))))
+            p.drawPolygon(p_shadow)
+
+            # 3. Right wing (front ribbon on top)
+            p_right = QPolygonF([
+                QPointF(12.0 * scale, 2.0 * scale),
+                QPointF(21.151 * scale, 13.507 * scale),
+                QPointF(21.151 * scale, 22.0 * scale),
+                QPointF(12.0 * scale, 10.493 * scale),
+                QPointF(8.623 * scale, 6.247 * scale)
+            ])
+            p.setBrush(QBrush(c))
+            p.drawPolygon(p_right)
         elif name == "home":
             p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawLine(QPointF(3 * scale, 9 * scale), QPointF(12 * scale, 2 * scale))

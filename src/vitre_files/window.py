@@ -286,6 +286,12 @@ class FilesContentWidget(QWidget):
 
         self.root_layout.addWidget(self.footer)
 
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("clipboard_changed", lambda data=None: self._update_cut_state(notify_bus=False))
+        except Exception:
+            pass
+
     def attach_to_titlebar(self, titlebar):
         """Attaches this file manager's tab bar to the host window container's titlebar."""
         if hasattr(self, "tab_bar") and self.tab_bar:
@@ -522,6 +528,7 @@ class FilesContentWidget(QWidget):
         self._current_displayed_files = files
         self.grid_view.set_files(files)
         self.list_view.set_files(files)
+        self._update_cut_state()
         if self.service:
             self.list_view.set_sorting(self.service.sort_field, self.service.sort_order)
             if hasattr(self, "toolbar") and hasattr(self.toolbar, "set_sorting"):
@@ -603,22 +610,45 @@ class FilesContentWidget(QWidget):
         else:
             self.list_view.selectAll()
 
+    def _update_cut_state(self, notify_bus: bool = True):
+        """Synchronizes visual cut state (darkening + dimming) across Grid and List views."""
+        cut_paths = clipboard.items if (clipboard.is_cut and clipboard.has_items()) else []
+        if hasattr(self, "grid_view") and hasattr(self.grid_view, "update_cut_items"):
+            self.grid_view.update_cut_items(cut_paths)
+        if hasattr(self, "list_view") and hasattr(self.list_view, "update_cut_items"):
+            self.list_view.update_cut_items(cut_paths)
+        if notify_bus:
+            try:
+                from src.vitre_shell.core.event_bus import bus
+                bus.emit("clipboard_changed", {"is_cut": clipboard.is_cut, "items": cut_paths})
+            except Exception:
+                pass
+
     def _action_copy(self):
         sel = self._get_current_selection()
         if sel:
             clipboard.set_copy([s.path for s in sel])
+            self._update_cut_state()
 
     def _action_cut(self):
         sel = self._get_current_selection()
         if sel:
             clipboard.set_cut([s.path for s in sel])
+            self._update_cut_state()
 
     def _action_paste(self):
         ok = FileOperations.paste_from_clipboard(self.service.current_path)
+        self._update_cut_state()
         if ok:
             self.service.refresh()
 
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            if clipboard.is_cut:
+                clipboard.clear()
+                self._update_cut_state()
+                event.accept()
+                return
         if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
             fw = QApplication.focusWidget()
             if fw is not None and isinstance(fw, QLineEdit) and fw.hasFocus() and not fw.isReadOnly():
@@ -653,6 +683,25 @@ class FilesContentWidget(QWidget):
             pass
         sel = self._get_current_selection()
         if sel:
+            # Check for protected core folders (Desktop, Documents, etc.)
+            protected_items = [s for s in sel if FileOperations.is_protected_folder(s.path)]
+            if len(protected_items) == len(sel):
+                self.status_lbl.setText(_("Core system folders (Desktop, Documents, etc.) cannot be deleted."))
+                try:
+                    from src.vitre_files.dialogs import ProtectedFolderDialog
+                    dlg = ProtectedFolderDialog(protected_items, theme=self.theme, parent=self.window() or self)
+                    dlg.exec()
+                except Exception:
+                    pass
+                return
+
+            if protected_items:
+                names = ", ".join(f"'{s.display_name}'" for s in protected_items)
+                self.status_lbl.setText(_("{names} could not be deleted because they are protected folders.", names=names))
+                sel = [s for s in sel if not FileOperations.is_protected_folder(s.path)]
+                if not sel:
+                    return
+
             try:
                 from src.vitre_files.dialogs import DeleteConfirmDialog
                 is_desktop = False
@@ -768,7 +817,12 @@ class FilesContentWidget(QWidget):
 
     def _action_properties(self):
         sel = self._get_current_selection()
-        target = sel[0] if sel else FileInfo(self.service.current_path)
+        if len(sel) > 1:
+            target = sel
+        elif sel:
+            target = sel[0]
+        else:
+            target = FileInfo(self.service.current_path)
         dlg = FilePropertiesDialog(target, theme=self.theme, parent=self)
         dlg.exec()
 
@@ -805,7 +859,7 @@ class FilesContentWidget(QWidget):
                 menu.add_action(_("Rename (F2)"), self._action_rename, icon_name="edit")
 
             menu.addSeparator()
-            menu.add_action(_("Move to Trash (Delete)"), self._action_delete, icon_name="trash")
+            act_del = menu.add_action(_("Move to Trash (Delete)"), self._action_delete, icon_name="trash")
             menu.addSeparator()
             menu.add_action(_("Properties"), self._action_properties, icon_name="info")
         else:

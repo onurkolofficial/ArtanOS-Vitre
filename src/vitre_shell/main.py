@@ -170,6 +170,10 @@ class Desktop(QWidget):
 
         # 2. Desktop shortcuts grid layer
         self.shortcuts = DesktopShortcutsLayer(bridge, theme, self)
+        try:
+            self.shortcuts.setCursor(cursor_service.cursor("arrow"))
+        except Exception:
+            pass
 
         # 2b. Rubber band selection on shortcuts layer (strictly underneath windows & panels)
         self.rubber_band = QRubberBand(QRubberBand.Rectangle, self.shortcuts)
@@ -389,6 +393,8 @@ class Desktop(QWidget):
         if key_path == "theme.blurEnabled":
             self._blur_updating = True
             try:
+                self.theme.blur = bool(value)
+                self.theme.__init__(self.theme.config)
                 self._update_blurred_backdrop()
                 self._force_repaint_all()
             finally:
@@ -606,6 +612,7 @@ class Desktop(QWidget):
             self._blur_updating = True
             try:
                 config.save()
+                self.theme.__init__(self.theme.config)
                 self._update_blurred_backdrop()
                 self._force_repaint_all()
             finally:
@@ -1149,9 +1156,16 @@ class Desktop(QWidget):
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.clear_active_focus()
         menu = QVitreMenu(theme=self.theme, parent=self)
+        menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
         menu.add_action(_("New Folder"), self._create_desktop_folder, icon_name="folder_plus")
         menu.add_action(_("New Text Document"), self._create_desktop_doc, icon_name="file_plus")
+        try:
+            from src.vitre_files.operations import clipboard
+            if clipboard.has_items() and hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_action_paste"):
+                menu.add_action(_("Paste (Ctrl+V)"), self.shortcuts._action_paste, icon_name="clipboard")
+        except Exception:
+            pass
 
         menu.addSeparator()
 
@@ -1174,6 +1188,7 @@ class Desktop(QWidget):
     def show_session_menu(self, global_pos: QPoint):
         self._hide_flyouts()
         menu = QVitreMenu(theme=self.theme, parent=self)
+        menu.setAttribute(Qt.WA_DeleteOnClose, True)
         menu.add_action(_("Suspend"), lambda: self.bridge.power_action("suspend"), icon_name="moon")
         menu.add_action(_("Restart"), lambda: self.bridge.power_action("reboot"), icon_name="refresh")
         menu.add_action(_("Shut Down"), lambda: self.bridge.power_action("poweroff"), icon_name="power")
@@ -1187,7 +1202,9 @@ class Desktop(QWidget):
         """Routes native Artan Linux apps into the in-process shell window host."""
         from src.vitre_shell.services.cursor_service import cursor_service
         cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
+        QApplication.processEvents()
         if self.open_embedded_app(app_id_or_exec):
+            cursor_service.stop_app_launch_animation()
             return True
         return self._orig_bridge_launch(app_id_or_exec)
 
@@ -1245,6 +1262,12 @@ class Desktop(QWidget):
 
     def open_embedded_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
         """Opens or focuses native in-process embedded applications."""
+        from src.vitre_shell.services.cursor_service import cursor_service
+        already_animating = cursor_service.is_animating
+        if not already_animating:
+            cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
+            QApplication.processEvents()
+
         clean_id = (app_id_or_exec or "").strip().lower()
         if "settings" in clean_id or "preferences" in clean_id:
             import shlex
@@ -1333,7 +1356,11 @@ class Desktop(QWidget):
                 initial_size=QSize(1000, 640),
                 force_new=force_new
             )
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
             return True
+        if not already_animating:
+            cursor_service.stop_app_launch_animation()
         return False
 
     def toggle_embedded_app(self, app_id: str) -> bool:

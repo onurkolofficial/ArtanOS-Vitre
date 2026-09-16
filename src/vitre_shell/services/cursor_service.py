@@ -48,7 +48,8 @@ _NAME_TO_SHAPE: Dict[str, Qt.CursorShape] = {
     "size_bdiag": Qt.CursorShape.SizeBDiagCursor,
     "size_all": Qt.CursorShape.SizeAllCursor,
     "move": Qt.CursorShape.SizeAllCursor,
-    "busy": Qt.CursorShape.WaitCursor,
+    "busy": Qt.CursorShape.BusyCursor,
+    "app_starting": Qt.CursorShape.BusyCursor,
     "wait": Qt.CursorShape.WaitCursor,
     "forbidden": Qt.CursorShape.ForbiddenCursor,
     "not_allowed": Qt.CursorShape.ForbiddenCursor,
@@ -193,6 +194,10 @@ class CursorService(QObject):
         for i in range(self.NUM_FRAMES):
             angle = (360.0 / self.NUM_FRAMES) * i
             self._frames_cache.append(self._render_launch_frame(angle))
+
+        if self._frames_cache:
+            self._cursors_cache["busy"] = self._frames_cache[0]
+            self._cursors_cache["app_starting"] = self._frames_cache[0]
 
     def _notify_arvit(self):
         """Send cursor theme/size change to Arvit compositor + other Vitre processes."""
@@ -830,7 +835,7 @@ class CursorService(QObject):
 
         painter.restore()
         painter.end()
-        return QCursor(pix, 2, 2)
+        return QCursor(pix, int(2 * scale), int(2 * scale))
 
     # ------------------------------------------------------------------ #
     # Animated App Launching Controller                                    #
@@ -842,19 +847,22 @@ class CursorService(QObject):
         self._app_name = app_name or "Application"
         self._current_frame_idx = 0
 
-        if not self._is_animating:
-            self._is_animating = True
-            if self._frames_cache:
+        if not self._frames_cache:
+            self._generate_cursors()
+
+        if self._frames_cache:
+            if not self._is_animating:
+                self._is_animating = True
                 QApplication.setOverrideCursor(self._frames_cache[0])
-            self._anim_timer.start()
+                self._anim_timer.start(30)
+            else:
+                QApplication.changeOverrideCursor(self._frames_cache[0])
 
         self._timeout_timer.start(duration_ms)
         self.launch_animation_started.emit(self._app_name)
 
     def stop_app_launch_animation(self):
-        if not self._is_animating:
-            return
-
+        was_animating = self._is_animating
         self._is_animating = False
         self._anim_timer.stop()
         self._timeout_timer.stop()
@@ -865,7 +873,19 @@ class CursorService(QObject):
         except Exception:
             pass
 
-        self.launch_animation_stopped.emit()
+        # Force Windows/Qt to refresh the cursor immediately under mouse position
+        try:
+            active_w = QApplication.activeWindow() or QApplication.widgetAt(QCursor.pos())
+            if active_w:
+                active_w.setCursor(active_w.cursor())
+            else:
+                QApplication.setOverrideCursor(self.cursor("arrow"))
+                QApplication.restoreOverrideCursor()
+        except Exception:
+            pass
+
+        if was_animating:
+            self.launch_animation_stopped.emit()
 
     def _on_anim_tick(self):
         if not self._is_animating or not self._frames_cache:
@@ -907,6 +927,7 @@ class CursorService(QObject):
                 Qt.CursorShape.ArrowCursor: "arrow",
                 Qt.CursorShape.UpArrowCursor: "uparrow",
                 Qt.CursorShape.PointingHandCursor: "pointer",
+                Qt.CursorShape.BusyCursor: "busy",
                 Qt.CursorShape.IBeamCursor: "ibeam",
                 Qt.CursorShape.SizeHorCursor: "size_hor",
                 Qt.CursorShape.SizeVerCursor: "size_ver",
@@ -974,6 +995,13 @@ class VitreCursorFilter(QObject):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if not isinstance(watched, QWidget):
+            return super().eventFilter(watched, event)
+
+        # If an override cursor is currently active (e.g. app launching animation),
+        # do NOT intercept CursorChange or clobber widget cursors.
+        # Calling widget.setCursor during an active override cursor corrupts Windows HCURSOR
+        # and leaves the mouse cursor invisible.
+        if QApplication.overrideCursor() is not None:
             return super().eventFilter(watched, event)
 
         wid = id(watched)
@@ -1058,6 +1086,8 @@ def install_global_cursor_filter(app: Optional[QApplication] = None):
 
 def _periodic_cursor_reapply(app):
     """Safety-net: periodically scan and fix any reverted cursors."""
+    if QApplication.overrideCursor() is not None:
+        return
     try:
         for widget in app.topLevelWidgets():
             if not widget.isVisible():

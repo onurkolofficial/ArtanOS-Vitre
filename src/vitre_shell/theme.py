@@ -203,7 +203,7 @@ class Theme:
         self.radius_md = 6
         self.radius_lg = 8
         self.radius = int(t.get("borderRadius", self.radius_md))
-        self.blur = bool(t.get("blurEnabled", t.get("blur", True)))
+        self._blur = bool(t.get("blurEnabled", t.get("blur", True)))
 
         if self.blur:
             self.menu_bg = "rgba(18, 22, 34, 0.80)" if self.mode == "dark" else "rgba(255, 255, 255, 0.82)"
@@ -211,6 +211,22 @@ class Theme:
         else:
             self.menu_bg = "rgba(15, 23, 42, 0.98)" if self.mode == "dark" else "#ffffff"
             self.menu_border = "rgba(255, 255, 255, 0.14)" if self.mode == "dark" else "rgba(0, 0, 0, 0.12)"
+
+    @property
+    def blur(self) -> bool:
+        try:
+            from src.vitre_shell.services.battery import battery_service
+            if getattr(battery_service, "power_profile", None) == "power-saver":
+                return False
+        except Exception:
+            pass
+        if hasattr(self, "config") and self.config:
+            return bool(self.config.get("theme.blurEnabled", self.config.get("theme.blur", True)))
+        return getattr(self, "_blur", True)
+
+    @blur.setter
+    def blur(self, val: bool):
+        self._blur = bool(val)
 
     # ---- helpers ----
     def translucent(self, hex_color: str, alpha: float) -> str:

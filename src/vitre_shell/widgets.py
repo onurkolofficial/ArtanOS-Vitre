@@ -318,6 +318,7 @@ class DesktopShortcutItem(QToolButton):
         self._ctrl_at_press = False
         self._was_selected_at_press = False
         self._is_renaming = False
+        self._is_cut = False
 
         # Inline Rename Editor
         self.name_edit = QLineEdit(self)
@@ -391,6 +392,26 @@ class DesktopShortcutItem(QToolButton):
             self.style().polish(self)
         self._update_display_mode()
 
+    def set_cut(self, is_cut: bool):
+        self._is_cut = is_cut
+        self.setProperty("cut", is_cut)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        try:
+            if is_cut:
+                from PySide6.QtWidgets import QGraphicsOpacityEffect
+                eff = QGraphicsOpacityEffect(self)
+                eff.setOpacity(0.50)
+                self.setGraphicsEffect(eff)
+            else:
+                self.setGraphicsEffect(None)
+        except Exception:
+            pass
+        self.update()
+
+    def is_cut(self) -> bool:
+        return getattr(self, "_is_cut", False) or (self.property("cut") is True)
+
     def focusInEvent(self, event):
         super().focusInEvent(event)
         self._update_display_mode()
@@ -445,6 +466,7 @@ class DesktopShortcutItem(QToolButton):
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
         is_selected = self.property("selected") is True
+        is_cut = getattr(self, "_is_cut", False) or (self.property("cut") is True)
         is_drag_over = self.property("drag_over") is True
         is_hover = self.underMouse()
         is_foc = self._is_focused()
@@ -456,6 +478,11 @@ class DesktopShortcutItem(QToolButton):
         if is_drag_over:
             fill_col = QColor(accent)
             fill_col.setAlphaF(0.35)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_cut:
+            fill_col = QColor(0, 0, 0, 160 if not is_hover else 200)
             painter.setBrush(QBrush(fill_col))
             painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
             painter.drawRoundedRect(card_rect, 8, 8)
@@ -917,6 +944,16 @@ class DesktopShortcutItem(QToolButton):
             if self.file_path and self.file_path.is_dir():
                 menu.add_action(_("Open as Administrator"), self._launch_item_as_admin, icon_name="shield")
                 menu.addSeparator()
+            if self.file_path and hasattr(self.layer, "_action_copy"):
+                menu.add_action(_("Copy (Ctrl+C)"), lambda: self.layer._action_copy(self), icon_name="copy")
+                menu.add_action(_("Cut (Ctrl+X)"), lambda: self.layer._action_cut(self), icon_name="split_horizontal")
+                try:
+                    from src.vitre_files.operations import clipboard
+                    if self.file_path.is_dir() and clipboard.has_items():
+                        menu.add_action(_("Paste into Folder"), self._paste_into_folder, icon_name="clipboard")
+                except Exception:
+                    pass
+                menu.addSeparator()
             menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
             menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
 
@@ -926,10 +963,45 @@ class DesktopShortcutItem(QToolButton):
         gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         menu.exec(gpos)
 
+    def _paste_into_folder(self):
+        if not self.file_path or not self.file_path.is_dir():
+            return
+        try:
+            from src.vitre_files.operations import FileOperations, clipboard
+            if not clipboard.has_items():
+                return
+            ok = FileOperations.paste_from_clipboard(self.file_path)
+            if hasattr(self.layer, "_update_cut_state"):
+                self.layer._update_cut_state(notify_bus=True)
+            if ok and self.layer:
+                self.layer.load_desktop_items()
+        except Exception:
+            pass
+
     def _show_properties(self):
         try:
             from src.vitre_files.dialogs import FilePropertiesDialog
             from src.vitre_files.file_model import FileInfo
+            selected_btns = self.layer.selected_buttons() if self.layer and hasattr(self.layer, "selected_buttons") else []
+            if len(selected_btns) > 1 and self in selected_btns:
+                items = []
+                for b in selected_btns:
+                    target_path = b.file_path
+                    if not target_path or not target_path.exists():
+                        if getattr(b, "is_special", False):
+                            if b.special_id == "home":
+                                target_path = Path.home()
+                            elif b.special_id == "trash":
+                                target_path = Path.home() / ".local" / "share" / "Trash"
+                            else:
+                                target_path = Path.home() / "Desktop"
+                        else:
+                            target_path = Path.home() / "Desktop"
+                    items.append(FileInfo(target_path))
+                dlg = FilePropertiesDialog(items, theme=self.theme, parent=self.window())
+                dlg.exec()
+                return
+
             target_path = self.file_path
             if not target_path or not target_path.exists():
                 if getattr(self, "is_special", False):
@@ -962,6 +1034,27 @@ class DesktopShortcutItem(QToolButton):
                 self.layer.remove_shortcut(self)
                 event.accept()
                 return
+        if not getattr(self, "_is_renaming", False):
+            if (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_X:
+                if self.layer and hasattr(self.layer, "_action_cut"):
+                    self.layer._action_cut(self)
+                    event.accept()
+                    return
+            elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_C:
+                if self.layer and hasattr(self.layer, "_action_copy"):
+                    self.layer._action_copy(self)
+                    event.accept()
+                    return
+            elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_V:
+                if self.layer and hasattr(self.layer, "_action_paste"):
+                    self.layer._action_paste()
+                    event.accept()
+                    return
+            elif event.key() == Qt.Key_Escape:
+                if self.layer and hasattr(self.layer, "_action_cancel_cut"):
+                    self.layer._action_cancel_cut()
+                    event.accept()
+                    return
         super().keyPressEvent(event)
 
 
@@ -1011,6 +1104,11 @@ class DesktopShortcutsLayer(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAcceptDrops(True)
         self.setObjectName("desktop_shortcuts_layer")
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            self.setCursor(cursor_service.cursor("arrow"))
+        except Exception:
+            pass
         self.buttons: List[DesktopShortcutItem] = []
         self._initial_placed = False
         self._bottom_reserve = 100
@@ -1068,6 +1166,7 @@ class DesktopShortcutsLayer(QWidget):
             bus.subscribe("desktop_show_home_changed", self._on_show_home_changed)
             bus.subscribe("desktop_show_trash_changed", self._on_show_trash_changed)
             bus.subscribe("language_changed", self._on_language_changed)
+            bus.subscribe("clipboard_changed", lambda data=None: self._update_cut_state(notify_bus=False))
         except Exception:
             pass
 
@@ -1211,12 +1310,101 @@ class DesktopShortcutsLayer(QWidget):
         except Exception:
             pass
 
-    def keyPressEvent(self, event):
-        if event.key() in (Qt.Key_Delete, Qt.Key_Back):
-            # Don't interfere with inline rename
-            if any(getattr(b, "_is_renaming", False) for b in self.buttons):
-                super().keyPressEvent(event)
+    def _update_cut_state(self, notify_bus: bool = False):
+        """Synchronizes visual cut state (darkening + opacity) on desktop shortcut buttons."""
+        try:
+            from src.vitre_files.operations import clipboard
+            cut_paths = {p.resolve() for p in clipboard.items} if (clipboard.is_cut and clipboard.has_items()) else set()
+        except Exception:
+            cut_paths = set()
+
+        for btn in self.buttons:
+            if getattr(btn, "is_special", False) or not btn.file_path:
+                if hasattr(btn, "set_cut") and btn.is_cut():
+                    btn.set_cut(False)
+                continue
+            is_cut = btn.file_path.resolve() in cut_paths
+            if hasattr(btn, "set_cut"):
+                btn.set_cut(is_cut)
+
+        if notify_bus:
+            try:
+                from src.vitre_shell.core.event_bus import bus
+                from src.vitre_files.operations import clipboard
+                bus.emit("clipboard_changed", {"is_cut": clipboard.is_cut, "items": list(cut_paths)})
+            except Exception:
+                pass
+
+    def _action_cut(self, target_btn=None):
+        sel = self.selected_buttons()
+        if not sel and target_btn:
+            sel = [target_btn]
+        paths = [b.file_path for b in sel if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
+        if paths:
+            try:
+                from src.vitre_files.operations import clipboard
+                clipboard.set_cut(paths)
+                self._update_cut_state(notify_bus=True)
+            except Exception:
+                pass
+
+    def _action_copy(self, target_btn=None):
+        sel = self.selected_buttons()
+        if not sel and target_btn:
+            sel = [target_btn]
+        paths = [b.file_path for b in sel if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
+        if paths:
+            try:
+                from src.vitre_files.operations import clipboard
+                clipboard.set_copy(paths)
+                self._update_cut_state(notify_bus=True)
+            except Exception:
+                pass
+
+    def _action_paste(self):
+        try:
+            from src.vitre_files.operations import FileOperations, clipboard
+            if not clipboard.has_items():
                 return
+            ok = FileOperations.paste_from_clipboard(self.desktop_dir)
+            self._update_cut_state(notify_bus=True)
+            if ok:
+                self.load_desktop_items()
+        except Exception:
+            pass
+
+    def _action_cancel_cut(self):
+        try:
+            from src.vitre_files.operations import clipboard
+            if clipboard.is_cut:
+                clipboard.clear()
+                self._update_cut_state(notify_bus=True)
+        except Exception:
+            pass
+
+    def keyPressEvent(self, event):
+        # Don't interfere with inline rename
+        if any(getattr(b, "_is_renaming", False) for b in self.buttons):
+            super().keyPressEvent(event)
+            return
+
+        if (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_X:
+            self._action_cut()
+            event.accept()
+            return
+        elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_C:
+            self._action_copy()
+            event.accept()
+            return
+        elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_V:
+            self._action_paste()
+            event.accept()
+            return
+        elif event.key() == Qt.Key_Escape:
+            self._action_cancel_cut()
+            event.accept()
+            return
+        elif event.key() in (Qt.Key_Delete, Qt.Key_Back):
             sel = self.selected_buttons()
             if sel:
                 self._handle_delete_key()
@@ -1423,6 +1611,7 @@ class DesktopShortcutsLayer(QWidget):
         elif new_buttons and self._initial_placed and self.width() > 300 and self.height() > 300:
             self.snap_buttons_to_grid(new_buttons)
 
+        self._update_cut_state(notify_bus=False)
         self.update()
 
     def _get_shortcut_id(self, btn: DesktopShortcutItem) -> str:
@@ -1786,15 +1975,6 @@ class DesktopShortcutsLayer(QWidget):
                 "timeout_ms": 10000,
             })
 
-    def keyPressEvent(self, event: QKeyEvent):
-        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Back):
-            selected = self.selected_buttons()
-            if selected:
-                self.remove_shortcut(selected[0])
-                event.accept()
-                return
-        super().keyPressEvent(event)
-
     def remove_shortcut(self, btn: Optional[DesktopShortcutItem] = None):
         selected = self.selected_buttons()
         if btn is None and selected:
@@ -1826,7 +2006,19 @@ class DesktopShortcutsLayer(QWidget):
             if targets:
                 from pathlib import Path as _Path
                 from PySide6.QtWidgets import QDialog as _QDialog
-                from src.vitre_files.dialogs import DeleteConfirmDialog
+                from src.vitre_files.dialogs import DeleteConfirmDialog, ProtectedFolderDialog
+                from src.vitre_files.operations import FileOperations
+
+                protected_items = [t for t in targets if FileOperations.is_protected_folder(t)]
+                if len(protected_items) == len(targets):
+                    dlg = ProtectedFolderDialog(protected_items, theme=self.theme, parent=self.window() or self)
+                    dlg.exec()
+                    return
+                elif protected_items:
+                    targets = [t for t in targets if not FileOperations.is_protected_folder(t)]
+                    if not targets:
+                        return
+
                 # Build FileInfo-like list from paths for richer chips
                 dlg = DeleteConfirmDialog(targets, theme=self.theme, parent=self.window() or self, is_desktop=True)
                 if dlg.exec() != _QDialog.Accepted:

@@ -7,13 +7,16 @@ Frosted glass, theme-aware, matching Vitre desktop aesthetics.
 import os
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Union
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
     QFrame, QGridLayout, QWidget, QScrollArea, QSizePolicy, QApplication,
     QGraphicsDropShadowEffect
 )
-from PySide6.QtCore import Qt, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect, Property, QEvent
+from PySide6.QtCore import (
+    Qt, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect, Property, QEvent,
+    QThread, Signal, QTimer
+)
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QFont, QPen, QBrush, QCursor
 
 from src.vitre_shell.i18n import _
@@ -21,11 +24,87 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_files.file_model import FileInfo
 
 
+def format_file_size(b: int) -> str:
+    """Formats byte size into readable string (B, KB, MB, GB)."""
+    if b < 1024:
+        return f"{b} B"
+    elif b < 1024 * 1024:
+        return f"{b / 1024:.1f} KB"
+    elif b < 1024 * 1024 * 1024:
+        return f"{b / (1024 * 1024):.1f} MB"
+    else:
+        return f"{b / (1024 * 1024 * 1024):.2f} GB"
+
+
+class FolderSizeWorker(QThread):
+    """
+    Asynchronously traverses directory trees and calculates total size in bytes,
+    number of files, and number of subdirectories without blocking the UI.
+    """
+    finished_calc = Signal(int, int, int)  # (total_bytes, files_count, dirs_count)
+
+    def __init__(self, targets: List[Path], parent=None):
+        super().__init__(parent)
+        self.targets = [Path(t) for t in targets]
+        self._is_aborted = False
+
+    def abort(self):
+        self._is_aborted = True
+
+    def run(self):
+        total_bytes = 0
+        files_count = 0
+        dirs_count = 0
+
+        for target in self.targets:
+            if self._is_aborted:
+                return
+
+            if not target.exists():
+                continue
+
+            try:
+                if not target.is_dir():
+                    st = target.stat()
+                    total_bytes += st.st_size
+                    files_count += 1
+                    continue
+            except Exception:
+                continue
+
+            # If target is a directory, recursively traverse it
+            stack = [target]
+            while stack and not self._is_aborted:
+                curr_dir = stack.pop()
+                try:
+                    with os.scandir(curr_dir) as it:
+                        for entry in it:
+                            if self._is_aborted:
+                                return
+                            try:
+                                is_dir = entry.is_dir(follow_symlinks=False)
+                                if is_dir:
+                                    dirs_count += 1
+                                    stack.append(Path(entry.path))
+                                else:
+                                    st = entry.stat(follow_symlinks=False)
+                                    total_bytes += st.st_size
+                                    files_count += 1
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
+        if not self._is_aborted:
+            self.finished_calc.emit(total_bytes, files_count, dirs_count)
+
+
 class FilePropertiesDialog(QDialog):
     """
-    Detailed file / folder properties — frosted glass, theme-aware, matching Vitre design.
+    Detailed file / folder properties - frosted glass, theme-aware, matching Vitre design.
+    Supports single file, single folder (with async size calculation), and multi-selection properties.
     """
-    def __init__(self, file_info: FileInfo, theme=None, parent=None):
+    def __init__(self, file_info: Union[FileInfo, List[FileInfo], Path, List[Path]], theme=None, parent=None):
         # Resolve desktop and container
         desktop = None
         parent_container = None
@@ -49,16 +128,49 @@ class FilePropertiesDialog(QDialog):
 
         super().__init__(desktop or parent)
         self._parent_container = parent_container
-        self.file_info = file_info
+
+        # Normalize file_info to list of FileInfo objects
+        if isinstance(file_info, (list, tuple)):
+            norm_items = []
+            for it in file_info:
+                if isinstance(it, FileInfo):
+                    norm_items.append(it)
+                elif isinstance(it, (str, Path)):
+                    norm_items.append(FileInfo(Path(it)))
+                elif hasattr(it, "path"):
+                    norm_items.append(FileInfo(Path(it.path)))
+            self.items = norm_items if norm_items else [FileInfo(Path.home())]
+        else:
+            if isinstance(file_info, FileInfo):
+                self.items = [file_info]
+            elif isinstance(file_info, (str, Path)):
+                self.items = [FileInfo(Path(file_info))]
+            elif hasattr(file_info, "path"):
+                self.items = [FileInfo(Path(file_info.path))]
+            else:
+                self.items = [FileInfo(Path.home())]
+
+        self.is_multi = (len(self.items) > 1)
+        self.file_info = self.items[0]
+        self.folder_count = sum(1 for it in self.items if getattr(it, "is_dir", False))
+        self.file_count = len(self.items) - self.folder_count
         self.theme = theme
-        self.setWindowTitle(f"{file_info.name} - {_('Properties')}")
-        self.setFixedSize(420, 460)
+
+        if self.is_multi:
+            self.setWindowTitle(f"{_('{n} items selected', n=len(self.items))} - {_('Properties')}")
+        else:
+            self.setWindowTitle(f"{self.file_info.name} - {_('Properties')}")
+
+        self.setFixedSize(430, 480)
         self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
         self.setModal(True)
         self._initial_positioned = False
+
+        self._worker: Optional[FolderSizeWorker] = None
+        self._calc_needed = (self.is_multi or self.file_info.is_dir)
 
         # Blur & theme
         try:
@@ -75,6 +187,9 @@ class FilePropertiesDialog(QDialog):
         self._is_dragging = False
         self._drag_start_pos = None
         self._window_start_pos = None
+
+        self.lbl_val_size: Optional[QLabel] = None
+        self.lbl_val_contents: Optional[QLabel] = None
 
         self._init_ui()
         self._apply_style()
@@ -148,23 +263,56 @@ class FilePropertiesDialog(QDialog):
         icon_box.setFixedSize(56, 56)
         icon_box.setAlignment(Qt.AlignCenter)
         icon_box.setStyleSheet("background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.25); border-radius: 12px;")
-        icon_box.setPixmap(SvgIconHelper.pixmap(self.file_info.icon_name, "#38bdf8", 36))
-        header.addWidget(icon_box)
 
         title_col = QVBoxLayout()
         title_col.setSpacing(3)
-        lbl_name = QLabel(self.file_info.name, content)
-        lbl_name.setObjectName("propTitle")
-        lbl_name.setWordWrap(True)
-        title_col.addWidget(lbl_name)
-        lbl_type = QLabel(self.file_info.file_type, content)
-        lbl_type.setObjectName("propSub")
-        title_col.addWidget(lbl_type)
-        # Path subtitle
-        lbl_path = QLabel(str(self.file_info.path.parent), content)
-        lbl_path.setObjectName("propPath")
-        lbl_path.setWordWrap(True)
-        title_col.addWidget(lbl_path)
+
+        if self.is_multi:
+            if self.folder_count == len(self.items):
+                header_icon = "folder"
+            elif self.file_count == len(self.items):
+                header_icon = "documents"
+            else:
+                header_icon = "layers"
+            icon_box.setPixmap(SvgIconHelper.pixmap(header_icon, "#38bdf8", 36))
+
+            lbl_name = QLabel(_("{n} items selected", n=len(self.items)), content)
+            lbl_name.setObjectName("propTitle")
+            lbl_name.setWordWrap(True)
+            title_col.addWidget(lbl_name)
+
+            lbl_sub = QLabel(f"{self.folder_count} {_('folders')}, {self.file_count} {_('files')}", content)
+            lbl_sub.setObjectName("propSub")
+            title_col.addWidget(lbl_sub)
+
+            parents = {it.path.parent.resolve() for it in self.items if getattr(it, "path", None)}
+            if len(parents) == 1:
+                loc_str = str(list(parents)[0])
+            else:
+                loc_str = _("Multiple locations")
+            lbl_path = QLabel(loc_str, content)
+            lbl_path.setObjectName("propPath")
+            lbl_path.setWordWrap(True)
+            title_col.addWidget(lbl_path)
+        else:
+            icon_box.setPixmap(SvgIconHelper.pixmap(self.file_info.icon_name, "#38bdf8", 36))
+
+            lbl_name = QLabel(self.file_info.name, content)
+            lbl_name.setObjectName("propTitle")
+            lbl_name.setWordWrap(True)
+            title_col.addWidget(lbl_name)
+
+            lbl_type = QLabel(self.file_info.file_type, content)
+            lbl_type.setObjectName("propSub")
+            title_col.addWidget(lbl_type)
+
+            loc_str = str(self.file_info.path.parent) if getattr(self.file_info, "path", None) else ""
+            lbl_path = QLabel(loc_str, content)
+            lbl_path.setObjectName("propPath")
+            lbl_path.setWordWrap(True)
+            title_col.addWidget(lbl_path)
+
+        header.addWidget(icon_box)
         header.addLayout(title_col, 1)
         content_layout.addLayout(header)
 
@@ -184,7 +332,7 @@ class FilePropertiesDialog(QDialog):
         card_layout.setColumnStretch(1, 1)
 
         row = 0
-        def add_prop(label_text: str, val_text: str):
+        def add_prop(label_text: str, val_text: str) -> QLabel:
             nonlocal row
             l = QLabel(label_text, card)
             l.setObjectName("propLabel")
@@ -195,18 +343,26 @@ class FilePropertiesDialog(QDialog):
             card_layout.addWidget(l, row, 0, Qt.AlignTop)
             card_layout.addWidget(v, row, 1, Qt.AlignTop)
             row += 1
+            return v
 
-        add_prop(_("Location:"), str(self.file_info.path.parent))
-        add_prop(_("Size:"), f"{self.file_info.size_str} ({self.file_info.size_bytes:,} bytes)")
-        if self.file_info.is_dir:
-            try:
-                sub_count = len(list(self.file_info.path.iterdir()))
-                add_prop(_("Contents:"), f"{sub_count} {_('items')}")
-            except Exception:
-                add_prop(_("Contents:"), "—")
-        add_prop(_("Modified:"), self.file_info.modified_str)
-        add_prop(_("Permissions:"), self.file_info.permissions)
-        add_prop(_("MIME Type:"), self.file_info.mime_type)
+        if self.is_multi:
+            add_prop(_("Selection:"), f"{len(self.items)} {_('items')}")
+            add_prop(_("Folders:"), f"{self.folder_count} {_('folders')}")
+            add_prop(_("Files:"), f"{self.file_count} {_('files')}")
+            self.lbl_val_size = add_prop(_("Total Size:"), _("Calculating..."))
+            self.lbl_val_contents = add_prop(_("Contents:"), _("Calculating..."))
+            add_prop(_("Location:"), loc_str)
+        else:
+            add_prop(_("Location:"), loc_str)
+            if self.file_info.is_dir:
+                self.lbl_val_size = add_prop(_("Size:"), _("Calculating..."))
+                self.lbl_val_contents = add_prop(_("Contents:"), _("Calculating..."))
+            else:
+                add_prop(_("Size:"), f"{self.file_info.size_str} ({self.file_info.size_bytes:,} bytes)")
+            add_prop(_("Modified:"), self.file_info.modified_str)
+            add_prop(_("Permissions:"), self.file_info.permissions)
+            if not self.file_info.is_dir:
+                add_prop(_("MIME Type:"), self.file_info.mime_type)
 
         content_layout.addWidget(card)
         content_layout.addStretch(1)
@@ -222,6 +378,35 @@ class FilePropertiesDialog(QDialog):
         content_layout.addWidget(btn_close)
 
         layout.addWidget(content, 1)
+
+    def _start_size_worker(self):
+        if not self._calc_needed or self._worker is not None:
+            return
+        targets = [it.path for it in self.items if getattr(it, "path", None)]
+        self._worker = FolderSizeWorker(targets, parent=self)
+        self._worker.finished_calc.connect(self._on_calc_finished)
+        self._worker.start()
+
+    def _on_calc_finished(self, total_bytes: int, files_count: int, dirs_count: int):
+        if hasattr(self, "lbl_val_size") and self.lbl_val_size:
+            self.lbl_val_size.setText(f"{format_file_size(total_bytes)} ({total_bytes:,} bytes)")
+        if hasattr(self, "lbl_val_contents") and self.lbl_val_contents:
+            if files_count == 0 and dirs_count == 0:
+                self.lbl_val_contents.setText(_("0 items"))
+            else:
+                self.lbl_val_contents.setText(
+                    _("{files} files, {folders} folders", files=files_count, folders=dirs_count)
+                )
+
+    def _abort_worker(self):
+        if hasattr(self, "_worker") and self._worker:
+            try:
+                self._worker.abort()
+                if self._worker.isRunning():
+                    self._worker.wait(150)
+            except Exception:
+                pass
+            self._worker = None
 
     def _titlebar_mouse_press(self, event):
         if event.button() == Qt.LeftButton:
@@ -293,6 +478,8 @@ class FilePropertiesDialog(QDialog):
         self.update()
         if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
             self._parent_container.register_child_dialog(self, is_modal=True)
+        if getattr(self, "_calc_needed", False):
+            QTimer.singleShot(0, self._start_size_worker)
 
     def _unregister_from_container(self):
         try:
@@ -302,14 +489,17 @@ class FilePropertiesDialog(QDialog):
             pass
 
     def done(self, r):
+        self._abort_worker()
         self._unregister_from_container()
         super().done(r)
 
     def hideEvent(self, event):
+        self._abort_worker()
         self._unregister_from_container()
         super().hideEvent(event)
 
     def closeEvent(self, event):
+        self._abort_worker()
         self._unregister_from_container()
         super().closeEvent(event)
 
@@ -324,7 +514,6 @@ class FilePropertiesDialog(QDialog):
         text_muted = tokens.get("text_muted", "#94a3b8")
         border = tokens.get("card_border", "rgba(255,255,255,0.12)")
         card_bg = tokens.get("card_bg", "rgba(255,255,255,0.05)")
-        # Titlebar text
         self._tokens = tokens
         if hasattr(self, "btn_close_tb") and self.btn_close_tb:
             icon_col = "#475569" if is_light else "#cbd5e1"
@@ -347,9 +536,7 @@ class FilePropertiesDialog(QDialog):
                     border-color: #b91c1c;
                 }}
             """)
-        # Update subtly on next paint
         self.update()
-        # Apply stylesheet for inner widgets (labels/buttons) — keep transparent root
         self.setStyleSheet(f"""
             QLabel#propTitle {{
                 font-size: 15px;
@@ -513,7 +700,7 @@ def _icon_name_for_path(path: Path) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Modal Backdrop Blur Overlay — Arka Plan Bulanıklık Katmanı
+# Modal Backdrop Blur Overlay
 # ---------------------------------------------------------------------------
 class DialogBackdropBlurOverlay(QWidget):
     """
@@ -679,7 +866,11 @@ class DeleteConfirmDialog(QDialog):
     def __init__(self, files: List, theme=None, parent=None, is_desktop: bool = False):
         super().__init__(parent)
         self.theme = theme
-        self.files = files  # List[FileInfo] or List[Path]
+        from src.vitre_files.operations import FileOperations
+        self.files = [
+            f for f in (files or [])
+            if not FileOperations.is_protected_folder(getattr(f, "path", f))
+        ]  # List[FileInfo] or List[Path]
         self.is_desktop = is_desktop
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -1308,6 +1499,581 @@ class DeleteConfirmDialog(QDialog):
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
             self.reject()
+            return
+        super().keyPressEvent(event)
+
+
+# ---------------------------------------------------------------------------
+# Protected Folder Dialog — frosted glass Lightbox warning
+# ---------------------------------------------------------------------------
+class ProtectedFolderDialog(QDialog):
+    """
+    Silme Koruması Diyaloğu (Protected Folder Lightbox Dialog):
+    Masaüstü, Belgeler, İndirilenler gibi temel sistem klasörlerinin silinmesi engellendiğinde,
+    DeleteConfirmDialog ve AdminAuthDialog ile birebir aynı görsel dilde (buzlu cam arkaplan,
+    frosted glass kart, amber koruma kalkanı simgesi, çip listesi ve açıklama) açılan modern pencere.
+    """
+    def __init__(self, items: List, theme=None, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.items = items or []
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_StyledBackground, False)
+        self.setModal(True)
+
+        self._parent_win = self._resolve_target_window(parent)
+        self._sync_lightbox_geometry()
+
+        try:
+            from src.vitre_shell.core.config import config as shell_config
+            self._blur_enabled = bool(shell_config.get("theme.blur", True))
+        except Exception:
+            self._blur_enabled = True
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            self._tokens = get_theme_tokens(self.theme)
+        except Exception:
+            self._tokens = {
+                "is_light": False,
+                "text_main": "#ffffff",
+                "text_muted": "#94a3b8",
+                "text_secondary": "#cbd5e1",
+                "card_border": "rgba(255,255,255,0.12)",
+                "accent": "#38bdf8",
+                "warning": "#f59e0b"
+            }
+
+        self._is_dragging = False
+        self._drag_start_pos = None
+        self._card_start_pos = None
+        self._blurred_backdrop = None
+        self._backdrop_opacity = 1.0
+        self._anim = None
+
+        self._init_ui()
+        self._apply_style()
+        self._reposition_card()
+
+        if self._parent_win and self._parent_win != self:
+            try:
+                self._parent_win.installEventFilter(self)
+            except Exception:
+                pass
+
+    def _resolve_target_window(self, parent):
+        curr = parent
+        while curr:
+            from src.vitre_shell.window_manager.container import VitreWindowContainer
+            if isinstance(curr, VitreWindowContainer):
+                return curr
+            if hasattr(curr, "isWindow") and curr.isWindow():
+                return curr
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+        return parent.window() if (parent and hasattr(parent, "window")) else parent
+
+    def _sync_lightbox_geometry(self):
+        p = self._parent_win
+        if p and p.isVisible():
+            if hasattr(p, "isWindow") and p.isWindow():
+                self.setGeometry(p.geometry())
+            else:
+                gpos = p.mapToGlobal(QPoint(0, 0))
+                self.setGeometry(QRect(gpos, p.size()))
+        else:
+            try:
+                screen = QApplication.primaryScreen()
+                if screen:
+                    self.setGeometry(screen.geometry())
+                else:
+                    self.resize(1024, 768)
+            except Exception:
+                self.resize(1024, 768)
+
+    def _capture_and_blur_backdrop(self):
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        if not blur_on:
+            self._blurred_backdrop = None
+            return
+
+        desktop = None
+        for w in QApplication.topLevelWidgets():
+            if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
+                desktop = w
+                break
+        if desktop is None and self._parent_win and hasattr(self._parent_win, "window"):
+            cand = self._parent_win.window()
+            if hasattr(cand, "blurred_wallpaper") and cand.blurred_wallpaper:
+                desktop = cand
+
+        bw = None
+        if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
+            bw = desktop.blurred_wallpaper
+        else:
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                if hasattr(SharedBlurProvider, "_cached_pixmap") and SharedBlurProvider._cached_pixmap and not SharedBlurProvider._cached_pixmap.isNull():
+                    bw = SharedBlurProvider._cached_pixmap
+                else:
+                    bw = SharedBlurProvider.get_blurred_pixmap()
+            except Exception:
+                pass
+
+        if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                _crop = SharedBlurProvider.get_slice(QRect(self.mapToGlobal(QPoint(0, 0)), self.size()))
+                if _crop is not None and not _crop.isNull():
+                    self._blurred_backdrop = _crop
+                    return
+            except Exception:
+                pass
+            try:
+                _gpos = self.mapToGlobal(QPoint(0, 0))
+                _dpos = desktop.mapFromGlobal(_gpos) if desktop else _gpos
+                if bw.width() == (desktop.width() if desktop else bw.width()) and bw.height() == (desktop.height() if desktop else bw.height()):
+                    _crop = bw.copy(max(0, _dpos.x()), max(0, _dpos.y()), max(1, self.width()), max(1, self.height()))
+                    if not _crop.isNull():
+                        self._blurred_backdrop = _crop
+                        return
+            except Exception:
+                pass
+
+        try:
+            p = self._parent_win
+            if p and p.isVisible():
+                snap = p.grab()
+                if snap and not snap.isNull():
+                    w, h = snap.width(), snap.height()
+                    current = snap
+                    steps = [(32, 24), (16, 12), (8, 6), (4, 3), (2, 2)]
+                    for step_w, step_h in steps:
+                        current = current.scaled(
+                            QSize(max(1, w // step_w), max(1, h // step_h)),
+                            Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+                        )
+                    self._blurred_backdrop = current.scaled(snap.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                    return
+        except Exception:
+            pass
+
+        self._blurred_backdrop = None
+
+    def get_backdrop_opacity(self) -> float:
+        return getattr(self, "_backdrop_opacity", 1.0)
+
+    def set_backdrop_opacity(self, val: float):
+        self._backdrop_opacity = max(0.0, min(1.0, float(val)))
+        self.update()
+
+    backdrop_opacity = Property(float, get_backdrop_opacity, set_backdrop_opacity)
+
+    def _reposition_card(self):
+        if hasattr(self, "root") and self.root:
+            cx = (self.width() - self.root.width()) // 2
+            cy = (self.height() - self.root.height()) // 2
+            self.root.move(max(10, cx), max(10, cy))
+
+    def _norm_items(self):
+        out = []
+        for it in self.items:
+            if hasattr(it, "display_name"):
+                name = it.display_name
+                path = getattr(it, "path", None)
+            elif hasattr(it, "name"):
+                name = it.name
+                path = getattr(it, "path", None)
+            elif isinstance(it, Path):
+                name = it.name or str(it)
+                path = it
+            else:
+                name = str(it)
+                path = Path(name) if isinstance(name, str) else None
+            out.append((name, path))
+        return out
+
+    def _init_ui(self):
+        self.root = QWidget(self)
+        self.root.setObjectName("protectRoot")
+        self.root.setFixedWidth(470)
+        self.root.setStyleSheet("QWidget#protectRoot { background: transparent; }")
+
+        layout = QVBoxLayout(self.root)
+        layout.setContentsMargins(22, 22, 22, 20)
+        layout.setSpacing(14)
+
+        header = QHBoxLayout()
+        header.setSpacing(14)
+        header.setAlignment(Qt.AlignTop)
+
+        icon_box = QLabel(self.root)
+        icon_box.setFixedSize(46, 46)
+        icon_box.setAlignment(Qt.AlignCenter)
+        icon_box.setStyleSheet(
+            "background: rgba(245, 158, 11, 0.15);"
+            "border: 1.2px solid rgba(245, 158, 11, 0.35);"
+            "border-radius: 12px;"
+        )
+        icon_box.setPixmap(SvgIconHelper.pixmap("shield", "#f59e0b", 24))
+        header.addWidget(icon_box, 0, Qt.AlignTop)
+
+        text_col = QVBoxLayout()
+        text_col.setSpacing(4)
+        text_col.setContentsMargins(0, 0, 0, 0)
+
+        norm = self._norm_items()
+        count = len(norm)
+
+        title_text = _("Delete Protection")
+        self.lbl_title = QLabel(title_text, self.root)
+        self.lbl_title.setObjectName("protectTitle")
+        self.lbl_title.setWordWrap(True)
+        text_col.addWidget(self.lbl_title)
+
+        if count == 1:
+            desc_text = _("'{name}' is a protected system folder and cannot be deleted.").format(name=norm[0][0])
+        else:
+            desc_text = _("Selected folders are protected system folders and cannot be deleted.")
+        self.lbl_desc = QLabel(desc_text, self.root)
+        self.lbl_desc.setObjectName("protectDesc")
+        self.lbl_desc.setWordWrap(True)
+        text_col.addWidget(self.lbl_desc)
+
+        header.addLayout(text_col, 1)
+        layout.addLayout(header)
+
+        # Chips for protected folders
+        if norm:
+            scroll_wrap = QFrame(self.root)
+            scroll_wrap.setObjectName("protectChipsWrap")
+            scroll_wrap.setFixedHeight(58)
+            wrap_layout = QVBoxLayout(scroll_wrap)
+            wrap_layout.setContentsMargins(8, 4, 8, 4)
+            wrap_layout.setSpacing(2)
+
+            scroll = QScrollArea(scroll_wrap)
+            scroll.setObjectName("protectChipsScroll")
+            scroll.setWidgetResizable(True)
+            scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            scroll.setFrameShape(QFrame.NoFrame)
+
+            container = QWidget()
+            container.setStyleSheet("background: transparent;")
+            hbox = QHBoxLayout(container)
+            hbox.setContentsMargins(2, 2, 2, 2)
+            hbox.setSpacing(6)
+
+            for name, path in norm:
+                chip = QWidget(container)
+                chip.setObjectName("protectChip")
+                chip.setFixedHeight(32)
+                chip_layout = QHBoxLayout(chip)
+                chip_layout.setContentsMargins(8, 2, 8, 2)
+                chip_layout.setSpacing(6)
+
+                c_icon = QLabel(chip)
+                c_icon.setFixedSize(16, 16)
+                c_icon.setPixmap(SvgIconHelper.pixmap("folder", "#38bdf8", 16))
+                chip_layout.addWidget(c_icon)
+
+                c_lbl = QLabel(name, chip)
+                c_lbl.setObjectName("protectChipName")
+                chip_layout.addWidget(c_lbl)
+
+                badge_lbl = QLabel(_("System Folder"), chip)
+                badge_lbl.setObjectName("protectBadge")
+                chip_layout.addWidget(badge_lbl)
+
+                hbox.addWidget(chip)
+
+            hbox.addStretch(1)
+            scroll.setWidget(container)
+            wrap_layout.addWidget(scroll)
+            layout.addWidget(scroll_wrap)
+
+        # Info notification banner
+        info_box = QFrame(self.root)
+        info_box.setObjectName("protectInfoBox")
+        info_layout = QHBoxLayout(info_box)
+        info_layout.setContentsMargins(12, 10, 12, 10)
+        info_layout.setSpacing(10)
+
+        info_icon = QLabel(info_box)
+        info_icon.setFixedSize(18, 18)
+        info_icon.setPixmap(SvgIconHelper.pixmap("info", "#38bdf8", 18))
+        info_layout.addWidget(info_icon, 0, Qt.AlignTop)
+
+        info_lbl = QLabel(
+            _("To preserve system stability and data safety, core user directories such as Desktop, Documents, and Downloads cannot be deleted or moved to Trash."),
+            info_box
+        )
+        info_lbl.setObjectName("protectInfoText")
+        info_lbl.setWordWrap(True)
+        info_layout.addWidget(info_lbl, 1)
+
+        layout.addWidget(info_box)
+
+        # Footer action button
+        footer = QHBoxLayout()
+        footer.setSpacing(10)
+        footer.addStretch(1)
+
+        self.btn_ok = QPushButton(_("Understood"), self.root)
+        self.btn_ok.setObjectName("protectOkBtn")
+        self.btn_ok.setCursor(Qt.PointingHandCursor)
+        self.btn_ok.setFixedHeight(36)
+        self.btn_ok.setMinimumWidth(110)
+        self.btn_ok.setDefault(True)
+        self.btn_ok.clicked.connect(self.accept)
+        footer.addWidget(self.btn_ok)
+
+        layout.addLayout(footer)
+
+        try:
+            self.root.adjustSize()
+        except Exception:
+            pass
+
+    def _apply_style(self):
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            tokens = get_theme_tokens(self.theme)
+        except Exception:
+            tokens = self._tokens
+        self._tokens = tokens
+        is_light = tokens.get("is_light", False)
+        text = tokens.get("text_main", "#ffffff" if not is_light else "#0f172a")
+        text_sec = tokens.get("text_secondary", "#cbd5e1" if not is_light else "#475569")
+        chips_bg = "rgba(0,0,0,0.22)" if not is_light else "rgba(0,0,0,0.04)"
+        chip_bg = "rgba(255,255,255,0.07)" if not is_light else "rgba(255,255,255,0.85)"
+        chip_border = "rgba(56, 189, 248, 0.22)" if not is_light else "rgba(2, 132, 199, 0.22)"
+        info_bg = "rgba(56, 189, 248, 0.08)" if not is_light else "rgba(2, 132, 199, 0.08)"
+        info_border = "rgba(56, 189, 248, 0.20)" if not is_light else "rgba(2, 132, 199, 0.20)"
+        btn_bg = "#38bdf8" if not is_light else "#0284c7"
+        btn_hover = "#7dd3fc" if not is_light else "#0369a1"
+        btn_color = "#04131e" if not is_light else "#ffffff"
+
+        self.setStyleSheet(f"""
+            QLabel#protectTitle {{
+                font-size: 16.5px;
+                font-weight: 700;
+                color: {text};
+                border: none;
+            }}
+            QLabel#protectDesc {{
+                font-size: 12.5px;
+                color: {text_sec};
+                border: none;
+            }}
+            QFrame#protectChipsWrap {{
+                background: {chips_bg};
+                border: 1px solid rgba(56, 189, 248, 0.25);
+                border-radius: 10px;
+            }}
+            QScrollArea#protectChipsScroll {{
+                background: transparent;
+                border: none;
+            }}
+            QWidget#protectChip {{
+                background: {chip_bg};
+                border: 1px solid {chip_border};
+                border-radius: 6px;
+            }}
+            QLabel#protectChipName {{
+                color: {text};
+                font-size: 12px;
+                font-weight: 600;
+            }}
+            QLabel#protectBadge {{
+                color: #f59e0b;
+                font-size: 10.5px;
+                font-weight: 600;
+                background: rgba(245, 158, 11, 0.15);
+                border-radius: 4px;
+                padding: 1px 5px;
+            }}
+            QFrame#protectInfoBox {{
+                background: {info_bg};
+                border: 1px solid {info_border};
+                border-radius: 10px;
+            }}
+            QLabel#protectInfoText {{
+                color: {text_sec};
+                font-size: 11.8px;
+                line-height: 1.4;
+            }}
+            QPushButton#protectOkBtn {{
+                background: {btn_bg};
+                border: 1px solid {btn_bg};
+                border-radius: 8px;
+                color: {btn_color};
+                font-size: 13px;
+                font-weight: 700;
+                padding: 0 20px;
+            }}
+            QPushButton#protectOkBtn:hover {{
+                background: {btn_hover};
+                border-color: {btn_hover};
+            }}
+            QPushButton#protectOkBtn:pressed {{
+                opacity: 0.85;
+            }}
+        """)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reposition_card()
+
+    def showEvent(self, event):
+        if getattr(self, "_blurred_backdrop", None) is None:
+            self._capture_and_blur_backdrop()
+        super().showEvent(event)
+        self._sync_lightbox_geometry()
+        self._reposition_card()
+        try:
+            self._anim = QPropertyAnimation(self, b"backdrop_opacity", self)
+            self._anim.setDuration(160)
+            self._anim.setStartValue(0.0)
+            self._anim.setEndValue(1.0)
+            self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._anim.start()
+        except Exception:
+            self._backdrop_opacity = 1.0
+        self.raise_()
+        self.activateWindow()
+
+    def paintEvent(self, event):
+        from PySide6.QtGui import QPainter as _QP, QColor as _QC, QPen
+        from PySide6.QtCore import QRectF as _QRF
+        painter = _QP(self)
+        painter.setRenderHint(_QP.Antialiasing, True)
+        painter.setRenderHint(_QP.SmoothPixmapTransform, True)
+        op = getattr(self, "_backdrop_opacity", 1.0)
+        painter.setOpacity(op)
+
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        is_light = self._tokens.get("is_light", False)
+        tint = _QC(248, 250, 252, 230) if is_light else _QC(15, 20, 30, 235)
+        border = _QC(2, 132, 199, 210) if is_light else _QC(56, 189, 248, 210)
+
+        # 1. Paint frosted glass blurred backdrop
+        if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
+            painter.drawPixmap(self.rect(), self._blurred_backdrop)
+
+            # 2. Acrylic noise grain overlay
+            try:
+                from src.vitre_shell.core.blur import _generate_noise_pixmap
+                noise_pm = _generate_noise_pixmap()
+                if noise_pm and not noise_pm.isNull():
+                    old_op = painter.compositionMode()
+                    painter.setCompositionMode(_QP.CompositionMode_Overlay)
+                    nw = noise_pm.width()
+                    nh = noise_pm.height()
+                    for x in range(0, self.width(), nw):
+                        for y in range(0, self.height(), nh):
+                            painter.drawPixmap(x, y, noise_pm)
+                    painter.setCompositionMode(old_op)
+            except Exception:
+                pass
+
+            # 3. Translucent frosted surface tint
+            surf_color = _QC(241, 245, 249, 110) if is_light else _QC(10, 14, 23, 135)
+            painter.fillRect(self.rect(), surf_color)
+        else:
+            surf_color = _QC(241, 245, 249, 210) if is_light else _QC(10, 14, 23, 215)
+            painter.fillRect(self.rect(), surf_color)
+
+        # 4. Draw frosted glass card behind self.root
+        if hasattr(self, "root") and self.root and self.root.isVisible():
+            rg = self.root.geometry()
+            try:
+                from src.vitre_shell.core.blur import draw_window_background
+                draw_window_background(
+                    painter,
+                    rg,
+                    self.theme,
+                    is_active=True,
+                    tint_color=tint,
+                    border_color=border,
+                    corner_radius=14,
+                    blur_enabled=self._blur_enabled,
+                    border_width=1.5
+                )
+            except Exception:
+                painter.setPen(QPen(border, 1.5))
+                painter.setBrush(tint)
+                painter.drawRoundedRect(_QRF(rg.x() + 0.5, rg.y() + 0.5, rg.width() - 1, rg.height() - 1), 14, 14)
+        painter.end()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if hasattr(self, "root") and self.root:
+                root_geo = QRect(self.root.mapToGlobal(QPoint(0, 0)), self.root.size())
+                if not root_geo.contains(gp):
+                    self.reject()
+                    event.accept()
+                    return
+                else:
+                    self._is_dragging = True
+                    self._drag_start_pos = gp
+                    self._card_start_pos = self.root.pos()
+                    event.accept()
+                    return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            delta = curr - self._drag_start_pos
+            self.root.move(self._card_start_pos + delta)
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._is_dragging = False
+        super().mouseReleaseEvent(event)
+
+    def eventFilter(self, watched, event):
+        if watched == self._parent_win:
+            if event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+                self._sync_lightbox_geometry()
+                self._reposition_card()
+                self.update()
+        return super().eventFilter(watched, event)
+
+    def done(self, r):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().done(r)
+
+    def closeEvent(self, event):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter):
+            self.accept()
             return
         super().keyPressEvent(event)
 

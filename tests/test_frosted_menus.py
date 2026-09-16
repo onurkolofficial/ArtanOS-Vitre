@@ -66,6 +66,41 @@ class TestFrostedMenus(unittest.TestCase):
         self.assertTrue(len(actions) > 0)
         std_menu.deleteLater()
 
+    def test_menu_power_saver_disables_blur(self):
+        """Verify QVitreMenu.is_blur_enabled() returns False when power_profile is 'power-saver'."""
+        from src.vitre_shell.services.battery import battery_service
+        orig_profile = getattr(battery_service, "_power_profile", "balanced")
+        try:
+            config.set("theme.blurEnabled", True)
+            battery_service._power_profile = "power-saver"
+            menu = QVitreMenu()
+            self.assertFalse(menu.is_blur_enabled())
+        finally:
+            battery_service._power_profile = orig_profile
+
+    def test_menu_add_action_safe_invocation(self):
+        """Verify parameterless and parameterized callbacks execute cleanly via add_action."""
+        called = []
+        menu = QVitreMenu()
+        act1 = menu.add_action("Launch App", lambda: called.append("app_launched"))
+        act2 = menu.add_action("Toggle Item", lambda checked: called.append(f"toggle_{checked}"))
+
+        act1.trigger()
+        act2.trigger()
+        self.app.processEvents()
+
+        self.assertIn("app_launched", called)
+        self.assertTrue(any(x.startswith("toggle_") for x in called))
+
+    def test_cursor_service_stop_animation_restores_cursor(self):
+        """Verify start and stop app launch animation properly manages override cursors."""
+        from src.vitre_shell.services.cursor_service import cursor_service
+        cursor_service.start_app_launch_animation(duration_ms=1000, app_name="test-app")
+        self.assertTrue(cursor_service.is_animating)
+        cursor_service.stop_app_launch_animation()
+        self.assertFalse(cursor_service.is_animating)
+        self.assertIsNone(QApplication.overrideCursor())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -158,7 +158,7 @@ class PlacesSidebar(QFrame):
         places = [
             ("home", _("Home"), "home", home),
             ("desktop", _("Desktop"), "display", user_dirs.get("desktop", home / "Desktop")),
-            ("documents", _("Documents"), "file_text", user_dirs.get("documents", home / "Documents")),
+            ("documents", _("Documents"), "documents", user_dirs.get("documents", home / "Documents")),
             ("downloads", _("Downloads"), "download", user_dirs.get("downloads", home / "Downloads")),
             ("music", _("Music"), "audio", user_dirs.get("music", home / "Music")),
             ("pictures", _("Pictures"), "image", user_dirs.get("pictures", home / "Pictures")),

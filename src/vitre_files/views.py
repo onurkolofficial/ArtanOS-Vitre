@@ -73,6 +73,7 @@ class FileGridCard(QFrame):
         self.setToolTip(self.file_info.get_tooltip_text())
 
         self._is_selected = False
+        self._is_cut = False
         self._is_renaming = False
         self._drag_start_pos: Optional[QPoint] = None
         self._icon_size: IconSize = IconSize.MEDIUM
@@ -141,6 +142,26 @@ class FileGridCard(QFrame):
 
     def is_selected(self) -> bool:
         return self._is_selected
+
+    def set_cut(self, is_cut: bool):
+        self._is_cut = is_cut
+        self.setProperty("cut", is_cut)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        try:
+            if is_cut:
+                from PySide6.QtWidgets import QGraphicsOpacityEffect
+                eff = QGraphicsOpacityEffect(self)
+                eff.setOpacity(0.50)
+                self.setGraphicsEffect(eff)
+            else:
+                self.setGraphicsEffect(None)
+        except Exception:
+            pass
+        self.update()
+
+    def is_cut(self) -> bool:
+        return self._is_cut
 
     def start_rename(self):
         """Activates inline rename box directly over the card."""
@@ -373,6 +394,9 @@ class FileGridCard(QFrame):
         hover_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
         sel_bg = "rgba(56, 189, 248, 0.20)"
         sel_border = "#38bdf8"
+        cut_bg = "rgba(15, 23, 42, 0.25)" if is_light else "rgba(0, 0, 0, 0.60)"
+        cut_sel_bg = "rgba(15, 23, 42, 0.35)" if is_light else "rgba(15, 23, 42, 0.85)"
+        cut_border = "#0284c7" if is_light else "#38bdf8"
         edit_bg = "rgba(255, 255, 255, 0.95)" if is_light else "rgba(15, 23, 42, 0.90)"
         f_size = "11.5px"
         pix_dim = 38
@@ -397,6 +421,18 @@ class FileGridCard(QFrame):
             QFrame#fileGridCard[selected="true"] {{
                 background: {sel_bg};
                 border: 1.5px solid {sel_border};
+            }}
+            QFrame#fileGridCard[cut="true"] {{
+                background: {cut_bg};
+                border: 1.5px dashed {cut_border};
+            }}
+            QFrame#fileGridCard[cut="true"]:hover {{
+                background: {cut_sel_bg};
+                border: 1.5px dashed {cut_border};
+            }}
+            QFrame#fileGridCard[cut="true"][selected="true"] {{
+                background: {cut_sel_bg};
+                border: 1.5px dashed {cut_border};
             }}
             QFrame#fileGridCard[drag_over="true"] {{
                 background: rgba(56, 189, 248, 0.35);
@@ -534,8 +570,14 @@ class FilesGridView(QScrollArea):
             self.grid_layout.addWidget(card, i // cols, i % cols)
             self._cards.append(card)
 
-        # Empty state is now handled by centered overlay in FilesContentWidget
-        # (previous inline label removed to allow proper vertical centering)
+        if hasattr(self, "_cut_paths") and self._cut_paths:
+            self.update_cut_items(list(self._cut_paths))
+
+    def update_cut_items(self, cut_paths: List[Path]):
+        self._cut_paths = {p.resolve() for p in cut_paths}
+        for card in self._cards:
+            is_cut = (card.file_info.path.resolve() in self._cut_paths)
+            card.set_cut(is_cut)
 
     def _on_items_dropped(self, sources: List[Path], dest: Path):
         self.items_moved.emit(sources, dest)
@@ -1251,6 +1293,32 @@ class FilesListView(QTableWidget):
             self.setItem(row, 3, size_item)
 
             self.setRowHeight(row, row_h)
+
+        if hasattr(self, "_cut_paths") and self._cut_paths:
+            self.update_cut_items(list(self._cut_paths))
+
+    def update_cut_items(self, cut_paths: List[Path]):
+        self._cut_paths = {p.resolve() for p in cut_paths}
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+        cut_bg = QColor(15, 23, 42, 60) if is_light else QColor(0, 0, 0, 140)
+        default_bg = QColor(0, 0, 0, 0)
+        dim_fg = QColor("#64748b" if is_light else "#94a3b8")
+        norm_fg = QColor("#0f172a" if is_light else "#ffffff")
+
+        for r in range(self.rowCount()):
+            name_item = self.item(r, 0)
+            if name_item:
+                fi = name_item.data(Qt.UserRole)
+                if fi:
+                    is_cut = (fi.path.resolve() in self._cut_paths)
+                    bg = cut_bg if is_cut else default_bg
+                    fg = dim_fg if is_cut else norm_fg
+                    for c in range(self.columnCount()):
+                        ci = self.item(r, c)
+                        if ci:
+                            ci.setBackground(bg)
+                            ci.setForeground(fg)
 
     def _on_double_click(self, item: QTableWidgetItem):
         fi = self.item(item.row(), 0).data(Qt.UserRole)

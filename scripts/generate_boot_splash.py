@@ -26,7 +26,7 @@ def generate_boot_logo(output_path: Path):
     """
     Generates high-definition centered Artan Linux branding logo with glow.
     """
-    width = 340
+    width = 334
     height = 100
     img = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
@@ -65,7 +65,7 @@ def generate_boot_logo(output_path: Path):
     font_sub.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font_sub)
     painter.setPen(QColor("#38bdf8"))
-    painter.drawText(256, 62, "OS")
+    painter.drawText(250, 62, "OS")
 
     painter.end()
     output_path.parent.mkdir(parents=True, exist_ok=True)

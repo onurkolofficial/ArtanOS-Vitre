@@ -208,7 +208,7 @@ class TestVitreFiles(unittest.TestCase):
         # Standalone window
         win = VitreFilesWindow(initial_path=self.temp_dir)
         self.assertIsNotNone(win)
-        self.assertTrue("Files" in win.windowTitle() or "Vitre" in win.windowTitle())
+        self.assertTrue(any(k in win.windowTitle() for k in ("Files", "Vitre", "Dosyalar")))
 
     def test_toolbar_navigation_icons_and_views_translucency(self):
         """Tests that toolbar navigation buttons use chevron_left (<), chevron_right (>), and views are translucent."""
@@ -686,7 +686,241 @@ class TestVitreFiles(unittest.TestCase):
         finally:
             win.deleteLater()
 
+    def test_documents_flat_svg_icon(self):
+        """Tests that Belgeler / Documents in sidebar uses the flat vector SVG icon."""
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+        self.assertIn("documents", SvgIconHelper.SVGS)
+        svg_content = SvgIconHelper.SVGS["documents"]
+        # Flat SVG uses stroke="{stroke}" and does not have hardcoded badges or TXT labels
+        self.assertIn('{stroke}', svg_content)
+        self.assertNotIn('TXT', svg_content)
+
+        sidebar = PlacesSidebar()
+        self.assertIn("documents", sidebar._nav_buttons)
+        btn = sidebar._nav_buttons["documents"]
+        self.assertEqual(btn.property("icon_name"), "documents")
+        self.assertFalse(btn.icon().isNull())
+
+    def test_core_folders_delete_protection(self):
+        """Tests that core folders (Desktop, Documents, etc.) are protected from deletion."""
+        home = Path.home()
+        self.assertTrue(FileOperations.is_protected_folder(home / "Desktop"))
+        self.assertTrue(FileOperations.is_protected_folder(home / "Documents"))
+        self.assertTrue(FileOperations.is_protected_folder(home / "Masaüstü"))
+        self.assertTrue(FileOperations.is_protected_folder(home / "Belgeler"))
+        self.assertTrue(FileOperations.is_protected_folder(home))
+
+        # A user file inside a folder is NOT a protected folder
+        self.assertFalse(FileOperations.is_protected_folder(self.file_txt))
+
+        # Attempting to delete a protected folder must fail and do nothing
+        ok = FileOperations.trash_or_delete_items([home / "Desktop"])
+        self.assertFalse(ok)
+
+    def test_cut_items_darken_and_highlight(self):
+        """Tests that Cut (Ctrl+X) sets darkened and dimmed visual highlight, and Esc clears it."""
+        win = VitreFilesWindow(initial_path=self.temp_dir)
+        try:
+            widget = win.content_widget
+            # Select first card
+            cards = widget.grid_view._cards
+            self.assertTrue(len(cards) > 0)
+            target_card = cards[0]
+            widget.grid_view._selected_items = [target_card.file_info]
+            target_card.set_selected(True)
+
+            # Trigger Cut
+            widget._action_cut()
+            self.assertTrue(clipboard.is_cut)
+            self.assertIn(target_card.file_info.path.resolve(), [p.resolve() for p in clipboard.items])
+
+            # Card must have cut property and graphics effect (dimmed/darkened)
+            self.assertTrue(target_card.property("cut"))
+            self.assertTrue(target_card.is_cut())
+            self.assertIsNotNone(target_card.graphicsEffect())
+
+            # Esc key press cancels cut
+            from PySide6.QtGui import QKeyEvent
+            from PySide6.QtCore import QEvent
+            esc_ev = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)
+            widget.keyPressEvent(esc_ev)
+
+            self.assertFalse(clipboard.is_cut)
+            self.assertFalse(target_card.property("cut"))
+            self.assertFalse(target_card.is_cut())
+            self.assertIsNone(target_card.graphicsEffect())
+        finally:
+            win.deleteLater()
+
+    def test_desktop_shortcut_cut_highlight_and_clipboard(self):
+        """Tests that Desktop shortcuts support cut (Ctrl+X) darkening/dimming and clipboard sync."""
+        from src.vitre_shell.widgets import DesktopShortcutItem, DesktopShortcutsLayer
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        from src.vitre_shell.core.event_bus import bus
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtCore import QEvent
+
+        theme = Theme(config)
+        test_file = self.temp_dir / "test_desktop_item.txt"
+        test_file.write_text("hello", encoding="utf-8")
+
+        layer = DesktopShortcutsLayer(bridge=None, theme=theme, desktop_dir=self.temp_dir)
+        try:
+            btn = next((b for b in layer.buttons if b.file_path and b.file_path.resolve() == test_file.resolve()), None)
+            self.assertIsNotNone(btn, "Shortcut for test_desktop_item.txt should exist")
+
+            # 1. Test direct set_cut
+            self.assertFalse(btn.is_cut())
+            btn.set_cut(True)
+            self.assertTrue(btn.is_cut())
+            self.assertTrue(btn.property("cut"))
+            self.assertIsNotNone(btn.graphicsEffect())
+            self.assertAlmostEqual(btn.graphicsEffect().opacity(), 0.50, places=2)
+
+            btn.set_cut(False)
+            self.assertFalse(btn.is_cut())
+            self.assertFalse(btn.property("cut"))
+            self.assertIsNone(btn.graphicsEffect())
+
+            # 2. Test layer._action_cut
+            layer.clear_selection()
+            layer.select_button(btn)
+            layer._action_cut()
+
+            self.assertTrue(clipboard.is_cut)
+            self.assertIn(test_file.resolve(), [p.resolve() for p in clipboard.items])
+            self.assertTrue(btn.is_cut())
+            self.assertTrue(btn.property("cut"))
+
+            # 3. Test Escape cancellation
+            esc_ev = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)
+            layer.keyPressEvent(esc_ev)
+
+            self.assertFalse(clipboard.is_cut)
+            self.assertFalse(btn.is_cut())
+            self.assertFalse(btn.property("cut"))
+
+            # 4. Test bus reactivity (e.g. cut from Vitre Files)
+            clipboard.set_cut([test_file])
+            bus.emit("clipboard_changed", {"is_cut": True, "items": [test_file]})
+            self.assertTrue(btn.is_cut())
+
+            clipboard.clear()
+            bus.emit("clipboard_changed", {"is_cut": False, "items": []})
+            self.assertFalse(btn.is_cut())
+        finally:
+            layer.deleteLater()
+
+    def test_protected_folder_dialog(self):
+        """Tests that ProtectedFolderDialog initializes correctly with backdrop blur and expected widgets."""
+        from src.vitre_files.dialogs import ProtectedFolderDialog
+        home = Path.home()
+        protected_list = [home / "Desktop", home / "Documents"]
+
+        win = VitreFilesWindow(initial_path=self.temp_dir)
+        try:
+            theme = getattr(win, "theme", getattr(win.content_widget, "theme", None))
+            dlg = ProtectedFolderDialog(protected_list, theme=theme, parent=win)
+            self.assertEqual(dlg.windowFlags() & Qt.FramelessWindowHint, Qt.FramelessWindowHint)
+            self.assertTrue(dlg.isModal())
+            self.assertTrue(dlg.testAttribute(Qt.WA_TranslucentBackground))
+
+            # Verify widgets in card
+            self.assertIsNotNone(dlg.root)
+            self.assertEqual(dlg.lbl_title.text(), _("Delete Protection"))
+            self.assertTrue(len(dlg.lbl_desc.text()) > 0)
+            self.assertIsNotNone(dlg.btn_ok)
+            self.assertEqual(dlg.btn_ok.text(), _("Understood"))
+
+            # Verify dismiss logic
+            dlg.accept()
+            self.assertEqual(dlg.result(), ProtectedFolderDialog.Accepted)
+            dlg.deleteLater()
+        finally:
+            win.deleteLater()
+
+    def test_folder_size_worker(self):
+        """Tests FolderSizeWorker recursive directory calculation and abort logic."""
+        from src.vitre_files.dialogs import FolderSizeWorker
+        
+        # Populate sub_dir with files and subfolder
+        nested = self.sub_dir / "Nested"
+        nested.mkdir()
+        (nested / "nested_file.bin").write_bytes(b"A" * 500)
+        (self.sub_dir / "sub_file.bin").write_bytes(b"B" * 300)
+        
+        results = []
+        worker = FolderSizeWorker([self.sub_dir])
+        worker.finished_calc.connect(lambda b, f, d: results.append((b, f, d)))
+        worker.run()  # run directly in test thread for deterministic check
+
+        self.assertEqual(len(results), 1)
+        total_b, count_f, count_d = results[0]
+        self.assertEqual(total_b, 800)
+        self.assertEqual(count_f, 2)
+        self.assertEqual(count_d, 1)
+
+        # Test abort
+        worker_abort = FolderSizeWorker([self.sub_dir])
+        worker_abort.abort()
+        results_aborted = []
+        worker_abort.finished_calc.connect(lambda b, f, d: results_aborted.append((b, f, d)))
+        worker_abort.run()
+        self.assertEqual(len(results_aborted), 0)
+
+    def test_file_properties_dialog_single_folder(self):
+        """Tests FilePropertiesDialog for single folder showing initial Calculating state and updating on finish."""
+        from src.vitre_files.dialogs import FilePropertiesDialog
+        (self.sub_dir / "f1.txt").write_text("12345", encoding="utf-8")
+
+        dlg = FilePropertiesDialog(FileInfo(self.sub_dir))
+        try:
+            self.assertFalse(dlg.is_multi)
+            self.assertTrue(dlg.file_info.is_dir)
+            self.assertEqual(dlg.folder_count, 1)
+            self.assertEqual(dlg.file_count, 0)
+            self.assertIsNotNone(dlg.lbl_val_size)
+            self.assertIsNotNone(dlg.lbl_val_contents)
+            self.assertEqual(dlg.lbl_val_size.text(), _("Calculating..."))
+            self.assertEqual(dlg.lbl_val_contents.text(), _("Calculating..."))
+
+            # Simulate worker finish
+            dlg._on_calc_finished(5000, 3, 2)
+            self.assertIn("5,000", dlg.lbl_val_size.text())
+            self.assertIn("3", dlg.lbl_val_contents.text())
+            self.assertIn("2", dlg.lbl_val_contents.text())
+        finally:
+            dlg.deleteLater()
+
+    def test_file_properties_dialog_multi_selection(self):
+        """Tests FilePropertiesDialog multi-selection counting folders, files, and calculating total size."""
+        from src.vitre_files.dialogs import FilePropertiesDialog
+        items = [
+            FileInfo(self.sub_dir),
+            FileInfo(self.file_txt),
+            FileInfo(self.file_py)
+        ]
+        dlg = FilePropertiesDialog(items)
+        try:
+            self.assertTrue(dlg.is_multi)
+            self.assertEqual(len(dlg.items), 3)
+            self.assertEqual(dlg.folder_count, 1)  # "sadece klasör sayısı"
+            self.assertEqual(dlg.file_count, 2)
+            self.assertIsNotNone(dlg.lbl_val_size)
+            self.assertIsNotNone(dlg.lbl_val_contents)
+            self.assertEqual(dlg.lbl_val_size.text(), _("Calculating..."))
+            self.assertEqual(dlg.lbl_val_contents.text(), _("Calculating..."))
+
+            dlg._on_calc_finished(123456, 2, 1)
+            self.assertIn("123,456", dlg.lbl_val_size.text())
+            self.assertIn("2", dlg.lbl_val_contents.text())
+            self.assertIn("1", dlg.lbl_val_contents.text())
+        finally:
+            dlg.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()
+
 

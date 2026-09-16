@@ -8,7 +8,7 @@ import sys
 import shutil
 import subprocess
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, Set, Union
 
 from PySide6.QtCore import QObject, Signal
 
@@ -106,8 +106,121 @@ class FileOperations(QObject):
             return cls.copy_items(clipboard.items, dest_dir)
 
     @classmethod
+    def get_protected_paths(cls) -> Set[Path]:
+        """
+        Returns a set of resolved paths for core system and user directories that must not be deleted.
+        Includes Home, root drives, system trash, and default user folders (Desktop, Documents, etc.).
+        """
+        protected = set()
+        try:
+            home = Path.home().resolve()
+            protected.add(home)
+
+            # Filesystem root / drives
+            if sys.platform == "win32":
+                sys_drive = Path(os.getenv("SystemDrive", "C:") + "\\").resolve()
+                protected.add(sys_drive)
+                try:
+                    import ctypes, string
+                    bitmask = ctypes.windll.kernel32.GetLogicalDrives()
+                    for i, letter in enumerate(string.ascii_uppercase):
+                        if bitmask & (1 << i):
+                            protected.add(Path(f"{letter}:\\").resolve())
+                except Exception:
+                    pass
+            else:
+                protected.add(Path("/").resolve())
+
+            # Trash
+            trash_dir = Path(os.path.expanduser("~/.local/share/Trash")).resolve()
+            trash_files = Path(os.path.expanduser("~/.local/share/Trash/files")).resolve()
+            protected.add(trash_dir)
+            protected.add(trash_files)
+
+            # Standard user directories from ensure_default_user_folders
+            user_dirs = ensure_default_user_folders(home)
+            for p in user_dirs.values():
+                protected.add(Path(p).resolve())
+
+            # Canonical names in English and Turkish under Home
+            standard_names = [
+                "Desktop", "Masaüstü", "Masaustu",
+                "Documents", "Belgeler",
+                "Downloads", "İndirilenler", "Indirilenler",
+                "Music", "Müzik", "Muzik",
+                "Pictures", "Resimler", "Görseller",
+                "Videos", "Videolar",
+                "Templates", "Şablonlar", "Sablonlar",
+                "Public", "Genel", "Paylaşılan"
+            ]
+            for name in standard_names:
+                protected.add((home / name).resolve())
+        except Exception:
+            pass
+        return protected
+
+    @classmethod
+    def is_protected_folder(cls, path: Union[Path, str]) -> bool:
+        """
+        Returns True if the given path is a protected core system or user folder (e.g. Desktop, Documents).
+        Such folders are shielded from accidental deletion.
+        """
+        if not path:
+            return False
+        try:
+            p = Path(path).resolve()
+
+            # Check if root of drive / filesystem
+            if p == p.parent:
+                return True
+            if sys.platform == "win32" and len(p.parts) == 1:
+                return True
+
+            home = Path.home().resolve()
+            if p == home:
+                return True
+
+            # If directly under home, check if it's one of the standard core folders
+            try:
+                if p.parent.resolve() == home:
+                    norm_name = p.name.strip().lower().replace("i\u0307", "i")
+                    core_names = {
+                        "desktop", "masaüstü", "masaustu",
+                        "documents", "belgeler", "dokumente", "documentos",
+                        "downloads", "indirilenler", "telechargements", "descargas",
+                        "music", "müzik", "muzik", "musik",
+                        "pictures", "resimler", "görseller", "bilder", "images",
+                        "videos", "videolar", "vidéos",
+                        "templates", "şablonlar", "sablonlar",
+                        "public", "genel", "paylaşılan"
+                    }
+                    if norm_name in core_names:
+                        return True
+            except Exception:
+                pass
+
+            # Full check against protected paths
+            for prot in cls.get_protected_paths():
+                try:
+                    if p == prot:
+                        return True
+                    if sys.platform == "win32" and str(p).lower() == str(prot).lower():
+                        return True
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return False
+
+    @classmethod
     def trash_or_delete_items(cls, items: List[Path], permanent: bool = False) -> bool:
         try:
+            # Filter out protected system / core user folders (Desktop, Documents, etc.)
+            filtered_items = [p for p in items if not cls.is_protected_folder(p)]
+            if not filtered_items:
+                return False
+            items = filtered_items
+
             trash_dir = Path(os.path.expanduser("~/.local/share/Trash/files"))
             trash_dir.mkdir(parents=True, exist_ok=True)
 

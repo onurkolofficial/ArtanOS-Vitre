@@ -185,7 +185,7 @@ class FileInfo:
         title = self.display_name
         if self.is_dir and title != self.name:
             title = f"{self.display_name} ({self.name})"
-        return f"{title}\n{_('Type')}: {self.file_type}\n{_('Size')}: {self.size_str}\n{_('Modified')}: {self.modified_str}"
+        return f"{title}\n{_('Type')}: {self.file_type}\n{_('Size')}: {self.size_str}\n{_('Modified Date')}: {self.modified_str}"
 
     def _load_metadata(self):
         try:
