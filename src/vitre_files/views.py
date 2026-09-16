@@ -98,6 +98,10 @@ class FileGridCard(QFrame):
         self._is_cut = False
         self._is_renaming = False
         self._drag_start_pos: Optional[QPoint] = None
+        self._ctrl_at_press: bool = False
+        self._shift_at_press: bool = False
+        self._was_selected_at_press: bool = False
+        self._has_dragged: bool = False
         self._icon_size: IconSize = IconSize.MEDIUM
         self.no_drag_scroll = True
 
@@ -134,6 +138,7 @@ class FileGridCard(QFrame):
         self.icon_lbl.setFixedSize(44, 44)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.icon_lbl.setAttribute(Qt.WA_TranslucentBackground, True)
         layout.addWidget(self.icon_lbl, 0, Qt.AlignCenter)
 
         # 2. Text Label
@@ -143,6 +148,7 @@ class FileGridCard(QFrame):
         self.name_lbl.setWordWrap(True)
         self.name_lbl.setMaximumHeight(32)
         self.name_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.name_lbl.setAttribute(Qt.WA_TranslucentBackground, True)
         layout.addWidget(self.name_lbl, 1, Qt.AlignHCenter)
 
         # 3. Inline Edit (Hidden by default)
@@ -158,8 +164,10 @@ class FileGridCard(QFrame):
     def set_selected(self, selected: bool):
         self._is_selected = selected
         self.setProperty("selected", selected)
-        self.style().unpolish(self)
-        self.style().polish(self)
+        if hasattr(self, "name_lbl"):
+            font = self.name_lbl.font()
+            font.setBold(selected)
+            self.name_lbl.setFont(font)
         self.update()
 
     def is_selected(self) -> bool:
@@ -168,8 +176,6 @@ class FileGridCard(QFrame):
     def set_cut(self, is_cut: bool):
         self._is_cut = is_cut
         self.setProperty("cut", is_cut)
-        self.style().unpolish(self)
-        self.style().polish(self)
         try:
             if is_cut:
                 from PySide6.QtWidgets import QGraphicsOpacityEffect
@@ -184,6 +190,58 @@ class FileGridCard(QFrame):
 
     def is_cut(self) -> bool:
         return self._is_cut
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+
+        card_rect = self.rect().adjusted(1, 1, -1, -1)
+        accent = getattr(self.theme, "accent", None) if self.theme else None
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+        if not accent:
+            accent = "#0284c7" if is_light else "#38bdf8"
+
+        is_selected = self._is_selected or (self.property("selected") is True)
+        is_cut = self._is_cut or (self.property("cut") is True)
+        is_drag_over = self.property("drag_over") is True
+        is_hover = self.underMouse()
+        is_foc = self.hasFocus() or is_selected
+
+        if is_drag_over:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.35)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_cut:
+            fill_col = QColor(15, 23, 42, 60 if is_light else 160)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_selected or is_foc:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.35 if is_hover else 0.25)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_hover:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.12)
+            border_col = QColor(accent)
+            border_col.setAlphaF(0.35)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(border_col, 1.5))
+            painter.drawRoundedRect(card_rect, 8, 8)
 
     def start_rename(self):
         """Activates inline rename box directly over the card."""
@@ -241,8 +299,17 @@ class FileGridCard(QFrame):
             self.parent_view.setFocus()
 
         if event.button() == Qt.LeftButton:
-            self._drag_start_pos = event.pos()
-            self.clicked.emit(self.file_info, event)
+            self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            self._ctrl_at_press = bool(event.modifiers() & Qt.ControlModifier)
+            self._shift_at_press = bool(event.modifiers() & Qt.ShiftModifier)
+            self._was_selected_at_press = self._is_selected
+            self._has_dragged = False
+
+            if self._ctrl_at_press or self._shift_at_press:
+                self.clicked.emit(self.file_info, event)
+            else:
+                if not self._was_selected_at_press:
+                    self.clicked.emit(self.file_info, event)
             event.accept()
             return
         elif event.button() == Qt.RightButton:
@@ -263,7 +330,12 @@ class FileGridCard(QFrame):
             self.start_rename()
             event.accept()
             return
-        if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not self._is_renaming:
+        if event.key() == Qt.Key.Key_F5 and not self._is_renaming:
+            if self.parent_view and hasattr(self.parent_view, "request_refresh"):
+                self.parent_view.request_refresh.emit()
+                event.accept()
+                return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key_Enter) and not self._is_renaming:
             self.double_clicked.emit(self.file_info)
             event.accept()
             return
@@ -295,33 +367,41 @@ class FileGridCard(QFrame):
             return
 
         if (event.buttons() & Qt.LeftButton) and self._drag_start_pos:
-            if (event.pos() - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
-                # Collect selected files
+            cur_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if (cur_pos - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
+                self._drag_start_pos = None
+                self._has_dragged = True
+                self._was_selected_at_press = False
+
+                # Collect all selected files
                 selected_files = []
                 if self.parent_view and hasattr(self.parent_view, "get_selected_files"):
                     selected_files = self.parent_view.get_selected_files()
-                if not selected_files or self.file_info not in selected_files:
+                if not selected_files or not any(fi.path.resolve() == self.file_info.path.resolve() for fi in selected_files):
                     selected_files = [self.file_info]
 
-                paths = [str(fi.path.resolve()) for fi in selected_files]
+                paths = [str(fi.path.resolve()) for fi in selected_files if hasattr(fi, "path") and fi.path.exists()]
+                if not paths:
+                    return
 
                 drag = QDrag(self)
                 mime = QMimeData()
                 mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
                 mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
-                mime.setText(json.dumps(paths))
+                mime.setText("\n".join(paths))
                 drag.setMimeData(mime)
 
                 # Icon badge
                 if len(selected_files) > 1:
                     pix = SvgIconHelper.pixmap("package", "#38bdf8", 36)
                     p = QPainter(pix)
+                    p.setRenderHint(QPainter.Antialiasing)
                     p.setBrush(QBrush(QColor("#0284c7")))
                     p.setPen(QPen(QColor("#ffffff"), 1))
-                    p.drawEllipse(18, 0, 16, 16)
-                    p.setFont(QFont("Segoe UI", 8, QFont.Bold))
+                    p.drawEllipse(18, 0, 18, 18)
+                    p.setFont(QFont("Segoe UI", 9, QFont.Bold))
                     p.setPen(QColor("#ffffff"))
-                    p.drawText(QRect(18, 0, 16, 16), Qt.AlignCenter, str(len(selected_files)))
+                    p.drawText(QRect(18, 0, 18, 18), Qt.AlignCenter, str(len(selected_files)))
                     p.end()
                 else:
                     pix = SvgIconHelper.pixmap(self.file_info.icon_name, "#38bdf8", 36)
@@ -329,11 +409,26 @@ class FileGridCard(QFrame):
                 drag.setPixmap(pix)
                 drag.setHotSpot(QPoint(18, 18))
                 drag.exec(Qt.CopyAction | Qt.MoveAction)
-                self._drag_start_pos = None
                 if self.parent_view and hasattr(self.parent_view, "request_refresh"):
                     self.parent_view.request_refresh.emit()
                 return
         super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            self._drag_start_pos = None
+            if not getattr(self, "_has_dragged", False):
+                if not getattr(self, "_ctrl_at_press", False) and not getattr(self, "_shift_at_press", False):
+                    if getattr(self, "_was_selected_at_press", False):
+                        # User clicked without dragging on an already-selected card -> select only this one
+                        self.clicked.emit(self.file_info, event)
+            self._has_dragged = False
+            self._was_selected_at_press = False
+            self._ctrl_at_press = False
+            self._shift_at_press = False
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def _extract_drag_paths(self, mime: QMimeData) -> List[Path]:
         paths = []
@@ -349,22 +444,26 @@ class FileGridCard(QFrame):
             try:
                 paths = [Path(p) for p in json.loads(mime.text())]
             except Exception:
-                paths = [Path(mime.text())]
+                lines = [line.strip() for line in mime.text().splitlines() if line.strip()]
+                paths = [Path(line) for line in lines]
         return [p for p in paths if p.exists()]
 
-    def _can_accept_drop(self, mime: QMimeData) -> bool:
+    def _get_valid_drop_sources(self, mime: QMimeData) -> List[Path]:
         if not self.file_info.is_dir:
-            return False
+            return []
         sources = self._extract_drag_paths(mime)
         if not sources:
-            return False
+            return []
         target_res = self.file_info.path.resolve()
+        valid = []
         for src in sources:
             src_res = src.resolve()
-            # Cannot drop onto self or onto own parent/child
-            if src_res == target_res or target_res.is_relative_to(src_res) or src_res.parent == target_res:
-                return False
-        return True
+            if src_res != target_res and not target_res.is_relative_to(src_res) and src_res.parent != target_res:
+                valid.append(src)
+        return valid
+
+    def _can_accept_drop(self, mime: QMimeData) -> bool:
+        return bool(self._get_valid_drop_sources(mime))
 
     def dragEnterEvent(self, event: QDragEnterEvent):
         if self._can_accept_drop(event.mimeData()):
@@ -395,14 +494,13 @@ class FileGridCard(QFrame):
         self.style().polish(self)
         self.update()
 
-        if self._can_accept_drop(event.mimeData()):
-            sources = self._extract_drag_paths(event.mimeData())
-            if sources:
-                ok = FileOperations.move_items(sources, self.file_info.path, is_async=True)
-                if ok:
-                    self.items_dropped.emit(sources, self.file_info.path)
-                event.acceptProposedAction()
-                return
+        valid_sources = self._get_valid_drop_sources(event.mimeData())
+        if valid_sources:
+            ok = FileOperations.move_items(valid_sources, self.file_info.path, is_async=True)
+            if ok:
+                self.items_dropped.emit(valid_sources, self.file_info.path)
+            event.acceptProposedAction()
+            return
         super().dropEvent(event)
 
     def update_theme(self, theme=None):
@@ -443,11 +541,14 @@ class FilesGridView(QScrollArea):
         self.setFrameShape(QFrame.NoFrame)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFocusPolicy(Qt.StrongFocus)
+        self.setAcceptDrops(True)
         self.no_drag_scroll = True
+        self.current_path: Optional[Path] = None
 
         if self.viewport():
             self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
             self.viewport().setAutoFillBackground(False)
+            self.viewport().setAcceptDrops(True)
             self.viewport().no_drag_scroll = True
 
         self._files: List[FileInfo] = []
@@ -555,8 +656,16 @@ class FilesGridView(QScrollArea):
                 finally:
                     self.setUpdatesEnabled(True)
 
-    def set_files(self, files: List[FileInfo]):
+    def set_current_path(self, path: Optional[Path]):
+        self.current_path = Path(path).resolve() if path else None
+
+    def set_files(self, files: List[FileInfo], current_path: Optional[Path] = None):
         self._files = files
+        if current_path:
+            self.set_current_path(current_path)
+        elif files and hasattr(files[0], "path") and files[0].path:
+            self.set_current_path(files[0].path.parent)
+
         self._selected_items.clear()
         self.selection_changed.emit([])
 
@@ -729,8 +838,20 @@ class FilesGridView(QScrollArea):
                 self.context_menu_requested.emit(gp)
                 return True
 
+            elif et == QEvent.Type.DragEnter:
+                self.dragEnterEvent(event)
+                return event.isAccepted()
+
+            elif et == QEvent.Type.DragMove:
+                self.dragMoveEvent(event)
+                return event.isAccepted()
+
+            elif et == QEvent.Type.Drop:
+                self.dropEvent(event)
+                return event.isAccepted()
+
             elif et == QEvent.Type.KeyPress:
-                if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
+                if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
                     # Don't delete while inline rename active
                     if any(getattr(c, "_is_renaming", False) for c in self._cards):
                         return super().eventFilter(watched, event)
@@ -741,7 +862,7 @@ class FilesGridView(QScrollArea):
         return super().eventFilter(watched, event)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Delete, Qt.Key_Delete, Qt.Key.Key_Back, Qt.Key_Back):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
             if any(getattr(c, "_is_renaming", False) for c in self._cards):
                 super().keyPressEvent(event)
                 return
@@ -749,7 +870,97 @@ class FilesGridView(QScrollArea):
                 self.delete_requested.emit()
                 event.accept()
                 return
+        if event.key() == Qt.Key.Key_F5:
+            self.request_refresh.emit()
+            event.accept()
+            return
         super().keyPressEvent(event)
+
+    def _extract_drag_paths(self, mime: QMimeData) -> List[Path]:
+        paths = []
+        if mime.hasFormat("application/x-vitre-files"):
+            try:
+                raw = mime.data("application/x-vitre-files").data().decode("utf-8")
+                paths = [Path(p) for p in json.loads(raw)]
+            except Exception:
+                pass
+        elif mime.hasUrls():
+            paths = [Path(u.toLocalFile()) for u in mime.urls() if u.toLocalFile()]
+        elif mime.hasText():
+            try:
+                paths = [Path(p) for p in json.loads(mime.text())]
+            except Exception:
+                lines = [line.strip() for line in mime.text().splitlines() if line.strip()]
+                paths = [Path(line) for line in lines]
+        return [p for p in paths if p.exists()]
+
+    def dragEnterEvent(self, event: QDragEnterEvent):
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources:
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent):
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources:
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event: QDropEvent):
+        sources = self._extract_drag_paths(event.mimeData())
+        if not sources:
+            super().dropEvent(event)
+            return
+
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        vp_pos = self.viewport().mapFrom(self, pos) if event.source() != self.viewport() else pos
+        container_pos = self.container.mapFrom(self.viewport(), vp_pos)
+        target_card = None
+        for card in self._cards:
+            if card.geometry().contains(container_pos):
+                target_card = card
+                break
+
+        if target_card and getattr(target_card, "file_info", None) and target_card.file_info.is_dir:
+            target_res = target_card.file_info.path.resolve()
+            valid_sources = [
+                s for s in sources
+                if s.resolve() != target_res
+                and not target_res.is_relative_to(s.resolve())
+                and s.resolve().parent != target_res
+            ]
+            if valid_sources:
+                ok = FileOperations.move_items(valid_sources, target_card.file_info.path, is_async=True)
+                if ok:
+                    self.items_moved.emit(valid_sources, target_card.file_info.path)
+                    self.request_refresh.emit()
+            event.acceptProposedAction()
+            return
+
+        # Dropped on empty space or non-directory card
+        dest_path = self.current_path
+        if dest_path:
+            dest_res = dest_path.resolve()
+            all_internal = all(s.resolve().parent == dest_res for s in sources)
+            if all_internal:
+                # Internal drag within the same folder: safe no-op! Never send to desktop!
+                event.acceptProposedAction()
+                return
+            else:
+                valid_sources = [
+                    s for s in sources
+                    if s.resolve() != dest_res
+                    and not dest_res.is_relative_to(s.resolve())
+                    and s.resolve().parent != dest_res
+                ]
+                if valid_sources:
+                    ok = FileOperations.move_items(valid_sources, dest_path, is_async=True)
+                    if ok:
+                        self.items_moved.emit(valid_sources, dest_path)
+                        self.request_refresh.emit()
+        event.acceptProposedAction()
 
     def update_theme(self, theme=None):
         if theme:
@@ -758,9 +969,15 @@ class FilesGridView(QScrollArea):
         is_light = (mode == "light")
         bg_col = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(10, 16, 26, 0.35)"
         text_col = "#0f172a" if is_light else "#ffffff"
-        hover_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
-        sel_bg = "rgba(56, 189, 248, 0.20)"
-        sel_border = "#38bdf8"
+
+        # Desktop-matching accent highlight colors
+        accent = "#0284c7" if is_light else "#38bdf8"
+        hover_bg = "rgba(2, 132, 199, 0.10)" if is_light else "rgba(56, 189, 248, 0.12)"
+        hover_border = "rgba(2, 132, 199, 0.35)" if is_light else "rgba(56, 189, 248, 0.35)"
+        sel_bg = "rgba(2, 132, 199, 0.22)" if is_light else "rgba(56, 189, 248, 0.25)"
+        sel_hover_bg = "rgba(2, 132, 199, 0.30)" if is_light else "rgba(56, 189, 248, 0.35)"
+        sel_border = "#0284c7" if is_light else "#38bdf8"
+
         cut_bg = "rgba(15, 23, 42, 0.25)" if is_light else "rgba(0, 0, 0, 0.60)"
         cut_sel_bg = "rgba(15, 23, 42, 0.35)" if is_light else "rgba(15, 23, 42, 0.85)"
         cut_border = "#0284c7" if is_light else "#38bdf8"
@@ -786,42 +1003,23 @@ class FilesGridView(QScrollArea):
             }}
             QFrame#fileGridCard {{
                 background: transparent;
-                border: 1.5px solid transparent;
-                border-radius: 8px;
+                border: none;
             }}
-            QFrame#fileGridCard:hover {{
-                background: {hover_bg};
-                border: 1.5px solid rgba(255, 255, 255, 0.08);
-            }}
-            QFrame#fileGridCard[selected="true"] {{
+            QRubberBand {{
                 background: {sel_bg};
                 border: 1.5px solid {sel_border};
-            }}
-            QFrame#fileGridCard[cut="true"] {{
-                background: {cut_bg};
-                border: 1.5px dashed {cut_border};
-            }}
-            QFrame#fileGridCard[cut="true"]:hover {{
-                background: {cut_sel_bg};
-                border: 1.5px dashed {cut_border};
-            }}
-            QFrame#fileGridCard[cut="true"][selected="true"] {{
-                background: {cut_sel_bg};
-                border: 1.5px dashed {cut_border};
-            }}
-            QFrame#fileGridCard[drag_over="true"] {{
-                background: rgba(56, 189, 248, 0.35);
-                border: 1.5px dashed #38bdf8;
+                border-radius: 4px;
             }}
             QLabel#cardName {{
                 color: {text_col};
                 font-size: {f_size};
                 font-weight: 500;
                 background: transparent;
+                border: none;
             }}
             QLineEdit#cardNameEdit {{
                 background: {edit_bg};
-                border: 1.5px solid #38bdf8;
+                border: 1.5px solid {sel_border};
                 border-radius: 4px;
                 color: {text_col};
                 padding: 1px 3px;
@@ -925,6 +1123,7 @@ class FilesListView(QTableWidget):
         self._is_editing: bool = False
         self._last_hovered_row: int = -1
         self._icon_size: IconSize = IconSize.MEDIUM
+        self.current_path: Optional[Path] = None
         icon_dim, _row_h = self._get_icon_dim_and_height()
         self.setIconSize(QSize(icon_dim, icon_dim))
 
@@ -1191,6 +1390,10 @@ class FilesListView(QTableWidget):
                 self.delete_requested.emit()
                 event.accept()
                 return
+        if event.key() == Qt.Key.Key_F5:
+            self.request_refresh.emit()
+            event.accept()
+            return
         super().keyPressEvent(event)
 
     def contextMenuEvent(self, event: QContextMenuEvent):
@@ -1219,11 +1422,28 @@ class FilesListView(QTableWidget):
                 self.rubber_band.show()
                 self._marquee_active = True
                 self._drag_start_pos = None
+                self._was_selected_at_press = False
                 event.accept()
                 return
             else:
                 self._drag_start_pos = event.pos()
                 self._marquee_active = False
+                self._ctrl_at_press = bool(event.modifiers() & Qt.ControlModifier)
+                self._shift_at_press = bool(event.modifiers() & Qt.ShiftModifier)
+                self._was_selected_at_press = item.isSelected()
+                # If clicking an item without Ctrl/Shift that was NOT selected, select it immediately
+                if not self._ctrl_at_press and not self._shift_at_press:
+                    if not self._was_selected_at_press:
+                        self.clearSelection()
+                        self.selectRow(item.row())
+                        self.setFocus()
+                        event.accept()
+                        return
+                    else:
+                        # Already selected: keep multi-selection intact for possible drag
+                        self.setFocus()
+                        event.accept()
+                        return
         elif event.button() == Qt.RightButton:
             item = self.itemAt(event.pos())
             if item:
@@ -1264,22 +1484,37 @@ class FilesListView(QTableWidget):
 
         if (event.buttons() & Qt.LeftButton) and self._drag_start_pos:
             if (event.pos() - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
+                self._drag_start_pos = None
+                self._was_selected_at_press = False
                 sel = self.get_selected_files()
                 if sel:
-                    paths = [str(fi.path.resolve()) for fi in sel]
-                    drag = QDrag(self)
-                    mime = QMimeData()
-                    mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
-                    mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
-                    mime.setText(json.dumps(paths))
-                    drag.setMimeData(mime)
-                    pix = SvgIconHelper.pixmap("package" if len(sel) > 1 else sel[0].icon_name, "#38bdf8", 32)
-                    drag.setPixmap(pix)
-                    drag.setHotSpot(QPoint(16, 16))
-                    drag.exec(Qt.CopyAction | Qt.MoveAction)
-                    self._drag_start_pos = None
-                    self.request_refresh.emit()
-                    return
+                    paths = [str(fi.path.resolve()) for fi in sel if hasattr(fi, "path") and fi.path.exists()]
+                    if paths:
+                        drag = QDrag(self)
+                        mime = QMimeData()
+                        mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+                        mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+                        mime.setText("\n".join(paths))
+                        drag.setMimeData(mime)
+                        if len(sel) > 1:
+                            pix = SvgIconHelper.pixmap("package", "#38bdf8", 36)
+                            p = QPainter(pix)
+                            p.setRenderHint(QPainter.Antialiasing)
+                            p.setBrush(QBrush(QColor("#0284c7")))
+                            p.setPen(QPen(QColor("#ffffff"), 1))
+                            p.drawEllipse(18, 0, 18, 18)
+                            p.setFont(QFont("Segoe UI", 9, QFont.Bold))
+                            p.setPen(QColor("#ffffff"))
+                            p.drawText(QRect(18, 0, 18, 18), Qt.AlignCenter, str(len(sel)))
+                            p.end()
+                        else:
+                            pix = SvgIconHelper.pixmap(sel[0].icon_name, "#38bdf8", 32)
+                        drag.setPixmap(pix)
+                        drag.setHotSpot(QPoint(18, 18))
+                        drag.exec(Qt.CopyAction | Qt.MoveAction)
+                        self._drag_start_pos = None
+                        self.request_refresh.emit()
+                        return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
@@ -1287,6 +1522,21 @@ class FilesListView(QTableWidget):
             self._marquee_active = False
             self.rubber_band.hide()
             self.selection_changed.emit(self.get_selected_files())
+            event.accept()
+            return
+        if event.button() == Qt.LeftButton:
+            self._drag_start_pos = None
+            if getattr(self, "_ctrl_at_press", False) or getattr(self, "_shift_at_press", False):
+                pass
+            else:
+                if getattr(self, "_was_selected_at_press", False):
+                    item = self.itemAt(event.pos())
+                    if item:
+                        self.clearSelection()
+                        self.selectRow(item.row())
+            self._was_selected_at_press = False
+            self._ctrl_at_press = False
+            self._shift_at_press = False
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -1305,7 +1555,8 @@ class FilesListView(QTableWidget):
             try:
                 paths = [Path(p) for p in json.loads(mime.text())]
             except Exception:
-                paths = [Path(mime.text())]
+                lines = [line.strip() for line in mime.text().splitlines() if line.strip()]
+                paths = [Path(line) for line in lines]
         return [p for p in paths if p.exists()]
 
     def dragEnterEvent(self, event: QDragEnterEvent):
@@ -1324,16 +1575,24 @@ class FilesListView(QTableWidget):
             if fi and fi.is_dir:
                 event.acceptProposedAction()
                 return
-        event.ignore()
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources:
+            event.acceptProposedAction()
+            return
+        super().dragMoveEvent(event)
 
     def dropEvent(self, event: QDropEvent):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        sources = self._extract_drag_paths(event.mimeData())
+        if not sources:
+            super().dropEvent(event)
+            return
+
         item = self.itemAt(pos)
         if item:
             name_item = self.item(item.row(), 0)
             fi = name_item.data(Qt.UserRole) if name_item else None
             if fi and fi.is_dir:
-                sources = self._extract_drag_paths(event.mimeData())
                 target_res = fi.path.resolve()
                 valid_sources = [
                     s for s in sources 
@@ -1346,12 +1605,41 @@ class FilesListView(QTableWidget):
                     if ok:
                         self.items_moved.emit(valid_sources, fi.path)
                         self.request_refresh.emit()
-                    event.acceptProposedAction()
-                    return
-        event.ignore()
+                event.acceptProposedAction()
+                return
 
-    def set_files(self, files: List[FileInfo]):
+        # Dropped on empty space or non-directory row
+        dest_path = self.current_path
+        if dest_path:
+            dest_res = dest_path.resolve()
+            all_internal = all(s.resolve().parent == dest_res for s in sources)
+            if all_internal:
+                # Internal drag within the same folder: safe no-op! Never bubble to desktop!
+                event.acceptProposedAction()
+                return
+            else:
+                valid_sources = [
+                    s for s in sources
+                    if s.resolve() != dest_res
+                    and not dest_res.is_relative_to(s.resolve())
+                    and s.resolve().parent != dest_res
+                ]
+                if valid_sources:
+                    ok = FileOperations.move_items(valid_sources, dest_path, is_async=True)
+                    if ok:
+                        self.items_moved.emit(valid_sources, dest_path)
+                        self.request_refresh.emit()
+        event.acceptProposedAction()
+
+    def set_current_path(self, path: Optional[Path]):
+        self.current_path = Path(path).resolve() if path else None
+
+    def set_files(self, files: List[FileInfo], current_path: Optional[Path] = None):
         self._files = files
+        if current_path:
+            self.set_current_path(current_path)
+        elif files and hasattr(files[0], "path") and files[0].path:
+            self.set_current_path(files[0].path.parent)
         self.setUpdatesEnabled(False)
         self.blockSignals(True)
         try:
@@ -1400,7 +1688,6 @@ class FilesListView(QTableWidget):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
         cut_bg = QColor(15, 23, 42, 60) if is_light else QColor(0, 0, 0, 140)
-        default_bg = QColor(0, 0, 0, 0)
         dim_fg = QColor("#64748b" if is_light else "#94a3b8")
         norm_fg = QColor("#0f172a" if is_light else "#ffffff")
 
@@ -1412,12 +1699,14 @@ class FilesListView(QTableWidget):
                     fi = name_item.data(Qt.UserRole)
                     if fi:
                         is_cut = (fi.path.resolve() in self._cut_paths)
-                        bg = cut_bg if is_cut else default_bg
                         fg = dim_fg if is_cut else norm_fg
                         for c in range(self.columnCount()):
                             ci = self.item(r, c)
                             if ci:
-                                ci.setBackground(bg)
+                                if is_cut:
+                                    ci.setBackground(cut_bg)
+                                else:
+                                    ci.setData(Qt.BackgroundRole, None)
                                 ci.setForeground(fg)
         finally:
             self.setUpdatesEnabled(True)
@@ -1443,7 +1732,14 @@ class FilesListView(QTableWidget):
         hdr_hover_bg = "rgba(255, 255, 255, 0.90)" if is_light else "rgba(30, 41, 59, 0.70)"
         hdr_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         hdr_col = "rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.70)"
-        sel_bg = "rgba(2, 132, 199, 0.18)" if is_light else "rgba(56, 189, 248, 0.20)"
+
+        accent = getattr(self.theme, "accent", None) if self.theme else None
+        if not accent:
+            accent = "#0284c7" if is_light else "#38bdf8"
+        hover_bg = "rgba(2, 132, 199, 0.10)" if is_light else "rgba(56, 189, 248, 0.12)"
+        sel_bg = "rgba(2, 132, 199, 0.22)" if is_light else "rgba(56, 189, 248, 0.25)"
+        sel_hover_bg = "rgba(2, 132, 199, 0.30)" if is_light else "rgba(56, 189, 248, 0.35)"
+        sel_border = accent
 
         tip_bg = "rgba(255, 255, 255, 0.95)" if is_light else "rgba(15, 23, 42, 0.95)"
         tip_border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.18)"
@@ -1462,8 +1758,13 @@ class FilesListView(QTableWidget):
             QTableWidget#filesListView {{
                 background-color: {bg_col};
                 border: none;
+                outline: none;
                 color: {text};
                 font-size: {f_size};
+            }}
+            QTableWidget#filesListView:focus {{
+                border: none;
+                outline: none;
             }}
             QTableWidget#filesListView > QWidget > QWidget {{
                 background: transparent;
@@ -1489,11 +1790,47 @@ class FilesListView(QTableWidget):
             }}
             QTableWidget::item {{
                 padding: {i_pad};
+                border: none;
+                outline: none;
                 border-radius: 4px;
+            }}
+            QTableWidget::item:focus {{
+                border: none;
+                outline: none;
+            }}
+            QTableWidget::item:hover {{
+                background-color: {hover_bg};
+                border: none;
+                outline: none;
             }}
             QTableWidget::item:selected {{
                 background-color: {sel_bg};
                 color: {text};
+                border: none;
+                outline: none;
+            }}
+            QTableWidget::item:selected:hover {{
+                background-color: {sel_hover_bg};
+                color: {text};
+                border: none;
+                outline: none;
+            }}
+            QTableWidget::item:selected:active {{
+                background-color: {sel_bg};
+                color: {text};
+                border: none;
+                outline: none;
+            }}
+            QTableWidget::item:selected:!active {{
+                background-color: {sel_bg};
+                color: {text};
+                border: none;
+                outline: none;
+            }}
+            QRubberBand {{
+                background: {sel_bg};
+                border: 1.5px solid {sel_border};
+                border-radius: 4px;
             }}
             QToolTip {{
                 background-color: {tip_bg};

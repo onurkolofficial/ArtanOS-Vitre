@@ -178,61 +178,61 @@ _EXT_INFO_MAP = {
     ".m4a": ("Audio", "music", "audio/mp4"),
     ".aac": ("Audio", "music", "audio/aac"),
     # Archive
-    ".zip": ("Archive", "archive", "application/zip"),
-    ".tar": ("Archive", "archive", "application/x-tar"),
-    ".gz": ("Archive", "archive", "application/gzip"),
-    ".xz": ("Archive", "archive", "application/x-xz"),
-    ".bz2": ("Archive", "archive", "application/x-bzip2"),
-    ".7z": ("Archive", "archive", "application/x-7z-compressed"),
-    ".rar": ("Archive", "archive", "application/vnd.rar"),
+    ".zip": ("Archive", "package", "application/zip"),
+    ".tar": ("Archive", "package", "application/x-tar"),
+    ".gz": ("Archive", "package", "application/gzip"),
+    ".xz": ("Archive", "package", "application/x-xz"),
+    ".bz2": ("Archive", "package", "application/x-bzip2"),
+    ".7z": ("Archive", "package", "application/x-7z-compressed"),
+    ".rar": ("Archive", "package", "application/vnd.rar"),
     ".deb": ("Archive", "package", "application/vnd.debian.binary-package"),
     ".rpm": ("Archive", "package", "application/x-rpm"),
-    ".iso": ("Archive", "disc", "application/x-iso9660-image"),
+    ".iso": ("Archive", "package", "application/x-iso9660-image"),
     # Documents
-    ".pdf": ("PDF Document", "pdf", "application/pdf"),
-    ".doc": ("Word Document", "document", "application/msword"),
-    ".docx": ("Word Document", "document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-    ".odt": ("Word Document", "document", "application/vnd.oasis.opendocument.text"),
-    ".rtf": ("Word Document", "document", "application/rtf"),
-    ".xls": ("Spreadsheet", "table", "application/vnd.ms-excel"),
-    ".xlsx": ("Spreadsheet", "table", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-    ".ods": ("Spreadsheet", "table", "application/vnd.oasis.opendocument.spreadsheet"),
-    ".csv": ("Spreadsheet", "table", "text/csv"),
-    ".ppt": ("Presentation", "presentation", "application/vnd.ms-powerpoint"),
-    ".pptx": ("Presentation", "presentation", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
-    ".odp": ("Presentation", "presentation", "application/vnd.oasis.opendocument.presentation"),
+    ".pdf": ("PDF Document", "file_pdf", "application/pdf"),
+    ".doc": ("Word Document", "file_doc", "application/msword"),
+    ".docx": ("Word Document", "file_doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ".odt": ("Word Document", "file_doc", "application/vnd.oasis.opendocument.text"),
+    ".rtf": ("Word Document", "file_doc", "application/rtf"),
+    ".xls": ("Spreadsheet", "file_sheet", "application/vnd.ms-excel"),
+    ".xlsx": ("Spreadsheet", "file_sheet", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ".ods": ("Spreadsheet", "file_sheet", "application/vnd.oasis.opendocument.spreadsheet"),
+    ".csv": ("Spreadsheet", "file_sheet", "text/csv"),
+    ".ppt": ("Presentation", "file_slide", "application/vnd.ms-powerpoint"),
+    ".pptx": ("Presentation", "file_slide", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    ".odp": ("Presentation", "file_slide", "application/vnd.oasis.opendocument.presentation"),
     # Code
-    ".py": ("Source Code", "code", "text/x-python"),
-    ".sh": ("Source Code", "terminal", "text/x-shellscript"),
-    ".bash": ("Source Code", "terminal", "text/x-shellscript"),
-    ".zsh": ("Source Code", "terminal", "text/x-shellscript"),
-    ".js": ("Source Code", "code", "text/javascript"),
-    ".ts": ("Source Code", "code", "text/typescript"),
-    ".html": ("Source Code", "code", "text/html"),
-    ".htm": ("Source Code", "code", "text/html"),
-    ".css": ("Source Code", "code", "text/css"),
-    ".json": ("Source Code", "code", "application/json"),
-    ".c": ("Source Code", "code", "text/x-c"),
-    ".cpp": ("Source Code", "code", "text/x-c++"),
-    ".h": ("Source Code", "code", "text/x-c"),
-    ".hpp": ("Source Code", "code", "text/x-c++"),
-    ".rs": ("Source Code", "code", "text/rust"),
-    ".go": ("Source Code", "code", "text/x-go"),
-    ".sql": ("Source Code", "code", "text/x-sql"),
-    ".php": ("Source Code", "code", "text/x-php"),
+    ".py": ("Source Code", "file_code", "text/x-python"),
+    ".sh": ("Source Code", "file_code", "text/x-shellscript"),
+    ".bash": ("Source Code", "file_code", "text/x-shellscript"),
+    ".zsh": ("Source Code", "file_code", "text/x-shellscript"),
+    ".js": ("Source Code", "file_code", "text/javascript"),
+    ".ts": ("Source Code", "file_code", "text/typescript"),
+    ".html": ("Source Code", "file_code", "text/html"),
+    ".htm": ("Source Code", "file_code", "text/html"),
+    ".css": ("Source Code", "file_code", "text/css"),
+    ".json": ("Source Code", "file_code", "application/json"),
+    ".c": ("Source Code", "file_code", "text/x-c"),
+    ".cpp": ("Source Code", "file_code", "text/x-c++"),
+    ".h": ("Source Code", "file_code", "text/x-c"),
+    ".hpp": ("Source Code", "file_code", "text/x-c++"),
+    ".rs": ("Source Code", "file_code", "text/rust"),
+    ".go": ("Source Code", "file_code", "text/x-go"),
+    ".sql": ("Source Code", "file_code", "text/x-sql"),
+    ".php": ("Source Code", "file_code", "text/x-php"),
     # Text
-    ".txt": ("Text Document", "document-text", "text/plain"),
-    ".md": ("Text Document", "document-text", "text/markdown"),
-    ".log": ("Text Document", "document-text", "text/plain"),
-    ".ini": ("Text Document", "document-text", "text/plain"),
-    ".conf": ("Text Document", "document-text", "text/plain"),
-    ".cfg": ("Text Document", "document-text", "text/plain"),
-    ".yaml": ("Text Document", "document-text", "text/yaml"),
-    ".yml": ("Text Document", "document-text", "text/yaml"),
-    ".toml": ("Text Document", "document-text", "text/toml"),
+    ".txt": ("Text Document", "file_text", "text/plain"),
+    ".md": ("Text Document", "file_text", "text/markdown"),
+    ".log": ("Text Document", "file_text", "text/plain"),
+    ".ini": ("Text Document", "file_text", "text/plain"),
+    ".conf": ("Text Document", "file_text", "text/plain"),
+    ".cfg": ("Text Document", "file_text", "text/plain"),
+    ".yaml": ("Text Document", "file_text", "text/yaml"),
+    ".yml": ("Text Document", "file_text", "text/yaml"),
+    ".toml": ("Text Document", "file_text", "text/toml"),
     # Executable / Desktop
     ".desktop": ("Desktop Shortcut", "desktop", "application/x-desktop"),
-    ".bin": ("Executable", "terminal", "application/octet-stream"),
+    ".bin": ("Executable", "file_plain", "application/octet-stream"),
     ".run": ("Executable", "terminal", "application/x-executable"),
 }
 
@@ -255,6 +255,19 @@ class FileInfo:
         self.mime_type = "application/octet-stream"
 
         self._load_metadata(entry)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, FileInfo):
+            return self.path.resolve() == other.path.resolve()
+        if isinstance(other, Path):
+            return self.path.resolve() == other.resolve()
+        return False
+
+    def __hash__(self) -> int:
+        return hash(self.path.resolve())
+
+    def __repr__(self) -> str:
+        return f"FileInfo({self.path.resolve()})"
 
     @property
     def display_name(self) -> str:

@@ -4,6 +4,7 @@ Hosts Places Sidebar, Toolbar, Breadcrumbs, Views, Context Menus, and Status Bar
 Supports both standalone window execution and in-process Artan Linux Window Manager embedding.
 """
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -14,7 +15,7 @@ from PySide6.QtWidgets import (
     QStackedWidget, QMenu, QApplication, QMessageBox, QSizePolicy, QPushButton,
     QDialog,
 )
-from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
+from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal, QMimeData
 from PySide6.QtGui import QKeySequence, QAction, QShortcut, QCursor, QMouseEvent, QPainter, QColor
 
 from src.vitre_shell.i18n import _
@@ -50,6 +51,7 @@ class FilesContentWidget(QWidget):
                 pass
         self.setObjectName("filesContentWidget")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAcceptDrops(True)
 
         self._tabs = {}
         self._tab_counter: int = 1
@@ -514,7 +516,9 @@ class FilesContentWidget(QWidget):
         QShortcut(QKeySequence("Alt+Left"), self, lambda: self.service.go_back() if self.service else None)
         QShortcut(QKeySequence("Alt+Right"), self, lambda: self.service.go_forward() if self.service else None)
         QShortcut(QKeySequence("Alt+Up"), self, lambda: self.service.go_up() if self.service else None)
-        QShortcut(QKeySequence("F5"), self, lambda: self.service.refresh() if self.service else None)
+        self.shortcut_f5 = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
+        self.shortcut_f5.setContext(Qt.ShortcutContext.WindowShortcut)
+        self.shortcut_f5.activated.connect(self._action_refresh)
         QShortcut(QKeySequence("Ctrl+H"), self, self._toggle_hidden_files)
         QShortcut(QKeySequence("Ctrl+L"), self, self.toolbar.breadcrumb.start_editing)
         QShortcut(QKeySequence("Ctrl+F"), self, self.toolbar.search_input.setFocus)
@@ -581,8 +585,9 @@ class FilesContentWidget(QWidget):
 
     def _on_files_updated(self, files: List[FileInfo]):
         self._current_displayed_files = files
-        self.grid_view.set_files(files)
-        self.list_view.set_files(files)
+        cur_p = self.service.current_path if self.service else None
+        self.grid_view.set_files(files, current_path=cur_p)
+        self.list_view.set_files(files, current_path=cur_p)
         self._update_cut_state()
         if self.service:
             self.list_view.set_sorting(self.service.sort_field, self.service.sort_order)
@@ -785,7 +790,15 @@ class FilesContentWidget(QWidget):
         if ok:
             self.service.refresh()
 
+    def _action_refresh(self):
+        if self.service:
+            self.service.refresh()
+
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_F5:
+            self._action_refresh()
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Escape:
             if clipboard.is_cut:
                 clipboard.clear()
@@ -808,6 +821,59 @@ class FilesContentWidget(QWidget):
                 event.accept()
                 return
         super().keyPressEvent(event)
+
+    def _extract_drag_paths(self, mime: QMimeData) -> List[Path]:
+        paths = []
+        if mime.hasFormat("application/x-vitre-files"):
+            try:
+                raw = mime.data("application/x-vitre-files").data().decode("utf-8")
+                paths = [Path(p) for p in json.loads(raw)]
+            except Exception:
+                pass
+        elif mime.hasUrls():
+            paths = [Path(u.toLocalFile()) for u in mime.urls() if u.toLocalFile()]
+        elif mime.hasText():
+            try:
+                paths = [Path(p) for p in json.loads(mime.text())]
+            except Exception:
+                lines = [line.strip() for line in mime.text().splitlines() if line.strip()]
+                paths = [Path(line) for line in lines]
+        return [p for p in paths if p.exists()]
+
+    def dragEnterEvent(self, event):
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources:
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources:
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        sources = self._extract_drag_paths(event.mimeData())
+        if sources:
+            # Safety net: absorb any drop inside the window so it never leaks to desktop
+            if self.service and self.service.current_path:
+                dest_res = self.service.current_path.resolve()
+                all_internal = all(s.resolve().parent == dest_res for s in sources)
+                if not all_internal:
+                    valid_sources = [
+                        s for s in sources
+                        if s.resolve() != dest_res
+                        and not dest_res.is_relative_to(s.resolve())
+                        and s.resolve().parent != dest_res
+                    ]
+                    if valid_sources:
+                        FileOperations.move_items(valid_sources, self.service.current_path, is_async=True)
+                        self.service.refresh()
+            event.acceptProposedAction()
+            return
+        super().dropEvent(event)
 
     def _action_delete(self):
         # Don't delete while inline rename is active (DEL should edit text, not delete file)
@@ -1428,6 +1494,10 @@ class VitreFilesWindow(QMainWindow):
         self.root_layout.addWidget(self.titlebar)
         self.root_layout.addWidget(self.content_widget, 1)
 
+        self.shortcut_f5 = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
+        self.shortcut_f5.setContext(Qt.ShortcutContext.WindowShortcut)
+        self.shortcut_f5.activated.connect(self._action_refresh)
+
         self._update_window_title(self._current_path)
         self.retranslate_ui()
 
@@ -1436,6 +1506,23 @@ class VitreFilesWindow(QMainWindow):
             subscribe(self.retranslate_ui)
         except Exception:
             pass
+
+    @property
+    def service(self):
+        """Returns the active tab's file system service."""
+        return self.content_widget.service if hasattr(self, "content_widget") else None
+
+    def _action_refresh(self):
+        """Refreshes the active tab's file system view."""
+        if hasattr(self, "content_widget") and self.content_widget and self.content_widget.service:
+            self.content_widget.service.refresh()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_F5:
+            self._action_refresh()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def start_window_drag(self, event: QMouseEvent):
         """Called by children to initiate window movement."""

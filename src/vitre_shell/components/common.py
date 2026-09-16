@@ -45,7 +45,8 @@ def _extract_drag_paths(mime: QMimeData) -> List[Path]:
             else:
                 paths = [Path(mime.text())]
         except Exception:
-            paths = [Path(mime.text())]
+            lines = [line.strip() for line in mime.text().splitlines() if line.strip()]
+            paths = [Path(line) for line in lines]
     return [p for p in paths if p.exists()]
 
 

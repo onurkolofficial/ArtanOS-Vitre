@@ -433,7 +433,7 @@ class DesktopShortcutItem(QToolButton):
                 mime = QMimeData()
                 mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
                 mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
-                mime.setText(json.dumps(paths))
+                mime.setText("\n".join(paths))
                 drag.setMimeData(mime)
 
                 # Icon preview & badge
@@ -466,6 +466,7 @@ class DesktopShortcutItem(QToolButton):
                 if self._was_selected_at_press:
                     self.layer.clear_selection()
                     self.layer.select_button(self)
+            self.setFocus()
             event.accept()
             return
         super().mouseReleaseEvent(event)
@@ -785,6 +786,11 @@ class DesktopShortcutItem(QToolButton):
             self._rename_item()
             event.accept()
             return
+        elif event.key() == Qt.Key_F5:
+            if not getattr(self, "_is_renaming", False):
+                self.layer.load_desktop_items()
+                event.accept()
+                return
         elif event.key() in (Qt.Key_Delete, Qt.Key_Back):
             if not getattr(self, "_is_renaming", False):
                 self.layer.remove_shortcut(self)
@@ -806,9 +812,17 @@ class DesktopShortcutItem(QToolButton):
                     self.layer._action_paste()
                     event.accept()
                     return
+            elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_A:
+                if self.layer:
+                    for b in self.layer.buttons:
+                        self.layer.select_button(b)
+                    event.accept()
+                    return
             elif event.key() == Qt.Key_Escape:
-                if self.layer and hasattr(self.layer, "_action_cancel_cut"):
-                    self.layer._action_cancel_cut()
+                if self.layer:
+                    if hasattr(self.layer, "_action_cancel_cut"):
+                        self.layer._action_cancel_cut()
+                    self.layer.clear_selection()
                     event.accept()
                     return
         super().keyPressEvent(event)
@@ -920,6 +934,7 @@ class DesktopShortcutsLayer(QWidget):
             bus.subscribe("desktop_show_trash_changed", self._on_show_trash_changed)
             bus.subscribe("language_changed", self._on_language_changed)
             bus.subscribe("clipboard_changed", lambda data=None: self._update_cut_state(notify_bus=False))
+            bus.subscribe("files_changed", lambda data=None: self.load_desktop_items())
         except Exception:
             pass
 
@@ -928,6 +943,18 @@ class DesktopShortcutsLayer(QWidget):
             config.subscribe(self._on_config_changed)
         except Exception:
             pass
+
+    def cleanup(self):
+        """Releases filesystem watchers and resources on layer destruction."""
+        if hasattr(self, "watcher") and self.watcher:
+            try:
+                paths = self.watcher.directories() + self.watcher.files()
+                if paths:
+                    self.watcher.removePaths(paths)
+                self.watcher.deleteLater()
+                self.watcher = None
+            except Exception:
+                pass
 
     def _on_icon_theme_changed(self, theme_id=None):
         """Live updates all desktop shortcuts when icon theme changes."""
@@ -1141,6 +1168,11 @@ class DesktopShortcutsLayer(QWidget):
             super().keyPressEvent(event)
             return
 
+        if event.key() == Qt.Key_F5:
+            self.load_desktop_items()
+            event.accept()
+            return
+
         if (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_X:
             self._action_cut()
             event.accept()
@@ -1153,8 +1185,14 @@ class DesktopShortcutsLayer(QWidget):
             self._action_paste()
             event.accept()
             return
+        elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_A:
+            for b in self.buttons:
+                self.select_button(b)
+            event.accept()
+            return
         elif event.key() == Qt.Key_Escape:
             self._action_cancel_cut()
+            self.clear_selection()
             event.accept()
             return
         elif event.key() in (Qt.Key_Delete, Qt.Key_Back):
@@ -1579,6 +1617,10 @@ class DesktopShortcutsLayer(QWidget):
             btn.style().unpolish(btn)
             btn.style().polish(btn)
             btn.update()
+        try:
+            btn.setFocus()
+        except Exception:
+            pass
 
     def deselect_button(self, btn):
         if hasattr(btn, "set_selected"):
@@ -1599,7 +1641,19 @@ class DesktopShortcutsLayer(QWidget):
     def is_button_selected(self, btn):
         return btn.property("selected") is True
 
+    def _is_pos_over_window_or_panel(self, pos: QPoint) -> bool:
+        desktop = self.window()
+        if desktop and desktop is not self and hasattr(desktop, "_is_pos_over_window_or_panel"):
+            gpos = self.mapToGlobal(pos)
+            desktop_pos = desktop.mapFromGlobal(gpos)
+            return desktop._is_pos_over_window_or_panel(desktop_pos)
+        return False
+
     def dragEnterEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        if self._is_pos_over_window_or_panel(pos):
+            event.ignore()
+            return
         mime = event.mimeData()
         if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
@@ -1607,6 +1661,10 @@ class DesktopShortcutsLayer(QWidget):
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        if self._is_pos_over_window_or_panel(pos):
+            event.ignore()
+            return
         mime = event.mimeData()
         if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
@@ -1614,8 +1672,11 @@ class DesktopShortcutsLayer(QWidget):
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
-        mime = event.mimeData()
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        if self._is_pos_over_window_or_panel(pos):
+            event.ignore()
+            return
+        mime = event.mimeData()
 
         if mime.hasFormat("application/x-vitre-shortcut"):
             raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")

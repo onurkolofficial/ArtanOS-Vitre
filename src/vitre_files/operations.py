@@ -28,22 +28,85 @@ class FileClipboard:
             cls._instance = super().__new__(cls)
             cls._instance.items: List[Path] = []
             cls._instance.is_cut: bool = False
+            cls._instance._cleared: bool = False
         return cls._instance
 
     def set_copy(self, paths: List[Path]):
         self.items = [p.resolve() for p in paths]
         self.is_cut = False
+        self._cleared = False
+        self._sync_system_clipboard()
+        if bus:
+            try:
+                bus.emit("clipboard_changed", {"is_cut": False, "items": [str(p) for p in self.items]})
+            except Exception:
+                pass
 
     def set_cut(self, paths: List[Path]):
         self.items = [p.resolve() for p in paths]
         self.is_cut = True
+        self._cleared = False
+        self._sync_system_clipboard()
+        if bus:
+            try:
+                bus.emit("clipboard_changed", {"is_cut": True, "items": [str(p) for p in self.items]})
+            except Exception:
+                pass
 
     def clear(self):
         self.items = []
         self.is_cut = False
+        self._cleared = True
+        try:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app:
+                app.clipboard().clear()
+        except Exception:
+            pass
+        if bus:
+            try:
+                bus.emit("clipboard_changed", {"is_cut": False, "items": []})
+            except Exception:
+                pass
 
     def has_items(self) -> bool:
-        return bool(self.items)
+        if self.items:
+            return True
+        if getattr(self, "_cleared", False):
+            return False
+        try:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app:
+                qclip = app.clipboard()
+                mime = qclip.mimeData()
+                if mime and mime.hasFormat("application/x-vitre-files"):
+                    return True
+                if mime and mime.hasUrls():
+                    return any(u.isLocalFile() and Path(u.toLocalFile()).exists() for u in mime.urls())
+        except Exception:
+            pass
+        return False
+
+    def _sync_system_clipboard(self):
+        try:
+            from PySide6.QtWidgets import QApplication
+            from PySide6.QtCore import QMimeData, QUrl
+            import json
+            app = QApplication.instance()
+            if app:
+                qclip = app.clipboard()
+                mime = QMimeData()
+                path_strs = [str(p) for p in self.items]
+                mime.setData("application/x-vitre-files", json.dumps(path_strs).encode("utf-8"))
+                if self.is_cut:
+                    mime.setData("application/x-vitre-cut", b"1")
+                mime.setUrls([QUrl.fromLocalFile(p) for p in path_strs])
+                mime.setText("\n".join(path_strs))
+                qclip.setMimeData(mime)
+        except Exception:
+            pass
 
 
 clipboard = FileClipboard()
@@ -587,7 +650,27 @@ class FileOperations(QObject):
             return False
         dest_dir = Path(dest_dir).resolve()
         items_to_move = list(clipboard.items)
-        if clipboard.is_cut:
+        is_cut = clipboard.is_cut
+        if not items_to_move:
+            try:
+                from PySide6.QtWidgets import QApplication
+                import json
+                app = QApplication.instance()
+                if app:
+                    mime = app.clipboard().mimeData()
+                    if mime:
+                        if mime.hasFormat("application/x-vitre-files"):
+                            raw = mime.data("application/x-vitre-files").data().decode("utf-8")
+                            items_to_move = [Path(p) for p in json.loads(raw)]
+                        elif mime.hasUrls():
+                            items_to_move = [Path(u.toLocalFile()) for u in mime.urls() if u.toLocalFile()]
+                        if mime.hasFormat("application/x-vitre-cut"):
+                            is_cut = True
+            except Exception:
+                pass
+        if not items_to_move:
+            return False
+        if is_cut:
             clipboard.clear()
             return cls.move_items(items_to_move, dest_dir, is_async=is_async)
         else:

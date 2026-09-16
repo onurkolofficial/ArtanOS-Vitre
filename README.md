@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🔺 Artan Linux
+# <img src="artan-icon.png" width=24 height=24> Artan Linux
 
 **Modern & Frosted Acrylic Desktop Operating System Built on Debian**
 

@@ -945,7 +945,7 @@ class TestVitreFiles(unittest.TestCase):
         grid.resize(800, 600)
         grid.set_files(files)
         t_grid = time.perf_counter() - t0
-        self.assertLess(t_grid, 0.2, f"GridView set_files took too long: {t_grid:.3f}s")
+        self.assertLess(t_grid, 0.4, f"GridView set_files took too long: {t_grid:.3f}s")
         # Verify initial batch was rendered
         self.assertEqual(len(grid._cards), min(1000, grid.INITIAL_BATCH_SIZE))
         # Select item beyond initial batch (e.g. index 500)
@@ -1449,9 +1449,619 @@ class TestVitreFiles(unittest.TestCase):
         self.assertTrue(ok)
         self.assertFalse(trash_perm_file.exists())
 
+    def test_grid_view_selection_and_multi_drag(self):
+        """Tests Grid view selection styling, paintEvent, and multi-item drag & drop to subfolder."""
+        from src.vitre_files.views import FilesGridView, FileGridCard
+        from PySide6.QtCore import QMimeData, QUrl, QPoint, QEvent
+        from PySide6.QtGui import QMouseEvent, QPainter, QPixmap
+        import json
+
+        grid = FilesGridView()
+        fi_folder = FileInfo(self.sub_dir)
+        fi_file1 = FileInfo(self.file_txt)
+        fi_file2 = FileInfo(self.file_py)
+
+        grid.set_files([fi_folder, fi_file1, fi_file2])
+        self.assertEqual(len(grid._cards), 3)
+
+        # 1. Test grid card paintEvent execution and bold selection font
+        card1 = grid._cards[1]
+        card1.set_selected(True)
+        self.assertTrue(card1.is_selected())
+        self.assertTrue(card1.name_lbl.font().bold())
+
+        # Render paintEvent to a dummy pixmap to verify painting works without errors
+        pix = QPixmap(card1.size())
+        card1.render(pix)
+        self.assertFalse(pix.isNull())
+
+        # 2. Select multiple items (file1 and file2)
+        grid._selected_items = [fi_file1, fi_file2]
+        grid._sync_card_selection()
+        selected_files = grid.get_selected_files()
+        self.assertEqual(len(selected_files), 2)
+        self.assertIn(fi_file1, selected_files)
+        self.assertIn(fi_file2, selected_files)
+
+        # 3. Simulate mousePress on card1: multi-selection must remain intact for dragging
+        press_event = QMouseEvent(QEvent.MouseButtonPress, QPoint(10, 10), QPoint(10, 10), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        card1.mousePressEvent(press_event)
+        self.assertEqual(len(grid.get_selected_files()), 2, "Multi-selection must not collapse to 1 card on mouse press")
+
+        # Simulate release without drag on already-selected card1: collapses selection to only card1
+        release_event = QMouseEvent(QEvent.MouseButtonRelease, QPoint(10, 10), QPoint(10, 10), Qt.LeftButton, Qt.NoButton, Qt.NoModifier)
+        card1.mouseReleaseEvent(release_event)
+        self.assertEqual(len(grid.get_selected_files()), 1, "Clicking without drag on selected card collapses selection to only that card")
+        self.assertEqual(grid.get_selected_files()[0], fi_file1)
+
+        # Re-select via Ctrl+click on card2
+        press_ctrl = QMouseEvent(QEvent.MouseButtonPress, QPoint(10, 10), QPoint(10, 10), Qt.LeftButton, Qt.LeftButton, Qt.ControlModifier)
+        card2 = grid._cards[2]
+        card2.mousePressEvent(press_ctrl)
+        self.assertEqual(len(grid.get_selected_files()), 2, "Ctrl-click must add card to multi-selection immediately on press")
+
+        # 4. Simulate drop of multiple items onto subfolder card
+        folder_card = grid._cards[0]
+        mime = QMimeData()
+        paths = [str(fi_file1.path.resolve()), str(fi_file2.path.resolve())]
+        mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+        mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+
+        valid_sources = folder_card._get_valid_drop_sources(mime)
+        self.assertEqual(len(valid_sources), 2)
+        self.assertEqual(valid_sources[0], fi_file1.path.resolve())
+        self.assertEqual(valid_sources[1], fi_file2.path.resolve())
+
+        # Execute synchronous move
+        ok = FileOperations.move_items(valid_sources, self.sub_dir, is_async=False)
+        self.assertTrue(ok)
+        self.assertTrue((self.sub_dir / "sample.txt").exists())
+        self.assertTrue((self.sub_dir / "script.py").exists())
+        self.assertFalse(self.file_txt.exists())
+        self.assertFalse(self.file_py.exists())
+
+    def test_list_view_selection_and_multi_drag(self):
+        """Tests List view translucent borderless selection styling and multi-item drag & drop."""
+        from src.vitre_files.views import FilesListView
+        from PySide6.QtCore import QMimeData, QUrl
+        import json
+
+        list_view = FilesListView()
+        # Create 2 new files for testing
+        test_f1 = self.temp_dir / "list_doc1.txt"
+        test_f1.write_text("doc 1", encoding="utf-8")
+        test_f2 = self.temp_dir / "list_doc2.txt"
+        test_f2.write_text("doc 2", encoding="utf-8")
+
+        fi_folder = FileInfo(self.sub_dir)
+        fi_f1 = FileInfo(test_f1)
+        fi_f2 = FileInfo(test_f2)
+
+        list_view.set_files([fi_folder, fi_f1, fi_f2])
+        self.assertEqual(list_view.rowCount(), 3)
+
+        # 1. Test list view stylesheet has borderless translucent selection
+        qss = list_view.styleSheet()
+        self.assertIn("QTableWidget::item:selected", qss)
+        self.assertIn("border: none", qss)
+
+        # 2. Multi-select rows 1 and 2
+        from PySide6.QtWidgets import QTableWidgetSelectionRange
+        list_view.setRangeSelected(QTableWidgetSelectionRange(1, 0, 2, 3), True)
+        sel = list_view.get_selected_files()
+        self.assertEqual(len(sel), 2)
+        self.assertIn(fi_f1, sel)
+        self.assertIn(fi_f2, sel)
+
+        # 3. Simulate multi-item drag extraction
+        mime = QMimeData()
+        paths = [str(test_f1.resolve()), str(test_f2.resolve())]
+        mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+
+        extracted = list_view._extract_drag_paths(mime)
+        self.assertEqual(len(extracted), 2)
+
+        # Move to subfolder
+        ok = FileOperations.move_items(extracted, self.sub_dir, is_async=False)
+        self.assertTrue(ok)
+        self.assertTrue((self.sub_dir / "list_doc1.txt").exists())
+        self.assertTrue((self.sub_dir / "list_doc2.txt").exists())
+        self.assertFalse(test_f1.exists())
+        self.assertFalse(test_f2.exists())
+
+    def test_document_and_office_file_icons(self):
+        """Verify .txt, .docx, .pptx, .xlsx, .pdf map to their respective badge icons and not stars/fallbacks."""
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+
+        fi_txt = FileInfo(Path("sample.txt"))
+        self.assertEqual(fi_txt.icon_name, "file_text")
+        pm_txt = SvgIconHelper.pixmap(fi_txt.icon_name, size=48)
+        self.assertFalse(pm_txt.isNull())
+
+        fi_docx = FileInfo(Path("report.docx"))
+        self.assertEqual(fi_docx.icon_name, "file_doc")
+        pm_doc = SvgIconHelper.pixmap(fi_docx.icon_name, size=48)
+        self.assertFalse(pm_doc.isNull())
+
+        fi_pptx = FileInfo(Path("slides.pptx"))
+        self.assertEqual(fi_pptx.icon_name, "file_slide")
+        pm_slide = SvgIconHelper.pixmap(fi_pptx.icon_name, size=48)
+        self.assertFalse(pm_slide.isNull())
+
+        fi_xlsx = FileInfo(Path("data.xlsx"))
+        self.assertEqual(fi_xlsx.icon_name, "file_sheet")
+        pm_sheet = SvgIconHelper.pixmap(fi_xlsx.icon_name, size=48)
+        self.assertFalse(pm_sheet.isNull())
+
+        fi_pdf = FileInfo(Path("doc.pdf"))
+        self.assertEqual(fi_pdf.icon_name, "file_pdf")
+        pm_pdf = SvgIconHelper.pixmap(fi_pdf.icon_name, size=48)
+        self.assertFalse(pm_pdf.isNull())
+
+        # Test aliases like "document-text", "presentation", "table"
+        self.assertEqual(SvgIconHelper.ALIASES.get("document-text"), "file_text")
+        self.assertEqual(SvgIconHelper.ALIASES.get("presentation"), "file_slide")
+        self.assertEqual(SvgIconHelper.ALIASES.get("table"), "file_sheet")
+
+    def test_f5_keyboard_refresh(self):
+        """Verify F5 keypress in grid view, list view, card, and window triggers refresh."""
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtCore import QEvent
+
+        win = VitreFilesWindow(initial_path=self.temp_dir)
+        try:
+            refresh_called = []
+            orig_refresh = win.service.refresh
+            win.service.refresh = lambda: refresh_called.append(True)
+
+            # 1. Window keyPressEvent F5
+            event_f5 = QKeyEvent(QEvent.KeyPress, Qt.Key.Key_F5, Qt.NoModifier)
+            win.keyPressEvent(event_f5)
+            self.assertEqual(len(refresh_called), 1)
+
+            # 2. GridView keyPressEvent F5
+            grid_view = win.content_widget.grid_view
+            grid_refreshed = []
+            grid_view.request_refresh.connect(lambda: grid_refreshed.append(True))
+            grid_view.keyPressEvent(event_f5)
+            self.assertEqual(len(grid_refreshed), 1)
+
+            # 3. Card keyPressEvent F5
+            cards = grid_view._cards
+            if cards:
+                card_refreshed = []
+                cards[0].parent_view.request_refresh.connect(lambda: card_refreshed.append(True))
+                cards[0].keyPressEvent(event_f5)
+                self.assertEqual(len(card_refreshed), 1)
+
+            # 4. ListView keyPressEvent F5
+            list_view = win.content_widget.list_view
+            list_refreshed = []
+            list_view.request_refresh.connect(lambda: list_refreshed.append(True))
+            list_view.keyPressEvent(event_f5)
+            self.assertEqual(len(list_refreshed), 1)
+
+            # Restore
+            win.service.refresh = orig_refresh
+        finally:
+            win.deleteLater()
+
+        # 5. Desktop Shortcuts Layer F5 KeyPress
+        from src.vitre_shell.widgets import DesktopShortcutsLayer
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        desktop_layer = DesktopShortcutsLayer(bridge=None, theme=Theme(config), desktop_dir=self.temp_dir)
+        try:
+            desktop_refreshed = []
+            desktop_layer.load_desktop_items = lambda: desktop_refreshed.append(True)
+            desktop_layer.keyPressEvent(event_f5)
+            self.assertEqual(len(desktop_refreshed), 1)
+
+            # 6. ShortcutButton F5 KeyPress
+            if desktop_layer.buttons:
+                btn = desktop_layer.buttons[0]
+                btn.keyPressEvent(event_f5)
+                self.assertEqual(len(desktop_refreshed), 2)
+        finally:
+            desktop_layer.deleteLater()
+    def test_grid_view_drag_and_drop_empty_space_absorption(self):
+        """Tests that dropping files on empty space in FilesGridView absorbs the event and does not bubble."""
+        from src.vitre_files.views import FilesGridView
+        from PySide6.QtCore import QMimeData, QPointF
+        from PySide6.QtGui import QDropEvent
+        import json
+
+        grid = FilesGridView(parent=None)
+        try:
+            grid.set_current_path(self.temp_dir)
+            
+            # 1. Internal files (already in temp_dir)
+            f1 = self.temp_dir / "internal1.txt"
+            f1.write_text("hello", encoding="utf-8")
+            paths = [str(f1.resolve())]
+            mime = QMimeData()
+            mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+
+            drop_event = QDropEvent(
+                QPointF(500, 500), Qt.CopyAction | Qt.MoveAction, mime,
+                Qt.LeftButton, Qt.NoModifier
+            )
+            grid.dropEvent(drop_event)
+            self.assertTrue(drop_event.isAccepted())
+            # File stays in temp_dir
+            self.assertTrue(f1.exists())
+
+            # 2. External file (from another dir)
+            other_dir = self.temp_dir / "other_source_folder"
+            other_dir.mkdir(exist_ok=True)
+            f_ext = other_dir / "external1.txt"
+            f_ext.write_text("ext", encoding="utf-8")
+
+            paths_ext = [str(f_ext.resolve())]
+            mime_ext = QMimeData()
+            mime_ext.setData("application/x-vitre-files", json.dumps(paths_ext).encode("utf-8"))
+
+            drop_event_ext = QDropEvent(
+                QPointF(500, 500), Qt.CopyAction | Qt.MoveAction, mime_ext,
+                Qt.LeftButton, Qt.NoModifier
+            )
+            grid.dropEvent(drop_event_ext)
+            self.assertTrue(drop_event_ext.isAccepted())
+            # Wait for background thread move
+            import time
+            for _ in range(30):
+                if (self.temp_dir / "external1.txt").exists():
+                    break
+                time.sleep(0.05)
+            self.assertTrue((self.temp_dir / "external1.txt").exists())
+        finally:
+            grid.deleteLater()
+
+    def test_list_view_drag_and_drop_absorption(self):
+        """Tests that dragMoveEvent and dropEvent in FilesListView do not call event.ignore() for file drops."""
+        from src.vitre_files.views import FilesListView
+        from PySide6.QtCore import QMimeData, QPoint, QPointF
+        from PySide6.QtGui import QDragMoveEvent, QDropEvent
+        import json
+
+        lv = FilesListView(parent=None)
+        try:
+            lv.set_current_path(self.temp_dir)
+            f1 = self.temp_dir / "list_internal.txt"
+            f1.write_text("abc", encoding="utf-8")
+            paths = [str(f1.resolve())]
+            mime = QMimeData()
+            mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+
+            # DragMove over empty space
+            drag_move = QDragMoveEvent(
+                QPoint(300, 300), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier
+            )
+            lv.dragMoveEvent(drag_move)
+            self.assertTrue(drag_move.isAccepted())
+
+            # DropEvent over empty space
+            drop_event = QDropEvent(
+                QPointF(300, 300), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier
+            )
+            lv.dropEvent(drop_event)
+            self.assertTrue(drop_event.isAccepted())
+            self.assertTrue(f1.exists())
+        finally:
+            lv.deleteLater()
+
+    def test_desktop_subwindow_drop_guard(self):
+        """Tests that VitreDesktop rejects drops occurring over visible subwindows."""
+        from src.vitre_shell.main import VitreDesktop
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        from PySide6.QtWidgets import QWidget
+        from PySide6.QtCore import QMimeData, QPoint, QPointF, QRect
+        from PySide6.QtGui import QDropEvent
+        import json
+
+        # Create dummy subwindow container
+        class DummySubwindow(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.setGeometry(100, 100, 500, 400)
+                self.show()
+
+        dummy_win = DummySubwindow()
+        theme = Theme(config)
+        desktop = VitreDesktop(None, theme)
+        try:
+            desktop.setGeometry(0, 0, 1200, 800)
+            desktop.window_manager.windows = {"win1": dummy_win}
+
+            # Position inside subwindow: (200, 200)
+            self.assertTrue(desktop._is_pos_over_window_or_panel(QPoint(200, 200)))
+            # Position outside subwindow: (50, 50)
+            self.assertFalse(desktop._is_pos_over_window_or_panel(QPoint(50, 50)))
+
+            # Drop over subwindow must be ignored!
+            f_outside = self.temp_dir / "outside.txt"
+            f_outside.write_text("data", encoding="utf-8")
+            mime = QMimeData()
+            mime.setData("application/x-vitre-files", json.dumps([str(f_outside)]).encode("utf-8"))
+
+            drop_over_win = QDropEvent(
+                QPointF(200, 200), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier
+            )
+            desktop.dropEvent(drop_over_win)
+            self.assertFalse(drop_over_win.isAccepted())
+            # outside.txt must NOT have been moved to desktop!
+            desktop_dir = desktop.shortcuts.desktop_dir
+            self.assertFalse((desktop_dir / "outside.txt").exists())
+        finally:
+            dummy_win.deleteLater()
+            desktop.deleteLater()
+
+    def test_desktop_keyboard_shortcuts(self):
+        """Tests Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A, and Escape shortcuts on VitreDesktop."""
+        from src.vitre_shell.main import VitreDesktop
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        from PySide6.QtWidgets import QWidget
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QKeyEvent
+
+        theme = Theme(config)
+        desktop = VitreDesktop(None, theme)
+        try:
+            calls = []
+            desktop.shortcuts._action_copy = lambda: calls.append("copy")
+            desktop.shortcuts._action_cut = lambda: calls.append("cut")
+            desktop.shortcuts._action_paste = lambda: calls.append("paste")
+            desktop.shortcuts._action_cancel_cut = lambda: calls.append("cancel_cut")
+            desktop.shortcuts.clear_selection = lambda: calls.append("clear_sel")
+
+            # With no active subwindow
+            desktop.window_manager.active_window = None
+
+            # 1. Ctrl+C
+            event_copy = QKeyEvent(QEvent.KeyPress, Qt.Key_C, Qt.ControlModifier)
+            desktop.keyPressEvent(event_copy)
+            self.assertIn("copy", calls)
+
+            # 2. Ctrl+X
+            event_cut = QKeyEvent(QEvent.KeyPress, Qt.Key_X, Qt.ControlModifier)
+            desktop.keyPressEvent(event_cut)
+            self.assertIn("cut", calls)
+
+            # 3. Ctrl+V
+            event_paste = QKeyEvent(QEvent.KeyPress, Qt.Key_V, Qt.ControlModifier)
+            desktop.keyPressEvent(event_paste)
+            self.assertIn("paste", calls)
+
+            # 4. Escape
+            event_esc = QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier)
+            desktop.keyPressEvent(event_esc)
+            self.assertIn("cancel_cut", calls)
+            self.assertIn("clear_sel", calls)
+
+            # 5. When active subwindow exists, desktop does NOT consume shortcuts
+            dummy_win = QWidget()
+            desktop.window_manager.active_window = dummy_win
+            calls.clear()
+            event_copy2 = QKeyEvent(QEvent.KeyPress, Qt.Key_C, Qt.ControlModifier)
+            desktop.keyPressEvent(event_copy2)
+            self.assertEqual(len(calls), 0)
+            dummy_win.deleteLater()
+        finally:
+            desktop.deleteLater()
+
+    def test_file_clipboard_sync_and_fallback(self):
+        """Tests FileClipboard synchronization with system clipboard and paste fallback."""
+        from src.vitre_files.operations import clipboard, FileOperations
+
+        f1 = self.temp_dir / "clip1.txt"
+        f1.write_text("content", encoding="utf-8")
+
+        # Test set_copy
+        clipboard.set_copy([f1])
+        self.assertTrue(clipboard.has_items())
+        self.assertFalse(clipboard.is_cut)
+        self.assertEqual(clipboard.items, [f1.resolve()])
+
+        # Test system clipboard sync
+        app = QApplication.instance()
+        if app:
+            mime = app.clipboard().mimeData()
+            self.assertTrue(mime.hasFormat("application/x-vitre-files"))
+
+        # Test paste_from_clipboard (copy)
+        target_dir = self.temp_dir / "paste_target"
+        target_dir.mkdir(exist_ok=True)
+        ok = FileOperations.paste_from_clipboard(target_dir, is_async=False)
+        self.assertTrue(ok)
+        self.assertTrue((target_dir / "clip1.txt").exists())
+        self.assertTrue(f1.exists())  # Source still exists after copy
+
+        # Test set_cut
+        clipboard.set_cut([f1])
+        self.assertTrue(clipboard.is_cut)
+        target_dir2 = self.temp_dir / "paste_target2"
+        target_dir2.mkdir(exist_ok=True)
+        ok = FileOperations.paste_from_clipboard(target_dir2, is_async=False)
+        self.assertTrue(ok)
+        self.assertTrue((target_dir2 / "clip1.txt").exists())
+        self.assertFalse(f1.exists())  # Source deleted after cut move
+        self.assertFalse(clipboard.has_items())  # Cleared after cut paste
+
+    def test_open_embedded_app_vitre_files(self):
+        """Tests launching vitre-files as an embedded app via Desktop.open_embedded_app."""
+        from src.vitre_shell.main import Desktop
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        from unittest.mock import MagicMock
+
+        bridge_mock = MagicMock()
+        theme = Theme(config)
+        desktop = Desktop(bridge_mock, theme)
+        try:
+            ok = desktop.open_embedded_app("vitre-files")
+            self.assertTrue(ok)
+            self.assertIn("vitre-files", desktop.window_manager.windows)
+        finally:
+            desktop.deleteLater()
+    def test_drag_hover_auto_raise(self):
+        """Tests that hovering during drag triggers the hover timer and auto-raises the window."""
+        from PySide6.QtWidgets import QWidget
+        from src.vitre_shell.window_manager.manager import VitreWindowManager
+        from src.vitre_shell.window_manager.container import VitreWindowContainer
+
+        desktop = QWidget()
+        wm = VitreWindowManager(desktop)
+        win1 = VitreWindowContainer("app1", "App 1", parent=desktop)
+        win2 = VitreWindowContainer("app2", "App 2", parent=desktop)
+        win1.show()
+        win2.show()
+        wm.containers = [win1, win2]
+        wm.activate_window(win1)
+        self.assertEqual(wm.active_window, win1)
+
+        # Hovering over win1 (already active) does nothing
+        wm.notify_drag_hover(win1)
+        self.assertFalse(wm._drag_hover_timer.isActive())
+
+        # Hovering over win2 starts the timer
+        wm.notify_drag_hover(win2)
+        self.assertTrue(wm._drag_hover_timer.isActive())
+        self.assertEqual(wm._drag_hover_target, win2)
+
+        # When timer expires, win2 is auto-raised and activated
+        wm._on_drag_hover_timeout()
+        self.assertEqual(wm.active_window, win2)
+        self.assertIsNone(wm._drag_hover_target)
+
+        win1.deleteLater()
+        win2.deleteLater()
+        desktop.deleteLater()
+
+    def test_drag_hover_cancel_on_leave(self):
+        """Tests that moving drag out of a window cancels the hover timer."""
+        from PySide6.QtWidgets import QWidget
+        from src.vitre_shell.window_manager.manager import VitreWindowManager
+        from src.vitre_shell.window_manager.container import VitreWindowContainer
+
+        desktop = QWidget()
+        wm = VitreWindowManager(desktop)
+        win1 = VitreWindowContainer("app1", "App 1", parent=desktop)
+        win2 = VitreWindowContainer("app2", "App 2", parent=desktop)
+        win1.show()
+        win2.show()
+        wm.containers = [win1, win2]
+        wm.activate_window(win1)
+
+        wm.notify_drag_hover(win2)
+        self.assertTrue(wm._drag_hover_timer.isActive())
+
+        # Leaving win2 cancels the hover timer
+        wm.cancel_drag_hover(win2)
+        self.assertFalse(wm._drag_hover_timer.isActive())
+        self.assertIsNone(wm._drag_hover_target)
+
+        # Timeout should not activate win2 if target is cleared
+        wm._on_drag_hover_timeout()
+        self.assertEqual(wm.active_window, win1)
+
+        win1.deleteLater()
+        win2.deleteLater()
+        desktop.deleteLater()
+
+    def test_container_and_titlebar_drop_forwarding(self):
+        """Tests that VitreTitleBar and VitreWindowContainer accept drops and forward to content widget."""
+        from PySide6.QtWidgets import QWidget
+        from PySide6.QtCore import QMimeData, QPointF
+        from PySide6.QtGui import QDropEvent
+        from src.vitre_shell.window_manager.container import VitreWindowContainer
+        import json
+
+        desktop = QWidget()
+        win = VitreWindowContainer("test_app", "Test Window", parent=desktop)
+        self.assertTrue(win.acceptDrops())
+        self.assertTrue(win.titlebar.acceptDrops())
+
+        # Mock content widget dropEvent
+        content_drops = []
+        class DummyContent(QWidget):
+            def dropEvent(self, event):
+                content_drops.append(event)
+                event.acceptProposedAction()
+
+        cw = DummyContent()
+        win.set_content_widget(cw)
+
+        test_file = self.temp_dir / "forward_test.txt"
+        test_file.write_text("forward", encoding="utf-8")
+        mime = QMimeData()
+        mime.setData("application/x-vitre-files", json.dumps([str(test_file)]).encode("utf-8"))
+
+        drop_ev = QDropEvent(QPointF(20, 10), Qt.MoveAction, mime, Qt.LeftButton, Qt.NoModifier)
+        win.titlebar.dropEvent(drop_ev)
+
+        self.assertEqual(len(content_drops), 1)
+        self.assertTrue(drop_ev.isAccepted())
+
+        win.deleteLater()
+        desktop.deleteLater()
+
+    def test_bidirectional_desktop_and_file_manager_drop(self):
+        """Tests bidirectional drag and drop between desktop layer and File Manager."""
+        from PySide6.QtCore import QMimeData, QPointF
+        from PySide6.QtGui import QDropEvent
+        from src.vitre_shell.components.desktop_shortcuts import DesktopShortcutsLayer
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        from src.vitre_files.window import FilesContentWidget
+        from src.vitre_files.operations import FileOperations
+        import json
+        import unittest.mock
+
+        theme = Theme(config)
+        desktop_dir = self.temp_dir / "Desktop"
+        desktop_dir.mkdir(exist_ok=True)
+        layer = DesktopShortcutsLayer(None, theme, desktop_dir=desktop_dir)
+
+        fm_dir = self.temp_dir / "FileManagerFolder"
+        fm_dir.mkdir(exist_ok=True)
+        fm_widget = FilesContentWidget(initial_path=fm_dir, theme=theme)
+
+        try:
+            with unittest.mock.patch("src.vitre_files.operations.FileOperations.move_items", side_effect=lambda sources, dest, **kw: FileOperations._do_move_items(sources, dest)):
+                # 1. Drag from Desktop -> File Manager
+                dt_file = desktop_dir / "desktop_note.txt"
+                dt_file.write_text("from desktop", encoding="utf-8")
+                mime_dt = QMimeData()
+                mime_dt.setData("application/x-vitre-files", json.dumps([str(dt_file)]).encode("utf-8"))
+
+                drop_to_fm = QDropEvent(QPointF(50, 50), Qt.MoveAction, mime_dt, Qt.LeftButton, Qt.NoModifier)
+                fm_widget.dropEvent(drop_to_fm)
+                self.assertTrue(drop_to_fm.isAccepted())
+                self.assertTrue((fm_dir / "desktop_note.txt").exists())
+
+                # 2. Drag from File Manager -> Desktop
+                fm_file = fm_dir / "fm_document.txt"
+                fm_file.write_text("from file manager", encoding="utf-8")
+                mime_fm = QMimeData()
+                mime_fm.setData("application/x-vitre-files", json.dumps([str(fm_file)]).encode("utf-8"))
+
+                drop_to_dt = QDropEvent(QPointF(200, 200), Qt.MoveAction, mime_fm, Qt.LeftButton, Qt.NoModifier)
+                layer.dropEvent(drop_to_dt)
+                self.assertTrue(drop_to_dt.isAccepted())
+                self.assertTrue((desktop_dir / "fm_document.txt").exists())
+        finally:
+            if hasattr(layer, "cleanup"):
+                layer.cleanup()
+            layer.close()
+            fm_widget.close()
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
 
 
 

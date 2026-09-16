@@ -7,13 +7,49 @@ import uuid
 import json
 from pathlib import Path
 from typing import Dict, Optional, List, Callable, Union
-from PySide6.QtCore import QObject, Signal, QSize, QPoint, QRect, QEasingCurve
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QObject, Signal, QSize, QPoint, QRect, QEasingCurve, QTimer, QEvent
+from PySide6.QtWidgets import QWidget, QApplication
 
 from src.vitre_shell.window_manager.container import VitreWindowContainer, WindowState, WindowAnimationOverlay
 
 # Applications that are restricted to a single window instance (Settings, Store, System Manager)
 SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitre-sysman"}
+
+
+class DragHoverActivationFilter(QObject):
+    """
+    Global event filter that monitors drag-and-drop operations across the desktop.
+    When a drag hovers over a background window, it coordinates auto-raising
+    and focusing with VitreWindowManager.
+    """
+    def __init__(self, window_manager: 'VitreWindowManager'):
+        super().__init__(window_manager)
+        self.wm = window_manager
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        et = event.type()
+        if et in (QEvent.Type.DragEnter, QEvent.Type.DragMove):
+            container = self._find_container(watched)
+            if container and not container.isHidden() and getattr(container, "window_state", None) != WindowState.MINIMIZED:
+                self.wm.notify_drag_hover(container)
+            else:
+                self.wm.cancel_drag_hover()
+            return False
+        elif et in (QEvent.Type.Drop, QEvent.Type.DragLeave):
+            if et == QEvent.Type.Drop:
+                self.wm.cancel_drag_hover()
+            return False
+        return False
+
+    def _find_container(self, obj: QObject) -> Optional[VitreWindowContainer]:
+        if not isinstance(obj, QWidget):
+            return None
+        w = obj
+        while w:
+            if isinstance(w, VitreWindowContainer):
+                return w
+            w = w.parentWidget()
+        return None
 
 
 class VitreWindowManager(QObject):
@@ -44,6 +80,18 @@ class VitreWindowManager(QObject):
             self.active_workspace = 0
         self._active_window_per_ws: Dict[int, Optional[VitreWindowContainer]] = {}
 
+        # Drag-Hover Auto-Raise (Spring-Loaded Window Activation)
+        self._drag_hover_timer = QTimer(self)
+        self._drag_hover_timer.setSingleShot(True)
+        self._drag_hover_timer.setInterval(380)
+        self._drag_hover_target: Optional[VitreWindowContainer] = None
+        self._drag_hover_timer.timeout.connect(self._on_drag_hover_timeout)
+
+        self._drag_hover_filter = DragHoverActivationFilter(self)
+        app = QApplication.instance()
+        if app:
+            app.installEventFilter(self._drag_hover_filter)
+
         try:
             from src.vitre_shell.core.event_bus import bus
             bus.subscribe("shadows_changed", self._on_shadows_changed)
@@ -55,6 +103,32 @@ class VitreWindowManager(QObject):
             subscribe(self.retranslate_windows)
         except Exception:
             pass
+
+    def notify_drag_hover(self, container: VitreWindowContainer):
+        """Called when a file drag hovers over a window container or any of its children."""
+        if not container or container == self.active_window:
+            if self._drag_hover_target == container:
+                self.cancel_drag_hover()
+            return
+
+        if self._drag_hover_target != container:
+            self._drag_hover_target = container
+            self._drag_hover_timer.stop()
+            self._drag_hover_timer.start(380)
+
+    def cancel_drag_hover(self, container: Optional[VitreWindowContainer] = None):
+        """Cancels any pending drag hover activation."""
+        if container is None or self._drag_hover_target == container:
+            self._drag_hover_timer.stop()
+            self._drag_hover_target = None
+
+    def _on_drag_hover_timeout(self):
+        """Timer callback to activate and raise the hovered window without interrupting the drag session."""
+        target = self._drag_hover_target
+        self._drag_hover_target = None
+        if target and target in self.containers and not target.isHidden():
+            if getattr(target, "window_state", None) != WindowState.MINIMIZED:
+                self.activate_window(target, animate=False)
 
     def retranslate_windows(self, lang_code: Optional[str] = None):
         """Retranslates titles and titlebars of all open window containers on language change."""

@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🔺 Artan Linux
+# <img src="artan-icon.png" width=24 height=24> Artan Linux
 
 **Debian Tabanlı Modern ve Buzlu Cam (Akrilik) Masaüstü İşletim Sistemi**
 

@@ -152,6 +152,7 @@ class VitreTitleBar(QFrame):
         self.setObjectName("vitreTitleBar")
         self.setFixedHeight(40)
         self.setMouseTracking(True)
+        self.setAcceptDrops(True)
 
         layout = QHBoxLayout(self)
         self.main_layout = layout
@@ -646,6 +647,46 @@ class VitreTitleBar(QFrame):
             self.container.toggle_maximize()
             event.accept()
 
+    def dragEnterEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-files") or mime.hasUrls() or mime.hasFormat("application/x-vitre-shortcut") or mime.hasText():
+            wm = getattr(self.container, "window_manager", None)
+            if wm:
+                wm.notify_drag_hover(self.container)
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-files") or mime.hasUrls() or mime.hasFormat("application/x-vitre-shortcut") or mime.hasText():
+            wm = getattr(self.container, "window_manager", None)
+            if wm:
+                wm.notify_drag_hover(self.container)
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event):
+        wm = getattr(self.container, "window_manager", None)
+        if wm:
+            wm.cancel_drag_hover(self.container)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event):
+        wm = getattr(self.container, "window_manager", None)
+        if wm:
+            wm.cancel_drag_hover(self.container)
+        cw = getattr(self.container, "_content_widget", None)
+        if cw and hasattr(cw, "dropEvent"):
+            try:
+                cw.dropEvent(event)
+                if event.isAccepted():
+                    return
+            except Exception:
+                pass
+        event.acceptProposedAction()
+
 
 class VitreWindowContainer(QWidget):
     """
@@ -701,6 +742,7 @@ class VitreWindowContainer(QWidget):
         self.setObjectName(f"vitreWindowContainer_{app_id}")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setMouseTracking(True)
+        self.setAcceptDrops(True)
         self.setGeometry(self._normal_geometry)
 
         # Setup drop shadow for rich desktop depth
@@ -1618,6 +1660,54 @@ class VitreWindowContainer(QWidget):
                 except Exception:
                     pass
         super().closeEvent(event)
+
+    @property
+    def window_manager(self):
+        if hasattr(self, "_window_manager") and self._window_manager:
+            return self._window_manager
+        parent = self.parentWidget()
+        if parent and hasattr(parent, "window_manager"):
+            return parent.window_manager
+        return None
+
+    def dragEnterEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-files") or mime.hasUrls() or mime.hasFormat("application/x-vitre-shortcut") or mime.hasText():
+            wm = self.window_manager
+            if wm:
+                wm.notify_drag_hover(self)
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-files") or mime.hasUrls() or mime.hasFormat("application/x-vitre-shortcut") or mime.hasText():
+            wm = self.window_manager
+            if wm:
+                wm.notify_drag_hover(self)
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event):
+        wm = self.window_manager
+        if wm:
+            wm.cancel_drag_hover(self)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event):
+        wm = self.window_manager
+        if wm:
+            wm.cancel_drag_hover(self)
+        if self._content_widget and hasattr(self._content_widget, "dropEvent"):
+            try:
+                self._content_widget.dropEvent(event)
+                if event.isAccepted():
+                    return
+            except Exception:
+                pass
+        event.acceptProposedAction()
 
     # --------------------------------------------------------------------------- #
     # 8-Direction Window Resizing

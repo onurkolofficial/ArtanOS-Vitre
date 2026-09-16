@@ -234,16 +234,23 @@ class Desktop(QWidget):
             self.top_panel.workspaces.set_active_index(self.window_manager.active_workspace)
 
         # Override bridge.launch_app with smart in-process launcher
-        self._orig_bridge_launch = self.bridge.launch_app
-        self.bridge.launch_app = self._smart_launch_app
+        if self.bridge and hasattr(self.bridge, "launch_app"):
+            self._orig_bridge_launch = self.bridge.launch_app
+            self.bridge.launch_app = self._smart_launch_app
 
         # 5. Signal connections
-        bridge.snapshot_ready.connect(self.on_snapshot)
-        bridge.notification_popup.connect(self.notif_stack.add)
-        bridge.notification_popup.connect(self.notif_center.add_notification)
-        bridge.notification_progress_update.connect(self.notif_stack.update_progress)
-        bridge.notification_dismiss.connect(self.notif_stack.remove)
-        bridge.osd_show.connect(self.osd.show_osd)
+        if self.bridge:
+            if hasattr(self.bridge, "snapshot_ready"):
+                self.bridge.snapshot_ready.connect(self.on_snapshot)
+            if hasattr(self.bridge, "notification_popup"):
+                self.bridge.notification_popup.connect(self.notif_stack.add)
+                self.bridge.notification_popup.connect(self.notif_center.add_notification)
+            if hasattr(self.bridge, "notification_progress_update"):
+                self.bridge.notification_progress_update.connect(self.notif_stack.update_progress)
+            if hasattr(self.bridge, "notification_dismiss"):
+                self.bridge.notification_dismiss.connect(self.notif_stack.remove)
+            if hasattr(self.bridge, "osd_show"):
+                self.bridge.osd_show.connect(self.osd.show_osd)
         self.notif_center.content_changed.connect(self._sync_notif_center_geometry)
         config.subscribe(self._on_config_changed)
         bus.on("lock_screen", self._on_bus_lock_screen)
@@ -278,6 +285,9 @@ class Desktop(QWidget):
             self.bridge.play_sound("notification")
             self.bridge.launch_app("vitre-screenshot")
         QShortcut(QKeySequence("Print"), self, _take_screenshot)
+        self.shortcut_f5 = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
+        self.shortcut_f5.setContext(Qt.ShortcutContext.WindowShortcut)
+        self.shortcut_f5.activated.connect(self._refresh_desktop)
 
         # 6c. Klavye ses/parlaklık kısayolları — sadece klavyede OSD gösterilir
         for seq in ("VolumeUp", "VolumeDown", "VolumeMute", "MonBrightnessUp", "MonBrightnessDown", "BrightnessUp", "BrightnessDown"):
@@ -387,6 +397,11 @@ class Desktop(QWidget):
             selected = self.shortcuts.selected_buttons()
             if selected:
                 self.shortcuts.remove_shortcut(selected[0])
+
+    def _refresh_desktop(self):
+        """Refreshes desktop shortcuts layer."""
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            self.shortcuts.load_desktop_items()
 
     def _on_config_changed(self, key_path: str, value: Any):
         """Live reaction to any config modification (from Ayarlar or external)."""
@@ -1169,6 +1184,8 @@ class Desktop(QWidget):
         except Exception:
             pass
 
+        menu.add_action(_("Refresh (F5)"), self._refresh_desktop, icon_name="refresh")
+
         menu.addSeparator()
 
         menu.add_action(_("Vitre Store"), lambda: self.bridge.launch_app("vitre-store"), icon_name="store")
@@ -1789,27 +1806,39 @@ class Desktop(QWidget):
             self._marquee_initial_selected = set()
         super().mouseReleaseEvent(event)
 
+    def _is_pos_over_window_or_panel(self, pos: QPoint) -> bool:
+        """Returns True if the position is within any visible subwindow, top panel, dock, or bottom panel."""
+        if hasattr(self, "window_manager") and self.window_manager:
+            containers = getattr(self.window_manager, "containers", [])
+            if not containers and hasattr(self.window_manager, "windows"):
+                containers = list(self.window_manager.windows.values())
+            for win in containers:
+                if win.isVisible() and getattr(win, "window_state", None) != WindowState.MINIMIZED and win.geometry().contains(pos):
+                    return True
+        if hasattr(self, "dock") and self.dock and self.dock.isVisible() and self.dock.geometry().contains(pos):
+            return True
+        if hasattr(self, "top_panel") and self.top_panel and self.top_panel.isVisible() and self.top_panel.geometry().contains(pos):
+            return True
+        if hasattr(self, "bottom_panel") and self.bottom_panel and self.bottom_panel.isVisible() and self.bottom_panel.geometry().contains(pos):
+            return True
+        return False
+
     def contextMenuEvent(self, event):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
         gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
 
-        # Check if the right-click occurred over any visible window container
-        if hasattr(self, "window_manager") and self.window_manager:
-            for win in self.window_manager.windows.values():
-                if win.isVisible() and win.geometry().contains(pos):
-                    event.accept()
-                    return
-        # Check if the right-click occurred over dock or top panel
-        if hasattr(self, "dock") and self.dock and self.dock.isVisible() and self.dock.geometry().contains(pos):
-            event.accept()
-            return
-        if hasattr(self, "top_panel") and self.top_panel and self.top_panel.isVisible() and self.top_panel.geometry().contains(pos):
+        # Check if the right-click occurred over any visible window container or panel
+        if self._is_pos_over_window_or_panel(pos):
             event.accept()
             return
 
         self.show_desktop_context_menu(gpos)
 
     def dragEnterEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        if self._is_pos_over_window_or_panel(pos):
+            event.ignore()
+            return
         mime = event.mimeData()
         if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
@@ -1817,6 +1846,10 @@ class Desktop(QWidget):
             super().dragEnterEvent(event)
 
     def dragMoveEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        if self._is_pos_over_window_or_panel(pos):
+            event.ignore()
+            return
         mime = event.mimeData()
         if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
@@ -1824,6 +1857,10 @@ class Desktop(QWidget):
             super().dragMoveEvent(event)
 
     def dropEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        if self._is_pos_over_window_or_panel(pos):
+            event.ignore()
+            return
         mime = event.mimeData()
         if mime.hasFormat("application/x-vitre-shortcut"):
             raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")
@@ -1988,25 +2025,56 @@ class Desktop(QWidget):
             self.shortcuts.set_bottom_reserve(bottom_reserve)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
-            # Aktif pencere varken DEL pencereye aittir; masaüstü kısayol
-            # silme diyaloğu açılmamalı (odak tablodayken kabaran olayı yutma).
-            try:
-                wm = getattr(self, "window_manager", None)
-                if wm is not None and getattr(wm, "active_window", None) is not None:
-                    super().keyPressEvent(event)
+        if event.key() == Qt.Key.Key_F5:
+            self._refresh_desktop()
+            event.accept()
+            return
+
+        # Do not process desktop shortcut keys when an embedded subwindow is active
+        try:
+            wm = getattr(self, "window_manager", None)
+            if wm is not None and getattr(wm, "active_window", None) is not None:
+                super().keyPressEvent(event)
+                return
+        except Exception:
+            pass
+
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            # Check if any shortcut button is currently in inline rename mode
+            if any(getattr(b, "_is_renaming", False) for b in getattr(self.shortcuts, "buttons", [])):
+                super().keyPressEvent(event)
+                return
+
+            if event.modifiers() & Qt.ControlModifier:
+                if event.key() == Qt.Key_C:
+                    self.shortcuts._action_copy()
+                    event.accept()
                     return
-            except Exception:
-                pass
-            if hasattr(self, "shortcuts") and self.shortcuts:
-                if any(getattr(b, "_is_renaming", False) for b in getattr(self.shortcuts, "buttons", [])):
-                    super().keyPressEvent(event)
+                elif event.key() == Qt.Key_X:
+                    self.shortcuts._action_cut()
+                    event.accept()
                     return
+                elif event.key() == Qt.Key_V:
+                    self.shortcuts._action_paste()
+                    event.accept()
+                    return
+                elif event.key() == Qt.Key_A:
+                    for btn in getattr(self.shortcuts, "buttons", []):
+                        self.shortcuts.select_button(btn)
+                    event.accept()
+                    return
+            elif event.key() == Qt.Key_Escape:
+                self.shortcuts._action_cancel_cut()
+                self.shortcuts.clear_selection()
+                event.accept()
+                return
+            elif event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Back):
                 sel = self.shortcuts.selected_buttons()
                 if sel:
                     self.shortcuts._handle_delete_key()
                     event.accept()
                     return
+
         super().keyPressEvent(event)
 
     def closeEvent(self, event):
@@ -2029,6 +2097,9 @@ class Desktop(QWidget):
                 pass
         event.accept()
         QApplication.quit()
+
+
+VitreDesktop = Desktop
 
 
 def main():
