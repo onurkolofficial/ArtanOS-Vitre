@@ -222,15 +222,9 @@ if [ -d "$PROJECT_ROOT/config/system" ]; then
   cp "$PROJECT_ROOT/config/system/hostname" config/includes.chroot/etc/hostname 2>/dev/null || true
 fi
 
-# Copy wayfire and sway configurations
-mkdir -p config/includes.chroot/etc/wayfire config/includes.chroot/etc/sway config/includes.chroot/etc/skel/.config/sway config/includes.chroot/etc/skel/.config/wayfire
-if [ -f "$PROJECT_ROOT/config/wayland/wayfire.ini" ]; then
-  cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/wayfire/wayfire.ini
-  cp "$PROJECT_ROOT/config/wayland/wayfire.ini" config/includes.chroot/etc/skel/.config/wayfire/wayfire.ini
-fi
-if [ -f "$PROJECT_ROOT/config/wayland/sway.conf" ]; then
-  cp "$PROJECT_ROOT/config/wayland/sway.conf" config/includes.chroot/etc/sway/config
-  cp "$PROJECT_ROOT/config/wayland/sway.conf" config/includes.chroot/etc/skel/.config/sway/config
+# Copy Arvit desktop session entry
+if [ -f "$PROJECT_ROOT/config/xdg/arvit.desktop" ]; then
+  cp "$PROJECT_ROOT/config/xdg/arvit.desktop" config/includes.chroot/usr/share/wayland-sessions/ 2>/dev/null || true
 fi
 
 # Copy application launchers and desktop entries

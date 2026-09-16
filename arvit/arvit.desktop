@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Arvit
+Comment=Minimal wlroots-based Wayland Compositor
+Exec=arvit
+Type=Application
+DesktopNames=Arvit

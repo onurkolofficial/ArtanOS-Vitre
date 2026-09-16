@@ -919,8 +919,539 @@ class TestVitreFiles(unittest.TestCase):
         finally:
             dlg.deleteLater()
 
+    def test_large_directory_performance(self):
+        """Tests that large directories with 1000+ files load instantly without UI freeze."""
+        import time
+        from src.vitre_files.views import FilesGridView, FilesListView
+
+        # Create large directory with 1,000 files
+        large_dir = self.temp_dir / "LargeFolder"
+        large_dir.mkdir()
+        for i in range(1000):
+            (large_dir / f"test_file_{i:04d}.txt").write_text(f"content {i}", encoding="utf-8")
+
+        # 1. Test scanning & FileInfo metadata extraction
+        t0 = time.perf_counter()
+        service = FileSystemService(initial_path=large_dir)
+        service.refresh()
+        files = service.get_displayed_files()
+        t_scan = time.perf_counter() - t0
+        self.assertEqual(len(files), 1000)
+        self.assertLess(t_scan, 0.5, f"Directory scan took too long: {t_scan:.3f}s")
+
+        # 2. Test Grid View batch rendering
+        t0 = time.perf_counter()
+        grid = FilesGridView()
+        grid.resize(800, 600)
+        grid.set_files(files)
+        t_grid = time.perf_counter() - t0
+        self.assertLess(t_grid, 0.2, f"GridView set_files took too long: {t_grid:.3f}s")
+        # Verify initial batch was rendered
+        self.assertEqual(len(grid._cards), min(1000, grid.INITIAL_BATCH_SIZE))
+        # Select item beyond initial batch (e.g. index 500)
+        target_path = large_dir / "test_file_0500.txt"
+        found = grid.select_file_path(target_path)
+        self.assertTrue(found)
+        self.assertEqual(len(grid.get_selected_files()), 1)
+        self.assertEqual(grid.get_selected_files()[0].path.name, "test_file_0500.txt")
+        grid.deleteLater()
+
+        # 3. Test List View table rendering
+        t0 = time.perf_counter()
+        list_view = FilesListView()
+        list_view.resize(800, 600)
+        list_view.set_files(files)
+        t_list = time.perf_counter() - t0
+        self.assertLess(t_list, 0.2, f"ListView set_files took too long: {t_list:.3f}s")
+        self.assertEqual(list_view.rowCount(), 1000)
+        list_view.deleteLater()
+
+    def test_file_operation_progress_notifications(self):
+        """Tests that copy, move, and delete emit persistent progress cards and completion notifications."""
+        from src.vitre_shell.core.event_bus import bus
+        from src.vitre_shell.widgets import NotificationCard, NotificationStack
+        from types import SimpleNamespace
+
+        # Create dummy theme
+        theme = SimpleNamespace(
+            mode="dark",
+            text="#ffffff",
+            text_secondary="#94a3b8",
+            text_muted="#64748b",
+            accent="#38bdf8",
+            banner_bg="rgba(59, 130, 246, 0.15)",
+            banner_border="rgba(59, 130, 246, 0.3)"
+        )
+
+        # 1. Test NotificationCard and NotificationStack progress UI
+        stack = NotificationStack(bridge=None, theme=theme)
+        notif_data = {
+            "id": 99991,
+            "app_name": "Artan Linux",
+            "icon": "copy",
+            "summary": _("Copying Files"),
+            "current_file": "sample.txt",
+            "target_path": str(self.sub_dir),
+            "is_progress": True,
+            "percent": 0,
+            "timeout_ms": 0
+        }
+        stack.add(notif_data)
+        self.assertIn(99991, stack.cards)
+        card = stack.cards[99991]
+        self.assertTrue(card.is_progress)
+        self.assertIsNotNone(card.progress_bar)
+        self.assertEqual(card.progress_bar.value(), 0)
+        self.assertIsNone(card._timer)  # No auto-timeout
+
+        # Test live progress update
+        stack.update_progress({
+            "id": 99991,
+            "percent": 65,
+            "current_file": "script.py",
+            "target_path": str(self.sub_dir)
+        })
+        self.assertEqual(card.progress_bar.value(), 65)
+        self.assertEqual(card.lbl_percent.text(), "65%")
+        self.assertEqual(card.lbl_current_file.text(), "script.py")
+
+        # Test dismissal
+        stack.remove(99991)
+        self.assertNotIn(99991, stack.cards)
+        stack.deleteLater()
+
+        # 2. Test FileOperations event emissions
+        events_received = []
+
+        def on_popup(d):
+            events_received.append(("popup", d))
+
+        def on_prog(d):
+            events_received.append(("progress", d))
+
+        def on_dismiss(d):
+            events_received.append(("dismiss", d))
+
+        bus.on("notification_popup", on_popup)
+        bus.on("notification_progress_update", on_prog)
+        bus.on("notification_dismiss", on_dismiss)
+
+        try:
+            # Copy operation
+            f_src = self.temp_dir / "to_copy.txt"
+            f_src.write_text("copy content", encoding="utf-8")
+            dest_folder = self.temp_dir / "DestCopy"
+            dest_folder.mkdir()
+
+            ok = FileOperations.copy_items([f_src], dest_folder)
+            self.assertTrue(ok)
+            self.assertTrue((dest_folder / "to_copy.txt").exists())
+
+            # Verify events
+            popups = [e[1] for e in events_received if e[0] == "popup"]
+            progresses = [e[1] for e in events_received if e[0] == "progress"]
+            dismisses = [e[1] for e in events_received if e[0] == "dismiss"]
+
+            self.assertTrue(any(p.get("is_progress") for p in popups))
+            self.assertTrue(any(p.get("summary") == _("File Copying Successful!") for p in popups))
+            self.assertTrue(len(dismisses) >= 1)
+            self.assertTrue(len(progresses) >= 1)
+
+            # Move operation
+            events_received.clear()
+            f_move = self.temp_dir / "to_move.txt"
+            f_move.write_text("move content", encoding="utf-8")
+            dest_move = self.temp_dir / "DestMove"
+            dest_move.mkdir()
+
+            ok_move = FileOperations.move_items([f_move], dest_move)
+            self.assertTrue(ok_move)
+            self.assertTrue((dest_move / "to_move.txt").exists())
+            self.assertFalse(f_move.exists())
+
+            popups_move = [e[1] for e in events_received if e[0] == "popup"]
+            self.assertTrue(any(p.get("summary") == _("File Moving Successful!") for p in popups_move))
+
+            # Delete / Trash operation
+            events_received.clear()
+            f_del = self.temp_dir / "to_delete.txt"
+            f_del.write_text("delete content", encoding="utf-8")
+
+            ok_del = FileOperations.trash_or_delete_items([f_del], permanent=True)
+            self.assertTrue(ok_del)
+            self.assertFalse(f_del.exists())
+
+            popups_del = [e[1] for e in events_received if e[0] == "popup"]
+            self.assertTrue(any(p.get("summary") == _("File Deletion Successful!") for p in popups_del))
+        finally:
+            bus.off("notification_popup", on_popup)
+            bus.off("notification_progress_update", on_prog)
+            bus.off("notification_dismiss", on_dismiss)
+
+    def test_recursive_directory_operations_and_progress(self):
+        """Tests copying, moving and deleting directories containing nested subfolders and multiple files."""
+        # Create a nested tree structure
+        src_folder = self.temp_dir / "ComplexFolder"
+        src_folder.mkdir()
+        for i in range(10):
+            (src_folder / f"file_{i}.txt").write_text(f"content {i}", encoding="utf-8")
+        sub1 = src_folder / "Sub1"
+        sub1.mkdir()
+        for i in range(5):
+            (sub1 / f"subfile_{i}.txt").write_text(f"subcontent {i}", encoding="utf-8")
+        sub2 = sub1 / "Sub2"
+        sub2.mkdir()
+        (sub2 / "deep.txt").write_text("deep content", encoding="utf-8")
+
+        dest_folder = self.temp_dir / "ComplexDest"
+        dest_folder.mkdir()
+
+        # Test recursive copy
+        ok_copy = FileOperations.copy_items([src_folder], dest_folder)
+        self.assertTrue(ok_copy)
+        self.assertTrue((dest_folder / "ComplexFolder" / "file_0.txt").exists())
+        self.assertTrue((dest_folder / "ComplexFolder" / "Sub1" / "subfile_0.txt").exists())
+        self.assertTrue((dest_folder / "ComplexFolder" / "Sub1" / "Sub2" / "deep.txt").exists())
+
+        # Test recursive move
+        move_dest = self.temp_dir / "MoveDest"
+        move_dest.mkdir()
+        ok_move = FileOperations.move_items([src_folder], move_dest)
+        self.assertTrue(ok_move)
+        self.assertFalse(src_folder.exists())
+        self.assertTrue((move_dest / "ComplexFolder" / "Sub1" / "Sub2" / "deep.txt").exists())
+
+        # Test recursive delete
+        ok_del = FileOperations.trash_or_delete_items([move_dest / "ComplexFolder"], permanent=True)
+        self.assertTrue(ok_del)
+        self.assertFalse((move_dest / "ComplexFolder").exists())
+
+    def test_large_folder_size_calculation_no_overflow(self):
+        """Tests that FolderSizeWorker and format_file_size correctly handle >2GB without int32 overflow."""
+        from src.vitre_files.dialogs import FolderSizeWorker, format_file_size
+
+        # 1. Test size formatting
+        self.assertEqual(format_file_size(0), "0 B")
+        self.assertEqual(format_file_size(1024), "1.0 KB")
+        self.assertEqual(format_file_size(1024 * 1024), "1.0 MB")
+        self.assertEqual(format_file_size(1024 * 1024 * 1024), "1.00 GB")
+        # 2.42 GB (the exact value from the screenshot)
+        size_2_42_gb = 2421983776
+        self.assertEqual(format_file_size(size_2_42_gb), "2.26 GB")
+        # Terabytes
+        self.assertEqual(format_file_size(1024 * 1024 * 1024 * 1024 * 3), "3.00 TB")
+
+        # 2. Test FolderSizeWorker signal emission with > 2GB
+        worker = FolderSizeWorker([])
+        results = []
+
+        def on_finished(total_b, files_c, dirs_c):
+            results.append((total_b, files_c, dirs_c))
+
+        worker.finished_calc.connect(on_finished)
+        # Directly test signal emission with 64-bit size
+        worker.finished_calc.emit(size_2_42_gb, 432, 7)
+
+        self.assertEqual(len(results), 1)
+        res_total, res_files, res_dirs = results[0]
+        self.assertEqual(res_total, 2421983776)
+        self.assertGreater(res_total, 0, "Size must be positive (no int32 sign inversion)!")
+        self.assertEqual(res_files, 432)
+        self.assertEqual(res_dirs, 7)
+
+    def test_async_file_operations(self):
+        """Tests asynchronous (is_async=True) copy and paste operations."""
+        import time
+
+        f_src = self.temp_dir / "async_src.txt"
+        f_src.write_text("async data", encoding="utf-8")
+        dest_folder = self.temp_dir / "AsyncDest"
+        dest_folder.mkdir()
+
+        ok = FileOperations.copy_items([f_src], dest_folder, is_async=True)
+        self.assertTrue(ok)
+
+        # Wait for thread to finish writing
+        target_file = dest_folder / "async_src.txt"
+        for _ in range(50):
+            if target_file.exists():
+                break
+            time.sleep(0.05)
+
+        self.assertTrue(target_file.exists())
+        self.assertEqual(target_file.read_text(encoding="utf-8"), "async data")
+
+    def test_pause_resume_and_cancel_file_operations(self):
+        """Tests pausing, resuming, and cancelling file operations with EventBus and FileOperations."""
+        from src.vitre_files.operations import _active_ops, _ops_lock
+        from src.vitre_shell.core.event_bus import bus
+        import time
+
+        # Create multiple source files
+        src_files = []
+        for i in range(10):
+            p = self.temp_dir / f"pause_test_{i}.dat"
+            p.write_bytes(b"A" * (1024 * 1024 * 2))  # 2MB each
+            src_files.append(p)
+
+        dest_dir = self.temp_dir / "PauseDest"
+        dest_dir.mkdir()
+
+        # Start async copy
+        FileOperations.copy_items(src_files, dest_dir, is_async=True)
+
+        # Find active op_id
+        active_ids = []
+        for _ in range(30):
+            with _ops_lock:
+                active_ids = list(_active_ops.keys())
+            if active_ids:
+                break
+            time.sleep(0.01)
+        self.assertTrue(len(active_ids) > 0, "Active operation should be registered")
+        op_id = active_ids[0]
+
+        # 1. Pause operation
+        FileOperations.pause_op(op_id)
+        with _ops_lock:
+            self.assertTrue(_active_ops[op_id]["is_paused"])
+            self.assertFalse(_active_ops[op_id]["pause_event"].is_set())
+
+        # 2. Toggle pause (should resume)
+        FileOperations.toggle_pause_op(op_id)
+        with _ops_lock:
+            self.assertFalse(_active_ops[op_id]["is_paused"])
+            self.assertTrue(_active_ops[op_id]["pause_event"].is_set())
+
+        # 3. Pause via EventBus
+        bus.emit("file_op_pause", {"id": op_id})
+        with _ops_lock:
+            self.assertTrue(_active_ops[op_id]["is_paused"])
+
+        # 4. Cancel via EventBus while paused
+        cancelled_events = []
+        bus.on("notification_popup", lambda data: cancelled_events.append(data))
+
+        bus.emit("file_op_cancel", {"id": op_id})
+        with _ops_lock:
+            if op_id in _active_ops:
+                self.assertTrue(_active_ops[op_id]["is_cancelled"])
+
+        # Wait for thread cleanup
+        for _ in range(30):
+            with _ops_lock:
+                if op_id not in _active_ops:
+                    break
+            time.sleep(0.05)
+
+        with _ops_lock:
+            self.assertNotIn(op_id, _active_ops, "Operation should be unregistered after cancellation")
+
+        # Verify cancellation popup was emitted
+        cancel_popups = [e for e in cancelled_events if "Operation Cancelled" in e.get("summary", "") or "İşlem İptal" in e.get("summary", "")]
+        self.assertTrue(len(cancel_popups) > 0, "Cancellation notification popup must be emitted")
+
+    def test_notification_card_progress_buttons_and_actions(self):
+        """Tests that NotificationCard with is_progress=True displays Pause/Resume and Cancel buttons instead of close button."""
+        from src.vitre_shell.components.notifications import NotificationCard
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        from src.vitre_shell.core.event_bus import bus
+
+        theme = Theme(config)
+        notif_data = {
+            "id": 888123,
+            "app_name": "Artan Linux",
+            "icon": "copy",
+            "summary": "Dosya Kopyalanıyor",
+            "current_file": "sample.mp4",
+            "target_path": "/home/user/Downloads",
+            "is_progress": True,
+            "is_paused": False,
+            "percent": 45,
+            "timeout_ms": 0,
+        }
+
+        card = NotificationCard(notif_data, theme)
+        self.assertTrue(card.is_progress)
+        self.assertIsNone(card.btn_close, "Regular close button must be None for progress cards")
+        self.assertIsNotNone(card.btn_pause_resume, "Pause/Resume button must exist on progress card")
+        self.assertIsNotNone(card.btn_cancel, "Cancel button must exist on progress card")
+        self.assertFalse(card.is_paused)
+
+        # Test pause click
+        events_received = []
+        bus.on("file_op_toggle_pause", lambda d: events_received.append(("toggle", d)))
+        bus.on("file_op_cancel", lambda d: events_received.append(("cancel", d)))
+
+        card.btn_pause_resume.click()
+        self.assertTrue(card.is_paused)
+        self.assertTrue(any(e[0] == "toggle" and e[1]["id"] == 888123 for e in events_received))
+
+        # Test update_progress with is_paused=False
+        card.update_progress({"id": 888123, "is_paused": False, "percent": 75})
+        self.assertFalse(card.is_paused)
+        self.assertEqual(card.progress_bar.value(), 75)
+
+        # Test cancel click
+        card.btn_cancel.click()
+        self.assertTrue(any(e[0] == "cancel" and e[1]["id"] == 888123 for e in events_received))
+
+    def test_concurrent_multi_file_operations_and_stacked_cards(self):
+        """Tests concurrent 1st, 2nd, and 3rd file operations with multiple active NotificationCards."""
+        from src.vitre_files.operations import _active_ops, _ops_lock
+        from src.vitre_shell.components.notifications import NotificationStack
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        from PySide6.QtWidgets import QWidget
+        import time
+
+        # 1. Test NotificationStack multi-card rendering & geometry with 3 concurrent cards
+        dummy_desk = QWidget()
+        dummy_desk.resize(1280, 800)
+        theme = Theme(config)
+        notif_stack = NotificationStack(None, theme, parent=dummy_desk)
+
+        card_data_1 = {"id": 9001, "summary": "Kopyalanıyor", "current_file": "a.txt", "is_progress": True, "percent": 20}
+        card_data_2 = {"id": 9002, "summary": "Taşınıyor", "current_file": "b.txt", "is_progress": True, "percent": 50}
+        card_data_3 = {"id": 9003, "summary": "Siliniyor", "current_file": "c.txt", "is_progress": True, "percent": 80}
+
+        notif_stack.add(card_data_1)
+        notif_stack.add(card_data_2)
+        notif_stack.add(card_data_3)
+
+        self.assertEqual(len(notif_stack.cards), 3, "Stack must hold 3 active cards simultaneously")
+        self.assertIn(9001, notif_stack.cards)
+        self.assertIn(9002, notif_stack.cards)
+        self.assertIn(9003, notif_stack.cards)
+        self.assertGreater(notif_stack.height(), 200, "Stack height must expand to accommodate all 3 cards")
+
+        # Update card 2 specifically
+        notif_stack.update_progress({"id": 9002, "percent": 90, "is_paused": True})
+        self.assertTrue(notif_stack.cards[9002].is_paused)
+        self.assertFalse(notif_stack.cards[9001].is_paused)
+        self.assertFalse(notif_stack.cards[9003].is_paused)
+        self.assertEqual(notif_stack.cards[9002].progress_bar.value(), 90)
+
+        # Remove card 3 (completed/cancelled)
+        notif_stack.remove(9003)
+        self.assertEqual(len(notif_stack.cards), 2)
+        self.assertNotIn(9003, notif_stack.cards)
+
+        # 2. Test FileOperations concurrent execution in background threads
+        dir1 = self.temp_dir / "ConcDir1"
+        dir2 = self.temp_dir / "ConcDir2"
+        dir3 = self.temp_dir / "ConcDir3"
+        dir1.mkdir()
+        dir2.mkdir()
+        dir3.mkdir()
+
+        srcs1 = []
+        srcs2 = []
+        srcs3 = []
+        for i in range(3):
+            p1 = self.temp_dir / f"f1_{i}.txt"
+            p1.write_text(f"data 1-{i}", encoding="utf-8")
+            srcs1.append(p1)
+
+            p2 = self.temp_dir / f"f2_{i}.txt"
+            p2.write_text(f"data 2-{i}", encoding="utf-8")
+            srcs2.append(p2)
+
+            p3 = self.temp_dir / f"f3_{i}.txt"
+            p3.write_text(f"data 3-{i}", encoding="utf-8")
+            srcs3.append(p3)
+
+        # Launch 3 operations asynchronously
+        FileOperations.copy_items(srcs1, dir1, is_async=True)
+        FileOperations.copy_items(srcs2, dir2, is_async=True)
+        FileOperations.copy_items(srcs3, dir3, is_async=True)
+
+        # Wait for all 3 async operations to complete
+        for _ in range(50):
+            with _ops_lock:
+                if len(_active_ops) == 0:
+                    break
+            time.sleep(0.05)
+
+        # Verify all destination files exist
+        for i in range(3):
+            self.assertTrue((dir1 / f"f1_{i}.txt").exists())
+            self.assertTrue((dir2 / f"f2_{i}.txt").exists())
+            self.assertTrue((dir3 / f"f3_{i}.txt").exists())
+
+    def test_trash_banner_and_permanent_delete_ui(self):
+        """Tests Trash banner visibility, buttons, and DeleteConfirmDialog permanent mode."""
+        from src.vitre_files.dialogs import DeleteConfirmDialog
+        import os
+
+        # 1. Test normal folder (Trash banner hidden)
+        widget = create_files_widget(initial_path=self.temp_dir)
+        self.assertFalse(widget._is_in_trash())
+        self.assertTrue(widget.trash_banner.isHidden())
+
+        # 2. Test Trash directory
+        trash_files_dir = Path(os.path.expanduser("~/.local/share/Trash/files")).resolve()
+        trash_files_dir.mkdir(parents=True, exist_ok=True)
+        widget.service.set_path(trash_files_dir)
+        self.assertTrue(widget._is_in_trash())
+        self.assertFalse(widget.trash_banner.isHidden())
+        self.assertIsNotNone(widget.btn_trash_delete)
+        self.assertIsNotNone(widget.btn_trash_restore)
+        self.assertIsNotNone(widget.btn_trash_empty)
+
+        # Context menu in Trash
+        menu = widget.create_context_menu()
+        actions = [a.text() for a in menu.actions() if a.text()]
+        self.assertTrue(any("Çöp" in act or "Trash" in act for act in actions))
+
+        # 3. Test DeleteConfirmDialog in permanent mode
+        test_file = self.temp_dir / "permanently_delete_me.txt"
+        test_file.write_text("perm test", encoding="utf-8")
+        dlg = DeleteConfirmDialog([test_file], permanent=True)
+        self.assertTrue(dlg.permanent)
+        self.assertTrue(any(w in dlg.lbl_title.text() for w in ("Permanently Delete", "Kalıcı Olarak Sil")))
+        self.assertTrue(any(w in dlg.btn_delete.text() for w in ("Permanently Delete", "Kalıcı Olarak Sil")))
+
+    def test_trash_restore_and_empty_actions(self):
+        """Tests FileOperations.restore_items with .trashinfo metadata and permanent deletion."""
+        import os
+        import urllib.parse
+
+        trash_files_dir = Path(os.path.expanduser("~/.local/share/Trash/files")).resolve()
+        trash_info_dir = Path(os.path.expanduser("~/.local/share/Trash/info")).resolve()
+        trash_files_dir.mkdir(parents=True, exist_ok=True)
+        trash_info_dir.mkdir(parents=True, exist_ok=True)
+
+        original_file = self.temp_dir / "to_restore.txt"
+        trash_file = trash_files_dir / "to_restore.txt"
+        trash_file.write_text("restorable content", encoding="utf-8")
+
+        # Write .trashinfo file
+        encoded_path = urllib.parse.quote(str(original_file))
+        info_file = trash_info_dir / "to_restore.txt.trashinfo"
+        info_file.write_text(f"[Trash Info]\nPath={encoded_path}\nDeletionDate=2026-09-16T22:00:00\n", encoding="utf-8")
+
+        # Restore item
+        restored_count = FileOperations.restore_items([trash_file])
+        self.assertEqual(restored_count, 1)
+        self.assertTrue(original_file.exists())
+        self.assertEqual(original_file.read_text(encoding="utf-8"), "restorable content")
+        self.assertFalse(trash_file.exists())
+        self.assertFalse(info_file.exists())
+
+        # Test permanent deletion of an item in trash
+        trash_perm_file = trash_files_dir / "perm_trash_item.txt"
+        trash_perm_file.write_text("trash permanent delete", encoding="utf-8")
+        self.assertTrue(trash_perm_file.exists())
+
+        ok = FileOperations.trash_or_delete_items([trash_perm_file], permanent=True)
+        self.assertTrue(ok)
+        self.assertFalse(trash_perm_file.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
 

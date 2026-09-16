@@ -62,13 +62,39 @@ so Meson generates the server headers at build time with `wayland-scanner`
 — wlroots-internal ones from the vendored `protocol/*.xml`, upstream ones
 from the system `wayland-protocols` package.
 
-## Build
+## Build & Install
 
 ```bash
 cd arvit
-meson setup build
+meson setup build --prefix=/usr
 ninja -C build
-./build/arvit -s /usr/bin/vitre-session
+sudo ninja -C build install
+```
+
+This installs:
+- `/usr/bin/arvit` (compositor binary)
+- `/usr/share/wayland-sessions/arvit.desktop` (XDG Wayland session for login managers like GDM/LightDM/SDDM)
+
+## Packaging for Other Distributions
+
+Arvit provides standard packaging templates under `arvit/packaging/`:
+
+### 1. Debian / Ubuntu (`.deb`)
+To build the standalone `.deb` package:
+```bash
+python3 scripts/build_deb.py --only arvit
+# Output generated in dist/arvit_<version>_amd64.deb
+```
+
+### 2. Arch Linux / AUR (`PKGBUILD`)
+```bash
+cd arvit/packaging
+makepkg -si
+```
+
+### 3. Fedora / RHEL / openSUSE (`.rpm`)
+```bash
+rpmbuild -ba arvit/packaging/arvit.spec
 ```
 
 ## Usage
@@ -77,8 +103,7 @@ ninja -C build
 arvit [-s startup command]
 ```
 
-`vitre-session` already tries `arvit -s <autostart>` first. A missing/failed
-Arvit binary falls back to sway/wayfire.
+`vitre-session` launches `arvit -s <autostart>` as the sole compositor.
 Keyboard layout defaults to `us`; override with `XKB_DEFAULT_LAYOUT`
 (e.g. `XKB_DEFAULT_LAYOUT=tr`). Output scale via `ARVIT_SCALE` (1.0–3.0,
 default 1.0). `ARVIT_ANIMATIONS=off` disables compositor animations
@@ -89,3 +114,4 @@ default 1.0). `ARVIT_ANIMATIONS=off` disables compositor animations
 No touch/tablet input, no input-method (IME), single-sensible multi-output
 (auto left-to-right, exclusive zones ignored),
 NVIDIA matrix and security review pending (F4).
+

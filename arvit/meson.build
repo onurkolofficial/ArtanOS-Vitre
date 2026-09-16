@@ -119,3 +119,9 @@ executable(
   include_directories : include_directories('.'),
   install : true,
 )
+
+install_data(
+  'arvit.desktop',
+  install_dir : get_option('datadir') / 'wayland-sessions',
+)
+

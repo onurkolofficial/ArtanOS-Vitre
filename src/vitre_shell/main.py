@@ -241,6 +241,8 @@ class Desktop(QWidget):
         bridge.snapshot_ready.connect(self.on_snapshot)
         bridge.notification_popup.connect(self.notif_stack.add)
         bridge.notification_popup.connect(self.notif_center.add_notification)
+        bridge.notification_progress_update.connect(self.notif_stack.update_progress)
+        bridge.notification_dismiss.connect(self.notif_stack.remove)
         bridge.osd_show.connect(self.osd.show_osd)
         self.notif_center.content_changed.connect(self._sync_notif_center_geometry)
         config.subscribe(self._on_config_changed)
@@ -1871,7 +1873,7 @@ class Desktop(QWidget):
                 ]
                 if valid_sources:
                     from src.vitre_files.operations import FileOperations
-                    ok = FileOperations.move_items(valid_sources, self.shortcuts.desktop_dir)
+                    ok = FileOperations.move_items(valid_sources, self.shortcuts.desktop_dir, is_async=True)
                     if ok:
                         self.shortcuts.load_desktop_items()
                     event.acceptProposedAction()

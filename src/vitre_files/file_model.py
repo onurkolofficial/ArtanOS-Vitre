@@ -11,7 +11,7 @@ import mimetypes
 from pathlib import Path
 from datetime import datetime
 from enum import Enum
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union, Tuple, Set
 
 from PySide6.QtCore import QObject, Signal, QFileSystemWatcher, QTimer
 
@@ -153,11 +153,95 @@ def get_standard_folder_display_name(path: Path, raw_name: Optional[str] = None)
         return raw_name or (path.name if hasattr(path, "name") else str(path))
 
 
+_EXT_INFO_MAP = {
+    # Images
+    ".png": ("Image", "image", "image/png"),
+    ".jpg": ("Image", "image", "image/jpeg"),
+    ".jpeg": ("Image", "image", "image/jpeg"),
+    ".webp": ("Image", "image", "image/webp"),
+    ".svg": ("Image", "image", "image/svg+xml"),
+    ".gif": ("Image", "image", "image/gif"),
+    ".bmp": ("Image", "image", "image/bmp"),
+    ".ico": ("Image", "image", "image/x-icon"),
+    # Video
+    ".mp4": ("Video", "video", "video/mp4"),
+    ".mkv": ("Video", "video", "video/x-matroska"),
+    ".webm": ("Video", "video", "video/webm"),
+    ".avi": ("Video", "video", "video/x-msvideo"),
+    ".mov": ("Video", "video", "video/quicktime"),
+    ".flv": ("Video", "video", "video/x-flv"),
+    # Audio
+    ".mp3": ("Audio", "music", "audio/mpeg"),
+    ".wav": ("Audio", "music", "audio/wav"),
+    ".ogg": ("Audio", "music", "audio/ogg"),
+    ".flac": ("Audio", "music", "audio/flac"),
+    ".m4a": ("Audio", "music", "audio/mp4"),
+    ".aac": ("Audio", "music", "audio/aac"),
+    # Archive
+    ".zip": ("Archive", "archive", "application/zip"),
+    ".tar": ("Archive", "archive", "application/x-tar"),
+    ".gz": ("Archive", "archive", "application/gzip"),
+    ".xz": ("Archive", "archive", "application/x-xz"),
+    ".bz2": ("Archive", "archive", "application/x-bzip2"),
+    ".7z": ("Archive", "archive", "application/x-7z-compressed"),
+    ".rar": ("Archive", "archive", "application/vnd.rar"),
+    ".deb": ("Archive", "package", "application/vnd.debian.binary-package"),
+    ".rpm": ("Archive", "package", "application/x-rpm"),
+    ".iso": ("Archive", "disc", "application/x-iso9660-image"),
+    # Documents
+    ".pdf": ("PDF Document", "pdf", "application/pdf"),
+    ".doc": ("Word Document", "document", "application/msword"),
+    ".docx": ("Word Document", "document", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ".odt": ("Word Document", "document", "application/vnd.oasis.opendocument.text"),
+    ".rtf": ("Word Document", "document", "application/rtf"),
+    ".xls": ("Spreadsheet", "table", "application/vnd.ms-excel"),
+    ".xlsx": ("Spreadsheet", "table", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ".ods": ("Spreadsheet", "table", "application/vnd.oasis.opendocument.spreadsheet"),
+    ".csv": ("Spreadsheet", "table", "text/csv"),
+    ".ppt": ("Presentation", "presentation", "application/vnd.ms-powerpoint"),
+    ".pptx": ("Presentation", "presentation", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    ".odp": ("Presentation", "presentation", "application/vnd.oasis.opendocument.presentation"),
+    # Code
+    ".py": ("Source Code", "code", "text/x-python"),
+    ".sh": ("Source Code", "terminal", "text/x-shellscript"),
+    ".bash": ("Source Code", "terminal", "text/x-shellscript"),
+    ".zsh": ("Source Code", "terminal", "text/x-shellscript"),
+    ".js": ("Source Code", "code", "text/javascript"),
+    ".ts": ("Source Code", "code", "text/typescript"),
+    ".html": ("Source Code", "code", "text/html"),
+    ".htm": ("Source Code", "code", "text/html"),
+    ".css": ("Source Code", "code", "text/css"),
+    ".json": ("Source Code", "code", "application/json"),
+    ".c": ("Source Code", "code", "text/x-c"),
+    ".cpp": ("Source Code", "code", "text/x-c++"),
+    ".h": ("Source Code", "code", "text/x-c"),
+    ".hpp": ("Source Code", "code", "text/x-c++"),
+    ".rs": ("Source Code", "code", "text/rust"),
+    ".go": ("Source Code", "code", "text/x-go"),
+    ".sql": ("Source Code", "code", "text/x-sql"),
+    ".php": ("Source Code", "code", "text/x-php"),
+    # Text
+    ".txt": ("Text Document", "document-text", "text/plain"),
+    ".md": ("Text Document", "document-text", "text/markdown"),
+    ".log": ("Text Document", "document-text", "text/plain"),
+    ".ini": ("Text Document", "document-text", "text/plain"),
+    ".conf": ("Text Document", "document-text", "text/plain"),
+    ".cfg": ("Text Document", "document-text", "text/plain"),
+    ".yaml": ("Text Document", "document-text", "text/yaml"),
+    ".yml": ("Text Document", "document-text", "text/yaml"),
+    ".toml": ("Text Document", "document-text", "text/toml"),
+    # Executable / Desktop
+    ".desktop": ("Desktop Shortcut", "desktop", "application/x-desktop"),
+    ".bin": ("Executable", "terminal", "application/octet-stream"),
+    ".run": ("Executable", "terminal", "application/x-executable"),
+}
+
+
 class FileInfo:
     """Represents a single file or directory item with rich metadata."""
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, entry: Optional[os.DirEntry] = None):
         self.path = path
-        self.name = path.name or str(path)
+        self.name = entry.name if entry is not None else (path.name or str(path))
         self.is_dir = False
         self.is_symlink = False
         self.is_hidden = self.name.startswith(".")
@@ -166,12 +250,11 @@ class FileInfo:
         self.modified_time: Optional[datetime] = None
         self.modified_str = "—"
         self.file_type = _("File")
-        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
-        self.icon_name = get_icon_for_file(self.path)
+        self.icon_name = "file"
         self.permissions = "—"
         self.mime_type = "application/octet-stream"
 
-        self._load_metadata()
+        self._load_metadata(entry)
 
     @property
     def display_name(self) -> str:
@@ -187,21 +270,41 @@ class FileInfo:
             title = f"{self.display_name} ({self.name})"
         return f"{title}\n{_('Type')}: {self.file_type}\n{_('Size')}: {self.size_str}\n{_('Modified Date')}: {self.modified_str}"
 
-    def _load_metadata(self):
+    def _load_metadata(self, entry: Optional[os.DirEntry] = None):
         try:
-            st = self.path.lstat()
-            self.is_symlink = stat.S_ISLNK(st.st_mode)
-            
-            # Resolve target if symlink to check is_dir
-            try:
-                target_stat = self.path.stat()
-                self.is_dir = stat.S_ISDIR(target_stat.st_mode)
-                self.size_bytes = target_stat.st_size if not self.is_dir else 0
-                self.modified_time = datetime.fromtimestamp(target_stat.st_mtime)
-            except Exception:
+            if entry is not None:
+                try:
+                    self.is_symlink = entry.is_symlink()
+                except Exception:
+                    self.is_symlink = False
+                try:
+                    st = entry.stat(follow_symlinks=True)
+                except Exception:
+                    st = entry.stat(follow_symlinks=False)
                 self.is_dir = stat.S_ISDIR(st.st_mode)
                 self.size_bytes = st.st_size if not self.is_dir else 0
                 self.modified_time = datetime.fromtimestamp(st.st_mtime)
+                if not self.is_hidden and hasattr(st, "st_file_attributes") and hasattr(stat, "FILE_ATTRIBUTE_HIDDEN"):
+                    if bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN):
+                        self.is_hidden = True
+                self.permissions = stat.filemode(st.st_mode)
+            else:
+                st = self.path.lstat()
+                self.is_symlink = stat.S_ISLNK(st.st_mode)
+                try:
+                    target_stat = self.path.stat()
+                    self.is_dir = stat.S_ISDIR(target_stat.st_mode)
+                    self.size_bytes = target_stat.st_size if not self.is_dir else 0
+                    self.modified_time = datetime.fromtimestamp(target_stat.st_mtime)
+                except Exception:
+                    self.is_dir = stat.S_ISDIR(st.st_mode)
+                    self.size_bytes = st.st_size if not self.is_dir else 0
+                    self.modified_time = datetime.fromtimestamp(st.st_mtime)
+
+                if not self.is_hidden and hasattr(st, "st_file_attributes") and hasattr(stat, "FILE_ATTRIBUTE_HIDDEN"):
+                    if bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN):
+                        self.is_hidden = True
+                self.permissions = stat.filemode(st.st_mode)
 
             if self.modified_time:
                 self.modified_str = self.modified_time.strftime("%d.%m.%Y %H:%M")
@@ -213,62 +316,37 @@ class FileInfo:
             else:
                 self.size_str = self._format_size(self.size_bytes)
                 self._resolve_type_and_icon()
-
-            # Check Windows hidden file attribute if present
-            if not self.is_hidden and hasattr(st, "st_file_attributes") and hasattr(stat, "FILE_ATTRIBUTE_HIDDEN"):
-                if bool(st.st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN):
-                    self.is_hidden = True
-
-            # Permissions string
-            self.permissions = stat.filemode(st.st_mode)
         except Exception:
             # Inaccessible / special file — preserve resolved icon and filename
             self.file_type = _("Special File")
             self._resolve_type_and_icon()
 
-    def _format_size(self, b: int) -> str:
+    def _format_size(self, b: Union[int, float]) -> str:
+        b = max(0, int(b))
         if b < 1024:
             return f"{b} B"
         elif b < 1024 * 1024:
             return f"{b / 1024:.1f} KB"
         elif b < 1024 * 1024 * 1024:
             return f"{b / (1024 * 1024):.1f} MB"
-        else:
+        elif b < 1024 * 1024 * 1024 * 1024:
             return f"{b / (1024 * 1024 * 1024):.2f} GB"
+        else:
+            return f"{b / (1024 * 1024 * 1024 * 1024):.2f} TB"
 
     def _resolve_type_and_icon(self):
         ext = self.path.suffix.lower()
-        mime, _enc = mimetypes.guess_type(str(self.path))
-        self.mime_type = mime or "application/octet-stream"
-
-        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
-        self.icon_name = get_icon_for_file(self.path)
-
-        if ext in (".png", ".jpg", ".jpeg", ".webp", ".svg", ".bmp", ".gif", ".ico"):
-            self.file_type = _("Image")
-        elif ext in (".mp4", ".mkv", ".webm", ".avi", ".mov", ".flv"):
-            self.file_type = _("Video")
-        elif ext in (".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"):
-            self.file_type = _("Audio")
-        elif ext in (".zip", ".tar", ".gz", ".xz", ".bz2", ".7z", ".rar", ".deb", ".rpm", ".iso"):
-            self.file_type = _("Archive")
-        elif ext == ".pdf":
-            self.file_type = _("PDF Document")
-        elif ext in (".doc", ".docx", ".odt", ".rtf"):
-            self.file_type = _("Word Document")
-        elif ext in (".xls", ".xlsx", ".ods", ".csv"):
-            self.file_type = _("Spreadsheet")
-        elif ext in (".ppt", ".pptx", ".odp"):
-            self.file_type = _("Presentation")
-        elif ext in (".py", ".sh", ".bash", ".zsh", ".js", ".ts", ".html", ".htm", ".css", ".json", ".c", ".cpp", ".h", ".hpp", ".rs", ".go", ".sql", ".php"):
-            self.file_type = _("Source Code")
-        elif ext in (".txt", ".md", ".log", ".ini", ".conf", ".cfg", ".yaml", ".yml", ".toml"):
-            self.file_type = _("Text Document")
-        elif ext == ".desktop":
-            self.file_type = _("Desktop Shortcut")
-        elif ext in (".bin", ".run") or (self.permissions and "x" in self.permissions):
-            self.file_type = _("Executable")
+        cached = _EXT_INFO_MAP.get(ext)
+        if cached:
+            type_key, icon, mime = cached
+            self.file_type = _(type_key)
+            self.icon_name = icon
+            self.mime_type = mime
         else:
+            mime, _enc = mimetypes.guess_type(self.name)
+            self.mime_type = mime or "application/octet-stream"
+            from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+            self.icon_name = get_icon_for_file(self.path)
             self.file_type = _("File")
 
     def retranslate(self):
@@ -277,6 +355,7 @@ class FileInfo:
             self.file_type = _("Folder")
         else:
             self._resolve_type_and_icon()
+
 
 
 class FileSystemService(QObject):
@@ -429,8 +508,7 @@ class FileSystemService(QObject):
             raw_items: List[FileInfo] = []
             with os.scandir(self.current_path) as it:
                 for entry in it:
-                    p = Path(entry.path)
-                    raw_items.append(FileInfo(p))
+                    raw_items.append(FileInfo(Path(entry.path), entry=entry))
 
             self._cached_files = raw_items
             self.last_error = None

@@ -37,8 +37,7 @@ DESKTOP_DEPENDS = ", ".join(
         "python3-pyside6.qtwidgets",
         "python3-pyside6.qtsvg",
         "python3-psutil",
-        "wayfire | sway",
-        "picom | compton",
+        "arvit",
         "swaybg | wbg",
         "pipewire",
         "wireplumber",
@@ -57,6 +56,19 @@ DESKTOP_DEPENDS = ", ".join(
 
 
 PACKAGES = [
+    {
+        "name": "arvit",
+        "section": "x11",
+        "arch": "amd64",
+        "summary": "Arvit - Lightweight wlroots-based Wayland Compositor",
+        "body": "Minimal, high-performance wlroots-based Wayland compositor and display server "
+                "designed for the Vitre desktop environment and standalone Wayland sessions.",
+        "depends": "libwlroots-0.18-0, libwayland-server0, libwayland-client0, libxkbcommon0, libpixman-1-0, libseat1, libgles2, libegl1",
+        "files": [
+            ("arvit/arvit.desktop", "usr/share/wayland-sessions", False),
+            ("arvit/build/arvit", "usr/bin", True),
+        ],
+    },
     {
         "name": "vitre-locales",
         "section": "localization",
@@ -88,7 +100,6 @@ PACKAGES = [
             ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
-            ("config/picom.conf", "etc/xdg", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
             ("config/bin/vitre-terminal", "usr/bin", True),

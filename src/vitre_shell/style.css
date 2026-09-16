@@ -773,3 +773,18 @@ QComboBox QAbstractItemView {
     selection-background-color: transparent;
     selection-color: var(--text-main);
 }
+
+/* --------------------------------------------------------------------------
+   Notification Card & Toast (#notifCard, #notifCardItem)
+   -------------------------------------------------------------------------- */
+QFrame#notifCard {
+    background-color: var(--surface-solid);
+    border: 1px solid var(--surface-border-bright);
+    border-radius: 14px;
+}
+
+QFrame#notifCardItem {
+    background-color: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    border-radius: 12px;
+}

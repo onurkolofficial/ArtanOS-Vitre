@@ -24,16 +24,19 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_files.file_model import FileInfo
 
 
-def format_file_size(b: int) -> str:
-    """Formats byte size into readable string (B, KB, MB, GB)."""
+def format_file_size(b: Union[int, float]) -> str:
+    """Formats byte size into readable string (B, KB, MB, GB, TB)."""
+    b = max(0, int(b))
     if b < 1024:
         return f"{b} B"
     elif b < 1024 * 1024:
         return f"{b / 1024:.1f} KB"
     elif b < 1024 * 1024 * 1024:
         return f"{b / (1024 * 1024):.1f} MB"
-    else:
+    elif b < 1024 * 1024 * 1024 * 1024:
         return f"{b / (1024 * 1024 * 1024):.2f} GB"
+    else:
+        return f"{b / (1024 * 1024 * 1024 * 1024):.2f} TB"
 
 
 class FolderSizeWorker(QThread):
@@ -41,7 +44,7 @@ class FolderSizeWorker(QThread):
     Asynchronously traverses directory trees and calculates total size in bytes,
     number of files, and number of subdirectories without blocking the UI.
     """
-    finished_calc = Signal(int, int, int)  # (total_bytes, files_count, dirs_count)
+    finished_calc = Signal(object, int, int)  # (total_bytes: int, files_count: int, dirs_count: int)
 
     def __init__(self, targets: List[Path], parent=None):
         super().__init__(parent)
@@ -863,7 +866,7 @@ class DeleteConfirmDialog(QDialog):
     - Two buttons: Vazgeç (ghost) + destructive red action
     - Seamless frosted glass backdrop dismissable on backdrop click without lingering blur
     """
-    def __init__(self, files: List, theme=None, parent=None, is_desktop: bool = False):
+    def __init__(self, files: List, theme=None, parent=None, is_desktop: bool = False, permanent: bool = False):
         super().__init__(parent)
         self.theme = theme
         from src.vitre_files.operations import FileOperations
@@ -872,6 +875,7 @@ class DeleteConfirmDialog(QDialog):
             if not FileOperations.is_protected_folder(getattr(f, "path", f))
         ]  # List[FileInfo] or List[Path]
         self.is_desktop = is_desktop
+        self.permanent = permanent
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_StyledBackground, False)
@@ -1094,7 +1098,12 @@ class DeleteConfirmDialog(QDialog):
 
         count = len(self.files)
         norm = self._norm_files()
-        if count == 1:
+        if self.permanent:
+            if count == 1:
+                title_text = _("Permanently Delete 1 item")
+            else:
+                title_text = _("Permanently Delete {n} items").format(n=count)
+        elif count == 1:
             title_text = _("Delete 1 item")
             if self.is_desktop:
                 title_text = _("Delete 1 Shortcut")
@@ -1111,7 +1120,12 @@ class DeleteConfirmDialog(QDialog):
         self.lbl_title.setWordWrap(True)
         text_col.addWidget(self.lbl_title)
 
-        if self.is_desktop:
+        if self.permanent:
+            if count == 1:
+                desc_text = _("Are you sure you want to permanently delete this item? This action cannot be undone.")
+            else:
+                desc_text = _("Are you sure you want to permanently delete these {n} items? This action cannot be undone.").format(n=count)
+        elif self.is_desktop:
             if count == 1:
                 desc_text = _("Are you sure you want to remove the selected shortcut from the desktop?")
             else:
@@ -1214,7 +1228,8 @@ class DeleteConfirmDialog(QDialog):
         self.btn_cancel.clicked.connect(self.reject)
         footer.addWidget(self.btn_cancel)
 
-        self.btn_delete = QPushButton(_("Delete"), self.root)
+        del_btn_text = _("Permanently Delete") if self.permanent else _("Delete")
+        self.btn_delete = QPushButton(del_btn_text, self.root)
         self.btn_delete.setObjectName("deleteActionBtn")
         self.btn_delete.setCursor(Qt.PointingHandCursor)
         self.btn_delete.setFixedHeight(36)

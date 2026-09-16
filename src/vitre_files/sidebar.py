@@ -88,9 +88,9 @@ class SidebarNavButton(QPushButton):
         if sources and self.location_path.exists():
             from src.vitre_files.operations import FileOperations
             if self.loc_id == "trash":
-                ok = FileOperations.trash_or_delete_items(sources)
+                ok = FileOperations.trash_or_delete_items(sources, is_async=True)
             else:
-                ok = FileOperations.move_items(sources, self.location_path)
+                ok = FileOperations.move_items(sources, self.location_path, is_async=True)
             if ok:
                 self.items_dropped.emit(sources, self.location_path)
             event.acceptProposedAction()

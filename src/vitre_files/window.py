@@ -4,6 +4,7 @@ Hosts Places Sidebar, Toolbar, Breadcrumbs, Views, Context Menus, and Status Bar
 Supports both standalone window execution and in-process Artan Linux Window Manager embedding.
 """
 
+import os
 import sys
 from pathlib import Path
 from typing import Optional, List
@@ -125,6 +126,8 @@ class FilesContentWidget(QWidget):
             self.admin_subtitle.setText(_("Administrator privileges required to access this folder"))
         if hasattr(self, "admin_btn"):
             self.admin_btn.setText(_("Open as Administrator"))
+        if hasattr(self, "trash_banner"):
+            self._update_trash_banner_state()
         self._update_status_bar()
         if self.service:
             self.service.refresh()
@@ -185,6 +188,57 @@ class FilesContentWidget(QWidget):
         view_layout = QVBoxLayout(view_container)
         view_layout.setContentsMargins(0, 0, 0, 0)
         view_layout.setSpacing(0)
+
+        # Trash Action Banner (visible when browsing Trash folder)
+        self.trash_banner = QFrame(view_container)
+        self.trash_banner.setObjectName("filesTrashBanner")
+        self.trash_banner.setFixedHeight(44)
+        trash_b_layout = QHBoxLayout(self.trash_banner)
+        trash_b_layout.setContentsMargins(14, 4, 14, 4)
+        trash_b_layout.setSpacing(10)
+
+        self.trash_icon = QLabel(self.trash_banner)
+        self.trash_icon.setFixedSize(18, 18)
+        self.trash_icon.setAlignment(Qt.AlignCenter)
+        trash_b_layout.addWidget(self.trash_icon)
+
+        self.trash_info_lbl = QLabel(_("Items in Trash are permanently deleted when emptied"), self.trash_banner)
+        self.trash_info_lbl.setObjectName("trashInfoLbl")
+        trash_b_layout.addWidget(self.trash_info_lbl)
+
+        trash_b_layout.addStretch(1)
+
+        self.btn_trash_restore = QPushButton(_("Restore"), self.trash_banner)
+        self.btn_trash_restore.setObjectName("trashRestoreBtn")
+        self.btn_trash_restore.setCursor(Qt.PointingHandCursor)
+        self.btn_trash_restore.setIcon(SvgIconHelper.icon("refresh", "#38bdf8", 13))
+        self.btn_trash_restore.setIconSize(QSize(13, 13))
+        self.btn_trash_restore.setFixedHeight(30)
+        self.btn_trash_restore.clicked.connect(self._action_restore)
+        self.btn_trash_restore.hide()
+        trash_b_layout.addWidget(self.btn_trash_restore)
+
+        self.btn_trash_delete = QPushButton(_("Permanently Delete"), self.trash_banner)
+        self.btn_trash_delete.setObjectName("trashDeleteBtn")
+        self.btn_trash_delete.setCursor(Qt.PointingHandCursor)
+        self.btn_trash_delete.setIcon(SvgIconHelper.icon("trash", "#ffffff", 13))
+        self.btn_trash_delete.setIconSize(QSize(13, 13))
+        self.btn_trash_delete.setFixedHeight(30)
+        self.btn_trash_delete.clicked.connect(self._action_delete)
+        self.btn_trash_delete.hide()
+        trash_b_layout.addWidget(self.btn_trash_delete)
+
+        self.btn_trash_empty = QPushButton(_("Empty Trash"), self.trash_banner)
+        self.btn_trash_empty.setObjectName("trashEmptyBtn")
+        self.btn_trash_empty.setCursor(Qt.PointingHandCursor)
+        self.btn_trash_empty.setIcon(SvgIconHelper.icon("trash", "#ef4444", 13))
+        self.btn_trash_empty.setIconSize(QSize(13, 13))
+        self.btn_trash_empty.setFixedHeight(30)
+        self.btn_trash_empty.clicked.connect(self._action_empty_trash)
+        trash_b_layout.addWidget(self.btn_trash_empty)
+
+        self.trash_banner.hide()
+        view_layout.addWidget(self.trash_banner)
 
         # Main stack: 0 = files views, 1 = empty, 2 = admin required
         self.main_stack = QStackedWidget(view_container)
@@ -497,6 +551,7 @@ class FilesContentWidget(QWidget):
             self.tab_bar.update_tab(self._active_tab_id, title=folder_name, path=path)
         self.toolbar.set_path(path)
         self.sidebar.set_current_path(path)
+        self._update_trash_banner_state()
         self.path_changed.emit(path)
         # Reset view while loading new directory
         try:
@@ -561,6 +616,7 @@ class FilesContentWidget(QWidget):
         except Exception:
             pass
         self._update_status_bar()
+        self._update_trash_banner_state()
 
     def _update_status_bar(self, selected_items: Optional[List[FileInfo]] = None):
         if selected_items is None:
@@ -587,8 +643,95 @@ class FilesContentWidget(QWidget):
         else:
             FileOperations.open_item(file_info.path)
 
+    def _is_in_trash(self, path: Optional[Path] = None) -> bool:
+        """Checks if current browsing location is inside user Trash."""
+        try:
+            p = path or (self.service.current_path if self.service else None)
+            if not p:
+                return False
+            p_resolved = Path(p).resolve()
+            trash_files = Path(os.path.expanduser("~/.local/share/Trash/files")).resolve()
+            trash_root = Path(os.path.expanduser("~/.local/share/Trash")).resolve()
+            return (p_resolved == trash_files or p_resolved == trash_root or trash_files in p_resolved.parents)
+        except Exception:
+            return False
+
+    def _update_trash_banner_state(self):
+        """Updates visibility and action buttons of the trash banner."""
+        if not hasattr(self, "trash_banner") or not self.trash_banner:
+            return
+        if not self._is_in_trash():
+            self.trash_banner.hide()
+            return
+
+        self.trash_banner.show()
+        sel = self._get_current_selection()
+        total_count = self._get_status_file_count()
+
+        if sel:
+            count = len(sel)
+            if count == 1:
+                self.trash_info_lbl.setText(_("1 item selected in Trash"))
+                self.btn_trash_restore.setText(_("Restore"))
+                self.btn_trash_delete.setText(_("Permanently Delete"))
+            else:
+                self.trash_info_lbl.setText(_("{n} items selected in Trash").format(n=count))
+                self.btn_trash_restore.setText(_("Restore Selected"))
+                self.btn_trash_delete.setText(_("Permanently Delete"))
+            self.btn_trash_restore.show()
+            self.btn_trash_restore.setEnabled(True)
+            self.btn_trash_delete.show()
+            self.btn_trash_delete.setEnabled(True)
+        else:
+            self.trash_info_lbl.setText(_("Items in Trash are permanently deleted when emptied"))
+            self.btn_trash_restore.hide()
+            self.btn_trash_delete.hide()
+
+        self.btn_trash_empty.setText(_("Empty Trash"))
+        self.btn_trash_empty.setEnabled(total_count > 0)
+
+    def _action_restore(self):
+        """Restores selected items in Trash back to original filesystem locations."""
+        sel = self._get_current_selection()
+        if not sel:
+            return
+        items = [s.path for s in sel]
+        restored = FileOperations.restore_items(items)
+        if restored > 0 and self.service:
+            self.service.refresh()
+
+    def _action_empty_trash(self):
+        """Permanently deletes all items in Trash with confirmation lightbox."""
+        trash_dir = Path(os.path.expanduser("~/.local/share/Trash/files")).resolve()
+        if not trash_dir.exists():
+            return
+        try:
+            all_items = [p for p in trash_dir.iterdir()]
+        except Exception:
+            all_items = []
+        if not all_items:
+            return
+
+        from src.vitre_files.dialogs import DeleteConfirmDialog
+        dlg = DeleteConfirmDialog(all_items, theme=self.theme, parent=self.window() or self, permanent=True)
+        if dlg.exec() == QDialog.Accepted:
+            ok = FileOperations.trash_or_delete_items(all_items, permanent=True, is_async=True)
+            info_dir = Path(os.path.expanduser("~/.local/share/Trash/info")).resolve()
+            if info_dir.exists():
+                try:
+                    for inf in info_dir.iterdir():
+                        try:
+                            inf.unlink()
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+            if self.service:
+                self.service.refresh()
+
     def _on_selection_changed(self, selected_items: List[FileInfo]):
         self._update_status_bar(selected_items)
+        self._update_trash_banner_state()
 
     def _get_current_selection(self) -> List[FileInfo]:
         if self.stack.currentIndex() == 0:
@@ -637,7 +780,7 @@ class FilesContentWidget(QWidget):
             self._update_cut_state()
 
     def _action_paste(self):
-        ok = FileOperations.paste_from_clipboard(self.service.current_path)
+        ok = FileOperations.paste_from_clipboard(self.service.current_path, is_async=True)
         self._update_cut_state()
         if ok:
             self.service.refresh()
@@ -702,6 +845,7 @@ class FilesContentWidget(QWidget):
                 if not sel:
                     return
 
+            is_in_trash = self._is_in_trash()
             try:
                 from src.vitre_files.dialogs import DeleteConfirmDialog
                 is_desktop = False
@@ -713,19 +857,31 @@ class FilesContentWidget(QWidget):
                         is_desktop = True
                 except Exception:
                     is_desktop = False
-                dlg = DeleteConfirmDialog(sel, theme=self.theme, parent=self.window() or self, is_desktop=is_desktop)
+                dlg = DeleteConfirmDialog(sel, theme=self.theme, parent=self.window() or self, is_desktop=is_desktop, permanent=is_in_trash)
                 if dlg.exec() != QDialog.Accepted:
                     return
             except Exception as e:
                 # Fallback: if dialog fails, use simple confirm
                 try:
                     from PySide6.QtWidgets import QMessageBox
-                    if QMessageBox.question(self, _("Delete"), _("Do you want to delete the selected items?"), QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
+                    prompt_title = _("Permanently Delete") if is_in_trash else _("Delete")
+                    prompt_msg = _("Are you sure you want to permanently delete this item? This action cannot be undone.") if is_in_trash else _("Do you want to delete the selected items?")
+                    if QMessageBox.question(self, prompt_title, prompt_msg, QMessageBox.Yes | QMessageBox.No) != QMessageBox.Yes:
                         return
                 except Exception:
                     pass
-            ok = FileOperations.trash_or_delete_items([s.path for s in sel])
-            if ok:
+            ok = FileOperations.trash_or_delete_items([s.path for s in sel], permanent=is_in_trash, is_async=True)
+            if is_in_trash:
+                # Clean up corresponding .trashinfo files
+                trash_info_dir = Path(os.path.expanduser("~/.local/share/Trash/info")).resolve()
+                for s in sel:
+                    try:
+                        inf = trash_info_dir / f"{s.path.name}.trashinfo"
+                        if inf.exists():
+                            inf.unlink()
+                    except Exception:
+                        pass
+            if ok and self.service:
                 self.service.refresh()
 
     def _on_items_moved(self, sources: List[Path], dest: Path):
@@ -836,7 +992,34 @@ class FilesContentWidget(QWidget):
         menu = QVitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
+        is_in_trash = self._is_in_trash()
         sel = self._get_current_selection()
+
+        if is_in_trash:
+            if sel:
+                # Trash Item context menu: Restore, Cut, Permanently Delete, Properties
+                menu.add_action(_("Restore"), self._action_restore, icon_name="refresh")
+                menu.add_action(_("Cut (Ctrl+X)"), self._action_cut, icon_name="split_horizontal")
+                menu.addSeparator()
+                menu.add_action(_("Permanently Delete"), self._action_delete, icon_name="trash")
+                menu.addSeparator()
+                menu.add_action(_("Properties"), self._action_properties, icon_name="info")
+            else:
+                # Trash Background context menu: Empty Trash, Show Hidden Files, Refresh, Folder Properties
+                act_empty = menu.add_action(_("Empty Trash"), self._action_empty_trash, icon_name="trash")
+                count = self._get_status_file_count()
+                act_empty.setEnabled(count > 0)
+                menu.addSeparator()
+                act_hidden = menu.add_action(_("Show Hidden Files (Ctrl+H)"), icon_name="dark_mode")
+                act_hidden.setCheckable(True)
+                act_hidden.setChecked(self.service.show_hidden if self.service else False)
+                act_hidden.toggled.connect(self._toggle_hidden_files)
+                menu.addSeparator()
+                menu.add_action(_("Refresh (F5)"), lambda: self.service.refresh() if self.service else None, icon_name="refresh")
+                menu.addSeparator()
+                menu.add_action(_("Folder Properties"), self._action_properties, icon_name="info")
+            return menu
+
         if sel:
             # Item context menu
             if len(sel) == 1:
@@ -947,6 +1130,79 @@ class FilesContentWidget(QWidget):
                 background: transparent;
             }}
         """)
+
+        # Trash banner theme styles
+        if hasattr(self, "trash_banner"):
+            trash_bg = "rgba(239, 68, 68, 0.08)" if is_light else "rgba(239, 68, 68, 0.12)"
+            trash_border = "rgba(239, 68, 68, 0.20)" if is_light else "rgba(239, 68, 68, 0.25)"
+            self.trash_icon.setPixmap(SvgIconHelper.pixmap("trash", "#ef4444", 16))
+            self.trash_banner.setStyleSheet(f"""
+                QFrame#filesTrashBanner {{
+                    background: {trash_bg};
+                    border-bottom: 1px solid {trash_border};
+                }}
+                QLabel#trashInfoLbl {{
+                    color: {status_col};
+                    font-size: 12px;
+                    font-weight: 500;
+                    background: transparent;
+                    border: none;
+                }}
+                QPushButton#trashRestoreBtn {{
+                    background: rgba(56, 189, 248, 0.15);
+                    border: 1px solid rgba(56, 189, 248, 0.35);
+                    border-radius: 6px;
+                    color: #38bdf8;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    padding: 4px 12px;
+                }}
+                QPushButton#trashRestoreBtn:hover {{
+                    background: rgba(56, 189, 248, 0.28);
+                    border-color: rgba(56, 189, 248, 0.55);
+                }}
+                QPushButton#trashRestoreBtn:pressed {{
+                    background: rgba(56, 189, 248, 0.40);
+                }}
+                QPushButton#trashDeleteBtn {{
+                    background: #dc2626;
+                    border: 1px solid #b91c1c;
+                    border-radius: 6px;
+                    color: #ffffff;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    padding: 4px 12px;
+                }}
+                QPushButton#trashDeleteBtn:hover {{
+                    background: #b91c1c;
+                    border-color: #7f1d1d;
+                }}
+                QPushButton#trashDeleteBtn:pressed {{
+                    background: #991b1b;
+                }}
+                QPushButton#trashEmptyBtn {{
+                    background: rgba(239, 68, 68, 0.12);
+                    border: 1px solid rgba(239, 68, 68, 0.28);
+                    border-radius: 6px;
+                    color: #ef4444;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                    padding: 4px 12px;
+                }}
+                QPushButton#trashEmptyBtn:hover {{
+                    background: rgba(239, 68, 68, 0.22);
+                    border-color: rgba(239, 68, 68, 0.45);
+                }}
+                QPushButton#trashEmptyBtn:pressed {{
+                    background: rgba(239, 68, 68, 0.35);
+                }}
+                QPushButton#trashEmptyBtn:disabled {{
+                    opacity: 0.4;
+                    color: {text_muted};
+                    border-color: transparent;
+                    background: transparent;
+                }}
+            """)
 
         # Empty state
         try:

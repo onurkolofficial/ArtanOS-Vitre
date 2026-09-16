@@ -1,0 +1,1813 @@
+"""
+Desktop Shortcuts Layer and Items for Vitre Desktop Environment.
+"""
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+from typing import Optional, List, Dict, Any, Tuple
+
+from PySide6.QtWidgets import (
+    QWidget, QLabel, QToolButton, QLineEdit, QMenu, QApplication,
+    QGraphicsDropShadowEffect, QSizePolicy, QToolTip,
+)
+from PySide6.QtCore import (
+    Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, QMimeData,
+    QFileSystemWatcher, QUrl,
+)
+from PySide6.QtGui import (
+    QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
+    QPen, QBrush, QAction, QDrag, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent,
+    QKeySequence, QGuiApplication,
+)
+
+from src.vitre_shell.i18n import _, get_language
+from src.vitre_shell.qvitre.svgicons import SvgIconHelper, get_icon_for_file
+from src.vitre_shell.components.common import (
+    _extract_drag_paths, _get_icon_for_desktop_file, ClickableIconLabel, _rgba_to_qcolor
+)
+
+class DesktopShortcutItem(QToolButton):
+    def __init__(
+        self,
+        name: str,
+        icon_name: str,
+        exec_cmd: str,
+        bridge=None,
+        theme=None,
+        layer=None,
+        file_path: Optional[Path] = None,
+        parent=None,
+        is_special: bool = False,
+        special_id: Optional[str] = None,
+    ):
+        super().__init__(parent or layer)
+        if theme is None:
+            from src.vitre_shell.theme import Theme
+            from src.vitre_shell.core.config import config as app_config
+            theme = Theme(app_config)
+        self.file_path = Path(file_path).resolve() if file_path else None
+        self.exec_cmd = exec_cmd
+        self.bridge = bridge
+        self.theme = theme
+        self.layer = layer
+        self.icon_name = icon_name
+        self.is_special = is_special
+        self.special_id = special_id
+        self.raw_name = name
+        self.base_w = 88
+        self.base_h = 82
+
+        self.setObjectName("desktopShortcut")
+        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        super().setText(name)
+
+        from src.vitre_shell.core.config import config as app_config
+        self.icon_size = getattr(layer, "current_icon_size", int(app_config.get("desktop.iconSize", 44)))
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAcceptDrops(True)
+
+        self._drag_start_global_pos = None
+        self._ctrl_at_press = False
+        self._was_selected_at_press = False
+        self._is_renaming = False
+        self._is_cut = False
+
+        # Inline Rename Editor
+        self.name_edit = QLineEdit(self)
+        self.name_edit.setObjectName("desktopShortcutEdit")
+        self.name_edit.setAlignment(Qt.AlignCenter)
+        self.name_edit.hide()
+        self.name_edit.installEventFilter(self)
+
+        self.set_icon_size(self.icon_size)
+
+    def text(self) -> str:
+        return getattr(self, "raw_name", "") or super().text()
+
+    def setText(self, text: str):
+        self.raw_name = text
+        super().setText(text)
+        self._update_display_mode()
+
+    def set_icon_size(self, size: int):
+        """Dynamically scales icon, button dimensions, font size, and geometry."""
+        self.icon_size = size
+        if size <= 36:
+            self.base_w, self.base_h = 76, 72
+        elif size >= 56:
+            self.base_w, self.base_h = 104, 96
+        else:
+            self.base_w, self.base_h = 88, 82
+
+        self.setIconSize(QSize(size, size))
+        self.setFixedSize(self.base_w, self.base_h)
+        if hasattr(self, "name_edit"):
+            icon_y = 6
+            text_top = icon_y + size + 4
+            self.name_edit.setGeometry(2, text_top, max(10, self.base_w - 4), 24)
+        self.update_theme()
+        self.update_icon()
+        self._update_display_mode()
+
+    def _is_focused(self) -> bool:
+        return (self.property("selected") is True) or self.hasFocus()
+
+    def _update_display_mode(self):
+        is_foc = self._is_focused()
+        if is_foc:
+            self.raise_()
+            font_px = 11 if self.icon_size <= 36 else (13 if self.icon_size >= 56 else 12)
+            font = QFont(self.font())
+            font.setPixelSize(font_px)
+            font.setBold(True)
+            fm = QFontMetrics(font)
+            text_w = max(40, self.base_w - 8)
+            raw = self.raw_name or ""
+            words = raw.split()
+            has_long_word = any(fm.horizontalAdvance(w) > text_w for w in words)
+            flags = (Qt.TextWordWrap | Qt.TextWrapAnywhere | Qt.AlignHCenter) if has_long_word else (Qt.TextWordWrap | Qt.AlignHCenter)
+            text_rect = fm.boundingRect(QRect(0, 0, text_w, 1000), flags, raw)
+            icon_y = 6
+            text_top = icon_y + self.icon_size + 4
+            needed_h = max(self.base_h, text_top + text_rect.height() + 8)
+            if self.height() != needed_h or self.width() != self.base_w:
+                self.setFixedSize(self.base_w, needed_h)
+        else:
+            if self.height() != self.base_h or self.width() != self.base_w:
+                self.setFixedSize(self.base_w, self.base_h)
+        self.update()
+
+    def set_selected(self, selected: bool):
+        if self.property("selected") != selected:
+            self.setProperty("selected", selected)
+            self.style().unpolish(self)
+            self.style().polish(self)
+        self._update_display_mode()
+
+    def set_cut(self, is_cut: bool):
+        self._is_cut = is_cut
+        self.setProperty("cut", is_cut)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        try:
+            if is_cut:
+                from PySide6.QtWidgets import QGraphicsOpacityEffect
+                eff = QGraphicsOpacityEffect(self)
+                eff.setOpacity(0.50)
+                self.setGraphicsEffect(eff)
+            else:
+                self.setGraphicsEffect(None)
+        except Exception:
+            pass
+        self.update()
+
+    def is_cut(self) -> bool:
+        return getattr(self, "_is_cut", False) or (self.property("cut") is True)
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self._update_display_mode()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self._update_display_mode()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.update()
+
+    def update_icon(self):
+        """Refreshes shortcut icon honoring the active icon theme and icon size."""
+        if self.file_path and not getattr(self, "is_special", False):
+            self.icon_name = _get_icon_for_desktop_file(self.file_path)
+        icon_sz = getattr(self, "icon_size", 44)
+        icon_col = SvgIconHelper.get_theme_color(self.icon_name, "#38bdf8")
+        icon = SvgIconHelper.icon(self.icon_name, icon_col, icon_sz)
+        self.setIcon(icon)
+        self.update()
+
+    def update_theme(self):
+        self.setStyleSheet("""
+            QToolButton#desktopShortcut {
+                background-color: transparent;
+                border: none;
+                color: transparent;
+            }
+            QLineEdit#desktopShortcutEdit {
+                background: rgba(15, 23, 42, 0.95);
+                border: 1.5px solid #38bdf8;
+                border-radius: 4px;
+                color: #ffffff;
+                font-size: 11px;
+                font-weight: 600;
+                padding: 1px 2px;
+            }
+        """)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setRenderHint(QPainter.TextAntialiasing)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+
+        is_selected = self.property("selected") is True
+        is_cut = getattr(self, "_is_cut", False) or (self.property("cut") is True)
+        is_drag_over = self.property("drag_over") is True
+        is_hover = self.underMouse()
+        is_foc = self._is_focused()
+
+        accent = getattr(self.theme, "accent", "#3b82f6")
+
+        # 1. Background selection / hover card
+        card_rect = self.rect().adjusted(1, 1, -1, -1)
+        if is_drag_over:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.35)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_cut:
+            fill_col = QColor(0, 0, 0, 160 if not is_hover else 200)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_selected or is_foc:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.35 if is_hover else 0.25)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 1.5))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_hover:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.12)
+            border_col = QColor(accent)
+            border_col.setAlphaF(0.35)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(border_col, 1.5))
+            painter.drawRoundedRect(card_rect, 8, 8)
+
+        # 2. Icon
+        icon_sz = getattr(self, "icon_size", 44)
+        icon_x = (self.width() - icon_sz) // 2
+        icon_y = 6
+        icon = self.icon()
+        if not icon.isNull():
+            icon.paint(painter, icon_x, icon_y, icon_sz, icon_sz)
+
+        # 3. Text (only when not renaming)
+        if not getattr(self, "_is_renaming", False):
+            font_px = 11 if icon_sz <= 36 else (13 if icon_sz >= 56 else 12)
+            font = QFont(self.font())
+            font.setPixelSize(font_px)
+            font.setBold(True)
+            painter.setFont(font)
+            fm = QFontMetrics(font)
+
+            text_top = icon_y + icon_sz + 4
+            text_x = 4
+            text_w = max(10, self.width() - 8)
+            raw = self.raw_name or ""
+
+            if is_foc:
+                display_text = raw
+                words = raw.split()
+                has_long_word = any(fm.horizontalAdvance(w) > text_w for w in words)
+                flags = (Qt.TextWordWrap | Qt.TextWrapAnywhere | Qt.AlignHCenter | Qt.AlignTop) if has_long_word else (Qt.TextWordWrap | Qt.AlignHCenter | Qt.AlignTop)
+                text_rect = QRect(text_x, text_top, text_w, max(20, self.height() - text_top - 4))
+            else:
+                display_text = fm.elidedText(raw, Qt.ElideMiddle, text_w)
+                flags = Qt.AlignHCenter | Qt.AlignTop
+                text_rect = QRect(text_x, text_top, text_w, max(20, self.height() - text_top - 4))
+
+            # 1px border / drop shadow for distinct readability across all wallpapers
+            outline_color = QColor(0, 0, 0, 200)
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)):
+                painter.setPen(outline_color)
+                painter.drawText(text_rect.translated(dx, dy), flags, display_text)
+
+            painter.setPen(QColor(255, 255, 255))
+            painter.drawText(text_rect, flags, display_text)
+
+    def _can_accept_drop(self, mime: QMimeData) -> bool:
+        if getattr(self, "special_id", None) == "trash":
+            sources = _extract_drag_paths(mime)
+            return bool(sources)
+        if not self.file_path or not self.file_path.is_dir():
+            return False
+        sources = _extract_drag_paths(mime)
+        if not sources:
+            return False
+        target_res = self.file_path.resolve()
+        for src in sources:
+            src_res = src.resolve()
+            if src_res == target_res or target_res.is_relative_to(src_res) or src_res.parent == target_res:
+                return False
+        return True
+
+    def dragEnterEvent(self, event: QDragEnterEvent):
+        if self._can_accept_drop(event.mimeData()):
+            self.setProperty("drag_over", True)
+            self.style().unpolish(self)
+            self.style().polish(self)
+            self.update()
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent):
+        if self._can_accept_drop(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent):
+        self.setProperty("drag_over", False)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QDropEvent):
+        self.setProperty("drag_over", False)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
+
+        if self._can_accept_drop(event.mimeData()):
+            sources = _extract_drag_paths(event.mimeData())
+            if getattr(self, "special_id", None) == "trash":
+                from src.vitre_files.operations import FileOperations
+                ok = FileOperations.trash_or_delete_items(sources, is_async=True)
+                if ok:
+                    if self.layer:
+                        self.layer.load_desktop_items()
+                    if self.bridge:
+                        try:
+                            self.bridge.play_sound("trash")
+                        except Exception:
+                            pass
+                event.acceptProposedAction()
+                return
+
+            target_res = self.file_path.resolve()
+            valid_sources = [
+                s for s in sources
+                if s.resolve() != target_res
+                and not target_res.is_relative_to(s.resolve())
+                and s.resolve().parent != target_res
+            ]
+            if valid_sources:
+                from src.vitre_files.operations import FileOperations
+                ok = FileOperations.move_items(valid_sources, self.file_path, is_async=True)
+                if ok:
+                    if self.layer:
+                        self.layer.load_desktop_items()
+                    from src.vitre_shell.core.config import config
+                    if config.get("notifications.allEvents", False) and self.bridge and hasattr(self.bridge, "show_notification"):
+                        self.bridge.show_notification({
+                            "app_name": "Artan Linux",
+                            "summary": _("Files Moved"),
+                            "body": _("Moved to {folder}").format(folder=self.file_path.name),
+                            "timeout_ms": 10000,
+                        })
+                event.acceptProposedAction()
+                return
+        super().dropEvent(event)
+
+    def mousePressEvent(self, event):
+        desktop = self.window()
+        if desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
+            desktop.window_manager.clear_active_focus()
+        self.setFocus()
+        if event.button() == Qt.LeftButton:
+            self._drag_start_global_pos = event.globalPosition().toPoint()
+            self._ctrl_at_press = bool(event.modifiers() & Qt.ControlModifier)
+            self._was_selected_at_press = self.property("selected") is True
+
+            if not self._ctrl_at_press:
+                if not self._was_selected_at_press:
+                    self.layer.clear_selection()
+                    self.layer.select_button(self)
+
+            event.accept()
+            return
+        elif event.button() == Qt.RightButton:
+            self.setFocus()
+            if not (self.property("selected") is True) and not (event.modifiers() & Qt.ControlModifier):
+                self.layer.clear_selection()
+                self.layer.select_button(self)
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._is_renaming:
+            super().mouseMoveEvent(event)
+            return
+
+        if (event.buttons() & Qt.LeftButton) and self._drag_start_global_pos is not None:
+            cur_global = event.globalPosition().toPoint()
+            delta = cur_global - self._drag_start_global_pos
+            if delta.manhattanLength() >= QApplication.startDragDistance():
+                self._drag_start_global_pos = None
+
+                selected_btns = self.layer.selected_buttons() if self.layer else []
+                if self not in selected_btns:
+                    selected_btns = [self]
+
+                paths = [str(b.file_path.resolve()) for b in selected_btns if b.file_path and b.file_path.exists()]
+                if not paths:
+                    super().mouseMoveEvent(event)
+                    return
+
+                drag = QDrag(self)
+                mime = QMimeData()
+                mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+                mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+                mime.setText(json.dumps(paths))
+                drag.setMimeData(mime)
+
+                # Icon preview & badge
+                sz = getattr(self, "icon_size", 44)
+                if len(selected_btns) > 1:
+                    pix = SvgIconHelper.pixmap("package", "#38bdf8", sz)
+                    p = QPainter(pix)
+                    p.setBrush(QBrush(QColor("#0284c7")))
+                    p.setPen(QPen(QColor("#ffffff"), 1))
+                    p.drawEllipse(sz // 2, 0, 20, 20)
+                    p.setFont(QFont("Segoe UI", 9, QFont.Bold))
+                    p.setPen(QColor("#ffffff"))
+                    p.drawText(QRect(sz // 2, 0, 20, 20), Qt.AlignCenter, str(len(selected_btns)))
+                    p.end()
+                else:
+                    pix = SvgIconHelper.pixmap(self.icon_name, "#38bdf8", sz)
+
+                drag.setPixmap(pix)
+                drag.setHotSpot(QPoint(sz // 2, sz // 2))
+                drag.exec(Qt.MoveAction | Qt.CopyAction)
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._drag_start_global_pos = None
+            if self._ctrl_at_press:
+                self.layer.toggle_button(self)
+            else:
+                if self._was_selected_at_press:
+                    self.layer.clear_selection()
+                    self.layer.select_button(self)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def _launch_item(self):
+        desktop = self.window()
+        if self.file_path and self.file_path.is_dir():
+            if desktop and hasattr(desktop, "open_embedded_app"):
+                desktop.open_embedded_app(f"vitre-files '{self.file_path}'")
+            elif self.bridge:
+                self.bridge.launch_app(f"vitre-files '{self.file_path}'")
+        elif self.file_path and self.file_path.suffix.lower() == ".desktop":
+            if self.bridge:
+                self.bridge.launch_app(self.exec_cmd)
+        elif self.file_path and self.file_path.is_file():
+            from src.vitre_files.operations import FileOperations
+            FileOperations.open_item(self.file_path, bridge=self.bridge)
+        else:
+            if self.bridge:
+                self.bridge.launch_app(self.exec_cmd)
+
+    def _request_admin_auth(self, action_text: str = "") -> bool:
+        """Shows frosted AdminAuthDialog for desktop shortcut elevation."""
+        try:
+            from src.vitre_shell.services.auth_service import is_running_as_admin as _is_admin
+            if _is_admin():
+                return True
+        except Exception:
+            pass
+        try:
+            from src.vitre_files.dialogs import AdminAuthDialog
+            dlg = AdminAuthDialog(theme=self.theme, parent=self.window() or self, action_text=action_text or _("Enter password to run as administrator"))
+            from PySide6.QtWidgets import QDialog as _QDialog
+            return dlg.exec() == _QDialog.Accepted and dlg.is_authenticated()
+        except Exception:
+            return True
+
+    def _launch_item_as_admin(self):
+        """Launch the same shortcut with elevated privileges (with auth dialog)."""
+        if not self._request_admin_auth():
+            return
+        try:
+            from src.vitre_shell.services.auth_service import is_running_as_admin
+        except Exception:
+            is_running_as_admin = lambda: False
+
+        # If already running as admin, just launch normally (already elevated)
+        desktop = self.window()
+        if self.file_path and self.file_path.is_dir():
+            target = f"vitre-files '{self.file_path}'"
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(target, as_admin=True)
+                    return
+                except TypeError:
+                    self.bridge.launch_app(target)
+            # Fallback via apps_manager directly
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(target, as_admin=True)
+            except Exception:
+                pass
+            return
+        elif self.file_path and self.file_path.suffix.lower() == ".desktop":
+            # For .desktop, use the stored Exec. Terminal and Files will be elevated via pkexec/runas
+            exec_cmd = self.exec_cmd or ""
+            # Heuristic: ensure vitre-terminal / vitre-files are launched elevated
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(exec_cmd, as_admin=True)
+                    return
+                except TypeError:
+                    self.bridge.launch_app(exec_cmd)
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(exec_cmd, as_admin=True)
+            except Exception:
+                pass
+            return
+        elif self.file_path and self.file_path.is_file():
+            # For regular files, open parent folder as admin or file with admin handler?
+            # Fallback: open parent folder in admin file manager
+            parent = str(self.file_path.parent) if self.file_path else ""
+            target = f"vitre-files '{parent}'" if parent else "vitre-files"
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(target, as_admin=True)
+                    return
+                except TypeError:
+                    pass
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(target, as_admin=True)
+            except Exception:
+                pass
+            return
+        else:
+            exec_cmd = self.exec_cmd or ""
+            if self.bridge and hasattr(self.bridge, "launch_app"):
+                try:
+                    self.bridge.launch_app(exec_cmd, as_admin=True)
+                    return
+                except TypeError:
+                    self.bridge.launch_app(exec_cmd)
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                apps_manager.launch(exec_cmd, as_admin=True)
+            except Exception:
+                pass
+
+    def start_rename(self):
+        """Starts inline rename directly over the desktop shortcut item."""
+        if getattr(self, "is_special", False):
+            return
+        if not self.file_path or not self.file_path.exists():
+            curr_name = self.text()
+            is_dir = False
+            stem = curr_name
+        else:
+            curr_name = self.file_path.name
+            is_dir = self.file_path.is_dir()
+            stem = self.file_path.stem
+
+        self._is_renaming = True
+        icon_y = 6
+        text_top = icon_y + getattr(self, "icon_size", 44) + 4
+        self.name_edit.setGeometry(2, text_top, max(10, self.width() - 4), 24)
+        self.name_edit.setText(curr_name)
+        self.name_edit.show()
+        self.name_edit.raise_()
+        self.name_edit.setFocus()
+        if is_dir or "." not in curr_name:
+            self.name_edit.selectAll()
+        else:
+            self.name_edit.setSelection(0, len(stem))
+        self.update()
+
+    def _commit_rename(self):
+        if not self._is_renaming:
+            return
+        self._is_renaming = False
+        new_name = self.name_edit.text().strip()
+        self.name_edit.hide()
+        self.update()
+        if not new_name:
+            return
+        if self.file_path and self.file_path.exists():
+            if new_name != self.file_path.name:
+                from src.vitre_files.operations import FileOperations
+                ok = FileOperations.rename_item(self.file_path, new_name)
+                if ok:
+                    self.layer.load_desktop_items()
+        else:
+            self.setText(new_name)
+
+    def _cancel_rename(self):
+        self._is_renaming = False
+        self.name_edit.hide()
+        self.update()
+
+    def eventFilter(self, watched, event):
+        if watched == self.name_edit:
+            et = event.type()
+            if et == QEvent.KeyPress:
+                if event.key() == Qt.Key_Escape:
+                    self._cancel_rename()
+                    return True
+                elif event.key() in (Qt.Key_Return, Qt.Key_Enter):
+                    self._commit_rename()
+                    return True
+            elif et == QEvent.FocusOut:
+                self._commit_rename()
+                return False
+        return super().eventFilter(watched, event)
+
+    def _rename_item(self):
+        self.start_rename()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._launch_item()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def _empty_trash(self):
+        if not self.file_path or not self.file_path.exists():
+            return
+        import shutil
+        cleared = 0
+        try:
+            for item in list(self.file_path.iterdir()):
+                try:
+                    if item.is_dir() and not item.is_symlink():
+                        shutil.rmtree(item, ignore_errors=True)
+                    else:
+                        item.unlink(missing_ok=True)
+                    cleared += 1
+                except Exception:
+                    pass
+            if self.bridge:
+                try:
+                    self.bridge.play_sound("trash")
+                except Exception:
+                    pass
+                from src.vitre_shell.core.config import config
+                if config.get("notifications.allEvents", False) and hasattr(self.bridge, "show_notification"):
+                    self.bridge.show_notification({
+                        "app_name": "Artan Linux",
+                        "summary": _("Trash Emptied"),
+                        "body": _("Trash emptied") if cleared > 0 else _("Trash is empty"),
+                        "timeout_ms": 10000,
+                    })
+        except Exception:
+            pass
+
+    def contextMenuEvent(self, event):
+        from src.vitre_shell.qvitre import QVitreMenu
+        menu = QVitreMenu(theme=self.theme, parent=self)
+
+        menu.add_action(_("Open"), self._launch_item, icon_name="play")
+        if getattr(self, "is_special", False):
+            if getattr(self, "special_id", None) == "trash":
+                menu.add_action(_("Empty Trash"), self._empty_trash, icon_name="trash")
+            menu.addSeparator()
+            menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
+        else:
+            # Admin launch for app shortcuts (.desktop) — Terminal and Files will be elevated
+            if self.file_path and self.file_path.suffix.lower() == ".desktop":
+                menu.add_action(_("Open as Administrator"), self._launch_item_as_admin, icon_name="shield")
+            menu.addSeparator()
+            if self.file_path and self.file_path.is_dir():
+                menu.add_action(_("Open as Administrator"), self._launch_item_as_admin, icon_name="shield")
+                menu.addSeparator()
+            if self.file_path and hasattr(self.layer, "_action_copy"):
+                menu.add_action(_("Copy (Ctrl+C)"), lambda: self.layer._action_copy(self), icon_name="copy")
+                menu.add_action(_("Cut (Ctrl+X)"), lambda: self.layer._action_cut(self), icon_name="split_horizontal")
+                try:
+                    from src.vitre_files.operations import clipboard
+                    if self.file_path.is_dir() and clipboard.has_items():
+                        menu.add_action(_("Paste into Folder"), self._paste_into_folder, icon_name="clipboard")
+                except Exception:
+                    pass
+                menu.addSeparator()
+            menu.add_action(_("Rename"), self._rename_item, icon_name="file_plus")
+            menu.add_action(_("Remove"), lambda: self.layer.remove_shortcut(self), icon_name="trash")
+
+        menu.addSeparator()
+        menu.add_action(_("Properties"), self._show_properties, icon_name="info")
+
+        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        menu.exec(gpos)
+
+    def _paste_into_folder(self):
+        if not self.file_path or not self.file_path.is_dir():
+            return
+        try:
+            from src.vitre_files.operations import FileOperations, clipboard
+            if not clipboard.has_items():
+                return
+            ok = FileOperations.paste_from_clipboard(self.file_path, is_async=True)
+            if hasattr(self.layer, "_update_cut_state"):
+                self.layer._update_cut_state(notify_bus=True)
+            if ok and self.layer:
+                self.layer.load_desktop_items()
+        except Exception:
+            pass
+
+    def _show_properties(self):
+        try:
+            from src.vitre_files.dialogs import FilePropertiesDialog
+            from src.vitre_files.file_model import FileInfo
+            selected_btns = self.layer.selected_buttons() if self.layer and hasattr(self.layer, "selected_buttons") else []
+            if len(selected_btns) > 1 and self in selected_btns:
+                items = []
+                for b in selected_btns:
+                    target_path = b.file_path
+                    if not target_path or not target_path.exists():
+                        if getattr(b, "is_special", False):
+                            if b.special_id == "home":
+                                target_path = Path.home()
+                            elif b.special_id == "trash":
+                                target_path = Path.home() / ".local" / "share" / "Trash"
+                            else:
+                                target_path = Path.home() / "Desktop"
+                        else:
+                            target_path = Path.home() / "Desktop"
+                    items.append(FileInfo(target_path))
+                dlg = FilePropertiesDialog(items, theme=self.theme, parent=self.window())
+                dlg.exec()
+                return
+
+            target_path = self.file_path
+            if not target_path or not target_path.exists():
+                if getattr(self, "is_special", False):
+                    if self.special_id == "home":
+                        target_path = Path.home()
+                    elif self.special_id == "trash":
+                        target_path = Path.home() / ".local" / "share" / "Trash"
+                        target_path.mkdir(parents=True, exist_ok=True)
+                    else:
+                        target_path = Path.home() / "Desktop"
+                else:
+                    target_path = Path.home() / "Desktop"
+            info = FileInfo(target_path)
+            dlg = FilePropertiesDialog(info, theme=self.theme, parent=self.window())
+            dlg.exec()
+        except Exception as e:
+            logger.debug(f"Error opening shortcut properties: {e}")
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self._launch_item()
+            event.accept()
+            return
+        elif event.key() == Qt.Key_F2:
+            self._rename_item()
+            event.accept()
+            return
+        elif event.key() in (Qt.Key_Delete, Qt.Key_Back):
+            if not getattr(self, "_is_renaming", False):
+                self.layer.remove_shortcut(self)
+                event.accept()
+                return
+        if not getattr(self, "_is_renaming", False):
+            if (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_X:
+                if self.layer and hasattr(self.layer, "_action_cut"):
+                    self.layer._action_cut(self)
+                    event.accept()
+                    return
+            elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_C:
+                if self.layer and hasattr(self.layer, "_action_copy"):
+                    self.layer._action_copy(self)
+                    event.accept()
+                    return
+            elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_V:
+                if self.layer and hasattr(self.layer, "_action_paste"):
+                    self.layer._action_paste()
+                    event.accept()
+                    return
+            elif event.key() == Qt.Key_Escape:
+                if self.layer and hasattr(self.layer, "_action_cancel_cut"):
+                    self.layer._action_cancel_cut()
+                    event.accept()
+                    return
+        super().keyPressEvent(event)
+
+
+class DesktopShortcutsLayer(QWidget):
+    GRID_START_X = 16
+    GRID_START_Y = 60
+    GRID_CELL_W = 96
+    GRID_CELL_H = 92
+
+    @property
+    def current_icon_size(self) -> int:
+        from src.vitre_shell.core.config import config
+        return int(config.get("desktop.iconSize", 44))
+
+    @property
+    def cell_width(self) -> int:
+        s = self.current_icon_size
+        if s <= 36:
+            return 84
+        elif s >= 56:
+            return 114
+        return self.GRID_CELL_W
+
+    @property
+    def cell_height(self) -> int:
+        s = self.current_icon_size
+        if s <= 36:
+            return 80
+        elif s >= 56:
+            return 106
+        return self.GRID_CELL_H
+
+    def set_bottom_reserve(self, reserve: int):
+        if reserve != self._bottom_reserve:
+            self._bottom_reserve = reserve
+            if self._initial_placed:
+                self.arrange_default_grid()
+
+    def __init__(self, bridge, theme, parent=None, desktop_dir: Optional[Path] = None):
+        super().__init__(parent)
+        self.bridge = bridge
+        self.theme = theme
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAcceptDrops(True)
+        self.setObjectName("desktop_shortcuts_layer")
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            self.setCursor(cursor_service.cursor("arrow"))
+        except Exception:
+            pass
+        self.buttons: List[DesktopShortcutItem] = []
+        self._initial_placed = False
+        self._bottom_reserve = 100
+
+        self.desktop_dir = (Path(desktop_dir) if desktop_dir else Path.home() / "Desktop").resolve()
+        try:
+            self.desktop_dir.mkdir(parents=True, exist_ok=True)
+        except PermissionError:
+            # Fallback for privileged /root without permission (non-root watching /root)
+            try:
+                import logging as _lg
+                _lg.getLogger("Artan Linux.Desktop").debug(f"Desktop dir not creatable {self.desktop_dir}")
+            except Exception:
+                pass
+
+        self.watcher = QFileSystemWatcher(self)
+        if self.desktop_dir.exists():
+            try:
+                import os as _os
+                p_str = str(self.desktop_dir)
+                # Skip privileged unreadable dirs
+                if _os.access(p_str, _os.R_OK | _os.X_OK):
+                    ok = False
+                    try:
+                        ok = self.watcher.addPath(p_str)
+                    except Exception:
+                        ok = False
+                    if not ok:
+                        try:
+                            import logging as _lg2
+                            _lg2.getLogger("Artan Linux.Desktop").debug(f"Watcher skip {p_str}")
+                        except Exception:
+                            pass
+                else:
+                    try:
+                        import logging as _lg3
+                        _lg3.getLogger("Artan Linux.Desktop").debug(f"Watcher skipped unreadable {p_str}")
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+        try:
+            self.watcher.directoryChanged.connect(self._on_desktop_dir_changed)
+        except Exception:
+            pass
+
+        self.ensure_default_shortcuts()
+        self.load_desktop_items()
+
+        # Subscribe to icon theme and desktop config changes for live reactivity
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("icon_theme_changed", self._on_icon_theme_changed)
+            bus.subscribe("desktop_icon_size_changed", self._on_desktop_icon_size_changed)
+            bus.subscribe("desktop_show_home_changed", self._on_show_home_changed)
+            bus.subscribe("desktop_show_trash_changed", self._on_show_trash_changed)
+            bus.subscribe("language_changed", self._on_language_changed)
+            bus.subscribe("clipboard_changed", lambda data=None: self._update_cut_state(notify_bus=False))
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_shell.core.config import config
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_icon_theme_changed(self, theme_id=None):
+        """Live updates all desktop shortcuts when icon theme changes."""
+        for btn in self.buttons:
+            if hasattr(btn, "update_icon"):
+                btn.update_icon()
+
+    def _on_language_changed(self, lang_code=None):
+        """Retranslates virtual shortcuts (Home, Trash) and desktop app icons."""
+        for btn in self.buttons:
+            if getattr(btn, "is_special", False):
+                if btn.special_id == "home":
+                    btn.setText(_("Home Folder"))
+                elif btn.special_id == "trash":
+                    btn.setText(_("Trash"))
+            elif btn.file_path and btn.file_path.suffix.lower() == ".desktop":
+                name, icon, exec_cmd = self._parse_desktop_file(btn.file_path)
+                btn.setText(name)
+        self.update()
+
+    def _on_desktop_icon_size_changed(self, size: int):
+        for btn in self.buttons:
+            if hasattr(btn, "set_icon_size"):
+                btn.set_icon_size(size)
+        self.arrange_default_grid()
+        self.update()
+
+    def _on_show_home_changed(self, show: bool):
+        self.sync_special_shortcuts()
+
+    def _on_show_trash_changed(self, show: bool):
+        self.sync_special_shortcuts()
+
+    def _on_config_changed(self, key_path: str, value: Any):
+        if key_path == "desktop.iconSize":
+            try:
+                self._on_desktop_icon_size_changed(int(value))
+            except Exception:
+                pass
+        elif key_path in ("desktop.showHome", "desktop.showTrash"):
+            self.sync_special_shortcuts()
+
+    def sync_special_shortcuts(self):
+        """Synchronizes virtual system desktop shortcuts (Home, Trash) with config."""
+        from src.vitre_shell.core.config import config
+        show_home = bool(config.get("desktop.showHome", True))
+        show_trash = bool(config.get("desktop.showTrash", True))
+        needs_layout = False
+
+        # --- 1. Home Folder ---
+        home_btn = next((b for b in self.buttons if getattr(b, "special_id", None) == "home"), None)
+        if show_home:
+            if not home_btn:
+                home_path = Path.home()
+                home_btn = DesktopShortcutItem(
+                    name=_("Home Folder"),
+                    icon_name="home",
+                    exec_cmd=f"vitre-files '{home_path}'",
+                    bridge=self.bridge,
+                    theme=self.theme,
+                    layer=self,
+                    file_path=home_path,
+                    parent=self,
+                    is_special=True,
+                    special_id="home",
+                )
+                home_btn.show()
+                self.buttons.insert(0, home_btn)
+                needs_layout = True
+            else:
+                if not home_btn.isVisible():
+                    home_btn.show()
+        else:
+            if home_btn:
+                self.buttons.remove(home_btn)
+                home_btn.hide()
+                home_btn.deleteLater()
+                needs_layout = True
+
+        # --- 2. Trash ---
+        trash_btn = next((b for b in self.buttons if getattr(b, "special_id", None) == "trash"), None)
+        if show_trash:
+            if not trash_btn:
+                import os
+                trash_path = Path(os.path.expanduser("~/.local/share/Trash/files"))
+                try:
+                    trash_path.mkdir(parents=True, exist_ok=True)
+                except Exception:
+                    pass
+                trash_btn = DesktopShortcutItem(
+                    name=_("Trash"),
+                    icon_name="trash",
+                    exec_cmd=f"vitre-files '{trash_path}'",
+                    bridge=self.bridge,
+                    theme=self.theme,
+                    layer=self,
+                    file_path=trash_path,
+                    parent=self,
+                    is_special=True,
+                    special_id="trash",
+                )
+                trash_btn.show()
+                idx = 1 if (show_home and any(getattr(b, "special_id", None) == "home" for b in self.buttons)) else 0
+                self.buttons.insert(idx, trash_btn)
+                needs_layout = True
+            else:
+                if not trash_btn.isVisible():
+                    trash_btn.show()
+        else:
+            if trash_btn:
+                self.buttons.remove(trash_btn)
+                trash_btn.hide()
+                trash_btn.deleteLater()
+                needs_layout = True
+
+        if needs_layout:
+            if self._initial_placed:
+                self.arrange_default_grid()
+        self.update()
+
+    def _handle_delete_key(self):
+        """Global DEL handler for desktop — shows confirmation for selected shortcuts."""
+        try:
+            sel = self.selected_buttons()
+            if not sel:
+                return
+            # Check if any rename edit is active — don't delete while editing
+            for b in sel:
+                if getattr(b, "_is_renaming", False):
+                    return
+            # Trigger confirmation for first selected (handles multi internally)
+            self.remove_shortcut(sel[0])
+        except Exception:
+            pass
+
+    def _update_cut_state(self, notify_bus: bool = False):
+        """Synchronizes visual cut state (darkening + opacity) on desktop shortcut buttons."""
+        try:
+            from src.vitre_files.operations import clipboard
+            cut_paths = {p.resolve() for p in clipboard.items} if (clipboard.is_cut and clipboard.has_items()) else set()
+        except Exception:
+            cut_paths = set()
+
+        for btn in self.buttons:
+            if getattr(btn, "is_special", False) or not btn.file_path:
+                if hasattr(btn, "set_cut") and btn.is_cut():
+                    btn.set_cut(False)
+                continue
+            is_cut = btn.file_path.resolve() in cut_paths
+            if hasattr(btn, "set_cut"):
+                btn.set_cut(is_cut)
+
+        if notify_bus:
+            try:
+                from src.vitre_shell.core.event_bus import bus
+                from src.vitre_files.operations import clipboard
+                bus.emit("clipboard_changed", {"is_cut": clipboard.is_cut, "items": list(cut_paths)})
+            except Exception:
+                pass
+
+    def _action_cut(self, target_btn=None):
+        sel = self.selected_buttons()
+        if not sel and target_btn:
+            sel = [target_btn]
+        paths = [b.file_path for b in sel if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
+        if paths:
+            try:
+                from src.vitre_files.operations import clipboard
+                clipboard.set_cut(paths)
+                self._update_cut_state(notify_bus=True)
+            except Exception:
+                pass
+
+    def _action_copy(self, target_btn=None):
+        sel = self.selected_buttons()
+        if not sel and target_btn:
+            sel = [target_btn]
+        paths = [b.file_path for b in sel if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
+        if paths:
+            try:
+                from src.vitre_files.operations import clipboard
+                clipboard.set_copy(paths)
+                self._update_cut_state(notify_bus=True)
+            except Exception:
+                pass
+
+    def _action_paste(self):
+        try:
+            from src.vitre_files.operations import FileOperations, clipboard
+            if not clipboard.has_items():
+                return
+            ok = FileOperations.paste_from_clipboard(self.desktop_dir, is_async=True)
+            self._update_cut_state(notify_bus=True)
+            if ok:
+                self.load_desktop_items()
+        except Exception:
+            pass
+
+    def _action_cancel_cut(self):
+        try:
+            from src.vitre_files.operations import clipboard
+            if clipboard.is_cut:
+                clipboard.clear()
+                self._update_cut_state(notify_bus=True)
+        except Exception:
+            pass
+
+    def keyPressEvent(self, event):
+        # Don't interfere with inline rename
+        if any(getattr(b, "_is_renaming", False) for b in self.buttons):
+            super().keyPressEvent(event)
+            return
+
+        if (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_X:
+            self._action_cut()
+            event.accept()
+            return
+        elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_C:
+            self._action_copy()
+            event.accept()
+            return
+        elif (event.modifiers() & Qt.ControlModifier) and event.key() == Qt.Key_V:
+            self._action_paste()
+            event.accept()
+            return
+        elif event.key() == Qt.Key_Escape:
+            self._action_cancel_cut()
+            event.accept()
+            return
+        elif event.key() in (Qt.Key_Delete, Qt.Key_Back):
+            sel = self.selected_buttons()
+            if sel:
+                self._handle_delete_key()
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    def _on_desktop_dir_changed(self, path_str: str):
+        self.load_desktop_items()
+
+    # Canonical English names for built-in apps (stable `Name=` fallback).
+    SYSTEM_DESKTOP_NAMES_EN = {
+        "vitre-store": "Vitre Store",
+        "vitre-files": "Vitre Files",
+        "vitre-terminal": "Vitre Terminal",
+        "vitre-settings": "Settings",
+        "vitre-sysman": "System Manager",
+    }
+
+    def ensure_default_shortcuts(self):
+        """Ensures essential system .desktop entries exist in ~/Desktop.
+
+        Writes a stable English `Name=` plus a `Name[<lang>]=` entry for the
+        current language (when not English), so desktop shortcuts keep working
+        and re-localize after a language switch instead of freezing the name
+        that was active at creation time.
+        """
+        from src.vitre_shell.core.config import config
+        if config.get("desktop.initialized_defaults", False):
+            return
+
+        try:
+            try:
+                from src.vitre_shell.i18n import get_current_language
+                curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
+            except Exception:
+                curr_lang = "en"
+            defaults = [
+                ("vitre-store.desktop", "vitre-store", "store", "vitre-store"),
+                ("vitre-files.desktop", "vitre-files", "folder", "vitre-files"),
+                ("vitre-terminal.desktop", "vitre-terminal", "terminal", "vitre-terminal"),
+                ("vitre-settings.desktop", "vitre-settings", "settings", "vitre-settings"),
+                ("vitre-sysman.desktop", "vitre-sysman", "sysman", "vitre-sysman"),
+            ]
+            live_names = {
+                "vitre-store": _("Vitre Store"),
+                "vitre-files": _("Vitre Files"),
+                "vitre-terminal": _("Vitre Terminal"),
+                "vitre-settings": _("Settings"),
+                "vitre-sysman": _("System Manager"),
+            }
+            try:
+                entries = [e for e in self.desktop_dir.iterdir() if not e.name.startswith(".")]
+            except Exception:
+                entries = []
+
+            existing_filenames = {e.name.lower() for e in entries}
+
+            for filename, app_id, icon, exec_cmd in defaults:
+                if filename.lower() not in existing_filenames:
+                    fpath = self.desktop_dir / filename
+                    name_en = self.SYSTEM_DESKTOP_NAMES_EN[app_id]
+                    name_live = live_names[app_id]
+                    lines = [
+                        "[Desktop Entry]",
+                        "Type=Application",
+                        f"Name={name_en}",
+                    ]
+                    if curr_lang not in ("en", "") and name_live and name_live != name_en:
+                        lines.append(f"Name[{curr_lang}]={name_live}")
+                    lines += [
+                        f"Exec={exec_cmd}",
+                        f"Icon={icon}",
+                        "Terminal=false",
+                    ]
+                    fpath.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+            config.set("desktop.initialized_defaults", True)
+            config.save()
+        except Exception:
+            pass
+
+    def _parse_desktop_file(self, path: Path) -> Tuple[str, str, str]:
+        import re
+        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+        from src.vitre_shell.i18n import get_current_language
+        stem = path.stem.lower()
+        # Yinelenen kısayolların `_1`, `_2` ekini yoksay (örn. `vitre-terminal_1`).
+        norm_stem = re.sub(r'_\d+$', '', stem)
+        system_app_names = {
+            "vitre-files": _("Vitre Files"),
+            "vitre-terminal": _("Vitre Terminal"),
+            "vitre-settings": _("Settings"),
+            "vitre-store": _("Vitre Store"),
+            "vitre-sysman": _("System Manager"),
+        }
+        if norm_stem in system_app_names:
+            name = system_app_names[norm_stem]
+        else:
+            name = path.stem
+
+        icon = get_icon_for_file(path)
+        exec_cmd = path.stem
+        try:
+            curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
+            content = path.read_text(encoding="utf-8", errors="ignore")
+            name_generic = None
+            name_localized = None
+            for line in content.splitlines():
+                line = line.strip()
+                if line.startswith(f"Name[{curr_lang}]="):
+                    name_localized = line.split("=", 1)[1].strip()
+                elif line.startswith("Name=") and not line.startswith("Name["):
+                    name_generic = line.split("=", 1)[1].strip()
+                elif line.startswith("Icon="):
+                    icon = line.split("=", 1)[1].strip()
+                elif line.startswith("Exec="):
+                    exec_cmd = line.split("=", 1)[1].strip()
+            if norm_stem in system_app_names:
+                # Prefer the file's own localization when available so shipped
+                # localized desktop files are honored; otherwise fall back to
+                # the live in-app translation (updates on language switch).
+                name = name_localized or system_app_names[norm_stem]
+            else:
+                name = name_localized or name_generic or name
+        except Exception:
+            pass
+        return name, icon, exec_cmd
+
+    def load_desktop_items(self):
+        """Scans ~/Desktop directory and creates/synchronizes desktop icon items."""
+        if not self.desktop_dir.exists():
+            return
+
+        try:
+            raw_entries = [p for p in self.desktop_dir.iterdir() if not p.name.startswith(".")]
+        except Exception:
+            raw_entries = []
+
+        current_paths = {p.resolve() for p in raw_entries}
+
+        # Remove buttons for files that no longer exist (skip special buttons)
+        for btn in list(self.buttons):
+            if getattr(btn, "is_special", False):
+                continue
+            if btn.file_path and btn.file_path not in current_paths:
+                self.buttons.remove(btn)
+                btn.hide()
+                btn.deleteLater()
+
+        existing_btn_paths = {b.file_path for b in self.buttons if b.file_path}
+        new_buttons = []
+
+        for p in raw_entries:
+            p_res = p.resolve()
+            if p_res in existing_btn_paths:
+                # Update text if name changed
+                for btn in self.buttons:
+                    if btn.file_path == p_res:
+                        if p.suffix.lower() == ".desktop":
+                            name, icon, exec_cmd = self._parse_desktop_file(p)
+                        else:
+                            name = p.name
+                            icon = _get_icon_for_desktop_file(p)
+                            exec_cmd = f"vitre-files '{p}'" if p.is_dir() else str(p)
+                        if btn.text() != name:
+                            btn.setText(name)
+                        if btn.exec_cmd != exec_cmd:
+                            btn.exec_cmd = exec_cmd
+                        if getattr(btn, "icon_name", None) != icon:
+                            btn.icon_name = icon
+                            btn.update_icon()
+                continue
+
+            if p.suffix.lower() == ".desktop":
+                name, icon, exec_cmd = self._parse_desktop_file(p)
+            elif p.is_dir():
+                name = p.name
+                icon = "folder"
+                exec_cmd = f"vitre-files '{p}'"
+            else:
+                name = p.name
+                icon = _get_icon_for_desktop_file(p)
+                exec_cmd = str(p)
+
+            btn = DesktopShortcutItem(
+                name=name,
+                icon_name=icon,
+                exec_cmd=exec_cmd,
+                bridge=self.bridge,
+                theme=self.theme,
+                layer=self,
+                file_path=p,
+                parent=self
+            )
+            btn.show()
+            self.buttons.append(btn)
+            new_buttons.append(btn)
+
+        self.sync_special_shortcuts()
+
+        if not self._initial_placed:
+            self.arrange_default_grid()
+        elif new_buttons and self._initial_placed and self.width() > 300 and self.height() > 300:
+            self.snap_buttons_to_grid(new_buttons)
+
+        self._update_cut_state(notify_bus=False)
+        self.update()
+
+    def _get_shortcut_id(self, btn: DesktopShortcutItem) -> str:
+        if getattr(btn, "is_special", False) and getattr(btn, "special_id", None):
+            return f"special:{btn.special_id}"
+        if btn.file_path:
+            return btn.file_path.name
+        return btn.text()
+
+    def save_shortcut_positions(self):
+        """Saves current grid coordinates of all desktop shortcuts to config."""
+        if not self.buttons:
+            return
+        from src.vitre_shell.core.config import config
+        cw = self.cell_width
+        ch = self.cell_height
+        positions = {}
+        for btn in self.buttons:
+            sid = self._get_shortcut_id(btn)
+            col = max(0, round((btn.x() - self.GRID_START_X) / cw))
+            row = max(0, round((btn.y() - self.GRID_START_Y) / ch))
+            positions[sid] = {"col": col, "row": row}
+        config.set("desktop.shortcut_positions", positions)
+        config.save()
+
+    def arrange_default_grid(self, reset_to_default: bool = False):
+        """
+        Positions all desktop shortcuts according to saved grid positions,
+        or default vertical column layout (alt alta: top-to-bottom, left-to-right)
+        for any shortcuts that don't have saved positions.
+        """
+        from src.vitre_shell.core.config import config
+        saved_positions = {} if reset_to_default else config.get("desktop.shortcut_positions", {})
+
+        cw = self.cell_width
+        ch = self.cell_height
+
+        # Determine realistic available vertical height (avoid premature clamping on unlaid-out widget)
+        avail_h = 0
+        if self.parentWidget() and self.parentWidget().height() > 480:
+            avail_h = self.parentWidget().height()
+        elif self.height() > 480:
+            avail_h = self.height()
+
+        if avail_h <= 480:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            if screen:
+                avail_h = screen.geometry().height()
+            else:
+                avail_h = 768
+
+        max_h = max(300, avail_h - self._bottom_reserve)
+        max_rows = max(1, (max_h - self.GRID_START_Y) // ch)
+
+        occupied = {}
+        unpositioned = []
+
+        if not reset_to_default and saved_positions:
+            for btn in self.buttons:
+                sid = self._get_shortcut_id(btn)
+                pos_info = saved_positions.get(sid)
+                if pos_info and "col" in pos_info and "row" in pos_info:
+                    c = int(pos_info["col"])
+                    r = int(pos_info["row"])
+                    if (c, r) not in occupied and r < max_rows:
+                        occupied[(c, r)] = btn
+                        target_x = self.GRID_START_X + c * cw
+                        target_y = self.GRID_START_Y + r * ch
+                        btn.move(target_x, target_y)
+                    else:
+                        unpositioned.append(btn)
+                else:
+                    unpositioned.append(btn)
+        else:
+            unpositioned = list(self.buttons)
+
+        # Place remaining/unpositioned items vertically (alt alta: top-to-bottom, column 0 first, then column 1...)
+        cur_col = 0
+        cur_row = 0
+        for btn in unpositioned:
+            while (cur_col, cur_row) in occupied or cur_row >= max_rows:
+                if cur_row >= max_rows:
+                    cur_row = 0
+                    cur_col += 1
+                else:
+                    cur_row += 1
+            occupied[(cur_col, cur_row)] = btn
+            target_x = self.GRID_START_X + cur_col * cw
+            target_y = self.GRID_START_Y + cur_row * ch
+            btn.move(target_x, target_y)
+            cur_row += 1
+
+        self._initial_placed = True
+        if reset_to_default or unpositioned:
+            self.save_shortcut_positions()
+
+    def snap_buttons_to_grid(self, moved_buttons=None):
+        if not moved_buttons:
+            moved_buttons = self.buttons
+
+        cw = self.cell_width
+        ch = self.cell_height
+        btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
+
+        max_w = max(100, self.width())
+        max_h = max(100, self.height() - self._bottom_reserve)
+        max_cols = max(1, (max_w - self.GRID_START_X - btn_w) // cw + 1)
+        max_rows = max(1, (max_h - self.GRID_START_Y - btn_h) // ch + 1)
+
+        occupied = {}
+        for btn in self.buttons:
+            if btn not in moved_buttons:
+                col = max(0, round((btn.x() - self.GRID_START_X) / cw))
+                row = max(0, round((btn.y() - self.GRID_START_Y) / ch))
+                occupied[(col, row)] = btn
+
+        for btn in moved_buttons:
+            ideal_col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / cw)))
+            ideal_row = max(0, min(max_rows - 1, round((btn.y() - self.GRID_START_Y) / ch)))
+
+            if (ideal_col, ideal_row) not in occupied:
+                occupied[(ideal_col, ideal_row)] = btn
+                target_x = self.GRID_START_X + ideal_col * cw
+                target_y = self.GRID_START_Y + ideal_row * ch
+                btn.move(target_x, target_y)
+            else:
+                best_cell = None
+                min_dist = float("inf")
+                for c in range(max_cols):
+                    for r in range(max_rows):
+                        if (c, r) not in occupied:
+                            dist = (c - ideal_col) ** 2 + (r - ideal_row) ** 2
+                            if dist < min_dist:
+                                min_dist = dist
+                                best_cell = (c, r)
+                if best_cell:
+                    occupied[best_cell] = btn
+                    target_x = self.GRID_START_X + best_cell[0] * cw
+                    target_y = self.GRID_START_Y + best_cell[1] * ch
+                    btn.move(target_x, target_y)
+                else:
+                    target_x = self.GRID_START_X + ideal_col * cw
+                    target_y = self.GRID_START_Y + ideal_row * ch
+                    btn.move(target_x, target_y)
+
+        self.save_shortcut_positions()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not self._initial_placed and self.width() > 200 and self.height() > 200:
+            self.arrange_default_grid()
+        elif self._initial_placed:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            screen_w = screen.geometry().width() if screen else 1024
+            screen_h = screen.geometry().height() if screen else 768
+            # Only pull back offscreen icons when desktop layer is at or near full display resolution
+            if self.width() >= (screen_w - 60) and self.height() >= (screen_h - 100):
+                usable_h = self.height() - self._bottom_reserve
+                offscreen = [
+                    b for b in self.buttons
+                    if (b.x() + b.width() > self.width()) or (b.y() + b.height() > usable_h)
+                ]
+                if offscreen:
+                    self.snap_buttons_to_grid(offscreen)
+
+    def mousePressEvent(self, event):
+        desktop = self.window()
+        if desktop and hasattr(desktop, "_hide_flyouts_and_launcher"):
+            desktop._hide_flyouts_and_launcher()
+        elif desktop and hasattr(desktop, "_hide_flyouts"):
+            desktop._hide_flyouts()
+            if hasattr(desktop, "launcher") and desktop.launcher and desktop.launcher.isVisible():
+                desktop.launcher.animate_close()
+        if event.button() == Qt.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            over_button = False
+            for btn in self.buttons:
+                if btn.geometry().contains(pos):
+                    over_button = True
+                    break
+            if not over_button:
+                if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                    self.clear_selection()
+                    self.setFocus()
+                event.ignore()
+                return
+            else:
+                event.ignore()
+                return
+        super().mousePressEvent(event)
+
+    def selected_buttons(self):
+        return [b for b in self.buttons if b.property("selected") is True]
+
+    def clear_selection(self):
+        for btn in self.buttons:
+            if hasattr(btn, "set_selected"):
+                btn.set_selected(False)
+            elif btn.property("selected"):
+                btn.setProperty("selected", False)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+                btn.update()
+            btn.clearFocus()
+
+    def select_button(self, btn):
+        if hasattr(btn, "set_selected"):
+            btn.set_selected(True)
+        elif not btn.property("selected"):
+            btn.setProperty("selected", True)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.update()
+
+    def deselect_button(self, btn):
+        if hasattr(btn, "set_selected"):
+            btn.set_selected(False)
+        elif btn.property("selected"):
+            btn.setProperty("selected", False)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+            btn.update()
+        btn.clearFocus()
+
+    def toggle_button(self, btn):
+        if btn.property("selected"):
+            self.deselect_button(btn)
+        else:
+            self.select_button(btn)
+
+    def is_button_selected(self, btn):
+        return btn.property("selected") is True
+
+    def dragEnterEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        mime = event.mimeData()
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+
+        if mime.hasFormat("application/x-vitre-shortcut"):
+            raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            if app_info:
+                self.add_shortcut_at(app_info, pos)
+                event.acceptProposedAction()
+                return
+
+        sources = _extract_drag_paths(mime)
+        if sources:
+            desktop_res = self.desktop_dir.resolve()
+            source_set = {s.resolve() for s in sources}
+            existing_btn_paths = {b.file_path.resolve() for b in self.buttons if b.file_path}
+            all_internal = all(s.resolve() in existing_btn_paths for s in sources)
+
+            if all_internal:
+                moved_buttons = [b for b in self.buttons if b.file_path and b.file_path.resolve() in source_set]
+                if moved_buttons:
+                    base_btn = moved_buttons[0]
+                    base_offset = pos - QPoint(base_btn.width() // 2, base_btn.height() // 2)
+                    orig_base_pos = base_btn.pos()
+                    for btn in moved_buttons:
+                        delta = btn.pos() - orig_base_pos
+                        new_x = max(8, min(self.width() - btn.width() - 8, base_offset.x() + delta.x()))
+                        new_y = max(8, min(self.height() - btn.height() - 8, base_offset.y() + delta.y()))
+                        btn.move(new_x, new_y)
+                    self.snap_buttons_to_grid(moved_buttons)
+                event.acceptProposedAction()
+                return
+            else:
+                valid_sources = [
+                    s for s in sources
+                    if s.resolve() != desktop_res
+                    and not desktop_res.is_relative_to(s.resolve())
+                    and s.resolve().parent != desktop_res
+                    and s.resolve() not in existing_btn_paths
+                ]
+                if valid_sources:
+                    from src.vitre_files.operations import FileOperations
+                    ok = FileOperations.move_items(valid_sources, self.desktop_dir, is_async=True)
+                    if ok:
+                        self.load_desktop_items()
+                    event.acceptProposedAction()
+                    return
+
+        super().dropEvent(event)
+
+    def add_shortcut_at(self, app_info: dict, drop_pos: QPoint):
+        base_name = app_info.get("name", "App")
+        icon = app_info.get("icon", "application-x-executable")
+        exec_cmd = app_info.get("exec", "")
+        if not exec_cmd:
+            return
+
+        import re
+        # Dosya adını yerelleşmiş görünen addan değil, gerçek paket/uygulama
+        # kimliğinden üret (örn. "vitre-terminal.desktop"). Böylece dil
+        # değişiminde `_parse_desktop_file` doğru paketi bulur.
+        app_id = (app_info.get("id") or "").strip()
+        if app_id:
+            slug = re.sub(r'[^a-zA-Z0-9_.\-]', '_', app_id)
+        else:
+            slug = re.sub(r'[^a-zA-Z0-9_\-]', '_', base_name.lower())
+        desktop_file = self.desktop_dir / f"{slug}.desktop"
+        idx = 1
+        while desktop_file.exists():
+            desktop_file = self.desktop_dir / f"{slug}_{idx}.desktop"
+            idx += 1
+
+        content = (
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            f"Name={base_name}\n"
+            f"Exec={exec_cmd}\n"
+            f"Icon={icon}\n"
+            "Terminal=false\n"
+        )
+        try:
+            desktop_file.write_text(content, encoding="utf-8")
+        except Exception:
+            pass
+
+        btn = DesktopShortcutItem(
+            name=base_name,
+            icon_name=icon,
+            exec_cmd=exec_cmd,
+            bridge=self.bridge,
+            theme=self.theme,
+            layer=self,
+            file_path=desktop_file,
+            parent=self,
+        )
+        btn.move(drop_pos.x() - btn.width() // 2, drop_pos.y() - btn.height() // 2)
+        btn.show()
+        self.buttons.append(btn)
+        self.snap_buttons_to_grid([btn])
+        self.clear_selection()
+        self.select_button(btn)
+
+        from src.vitre_shell.core.config import config
+        if config.get("notifications.allEvents", False) and self.bridge and hasattr(self.bridge, "show_notification"):
+            self.bridge.show_notification({
+                "app_name": "Artan Linux",
+                "summary": _("Shortcut Created"),
+                "body": base_name,
+                "timeout_ms": 10000,
+            })
+
+    def remove_shortcut(self, btn: Optional[DesktopShortcutItem] = None):
+        selected = self.selected_buttons()
+        if btn is None and selected:
+            btn = selected[0]
+
+        # Safety check: if removing a special shortcut, toggle setting off instead of trashing path!
+        if btn and getattr(btn, "is_special", False):
+            from src.vitre_shell.core.config import config
+            from src.vitre_shell.core.event_bus import bus
+            if btn.special_id == "home":
+                config.set("desktop.showHome", False)
+                bus.emit("desktop_show_home_changed", False)
+            elif btn.special_id == "trash":
+                config.set("desktop.showTrash", False)
+                bus.emit("desktop_show_trash_changed", False)
+            return
+
+        # Show frosted delete confirmation before trashing — matches File Manager flow
+        try:
+            # If multiple shortcuts selected, confirm all selected instead of single
+            targets = []
+            if btn in selected and len(selected) > 1:
+                targets = [b.file_path for b in selected if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
+            elif btn and btn.file_path and btn.file_path.exists() and not getattr(btn, "is_special", False):
+                targets = [btn.file_path]
+            else:
+                targets = []
+
+            if targets:
+                from pathlib import Path as _Path
+                from PySide6.QtWidgets import QDialog as _QDialog
+                from src.vitre_files.dialogs import DeleteConfirmDialog, ProtectedFolderDialog
+                from src.vitre_files.operations import FileOperations
+
+                protected_items = [t for t in targets if FileOperations.is_protected_folder(t)]
+                if len(protected_items) == len(targets):
+                    dlg = ProtectedFolderDialog(protected_items, theme=self.theme, parent=self.window() or self)
+                    dlg.exec()
+                    return
+                elif protected_items:
+                    targets = [t for t in targets if not FileOperations.is_protected_folder(t)]
+                    if not targets:
+                        return
+
+                # Build FileInfo-like list from paths for richer chips
+                dlg = DeleteConfirmDialog(targets, theme=self.theme, parent=self.window() or self, is_desktop=True)
+                if dlg.exec() != _QDialog.Accepted:
+                    return
+                # After confirmation, trash all targets
+                from src.vitre_files.operations import FileOperations
+                FileOperations.trash_or_delete_items(targets, is_async=True)
+                if hasattr(self, "bridge") and self.bridge:
+                    self.bridge.play_sound("trash")
+                # Remove corresponding buttons
+                remaining = []
+                for b in list(self.buttons):
+                    if b.file_path and b.file_path.resolve() in {p.resolve() for p in targets}:
+                        b.hide()
+                        b.deleteLater()
+                    else:
+                        remaining.append(b)
+                self.buttons = remaining
+                self.update()
+                return
+        except Exception:
+            pass
+        # Fallback single trash
+        if btn.file_path and btn.file_path.exists():
+            from src.vitre_files.operations import FileOperations
+            FileOperations.trash_or_delete_items([btn.file_path], is_async=True)
+            if hasattr(self, "bridge") and self.bridge:
+                self.bridge.play_sound("trash")
+        if btn in self.buttons:
+            self.buttons.remove(btn)
+            btn.hide()
+            btn.deleteLater()
+            self.save_shortcut_positions()
+            self.update()
+
+    def update_theme(self):
+        for btn in self.buttons:
+            btn.update_theme()
+

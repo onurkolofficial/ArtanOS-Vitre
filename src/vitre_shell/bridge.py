@@ -29,6 +29,8 @@ class ServiceBridge(QObject):
 
     snapshot_ready = Signal(dict)
     notification_popup = Signal(dict)
+    notification_progress_update = Signal(dict)
+    notification_dismiss = Signal(int)
     osd_show = Signal(dict)
 
     # Faz 0: poll bölme — hızlı döngü ucuz işler (config + sysfs pil),
@@ -227,6 +229,8 @@ class ServiceBridge(QObject):
                     "bluetooth_changed"):
             bus.subscribe(evt, self._on_event)
         bus.subscribe("notification_popup", self._on_popup)
+        bus.subscribe("notification_progress_update", self._on_progress_update)
+        bus.subscribe("notification_dismiss", self._on_dismiss)
         bus.subscribe("osd_show", self._on_osd)
 
     def _on_event(self, *args, **kwargs):
@@ -242,6 +246,13 @@ class ServiceBridge(QObject):
                 self.play_sound("notification")
         except Exception:
             pass
+
+    def _on_progress_update(self, data: dict):
+        self.notification_progress_update.emit(data)
+
+    def _on_dismiss(self, data):
+        nid = data.get("id", data.get("nid", 0)) if isinstance(data, dict) else int(data)
+        self.notification_dismiss.emit(nid)
 
     def _on_osd(self, data: dict):
         self.osd_show.emit(data)

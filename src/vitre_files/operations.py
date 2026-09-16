@@ -49,12 +49,338 @@ class FileClipboard:
 clipboard = FileClipboard()
 
 
+import threading
+import time
+
+_op_counter = int(time.time() * 1000) % 1000000
+
+_ops_lock = threading.Lock()
+_active_ops = {}
+
+
+def _get_next_op_id() -> int:
+    global _op_counter
+    with _ops_lock:
+        _op_counter += 1
+        return 9000000 + (_op_counter % 100000)
+
+
+class FileOpCancelledException(Exception):
+    """Raised when a file operation is cancelled by the user."""
+    pass
+
+
+_ops_lock = threading.Lock()
+_active_ops = {}
+
+
+def _register_op(op_id: int):
+    ev = threading.Event()
+    ev.set()
+    with _ops_lock:
+        _active_ops[op_id] = {
+            "pause_event": ev,
+            "is_cancelled": False,
+            "is_paused": False,
+        }
+
+
+def _unregister_op(op_id: int):
+    with _ops_lock:
+        _active_ops.pop(op_id, None)
+
+
+def _check_op_state(op_id: int):
+    with _ops_lock:
+        op = _active_ops.get(op_id)
+    if not op:
+        return
+    if op.get("is_cancelled"):
+        raise FileOpCancelledException(f"Operation {op_id} was cancelled.")
+
+    pause_ev = op.get("pause_event")
+    if pause_ev:
+        while not pause_ev.is_set():
+            time.sleep(0.1)
+            with _ops_lock:
+                if op.get("is_cancelled"):
+                    raise FileOpCancelledException(f"Operation {op_id} was cancelled while paused.")
+
+
+def _count_items(paths: List[Path]) -> int:
+    """Fast recursive count of total files and directories for accurate progress reporting."""
+    count = 0
+    for p in paths:
+        try:
+            if not p.exists():
+                continue
+            count += 1
+            if p.is_dir():
+                stack = [p]
+                while stack:
+                    curr = stack.pop()
+                    try:
+                        with os.scandir(curr) as it:
+                            for entry in it:
+                                count += 1
+                                try:
+                                    if entry.is_dir(follow_symlinks=False):
+                                        stack.append(Path(entry.path))
+                                except Exception:
+                                    pass
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+    return max(1, count)
+
+
+def _copy_file_chunked(
+    src: Path,
+    dst: Path,
+    op_id: int,
+    title: str,
+    dest_dir: Path,
+    state: dict,
+):
+    """
+    Copies a file to destination with chunked streaming and intra-file progress updates for large files.
+    """
+    _check_op_state(op_id)
+    try:
+        size = src.stat().st_size
+    except Exception:
+        size = 0
+
+    if size < 1024 * 1024:  # Small file (< 1MB)
+        shutil.copy2(src, dst)
+        return
+
+    # Large file chunked copy (512 KB)
+    chunk_size = 512 * 1024
+    copied = 0
+    with open(src, "rb") as fsrc, open(dst, "wb") as fdst:
+        while True:
+            _check_op_state(op_id)
+            buf = fsrc.read(chunk_size)
+            if not buf:
+                break
+            fdst.write(buf)
+            copied += len(buf)
+            now = time.time()
+            if now - state["last_emit"] >= 0.05:
+                fraction = min(1.0, copied / max(1, size))
+                eff = state["processed"] + fraction
+                percent = min(99, int((eff / state["total"]) * 100))
+                FileOperations._emit_progress_update(op_id, title, src.name, dest_dir, percent)
+                FileOperations._process_events_if_needed()
+                state["last_emit"] = now
+
+    try:
+        shutil.copystat(src, dst)
+    except Exception:
+        pass
+
+
+def _copy_item_recursive(
+    src: Path,
+    dst: Path,
+    op_id: int,
+    title: str,
+    dest_dir: Path,
+    state: dict,
+):
+    """
+    Recursively copies a directory tree or file, streaming real-time progress updates.
+    """
+    _check_op_state(op_id)
+    now = time.time()
+    if now - state["last_emit"] >= 0.05 or state["processed"] == 0:
+        percent = min(99, int((state["processed"] / state["total"]) * 100))
+        FileOperations._emit_progress_update(op_id, title, src.name, dest_dir, percent)
+        FileOperations._process_events_if_needed()
+        state["last_emit"] = now
+
+    if src.is_dir():
+        dst.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copystat(src, dst)
+        except Exception:
+            pass
+        state["processed"] += 1
+        with os.scandir(src) as it:
+            for entry in it:
+                _check_op_state(op_id)
+                entry_src = Path(entry.path)
+                entry_dst = dst / entry.name
+                _copy_item_recursive(entry_src, entry_dst, op_id, title, dest_dir, state)
+    else:
+        _copy_file_chunked(src, dst, op_id, title, dest_dir, state)
+        state["processed"] += 1
+        now = time.time()
+        if now - state["last_emit"] >= 0.05:
+            percent = min(99, int((state["processed"] / state["total"]) * 100))
+            FileOperations._emit_progress_update(op_id, title, src.name, dest_dir, percent)
+            FileOperations._process_events_if_needed()
+            state["last_emit"] = now
+
+
+def _move_item_recursive(
+    src: Path,
+    dst: Path,
+    op_id: int,
+    title: str,
+    dest_dir: Path,
+    state: dict,
+):
+    """
+    Recursively moves a directory tree or file, attempting atomic rename first and falling back to stream copy + delete.
+    """
+    _check_op_state(op_id)
+    now = time.time()
+    if now - state["last_emit"] >= 0.05 or state["processed"] == 0:
+        percent = min(99, int((state["processed"] / state["total"]) * 100))
+        FileOperations._emit_progress_update(op_id, title, src.name, dest_dir, percent)
+        FileOperations._process_events_if_needed()
+        state["last_emit"] = now
+
+    try:
+        shutil.move(str(src), str(dst))
+        state["processed"] += 1
+        return
+    except Exception:
+        pass
+
+    if src.is_dir():
+        _copy_item_recursive(src, dst, op_id, title, dest_dir, state)
+        _delete_item_recursive(src, op_id, title, dest_dir, state, permanent=True)
+    else:
+        _copy_file_chunked(src, dst, op_id, title, dest_dir, state)
+        try:
+            src.unlink()
+        except Exception:
+            pass
+        state["processed"] += 1
+
+
+def _delete_item_recursive(
+    item: Path,
+    op_id: int,
+    title: str,
+    dest_label: str,
+    state: dict,
+    permanent: bool = False,
+):
+    """
+    Recursively deletes or trashes a directory tree or file with real-time progress updates.
+    """
+    _check_op_state(op_id)
+    now = time.time()
+    if now - state["last_emit"] >= 0.05 or state["processed"] == 0:
+        percent = min(99, int((state["processed"] / state["total"]) * 100))
+        FileOperations._emit_progress_update(op_id, title, item.name, dest_label, percent)
+        FileOperations._process_events_if_needed()
+        state["last_emit"] = now
+
+    if permanent:
+        if item.is_dir() and not item.is_symlink():
+            with os.scandir(item) as it:
+                for entry in it:
+                    _check_op_state(op_id)
+                    _delete_item_recursive(Path(entry.path), op_id, title, dest_label, state, permanent=True)
+            try:
+                item.rmdir()
+            except Exception:
+                pass
+            state["processed"] += 1
+        else:
+            try:
+                item.unlink()
+            except Exception:
+                pass
+            state["processed"] += 1
+    else:
+        trash_dir = Path(os.path.expanduser("~/.local/share/Trash/files"))
+        trash_dir.mkdir(parents=True, exist_ok=True)
+        target = trash_dir / item.name
+        if target.exists():
+            target = FileOperations._get_unique_target(trash_dir, item.name)
+        shutil.move(str(item), str(target))
+        state["processed"] += 1
+
+
 class FileOperations(QObject):
     """
-    Executes asynchronous/synchronous file system modifications.
+    Executes asynchronous/synchronous file system modifications with real-time notification progress tracking.
     """
     operation_completed = Signal(str)
     operation_failed = Signal(str)
+
+    @classmethod
+    def pause_op(cls, op_id: int):
+        with _ops_lock:
+            op = _active_ops.get(op_id)
+            if op:
+                op["is_paused"] = True
+                if "pause_event" in op:
+                    op["pause_event"].clear()
+        if bus:
+            try:
+                bus.emit("notification_progress_update", {"id": op_id, "is_paused": True})
+            except Exception:
+                pass
+
+    @classmethod
+    def resume_op(cls, op_id: int):
+        with _ops_lock:
+            op = _active_ops.get(op_id)
+            if op:
+                op["is_paused"] = False
+                if "pause_event" in op:
+                    op["pause_event"].set()
+        if bus:
+            try:
+                bus.emit("notification_progress_update", {"id": op_id, "is_paused": False})
+            except Exception:
+                pass
+
+    @classmethod
+    def toggle_pause_op(cls, op_id: int):
+        is_paused = False
+        with _ops_lock:
+            op = _active_ops.get(op_id)
+            if op:
+                is_paused = not op.get("is_paused", False)
+                op["is_paused"] = is_paused
+                if "pause_event" in op:
+                    if is_paused:
+                        op["pause_event"].clear()
+                    else:
+                        op["pause_event"].set()
+        if bus:
+            try:
+                bus.emit("notification_progress_update", {"id": op_id, "is_paused": is_paused})
+            except Exception:
+                pass
+
+    @classmethod
+    def cancel_op(cls, op_id: int):
+        with _ops_lock:
+            op = _active_ops.get(op_id)
+            if op:
+                op["is_cancelled"] = True
+                if "pause_event" in op:
+                    op["pause_event"].set()
+
+    @classmethod
+    def _process_events_if_needed(cls):
+        try:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app and threading.current_thread() is threading.main_thread():
+                app.processEvents()
+        except Exception:
+            pass
 
     @classmethod
     def _notify_change(cls):
@@ -65,45 +391,207 @@ class FileOperations(QObject):
                 pass
 
     @classmethod
-    def copy_items(cls, sources: List[Path], dest_dir: Path) -> bool:
+    def _emit_progress_start(cls, op_id: int, action: str, title: str, current_file: str, target_dir: Union[Path, str]):
+        if bus:
+            try:
+                icon_map = {
+                    "copy": "copy",
+                    "move": "folder-symlink",
+                    "delete": "trash",
+                    "trash": "trash",
+                }
+                bus.emit("notification_popup", {
+                    "id": op_id,
+                    "app_name": "Artan Linux",
+                    "icon": icon_map.get(action, "folder"),
+                    "summary": title,
+                    "current_file": current_file,
+                    "target_path": str(target_dir) if target_dir else "",
+                    "is_progress": True,
+                    "is_paused": False,
+                    "percent": 0,
+                    "timeout_ms": 0,
+                    "urgency": 1
+                })
+            except Exception:
+                pass
+
+    @classmethod
+    def _emit_progress_update(cls, op_id: int, title: str, current_file: str, target_dir: Union[Path, str], percent: int):
+        if bus:
+            try:
+                bus.emit("notification_progress_update", {
+                    "id": op_id,
+                    "summary": title,
+                    "current_file": current_file,
+                    "target_path": str(target_dir) if target_dir else "",
+                    "percent": max(0, min(100, percent)),
+                })
+            except Exception:
+                pass
+
+    @classmethod
+    def _emit_progress_cancelled(cls, op_id: int, action: str):
+        if bus:
+            try:
+                bus.emit("notification_dismiss", {"id": op_id})
+                bus.emit("notification_popup", {
+                    "id": op_id + 600000,
+                    "app_name": "Artan Linux",
+                    "icon": "stop",
+                    "summary": _("Operation Cancelled"),
+                    "body": _("File operation was cancelled by user"),
+                    "timeout_ms": 3500,
+                    "urgency": 1,
+                })
+            except Exception:
+                pass
+
+    @classmethod
+    def _emit_progress_finish(cls, op_id: int, action: str, success: bool, count: int, target_dir: Union[Path, str]):
+        if bus:
+            try:
+                # 1. Dismiss persistent progress notification
+                bus.emit("notification_dismiss", {"id": op_id})
+                # 2. Show success popup if succeeded
+                if success and count > 0:
+                    if action == "copy":
+                        summary = _("File Copying Successful!")
+                        body = _("{n} items copied", n=count) if count > 1 else _("1 item copied")
+                    elif action == "move":
+                        summary = _("File Moving Successful!")
+                        body = _("{n} items moved", n=count) if count > 1 else _("1 item moved")
+                    elif action == "delete":
+                        summary = _("File Deletion Successful!")
+                        body = _("{n} items deleted", n=count) if count > 1 else _("1 item deleted")
+                    elif action == "trash":
+                        summary = _("File Deletion Successful!")
+                        body = _("{n} items moved to trash", n=count) if count > 1 else _("1 item moved to trash")
+                    else:
+                        summary = _("Operation successful")
+                        body = ""
+
+                    bus.emit("notification_popup", {
+                        "id": op_id + 500000,
+                        "app_name": "Artan Linux",
+                        "icon": "check",
+                        "summary": summary,
+                        "body": body,
+                        "timeout_ms": 4000,
+                        "urgency": 1
+                    })
+            except Exception:
+                pass
+
+    @classmethod
+    def _do_copy_items(cls, sources: List[Path], dest_dir: Path) -> bool:
+        if not sources:
+            return False
+        op_id = _get_next_op_id()
+        _register_op(op_id)
+        title = _("Copying Files")
+        total_count = _count_items(sources)
+        state = {"processed": 0, "total": total_count, "last_emit": 0.0}
+
+        cls._emit_progress_start(op_id, "copy", title, sources[0].name, dest_dir)
+        cls._process_events_if_needed()
+        copied_count = 0
         try:
             for src in sources:
+                _check_op_state(op_id)
                 target = dest_dir / src.name
                 if target.exists():
                     target = cls._get_unique_target(dest_dir, src.name)
-                if src.is_dir():
-                    shutil.copytree(src, target)
-                else:
-                    shutil.copy2(src, target)
+                _copy_item_recursive(src, target, op_id, title, dest_dir, state)
+                copied_count += 1
+            cls._emit_progress_update(op_id, title, sources[-1].name, dest_dir, 100)
+            cls._process_events_if_needed()
             cls._notify_change()
+            cls._emit_progress_finish(op_id, "copy", True, max(copied_count, state["processed"]), dest_dir)
             return True
-        except Exception as e:
+        except FileOpCancelledException:
+            cls._notify_change()
+            cls._emit_progress_cancelled(op_id, "copy")
             return False
+        except Exception as e:
+            cls._emit_progress_finish(op_id, "copy", False, copied_count, dest_dir)
+            return False
+        finally:
+            _unregister_op(op_id)
 
     @classmethod
-    def move_items(cls, sources: List[Path], dest_dir: Path) -> bool:
+    def copy_items(cls, sources: List[Path], dest_dir: Path, is_async: bool = False) -> bool:
+        if not sources:
+            return False
+        sources = [Path(s).resolve() for s in sources]
+        dest_dir = Path(dest_dir).resolve()
+        if is_async:
+            t = threading.Thread(target=cls._do_copy_items, args=(sources, dest_dir), daemon=True, name="VitreCopyThread")
+            t.start()
+            return True
+        else:
+            return cls._do_copy_items(sources, dest_dir)
+
+    @classmethod
+    def _do_move_items(cls, sources: List[Path], dest_dir: Path) -> bool:
+        if not sources:
+            return False
+        op_id = _get_next_op_id()
+        _register_op(op_id)
+        title = _("Moving Files")
+        total_count = _count_items(sources)
+        state = {"processed": 0, "total": total_count, "last_emit": 0.0}
+
+        cls._emit_progress_start(op_id, "move", title, sources[0].name, dest_dir)
+        cls._process_events_if_needed()
+        moved_count = 0
         try:
             for src in sources:
+                _check_op_state(op_id)
                 target = dest_dir / src.name
                 if target.exists():
                     target = cls._get_unique_target(dest_dir, src.name)
-                shutil.move(str(src), str(target))
+                _move_item_recursive(src, target, op_id, title, dest_dir, state)
+                moved_count += 1
+            cls._emit_progress_update(op_id, title, sources[-1].name, dest_dir, 100)
+            cls._process_events_if_needed()
             cls._notify_change()
+            cls._emit_progress_finish(op_id, "move", True, max(moved_count, state["processed"]), dest_dir)
             return True
-        except Exception as e:
+        except FileOpCancelledException:
+            cls._notify_change()
+            cls._emit_progress_cancelled(op_id, "move")
             return False
+        except Exception as e:
+            cls._emit_progress_finish(op_id, "move", False, moved_count, dest_dir)
+            return False
+        finally:
+            _unregister_op(op_id)
 
     @classmethod
-    def paste_from_clipboard(cls, dest_dir: Path) -> bool:
+    def move_items(cls, sources: List[Path], dest_dir: Path, is_async: bool = False) -> bool:
+        if not sources:
+            return False
+        sources = [Path(s).resolve() for s in sources]
+        dest_dir = Path(dest_dir).resolve()
+        if is_async:
+            t = threading.Thread(target=cls._do_move_items, args=(sources, dest_dir), daemon=True, name="VitreMoveThread")
+            t.start()
+            return True
+        else:
+            return cls._do_move_items(sources, dest_dir)
+
+    @classmethod
+    def paste_from_clipboard(cls, dest_dir: Path, is_async: bool = False) -> bool:
         if not clipboard.has_items():
             return False
+        dest_dir = Path(dest_dir).resolve()
+        items_to_move = list(clipboard.items)
         if clipboard.is_cut:
-            ok = cls.move_items(clipboard.items, dest_dir)
-            if ok:
-                clipboard.clear()
-            return ok
+            clipboard.clear()
+            return cls.move_items(items_to_move, dest_dir, is_async=is_async)
         else:
-            return cls.copy_items(clipboard.items, dest_dir)
+            return cls.copy_items(items_to_move, dest_dir, is_async=is_async)
 
     @classmethod
     def get_protected_paths(cls) -> Set[Path]:
@@ -213,7 +701,9 @@ class FileOperations(QObject):
         return False
 
     @classmethod
-    def trash_or_delete_items(cls, items: List[Path], permanent: bool = False) -> bool:
+    def _do_trash_or_delete_items(cls, items: List[Path], permanent: bool = False) -> bool:
+        op_id = None
+        action_type = "delete" if permanent else "trash"
         try:
             # Filter out protected system / core user folders (Desktop, Documents, etc.)
             filtered_items = [p for p in items if not cls.is_protected_folder(p)]
@@ -221,22 +711,26 @@ class FileOperations(QObject):
                 return False
             items = filtered_items
 
-            trash_dir = Path(os.path.expanduser("~/.local/share/Trash/files"))
-            trash_dir.mkdir(parents=True, exist_ok=True)
+            op_id = _get_next_op_id()
+            _register_op(op_id)
+            title = _("Deleting Files")
+            dest_label = _("Trash") if not permanent else _("Permanently Delete")
+            total_count = _count_items(items)
+            state = {"processed": 0, "total": total_count, "last_emit": 0.0}
 
+            cls._emit_progress_start(op_id, action_type, title, items[0].name, dest_label)
+            cls._process_events_if_needed()
+
+            deleted_count = 0
             for item in items:
-                if permanent:
-                    if item.is_dir() and not item.is_symlink():
-                        shutil.rmtree(item)
-                    else:
-                        item.unlink()
-                else:
-                    # Move to Trash folder
-                    target = trash_dir / item.name
-                    if target.exists():
-                        target = cls._get_unique_target(trash_dir, item.name)
-                    shutil.move(str(item), str(target))
+                _check_op_state(op_id)
+                _delete_item_recursive(item, op_id, title, dest_label, state, permanent=permanent)
+                deleted_count += 1
+
+            cls._emit_progress_update(op_id, title, items[-1].name, dest_label, 100)
+            cls._process_events_if_needed()
             cls._notify_change()
+            cls._emit_progress_finish(op_id, action_type, True, max(deleted_count, state["processed"]), dest_label)
             if bus:
                 try:
                     item_names = [p.name for p in items]
@@ -250,8 +744,98 @@ class FileOperations(QObject):
                 except Exception:
                     pass
             return True
-        except Exception as e:
+        except FileOpCancelledException:
+            cls._notify_change()
+            if op_id is not None:
+                cls._emit_progress_cancelled(op_id, action_type)
             return False
+        except Exception as e:
+            if op_id is not None:
+                cls._emit_progress_finish(op_id, action_type, False, 0, "")
+            return False
+        finally:
+            if op_id is not None:
+                _unregister_op(op_id)
+
+    @classmethod
+    def trash_or_delete_items(cls, items: List[Path], permanent: bool = False, is_async: bool = False) -> bool:
+        if not items:
+            return False
+        items = [Path(p).resolve() for p in items]
+        if is_async:
+            t = threading.Thread(target=cls._do_trash_or_delete_items, args=(items, permanent), daemon=True, name="VitreDeleteThread")
+            t.start()
+            return True
+        else:
+            return cls._do_trash_or_delete_items(items, permanent=permanent)
+
+    @classmethod
+    def restore_items(cls, items: List[Path]) -> int:
+        """
+        Restores items from Trash back to their original paths as recorded in .trashinfo,
+        or fallback to Desktop / Home if original path is missing or invalid.
+        Returns the count of successfully restored items.
+        """
+        restored = 0
+        trash_info_dir = Path(os.path.expanduser("~/.local/share/Trash/info"))
+        fallback_dest = Path.home() / "Desktop"
+        if not fallback_dest.exists():
+            fallback_dest = Path.home()
+
+        for item in items:
+            try:
+                p = Path(item).resolve()
+                if not p.exists():
+                    continue
+
+                target_dest = None
+                info_file = trash_info_dir / f"{p.name}.trashinfo"
+                if info_file.exists():
+                    try:
+                        content = info_file.read_text(encoding="utf-8", errors="ignore")
+                        import urllib.parse
+                        for line in content.splitlines():
+                            if line.startswith("Path="):
+                                raw_p = line.split("=", 1)[1].strip()
+                                unquoted = urllib.parse.unquote(raw_p)
+                                target_dest = Path(unquoted)
+                                break
+                    except Exception:
+                        pass
+
+                if not target_dest:
+                    target_dest = fallback_dest / p.name
+
+                target_dest.parent.mkdir(parents=True, exist_ok=True)
+                if target_dest.exists():
+                    target_dest = cls._get_unique_target(target_dest.parent, target_dest.name)
+
+                shutil.move(str(p), str(target_dest))
+                if info_file.exists():
+                    try:
+                        info_file.unlink()
+                    except Exception:
+                        pass
+                restored += 1
+            except Exception:
+                pass
+
+        if restored > 0:
+            cls._notify_change()
+            if bus:
+                try:
+                    bus.emit("notification_popup", {
+                        "id": 999901,
+                        "app_name": "Artan Linux",
+                        "icon": "refresh",
+                        "summary": _("Restore Successful!"),
+                        "body": _("{n} items restored", n=restored) if restored > 1 else _("1 item restored"),
+                        "timeout_ms": 3500,
+                        "urgency": 1
+                    })
+                except Exception:
+                    pass
+        return restored
 
     @classmethod
     def rename_item(cls, source: Path, new_name: str) -> bool:
@@ -541,3 +1125,37 @@ def ensure_default_user_folders(base_path: Optional[Path] = None) -> dict:
                 resolved[key] = target
 
     return resolved
+
+
+def _handle_bus_pause(data: dict):
+    op_id = data.get("id")
+    if op_id is not None:
+        FileOperations.pause_op(op_id)
+
+
+def _handle_bus_resume(data: dict):
+    op_id = data.get("id")
+    if op_id is not None:
+        FileOperations.resume_op(op_id)
+
+
+def _handle_bus_toggle_pause(data: dict):
+    op_id = data.get("id")
+    if op_id is not None:
+        FileOperations.toggle_pause_op(op_id)
+
+
+def _handle_bus_cancel(data: dict):
+    op_id = data.get("id")
+    if op_id is not None:
+        FileOperations.cancel_op(op_id)
+
+
+if bus:
+    try:
+        bus.on("file_op_pause", _handle_bus_pause)
+        bus.on("file_op_resume", _handle_bus_resume)
+        bus.on("file_op_toggle_pause", _handle_bus_toggle_pause)
+        bus.on("file_op_cancel", _handle_bus_cancel)
+    except Exception:
+        pass

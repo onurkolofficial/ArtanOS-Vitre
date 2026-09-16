@@ -1,0 +1,696 @@
+"""
+Top Panel and Panel Bar Widgets for Vitre Desktop Environment.
+"""
+from pathlib import Path
+from typing import Optional, List, Dict, Any
+
+from PySide6.QtWidgets import (
+    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
+    QFrame, QApplication, QSizePolicy
+)
+from PySide6.QtCore import (
+    Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QEvent
+)
+from PySide6.QtGui import (
+    QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
+    QPen, QBrush
+)
+
+from src.vitre_shell.i18n import _, get_language
+from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id
+from src.vitre_shell.components.dock import DockAppButton
+
+class BrandButton(QPushButton):
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("brandBtn")
+        self.setText("Artan")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("Application Menu (Super)"))
+        self.setIcon(SvgIconHelper.icon("artan", theme.text, 16))
+        self.setIconSize(QSize(16, 16))
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("Application Menu (Super)"))
+        except Exception:
+            pass
+
+
+class WorkspaceBar(QFrame):
+    workspace_changed = Signal(int)
+
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("workspaceBar")
+        try:
+            from src.vitre_shell.core.config import config
+            self._active_ws = int(config.get("workspaces.active", 0))
+        except Exception:
+            self._active_ws = 0
+        self.buttons = []
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(3, 3, 3, 3)
+        layout.setSpacing(4)
+
+        for i in range(4):
+            btn = QPushButton(str(i + 1))
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.clicked.connect(lambda _=False, idx=i: self.set_workspace(idx))
+            layout.addWidget(btn)
+            self.buttons.append(btn)
+
+        self._refresh()
+
+    def set_workspace(self, idx: int):
+        if self._active_ws != idx:
+            self._active_ws = idx
+            self.workspace_changed.emit(idx)
+            self._refresh()
+
+    def set_active_index(self, idx: int):
+        """Updates the active button indicator without emitting the workspace_changed signal."""
+        if self._active_ws != idx and 0 <= idx < len(self.buttons):
+            self._active_ws = idx
+            self._refresh()
+
+    def _refresh(self):
+        for i, btn in enumerate(self.buttons):
+            if i == self._active_ws:
+                btn.setObjectName("wsBtnActive")
+                btn.setFixedSize(28, 20)
+            else:
+                btn.setObjectName("wsBtn")
+                btn.setFixedSize(20, 20)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+
+class ClockWidget(QPushButton):
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("clockWidget")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("Calendar & Clock"))
+
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start()
+
+        # Connect to event bus and VitreLocales for real-time format, config and language updates
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("clock_format_changed", self._on_format_changed)
+            bus.subscribe("config_changed", self._on_config_changed)
+            bus.subscribe("theme_changed", self._on_theme_changed)
+            bus.subscribe("language_changed", self._on_language_changed)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+        self._tick()
+
+    def closeEvent(self, event):
+        try:
+            from src.vitre_locales import unsubscribe as vl_unsubscribe
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def _on_format_changed(self, *args):
+        try:
+            self._tick()
+        except (RuntimeError, Exception):
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            from src.vitre_locales import _
+            self.setToolTip(_("Calendar & Clock"))
+            self._tick()
+        except (RuntimeError, Exception):
+            pass
+
+    def _on_config_changed(self, key=None, val=None, *args):
+        try:
+            if key is None or any(k in str(key).lower() for k in ("clock", "date", "panel", "time", "seconds")):
+                self._tick()
+        except (RuntimeError, Exception):
+            pass
+
+    def _on_theme_changed(self, *args):
+        try:
+            self._tick()
+        except (RuntimeError, Exception):
+            pass
+
+    def _tick(self):
+        try:
+            now = QDateTime.currentDateTime()
+            try:
+                from src.vitre_shell.core.config import config
+                show_sec = bool(config.get("panel.showSeconds", False))
+                clock_fmt = str(config.get("panel.clockFormat", "24h"))
+                date_fmt = str(config.get("panel.dateFormat", "dd.MM.yyyy"))
+            except Exception:
+                show_sec = bool(self.theme.config.get("panel.showSeconds", False)) if hasattr(self.theme, "config") else False
+                clock_fmt = str(self.theme.config.get("panel.clockFormat", "24h")) if hasattr(self.theme, "config") else "24h"
+                date_fmt = str(self.theme.config.get("panel.dateFormat", "dd.MM.yyyy")) if hasattr(self.theme, "config") else "dd.MM.yyyy"
+            
+            if clock_fmt == "12h":
+                time_format = "hh:mm:ss AP" if show_sec else "hh:mm AP"
+            else:
+                time_format = "HH:mm:ss" if show_sec else "HH:mm"
+
+            from src.vitre_locales import format_localized_date, format_localized_time
+            date_str = format_localized_date(now, date_fmt)
+            time_str = format_localized_time(now, time_format)
+            self.setText(f"{time_str}  |  {date_str}")
+        except (RuntimeError, Exception):
+            pass
+
+
+class StatusPill(QFrame):
+    clicked = Signal()
+
+    def __init__(self, theme, bridge, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.bridge = bridge
+        self.setObjectName("statusPill")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("Quick Settings & Control Center"))
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 2, 10, 2)
+        layout.setSpacing(8)
+
+        self._wifi_on = True
+        self._bt_on = False
+        self._vol = 65
+        self._muted = False
+        self._bat_present = True
+        self._bat_pct = 88
+        self._bat_charging = False
+
+        # Wi-Fi icon
+        self.wifi_icon = QLabel()
+        self.wifi_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.wifi_icon)
+
+        # Bluetooth icon
+        self.bt_icon = QLabel()
+        self.bt_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.bt_icon)
+
+        # Volume icon
+        self.vol_icon = QLabel()
+        self.vol_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.vol_icon)
+
+        # Battery icon + percentage text
+        self.bat_icon = QLabel()
+        self.bat_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.bat_icon)
+
+        self.bat_label = QLabel("%88")
+        self.bat_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.bat_label)
+
+        self._refresh_icons()
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("Quick Settings & Control Center"))
+        except Exception:
+            pass
+
+    def click(self):
+        self.clicked.emit()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            event.accept()
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if self.rect().contains(pos):
+                self.clicked.emit()
+        else:
+            super().mouseReleaseEvent(event)
+
+    def update_theme(self):
+        self._refresh_icons()
+        self.update()
+
+    def _refresh_icons(self):
+        wifi_color = self.theme.text if self._wifi_on else self.theme.text_secondary
+        self.wifi_icon.setPixmap(
+            SvgIconHelper.pixmap("wifi" if self._wifi_on else "wifi_off", wifi_color, 14)
+        )
+        bt_color = self.theme.text if self._bt_on else self.theme.text_secondary
+        self.bt_icon.setPixmap(
+            SvgIconHelper.pixmap("bluetooth", bt_color, 14)
+        )
+        if self._muted or self._vol == 0:
+            vol_name = "volume_mute"
+        elif self._vol < 40:
+            vol_name = "volume_low"
+        else:
+            vol_name = "volume_high"
+        self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, self.theme.text, 14, fixed=True))
+        self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", self.theme.text, 14, fixed=True))
+
+    def update_state(self, state: dict):
+        # Faz 1: değer değişmediyse pahalı ikon render + label/layout işini atla.
+        # (Her snapshot + bus olayında çağrılır; çoğu zaman hiçbir şey değişmez.)
+        net = state.get("network", {})
+        wifi_on = net.get("wifi_enabled", True)
+
+        bt = state.get("bluetooth", {})
+        bt_on = bt.get("enabled", False)
+
+        aud = state.get("audio", {})
+        muted = aud.get("muted", False)
+        vol = aud.get("volume", 65)
+
+        bat = state.get("battery", {})
+        bat_present = bat.get("present", True)
+        bat_pct = bat.get("percentage", 88)
+        bat_charging = bat.get("charging", False)
+
+        sig = (wifi_on, bt_on, muted, vol, bat_present, bat_pct, bat_charging)
+        if sig == getattr(self, "_last_state_sig", None):
+            return
+        self._last_state_sig = sig
+
+        self._wifi_on = wifi_on
+        self._bt_on = bt_on
+        self._muted = muted
+        self._vol = vol
+
+        self._refresh_icons()
+
+        self._bat_present = bat_present
+        if self._bat_present:
+            self._bat_pct = bat_pct
+            self._bat_charging = bat_charging
+            ch_suffix = " ⚡" if self._bat_charging else ""
+            self.bat_label.setText(f"%{self._bat_pct}{ch_suffix}")
+            self.bat_label.show()
+            self.bat_icon.show()
+        else:
+            self.bat_icon.hide()
+            self.bat_label.hide()
+
+
+class TrayToggleButton(QPushButton):
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("trayBtn")
+        self.is_open = False
+        self.setFixedSize(28, 28)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("System Tray"))
+        self.setIcon(SvgIconHelper.icon("chevron_up", theme.text, 14))
+        self.setIconSize(QSize(14, 14))
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("System Tray"))
+        except Exception:
+            pass
+
+    def set_open(self, is_open: bool):
+        self.is_open = is_open
+        icon_name = "chevron_down" if is_open else "chevron_up"
+        self.setIcon(SvgIconHelper.icon(icon_name, self.theme.text, 14))
+
+
+class NotifBadgeButton(QPushButton):
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("notifBtn")
+        self._unread_count = 2
+        self.setFixedSize(28, 28)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("Notification Center"))
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("Notification Center"))
+        except Exception:
+            pass
+
+    def set_unread(self, count: int):
+        if self._unread_count != count:
+            self._unread_count = count
+            self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+
+        # Draw Bell SVG
+        bell_pm = SvgIconHelper.pixmap("bell", self.theme.text, 15)
+        x = (self.width() - bell_pm.width()) // 2
+        y = (self.height() - bell_pm.height()) // 2
+        painter.drawPixmap(x, y, bell_pm)
+
+        # Draw red dot if unread notifications exist
+        if self._unread_count > 0:
+            painter.setPen(QPen(QColor(self.theme.bg), 1.5))
+            painter.setBrush(QBrush(QColor(self.theme.danger)))
+            painter.drawEllipse(QRectF(self.width() - 8, 3, 6, 6))
+
+        painter.end()
+
+
+class Panel(QFrame):
+    open_launcher = Signal()
+    toggle_tray = Signal()
+    toggle_quick_settings = Signal()
+    toggle_calendar = Signal()
+    toggle_notifications = Signal()
+
+    def __init__(self, bridge, theme, variant="single_bottom", parent=None):
+        super().__init__(parent)
+        self.bridge = bridge
+        self.theme = theme
+        self.variant = variant
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self._vol = None
+
+        if variant == "top":
+            self.setObjectName("topPanel")
+            self.height_hint = theme.panel_height
+            self.setFixedHeight(self.height_hint)
+        else:
+            self.setObjectName("singleBottomPanel")
+            self.height_hint = theme.dock_height
+            self.setFixedHeight(self.height_hint)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 3, 10, 3)
+        layout.setSpacing(8)
+
+        # ==================== LEFT SECTION ====================
+        self.brand_btn = BrandButton(theme, self)
+        self.brand_btn.clicked.connect(self.open_launcher)
+        layout.addWidget(self.brand_btn)
+
+        if variant == "top":
+            self.workspaces = WorkspaceBar(theme, self)
+            layout.addWidget(self.workspaces)
+            try:
+                from src.vitre_shell.core.config import config
+                hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
+                self.workspaces.setVisible(not hide_ws)
+            except Exception:
+                pass
+
+        # ==================== CENTER SECTION ====================
+        layout.addStretch(1)
+
+        if variant == "top":
+            self.clock = ClockWidget(theme, self)
+            self.clock.clicked.connect(self.toggle_calendar)
+            layout.addWidget(self.clock)
+        else:
+            self.dock_container = QWidget(self)
+            self.dock_layout = QHBoxLayout(self.dock_container)
+            self.dock_layout.setContentsMargins(0, 0, 0, 0)
+            self.dock_layout.setSpacing(6)
+            self._build_dock_apps()
+            layout.addWidget(self.dock_container)
+
+        layout.addStretch(1)
+
+        # ==================== RIGHT SECTION ====================
+        # System Tray Chevron
+        self.tray_btn = TrayToggleButton(theme, self)
+        self.tray_btn.clicked.connect(self.toggle_tray)
+        layout.addWidget(self.tray_btn)
+
+        # Quick Status Pill
+        self.status_pill = StatusPill(theme, bridge, self)
+        self.status_pill.clicked.connect(self.toggle_quick_settings)
+        layout.addWidget(self.status_pill)
+
+        # Notification Bell
+        self.notif_btn = NotifBadgeButton(theme, self)
+        self.notif_btn.clicked.connect(self.toggle_notifications)
+        layout.addWidget(self.notif_btn)
+
+        if variant == "single_bottom":
+            self.clock = ClockWidget(theme, self)
+            self.clock.clicked.connect(self.toggle_calendar)
+            layout.addWidget(self.clock)
+
+        # Normalize every panel control to a uniform height
+        if self.variant == "top":
+            inner_h = max(26, self.height_hint - 20)  # e.g. 50 -> 30, 44 -> 26
+            icon_h = inner_h
+        else:
+            inner_h = max(32, self.height_hint - 10)  # e.g. 52 -> 42
+            icon_h = inner_h
+        for w in (self.brand_btn, self.clock, self.status_pill, getattr(self, "workspaces", None)):
+            if w is not None:
+                w.setFixedHeight(inner_h)
+        for w in (self.tray_btn, self.notif_btn):
+            w.setFixedSize(icon_h, icon_h)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
+        painter.end()
+
+    def _build_dock_apps(self):
+        from src.vitre_shell.services.apps_manager import apps_manager
+        pinned = self.theme.config.get("dock.pinnedApps", [])
+        
+        app_map = {}
+        for a in apps_manager.apps:
+            app_map[a["id"]] = a
+            app_map[f"{a['id']}.desktop"] = a
+
+        matched_apps = []
+        for pid in pinned:
+            cleaned = pid.replace(".desktop", "").replace("org.gnome.", "").lower()
+            if pid in app_map:
+                matched_apps.append(app_map[pid])
+            elif cleaned in app_map:
+                matched_apps.append(app_map[cleaned])
+            else:
+                for a in apps_manager.apps:
+                    aid = a["id"].lower()
+                    aname = a.get("name", "").lower()
+                    if (cleaned in aid or cleaned in aname or
+                        (cleaned == "nautilus" and "files" in aid) or
+                        (cleaned == "systemmonitor" and ("sysmon" in aid or "sysman" in aid)) or
+                        (cleaned == "firefox" and "browser" in aid)):
+                        if a not in matched_apps:
+                            matched_apps.append(a)
+                            break
+
+        if not matched_apps:
+            matched_apps = apps_manager.apps
+
+        self.app_buttons = {}
+        dock_icon_h = self.theme.dock_height - 6
+        for app in matched_apps:
+            btn = self._make_dock_button(app, dock_icon_h)
+            self.dock_layout.addWidget(btn)
+            self.app_buttons[app.get("id", "")] = btn
+
+    def _make_dock_button(self, app: dict, icon_h: int = None):
+        btn = DockAppButton(app, self.theme, self)
+        if icon_h is not None:
+            btn.setFixedSize(icon_h, icon_h)
+        btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
+        return btn
+
+    def _pinned_ids(self):
+        try:
+            return list(self.theme.config.get("dock.pinnedApps", []))
+        except Exception:
+            return []
+
+    def is_pinned(self, app_id: str) -> bool:
+        norm = _normalize_pin_id(app_id)
+        return any(_normalize_pin_id(p) == norm for p in self._pinned_ids())
+
+    def set_pinned(self, app_id: str, pin: bool):
+        """Pins/unpins an app and syncs the visible buttons."""
+        try:
+            cfg = self.theme.config
+        except Exception:
+            return
+        pinned = self._pinned_ids()
+        norm = _normalize_pin_id(app_id)
+        if pin:
+            if not any(_normalize_pin_id(p) == norm for p in pinned):
+                pinned.append(app_id)
+        else:
+            pinned = [p for p in pinned if _normalize_pin_id(p) != norm]
+        try:
+            cfg.set("dock.pinnedApps", pinned)
+            cfg.save()
+        except Exception:
+            pass
+        btn = self._find_button(app_id)
+        if btn is not None:
+            if pin:
+                btn._transient = False
+            elif btn.instance_count == 0:
+                self._remove_button(app_id)
+            else:
+                btn._transient = True
+
+    def _find_button(self, app_id: str):
+        for btn in list(getattr(self, "app_buttons", {}).values()):
+            try:
+                if btn._matches_app(app_id):
+                    return btn
+            except Exception:
+                continue
+        return None
+
+    def ensure_running_button(self, app_dict: dict):
+        """Adds a transient button for a running app that has none. Returns the button."""
+        aid = (app_dict or {}).get("id", "")
+        if not aid:
+            return None
+        existing = self._find_button(aid)
+        if existing is not None:
+            return existing
+        btn = self._make_dock_button(dict(app_dict), getattr(self.theme, "dock_height", 52) - 6)
+        btn._transient = True
+        self.dock_layout.addWidget(btn)
+        self.app_buttons[aid] = btn
+        return btn
+
+    def _remove_button(self, app_id: str) -> bool:
+        target = None
+        target_key = None
+        for key, btn in list(getattr(self, "app_buttons", {}).items()):
+            try:
+                if btn._matches_app(app_id):
+                    target, target_key = btn, key
+                    break
+            except Exception:
+                continue
+        if target is None:
+            return False
+        try:
+            self.dock_layout.removeWidget(target)
+            target.hide()
+            target.deleteLater()
+        except Exception:
+            pass
+        try:
+            del self.app_buttons[target_key]
+        except KeyError:
+            pass
+        return True
+
+    def prune_idle_transient_buttons(self):
+        """Removes transient buttons that are neither pinned nor running."""
+        for key, btn in list(getattr(self, "app_buttons", {}).items()):
+            try:
+                if (getattr(btn, "_transient", False)
+                        and btn.instance_count == 0
+                        and not self.is_pinned(btn.app.get("id", ""))):
+                    self._remove_button(btn.app.get("id", ""))
+            except Exception:
+                continue
+
+    def _power_menu(self):
+        desktop = self.window()
+        if desktop and hasattr(desktop, "show_session_menu"):
+            desktop.show_session_menu(self.power_btn.mapToGlobal(self.power_btn.rect().bottomRight()))
+
+    def update_theme(self):
+        if hasattr(self, "brand_btn") and self.brand_btn:
+            self.brand_btn.setIcon(SvgIconHelper.icon("artan", self.theme.text, 16))
+        if hasattr(self, "tray_btn") and self.tray_btn:
+            icon_name = "chevron_down" if getattr(self.tray_btn, "is_open", False) else "chevron_up"
+            self.tray_btn.setIcon(SvgIconHelper.icon(icon_name, self.theme.text, 14))
+        if hasattr(self, "status_pill") and self.status_pill:
+            self.status_pill.update_theme()
+        if hasattr(self, "notif_btn") and self.notif_btn:
+            self.notif_btn.update()
+        if hasattr(self, "workspaces") and self.workspaces:
+            self.workspaces._refresh()
+        if hasattr(self, "power_btn") and self.power_btn:
+            self.power_btn.setIcon(SvgIconHelper.icon("power", self.theme.accent, 16))
+        self.update()
+
+    def update_state(self, state: dict):
+        if hasattr(self, "status_pill"):
+            self.status_pill.update_state(state)
+        if hasattr(self, "notif_btn"):
+            notif = state.get("notifications", {})
+            self.notif_btn.set_unread(notif.get("count", 2))
+
+    def wheelEvent(self, event):
+        delta = event.angleDelta().y()
+        if delta == 0:
+            return
+        cur = self._vol or 65
+        new = max(0, min(150, cur + (5 if delta > 0 else -5)))
+        self._vol = new
+        self.bridge.set_volume(new)
+
+    def mousePressEvent(self, event):
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        event.accept()
+

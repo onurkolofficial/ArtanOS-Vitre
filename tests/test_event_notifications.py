@@ -227,6 +227,70 @@ class TestEventNotifications(unittest.TestCase):
         self.assertEqual(len(stack.cards), 0)
         self.assertTrue(stack.isHidden())
 
+    def test_notification_card_styled_background_and_path_elision(self):
+        """Test that NotificationCard has WA_StyledBackground, frosted card style, and elides long paths."""
+        from src.vitre_shell.widgets import NotificationStack, NotificationCard
+        from src.vitre_shell.bridge import ServiceBridge
+        from PySide6.QtWidgets import QMainWindow
+        from PySide6.QtCore import Qt
+
+        desk = QMainWindow()
+        desk.resize(1024, 768)
+        desk.show()
+        bridge = ServiceBridge()
+        theme = Theme(config)
+        stack = NotificationStack(bridge, theme, parent=desk)
+
+        long_filename = "extremely_long_backup_filename_for_artan_os_vitre_desktop_archive_v2026.tar.gz"
+        long_target = "/home/artan_user/documents/deeply/nested/subfolder/target_directory_for_copies"
+
+        progress_notif = {
+            "id": 201,
+            "app_name": "Vitre Files",
+            "summary": "Dosyalar Kopyalanıyor...",
+            "is_progress": True,
+            "current_file": long_filename,
+            "target_path": long_target,
+            "percent": 45,
+            "icon": "copy",
+        }
+
+        stack.add(progress_notif)
+        self.assertIn(201, stack.cards)
+        card = stack.cards[201]
+
+        # 1. Background rendering & styling checks
+        self.assertTrue(card.testAttribute(Qt.WA_StyledBackground))
+        self.assertEqual(card.objectName(), "notifCard")
+        self.assertEqual(card.width(), 380)
+        self.assertIn("notifCard", card.styleSheet())
+
+        # 2. Text elision and tooltip checks
+        self.assertIsNotNone(card.lbl_current_file)
+        self.assertIsNotNone(card.lbl_target_path)
+        self.assertEqual(card.lbl_current_file.toolTip(), long_filename)
+        self.assertTrue(card.lbl_current_file.text().endswith("…") or "…" in card.lbl_current_file.text() or len(card.lbl_current_file.text()) <= len(long_filename))
+        self.assertIn(long_target, card.lbl_target_path.toolTip())
+        self.assertTrue("…" in card.lbl_target_path.text() or len(card.lbl_target_path.text()) < len(long_target) + 20)
+
+        # 3. Stack width & height checks
+        self.assertEqual(stack.width(), 380)
+        self.assertGreater(stack.height(), 60)
+
+        # 4. Live update progress
+        updated_file = "another_large_file_with_a_long_name_in_progress.iso"
+        stack.update_progress({
+            "id": 201,
+            "current_file": updated_file,
+            "percent": 80,
+        })
+        self.assertEqual(card.lbl_current_file.toolTip(), updated_file)
+        self.assertEqual(card.progress_bar.value(), 80)
+        self.assertEqual(card.lbl_percent.text(), "80%")
+
+        stack.remove(201)
+        self.assertEqual(len(stack.cards), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

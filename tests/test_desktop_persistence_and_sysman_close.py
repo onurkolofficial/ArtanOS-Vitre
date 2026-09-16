@@ -41,6 +41,7 @@ class TestDesktopPersistenceAndSysmanClose(unittest.TestCase):
         self.desktop_path = self.temp_path / "Desktop"
         self.desktop_path.mkdir(parents=True, exist_ok=True)
 
+        config.set("theme.blurEnabled", True)
         self.theme = Theme(config)
         self.bridge = ServiceBridge(poll_ms=10000)
 

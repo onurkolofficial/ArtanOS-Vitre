@@ -1,0 +1,41 @@
+# Maintainer: Artan Linux Core Team <dev@artanlinux.org>
+pkgname=arvit
+pkgver=0.4.0
+pkgrel=1
+pkgdesc="Minimal, high-performance wlroots-based Wayland compositor"
+arch=('x86_64' 'aarch64')
+url="https://github.com/onurkolofficial/ArtanOS-Vitre"
+license=('GPL-3.0-only')
+depends=(
+    'wlroots0.18'
+    'wayland'
+    'libxkbcommon'
+    'pixman'
+    'libseat'
+    'libglvnd'
+    'xcb-util-wm'
+)
+makedepends=(
+    'meson'
+    'ninja'
+    'gcc'
+    'pkgconf'
+    'wayland-protocols'
+)
+optdepends=(
+    'xwayland: for X11 application compatibility'
+    'swaybg: for wallpaper rendering'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+    cd "$srcdir/$pkgname-$pkgver/arvit" 2>/dev/null || cd "$srcdir/$pkgname" 2>/dev/null || cd "$srcdir"
+    arch-meson build
+    ninja -C build
+}
+
+package() {
+    cd "$srcdir/$pkgname-$pkgver/arvit" 2>/dev/null || cd "$srcdir/$pkgname" 2>/dev/null || cd "$srcdir"
+    DESTDIR="$pkgdir" ninja -C build install
+}

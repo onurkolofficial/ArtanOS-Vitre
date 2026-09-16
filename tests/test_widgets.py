@@ -34,6 +34,7 @@ import json
 
 class TestNativeWidgets(unittest.TestCase):
     def setUp(self):
+        config.set("panel.mode", "dual")
         self.theme = Theme(config)
         self.bridge = ServiceBridge(poll_ms=10000)
 

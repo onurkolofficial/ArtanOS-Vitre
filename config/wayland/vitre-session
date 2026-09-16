@@ -61,7 +61,6 @@ systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
 cleanup_clients() {
   pkill -f "vitre_shell/main.py" 2>/dev/null || true
   pkill -x swaybg 2>/dev/null || true
-  pkill -x picom 2>/dev/null || true
 }
 
 # ------------------------------------------------------------------------------
@@ -144,9 +143,8 @@ fi
 # ------------------------------------------------------------------------------
 # Wayland Compositor Startup
 # ------------------------------------------------------------------------------
-# Arvit is the sole compositor. sway/wayfire/weston kept as last-resort
-# fallbacks (see docs/COMPOSITOR.md).
-CANDIDATES="arvit sway wayfire weston"
+# Arvit is the sole Wayland compositor for Vitre Desktop.
+CANDIDATES="arvit"
 
 for cand in $CANDIDATES; do
   command -v "$cand" >/dev/null 2>&1 || continue
@@ -156,15 +154,6 @@ for cand in $CANDIDATES; do
   case "$cand" in
     arvit)
       arvit -s "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
-      ;;
-    sway)
-      sway --unsupported-gpu -c "$CONFIG_DIR/sway.conf" >>"$LOG" 2>&1 &
-      ;;
-    wayfire)
-      wayfire -c "$CONFIG_DIR/wayfire.ini" >>"$LOG" 2>&1 &
-      ;;
-    weston)
-      weston >>"$LOG" 2>&1 &
       ;;
   esac
 
@@ -229,9 +218,6 @@ if command -v Xvfb >/dev/null 2>&1; then
     export QT_QPA_PLATFORM=xcb
     export MOZ_ENABLE_WAYLAND=0
     echo "[$(date)] Xvfb aktif DISPLAY=$DISPLAY" >> "$LOG"
-    if command -v picom >/dev/null 2>&1; then
-      picom --config "$CONFIG_DIR/../picom.conf" -b >>"$LOG" 2>&1 || true
-    fi
     "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
     wait "$XVFB_PID"
     cleanup_clients

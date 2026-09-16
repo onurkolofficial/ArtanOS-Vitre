@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect, QMimeData, QEvent, 
 from PySide6.QtGui import (
     QPainter, QColor, QFont, QPen, QBrush, QCursor, QDrag, QMouseEvent,
     QKeyEvent, QAction, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent,
-    QContextMenuEvent
+    QContextMenuEvent, QPixmap, QIcon
 )
 
 from src.vitre_shell.i18n import _
@@ -25,6 +25,28 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_files.file_model import FileInfo, ViewMode, SortField, SortOrder, IconSize
 from src.vitre_files.operations import FileOperations, clipboard
 from src.vitre_files.dialogs import FilePropertiesDialog
+
+
+_GRID_PIXMAP_CACHE = {}
+_LIST_ICON_CACHE = {}
+
+
+def _get_cached_grid_pixmap(icon_name: str, color: str, size: int) -> QPixmap:
+    key = (icon_name, color, size)
+    cached = _GRID_PIXMAP_CACHE.get(key)
+    if cached is None or cached.isNull():
+        cached = SvgIconHelper.pixmap(icon_name, color, size)
+        _GRID_PIXMAP_CACHE[key] = cached
+    return cached
+
+
+def _get_cached_list_icon(icon_name: str, color: str, size: int) -> QIcon:
+    key = (icon_name, color, size)
+    cached = _LIST_ICON_CACHE.get(key)
+    if cached is None:
+        cached = SvgIconHelper.icon(icon_name, color, size)
+        _LIST_ICON_CACHE[key] = cached
+    return cached
 
 
 class InlineRenameEdit(QLineEdit):
@@ -376,7 +398,7 @@ class FileGridCard(QFrame):
         if self._can_accept_drop(event.mimeData()):
             sources = self._extract_drag_paths(event.mimeData())
             if sources:
-                ok = FileOperations.move_items(sources, self.file_info.path)
+                ok = FileOperations.move_items(sources, self.file_info.path, is_async=True)
                 if ok:
                     self.items_dropped.emit(sources, self.file_info.path)
                 event.acceptProposedAction()
@@ -387,82 +409,21 @@ class FileGridCard(QFrame):
         if theme:
             self.theme = theme
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-
-        text_col = "#0f172a" if is_light else "#ffffff"
-        icon_col = "#0284c7" if is_light else "#38bdf8"
-        hover_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
-        sel_bg = "rgba(56, 189, 248, 0.20)"
-        sel_border = "#38bdf8"
-        cut_bg = "rgba(15, 23, 42, 0.25)" if is_light else "rgba(0, 0, 0, 0.60)"
-        cut_sel_bg = "rgba(15, 23, 42, 0.35)" if is_light else "rgba(15, 23, 42, 0.85)"
-        cut_border = "#0284c7" if is_light else "#38bdf8"
-        edit_bg = "rgba(255, 255, 255, 0.95)" if is_light else "rgba(15, 23, 42, 0.90)"
-        f_size = "11.5px"
+        icon_col = "#0284c7" if mode == "light" else "#38bdf8"
         pix_dim = 38
         sz = getattr(self, "_icon_size", IconSize.MEDIUM)
         if sz == IconSize.SMALL:
-            f_size = "10px"
             pix_dim = 30
         elif sz == IconSize.LARGE:
-            f_size = "12.5px"
             pix_dim = 52
 
-        self.setStyleSheet(f"""
-            QFrame#fileGridCard {{
-                background: transparent;
-                border: 1.5px solid transparent;
-                border-radius: 8px;
-            }}
-            QFrame#fileGridCard:hover {{
-                background: {hover_bg};
-                border: 1.5px solid rgba(255, 255, 255, 0.08);
-            }}
-            QFrame#fileGridCard[selected="true"] {{
-                background: {sel_bg};
-                border: 1.5px solid {sel_border};
-            }}
-            QFrame#fileGridCard[cut="true"] {{
-                background: {cut_bg};
-                border: 1.5px dashed {cut_border};
-            }}
-            QFrame#fileGridCard[cut="true"]:hover {{
-                background: {cut_sel_bg};
-                border: 1.5px dashed {cut_border};
-            }}
-            QFrame#fileGridCard[cut="true"][selected="true"] {{
-                background: {cut_sel_bg};
-                border: 1.5px dashed {cut_border};
-            }}
-            QFrame#fileGridCard[drag_over="true"] {{
-                background: rgba(56, 189, 248, 0.35);
-                border: 1.5px dashed #38bdf8;
-            }}
-            QLabel#cardName {{
-                color: {text_col};
-                font-size: {f_size};
-                font-weight: 500;
-                background: transparent;
-            }}
-            QLineEdit#cardNameEdit {{
-                background: {edit_bg};
-                border: 1.5px solid #38bdf8;
-                border-radius: 4px;
-                color: {text_col};
-                padding: 1px 3px;
-                font-size: 11px;
-                font-weight: 500;
-                max-height: 22px;
-            }}
-        """)
-
-        # Icon
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.file_info.icon_name, icon_col, pix_dim))
+        # Fast cached pixmap lookup
+        self.icon_lbl.setPixmap(_get_cached_grid_pixmap(self.file_info.icon_name, icon_col, pix_dim))
 
 
 class FilesGridView(QScrollArea):
     """
-    Grid View hosting file cards with marquee multi-selection.
+    Grid View hosting file cards with marquee multi-selection and progressive batch rendering.
     """
     item_opened = Signal(object)          # (FileInfo)
     selection_changed = Signal(list)     # (List[FileInfo])
@@ -470,6 +431,9 @@ class FilesGridView(QScrollArea):
     request_refresh = Signal()
     items_moved = Signal(list, object)
     delete_requested = Signal()
+
+    INITIAL_BATCH_SIZE = 120
+    SCROLL_BATCH_SIZE = 80
 
     def __init__(self, theme=None, parent=None):
         super().__init__(parent)
@@ -488,7 +452,9 @@ class FilesGridView(QScrollArea):
 
         self._files: List[FileInfo] = []
         self._cards: List[FileGridCard] = []
+        self._rendered_count: int = 0
         self._selected_items: List[FileInfo] = []
+        self._cut_paths: Set[Path] = set()
         self._icon_size: IconSize = IconSize.MEDIUM
 
         # Marquee Rubber Band parented to viewport
@@ -512,15 +478,20 @@ class FilesGridView(QScrollArea):
         for card in self._cards:
             card.set_icon_size(size)
         self._relayout_cards()
+        self.update_theme(self.theme)
 
     def _relayout_cards(self):
         if not self._cards:
             return
         step = self._get_column_step()
         cols = max(1, (self.width() - 32) // step)
-        for i, card in enumerate(self._cards):
-            self.grid_layout.removeWidget(card)
-            self.grid_layout.addWidget(card, i // cols, i % cols)
+        self.setUpdatesEnabled(False)
+        try:
+            for i, card in enumerate(self._cards):
+                self.grid_layout.removeWidget(card)
+                self.grid_layout.addWidget(card, i // cols, i % cols)
+        finally:
+            self.setUpdatesEnabled(True)
 
     def _init_ui(self):
         self.container = QWidget(self)
@@ -536,32 +507,34 @@ class FilesGridView(QScrollArea):
 
         self.setWidget(self.container)
 
+        # Connect scrollbar for progressive batch loading
+        self.verticalScrollBar().valueChanged.connect(self._on_scroll_changed)
+
         # Install event filters to guarantee marquee selection and context menus
         self.viewport().installEventFilter(self)
         self.container.installEventFilter(self)
 
-    def set_files(self, files: List[FileInfo]):
-        self._files = files
-        self._selected_items.clear()
-        self.selection_changed.emit([])
-
-        # Clear existing cards
-        while self.grid_layout.count():
-            item = self.grid_layout.takeAt(0)
-            if item.widget():
-                w = item.widget()
-                w.hide()
-                w.setParent(None)
-                w.deleteLater()
-        self._cards.clear()
-
+    def _render_batch(self, count: int):
+        start = self._rendered_count
+        end = min(len(self._files), start + count)
+        if start >= end:
+            return
+        
         step = self._get_column_step()
         cols = max(1, (self.width() - 32) // step)
         cur_sz = getattr(self, "_icon_size", IconSize.MEDIUM)
-        for i, fi in enumerate(files):
+        cut_paths = getattr(self, "_cut_paths", set())
+        sel_set = set(self._selected_items)
+
+        for i in range(start, end):
+            fi = self._files[i]
             card = FileGridCard(fi, theme=self.theme, parent_view=self, parent=self.container)
             if cur_sz != IconSize.MEDIUM:
                 card.set_icon_size(cur_sz)
+            if cut_paths and fi.path.resolve() in cut_paths:
+                card.set_cut(True)
+            if fi in sel_set:
+                card.set_selected(True)
             card.clicked.connect(self._on_card_clicked)
             card.double_clicked.connect(self.item_opened.emit)
             card.context_menu_requested.connect(lambda fi, gp: self.context_menu_requested.emit(gp))
@@ -569,6 +542,42 @@ class FilesGridView(QScrollArea):
             card.items_dropped.connect(lambda srcs, dest: self._on_items_dropped(srcs, dest))
             self.grid_layout.addWidget(card, i // cols, i % cols)
             self._cards.append(card)
+
+        self._rendered_count = end
+
+    def _on_scroll_changed(self, value: int):
+        if self._rendered_count < len(self._files):
+            max_val = self.verticalScrollBar().maximum()
+            if max_val == 0 or (max_val - value) < 350 or (value / max(1, max_val)) > 0.70:
+                self.setUpdatesEnabled(False)
+                try:
+                    self._render_batch(self.SCROLL_BATCH_SIZE)
+                finally:
+                    self.setUpdatesEnabled(True)
+
+    def set_files(self, files: List[FileInfo]):
+        self._files = files
+        self._selected_items.clear()
+        self.selection_changed.emit([])
+
+        # Clear existing cards efficiently with updates disabled
+        self.setUpdatesEnabled(False)
+        try:
+            while self.grid_layout.count():
+                item = self.grid_layout.takeAt(0)
+                if item.widget():
+                    w = item.widget()
+                    w.hide()
+                    w.setParent(None)
+                    w.deleteLater()
+            self._cards.clear()
+            self._rendered_count = 0
+
+            # Render initial batch
+            count_to_render = min(len(files), self.INITIAL_BATCH_SIZE)
+            self._render_batch(count_to_render)
+        finally:
+            self.setUpdatesEnabled(True)
 
         if hasattr(self, "_cut_paths") and self._cut_paths:
             self.update_cut_items(list(self._cut_paths))
@@ -587,14 +596,32 @@ class FilesGridView(QScrollArea):
         return list(self._selected_items)
 
     def select_file_path(self, path: Path) -> bool:
-        """Selects the card matching the given path."""
+        """Selects the card matching the given path, loading batches if needed."""
         p_res = path.resolve()
         for card in self._cards:
             if card.file_info.path.resolve() == p_res:
                 self._selected_items = [card.file_info]
                 self._sync_card_selection()
                 self.selection_changed.emit(self._selected_items)
+                self.ensureWidgetVisible(card)
                 return True
+
+        for idx, fi in enumerate(self._files):
+            if fi.path.resolve() == p_res:
+                needed = (idx + 1) - self._rendered_count + 40
+                if needed > 0:
+                    self.setUpdatesEnabled(False)
+                    try:
+                        self._render_batch(needed)
+                    finally:
+                        self.setUpdatesEnabled(True)
+                for card in self._cards:
+                    if card.file_info.path.resolve() == p_res:
+                        self._selected_items = [card.file_info]
+                        self._sync_card_selection()
+                        self.selection_changed.emit(self._selected_items)
+                        self.ensureWidgetVisible(card)
+                        return True
         return False
 
     def start_rename_selected(self):
@@ -623,8 +650,9 @@ class FilesGridView(QScrollArea):
         elif is_shift and self._selected_items:
             # Range select
             try:
-                idx_start = [c.file_info for c in self._cards].index(self._selected_items[0])
-                idx_end = [c.file_info for c in self._cards].index(file_info)
+                card_files = [c.file_info for c in self._cards]
+                idx_start = card_files.index(self._selected_items[0]) if self._selected_items[0] in card_files else 0
+                idx_end = card_files.index(file_info)
                 lo, hi = min(idx_start, idx_end), max(idx_start, idx_end)
                 self._selected_items = [self._cards[i].file_info for i in range(lo, hi + 1)]
             except ValueError:
@@ -637,8 +665,9 @@ class FilesGridView(QScrollArea):
         self.selection_changed.emit(self._selected_items)
 
     def _sync_card_selection(self):
+        sel_set = set(self._selected_items)
         for card in self._cards:
-            card.set_selected(card.file_info in self._selected_items)
+            card.set_selected(card.file_info in sel_set)
 
     def clear_selection(self):
         self._selected_items.clear()
@@ -728,7 +757,22 @@ class FilesGridView(QScrollArea):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
         bg_col = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(10, 16, 26, 0.35)"
-        
+        text_col = "#0f172a" if is_light else "#ffffff"
+        hover_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
+        sel_bg = "rgba(56, 189, 248, 0.20)"
+        sel_border = "#38bdf8"
+        cut_bg = "rgba(15, 23, 42, 0.25)" if is_light else "rgba(0, 0, 0, 0.60)"
+        cut_sel_bg = "rgba(15, 23, 42, 0.35)" if is_light else "rgba(15, 23, 42, 0.85)"
+        cut_border = "#0284c7" if is_light else "#38bdf8"
+        edit_bg = "rgba(255, 255, 255, 0.95)" if is_light else "rgba(15, 23, 42, 0.90)"
+
+        sz = getattr(self, "_icon_size", IconSize.MEDIUM)
+        f_size = "11.5px"
+        if sz == IconSize.SMALL:
+            f_size = "10px"
+        elif sz == IconSize.LARGE:
+            f_size = "12.5px"
+
         self.setStyleSheet(f"""
             QScrollArea#filesGridView {{
                 background: {bg_col};
@@ -739,6 +783,51 @@ class FilesGridView(QScrollArea):
             }}
             QWidget#gridContainer {{
                 background: transparent;
+            }}
+            QFrame#fileGridCard {{
+                background: transparent;
+                border: 1.5px solid transparent;
+                border-radius: 8px;
+            }}
+            QFrame#fileGridCard:hover {{
+                background: {hover_bg};
+                border: 1.5px solid rgba(255, 255, 255, 0.08);
+            }}
+            QFrame#fileGridCard[selected="true"] {{
+                background: {sel_bg};
+                border: 1.5px solid {sel_border};
+            }}
+            QFrame#fileGridCard[cut="true"] {{
+                background: {cut_bg};
+                border: 1.5px dashed {cut_border};
+            }}
+            QFrame#fileGridCard[cut="true"]:hover {{
+                background: {cut_sel_bg};
+                border: 1.5px dashed {cut_border};
+            }}
+            QFrame#fileGridCard[cut="true"][selected="true"] {{
+                background: {cut_sel_bg};
+                border: 1.5px dashed {cut_border};
+            }}
+            QFrame#fileGridCard[drag_over="true"] {{
+                background: rgba(56, 189, 248, 0.35);
+                border: 1.5px dashed #38bdf8;
+            }}
+            QLabel#cardName {{
+                color: {text_col};
+                font-size: {f_size};
+                font-weight: 500;
+                background: transparent;
+            }}
+            QLineEdit#cardNameEdit {{
+                background: {edit_bg};
+                border: 1.5px solid #38bdf8;
+                border-radius: 4px;
+                color: {text_col};
+                padding: 1px 3px;
+                font-size: 11px;
+                font-weight: 500;
+                max-height: 22px;
             }}
         """)
         if self.viewport():
@@ -857,15 +946,19 @@ class FilesListView(QTableWidget):
         self._icon_size = size
         icon_dim, row_h = self._get_icon_dim_and_height()
         self.setIconSize(QSize(icon_dim, icon_dim))
+        self.verticalHeader().setDefaultSectionSize(row_h)
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         icon_col = "#0284c7" if mode == "light" else "#38bdf8"
-        for r in range(self.rowCount()):
-            self.setRowHeight(r, row_h)
-            name_item = self.item(r, 0)
-            if name_item:
-                fi = name_item.data(Qt.UserRole)
-                if fi:
-                    name_item.setIcon(SvgIconHelper.icon(fi.icon_name, icon_col, icon_dim))
+        self.setUpdatesEnabled(False)
+        try:
+            for r in range(self.rowCount()):
+                name_item = self.item(r, 0)
+                if name_item:
+                    fi = name_item.data(Qt.UserRole)
+                    if fi:
+                        name_item.setIcon(_get_cached_list_icon(fi.icon_name, icon_col, icon_dim))
+        finally:
+            self.setUpdatesEnabled(True)
         self.update_theme(self.theme)
 
     def _on_header_section_clicked(self, logical_index: int):
@@ -1249,7 +1342,7 @@ class FilesListView(QTableWidget):
                     and s.resolve().parent != target_res
                 ]
                 if valid_sources:
-                    ok = FileOperations.move_items(valid_sources, fi.path)
+                    ok = FileOperations.move_items(valid_sources, fi.path, is_async=True)
                     if ok:
                         self.items_moved.emit(valid_sources, fi.path)
                         self.request_refresh.emit()
@@ -1259,43 +1352,48 @@ class FilesListView(QTableWidget):
 
     def set_files(self, files: List[FileInfo]):
         self._files = files
-        self.setRowCount(len(files))
+        self.setUpdatesEnabled(False)
+        self.blockSignals(True)
+        try:
+            self.setRowCount(len(files))
 
-        icon_dim, row_h = self._get_icon_dim_and_height()
-        self.setIconSize(QSize(icon_dim, icon_dim))
+            icon_dim, row_h = self._get_icon_dim_and_height()
+            self.setIconSize(QSize(icon_dim, icon_dim))
+            self.verticalHeader().setDefaultSectionSize(row_h)
 
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        icon_col = "#0284c7" if mode == "light" else "#38bdf8"
+            mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+            icon_col = "#0284c7" if mode == "light" else "#38bdf8"
 
-        for row, fi in enumerate(files):
-            tip = fi.get_tooltip_text()
-            # 1. Name with Icon
-            name_item = QTableWidgetItem(fi.display_name)
-            name_item.setIcon(SvgIconHelper.icon(fi.icon_name, icon_col, icon_dim))
-            name_item.setData(Qt.UserRole, fi)
-            name_item.setToolTip(tip)
-            self.setItem(row, 0, name_item)
+            for row, fi in enumerate(files):
+                tip = fi.get_tooltip_text()
+                # 1. Name with Icon (cached QIcon lookup)
+                name_item = QTableWidgetItem(fi.display_name)
+                name_item.setIcon(_get_cached_list_icon(fi.icon_name, icon_col, icon_dim))
+                name_item.setData(Qt.UserRole, fi)
+                name_item.setToolTip(tip)
+                self.setItem(row, 0, name_item)
 
-            # 2. Type
-            type_item = QTableWidgetItem(fi.file_type)
-            type_item.setToolTip(tip)
-            self.setItem(row, 1, type_item)
+                # 2. Type
+                type_item = QTableWidgetItem(fi.file_type)
+                type_item.setToolTip(tip)
+                self.setItem(row, 1, type_item)
 
-            # 3. Modified Date
-            date_item = QTableWidgetItem(fi.modified_str)
-            date_item.setToolTip(tip)
-            self.setItem(row, 2, date_item)
+                # 3. Modified Date
+                date_item = QTableWidgetItem(fi.modified_str)
+                date_item.setToolTip(tip)
+                self.setItem(row, 2, date_item)
 
-            # 4. Size
-            size_item = QTableWidgetItem(fi.size_str)
-            size_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            size_item.setToolTip(tip)
-            self.setItem(row, 3, size_item)
+                # 4. Size
+                size_item = QTableWidgetItem(fi.size_str)
+                size_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                size_item.setToolTip(tip)
+                self.setItem(row, 3, size_item)
 
-            self.setRowHeight(row, row_h)
-
-        if hasattr(self, "_cut_paths") and self._cut_paths:
-            self.update_cut_items(list(self._cut_paths))
+            if hasattr(self, "_cut_paths") and self._cut_paths:
+                self.update_cut_items(list(self._cut_paths))
+        finally:
+            self.blockSignals(False)
+            self.setUpdatesEnabled(True)
 
     def update_cut_items(self, cut_paths: List[Path]):
         self._cut_paths = {p.resolve() for p in cut_paths}
@@ -1306,19 +1404,23 @@ class FilesListView(QTableWidget):
         dim_fg = QColor("#64748b" if is_light else "#94a3b8")
         norm_fg = QColor("#0f172a" if is_light else "#ffffff")
 
-        for r in range(self.rowCount()):
-            name_item = self.item(r, 0)
-            if name_item:
-                fi = name_item.data(Qt.UserRole)
-                if fi:
-                    is_cut = (fi.path.resolve() in self._cut_paths)
-                    bg = cut_bg if is_cut else default_bg
-                    fg = dim_fg if is_cut else norm_fg
-                    for c in range(self.columnCount()):
-                        ci = self.item(r, c)
-                        if ci:
-                            ci.setBackground(bg)
-                            ci.setForeground(fg)
+        self.setUpdatesEnabled(False)
+        try:
+            for r in range(self.rowCount()):
+                name_item = self.item(r, 0)
+                if name_item:
+                    fi = name_item.data(Qt.UserRole)
+                    if fi:
+                        is_cut = (fi.path.resolve() in self._cut_paths)
+                        bg = cut_bg if is_cut else default_bg
+                        fg = dim_fg if is_cut else norm_fg
+                        for c in range(self.columnCount()):
+                            ci = self.item(r, c)
+                            if ci:
+                                ci.setBackground(bg)
+                                ci.setForeground(fg)
+        finally:
+            self.setUpdatesEnabled(True)
 
     def _on_double_click(self, item: QTableWidgetItem):
         fi = self.item(item.row(), 0).data(Qt.UserRole)

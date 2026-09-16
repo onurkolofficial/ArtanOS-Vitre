@@ -57,13 +57,9 @@ upower
 brightnessctl
 power-profiles-daemon
 
-# Display Server & Wayland Compositor (Standard in Debian 13)
-wayfire
-sway
+# Wayland Background Renderer
 swaybg
-weston
-seatd
-picom
+
 # Arvit compositor runtime dependencies
 libwlroots-0.18-0
 libwayland-server0
