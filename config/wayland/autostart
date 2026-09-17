@@ -99,14 +99,23 @@ if [ -z "$WP_IMG" ] || [ ! -f "$WP_IMG" ]; then
   done
 fi
 
+# Cursor Theme Environment Safeguards
+[ -z "$XCURSOR_THEME" ] && export XCURSOR_THEME="vitre_dark_24"
+[ -z "$XCURSOR_SIZE" ] && export XCURSOR_SIZE="24"
+[ -z "$XCURSOR_PATH" ] && export XCURSOR_PATH="${HOME}/.local/share/icons:/usr/share/icons"
+
 if [ -n "$WP_IMG" ] && [ -f "$WP_IMG" ] && command -v swaybg >/dev/null 2>&1; then
-  echo "[$(date)] swaybg başlatılıyor (seçili duvar kağıdı): $WP_IMG" >> "$LOG"
-  swaybg -i "$WP_IMG" -m fill >>"$LOG" 2>&1 &
+  if ! pgrep -x swaybg >/dev/null 2>&1; then
+    echo "[$(date)] swaybg başlatılıyor (seçili duvar kağıdı): $WP_IMG" >> "$LOG"
+    swaybg -i "$WP_IMG" -m fill >>"$LOG" 2>&1 &
+  fi
 fi
 
-# 2. Kill any stale shell instances before launch
-pkill -f "vitre_shell/main.py" 2>/dev/null || true
-sleep 0.3
+# 2. Prevent duplicate launches: if vitre-shell is already running, don't kill or re-launch
+if pgrep -f "vitre_shell/main.py" >/dev/null 2>&1; then
+  echo "[$(date)] vitre-shell zaten çalışıyor, tekrar başlatılmadı." >> "$LOG"
+  exit 0
+fi
 
 # 3. Launch Artan Linux Native Desktop Shell
 echo "[$(date)] vitre-shell python başlatılıyor ($ARTAN_ROOT/src/vitre_shell/main.py)..." >> "$LOG"

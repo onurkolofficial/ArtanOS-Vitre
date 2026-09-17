@@ -1094,6 +1094,7 @@ class FilesListView(QTableWidget):
         self.verticalHeader().setVisible(False)
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.setShowGrid(False)
         self.setFrameShape(QFrame.NoFrame)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -1207,11 +1208,15 @@ class FilesListView(QTableWidget):
         r = sel_rows[0]
         name_item = self.item(r, 0)
         if name_item:
-            self._is_editing = True
             fi = name_item.data(Qt.UserRole)
-            if fi:
-                name_item.setText(fi.name)
-            name_item.setFlags(name_item.flags() | Qt.ItemIsEditable)
+            self.blockSignals(True)
+            try:
+                if fi:
+                    name_item.setText(fi.name)
+                name_item.setFlags(name_item.flags() | Qt.ItemIsEditable)
+            finally:
+                self.blockSignals(False)
+            self._is_editing = True
             self.editItem(name_item)
 
     def _on_item_changed(self, item: QTableWidgetItem):
@@ -1321,6 +1326,16 @@ class FilesListView(QTableWidget):
                     self.rubber_band.hide()
                     self.selection_changed.emit(self.get_selected_files())
                     return True
+
+            elif et == QEvent.Type.MouseButtonDblClick:
+                if event.button() == Qt.LeftButton:
+                    epos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                    item = self.itemAt(epos)
+                    if item:
+                        fi = self.item(item.row(), 0).data(Qt.UserRole)
+                        if fi:
+                            self.item_opened.emit(fi)
+                            return True
 
             elif et == QEvent.Type.ContextMenu:
                 gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
@@ -1541,6 +1556,18 @@ class FilesListView(QTableWidget):
             return
         super().mouseReleaseEvent(event)
 
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            item = self.itemAt(pos)
+            if item:
+                fi = self.item(item.row(), 0).data(Qt.UserRole)
+                if fi:
+                    self.item_opened.emit(fi)
+                    event.accept()
+                    return
+        super().mouseDoubleClickEvent(event)
+
     def _extract_drag_paths(self, mime: QMimeData) -> List[Path]:
         paths = []
         if mime.hasFormat("application/x-vitre-files"):
@@ -1659,22 +1686,26 @@ class FilesListView(QTableWidget):
                 name_item.setIcon(_get_cached_list_icon(fi.icon_name, icon_col, icon_dim))
                 name_item.setData(Qt.UserRole, fi)
                 name_item.setToolTip(tip)
+                name_item.setFlags(name_item.flags() & ~Qt.ItemIsEditable)
                 self.setItem(row, 0, name_item)
 
                 # 2. Type
                 type_item = QTableWidgetItem(fi.file_type)
                 type_item.setToolTip(tip)
+                type_item.setFlags(type_item.flags() & ~Qt.ItemIsEditable)
                 self.setItem(row, 1, type_item)
 
                 # 3. Modified Date
                 date_item = QTableWidgetItem(fi.modified_str)
                 date_item.setToolTip(tip)
+                date_item.setFlags(date_item.flags() & ~Qt.ItemIsEditable)
                 self.setItem(row, 2, date_item)
 
                 # 4. Size
                 size_item = QTableWidgetItem(fi.size_str)
                 size_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 size_item.setToolTip(tip)
+                size_item.setFlags(size_item.flags() & ~Qt.ItemIsEditable)
                 self.setItem(row, 3, size_item)
 
             if hasattr(self, "_cut_paths") and self._cut_paths:

@@ -35,7 +35,7 @@ class TestFileDialogI18n(unittest.TestCase):
 
             # Places items
             places_texts = [dlg.places_list.item(i).text() for i in range(dlg.places_list.count())]
-            self.assertTrue(any(h in places_texts for h in ["Ev", "Giriş", "Ev Klasörü"]))
+            self.assertTrue(any(h in places_texts for h in ["Ev", "Giriş", "Ev Klasörü", "Ev Dizini"]))
             if "Masaüstü" in places_texts or "Desktop" in places_texts:
                 self.assertTrue("Masaüstü" in places_texts)
         finally:

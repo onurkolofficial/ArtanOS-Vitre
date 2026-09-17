@@ -43,7 +43,8 @@ class TestDebBuild(unittest.TestCase):
     def test_all_artifacts_built(self):
         missing = []
         for pkg in PACKAGES:
-            deb_path = DIST_DIR / f"{pkg['name']}_{DEB_VERSION}_all.deb"
+            arch = pkg.get("arch", "all")
+            deb_path = DIST_DIR / f"{pkg['name']}_{DEB_VERSION}_{arch}.deb"
             if deb_path.is_file() and deb_path.stat().st_size > 0:
                 size_kb = deb_path.stat().st_size / 1024
                 print(f"  [OK] {pkg['name']:<22} -> {deb_path.name} ({size_kb:.1f} KB)")
@@ -98,6 +99,47 @@ class TestDebBuild(unittest.TestCase):
         img = QImage(str(wp3))
         self.assertFalse(img.isNull(), "wallpaper_3.jpg açılamadı")
         self.assertGreaterEqual(img.width(), 1920)
+
+    def test_licenses_and_copyright_integrity(self):
+        """Tests that root LICENSE, debian/copyright, docs/LICENSES.md, and wallpaper credits exist."""
+        # 1. Root LICENSE
+        license_path = PROJECT_ROOT / "LICENSE"
+        self.assertTrue(license_path.exists(), "Root LICENSE file missing")
+        content = license_path.read_text(encoding="utf-8")
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", content)
+        self.assertIn("Version 3, 29 June 2007", content)
+
+        # 2. debian/copyright
+        copyright_path = PROJECT_ROOT / "debian" / "copyright"
+        self.assertTrue(copyright_path.exists(), "debian/copyright missing")
+        cp_content = copyright_path.read_text(encoding="utf-8")
+        self.assertIn("Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/", cp_content)
+        self.assertIn("Upstream-Name: ArtanOS-Vitre", cp_content)
+        self.assertIn("License: GPL-3.0-or-later", cp_content)
+
+        # 3. docs/LICENSES.md & wallpapers/CREDITS.md
+        self.assertTrue((PROJECT_ROOT / "docs" / "LICENSES.md").exists(), "docs/LICENSES.md missing")
+        self.assertTrue((PROJECT_ROOT / "wallpapers" / "CREDITS.md").exists(), "wallpapers/CREDITS.md missing")
+
+        # 4. Verify all 8 wallpapers exist and are valid non-null images
+        from PySide6.QtGui import QImage
+        expected_wallpapers = [
+            "wallpaper_1.jpg", "wallpaper_2.jpg", "wallpaper_3.jpg",
+            "wallpaper_4.jpg", "wallpaper_5.jpg", "wallpaper_6.jpg",
+            "wallpaper_7.png", "wallpaper_8.png",
+        ]
+        for wp_name in expected_wallpapers:
+            wp_file = PROJECT_ROOT / "wallpapers" / wp_name
+            self.assertTrue(wp_file.exists(), f"Wallpaper missing: {wp_name}")
+            img = QImage(str(wp_file))
+            self.assertFalse(img.isNull(), f"Wallpaper failed to load: {wp_name}")
+            self.assertGreaterEqual(img.width(), 1920, f"Wallpaper width < 1920: {wp_name}")
+
+        # 5. Verify /usr/share/doc/<pkg>/copyright exists in built packages
+        for pkg in PACKAGES:
+            doc_cp = PROJECT_ROOT / "build" / "deb" / pkg["name"] / "data" / "usr" / "share" / "doc" / pkg["name"] / "copyright"
+            self.assertTrue(doc_cp.exists(), f"[{pkg['name']}] /usr/share/doc copyright file missing")
+            self.assertGreater(doc_cp.stat().st_size, 100, f"[{pkg['name']}] copyright file empty")
 
 
 if __name__ == "__main__":

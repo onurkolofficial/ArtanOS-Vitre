@@ -213,15 +213,31 @@ class Desktop(QWidget):
         self.lock_screen_overlay = LockScreenOverlay(theme=self.theme, parent=self)
         self.lock_screen_overlay.unlocked.connect(self._on_lock_screen_unlocked)
 
+        # 3c. Screen Night Light (Blue Light Filter) & HDR Overlay
+        from src.vitre_shell.components.night_light import NightLightOverlay
+        from src.vitre_shell.services.brightness import brightness_service
+        self.night_light_overlay = NightLightOverlay(self)
+        self.night_light_overlay.setGeometry(self.rect())
+        if brightness_service.night_light_enabled:
+            self.night_light_overlay.set_temperature(brightness_service.night_light_temp)
+            self.night_light_overlay.show()
+            self.night_light_overlay.raise_()
+        else:
+            self.night_light_overlay.hide()
+        if brightness_service.hdr_enabled:
+            self.night_light_overlay.set_hdr_mode(True)
+            self.night_light_overlay.show()
+            self.night_light_overlay.raise_()
+
         # 4. Floating panel(s) & Dock
         self._build_panels()
 
         # 4b. In-Process Artan Linux Window Manager
         self.window_manager = VitreWindowManager(self)
-        self.window_manager.window_opened.connect(lambda aid, c: self._update_dock_indicators())
+        self.window_manager.window_opened.connect(lambda aid, c: self._on_window_layer_changed())
         self.window_manager.window_closed.connect(lambda aid: self._update_dock_indicators())
         self.window_manager.window_count_changed.connect(lambda aid, count: self._update_dock_indicators())
-        self.window_manager.active_window_changed.connect(self._update_dock_active_app)
+        self.window_manager.active_window_changed.connect(lambda aid: self._on_window_active_changed(aid))
         self.window_manager.workspace_changed.connect(self._on_workspace_changed_by_wm)
 
         # 4c. Alt+Tab Window Switcher Overlay & Global Event Filter
@@ -260,6 +276,8 @@ class Desktop(QWidget):
         bus.on("session_logout", lambda d: self.close())
         bus.on("battery_changed", self._on_battery_changed)
         bus.on("wallpaper_changed", self._on_bus_wallpaper_changed)
+        bus.on("night_light_changed", self._on_night_light_changed)
+        bus.on("hdr_changed", self._on_hdr_changed)
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
@@ -283,8 +301,10 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop)
         def _take_screenshot():
             self.bridge.play_sound("notification")
-            self.bridge.launch_app("vitre-screenshot")
+            self.bridge.launch_app("vitre-scsaver --mode screenshot --hud")
         QShortcut(QKeySequence("Print"), self, _take_screenshot)
+        QShortcut(QKeySequence("Shift+Print"), self, lambda: self.bridge.launch_app("vitre-scsaver --area"))
+        QShortcut(QKeySequence("Ctrl+Print"), self, lambda: self.bridge.launch_app("vitre-scsaver --mode record --hud"))
         self.shortcut_f5 = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
         self.shortcut_f5.setContext(Qt.ShortcutContext.WindowShortcut)
         self.shortcut_f5.activated.connect(self._refresh_desktop)
@@ -313,6 +333,7 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, lambda: self._handle_alt_tab(reverse=True))
         QShortcut(QKeySequence("F6"), self, lambda: self._handle_alt_tab(reverse=False))
         bus.on("toggle_window_switcher", lambda d=None: self._handle_alt_tab(reverse=False))
+        bus.on("desktop_reset", lambda d=None: self._reset_desktop_shortcuts())
 
         screen = QGuiApplication.primaryScreen() or QApplication.primaryScreen()
         if screen and screen.geometry().width() > 0 and screen.geometry().height() > 0:
@@ -403,6 +424,18 @@ class Desktop(QWidget):
         if hasattr(self, "shortcuts") and self.shortcuts:
             self.shortcuts.load_desktop_items()
 
+    def _reset_desktop_shortcuts(self):
+        """Resets desktop shortcuts layout and restores defaults."""
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            self.shortcuts.reset_desktop()
+        if hasattr(self, "bridge") and self.bridge and hasattr(self.bridge, "show_notification"):
+            self.bridge.show_notification({
+                "app_name": "Artan Linux",
+                "summary": _("Desktop Reset"),
+                "body": _("Desktop shortcuts and layout have been reset to defaults."),
+                "timeout_ms": 4000
+            })
+
     def _on_config_changed(self, key_path: str, value: Any):
         """Live reaction to any config modification (from Ayarlar or external)."""
         if self._blur_updating:
@@ -445,6 +478,8 @@ class Desktop(QWidget):
                     self.wallpaper.set_wallpaper(wp)
             self._update_blurred_backdrop()
             self._force_repaint_all()
+        elif key_path == "desktop.reset_trigger":
+            self._reset_desktop_shortcuts()
         elif key_path.startswith("desktop."):
             if hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_on_config_changed"):
                 self.shortcuts._on_config_changed(key_path, value)
@@ -474,7 +509,16 @@ class Desktop(QWidget):
                 self.top_panel.workspaces.setVisible(show_ws)
             if self.bottom_panel and hasattr(self.bottom_panel, "workspaces") and self.bottom_panel.workspaces:
                 self.bottom_panel.workspaces.setVisible(show_ws)
-            self._force_repaint_all()
+        elif key_path in ("display.nightLight", "display.nightLightTemp"):
+            from src.vitre_shell.services.brightness import brightness_service
+            self._on_night_light_changed({
+                "enabled": brightness_service.night_light_enabled,
+                "temperature": brightness_service.night_light_temp
+            })
+        elif key_path == "display.hdr":
+            from src.vitre_shell.services.brightness import brightness_service
+            self._on_hdr_changed({"enabled": brightness_service.hdr_enabled})
+        self._force_repaint_all()
 
     def set_workspace(self, ws_idx: int):
         """Switches to the requested desktop workspace index (0..3)."""
@@ -1378,6 +1422,40 @@ class Desktop(QWidget):
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
+        elif "scsaver" in clean_id or "screenshot" in clean_id or "recorder" in clean_id:
+            if "--hud" in app_id_or_exec or "--area" in app_id_or_exec or "--fullscreen" in app_id_or_exec:
+                from src.vitre_scsaver.hud_bar import ScsaverHudBar
+                from src.vitre_scsaver.overlay import AreaSelectionOverlay
+                from src.vitre_scsaver.capturer import screenshot_engine
+
+                if "--area" in app_id_or_exec:
+                    overlay = AreaSelectionOverlay()
+                    overlay.area_selected.connect(lambda rect: screenshot_engine.capture_area(rect))
+                    overlay.show()
+                    overlay.raise_()
+                    overlay.activateWindow()
+                elif "--fullscreen" in app_id_or_exec:
+                    QTimer.singleShot(150, lambda: screenshot_engine.capture_full_screen())
+                else:
+                    mode = ScsaverHudBar.MODE_RECORD if "record" in app_id_or_exec else ScsaverHudBar.MODE_SCREENSHOT
+                    hud = ScsaverHudBar(mode=mode)
+                    hud.show_hud()
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return True
+
+            from src.vitre_scsaver.window import create_scsaver_widget
+            self.window_manager.open_app(
+                app_id="vitre-scsaver",
+                title=_("Ekran Kaydedici"),
+                content_factory=lambda: create_scsaver_widget(),
+                icon_name="camera-video",
+                initial_size=QSize(780, 560),
+                force_new=force_new
+            )
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
         if not already_animating:
             cursor_service.stop_app_launch_animation()
         return False
@@ -1433,6 +1511,16 @@ class Desktop(QWidget):
                 content_factory=lambda: create_sysman_widget(),
                 icon_name="sysman",
                 initial_size=QSize(1000, 640)
+            )
+            return True
+        elif "scsaver" in clean_id:
+            from src.vitre_scsaver.window import create_scsaver_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-scsaver",
+                title=_("Ekran Kaydedici"),
+                content_factory=lambda: create_scsaver_widget(),
+                icon_name="camera-video",
+                initial_size=QSize(780, 560)
             )
             return True
         return False
@@ -1909,6 +1997,12 @@ class Desktop(QWidget):
                     and s.resolve().parent != desktop_res
                 ]
                 if valid_sources:
+                    if hasattr(self, "shortcuts") and self.shortcuts:
+                        if not hasattr(self.shortcuts, "_pending_drop_positions"):
+                            self.shortcuts._pending_drop_positions = {}
+                        for s in valid_sources:
+                            target = (self.shortcuts.desktop_dir / s.name).resolve()
+                            self.shortcuts._pending_drop_positions[target] = layer_pos
                     from src.vitre_files.operations import FileOperations
                     ok = FileOperations.move_items(valid_sources, self.shortcuts.desktop_dir, is_async=True)
                     if ok:
@@ -2076,6 +2170,60 @@ class Desktop(QWidget):
                     return
 
         super().keyPressEvent(event)
+
+    def _on_window_layer_changed(self):
+        """Called when windows open or change; ensures night light overlay remains on top."""
+        self._update_dock_indicators()
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
+            self.night_light_overlay.raise_()
+
+    def _on_window_active_changed(self, aid: Optional[str]):
+        """Called when active window changes."""
+        self._update_dock_active_app(aid)
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
+            self.night_light_overlay.raise_()
+
+    def _on_night_light_changed(self, data: dict):
+        """Live reaction to night light toggle or temperature slider change."""
+        if not isinstance(data, dict):
+            return
+        enabled = bool(data.get("enabled", False))
+        temp = int(data.get("temperature", 4500))
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay:
+            self.night_light_overlay.set_temperature(temp)
+            if enabled:
+                self.night_light_overlay.setGeometry(self.rect())
+                self.night_light_overlay.show()
+                self.night_light_overlay.raise_()
+                self.night_light_overlay.update()
+            else:
+                if not getattr(self.night_light_overlay, "_hdr_mode", False):
+                    self.night_light_overlay.hide()
+                else:
+                    self.night_light_overlay.update()
+
+    def _on_hdr_changed(self, data: dict):
+        """Live reaction to HDR toggle."""
+        if not isinstance(data, dict):
+            return
+        enabled = bool(data.get("enabled", False))
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay:
+            self.night_light_overlay.set_hdr_mode(enabled)
+            from src.vitre_shell.services.brightness import brightness_service
+            if enabled or brightness_service.night_light_enabled:
+                self.night_light_overlay.setGeometry(self.rect())
+                self.night_light_overlay.show()
+                self.night_light_overlay.raise_()
+                self.night_light_overlay.update()
+            else:
+                self.night_light_overlay.hide()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay:
+            self.night_light_overlay.setGeometry(self.rect())
+            if self.night_light_overlay.isVisible():
+                self.night_light_overlay.raise_()
 
     def closeEvent(self, event):
         """Cleanly shuts down shell services, saves shortcut positions, and exits QApplication."""

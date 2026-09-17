@@ -138,6 +138,120 @@ def generate_icon(icon_name: str, color_hex: str, output_path: Path):
     img.save(str(output_path))
 
 
+def generate_frosted_glass_background(src_wp_path: Path, out_png: Path, out_jpg: Path):
+    """
+    Generates a 1920x1080 Full HD GRUB2 background based on wallpaper_8.png
+    featuring a centered frosted acrylic glass card (drop shadow, multi-pass blurred wallpaper,
+    acrylic tint, specular highlight, cyan glass border, and internal divider).
+    """
+    canvas_w, canvas_h = 1920, 1080
+    if src_wp_path.exists():
+        src_img = QImage(str(src_wp_path))
+    else:
+        src_img = QImage()
+
+    if src_img.isNull():
+        print(f"[!] Warning: Source wallpaper {src_wp_path} not found or invalid. Creating fallback canvas.")
+        base = QImage(canvas_w, canvas_h, QImage.Format_ARGB32_Premultiplied)
+        base.fill(QColor("#0f172a"))
+    else:
+        scaled = src_img.scaled(
+            canvas_w, canvas_h,
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation
+        )
+        crop_x = (scaled.width() - canvas_w) // 2
+        crop_y = (scaled.height() - canvas_h) // 2
+        base = scaled.copy(crop_x, crop_y, canvas_w, canvas_h)
+
+    # 1. Card Geometry: Exactly centered 720x440 card
+    card_w, card_h = 720, 440
+    card_x = (canvas_w - card_w) // 2   # 600
+    card_y = (canvas_h - card_h) // 2   # 320
+    radius = 20.0
+
+    # 2. Extract card region with margin for blur
+    pad = 36
+    sub_x = max(0, card_x - pad)
+    sub_y = max(0, card_y - pad)
+    sub_w = min(canvas_w - sub_x, card_w + pad * 2)
+    sub_h = min(canvas_h - sub_y, card_h + pad * 2)
+
+    cur = base.copy(sub_x, sub_y, sub_w, sub_h)
+    for sw, sh in [(32, 24), (16, 12), (8, 6), (4, 3), (2, 2)]:
+        cur = cur.scaled(
+            max(1, sub_w // sw), max(1, sub_h // sh),
+            Qt.AspectRatioMode.IgnoreAspectRatio,
+            Qt.TransformationMode.SmoothTransformation
+        )
+    blurred = cur.scaled(
+        sub_w, sub_h,
+        Qt.AspectRatioMode.IgnoreAspectRatio,
+        Qt.TransformationMode.SmoothTransformation
+    )
+
+    painter = QPainter(base)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    painter.setRenderHint(QPainter.TextAntialiasing, True)
+
+    # 3. Outer soft ambient drop shadow (elevates the glass card)
+    for spread, alpha in [(16, 20), (10, 40), (4, 75)]:
+        shadow_path = QPainterPath()
+        shadow_path.addRoundedRect(
+            QRectF(card_x - spread / 2.0, card_y - spread / 3.0, card_w + spread, card_h + spread),
+            radius + spread / 2.0, radius + spread / 2.0
+        )
+        painter.fillPath(shadow_path, QBrush(QColor(0, 0, 0, alpha)))
+
+    # 4. Clip to the rounded card surface and draw acrylic glass
+    card_path = QPainterPath()
+    card_path.addRoundedRect(QRectF(card_x, card_y, card_w, card_h), radius, radius)
+    painter.save()
+    painter.setClipPath(card_path)
+
+    # A. Draw blurred wallpaper slice
+    painter.drawImage(sub_x, sub_y, blurred)
+
+    # B. Semi-translucent dark acrylic tint
+    tint_color = QColor(12, 18, 30, 185)
+    painter.fillPath(card_path, QBrush(tint_color))
+
+    # C. Specular reflection highlight gradient at top
+    specular_h = 160
+    top_grad = QLinearGradient(card_x, card_y, card_x, card_y + specular_h)
+    top_grad.setColorAt(0.0, QColor(255, 255, 255, 42))
+    top_grad.setColorAt(0.35, QColor(255, 255, 255, 14))
+    top_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+    painter.fillRect(QRectF(card_x, card_y, card_w, specular_h), QBrush(top_grad))
+
+    painter.restore()
+
+    # 5. Vitre Signature Glass Border
+    # Outer cyan highlight
+    border_pen = QPen(QColor(56, 189, 248, 160), 1.5)
+    painter.setPen(border_pen)
+    painter.setBrush(Qt.NoBrush)
+    painter.drawRoundedRect(QRectF(card_x + 0.5, card_y + 0.5, card_w - 1, card_h - 1), radius, radius)
+
+    # Inner hairline highlight
+    inner_pen = QPen(QColor(255, 255, 255, 45), 1.0)
+    painter.setPen(inner_pen)
+    painter.drawRoundedRect(QRectF(card_x + 1.5, card_y + 1.5, card_w - 3, card_h - 3), radius - 1, radius - 1)
+
+    # Subtle divider line above the countdown label
+    painter.setPen(QPen(QColor(255, 255, 255, 30), 1.0))
+    div_y = card_y + card_h - 52
+    painter.drawLine(int(card_x + 30), int(div_y), int(card_x + card_w - 30), int(div_y))
+
+    painter.end()
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    base.save(str(out_png), "PNG")
+    base.save(str(out_jpg), "JPG", 95)
+    print(f"[OK] Frosted acrylic glass background generated -> {out_png.name} & {out_jpg.name}")
+
+
 def build_grub_theme():
     app = QApplication.instance() or QApplication(sys.argv)
 
@@ -146,33 +260,21 @@ def build_grub_theme():
     theme_dir.mkdir(parents=True, exist_ok=True)
     icons_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Background Image (Custom Frosted Glass Box Wallpaper)
-    src_wp3 = PROJECT_ROOT / "wallpapers" / "wallpaper_3.jpg"
+    # 1. Background Image (wallpaper_8 with Centered Frosted Acrylic Glass Card)
+    src_wp = PROJECT_ROOT / "wallpapers" / "wallpaper_8.png"
+    if not src_wp.exists():
+        src_wp = PROJECT_ROOT / "wallpapers" / "wallpaper_3.jpg"
+
     dest_wp_jpg = theme_dir / "background.jpg"
     dest_wp_png = theme_dir / "background.png"
 
-    if dest_wp_png.exists() and dest_wp_jpg.exists():
-        print(f"[OK] Background image already present in theme directory -> {dest_wp_png.name}")
-    elif dest_wp_png.exists():
-        wp_img = QImage(str(dest_wp_png))
-        wp_img.save(str(dest_wp_jpg), "JPG", 95)
-        print(f"[OK] Background JPG generated from {dest_wp_png.name}")
-    elif dest_wp_jpg.exists():
-        wp_img = QImage(str(dest_wp_jpg))
-        wp_img.save(str(dest_wp_png), "PNG")
-        print(f"[OK] Background PNG generated from {dest_wp_jpg.name}")
-    elif src_wp3.exists():
-        shutil.copy2(src_wp3, dest_wp_jpg)
-        wp_img = QImage(str(src_wp3))
-        if not wp_img.isNull():
-            wp_img.save(str(dest_wp_png), "PNG")
-        print(f"[OK] Background image generated from wallpaper_3.jpg -> {dest_wp_jpg.name}")
+    generate_frosted_glass_background(src_wp, dest_wp_png, dest_wp_jpg)
 
-    # 2. Modern Selection Pill 9-Slice (Frosted glass pill with 8px rounded corners for 34px items)
-    sel_bg = QColor(255, 255, 255, 45)         # rgba(255, 255, 255, 0.18) - elegant frosted glass
-    sel_border = QColor(255, 255, 255, 90)     # rgba(255, 255, 255, 0.35) - crisp border
+    # 2. Modern Selection Pill 9-Slice (Vitre cyan glass pill with 8px rounded corners for 34px items)
+    sel_bg = QColor(56, 189, 248, 55)          # rgba(56, 189, 248, 0.22) - luminous cyan glass
+    sel_border = QColor(56, 189, 248, 180)      # rgba(56, 189, 248, 0.70) - crisp cyan glass border
     generate_9slice_box("select", theme_dir, sel_bg, sel_border, corner_radius=8, border_width=1)
-    print("[OK] Selection 9-slice glass highlight generated (select_*.png)")
+    print("[OK] Selection 9-slice cyan glass highlight generated (select_*.png)")
 
     # 3. Container Menu Box 9-Slice (Minimal / Transparent for background glass box)
     box_bg = QColor(15, 23, 42, 0)             # Fully transparent center as background already has frosted glass box
@@ -199,24 +301,24 @@ def build_grub_theme():
         generate_icon(iname, icol, icons_dir / fname)
     print("[OK] Circular boot menu icons generated in icons/")
 
-    # 6. Generate theme.txt matching the reference image layout (Top-aligned, 34px height, visible countdown)
+    # 6. Generate theme.txt matching centered frosted acrylic glass card layout
     theme_txt_content = """# ===========================================================================
 # Artan Linux Modern Frosted Acrylic Glass GRUB2 Boot Theme
 # ===========================================================================
 
 # Canvas Settings
 desktop-image: "background.png"
-desktop-color: "#0f172a"
+desktop-color: "#0c121e"
 title-text: ""
 
 # ---------------------------------------------------------------------------
-# Frosted Glass Boot Menu Card (Top-aligned inside background box)
+# Frosted Glass Boot Menu Card (Centered inside 720x440 frosted glass card)
 # ---------------------------------------------------------------------------
 + boot_menu {
-    left = 12%
-    top = 26%
-    width = 76%
-    height = 46%
+    left = 50%-330
+    top = 50%-190
+    width = 660
+    height = 340
 
     # Modern 34px item height layout with clean spacing
     item_height = 34
@@ -235,14 +337,14 @@ title-text: ""
 }
 
 # ---------------------------------------------------------------------------
-# Timeout Notification & Countdown
+# Timeout Notification & Countdown (Positioned inside frosted glass card)
 # ---------------------------------------------------------------------------
 + label {
     id = "__timeout__"
     text = "Booting automatically in %d seconds..."
-    top = 86%
-    left = 50%-300
-    width = 600
+    top = 50%+185
+    left = 50%-330
+    width = 660
     height = 24
     align = "center"
     color = "#38bdf8"
@@ -354,7 +456,7 @@ if [ -f /boot/grub/themes/artan/unicode.pf2 ]; then
 fi
 
 # 3. Graphical Output & Resolution
-set gfxmode=auto,1024x768,800x600
+set gfxmode=1920x1080,1366x768,1024x768,800x600,auto
 set gfxpayload=keep
 terminal_output gfxterm
 

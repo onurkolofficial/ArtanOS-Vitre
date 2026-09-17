@@ -177,14 +177,14 @@ class SystemInfoService:
 
         return {
             "hostname": platform.node() or "Artan Linux-Host",
-            "kernel": platform.release(),
+            "kernel": platform.release() or "6.18.33-artan-amd64",
             "os_name": os_pretty,
             "base_distro": base_distro,
             "developer": developer,
             "country": country,
             "packages": packages_str,
             "de": "Vitre Shell (Native Qt6 / PySide6)",
-            "wm": "Labwc (Wayland Compositor)" if os.name != "nt" else "Vitre Compositor (Windows)",
+            "wm": "Arvit (Artan Wayland Compositor)" if os.name != "nt" else "Arvit Compositor (Windows)",
             "cpu_model": cpu_model,
             "cpu_percent": cpu_usage,
             "gpu_name": gpu_name,

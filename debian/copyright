@@ -1,0 +1,143 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: ArtanOS-Vitre
+Upstream-Contact: Onur Kol <dev@artanlinux.org>
+Source: https://github.com/onurkolofficial/ArtanOS-Vitre
+
+Files: *
+Copyright: 2026 Onur Kol <dev@artanlinux.org>
+License: GPL-3.0-or-later
+
+Files: arvit/*
+Copyright: 2026 Onur Kol <dev@artanlinux.org>
+License: GPL-3.0-only
+
+Files: arvit/protocol/*
+Copyright: 2017 Drew DeVault <sir@cmpwn.com>
+           2018 Simon Ser <contact@emersion.fr>
+License: Expat
+
+Files: src/vitre_shell/qvitre/svgicons.py
+Copyright: 2026 Onur Kol <dev@artanlinux.org>
+           2013-2023 Cole Bemis and Feather Icons Contributors
+           2020-2024 Lucide Icons Contributors
+License: GPL-3.0-or-later and Expat and ISC
+
+Files: wallpapers/wallpaper_1.jpg
+Copyright: 2021 Akif Waseem
+License: Unsplash-License
+Comment: Abstract flowing purple shapes on a black background.
+
+Files: wallpapers/wallpaper_2.jpg
+Copyright: 2021 evgenit
+License: Pixabay-License
+Comment: Night sky tree field stars.
+
+Files: wallpapers/wallpaper_3.jpg
+Copyright: 2018 dimhou
+License: Pixabay-License
+Comment: Sea ocean fog water horizon air.
+
+Files: wallpapers/wallpaper_4.jpg
+Copyright: 2021 leolo212
+License: Pixabay-License
+Comment: Cabaneros national park pasture.
+
+Files: wallpapers/wallpaper_5.jpg
+Copyright: 2021 Steve A Johnson
+License: Unsplash-License
+Comment: Abstract graphic logo design.
+
+Files: wallpapers/wallpaper_6.jpg
+Copyright: 2021 Steve A Johnson
+License: Unsplash-License
+Comment: Close-up green and black abstract background.
+
+Files: wallpapers/wallpaper_7.png wallpapers/wallpaper_8.png
+Copyright: 2026 Onur Kol <dev@artanlinux.org>
+License: GPL-3.0-or-later or CC0-1.0
+Comment: Original vector artwork designed by Onur Kol.
+
+Files: debian/*
+Copyright: 2026 Onur Kol <dev@artanlinux.org>
+License: GPL-3.0-or-later
+
+License: GPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in `/usr/share/common-licenses/GPL-3`.
+
+License: GPL-3.0-only
+ This program is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License version 3 as
+ published by the Free Software Foundation.
+ .
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ .
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in `/usr/share/common-licenses/GPL-3`.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+
+License: ISC
+ Permission to use, copy, modify, and/or distribute this software for any
+ purpose with or without fee is hereby granted, provided that the above
+ copyright notice and this permission notice appear in all copies.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+License: Unsplash-License
+ Unsplash grants an irrevocable, nonexclusive, worldwide copyright license
+ to download, copy, modify, distribute, perform, and use photos from Unsplash
+ for free, including for commercial purposes, without permission from or
+ attributing the photographer or Unsplash, though attribution is appreciated.
+ This license does not include the right to compile photos from Unsplash to
+ replicate a similar or competing service.
+
+License: Pixabay-License
+ Pixabay grants an irrevocable, worldwide, non-exclusive and royalty-free
+ right to use, download, copy, modify or adapt the Content for commercial or
+ non-commercial purposes. Attribution of the artist or Pixabay is not required
+ but is appreciated. Content cannot be sold in an unaltered digital copy.
+
+License: CC0-1.0
+ To the extent possible under law, the author(s) have dedicated all copyright
+ and related and neighboring rights to this software to the public domain
+ worldwide. This software is distributed without any warranty.
+ .
+ On Debian systems, the full text of Creative Commons Zero v1.0 Universal
+ can be found in `/usr/share/common-licenses/CC0-1.0`.

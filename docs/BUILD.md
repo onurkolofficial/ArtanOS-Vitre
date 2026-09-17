@@ -167,7 +167,7 @@ make iso
 ### Build Workflow Summary
 
 1. `live-build` bootstraps a Debian 13 Trixie base system (`debootstrap`).
-2. Installs core packages listed in `build-iso/package-list.chroot` (Python 3, PySide6, PipeWire, NetworkManager, Arvit). Recommends/suggests are disabled (`--apt-recommends false --apt-suggests false`) to keep the image lean.
+2. Installs core packages listed in `build-iso/package-list.chroot` (Python 3, PySide6, PipeWire, NetworkManager, Arvit). Recommended packages are disabled (`--apt-recommends false`) to keep the image lean.
 3. Compiles and installs the 7 modular Vitre DE `.deb` packages from `dist/`.
 4. Copies GRUB2 theme, Plymouth animation, wallpapers, and XDG session configs into the live filesystem.
 5. Compresses the root filesystem into SquashFS and generates the hybrid ISO image.

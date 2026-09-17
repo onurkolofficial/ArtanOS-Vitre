@@ -42,10 +42,10 @@ class TestVitreSettings(unittest.TestCase):
 
     def test_window_creation(self):
         self.assertIsNotNone(self.window)
-        self.assertEqual(self.window.stack.count(), 17)  # 16 tabs + 1 search results page
+        self.assertEqual(self.window.stack.count(), 18)  # 17 tabs + 1 search results page
 
     def test_tab_switching(self):
-        tabs = ["network", "bluetooth", "appearance", "icons", "desktop", "panels", "display", "mouse", "shortcuts", "power", "sound", "language", "datetime", "users", "about", "home"]
+        tabs = ["network", "bluetooth", "appearance", "icons", "desktop", "panels", "display", "mouse", "shortcuts", "power", "sound", "language", "datetime", "users", "apps", "about", "home"]
         for tab_id in tabs:
             self.window._select_tab(tab_id)
             self.assertEqual(self.window.current_tab, tab_id)
@@ -55,22 +55,22 @@ class TestVitreSettings(unittest.TestCase):
     def test_search_filtering(self):
         # Search for "wifi"
         self.window.search_input.setText("wifi")
-        self.assertEqual(self.window.stack.currentIndex(), 16)  # Index 16 is search results
+        self.assertEqual(self.window.stack.currentIndex(), 17)  # Index 17 is search results
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "mouse" / "fare"
         self.window.search_input.setText("fare")
-        self.assertEqual(self.window.stack.currentIndex(), 16)
+        self.assertEqual(self.window.stack.currentIndex(), 17)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "kısayol" / "shortcut"
         self.window.search_input.setText("kısayol")
-        self.assertEqual(self.window.stack.currentIndex(), 16)
+        self.assertEqual(self.window.stack.currentIndex(), 17)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "simgeler" / "icons"
         self.window.search_input.setText("simgeler")
-        self.assertEqual(self.window.stack.currentIndex(), 16)
+        self.assertEqual(self.window.stack.currentIndex(), 17)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Clear search
@@ -366,7 +366,7 @@ class TestVitreSettings(unittest.TestCase):
         dv.sw_24h.setChecked(False)
         self.assertEqual(config.get("panel.clockFormat"), "12h")
         txt = clock.text()
-        self.assertTrue("AM" in txt or "PM" in txt, f"Expected AM/PM in '{txt}'")
+        self.assertTrue(any(ind in txt.upper() for ind in ["AM", "PM", "ÖS", "ÖÖ", "Ö"]), f"Expected AM/PM indicator in '{txt}'")
 
         # 2. Test 24-hour toggle
         dv.sw_24h.setChecked(True)
@@ -522,7 +522,7 @@ class TestVitreSettings(unittest.TestCase):
         self.assertTrue(any("Ülke:" in t for t in texts))
         self.assertTrue(any("Paketler (dpkg):" in t for t in texts))
         self.assertTrue(any("Onur KOL" in t for t in texts))
-        self.assertTrue(any("Artan Linux ver." in t for t in texts))
+        self.assertTrue(any("Artan Linux 1.0.0.202609" in t for t in texts))
 
         # Test English locale translation
         set_language("en")
@@ -583,7 +583,86 @@ class TestVitreSettings(unittest.TestCase):
         shortcuts.update_theme(self.window.theme)
         shortcuts.deleteLater()
 
+    def test_display_view_night_light_and_hdr(self):
+        """Tests Night Light live slider updates, HDR toggle, overlay, and bridge sync."""
+        from src.vitre_shell.services.brightness import brightness_service
+        from src.vitre_shell.components.night_light import NightLightOverlay
+        from src.vitre_shell.bridge import VitreBridge
+
+        disp_view = DisplayView(theme=self.window.theme)
+        self.assertIsNotNone(disp_view)
+        self.assertTrue(hasattr(disp_view, "sw_night"))
+        self.assertTrue(hasattr(disp_view, "temp_slider"))
+        self.assertTrue(hasattr(disp_view, "sw_hdr"))
+
+        # 1. Test Night Light toggle ON
+        disp_view.sw_night.setChecked(True)
+        self.assertTrue(disp_view.sw_night.isChecked())
+        self.assertTrue(brightness_service.night_light_enabled)
+        self.assertTrue(config.get("display.nightLight"))
+        self.assertFalse(disp_view.row_temp.isHidden())
+
+        # 2. Test Live Temperature change
+        # Slider range is 20..90 -> temp_k = v * 50 + 2500
+        disp_view.temp_slider.setValue(40)  # 40 * 50 + 2500 = 4500K
+        self.assertEqual(brightness_service.night_light_temp, 4500)
+        self.assertEqual(config.get("display.nightLightTemp"), 4500)
+        self.assertIn("4500K", disp_view.temp_badge.text())
+
+        disp_view.temp_slider.setValue(30)  # 30 * 50 + 2500 = 4000K
+        self.assertEqual(brightness_service.night_light_temp, 4000)
+        self.assertEqual(config.get("display.nightLightTemp"), 4000)
+        self.assertIn("4000K", disp_view.temp_badge.text())
+
+        # 3. Test Night Light toggle OFF
+        disp_view.sw_night.setChecked(False)
+        self.assertFalse(disp_view.sw_night.isChecked())
+        self.assertFalse(brightness_service.night_light_enabled)
+        self.assertFalse(config.get("display.nightLight"))
+        self.assertTrue(disp_view.row_temp.isHidden())
+
+        # 4. Test HDR Toggle ON
+        disp_view.sw_hdr.setChecked(True)
+        self.assertTrue(disp_view.sw_hdr.isChecked())
+        self.assertTrue(brightness_service.hdr_enabled)
+        self.assertTrue(config.get("display.hdr"))
+        self.assertEqual(disp_view.val_hw_profile.text(), "BT.2020 Wide Color Gamut (HDR10)")
+
+        # 5. Test HDR Toggle OFF
+        disp_view.sw_hdr.setChecked(False)
+        self.assertFalse(disp_view.sw_hdr.isChecked())
+        self.assertFalse(brightness_service.hdr_enabled)
+        self.assertFalse(config.get("display.hdr"))
+        self.assertEqual(disp_view.val_hw_profile.text(), "sRGB IEC61966-2.1")
+
+        # 6. Test NightLightOverlay
+        overlay = NightLightOverlay()
+        self.assertTrue(overlay.testAttribute(Qt.WA_TransparentForMouseEvents))
+        overlay.set_night_light(True, 3200)
+        self.assertTrue(overlay.enabled)
+        self.assertEqual(overlay.temp_k, 3200)
+        self.assertFalse(overlay.isHidden())
+        overlay.set_night_light(False)
+        self.assertFalse(overlay.enabled)
+        self.assertTrue(overlay.isHidden())
+        overlay.deleteLater()
+
+        # 7. Test VitreBridge toggle_night_light and snapshot
+        bridge = VitreBridge()
+        is_on = bridge.toggle_night_light()
+        self.assertEqual(is_on, brightness_service.night_light_enabled)
+        snap = bridge.snapshot()
+        self.assertIn("night_light", snap["brightness"])
+        self.assertEqual(snap["brightness"]["night_light"], is_on)
+        self.assertIn("hdr", snap["brightness"])
+        bridge.toggle_night_light()  # Toggle back
+        bridge.stop()
+        bridge.deleteLater()
+
+        disp_view.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()
+
 

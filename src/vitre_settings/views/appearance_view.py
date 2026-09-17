@@ -137,6 +137,11 @@ class AppearanceView(QWidget):
 
     def _init_ui(self):
         if self.layout():
+            while self.layout().count():
+                item = self.layout().takeAt(0)
+                w = item.widget()
+                if w is not None:
+                    w.deleteLater()
             QWidget().setLayout(self.layout())
 
         layout = QVBoxLayout(self)

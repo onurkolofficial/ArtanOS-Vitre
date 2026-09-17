@@ -36,11 +36,12 @@ class TestDesktopDragDrop(unittest.TestCase):
         self.bridge = ServiceBridge(poll_ms=10000)
 
         # Mock layer pointing to our temp desktop
-        self.layer = DesktopShortcutsLayer(self.bridge, self.theme)
-        self.layer.desktop_dir = self.desktop_path
+        self.layer = DesktopShortcutsLayer(self.bridge, self.theme, desktop_dir=self.desktop_path)
         self.layer.resize(800, 600)
 
     def tearDown(self):
+        if hasattr(self, "layer") and self.layer:
+            self.layer.cleanup()
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_extract_drag_paths(self):
@@ -164,6 +165,142 @@ class TestDesktopDragDrop(unittest.TestCase):
         self.assertTrue(ok)
         self.assertTrue((self.desktop_path / "downloaded.pdf").exists())
 
+    def test_cross_thread_file_event_does_not_create_top_level_window(self):
+        """Verifies that files moved via background threads create desktop shortcut items properly parented to DesktopShortcutsLayer, never as isolated top-level windows."""
+        import threading
+        from src.vitre_shell.core.event_bus import bus
+
+        new_doc = self.desktop_path / "New Document.txt"
+        new_doc.write_text("hello document", encoding="utf-8")
+
+        # Simulate background worker thread emitting files_changed (like FileOperations.move_items does)
+        def bg_worker():
+            bus.emit("files_changed", {})
+
+        t = threading.Thread(target=bg_worker)
+        t.start()
+        t.join()
+
+        # Process Qt event loop on main thread to allow marshaled event to run
+        app.processEvents()
+
+        # Find the button corresponding to New Document.txt
+        found_btn = None
+        for btn in self.layer.buttons:
+            if btn.file_path and btn.file_path.resolve() == new_doc.resolve():
+                found_btn = btn
+                break
+
+        self.assertIsNotNone(found_btn, "DesktopShortcutItem was not created for New Document.txt")
+        self.assertEqual(found_btn.parent(), self.layer, "DesktopShortcutItem parent must be DesktopShortcutsLayer, not None")
+        self.assertFalse(found_btn.isWindow(), "DesktopShortcutItem must NOT be a top-level window")
+
+    def test_remove_shortcut_ghost_item(self):
+        """Verify removing a ghost shortcut (file does not exist on disk) cleans up widget and config."""
+        non_existent = self.desktop_path / "New JPG.jpg"
+        ghost_btn = DesktopShortcutItem(
+            name="New JPG.jpg",
+            icon_name="image",
+            exec_cmd=str(non_existent),
+            bridge=self.bridge,
+            theme=self.theme,
+            layer=self.layer,
+            file_path=non_existent,
+            parent=self.layer
+        )
+        self.layer.buttons.append(ghost_btn)
+        self.layer.save_shortcut_positions()
+
+        from src.vitre_shell.core.config import config
+        pos_before = config.get("desktop.shortcut_positions", {})
+        self.assertIn("New JPG.jpg", pos_before)
+
+        # Remove the ghost shortcut
+        self.layer.remove_shortcut(ghost_btn)
+
+        self.assertNotIn(ghost_btn, self.layer.buttons)
+        self.assertFalse(ghost_btn.isVisible())
+        pos_after = config.get("desktop.shortcut_positions", {})
+        self.assertNotIn("New JPG.jpg", pos_after)
+
+    def test_remove_shortcut_physical_file(self):
+        """Verify removing a shortcut for an existing file unlinks file and cleans up widget."""
+        from unittest.mock import patch
+        real_file = self.desktop_path / "sample.txt"
+        real_file.write_text("hello", encoding="utf-8")
+        self.assertTrue(real_file.exists())
+
+        btn = DesktopShortcutItem(
+            name="sample.txt",
+            icon_name="text",
+            exec_cmd=str(real_file),
+            bridge=self.bridge,
+            theme=self.theme,
+            layer=self.layer,
+            file_path=real_file,
+            parent=self.layer
+        )
+        self.layer.buttons.append(btn)
+        self.layer.save_shortcut_positions()
+
+        from PySide6.QtWidgets import QDialog
+        with patch("src.vitre_files.dialogs.DeleteConfirmDialog.exec", return_value=QDialog.Accepted):
+            self.layer.remove_shortcut(btn)
+
+        self.assertNotIn(btn, self.layer.buttons)
+        self.assertFalse(real_file.exists())
+
+    def test_f5_refresh_no_duplicate_shortcuts(self):
+        """Verify calling load_desktop_items (F5 refresh) multiple times never duplicates shortcuts."""
+        test_img = self.desktop_path / "New JPG.jpg"
+        test_img.write_text("dummy-jpg", encoding="utf-8")
+
+        # Initial load
+        self.layer.load_desktop_items()
+        app.processEvents()
+
+        matching_initial = [b for b in self.layer.buttons if b.file_path and b.file_path.name == "New JPG.jpg"]
+        self.assertEqual(len(matching_initial), 1)
+
+        # Simulate F5 refresh 5 times in a row
+        for _ in range(5):
+            self.layer.load_desktop_items()
+            app.processEvents()
+
+        matching_after = [b for b in self.layer.buttons if b.file_path and b.file_path.name == "New JPG.jpg"]
+        self.assertEqual(len(matching_after), 1, "F5 refresh must never duplicate shortcuts!")
+
+    def test_f5_refresh_purges_existing_duplicates(self):
+        """Verify load_desktop_items automatically deduplicates if duplicates were already present."""
+        test_img = self.desktop_path / "New JPG.jpg"
+        test_img.write_text("dummy-jpg", encoding="utf-8")
+
+        # Artificially inject 3 duplicate buttons
+        for _ in range(3):
+            btn = DesktopShortcutItem(
+                name="New JPG.jpg",
+                icon_name="image",
+                exec_cmd=str(test_img),
+                bridge=self.bridge,
+                theme=self.theme,
+                layer=self.layer,
+                file_path=test_img,
+                parent=self.layer
+            )
+            self.layer.buttons.append(btn)
+
+        matching_before = [b for b in self.layer.buttons if b.file_path and b.file_path.name == "New JPG.jpg"]
+        self.assertGreaterEqual(len(matching_before), 3)
+
+        # Calling load_desktop_items must clean them up down to exactly 1
+        self.layer.load_desktop_items()
+        app.processEvents()
+
+        matching_after = [b for b in self.layer.buttons if b.file_path and b.file_path.name == "New JPG.jpg"]
+        self.assertEqual(len(matching_after), 1, "load_desktop_items must deduplicate multiple existing buttons!")
+
 
 if __name__ == "__main__":
     unittest.main()
+
+

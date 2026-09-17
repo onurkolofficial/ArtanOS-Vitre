@@ -5,12 +5,15 @@ Safe filesystem mutations: copy, cut, paste, trash/delete, rename, duplicate, an
 
 import os
 import sys
+import logging
 import shutil
 import subprocess
 from pathlib import Path
 from typing import List, Optional, Tuple, Set, Union
 
 from PySide6.QtCore import QObject, Signal
+
+logger = logging.getLogger(__name__)
 
 from src.vitre_shell.i18n import _
 try:
@@ -363,12 +366,55 @@ def _delete_item_recursive(
                 pass
             state["processed"] += 1
     else:
-        trash_dir = Path(os.path.expanduser("~/.local/share/Trash/files"))
-        trash_dir.mkdir(parents=True, exist_ok=True)
-        target = trash_dir / item.name
-        if target.exists():
-            target = FileOperations._get_unique_target(trash_dir, item.name)
-        shutil.move(str(item), str(target))
+        # Symlinks must be unlinked directly rather than following the target into trash!
+        if os.path.islink(item) or item.is_symlink():
+            try:
+                item.unlink(missing_ok=True)
+            except Exception:
+                try:
+                    os.remove(item)
+                except Exception:
+                    if sys.platform != "win32":
+                        try:
+                            subprocess.run(["pkexec", "rm", "-f", str(item)], check=False)
+                        except Exception:
+                            pass
+            state["processed"] += 1
+            return
+
+        trashed = False
+        try:
+            trash_dir = Path(os.path.expanduser("~/.local/share/Trash/files"))
+            trash_dir.mkdir(parents=True, exist_ok=True)
+            target = trash_dir / item.name
+            if target.exists():
+                target = FileOperations._get_unique_target(trash_dir, item.name)
+            shutil.move(str(item), str(target))
+            trashed = True
+        except Exception:
+            trashed = False
+
+        if not trashed:
+            # Fallback: if moving to Trash failed (e.g. broken symlink, Trash permissions, or OS lock),
+            # permanently delete the item so it doesn't linger
+            if item.is_dir() and not item.is_symlink():
+                try:
+                    shutil.rmtree(item, ignore_errors=True)
+                except Exception:
+                    pass
+            else:
+                try:
+                    item.unlink(missing_ok=True)
+                except Exception:
+                    try:
+                        if os.path.lexists(item):
+                            os.remove(item)
+                    except Exception:
+                        if sys.platform != "win32":
+                            try:
+                                subprocess.run(["pkexec", "rm", "-rf", str(item)], check=False)
+                            except Exception:
+                                pass
         state["processed"] += 1
 
 
@@ -844,7 +890,7 @@ class FileOperations(QObject):
     def trash_or_delete_items(cls, items: List[Path], permanent: bool = False, is_async: bool = False) -> bool:
         if not items:
             return False
-        items = [Path(p).resolve() for p in items]
+        items = [Path(p) for p in items]
         if is_async:
             t = threading.Thread(target=cls._do_trash_or_delete_items, args=(items, permanent), daemon=True, name="VitreDeleteThread")
             t.start()
@@ -1019,7 +1065,128 @@ class FileOperations(QObject):
             return None
 
     @classmethod
-    def open_item(cls, path: Path, bridge=None) -> bool:
+    def get_file_association(cls, path_or_ext: Union[Path, str]) -> Optional[str]:
+        """Gets user-configured default application or command for a file extension."""
+        if isinstance(path_or_ext, Path):
+            ext = path_or_ext.suffix.lower().lstrip(".")
+        elif isinstance(path_or_ext, str):
+            ext = path_or_ext.lower().lstrip(".")
+        else:
+            return None
+        if not ext:
+            return None
+        try:
+            from src.vitre_shell.core.config import config
+            val = config.get(f"file_associations.{ext}")
+            if val:
+                return str(val)
+        except Exception:
+            pass
+        return None
+
+    @classmethod
+    def set_file_association(cls, ext: str, target: str):
+        """Sets user-configured default application or command for a file extension."""
+        clean_ext = ext.lower().lstrip(".")
+        if not clean_ext or not target:
+            return
+        try:
+            from src.vitre_shell.core.config import config
+            config.set(f"file_associations.{clean_ext}", target.strip())
+            config.save()
+        except Exception:
+            pass
+        # On Linux, if target is a .desktop file, also update mime default
+        if sys.platform != "win32" and target.endswith(".desktop"):
+            try:
+                import mimetypes
+                mime, _ = mimetypes.guess_type(f"file.{clean_ext}")
+                if mime:
+                    subprocess.run(
+                        ["xdg-mime", "default", target, mime],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+            except Exception:
+                pass
+
+    @classmethod
+    def has_associated_app(cls, path: Path) -> bool:
+        """
+        Determines whether there is a known or registered application to open the given file.
+        Returns False for files without known association or uninstalled handlers.
+        """
+        try:
+            p_res = path.resolve()
+            if p_res.is_dir():
+                return True
+            ext = p_res.suffix.lower()
+            if ext == ".desktop":
+                return True
+            if ext in (".exe", ".bat", ".cmd", ".sh"):
+                return True
+
+            # 1. Custom association configured in Vitre
+            if cls.get_file_association(p_res):
+                return True
+
+            # 2. Windows registry association check
+            if sys.platform == "win32":
+                if not ext:
+                    return False
+                try:
+                    import winreg
+                    with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, ext) as key:
+                        val, _ = winreg.QueryValue(key, "")
+                        if val:
+                            return True
+                except Exception:
+                    return False
+
+            # 3. Linux xdg-mime / mime check
+            else:
+                import mimetypes
+                mime, _ = mimetypes.guess_type(str(p_res))
+                if not mime:
+                    return False
+                try:
+                    res = subprocess.run(
+                        ["xdg-mime", "query", "default", mime],
+                        capture_output=True,
+                        text=True,
+                        timeout=1.0,
+                        check=False,
+                    )
+                    handler = res.stdout.strip()
+                    if handler and handler.endswith(".desktop"):
+                        return True
+                except Exception:
+                    pass
+                return False
+        except Exception:
+            return False
+
+    @classmethod
+    def open_with(cls, path: Path, parent=None, bridge=None) -> bool:
+        """
+        Displays the frosted-glass Open With lightbox dialog and executes
+        the selected application or custom command.
+        """
+        try:
+            from PySide6.QtWidgets import QDialog
+            from src.vitre_files.dialogs import OpenWithDialog
+
+            dlg = OpenWithDialog(path, parent=parent)
+            if dlg.exec() == QDialog.Accepted:
+                return dlg.launch(bridge=bridge)
+            return False
+        except Exception as e:
+            logger.error(f"Failed to show OpenWithDialog for {path}: {e}")
+            return False
+
+    @classmethod
+    def open_item(cls, path: Path, bridge=None, parent=None) -> bool:
         """Opens a file with its default system handler, desktop launcher, or file manager."""
         try:
             p_res = path.resolve()
@@ -1045,15 +1212,49 @@ class FileOperations(QObject):
                     bridge.launch_app(f"vitre-files '{p_res}'")
                     return True
 
-            # 3. Regular File
+            # 3. Custom Vitre Association
+            custom_target = cls.get_file_association(p_res)
+            if custom_target:
+                file_arg = f'"{p_res}"' if sys.platform == "win32" else f"'{p_res}'"
+                cmd = custom_target
+                for ph in ("%f", "%F", "%u", "%U"):
+                    if ph in cmd:
+                        cmd = cmd.replace(ph, file_arg)
+                if file_arg not in cmd and not custom_target.endswith(".desktop"):
+                    cmd = f"{cmd} {file_arg}"
+                try:
+                    from src.vitre_shell.services.apps_manager import apps_manager
+                    return apps_manager.launch(cmd)
+                except Exception:
+                    subprocess.Popen(cmd, shell=True, start_new_session=True)
+                    return True
+
+            # 4. Check if an application is associated with this file
+            if not cls.has_associated_app(p_res):
+                return cls.open_with(p_res, parent=parent, bridge=bridge)
+
+            # 5. Regular File standard launch
             p_str = str(p_res)
             if sys.platform == "win32":
-                os.startfile(p_str)
+                try:
+                    os.startfile(p_str)
+                    return True
+                except OSError as e:
+                    # WinError 1155: No application is associated with the specified file
+                    logger.warning(f"No application associated with {p_res} ({e}), opening OpenWithDialog")
+                    return cls.open_with(p_res, parent=parent, bridge=bridge)
             else:
-                subprocess.Popen(["xdg-open", p_str], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
-        except Exception:
-            return False
+                proc = subprocess.Popen(["xdg-open", p_str], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                try:
+                    proc.wait(timeout=0.2)
+                    if proc.returncode not in (0, None):
+                        return cls.open_with(p_res, parent=parent, bridge=bridge)
+                except subprocess.TimeoutExpired:
+                    pass
+                return True
+        except Exception as e:
+            logger.error(f"Error opening item {path}: {e}")
+            return cls.open_with(path, parent=parent, bridge=bridge)
 
     @classmethod
     def open_in_terminal(cls, path: Path, bridge=None, as_admin: bool = False) -> bool:
@@ -1161,53 +1362,60 @@ class FileOperations(QObject):
             cand = parent / f"{stem}{suffix} ({counter}){ext}"
             if not cand.exists():
                 return cand
-            counter += 1
 
 
 def ensure_default_user_folders(base_path: Optional[Path] = None) -> dict:
     """
     Ensures standard user directories exist:
-    - Belgeler (Documents)
-    - İndirilenler (Downloads)
-    - Müzik (Music)
-    - Resimler (Pictures)
-    - Videolar (Videos)
-    - Masaüstü (Desktop)
-    Creates them automatically if they do not exist.
+    - Desktop
+    - Documents
+    - Downloads
+    - Music
+    - Pictures
+    - Videos
+    Uses fixed standard English physical paths (Desktop, Documents, Downloads, etc.)
+    and automatically migrates any legacy localized folders (e.g. Resimler -> Pictures)
+    by moving existing files and removing the redundant legacy directory.
     """
     home = (base_path or Path.home()).resolve()
 
     dir_specs = {
-        "desktop": ("Masaüstü", "Desktop"),
-        "documents": ("Belgeler", "Documents"),
-        "downloads": ("İndirilenler", "Downloads"),
-        "music": ("Müzik", "Music"),
-        "pictures": ("Resimler", "Pictures"),
-        "videos": ("Videolar", "Videos"),
+        "desktop": ("Desktop", ["Masaüstü", "Masaustu"]),
+        "documents": ("Documents", ["Belgeler"]),
+        "downloads": ("Downloads", ["İndirilenler", "Indirilenler"]),
+        "music": ("Music", ["Müzik", "Muzik"]),
+        "pictures": ("Pictures", ["Resimler", "Görseller"]),
+        "videos": ("Videos", ["Videolar"]),
     }
 
     resolved = {}
-    for key, (tr_name, en_name) in dir_specs.items():
-        tr_path = home / tr_name
-        en_path = home / en_name
+    for key, (en_name, legacy_names) in dir_specs.items():
+        std_path = home / en_name
+        try:
+            std_path.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+        resolved[key] = std_path
 
-        if tr_path.exists():
-            resolved[key] = tr_path
-        elif en_path.exists():
-            resolved[key] = en_path
-        else:
-            try:
-                from src.vitre_shell.i18n import _LANG
-                target = tr_path if _LANG == "tr" else en_path
-            except Exception:
-                target = tr_path
-            try:
-                target.mkdir(parents=True, exist_ok=True)
-                resolved[key] = target
-            except Exception:
-                resolved[key] = target
+        # Migrate any legacy localized folders into the standard folder
+        for legacy_name in legacy_names:
+            legacy_path = home / legacy_name
+            if legacy_path.exists() and legacy_path.is_dir() and legacy_path != std_path:
+                try:
+                    for item in list(legacy_path.iterdir()):
+                        dest = std_path / item.name
+                        if not dest.exists():
+                            shutil.move(str(item), str(dest))
+                    # Remove empty legacy directory
+                    if not any(legacy_path.iterdir()):
+                        legacy_path.rmdir()
+                except Exception as e:
+                    logger.debug(f"[ensure_user_directories] Migration note for {legacy_path}: {e}")
 
     return resolved
+
+
+ensure_user_directories = ensure_default_user_folders
 
 
 def _handle_bus_pause(data: dict):

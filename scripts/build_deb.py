@@ -32,11 +32,16 @@ DEB_VERSION = f"{VERSION}-1"
 DESKTOP_DEPENDS = ", ".join(
     [
         "python3",
+        "qt6-wayland",
+        "qt6-qpa-plugins",
         "python3-pyside6.qtcore",
         "python3-pyside6.qtgui",
         "python3-pyside6.qtwidgets",
         "python3-pyside6.qtsvg",
+        "python3-pyside6.qtopengl",
+        "python3-pyside6.qtmultimedia",
         "python3-psutil",
+        "jq",
         "arvit",
         "swaybg | wbg",
         "pipewire",
@@ -63,7 +68,7 @@ PACKAGES = [
         "summary": "Arvit - Lightweight wlroots-based Wayland Compositor",
         "body": "Minimal, high-performance wlroots-based Wayland compositor and display server "
                 "designed for the Vitre desktop environment and standalone Wayland sessions.",
-        "depends": "libwlroots-0.18-0, libwayland-server0, libwayland-client0, libxkbcommon0, libpixman-1-0, libseat1, libgles2, libegl1",
+        "depends": "libwlroots-0.18 | libwlroots, libwayland-server0, libwayland-client0, libxkbcommon0, libpixman-1-0, libseat1, libgles2, libegl1",
         "files": [
             ("arvit/arvit.desktop", "usr/share/wayland-sessions", False),
             ("arvit/build/arvit", "usr/bin", True),
@@ -100,12 +105,14 @@ PACKAGES = [
             ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-scsaver.desktop", "usr/share/applications", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
             ("config/bin/vitre-terminal", "usr/bin", True),
             ("config/bin/vitre-files", "usr/bin", True),
             ("config/bin/vitre-store", "usr/bin", True),
             ("config/bin/vitre-sysman", "usr/bin", True),
+            ("config/bin/vitre-scsaver", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -126,11 +133,9 @@ PACKAGES = [
         "body": "Comprehensive native PySide6 system control center for Artan Linux. "
                 "Provides hardware configuration, network, audio, multi-monitor display, "
                 "theming, keyboard layouts, power profiles, and system preferences.",
-        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, python3-psutil",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, python3-psutil, vitre-desktop",
         "files": [
-            ("src", "usr/lib/artan", False),
-            ("config", "usr/lib/artan", False),
-            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("src/vitre_settings", "usr/lib/artan/src", False),
             ("config/xdg/vitre-settings.desktop", "usr/share/applications", False),
             ("config/bin/vitre-settings", "usr/bin", True),
         ],
@@ -142,11 +147,9 @@ PACKAGES = [
         "body": "Modern, fast, tabbed PySide6 terminal emulator for Artan Linux. "
                 "Provides tabs, split panes, ANSI TrueColor palettes, customizable font sizes, "
                 "acrylic frosted glass themes, search, and integrated shortcuts.",
-        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
         "files": [
-            ("src", "usr/lib/artan", False),
-            ("config", "usr/lib/artan", False),
-            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("src/vitre_terminal", "usr/lib/artan/src", False),
             ("config/xdg/vitre-terminal.desktop", "usr/share/applications", False),
             ("config/bin/vitre-terminal", "usr/bin", True),
         ],
@@ -158,11 +161,9 @@ PACKAGES = [
         "body": "Modern, fast, and feature-rich PySide6 file manager for Artan Linux. "
                 "Provides places sidebar, breadcrumbs navigation, grid and list views, "
                 "acrylic frosted glass styling, search filtering, and comprehensive file operations.",
-        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
         "files": [
-            ("src", "usr/lib/artan", False),
-            ("config", "usr/lib/artan", False),
-            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("src/vitre_files", "usr/lib/artan/src", False),
             ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
             ("config/bin/vitre-files", "usr/bin", True),
         ],
@@ -174,11 +175,9 @@ PACKAGES = [
         "body": "Modern, fast, and curated software center and application store for Artan Linux. "
                 "Provides discover showcase, category explorer, app reviews, screenshot previews, "
                 "and seamless background package installation and updates.",
-        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
         "files": [
-            ("src", "usr/lib/artan", False),
-            ("config", "usr/lib/artan", False),
-            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("src/vitre_store", "usr/lib/artan/src", False),
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/bin/vitre-store", "usr/bin", True),
         ],
@@ -190,13 +189,25 @@ PACKAGES = [
         "body": "Modern, fast, and feature-rich PySide6 system manager for Artan Linux. "
                 "Provides live CPU/RAM dashboards, application and process tables, "
                 "system services control, and startup (autostart) management.",
-        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
         "files": [
-            ("src", "usr/lib/artan", False),
-            ("config", "usr/lib/artan", False),
-            ("wallpapers", "usr/share/backgrounds/artan", False),
+            ("src/vitre_sysman", "usr/lib/artan/src", False),
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
             ("config/bin/vitre-sysman", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-scsaver",
+        "section": "utils",
+        "summary": "Vitre Screen Recorder & Saver - Native Recording & Screenshot Tool",
+        "body": "Modern, fast, and feature-rich PySide6 screen video recorder and screenshot tool "
+                "for Artan Linux. Provides full-screen and area capture, floating HUD control bar, "
+                "dimming overlay, and integration with system shortcut keys.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
+        "files": [
+            ("src/vitre_scsaver", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-scsaver.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-scsaver", "usr/bin", True),
         ],
     },
 ]
@@ -232,16 +243,21 @@ def set_tar_permissions(tarinfo):
     return tarinfo
 
 
+CRLF_EXTENSIONS = {".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".txt", ".conf"}
+CRLF_NAMES = {
+    "control", "postinst", "vitre-settings", "vitre-terminal",
+    "vitre-session", "autostart", "artanfetch", "neofetch",
+    "vitre-files", "vitre-store", "vitre-sysman"
+}
+
+
 def normalize_file_crlf(file_path: Path):
-    """Ensure all scripts and config files use Unix LF line endings."""
+    """Ensure all scripts and config files use Unix LF line endings without reading non-text files."""
     try:
-        if file_path.is_file():
+        if file_path.suffix.lower() in CRLF_EXTENSIONS or file_path.name.lower() in CRLF_NAMES:
             content = file_path.read_bytes()
             if b"\r\n" in content:
-                ext = file_path.suffix.lower()
-                name = file_path.name.lower()
-                if ext in (".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".txt", ".conf") or name in ("control", "postinst", "vitre-settings", "vitre-terminal", "vitre-session", "autostart"):
-                    file_path.write_bytes(content.replace(b"\r\n", b"\n"))
+                file_path.write_bytes(content.replace(b"\r\n", b"\n"))
     except Exception:
         pass
 
@@ -254,18 +270,10 @@ def package_deb(build_dir: Path, output_deb_path: Path):
     # Debian binary format version MUST be strictly 2.0 with a single Unix LF newline (no CRLF).
     (build_dir / "debian-binary").write_bytes(b"2.0\n")
 
-    # Normalize line endings in control and data directories
-    for root, _, files in os.walk(control_dir):
-        for f in files:
-            normalize_file_crlf(Path(root) / f)
-    for root, _, files in os.walk(data_dir):
-        for f in files:
-            normalize_file_crlf(Path(root) / f)
-
-    # Build control.tar.gz and data.tar.gz in strict GNU tar format (prevents PAX type 120 warnings)
+    # Build control.tar.gz and data.tar.gz in strict GNU tar format with balanced compression
     for part, source_dir in (("control", control_dir), ("data", data_dir)):
         tar_path = build_dir / f"{part}.tar.gz"
-        with tarfile.open(tar_path, "w:gz", format=tarfile.GNU_FORMAT) as tar:
+        with tarfile.open(tar_path, "w:gz", compresslevel=6, format=tarfile.GNU_FORMAT) as tar:
             for item in sorted(source_dir.iterdir()):
                 tar.add(item, arcname=item.name, filter=set_tar_permissions)
 
@@ -321,6 +329,14 @@ def build_package(pkg: dict, version: str = DEB_VERSION):
         else:
             raise FileNotFoundError(f"[{pkg_name}] Kaynak bulunamadı: {src_rel}")
 
+    # Ensure Debian copyright file exists in /usr/share/doc/<pkg_name>/copyright
+    doc_dir = data_dir / "usr" / "share" / "doc" / pkg_name
+    doc_dir.mkdir(parents=True, exist_ok=True)
+    debian_copyright = PROJECT_ROOT / "debian" / "copyright"
+    if debian_copyright.exists():
+        shutil.copy2(debian_copyright, doc_dir / "copyright")
+        normalize_file_crlf(doc_dir / "copyright")
+
     installed_size = calculate_size_kb(data_dir)
 
     extra_fields = ""
@@ -361,7 +377,7 @@ exit 0
     return deb_path
 
 
-def build_all_deb(only: list = None):
+def build_all_deb(only: list = None, parallel: bool = True, force_locales: bool = False):
     selected = PACKAGES if not only else [p for p in PACKAGES if p["name"] in only]
     unknown = set(only or []) - {p["name"] for p in PACKAGES}
     if unknown:
@@ -375,16 +391,29 @@ def build_all_deb(only: list = None):
         shutil.rmtree(BUILD_ROOT)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
-    try:
-        from scripts.compile_locales import main as compile_locales_main
-        print("[I18N] Locales (.po -> .mo) derleniyor...")
-        compile_locales_main()
-    except Exception as e:
-        print(f"[I18N WARN] Locales derleme atlandı: {e}")
+    locale_dir = PROJECT_ROOT / "usr" / "share" / "locale"
+    locales_exist = locale_dir.exists() and any(locale_dir.iterdir())
+    if force_locales or not locales_exist:
+        try:
+            from scripts.compile_locales import main as compile_locales_main
+            print("[I18N] Locales (.po -> .mo) derleniyor...")
+            compile_locales_main()
+        except Exception as e:
+            print(f"[I18N WARN] Locales derleme atlandı: {e}")
+    else:
+        print("[I18N] Güncel dil katalogları mevcut, derleme atlandı.")
 
     built = []
-    for pkg in selected:
-        built.append(build_package(pkg, DEB_VERSION))
+    if parallel and len(selected) > 1:
+        import concurrent.futures
+        max_workers = min(len(selected), os.cpu_count() or 4)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(build_package, pkg, DEB_VERSION) for pkg in selected]
+            for future in concurrent.futures.as_completed(futures):
+                built.append(future.result())
+    else:
+        for pkg in selected:
+            built.append(build_package(pkg, DEB_VERSION))
 
     print("=" * 65)
     print(f"  {len(built)} Debian (.deb) paketi başarıyla dist/ klasörüne derlendi!")
@@ -396,5 +425,7 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="Artan Linux Debian (.deb) Paket Derleyici")
     parser.add_argument("--only", nargs="+", help="Sadece belirtilen paketleri derle")
+    parser.add_argument("--no-parallel", action="store_true", help="Tek iş parçacığında sıralı derle")
+    parser.add_argument("--force-locales", action="store_true", help="Dil dosyalarını zorla yeniden derle")
     args = parser.parse_args()
-    build_all_deb(args.only)
+    build_all_deb(args.only, parallel=not args.no_parallel, force_locales=args.force_locales)

@@ -89,7 +89,6 @@ lb config \
   --bootappend-live "boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan username=artan hostname=artan locales=tr_TR.UTF-8 keyboard-layouts=tr" \
   --apt-source-archives false \
   --apt-recommends false \
-  --apt-suggests false \
   --bootloader "grub-pc,grub-efi" \
   --iso-application "Artan Linux" \
   --iso-publisher "Artan Linux Core Team" \
@@ -171,6 +170,23 @@ cp "$PROJECT_ROOT/config/xdg/vitre-session.desktop" config/includes.chroot/usr/s
 cp "$PROJECT_ROOT/config/wayland/vitre-session" config/includes.chroot/usr/bin/
 chmod +x config/includes.chroot/usr/bin/vitre-session
 chmod +x config/includes.chroot/usr/lib/artan/config/wayland/autostart 2>/dev/null || true
+
+# Copy Vitre Cursor Themes into system-wide icon directories (/usr/share/icons)
+echo "[+] Vitre İmleç Temaları (/usr/share/icons) ekleniyor..."
+mkdir -p config/includes.chroot/usr/share/icons
+if [ -d "$PROJECT_ROOT/config/cursors" ]; then
+  cp -r "$PROJECT_ROOT/config/cursors"/* config/includes.chroot/usr/share/icons/
+  # Create standard symlinks for size-independent and fallback lookups
+  ln -sf vitre_dark_24 config/includes.chroot/usr/share/icons/vitre_dark
+  ln -sf vitre_dark_24 config/includes.chroot/usr/share/icons/vitre_dark_28
+  ln -sf vitre_light_24 config/includes.chroot/usr/share/icons/vitre_light
+  ln -sf vitre_light_24 config/includes.chroot/usr/share/icons/vitre_light_28
+  ln -sf vitre_white_glass_24 config/includes.chroot/usr/share/icons/vitre_white_glass
+  ln -sf vitre_white_glass_24 config/includes.chroot/usr/share/icons/vitre_white_glass_28
+  ln -sf vitre_black_glass_24 config/includes.chroot/usr/share/icons/vitre_black_glass
+  ln -sf vitre_black_glass_24 config/includes.chroot/usr/share/icons/vitre_black_glass_28
+  ln -sf vitre_dark_24 config/includes.chroot/usr/share/icons/default
+fi
 
 # Build Arvit compositor from source on the build host.
 # Non-fatal: if the toolchain is missing, the ISO still works via
@@ -405,6 +421,28 @@ fi
 PROFILE
 chown artan:artan /home/artan/.bash_profile
 chmod 644 /home/artan/.bash_profile
+
+# Configure Default System and User Cursor Theme
+if [ -d /usr/share/icons/vitre_dark_24 ]; then
+  mkdir -p /usr/share/icons/default /home/artan/.icons/default /home/artan/.local/share/icons
+  cat << 'EOF_CURSOR' > /usr/share/icons/default/index.theme
+[Icon Theme]
+Name=Default
+Comment=Default Cursor Theme
+Inherits=vitre_dark_24
+EOF_CURSOR
+  cat << 'EOF_USER_CURSOR' > /home/artan/.icons/default/index.theme
+[Icon Theme]
+Name=Default
+Comment=Default Cursor Theme
+Inherits=vitre_dark_24
+EOF_USER_CURSOR
+  for cdir in /usr/share/icons/vitre_*; do
+    [ -d "$cdir" ] || continue
+    ln -sfn "$cdir" "/home/artan/.local/share/icons/$(basename "$cdir")" 2>/dev/null || true
+  done
+  chown -R artan:artan /home/artan/.icons /home/artan/.local 2>/dev/null || true
+fi
 EOF
 chmod +x config/hooks/live/99-artan-setup.chroot
 

@@ -150,7 +150,7 @@ class NeofetchCard(QFrame):
         term_bar.addStretch(1)
 
         # Action: Copy Text Output Button
-        self.btn_copy = QPushButton("  Çıktıyı Kopyala")
+        self.btn_copy = QPushButton("  " + _("Copy Output"))
         self.btn_copy.setCursor(Qt.PointingHandCursor)
         self.btn_copy.setIcon(SvgIconHelper.fixed_icon("copy", tokens['btn_text'], 13))
         self.btn_copy.setIconSize(QSize(13, 13))
@@ -174,7 +174,7 @@ class NeofetchCard(QFrame):
         term_bar.addWidget(self.btn_copy)
 
         # Action: Open in Terminal Button
-        self.btn_open_term = QPushButton("  Terminalde Aç")
+        self.btn_open_term = QPushButton("  " + _("Open in Terminal"))
         self.btn_open_term.setCursor(Qt.PointingHandCursor)
         self.btn_open_term.setIcon(SvgIconHelper.fixed_icon("terminal", tokens['btn_text'], 13))
         self.btn_open_term.setIconSize(QSize(13, 13))
@@ -200,7 +200,7 @@ class NeofetchCard(QFrame):
         # Action: Refresh Button
         self.btn_refresh = QPushButton()
         self.btn_refresh.setFixedSize(26, 26)
-        self.btn_refresh.setToolTip("Bilgileri Yenile")
+        self.btn_refresh.setToolTip(_("Refresh"))
         self.btn_refresh.setCursor(Qt.PointingHandCursor)
         self.btn_refresh.setIcon(SvgIconHelper.fixed_icon("refresh", tokens['btn_text'], 13))
         self.btn_refresh.setIconSize(QSize(13, 13))
@@ -296,23 +296,24 @@ class NeofetchCard(QFrame):
         self.grid.setColumnStretch(1, 1)
 
         self.spec_labels = {}
-        fields = [
-            ("developer", "Geliştirici:"),
-            ("country", "Geliştirilen Ülke:"),
-            ("os", "İşletim Sistemi (OS):"),
-            ("host", "Cihaz (Host):"),
-            ("kernel", "Linux Çekirdeği:"),
-            ("uptime", "Çalışma Süresi:"),
-            ("packages", "Paketler:"),
-            ("shell", "Kabuk (Shell):"),
-            ("resolution", "Çözünürlük:"),
-            ("de", "Masaüstü (DE):"),
-            ("wm", "Pencere Yöneticisi:"),
-            ("theme", "Tema:"),
-            ("cpu", "İşlemci (CPU):"),
-            ("gpu", "Grafik (GPU):"),
-            ("memory", "Bellek (RAM):"),
-            ("disk", "Depolama Alanı:"),
+        self.field_key_labels = {}
+        self.field_keys = [
+            ("developer", "Developer:"),
+            ("country", "Country:"),
+            ("os", "Operating System:"),
+            ("host", "Device Name (Hostname):"),
+            ("kernel", "Linux Kernel:"),
+            ("uptime", "Uptime:"),
+            ("packages", "Packages (dpkg):"),
+            ("shell", "Desktop Shell:"),
+            ("resolution", "Resolution:"),
+            ("de", "Desktop Shell:"),
+            ("wm", "Window Manager:"),
+            ("theme", "Theme:"),
+            ("cpu", "Processor (CPU):"),
+            ("gpu", "Graphics Card (GPU):"),
+            ("memory", "Memory (RAM):"),
+            ("disk", "Storage Space:"),
         ]
 
         tokens_sec = tokens['text_secondary']
@@ -334,10 +335,11 @@ class NeofetchCard(QFrame):
             }}
         """)
 
-        for row, (key, label_text) in enumerate(fields):
-            lbl_key = QLabel(f"<b>{label_text}</b>")
+        for row, (key, label_key) in enumerate(self.field_keys):
+            lbl_key = QLabel(f"<b>{_(label_key)}</b>")
             lbl_key.setStyleSheet(f"font-size: 11.5px; color: {tokens_sec}; background: transparent; border: none;")
             lbl_key.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+            self.field_key_labels[key] = lbl_key
             
             lbl_val = QLabel("—")
             lbl_val.setStyleSheet(f"font-size: 11.5px; color: {tokens_main}; background: transparent; border: none;")
@@ -378,7 +380,7 @@ class NeofetchCard(QFrame):
 
         # Update spec values
         if "os" in self.spec_labels:
-            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0.0 (Vitre DE)"))
+            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0.0.202609 (Vitre DE)"))
         if "developer" in self.spec_labels:
             self.spec_labels["developer"].setText(info.get("dev_developer", "Onur KOL"))
         if "country" in self.spec_labels:
@@ -386,7 +388,7 @@ class NeofetchCard(QFrame):
         if "host" in self.spec_labels:
             self.spec_labels["host"].setText(info.get("host", "Artan Linux Desktop PC"))
         if "kernel" in self.spec_labels:
-            self.spec_labels["kernel"].setText(info.get("kernel", "6.18.33-linos-amd64"))
+            self.spec_labels["kernel"].setText(info.get("kernel", "6.18.33-artan-amd64"))
         if "uptime" in self.spec_labels:
             self.spec_labels["uptime"].setText(info.get("uptime", "4s 12dk"))
         if "packages" in self.spec_labels:
@@ -396,11 +398,11 @@ class NeofetchCard(QFrame):
         if "resolution" in self.spec_labels:
             self.spec_labels["resolution"].setText(info.get("resolution", "1920x1080"))
         if "de" in self.spec_labels:
-            self.spec_labels["de"].setText(info.get("de", "Vitre Shell (Qt6 Acrylic)"))
+            self.spec_labels["de"].setText(info.get("de", "Vitre Shell (Qt6 / PySide6)"))
         if "wm" in self.spec_labels:
-            self.spec_labels["wm"].setText(info.get("wm", "Labwc (Wayland Compositor)"))
+            self.spec_labels["wm"].setText(info.get("wm", "Arvit (Artan Wayland Compositor)"))
         if "theme" in self.spec_labels:
-            self.spec_labels["theme"].setText(info.get("theme", "Vitre Acrylic Glass [Dark]"))
+            self.spec_labels["theme"].setText(info.get("theme", "Vitre Acrylic Glass"))
         if "cpu" in self.spec_labels:
             self.spec_labels["cpu"].setText(info.get("cpu", "Intel Core i7-13700H"))
         if "gpu" in self.spec_labels:
@@ -429,7 +431,7 @@ class NeofetchCard(QFrame):
             clipboard.setText(plain_text)
 
         tokens = get_theme_tokens(self.theme)
-        self.btn_copy.setText("  ✓ Kopyalandı!")
+        self.btn_copy.setText("  " + _("✓ Copied!"))
         self.btn_copy.setIcon(SvgIconHelper.fixed_icon("check", "#10b981", 13))
         self.btn_copy.setStyleSheet(f"""
             QPushButton {{
@@ -444,7 +446,7 @@ class NeofetchCard(QFrame):
         """)
 
         def _reset_btn():
-            self.btn_copy.setText("  Çıktıyı Kopyala")
+            self.btn_copy.setText("  " + _("Copy Output"))
             self.btn_copy.setIcon(SvgIconHelper.fixed_icon("copy", tokens['btn_text'], 13))
             self.btn_copy.setStyleSheet(f"""
                 QPushButton {{
@@ -495,7 +497,16 @@ class AboutView(QWidget):
     def __init__(self, parent=None, theme=None):
         super().__init__(parent)
         self.theme = theme
+        self.os_labels = {}
+        self.hw_labels = {}
         self._init_ui()
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
+            vl_subscribe(self.retranslate_ui)
+            if hasattr(self, "destroyed"):
+                self.destroyed.connect(lambda: vl_unsubscribe(self.retranslate_ui))
+        except Exception:
+            pass
 
     def _init_ui(self):
         if self.layout():
@@ -558,24 +569,26 @@ class AboutView(QWidget):
         os_grid.setColumnStretch(1, 1)
         os_grid.setColumnStretch(2, 0)
         os_grid.setColumnStretch(3, 1)
-        os_data = [
-            (_("Operating System:"), stats.get("os_name", "Artan Linux 1.0.0.202609 (Vitre DE)")),
-            (_("Base Distribution:"), stats.get("base_distro", "Debian GNU/Linux 13 (Trixie)")),
-            (_("Developer:"), stats.get("developer", "Onur KOL")),
-            (_("Country:"), stats.get("country", "Türkiye")),
-            (_("Packages (dpkg):"), stats.get("packages", "1420 (dpkg)")),
-            (_("Desktop Shell:"), stats.get("de", "Vitre Shell (Native Qt6 / PySide6)")),
-            (_("Window Manager:"), stats.get("wm", "Labwc (Wayland Compositor)")),
-            (_("Linux Kernel:"), stats.get("kernel", "6.18.33-linos-amd64")),
-            (_("Architecture:"), f"64-bit ({stats.get('arch', 'x86_64')})"),
-            (_("Uptime:"), stats.get("uptime", "4s 12dk")),
+        self.os_labels = {}
+        os_raw = [
+            ("Operating System:", stats.get("os_name", "Artan Linux 1.0.0.202609 (Vitre DE)")),
+            ("Base Distribution:", stats.get("base_distro", "Debian GNU/Linux 13 (Trixie)")),
+            ("Developer:", stats.get("developer", "Onur KOL")),
+            ("Country:", stats.get("country", "Türkiye")),
+            ("Packages (dpkg):", stats.get("packages", "1420 (dpkg)")),
+            ("Desktop Shell:", stats.get("de", "Vitre Shell (Native Qt6 / PySide6)")),
+            ("Window Manager:", stats.get("wm", "Arvit (Artan Wayland Compositor)")),
+            ("Linux Kernel:", stats.get("kernel", "6.18.33-artan-amd64")),
+            ("Architecture:", f"64-bit ({stats.get('arch', 'x86_64')})"),
+            ("Uptime:", stats.get("uptime", "4s 12dk")),
         ]
-        for idx, (label, val) in enumerate(os_data):
+        for idx, (raw_key, val) in enumerate(os_raw):
             row = idx // 2
             col = (idx % 2) * 2
-            lbl = QLabel(f"<b>{label}</b>")
+            lbl = QLabel(f"<b>{_(raw_key)}</b>")
             lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             lbl.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+            self.os_labels[raw_key] = lbl
             v = QLabel(val)
             v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
             v.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -601,20 +614,22 @@ class AboutView(QWidget):
         hw_grid.setColumnStretch(3, 1)
         mem_str = f"{stats.get('mem_used_mb', 2100)} MB / {stats.get('mem_total_mb', 16384)} MB (%{stats.get('mem_percent', 18)})"
         disk_str = f"{stats.get('disk_total_gb', 512)} GB ({stats.get('disk_free_gb', 214)} GB " + _("Free") + ")"
-        hw_data = [
-            (_("Processor (CPU):"), stats.get("cpu_model", "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)")),
-            (_("Graphics Card (GPU):"), stats.get("gpu_name", "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)")),
-            (_("Memory (RAM):"), mem_str),
-            (_("Storage Space:"), disk_str),
-            (_("Device Name (Hostname):"), stats.get("hostname", "Onur-PC")),
-            (_("Architecture:"), f"64-bit ({stats.get('arch', 'x86_64')})"),
+        self.hw_labels = {}
+        hw_raw = [
+            ("Processor (CPU):", stats.get("cpu_model", "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)")),
+            ("Graphics Card (GPU):", stats.get("gpu_name", "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)")),
+            ("Memory (RAM):", mem_str),
+            ("Storage Space:", disk_str),
+            ("Device Name (Hostname):", stats.get("hostname", "Onur-PC")),
+            ("Architecture:", f"64-bit ({stats.get('arch', 'x86_64')})"),
         ]
-        for idx, (label, val) in enumerate(hw_data):
+        for idx, (raw_key, val) in enumerate(hw_raw):
             row = idx // 2
             col = (idx % 2) * 2
-            lbl = QLabel(f"<b>{label}</b>")
+            lbl = QLabel(f"<b>{_(raw_key)}</b>")
             lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             lbl.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
+            self.hw_labels[raw_key] = lbl
             v = QLabel(val)
             v.setStyleSheet(f"font-size: 12px; color: {tokens['text_main']}; background: transparent; border: none;")
             v.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -636,17 +651,24 @@ class AboutView(QWidget):
         dev_layout.setContentsMargins(4, 4, 4, 4)
 
         dev_info = QVBoxLayout()
-        dev_info.setSpacing(2)
-        dev_t = QLabel(_("Developer: <b>Onur Kol</b> (Artan Linux Project)"))
-        dev_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
-        dev_t.setWordWrap(True)
-        dev_t.setMinimumWidth(0)
-        dev_l = QLabel(_("Artan Linux is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
-        dev_l.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        dev_l.setWordWrap(True)
-        dev_l.setMinimumWidth(0)
-        dev_info.addWidget(dev_t)
-        dev_info.addWidget(dev_l)
+        dev_info.setSpacing(3)
+        self.dev_t = QLabel(_("Developer: <b>Onur Kol</b> (Artan Linux Project)"))
+        self.dev_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.dev_t.setWordWrap(True)
+        self.dev_t.setMinimumWidth(0)
+        self.dev_l = QLabel(_("Artan Linux is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
+        self.dev_l.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.dev_l.setWordWrap(True)
+        self.dev_l.setMinimumWidth(0)
+
+        self.dev_repo = QLabel("<a href='https://github.com/onurkolofficial/ArtanOS-Vitre' style='color: " + tokens.get('accent', '#38bdf8') + "; text-decoration: none;'>github.com/onurkolofficial/ArtanOS-Vitre</a>")
+        self.dev_repo.setOpenExternalLinks(True)
+        self.dev_repo.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self.dev_repo.setStyleSheet("font-size: 11.5px; background: transparent; border: none;")
+
+        dev_info.addWidget(self.dev_t)
+        dev_info.addWidget(self.dev_l)
+        dev_info.addWidget(self.dev_repo)
         dev_layout.addLayout(dev_info, 1)
 
         self.btn_report = QPushButton("  " + _("Generate System Report"))
@@ -693,22 +715,51 @@ class AboutView(QWidget):
 
         ai_info = QVBoxLayout()
         ai_info.setSpacing(2)
-        ai_t = QLabel("<b>" + _("Artificial Intelligence Models") + "</b>")
-        ai_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
-        ai_t.setWordWrap(True)
-        ai_t.setMinimumWidth(0)
-        ai_desc = QLabel(_("Artificial intelligence models were utilized during the development stages of this project."))
-        ai_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
-        ai_desc.setWordWrap(True)
-        ai_desc.setMinimumWidth(0)
-        ai_info.addWidget(ai_t)
-        ai_info.addWidget(ai_desc)
+        self.ai_t = QLabel("<b>" + _("Artificial Intelligence Models") + "</b>")
+        self.ai_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
+        self.ai_t.setWordWrap(True)
+        self.ai_t.setMinimumWidth(0)
+        self.ai_desc = QLabel(_("Artificial intelligence models were utilized during the development stages of this project."))
+        self.ai_desc.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.ai_desc.setWordWrap(True)
+        self.ai_desc.setMinimumWidth(0)
+        ai_info.addWidget(self.ai_t)
+        ai_info.addWidget(self.ai_desc)
         ai_layout.addLayout(ai_info, 1)
 
         card_ai.add_widget(self._wrap_layout(ai_layout))
         layout.addWidget(card_ai)
 
         layout.addStretch(1)
+
+    def retranslate_ui(self, lang_code=None):
+        """Retranslates all text on the About page in-place."""
+        if hasattr(self, "title_lbl"):
+            self.title_lbl.setText(_("About Artan Linux"))
+        if hasattr(self, "sub_lbl"):
+            self.sub_lbl.setText(_("Hardware specifications, OS version, kernel and system info"))
+        if hasattr(self, "sec_os"):
+            self.sec_os.setText(_("Operating System & Software Information"))
+        if hasattr(self, "sec_hw"):
+            self.sec_hw.setText(_("Hardware & System Specifications"))
+        if hasattr(self, "sec_dev"):
+            self.sec_dev.setText(_("Developer and Legal Credits"))
+        if hasattr(self, "sec_ai"):
+            self.sec_ai.setText(_("Artificial Intelligence"))
+        if hasattr(self, "dev_t"):
+            self.dev_t.setText(_("Developer: <b>Onur Kol</b> (Artan Linux Project)"))
+        if hasattr(self, "dev_l"):
+            self.dev_l.setText(_("Artan Linux is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
+        if hasattr(self, "btn_report"):
+            self.btn_report.setText("  " + _("Generate System Report"))
+        if hasattr(self, "ai_t"):
+            self.ai_t.setText("<b>" + _("Artificial Intelligence Models") + "</b>")
+        if hasattr(self, "ai_desc"):
+            self.ai_desc.setText(_("Artificial intelligence models were utilized during the development stages of this project."))
+        for key, lbl in getattr(self, "os_labels", {}).items():
+            lbl.setText(f"<b>{_(key)}</b>")
+        for key, lbl in getattr(self, "hw_labels", {}).items():
+            lbl.setText(f"<b>{_(key)}</b>")
 
     def _wrap_layout(self, l) -> QWidget:
         w = QWidget()

@@ -14,6 +14,7 @@ from src.vitre_settings.widgets.dropdown import QVitreDropDown
 from src.vitre_settings.widgets import QVitreSlider
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.brightness import brightness_service
+from src.vitre_shell.core.config import config
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
@@ -29,7 +30,8 @@ class DisplayView(QWidget):
         self.displays = self._detect_displays_list()
         self.selected_disp_id = self.displays[0]["id"] if self.displays else "display-1"
         self.display_mode = "extend"
-        self.night_light_temp = 45
+        nl_temp_k = int(config.get("display.nightLightTemp", brightness_service.night_light_temp))
+        self.night_light_temp = max(20, min(90, (nl_temp_k - 2500) // 50))
         self._init_ui()
         try:
             vl_subscribe(self._on_language_changed)
@@ -48,8 +50,9 @@ class DisplayView(QWidget):
 
     def _detect_displays_list(self):
         screens = QGuiApplication.screens()
-        cur_bright = brightness_service.brightness
-        nl_active = brightness_service.night_light_enabled
+        cur_bright = int(config.get("display.brightness", brightness_service.brightness))
+        nl_active = bool(config.get("display.nightLight", brightness_service.night_light_enabled))
+        hdr_active = bool(config.get("display.hdr", False))
         if not screens:
             return [{
                 "id": "display-1",
@@ -58,17 +61,17 @@ class DisplayView(QWidget):
                 "num": 1,
                 "isPrimary": True,
                 "x": 50,
-                "y": 55,
-                "width": 160,
-                "height": 95,
+                "y": 40,
+                "w": 280,
+                "h": 160,
                 "resolution": "1920x1080",
-                "refreshRate": "144 Hz",
+                "hz": "60 Hz",
                 "scale": "%100",
-                "orientation": "landscape",
+                "orientation": "Landscape",
                 "brightness": cur_bright,
-                "hdr": False,
                 "nightLight": nl_active,
-                "colorProfile": "sRGB IEC61966-2.1",
+                "hdr": hdr_active,
+                "colorProfile": "BT.2020 Wide Color Gamut (HDR10)" if hdr_active else "sRGB IEC61966-2.1",
                 "availableResolutions": [f"1920x1080 (16:9 - {_('Recommended')})", "2560x1440 (2K QHD)", "1600x900 (16:9)", "1366x768 (16:9)", "1280x720 (HD)"],
                 "availableRefreshRates": ["144 Hz", "120 Hz", "75 Hz", "60 Hz"],
                 "availableScales": [f"%100 ({_('Default')})", "%125", "%150", "%175", "%200"]
@@ -401,8 +404,9 @@ class DisplayView(QWidget):
         self.card_color.add_separator()
 
         # HDR Toggle
-        self.sw_hdr = ToggleSwitch(curr_disp.get("hdr", False), theme=self.theme)
-        self.sw_hdr.toggled.connect(lambda c: self._get_current_display().update({"hdr": c}))
+        is_hdr_on = bool(config.get("display.hdr", curr_disp.get("hdr", False)))
+        self.sw_hdr = ToggleSwitch(is_hdr_on, theme=self.theme)
+        self.sw_hdr.toggled.connect(self._on_toggle_hdr)
         self.row_hdr = SettingRow(
             _("HDR"),
             _("10-bit deep color and high dynamic range support"),
@@ -759,21 +763,33 @@ class DisplayView(QWidget):
 
         if hasattr(self, "sw_night"):
             self.sw_night.blockSignals(True)
-            nl = curr.get("nightLight", brightness_service.night_light_enabled)
+            nl = curr.get("nightLight", bool(config.get("display.nightLight", brightness_service.night_light_enabled)))
             self.sw_night.setChecked(nl)
             self.sw_night.blockSignals(False)
             if hasattr(self, "row_temp"):
                 self.row_temp.setVisible(nl)
 
+        if hasattr(self, "temp_slider"):
+            self.temp_slider.blockSignals(True)
+            temp_k = curr.get("nightLightTemp", int(config.get("display.nightLightTemp", brightness_service.night_light_temp)))
+            val = max(20, min(90, (temp_k - 2500) // 50))
+            self.temp_slider.setValue(val)
+            self.temp_slider.blockSignals(False)
+            if hasattr(self, "temp_badge"):
+                self.temp_badge.setText(f"{temp_k}K")
+
         if hasattr(self, "sw_hdr"):
             self.sw_hdr.blockSignals(True)
-            self.sw_hdr.setChecked(curr.get("hdr", False))
+            hdr_on = curr.get("hdr", bool(config.get("display.hdr", False)))
+            self.sw_hdr.setChecked(hdr_on)
             self.sw_hdr.blockSignals(False)
 
         if hasattr(self, "val_hw_port"):
             self.val_hw_port.setText(curr.get("port", "eDP-1"))
         if hasattr(self, "val_hw_profile"):
-            self.val_hw_profile.setText(curr.get("colorProfile", "sRGB IEC61966-2.1"))
+            hdr_on = curr.get("hdr", bool(config.get("display.hdr", False)))
+            default_prof = "BT.2020 Wide Color Gamut (HDR10)" if hdr_on else "sRGB IEC61966-2.1"
+            self.val_hw_profile.setText(curr.get("colorProfile", default_prof))
 
     def _on_display_selected(self, disp_id: str):
         self.selected_disp_id = disp_id
@@ -793,9 +809,13 @@ class DisplayView(QWidget):
         self.canvas.update()
 
     def _on_toggle_night_light(self, checked: bool):
-        brightness_service.set_night_light(checked, self.night_light_temp * 50 + 2500)
+        temp_k = self.night_light_temp * 50 + 2500
+        brightness_service.set_night_light(checked, temp_k)
         curr = self._get_current_display()
         curr["nightLight"] = checked
+        curr["nightLightTemp"] = temp_k
+        config.set("display.nightLight", checked)
+        config.set("display.nightLightTemp", temp_k)
         if hasattr(self, "row_temp"):
             self.row_temp.setVisible(checked)
 
@@ -807,6 +827,23 @@ class DisplayView(QWidget):
 
     def _on_temp_changed(self, v: int):
         self.night_light_temp = v
+        temp_k = v * 50 + 2500
         if hasattr(self, "temp_badge"):
-            self.temp_badge.setText(f"{v * 50 + 2500}K")
-        brightness_service.set_night_light(True, v * 50 + 2500)
+            self.temp_badge.setText(f"{temp_k}K")
+        curr = self._get_current_display()
+        curr["nightLightTemp"] = temp_k
+        config.set("display.nightLightTemp", temp_k)
+        # Anlık canlı güncelleme: Gece ışığı açıkken kaydırıcı hareket ettiği anda ekran güncellenir
+        if hasattr(self, "sw_night") and self.sw_night.isChecked():
+            brightness_service.set_night_light(True, temp_k)
+
+    def _on_toggle_hdr(self, checked: bool):
+        brightness_service.set_hdr(checked)
+        curr = self._get_current_display()
+        curr["hdr"] = checked
+        prof = "BT.2020 Wide Color Gamut (HDR10)" if checked else "sRGB IEC61966-2.1"
+        curr["colorProfile"] = prof
+        curr["colorDepth"] = "10-bit (Deep Color)" if checked else "8-bit (Standard Color)"
+        if hasattr(self, "val_hw_profile"):
+            self.val_hw_profile.setText(prof)
+        config.set("display.hdr", checked)

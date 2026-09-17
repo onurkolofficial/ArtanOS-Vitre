@@ -10,7 +10,7 @@
  *   PING                    — Responds with PONG
  */
 
-#define _POSIX_C_SOURCE 200112L
+#define _GNU_SOURCE
 #include "arvit.h"
 
 #include <errno.h>
@@ -32,7 +32,7 @@
 #define CTRL_SOCK_NAME "arvit.sock"
 
 static int
-create listening_socket(const char *path)
+create_listening_socket(const char *path)
 {
 	unlink(path);
 
@@ -85,9 +85,20 @@ static void
 reload_cursor_theme(struct arvit_server *server,
 	const char *theme, int size)
 {
-	char theme_full[256];
-	snprintf(theme_full, sizeof(theme_full), "%s_%d",
-		theme ? theme : "Adwaita", size);
+	char cand_full[256];
+	snprintf(cand_full, sizeof(cand_full), "%s_%d",
+		theme ? theme : "vitre_dark", size);
+
+	const char *cands[8];
+	int ncands = 0;
+	cands[ncands++] = cand_full;
+	if (theme) {
+		cands[ncands++] = theme;
+	}
+	cands[ncands++] = "vitre_dark_24";
+	cands[ncands++] = "vitre_dark";
+	cands[ncands++] = "default";
+	cands[ncands++] = "Adwaita";
 
 	char theme_path[512];
 	const char *search_dirs[4] = { NULL };
@@ -109,17 +120,25 @@ reload_cursor_theme(struct arvit_server *server,
 
 	const char *found_path = NULL;
 	const char *found_dir = NULL;
-	for (int i = 0; i < nsearch && search_dirs[i]; i++) {
-		snprintf(theme_path, sizeof(theme_path),
-			"%s/%s/cursors", search_dirs[i], theme_full);
-		char check[600];
-		snprintf(check, sizeof(check), "%s/left_ptr", theme_path);
-		FILE *f = fopen(check, "r");
-		if (f) {
-			fclose(f);
-			found_path = theme_path;
-			found_dir = search_dirs[i];
-			break;
+	const char *found_theme = NULL;
+	for (int c = 0; c < ncands && !found_path; c++) {
+		for (int i = 0; i < nsearch && search_dirs[i]; i++) {
+			snprintf(theme_path, sizeof(theme_path),
+				"%s/%s/cursors", search_dirs[i], cands[c]);
+			char check[600];
+			snprintf(check, sizeof(check), "%s/left_ptr", theme_path);
+			FILE *f = fopen(check, "r");
+			if (!f) {
+				snprintf(check, sizeof(check), "%s/default", theme_path);
+				f = fopen(check, "r");
+			}
+			if (f) {
+				fclose(f);
+				found_path = theme_path;
+				found_dir = search_dirs[i];
+				found_theme = cands[c];
+				break;
+			}
 		}
 	}
 
@@ -130,22 +149,17 @@ reload_cursor_theme(struct arvit_server *server,
 	}
 
 	/* Create new cursor manager */
-	if (found_path) {
+	if (found_path && found_theme) {
 		wlr_log(WLR_INFO,
 			"control: cursor reload theme=%s size=%d path=%s",
-			theme_full, size, found_path);
-		/*
-		 * wlr_xcursor_manager_create() expects a *theme name*,
-		 * not a directory path.  Set XCURSOR_PATH so that
-		 * libxcursor searches the correct parent directory.
-		 */
+			found_theme, size, found_path);
 		setenv("XCURSOR_PATH", found_dir, 1);
 		server->cursor_mgr = wlr_xcursor_manager_create(
-			theme_full, size);
+			found_theme, size);
 	} else {
 		wlr_log(WLR_INFO,
-			"control: cursor theme '%s' not found, "
-			"using default (Adwaita)", theme_full);
+			"control: cursor theme not found, "
+			"using default", NULL);
 		server->cursor_mgr = wlr_xcursor_manager_create(
 			NULL, size);
 	}

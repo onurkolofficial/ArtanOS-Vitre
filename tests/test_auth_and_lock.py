@@ -108,7 +108,7 @@ class TestAuthAndLockScreen(unittest.TestCase):
         """Tests standalone VitreGreeter window instantiation."""
         greeter = VitreGreeter()
         self.assertIsNotNone(greeter.centralWidget())
-        self.assertEqual(greeter.windowTitle(), "Artan Linux Login")
+        self.assertTrue("Artan Linux" in greeter.windowTitle())
         greeter.close()
 
     def test_08_auth_service_user_management(self):

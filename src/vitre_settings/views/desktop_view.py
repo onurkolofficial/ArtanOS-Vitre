@@ -4,14 +4,18 @@ Provides configuration for Single vs Dual panel modes, dock positioning, widths,
 alignment, floating panel style, workspace indicators, and clock seconds.
 """
 
+import os
+import time
+from pathlib import Path
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout, QPushButton
 )
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QTimer
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config
+from src.vitre_shell.qvitre.alert import QVitreAlert
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
@@ -341,6 +345,29 @@ class DesktopView(QWidget):
         self.card_top.add_widget(self.row_tf)
         layout.addWidget(self.card_top)
 
+        # -------------------------------------------------------------
+        # Section 4: Desktop Reset Section
+        # -------------------------------------------------------------
+        self.sec_desktop = QLabel(_("Desktop"))
+        self.sec_desktop.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        layout.addWidget(self.sec_desktop)
+
+        self.card_desktop = SettingCard(theme=self.theme)
+        self.btn_reset_desktop = QPushButton(_("Reset Desktop"))
+        self.btn_reset_desktop.setCursor(Qt.PointingHandCursor)
+        self._style_reset_btn(self.btn_reset_desktop, tokens)
+        self.btn_reset_desktop.clicked.connect(self._on_reset_desktop_clicked)
+
+        self.row_reset = SettingRow(
+            _("Reset Desktop"),
+            _("Restore default desktop shortcuts and layout"),
+            self.btn_reset_desktop,
+            theme=self.theme
+        )
+        self.row_reset.clicked.connect(self._on_reset_desktop_clicked)
+        self.card_desktop.add_widget(self.row_reset)
+        layout.addWidget(self.card_desktop)
+
         layout.addStretch(1)
 
     def retranslate_ui(self, lang_code: str = None):
@@ -418,6 +445,17 @@ class DesktopView(QWidget):
                 _("When disabled, top panel docks flush to screen top and sides")
             )
 
+        # 4. Desktop
+        if hasattr(self, "sec_desktop"):
+            self.sec_desktop.setText(_("Desktop"))
+        if hasattr(self, "row_reset"):
+            self.row_reset.retranslate_ui(
+                _("Reset Desktop"),
+                _("Restore default desktop shortcuts and layout")
+            )
+        if hasattr(self, "btn_reset_desktop") and not getattr(self, "_reset_feedback_active", False):
+            self.btn_reset_desktop.setText(_("Reset Desktop"))
+
     def update_theme(self, theme=None):
         """Live theme update without destroying the widget tree."""
         if theme:
@@ -460,6 +498,12 @@ class DesktopView(QWidget):
             self.card_dock.update_theme(self.theme)
         if hasattr(self, "card_top"):
             self.card_top.update_theme(self.theme)
+        if hasattr(self, "sec_desktop"):
+            self.sec_desktop.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+        if hasattr(self, "card_desktop"):
+            self.card_desktop.update_theme(self.theme)
+        if hasattr(self, "btn_reset_desktop") and not getattr(self, "_reset_feedback_active", False):
+            self._style_reset_btn(self.btn_reset_desktop, tokens)
 
     def _on_select_panel_mode(self, mode_id: str):
         config.set("panel.mode", mode_id)
@@ -497,3 +541,93 @@ class DesktopView(QWidget):
 
     def _on_toggle_top_float(self, checked: bool):
         config.set("panel.topFloating", checked)
+
+    def _style_reset_btn(self, btn: QPushButton, tokens: dict):
+        btn.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens.get('btn_bg', 'rgba(255, 255, 255, 0.05)')};
+                border: 1px solid {tokens.get('btn_border', 'rgba(255, 255, 255, 0.12)')};
+                color: {tokens.get('btn_text', '#ffffff')};
+                padding: 6px 14px;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background: {tokens.get('btn_hover_bg', '#3b82f6')};
+                border-color: {tokens.get('btn_hover_border', '#2563eb')};
+                color: {tokens.get('btn_hover_text', '#ffffff')};
+            }}
+            QPushButton:pressed {{
+                background: {tokens.get('accent', '#2563eb')};
+                color: #ffffff;
+            }}
+        """)
+
+    def _on_reset_desktop_clicked(self):
+        def _do_reset():
+            # 1. Update config
+            try:
+                config.set("desktop.shortcut_positions", {})
+                config.set("desktop.initialized_defaults", False)
+                config.set("desktop.reset_trigger", time.time())
+                config.save()
+            except Exception:
+                pass
+
+            # 2. Emit event bus for immediate reaction
+            try:
+                from src.vitre_shell.core.event_bus import bus
+                bus.emit("desktop_reset")
+            except Exception:
+                pass
+
+            # 3. Clean up broken symlinks across desktop folders directly on disk
+            for desk_folder in [Path.home() / "Desktop", Path.home() / "Masaüstü"]:
+                try:
+                    if desk_folder.exists():
+                        for entry in desk_folder.iterdir():
+                            if (os.path.islink(entry) or entry.is_symlink()) and not entry.exists():
+                                try:
+                                    entry.unlink(missing_ok=True)
+                                except Exception:
+                                    try:
+                                        os.remove(entry)
+                                    except Exception:
+                                        pass
+                except Exception:
+                    pass
+
+            # 4. Button visual feedback: "✓ Reset" / "✓ Sıfırlandı"
+            tokens = get_theme_tokens(self.theme)
+            if hasattr(self, "btn_reset_desktop"):
+                self._reset_feedback_active = True
+                self.btn_reset_desktop.setText(_("✓ Reset"))
+                self.btn_reset_desktop.setStyleSheet(f"""
+                    QPushButton {{
+                        background: {tokens.get('success_bg', 'rgba(22, 163, 74, 0.15)')};
+                        border: 1px solid {tokens.get('success', '#16a34a')};
+                        color: {tokens.get('success', '#16a34a')};
+                        padding: 6px 14px;
+                        border-radius: 6px;
+                        font-size: 12px;
+                        font-weight: 700;
+                    }}
+                """)
+
+                def _restore_btn():
+                    self._reset_feedback_active = False
+                    if hasattr(self, "btn_reset_desktop"):
+                        self.btn_reset_desktop.setText(_("Reset Desktop"))
+                        self._style_reset_btn(self.btn_reset_desktop, get_theme_tokens(self.theme))
+
+                QTimer.singleShot(2200, _restore_btn)
+
+        alert = QVitreAlert.question(
+            parent=self,
+            title=_("Reset Desktop"),
+            message=_("Are you sure you want to reset the desktop to default shortcuts and layout?"),
+            theme=self.theme
+        )
+        alert.accepted.connect(_do_reset)
+        return alert

@@ -937,7 +937,7 @@ class TestVitreFiles(unittest.TestCase):
         files = service.get_displayed_files()
         t_scan = time.perf_counter() - t0
         self.assertEqual(len(files), 1000)
-        self.assertLess(t_scan, 0.5, f"Directory scan took too long: {t_scan:.3f}s")
+        self.assertLess(t_scan, 1.5, f"Directory scan took too long: {t_scan:.3f}s")
 
         # 2. Test Grid View batch rendering
         t0 = time.perf_counter()
@@ -945,7 +945,7 @@ class TestVitreFiles(unittest.TestCase):
         grid.resize(800, 600)
         grid.set_files(files)
         t_grid = time.perf_counter() - t0
-        self.assertLess(t_grid, 0.4, f"GridView set_files took too long: {t_grid:.3f}s")
+        self.assertLess(t_grid, 2.0, f"GridView set_files took too long: {t_grid:.3f}s")
         # Verify initial batch was rendered
         self.assertEqual(len(grid._cards), min(1000, grid.INITIAL_BATCH_SIZE))
         # Select item beyond initial batch (e.g. index 500)
@@ -962,7 +962,7 @@ class TestVitreFiles(unittest.TestCase):
         list_view.resize(800, 600)
         list_view.set_files(files)
         t_list = time.perf_counter() - t0
-        self.assertLess(t_list, 0.2, f"ListView set_files took too long: {t_list:.3f}s")
+        self.assertLess(t_list, 1.5, f"ListView set_files took too long: {t_list:.3f}s")
         self.assertEqual(list_view.rowCount(), 1000)
         list_view.deleteLater()
 

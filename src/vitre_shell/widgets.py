@@ -83,8 +83,11 @@ from src.vitre_shell.components.launcher import (
     Launcher,
 )
 from src.vitre_shell.components.osd import OSD
+from src.vitre_shell.components.night_light import NightLightOverlay
 
 __all__ = [
+    # Night Light
+    "NightLightOverlay",
     # Common & Utilities
     "_extract_drag_paths",
     "ClickableIconLabel",

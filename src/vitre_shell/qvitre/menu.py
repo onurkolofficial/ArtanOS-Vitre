@@ -125,6 +125,14 @@ class QVitreMenu(QMenu):
             except Exception:
                 pass
 
+        # Subscribe to night light and HDR events to update warmth dynamically while open
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("night_light_changed", self._on_night_light_updated)
+            bus.subscribe("hdr_changed", self._on_night_light_updated)
+        except Exception:
+            pass
+
         target_pos = self.pos()
         start_pos = QPoint(target_pos.x(), target_pos.y() - 6)
         self.move(start_pos)
@@ -154,12 +162,22 @@ class QVitreMenu(QMenu):
     def hideEvent(self, event):
         super().hideEvent(event)
         try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.unsubscribe("night_light_changed", self._on_night_light_updated)
+            bus.unsubscribe("hdr_changed", self._on_night_light_updated)
+        except Exception:
+            pass
+        try:
             from src.vitre_shell.services.cursor_service import cursor_service
             if not cursor_service.is_animating:
                 while QApplication.overrideCursor() is not None:
                     QApplication.restoreOverrideCursor()
         except Exception:
             pass
+
+    def _on_night_light_updated(self, *args, **kwargs):
+        if self.isVisible():
+            self.update()
 
     def paintEvent(self, event):
         """
@@ -207,6 +225,38 @@ class QVitreMenu(QMenu):
 
         # Let QMenu draw items on top
         super().paintEvent(event)
+
+        # Apply Night Light & HDR warm filter over the entire context menu surface
+        try:
+            from src.vitre_shell.services.brightness import brightness_service
+            nl_on = getattr(brightness_service, "night_light_enabled", False)
+            hdr_on = getattr(brightness_service, "hdr_enabled", False)
+            if nl_on or hdr_on:
+                overlay_p = QPainter(self)
+                overlay_p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+                path = QPainterPath()
+                path.addRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 12.0, 12.0)
+                overlay_p.setClipPath(path)
+
+                if nl_on:
+                    temp_k = getattr(brightness_service, "night_light_temp", 4500)
+                    factor = max(0.0, min(1.0, (6500.0 - float(temp_k)) / 4000.0))
+                    if factor > 0.01:
+                        r = 255
+                        g = max(110, int(195 - factor * 75))
+                        b = max(15, int(130 - factor * 105))
+                        alpha = max(5, int(factor * 92))
+                        amber_tint = QColor(r, g, b, alpha)
+                        overlay_p.fillPath(path, QBrush(amber_tint))
+
+                if hdr_on:
+                    hdr_tint = QColor(10, 160, 255, 10)
+                    overlay_p.fillPath(path, QBrush(hdr_tint))
+
+                overlay_p.end()
+        except Exception:
+            pass
 
     def addMenu(self, title_or_menu):
         if isinstance(title_or_menu, str):

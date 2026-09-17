@@ -13,8 +13,8 @@ export MOZ_ENABLE_WAYLAND=1
 # Cursor Theme (read from Vitre config, export for Arvit compositor)
 # ------------------------------------------------------------------------------
 VITRE_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/vitre/config.json"
-CURSOR_THEME="vitre_dark"
-CURSOR_SIZE=28
+CURSOR_THEME="vitre_dark_24"
+CURSOR_SIZE=24
 if [ -f "$VITRE_CFG" ]; then
   # Config JSON has nested format: "cursor": {"theme": "...", "size": ...}
   # Extract using jq if available, fall back to grep
@@ -176,8 +176,10 @@ for cand in $CANDIDATES; do
       [ -S "$f" ] && export WAYLAND_DISPLAY=$(basename "$f") && break
     done
     echo "[$(date)] Başarılı! WAYLAND_DISPLAY=$WAYLAND_DISPLAY (Compositor: $cand)" >> "$LOG"
-    # Always launch Vitre Desktop autostart once WAYLAND_DISPLAY is confirmed active!
-    "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
+    # Launch autostart if not already running (Arvit handles it via -s, other compositors via this fallback)
+    if ! pgrep -f "vitre_shell/main.py" >/dev/null 2>&1; then
+      "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
+    fi
     _SESS_START=$(date +%s)
     wait "$PID"
     _SESS_END=$(date +%s)

@@ -43,6 +43,7 @@ bluez
 bluez-tools
 curl
 wget
+jq
 
 # Audio Subsystem (PipeWire)
 # NOT: pavucontrol bilerek yok — ses kontrolü Vitre Ayarlar / Hızlı Ayarlar üzerinden yapılır.
@@ -57,11 +58,12 @@ upower
 brightnessctl
 power-profiles-daemon
 
-# Wayland Background Renderer
+# Wayland Background Renderer & Screen Recorder
 swaybg
+wf-recorder
 
 # Arvit compositor runtime dependencies
-libwlroots-0.18-0
+libwlroots-0.18
 libwayland-server0
 libwayland-client0
 libxkbcommon0
@@ -75,11 +77,15 @@ libegl1
 # X11 yedeği (Wayland compositor çökerse masaüstü yine de açılır)
 xvfb
 
-# Native shell runtime (PySide6 — Debian ships it split per Qt module)
+# Native shell runtime (PySide6 & Qt6 Wayland QPA Plugins)
+qt6-wayland
+qt6-qpa-plugins
 python3-pyside6.qtcore
 python3-pyside6.qtgui
 python3-pyside6.qtwidgets
 python3-pyside6.qtsvg
+python3-pyside6.qtopengl
+python3-pyside6.qtmultimedia
 
 # Fonts & Theming
 fonts-inter

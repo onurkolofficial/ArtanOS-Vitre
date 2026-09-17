@@ -167,7 +167,7 @@ make iso
 ### Derleme Süreci Özeti
 
 1. `live-build`, Debian 13 Trixie temel sistemini kurar (`debootstrap`).
-2. `package-list.chroot` içindeki bağımlılıkları yükler (Python 3, PySide6, PipeWire, NetworkManager, Arvit). İmajı sade tutmak için önerilen/isteğe bağlı paketler kapalıdır (`--apt-recommends false --apt-suggests false`).
+2. `package-list.chroot` içindeki bağımlılıkları yükler (Python 3, PySide6, PipeWire, NetworkManager, Arvit). İmajı sade tutmak için önerilen paketler kapalıdır (`--apt-recommends false`).
 3. `dist/` içindeki 7 adet Vitre DE `.deb` paketini canlı sisteme kurar.
 4. GRUB2 temasını, Plymouth açılış animasyonunu ve duvar kağıtlarını sisteme entegre eder.
 5. Kök dosya sistemini SquashFS formatında sıkıştırarak önyüklenebilir ISO üretir.

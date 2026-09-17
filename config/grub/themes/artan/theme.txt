@@ -4,17 +4,17 @@
 
 # Canvas Settings
 desktop-image: "background.png"
-desktop-color: "#0f172a"
+desktop-color: "#0c121e"
 title-text: ""
 
 # ---------------------------------------------------------------------------
-# Frosted Glass Boot Menu Card (Top-aligned inside background box)
+# Frosted Glass Boot Menu Card (Centered inside 720x440 frosted glass card)
 # ---------------------------------------------------------------------------
 + boot_menu {
-    left = 12%
-    top = 26%
-    width = 76%
-    height = 46%
+    left = 50%-330
+    top = 50%-190
+    width = 660
+    height = 340
 
     # Modern 34px item height layout with clean spacing
     item_height = 34
@@ -33,14 +33,14 @@ title-text: ""
 }
 
 # ---------------------------------------------------------------------------
-# Timeout Notification & Countdown
+# Timeout Notification & Countdown (Positioned inside frosted glass card)
 # ---------------------------------------------------------------------------
 + label {
     id = "__timeout__"
     text = "Booting automatically in %d seconds..."
-    top = 86%
-    left = 50%-300
-    width = 600
+    top = 50%+185
+    left = 50%-330
+    width = 660
     height = 24
     align = "center"
     color = "#38bdf8"

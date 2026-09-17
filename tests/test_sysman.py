@@ -214,8 +214,36 @@ class TestSystemManager(unittest.TestCase):
         self.assertEqual(container.app_id, "vitre-sysman")
         self.assertEqual(container.title, "Sistem Yöneticisi")
         self.assertIsNotNone(container.content_widget)
-
         content.collector.stop()
+
+    def test_desktop_execs_and_autostart(self):
+        """Verify collector samples autostart entries and desktop execs."""
+        import tempfile
+        from pathlib import Path
+        from src.vitre_sysman.autostart import USER_DIR_ENV
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            test_desktop = Path(tmp_dir) / "test_app.desktop"
+            test_desktop.write_text(
+                "[Desktop Entry]\nType=Application\nName=Test App\nExec=/usr/bin/test-app\nComment=Test description\nHidden=false\n",
+                encoding="utf-8"
+            )
+            old_env = os.environ.get(USER_DIR_ENV)
+            os.environ[USER_DIR_ENV] = tmp_dir
+            try:
+                entries = self.collector.sample_autostart()
+                self.assertTrue(any(e["name"] == "Test App" and e["enabled"] is True for e in entries))
+
+                # Test toggle disable
+                ok = self.collector.set_autostart_enabled("test_app.desktop", False)
+                self.assertTrue(ok)
+                entries_after = self.collector.sample_autostart()
+                self.assertTrue(any(e["name"] == "Test App" and e["enabled"] is False for e in entries_after))
+            finally:
+                if old_env:
+                    os.environ[USER_DIR_ENV] = old_env
+                else:
+                    os.environ.pop(USER_DIR_ENV, None)
 
 
 if __name__ == "__main__":

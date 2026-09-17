@@ -211,6 +211,9 @@ class SvgIconHelper:
         "display": '<svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="8" x2="16" y1="21" y2="21" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" x2="12" y1="17" y2="21" stroke="{stroke}" stroke-width="2"/></svg>',
         "record": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="{fill}" stroke="{stroke}" stroke-width="1"/></svg>',
         "screenshot": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
+        "camera-video": '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><polygon points="16 10 21 6.5 21 17.5 16 14" fill="{fill}" fill-opacity="0.85" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="12" r="2.6" fill="#ef4444" stroke="#ffffff" stroke-width="1.2"/></svg>',
+        "camera": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3" fill="{fill}" fill-opacity="0.75" stroke="{stroke}" stroke-width="1.8"/></svg>',
+        "screencast": '<svg viewBox="0 0 24 24"><rect width="18" height="13" x="3" y="3" rx="2" fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2"/><line x1="8" x2="16" y1="20" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" x2="12" y1="16" y2="20" stroke="{stroke}" stroke-width="2"/><circle cx="12" cy="9.5" r="3" fill="#ef4444" stroke="#ffffff" stroke-width="1.2"/></svg>',
         "folder_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="14" x2="15" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "file_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="18" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="15" x2="15" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "store": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 10a4 4 0 0 1-8 0"/></svg>',
@@ -407,6 +410,23 @@ class SvgIconHelper:
         "vitre-store": "store",
         "vitre-files": "folder",
         "vitre-sysman": "sysman",
+        "vitre-scsaver": "camera-video",
+        "scsaver": "camera-video",
+        "camera-video": "camera-video",
+        "camera_video": "camera-video",
+        "screencast": "camera-video",
+        "screen-recorder": "camera-video",
+        "screen_recorder": "camera-video",
+        "screen-recording": "camera-video",
+        "screen_recording": "camera-video",
+        "recorder": "camera-video",
+        "media-record": "record",
+        "accessories-screenshot": "screenshot",
+        "org.gnome.Screenshot": "screenshot",
+        "applets-screenshooter": "screenshot",
+        "screenshot": "screenshot",
+        "camera": "camera",
+        "camera-photo": "camera",
         "sysman": "sysman",
         "system-manager": "sysman",
         "system_manager": "sysman",
@@ -503,6 +523,9 @@ class SvgIconHelper:
         "zap": ["application-x-executable", "system-run", "utilities-terminal"],
         "app": ["application-x-executable", "application-default-icon", "system-run"],
         "sysman": ["utilities-system-monitor", "gnome-system-monitor", "system-monitor", "task-manager", "sysman", "vitre-sysman"],
+        "camera-video": ["camera-video", "screencast", "screen-recorder", "media-record", "video-camera", "camera-video-symbolic"],
+        "camera": ["camera-photo", "camera", "accessories-screenshot", "camera-photo-symbolic"],
+        "screenshot": ["accessories-screenshot", "org.gnome.Screenshot", "applets-screenshooter", "screenshot", "camera-photo"],
     }
 
     # ----------------------------------------------------------------------- #
@@ -545,6 +568,9 @@ class SvgIconHelper:
                 "zap": "#38bdf8",
                 "store": "#38bdf8",
                 "sysman": "#38bdf8",
+                "camera-video": "#f43f5e",
+                "camera": "#0ea5e9",
+                "screencast": "#38bdf8",
             }
         },
         "vitre-neon": {
@@ -575,6 +601,9 @@ class SvgIconHelper:
                 "zap": "#fee440",
                 "store": "#00f5d4",
                 "sysman": "#c084fc",
+                "camera-video": "#ff007f",
+                "camera": "#00f5d4",
+                "screencast": "#00f5d4",
             }
         },
         "vitre-pastel": {
@@ -605,6 +634,9 @@ class SvgIconHelper:
                 "zap": "#c084fc",
                 "store": "#93c5fd",
                 "sysman": "#a78bfa",
+                "camera-video": "#fb7185",
+                "camera": "#93c5fd",
+                "screencast": "#fcd34d",
             }
         }
     }
@@ -1251,6 +1283,43 @@ class SvgIconHelper:
         elif name == "chevron_right":
             p.setPen(QPen(c, 2.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawPolyline([QPointF(9 * scale, 18 * scale), QPointF(15 * scale, 12 * scale), QPointF(9 * scale, 6 * scale)])
+        elif name in ("record", "rec"):
+            p.setBrush(QBrush(c))
+            p.setPen(Qt.NoPen)
+            p.drawEllipse(QRectF(6 * scale, 6 * scale, 12 * scale, 12 * scale))
+        elif name == "pause":
+            p.setBrush(QBrush(c))
+            p.setPen(Qt.NoPen)
+            p.drawRoundedRect(QRectF(6 * scale, 5 * scale, 4 * scale, 14 * scale), 1 * scale, 1 * scale)
+            p.drawRoundedRect(QRectF(14 * scale, 5 * scale, 4 * scale, 14 * scale), 1 * scale, 1 * scale)
+        elif name == "stop":
+            p.setBrush(QBrush(c))
+            p.setPen(Qt.NoPen)
+            p.drawRoundedRect(QRectF(6 * scale, 6 * scale, 12 * scale, 12 * scale), 2 * scale, 2 * scale)
+        elif name in ("camera", "camera-photo", "screenshot"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(3 * scale, 7 * scale, 18 * scale, 13 * scale), 2.5 * scale, 2.5 * scale)
+            p.drawEllipse(QRectF(8.5 * scale, 10.5 * scale, 7 * scale, 7 * scale))
+            p.drawLine(QPointF(8 * scale, 7 * scale), QPointF(9.5 * scale, 4.5 * scale))
+            p.drawLine(QPointF(9.5 * scale, 4.5 * scale), QPointF(14.5 * scale, 4.5 * scale))
+            p.drawLine(QPointF(14.5 * scale, 4.5 * scale), QPointF(16 * scale, 7 * scale))
+        elif name in ("video", "screen_recording", "camera-video", "camera_video", "screencast", "screen-recorder", "screen_recorder", "vitre-scsaver", "scsaver", "recorder"):
+            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(3 * scale, 6 * scale, 12 * scale, 12 * scale), 2 * scale, 2 * scale)
+            poly = [QPointF(15 * scale, 10 * scale), QPointF(21 * scale, 6.5 * scale),
+                    QPointF(21 * scale, 17.5 * scale), QPointF(15 * scale, 14 * scale)]
+            p.setBrush(QBrush(c))
+            p.drawPolygon(poly)
+            p.setBrush(QBrush(QColor("#ef4444")))
+            p.drawEllipse(QRectF(7 * scale, 10 * scale, 4 * scale, 4 * scale))
+        elif name in ("crop", "selection", "area"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawLine(QPointF(6 * scale, 2 * scale), QPointF(6 * scale, 18 * scale))
+            p.drawLine(QPointF(6 * scale, 18 * scale), QPointF(22 * scale, 18 * scale))
+            p.drawLine(QPointF(18 * scale, 22 * scale), QPointF(18 * scale, 6 * scale))
+            p.drawLine(QPointF(18 * scale, 6 * scale), QPointF(2 * scale, 6 * scale))
         else:
             # Universal modern squircle app tile with subtle gradient
             from PySide6.QtGui import QLinearGradient

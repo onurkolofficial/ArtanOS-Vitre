@@ -14,6 +14,12 @@ from typing import Dict, List, Any, Optional
 
 from PySide6.QtCore import QThread, Signal, QMutex, QMutexLocker
 
+try:
+    import psutil
+    _HAS_PSUTIL = True
+except ImportError:
+    _HAS_PSUTIL = False
+
 # Win32 ctypes fallback structures
 if sys.platform == "win32":
     import ctypes
@@ -60,6 +66,7 @@ class SystemMetricsCollector(QThread):
         self._prev_linux_stat = None
         self._cached_gpu_info = None
         self._cached_cpu_model = None
+        self._cached_desktop_execs = None
 
     def set_native_app_provider(self, fn):
         """Registers the native (embedded) application provider."""
@@ -153,7 +160,12 @@ class SystemMetricsCollector(QThread):
         cores = os.cpu_count() or 4
         percent = 0.0
 
-        if sys.platform.startswith("linux") and os.path.exists("/proc/stat"):
+        if _HAS_PSUTIL:
+            try:
+                percent = float(psutil.cpu_percent(interval=None))
+            except Exception:
+                percent = 0.0
+        elif sys.platform.startswith("linux") and os.path.exists("/proc/stat"):
             try:
                 with open("/proc/stat", "r") as f:
                     first_line = f.readline()
@@ -217,6 +229,22 @@ class SystemMetricsCollector(QThread):
         return "x86_64 Multi-Core Processor"
 
     def _get_ram_metrics(self) -> Dict[str, Any]:
+        if _HAS_PSUTIL:
+            try:
+                vm = psutil.virtual_memory()
+                sm = psutil.swap_memory()
+                return {
+                    "percent": round(vm.percent, 1),
+                    "total_gb": round(vm.total / (1024**3), 2),
+                    "used_gb": round(vm.used / (1024**3), 2),
+                    "avail_gb": round(vm.available / (1024**3), 2),
+                    "swap_percent": round(sm.percent, 1),
+                    "swap_total_gb": round(sm.total / (1024**3), 2),
+                    "swap_used_gb": round(sm.used / (1024**3), 2),
+                }
+            except Exception:
+                pass
+
         if sys.platform.startswith("linux") and os.path.exists("/proc/meminfo"):
             try:
                 meminfo = {}
@@ -360,6 +388,40 @@ class SystemMetricsCollector(QThread):
         """Collects the list of active processes."""
         processes = []
 
+        if _HAS_PSUTIL:
+            try:
+                for proc in psutil.process_iter(['pid', 'name', 'username', 'cpu_percent', 'memory_info', 'status']):
+                    try:
+                        info = proc.info
+                        pid = int(info['pid'])
+                        name = str(info['name'] or pid)
+                        user = str(info['username'] or 'user')
+                        if ':' in user:
+                            user = user.split(':')[0]
+                        cpu_pct = float(info['cpu_percent'] or 0.0)
+                        mem_bytes = info['memory_info'].rss if info['memory_info'] else 0
+                        mem_mb = round(mem_bytes / (1024.0 * 1024.0), 1)
+                        state_str = "Running"
+                        if hasattr(psutil, "STATUS_ZOMBIE") and info['status'] == psutil.STATUS_ZOMBIE:
+                            state_str = "Zombie"
+                        elif hasattr(psutil, "STATUS_STOPPED") and info['status'] == psutil.STATUS_STOPPED:
+                            state_str = "Stopped"
+                        processes.append({
+                            "pid": pid,
+                            "name": name,
+                            "user": user,
+                            "cpu_percent": round(cpu_pct, 1),
+                            "mem_mb": mem_mb,
+                            "status": state_str,
+                        })
+                    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                        continue
+                if processes:
+                    processes.sort(key=lambda p: p["mem_mb"], reverse=True)
+                    return processes[:250]
+            except Exception:
+                processes = []
+
         if sys.platform.startswith("linux") and os.path.exists("/proc"):
             try:
                 for entry in os.listdir("/proc"):
@@ -385,8 +447,12 @@ class SystemMetricsCollector(QThread):
                                         if line.startswith("VmRSS:"):
                                             mem_mb = round(int(line.split()[1]) / 1024.0, 1)
                                         elif line.startswith("Uid:"):
-                                            uid = line.split()[1]
-                                            user = "user" if uid != "0" else "root"
+                                            uid_val = line.split()[1]
+                                            try:
+                                                import pwd
+                                                user = pwd.getpwuid(int(uid_val)).pw_name
+                                            except Exception:
+                                                user = "root" if uid_val == "0" else "user"
                                         elif line.startswith("State:"):
                                             s = line.split()[1]
                                             state = "Running" if s in ("R", "S") else "Sleeping"
@@ -497,6 +563,43 @@ class SystemMetricsCollector(QThread):
                 continue
         return apps
 
+    def _get_desktop_execs(self) -> Dict[str, str]:
+        """Caches desktop application executable names and icons from system .desktop directories."""
+        if getattr(self, "_cached_desktop_execs", None) is not None:
+            return self._cached_desktop_execs
+
+        exec_map: Dict[str, str] = {}
+        dirs = [
+            "/usr/share/applications",
+            "/usr/local/share/applications",
+            os.path.expanduser("~/.local/share/applications"),
+        ]
+        for d in dirs:
+            if os.path.isdir(d):
+                try:
+                    for entry in os.listdir(d):
+                        if entry.endswith(".desktop"):
+                            p = os.path.join(d, entry)
+                            try:
+                                with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                                    exec_cmd = None
+                                    icon = "app"
+                                    for line in f:
+                                        if line.startswith("Exec=") and exec_cmd is None:
+                                            parts = line.split("=", 1)[1].strip().split()
+                                            if parts:
+                                                exec_cmd = os.path.basename(parts[0]).lower()
+                                        elif line.startswith("Icon="):
+                                            icon = line.split("=", 1)[1].strip()
+                                    if exec_cmd:
+                                        exec_map[exec_cmd] = icon
+                            except Exception:
+                                continue
+                except Exception:
+                    continue
+        self._cached_desktop_execs = exec_map
+        return exec_map
+
     def _filter_active_applications(self, processes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Extracts user-facing applications (GUI apps, terminals, editors, browsers, store, etc.).
 
@@ -527,18 +630,31 @@ class SystemMetricsCollector(QThread):
             "notepad": "file_text",
             "python": "file_code",
             "explorer": "folder",
+            "calamares": "package",
+            "gparted": "harddrive",
+            "thunderbird": "mail",
+            "audacious": "music",
+            "mpv": "video",
+            "pavucontrol": "volume",
+            "htop": "activity",
+            "evince": "file_doc",
         }
 
+        desktop_execs = self._get_desktop_execs()
         seen_names = {str(a.get("name", "")).lower() for a in apps}
         seen_app_ids = {str(a.get("app_id", "")).lower() for a in apps}
         for p in processes:
             name_lower = p["name"].lower()
             matched_icon = None
 
-            for kw, icon in app_keywords.items():
-                if kw in name_lower:
-                    matched_icon = icon
-                    break
+            # Check installed .desktop executable match first
+            if name_lower in desktop_execs:
+                matched_icon = desktop_execs[name_lower]
+            else:
+                for kw, icon in app_keywords.items():
+                    if kw in name_lower:
+                        matched_icon = icon
+                        break
 
             if matched_icon and name_lower not in seen_names and name_lower not in seen_app_ids:
                 seen_names.add(name_lower)
@@ -571,8 +687,10 @@ class SystemMetricsCollector(QThread):
                     timeout=2
                 )
                 if res.returncode == 0:
-                    for line in res.stdout.splitlines()[:60]:
+                    for line in res.stdout.splitlines()[:250]:
                         parts = line.split(None, 4)
+                        if parts and parts[0] in ("●", "*"):
+                            parts = parts[1:]
                         if len(parts) >= 5:
                             unit = parts[0].replace(".service", "")
                             active = parts[2]

@@ -81,6 +81,14 @@ class ServiceBridge(QObject):
     def set_brightness(self, value: int, show_osd: bool = False):
         brightness_service.set_brightness(value, show_osd=show_osd)
 
+    def toggle_night_light(self) -> bool:
+        new_state = not brightness_service.night_light_enabled
+        brightness_service.set_night_light(new_state)
+        return new_state
+
+    def set_night_light(self, enabled: bool, temp_k: int = None):
+        brightness_service.set_night_light(enabled, temp_k)
+
     def toggle_wifi(self):
         network_service.toggle_wifi()
 
@@ -177,6 +185,10 @@ class ServiceBridge(QObject):
                 },
                 "brightness": {
                     "brightness": brightness_service.brightness,
+                    "value": brightness_service.brightness,
+                    "night_light": brightness_service.night_light_enabled,
+                    "night_light_temp": brightness_service.night_light_temp,
+                    "hdr": brightness_service.hdr_enabled,
                 },
                 "wallpaper": {
                     "current": wallpaper_service.current_wallpaper,
@@ -226,7 +238,7 @@ class ServiceBridge(QObject):
     def _wire_bus(self):
         for evt in ("audio_changed", "network_changed", "battery_changed",
                     "brightness_changed", "wallpaper_changed", "notifications_changed",
-                    "bluetooth_changed"):
+                    "bluetooth_changed", "night_light_changed", "hdr_changed"):
             bus.subscribe(evt, self._on_event)
         bus.subscribe("notification_popup", self._on_popup)
         bus.subscribe("notification_progress_update", self._on_progress_update)
@@ -256,3 +268,8 @@ class ServiceBridge(QObject):
 
     def _on_osd(self, data: dict):
         self.osd_show.emit(data)
+
+
+# Backward-compatible alias
+VitreBridge = ServiceBridge
+

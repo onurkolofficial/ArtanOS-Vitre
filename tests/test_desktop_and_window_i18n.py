@@ -250,6 +250,73 @@ class TestDesktopAndWindowI18n(unittest.TestCase):
         self.assertTrue(view.btn_app_align.isEnabled())
         self.assertFalse(view.btn_panel_pos.isEnabled())
 
+    def test_desktop_reset_option_and_i18n(self):
+        """Test Reset Desktop card, button, and i18n in DesktopView."""
+        set_language("tr")
+        view = DesktopView()
+
+        self.assertTrue(hasattr(view, "sec_desktop"))
+        self.assertTrue(hasattr(view, "card_desktop"))
+        self.assertTrue(hasattr(view, "btn_reset_desktop"))
+        self.assertTrue(hasattr(view, "row_reset"))
+
+        self.assertEqual(view.sec_desktop.text(), "Masaüstü")
+        self.assertEqual(view.btn_reset_desktop.text(), "Masaüstünü Sıfırla")
+        self.assertEqual(view.row_reset.raw_title, "Masaüstünü Sıfırla")
+
+        # Switch to English
+        set_language("en")
+        view.retranslate_ui()
+        self.assertEqual(view.sec_desktop.text(), "Desktop")
+        self.assertEqual(view.btn_reset_desktop.text(), "Reset Desktop")
+        self.assertEqual(view.row_reset.raw_title, "Reset Desktop")
+
+    def test_desktop_reset_qvitre_alert(self):
+        """Test that clicking reset desktop opens a QVitreAlert confirmation dialog."""
+        from src.vitre_shell.qvitre.alert import QVitreAlert
+        set_language("tr")
+        view = DesktopView()
+        
+        # Trigger reset
+        alert = view._on_reset_desktop_clicked()
+        self.assertIsInstance(alert, QVitreAlert)
+        self.assertEqual(alert.lbl_title.text(), "Masaüstünü Sıfırla")
+        self.assertIn("varsayılana sıfırlamak istediğinizden emin misiniz?", alert.lbl_msg.text())
+        
+        # Simulate accepting the alert
+        alert.deleteLater()
+        view.deleteLater()
+
+    def test_qvitre_menu_night_light_overlay(self):
+        """Test that QVitreMenu context menus react to night light & HDR and paint correctly."""
+        from src.vitre_shell.qvitre import QVitreMenu
+        from src.vitre_shell.services.brightness import brightness_service
+
+        menu = QVitreMenu("Test Menu")
+        menu.addAction("Action 1")
+        menu.addAction("Action 2")
+
+        # Test initial state
+        brightness_service.set_night_light(True, 3000)
+        brightness_service.set_hdr(True)
+
+        menu.show()
+        menu.repaint()
+
+        # Emit night_light_changed event
+        bus.emit("night_light_changed", {"enabled": True, "temperature": 3500})
+        menu.repaint()
+
+        # Disable
+        brightness_service.set_night_light(False)
+        brightness_service.set_hdr(False)
+        bus.emit("night_light_changed", {"enabled": False, "temperature": 4500})
+        menu.repaint()
+
+        menu.close()
+        menu.deleteLater()
+
 
 if __name__ == "__main__":
     unittest.main()
+

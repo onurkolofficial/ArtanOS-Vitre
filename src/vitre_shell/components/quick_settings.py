@@ -297,7 +297,9 @@ class QuickSettingsFlyout(QFrame):
         self.tile_airplane = QuickTile("airplane", _("Airplane Mode"), _("Off"), False, theme, self)
         self.tile_airplane.clicked.connect(self._toggle_airplane)
 
-        self.tile_night = QuickTile("moon", _("Night Light"), _("Off"), False, theme, self)
+        from src.vitre_shell.services.brightness import brightness_service
+        is_night = getattr(brightness_service, "night_light_enabled", False)
+        self.tile_night = QuickTile("moon", _("Night Light"), _("On") if is_night else _("Off"), is_night, theme, self)
         self.tile_night.clicked.connect(self._toggle_night)
 
         self.tile_power = QuickTile("leaf", _("Power Saver"), _("Off"), False, theme, self)
@@ -559,7 +561,8 @@ class QuickSettingsFlyout(QFrame):
         self.tile_airplane.set_active(not self.tile_airplane.active, _("On") if not self.tile_airplane.active else _("Off"))
 
     def _toggle_night(self):
-        self.tile_night.set_active(not self.tile_night.active, _("On") if not self.tile_night.active else _("Off"))
+        new_state = self.bridge.toggle_night_light()
+        self.tile_night.set_active(new_state, _("On") if new_state else _("Off"))
 
     def _toggle_power_saver(self):
         new_act = not self.tile_power.active
@@ -578,11 +581,12 @@ class QuickSettingsFlyout(QFrame):
         self.tile_mirror.set_active(not self.tile_mirror.active, _("On") if not self.tile_mirror.active else _("Off"))
 
     def _toggle_rec(self):
-        self.tile_rec.set_active(not self.tile_rec.active, _("Recording") if not self.tile_rec.active else _("Off"))
+        self.hide()
+        QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-scsaver --mode record --hud"))
 
     def _take_screenshot(self):
         self.hide()
-        QTimer.singleShot(200, lambda: self.bridge.launch_app("vitre-screenshot"))
+        QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-scsaver --mode screenshot --hud"))
 
     def _on_vol_changed(self, val):
         self.bridge.set_volume(val)
@@ -608,9 +612,11 @@ class QuickSettingsFlyout(QFrame):
         vol = aud.get("volume", 65)
         muted = aud.get("muted", False)
 
-        bright = state.get("brightness", {}).get("value", 80)
+        bright_data = state.get("brightness", {})
+        bright = bright_data.get("value", bright_data.get("brightness", 80))
+        night_on = bright_data.get("night_light", False)
 
-        sig = (wifi_on, ssid, bt_on, vol, muted, bright)
+        sig = (wifi_on, ssid, bt_on, vol, muted, bright, night_on)
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
@@ -618,6 +624,8 @@ class QuickSettingsFlyout(QFrame):
         self.tile_wifi.set_active(wifi_on, ssid if wifi_on else _("Off"))
 
         self.tile_bt.set_active(bt_on, _("On (2 Devices)") if bt_on else _("Off"))
+
+        self.tile_night.set_active(night_on, _("On") if night_on else _("Off"))
 
         self._muted = muted
         self.vol_slider.blockSignals(True)

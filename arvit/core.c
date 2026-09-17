@@ -436,18 +436,29 @@ int main(int argc, char *argv[]) {
 	}
 
 	/*
-	 * Theme directory naming convention:
-	 *   {XCURSOR_THEME}_{XCURSOR_SIZE}/cursors/
-	 * e.g. "vitre_dark_24" when XCURSOR_THEME=vitre_dark XCURSOR_SIZE=24.
-	 *
-	 * Search order:
-	 *   1. /usr/share/icons/{theme}_{size}/cursors/
-	 *   2. ~/.local/share/icons/{theme}_{size}/cursors/
-	 *   3. Fall back to Adwaita (system default)
+	 * Robust Cursor Theme Resolution:
+	 * Searches candidate theme names in priority order:
+	 *   1. {theme}_{size} (e.g. "vitre_dark_24")
+	 *   2. {theme} (as-is, e.g. "vitre_dark_24" or "vitre_dark")
+	 *   3. "vitre_dark_24"
+	 *   4. "vitre_dark"
+	 *   5. "default"
+	 *   6. "Adwaita"
 	 */
-	char theme_full[256];
-	snprintf(theme_full, sizeof(theme_full), "%s_%d",
-		cursor_theme ? cursor_theme : "Adwaita", cursor_size);
+	char cand_full[256];
+	snprintf(cand_full, sizeof(cand_full), "%s_%d",
+		cursor_theme ? cursor_theme : "vitre_dark", cursor_size);
+
+	const char *cands[8];
+	int ncands = 0;
+	cands[ncands++] = cand_full;
+	if (cursor_theme) {
+		cands[ncands++] = cursor_theme;
+	}
+	cands[ncands++] = "vitre_dark_24";
+	cands[ncands++] = "vitre_dark";
+	cands[ncands++] = "default";
+	cands[ncands++] = "Adwaita";
 
 	char theme_path[512];
 	const char *search_dirs[4] = { NULL };
@@ -471,35 +482,38 @@ int main(int argc, char *argv[]) {
 
 	const char *found_path = NULL;
 	const char *found_dir = NULL;
-	for (int i = 0; i < nsearch && search_dirs[i]; i++) {
-		snprintf(theme_path, sizeof(theme_path), "%s/%s/cursors",
-			search_dirs[i], theme_full);
-		/* Quick check: does left_ptr exist? */
-		char check[600];
-		snprintf(check, sizeof(check), "%s/left_ptr", theme_path);
-		FILE *f = fopen(check, "r");
-		if (f) {
-			fclose(f);
-			found_path = theme_path;
-			found_dir = search_dirs[i];
-			break;
+	const char *found_theme = NULL;
+	for (int c = 0; c < ncands && !found_path; c++) {
+		for (int i = 0; i < nsearch && search_dirs[i]; i++) {
+			snprintf(theme_path, sizeof(theme_path), "%s/%s/cursors",
+				search_dirs[i], cands[c]);
+			/* Quick check: does left_ptr or default exist? */
+			char check[600];
+			snprintf(check, sizeof(check), "%s/left_ptr", theme_path);
+			FILE *f = fopen(check, "r");
+			if (!f) {
+				snprintf(check, sizeof(check), "%s/default", theme_path);
+				f = fopen(check, "r");
+			}
+			if (f) {
+				fclose(f);
+				found_path = theme_path;
+				found_dir = search_dirs[i];
+				found_theme = cands[c];
+				break;
+			}
 		}
 	}
 
-	if (found_path) {
+	if (found_path && found_theme) {
 		wlr_log(WLR_INFO, "Arvit: cursor theme=%s size=%d path=%s",
-			theme_full, cursor_size, found_path);
-		/*
-		 * wlr_xcursor_manager_create() expects a *theme name*,
-		 * not a directory path.  Set XCURSOR_PATH so that
-		 * libxcursor searches the correct parent directory.
-		 */
+			found_theme, cursor_size, found_path);
 		setenv("XCURSOR_PATH", found_dir, 1);
 		server.cursor_mgr = wlr_xcursor_manager_create(
-			theme_full, cursor_size);
+			found_theme, cursor_size);
 	} else {
-		wlr_log(WLR_INFO, "Arvit: cursor theme '%s' not found, "
-			"using default (Adwaita)", theme_full);
+		wlr_log(WLR_INFO, "Arvit: cursor theme not found, "
+			"using default", NULL);
 		server.cursor_mgr = wlr_xcursor_manager_create(NULL,
 			cursor_size);
 	}

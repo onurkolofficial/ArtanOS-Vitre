@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, QMimeData,
-    QFileSystemWatcher, QUrl,
+    QFileSystemWatcher, QUrl, QThread,
 )
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
@@ -43,12 +43,18 @@ class DesktopShortcutItem(QToolButton):
         is_special: bool = False,
         special_id: Optional[str] = None,
     ):
-        super().__init__(parent or layer)
+        effective_parent = parent or layer
+        super().__init__(effective_parent)
+        if self.isWindow() and effective_parent is not None and not effective_parent.isWindow():
+            try:
+                self.setParent(effective_parent)
+            except Exception:
+                pass
         if theme is None:
             from src.vitre_shell.theme import Theme
             from src.vitre_shell.core.config import config as app_config
             theme = Theme(app_config)
-        self.file_path = Path(file_path).resolve() if file_path else None
+        self.file_path = Path(file_path) if file_path else None
         self.exec_cmd = exec_cmd
         self.bridge = bridge
         self.theme = theme
@@ -483,7 +489,7 @@ class DesktopShortcutItem(QToolButton):
                 self.bridge.launch_app(self.exec_cmd)
         elif self.file_path and self.file_path.is_file():
             from src.vitre_files.operations import FileOperations
-            FileOperations.open_item(self.file_path, bridge=self.bridge)
+            FileOperations.open_item(self.file_path, bridge=self.bridge, parent=self.window() or self)
         else:
             if self.bridge:
                 self.bridge.launch_app(self.exec_cmd)
@@ -576,6 +582,12 @@ class DesktopShortcutItem(QToolButton):
                 apps_manager.launch(exec_cmd, as_admin=True)
             except Exception:
                 pass
+
+    def _action_open_with(self):
+        if not self.file_path or not self.file_path.is_file():
+            return
+        from src.vitre_files.operations import FileOperations
+        FileOperations.open_with(self.file_path, parent=self.window() or self, bridge=self.bridge)
 
     def start_rename(self):
         """Starts inline rename directly over the desktop shortcut item."""
@@ -688,6 +700,8 @@ class DesktopShortcutItem(QToolButton):
         menu = QVitreMenu(theme=self.theme, parent=self)
 
         menu.add_action(_("Open"), self._launch_item, icon_name="play")
+        if self.file_path and self.file_path.is_file() and self.file_path.suffix.lower() != ".desktop":
+            menu.add_action(_("Open With..."), self._action_open_with, icon_name="grid")
         if getattr(self, "is_special", False):
             if getattr(self, "special_id", None) == "trash":
                 menu.add_action(_("Empty Trash"), self._empty_trash, icon_name="trash")
@@ -877,10 +891,17 @@ class DesktopShortcutsLayer(QWidget):
         except Exception:
             pass
         self.buttons: List[DesktopShortcutItem] = []
+        self._pending_drop_positions: Dict[Path, QPoint] = {}
         self._initial_placed = False
         self._bottom_reserve = 100
 
-        self.desktop_dir = (Path(desktop_dir) if desktop_dir else Path.home() / "Desktop").resolve()
+        if desktop_dir:
+            self.desktop_dir = Path(desktop_dir).resolve()
+        else:
+            d = Path.home() / "Desktop"
+            if not d.exists() and (Path.home() / "Masaüstü").exists():
+                d = Path.home() / "Masaüstü"
+            self.desktop_dir = d.resolve()
         try:
             self.desktop_dir.mkdir(parents=True, exist_ok=True)
         except PermissionError:
@@ -926,15 +947,18 @@ class DesktopShortcutsLayer(QWidget):
         self.load_desktop_items()
 
         # Subscribe to icon theme and desktop config changes for live reactivity
+        self._bus_callbacks = {}
         try:
             from src.vitre_shell.core.event_bus import bus
-            bus.subscribe("icon_theme_changed", self._on_icon_theme_changed)
-            bus.subscribe("desktop_icon_size_changed", self._on_desktop_icon_size_changed)
-            bus.subscribe("desktop_show_home_changed", self._on_show_home_changed)
-            bus.subscribe("desktop_show_trash_changed", self._on_show_trash_changed)
-            bus.subscribe("language_changed", self._on_language_changed)
-            bus.subscribe("clipboard_changed", lambda data=None: self._update_cut_state(notify_bus=False))
-            bus.subscribe("files_changed", lambda data=None: self.load_desktop_items())
+            self._bus_callbacks["icon_theme_changed"] = self._on_icon_theme_changed
+            self._bus_callbacks["desktop_icon_size_changed"] = self._on_desktop_icon_size_changed
+            self._bus_callbacks["desktop_show_home_changed"] = self._on_show_home_changed
+            self._bus_callbacks["desktop_show_trash_changed"] = self._on_show_trash_changed
+            self._bus_callbacks["language_changed"] = self._on_language_changed
+            self._bus_callbacks["clipboard_changed"] = lambda data=None: self._update_cut_state(notify_bus=False)
+            self._bus_callbacks["files_changed"] = lambda data=None: self.load_desktop_items()
+            for evt, cb in self._bus_callbacks.items():
+                bus.subscribe(evt, cb)
         except Exception:
             pass
 
@@ -946,6 +970,13 @@ class DesktopShortcutsLayer(QWidget):
 
     def cleanup(self):
         """Releases filesystem watchers and resources on layer destruction."""
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            for evt, cb in getattr(self, "_bus_callbacks", {}).items():
+                bus.unsubscribe(evt, cb)
+            self._bus_callbacks.clear()
+        except Exception:
+            pass
         if hasattr(self, "watcher") and self.watcher:
             try:
                 paths = self.watcher.directories() + self.watcher.files()
@@ -1092,6 +1123,10 @@ class DesktopShortcutsLayer(QWidget):
 
     def _update_cut_state(self, notify_bus: bool = False):
         """Synchronizes visual cut state (darkening + opacity) on desktop shortcut buttons."""
+        app = QApplication.instance()
+        if app and QThread.currentThread() != app.thread():
+            QTimer.singleShot(0, self, lambda: self._update_cut_state(notify_bus=notify_bus))
+            return
         try:
             from src.vitre_files.operations import clipboard
             cut_paths = {p.resolve() for p in clipboard.items} if (clipboard.is_cut and clipboard.has_items()) else set()
@@ -1327,6 +1362,10 @@ class DesktopShortcutsLayer(QWidget):
 
     def load_desktop_items(self):
         """Scans ~/Desktop directory and creates/synchronizes desktop icon items."""
+        app = QApplication.instance()
+        if app and QThread.currentThread() != app.thread():
+            QTimer.singleShot(0, self, self.load_desktop_items)
+            return
         if not self.desktop_dir.exists():
             return
 
@@ -1335,26 +1374,67 @@ class DesktopShortcutsLayer(QWidget):
         except Exception:
             raw_entries = []
 
-        current_paths = {p.resolve() for p in raw_entries}
+        current_paths = set()
+        for p in raw_entries:
+            current_paths.add(p)
+            try:
+                current_paths.add(p.resolve())
+            except Exception:
+                pass
 
-        # Remove buttons for files that no longer exist (skip special buttons)
+        # 1. Deduplicate buttons: ensure at most ONE button exists per special_id or filename
+        seen_specials = set()
+        seen_names = set()
         for btn in list(self.buttons):
             if getattr(btn, "is_special", False):
+                sid = getattr(btn, "special_id", None)
+                if sid in seen_specials:
+                    self.buttons.remove(btn)
+                    btn.hide()
+                    btn.deleteLater()
+                else:
+                    seen_specials.add(sid)
                 continue
-            if btn.file_path and btn.file_path not in current_paths:
+
+            if not btn.file_path:
                 self.buttons.remove(btn)
                 btn.hide()
                 btn.deleteLater()
+                continue
 
-        existing_btn_paths = {b.file_path for b in self.buttons if b.file_path}
+            fname = btn.file_path.name
+            if fname in seen_names:
+                # Remove duplicate button immediately
+                self.buttons.remove(btn)
+                btn.hide()
+                btn.deleteLater()
+                continue
+
+            # Verify the item actually exists in desktop folder
+            desk_target = self.desktop_dir / fname
+            is_present = (
+                btn.file_path in current_paths or
+                desk_target in current_paths or
+                btn.file_path.exists() or
+                os.path.lexists(btn.file_path) or
+                desk_target.exists() or
+                os.path.lexists(desk_target)
+            )
+            if not is_present:
+                self.buttons.remove(btn)
+                btn.hide()
+                btn.deleteLater()
+                continue
+
+            seen_names.add(fname)
+
+        # 2. Add buttons for newly appeared entries
         new_buttons = []
-
         for p in raw_entries:
-            p_res = p.resolve()
-            if p_res in existing_btn_paths:
-                # Update text if name changed
+            if p.name in seen_names:
+                # Button already exists on desktop! Update attributes if needed
                 for btn in self.buttons:
-                    if btn.file_path == p_res:
+                    if btn.file_path and btn.file_path.name == p.name:
                         if p.suffix.lower() == ".desktop":
                             name, icon, exec_cmd = self._parse_desktop_file(p)
                         else:
@@ -1391,6 +1471,12 @@ class DesktopShortcutsLayer(QWidget):
                 file_path=p,
                 parent=self
             )
+            seen_names.add(p.name)
+            if hasattr(self, "_pending_drop_positions"):
+                target_key = p if p in self._pending_drop_positions else None
+                if target_key:
+                    dpos = self._pending_drop_positions.pop(target_key)
+                    btn.move(max(8, dpos.x() - btn.width() // 2), max(8, dpos.y() - btn.height() // 2))
             btn.show()
             self.buttons.append(btn)
             new_buttons.append(btn)
@@ -1414,8 +1500,6 @@ class DesktopShortcutsLayer(QWidget):
 
     def save_shortcut_positions(self):
         """Saves current grid coordinates of all desktop shortcuts to config."""
-        if not self.buttons:
-            return
         from src.vitre_shell.core.config import config
         cw = self.cell_width
         ch = self.cell_height
@@ -1427,6 +1511,42 @@ class DesktopShortcutsLayer(QWidget):
             positions[sid] = {"col": col, "row": row}
         config.set("desktop.shortcut_positions", positions)
         config.save()
+        return
+
+    def reset_desktop(self, remove_broken_links: bool = True):
+        """Resets desktop shortcuts layout, cleans up broken links / orphan buttons, and reloads defaults."""
+        from src.vitre_shell.core.config import config
+        # 1. Reset saved shortcut positions
+        config.set("desktop.shortcut_positions", {})
+        config.set("desktop.initialized_defaults", False)
+        config.save()
+
+        # 2. Clean up broken symlinks in desktop directories
+        if remove_broken_links:
+            folders = [self.desktop_dir, Path.home() / "Desktop", Path.home() / "Masaüstü"]
+            seen_folders = set()
+            for desk_folder in folders:
+                if desk_folder in seen_folders or not desk_folder.exists():
+                    continue
+                seen_folders.add(desk_folder)
+                try:
+                    for entry in desk_folder.iterdir():
+                        if (os.path.islink(entry) or entry.is_symlink()) and not entry.exists():
+                            try:
+                                entry.unlink(missing_ok=True)
+                            except Exception:
+                                try:
+                                    os.remove(entry)
+                                except Exception:
+                                    pass
+                except Exception:
+                    pass
+
+        # 3. Ensure defaults and reload
+        self.ensure_default_shortcuts()
+        self.load_desktop_items()
+        self.arrange_default_grid(reset_to_default=True)
+        self.update()
 
     def arrange_default_grid(self, reset_to_default: bool = False):
         """
@@ -1719,6 +1839,11 @@ class DesktopShortcutsLayer(QWidget):
                     and s.resolve() not in existing_btn_paths
                 ]
                 if valid_sources:
+                    if not hasattr(self, "_pending_drop_positions"):
+                        self._pending_drop_positions = {}
+                    for s in valid_sources:
+                        target = (self.desktop_dir / s.name).resolve()
+                        self._pending_drop_positions[target] = pos
                     from src.vitre_files.operations import FileOperations
                     ok = FileOperations.move_items(valid_sources, self.desktop_dir, is_async=True)
                     if ok:
@@ -1806,19 +1931,45 @@ class DesktopShortcutsLayer(QWidget):
                 bus.emit("desktop_show_trash_changed", False)
             return
 
-        # Show frosted delete confirmation before trashing — matches File Manager flow
-        try:
-            # If multiple shortcuts selected, confirm all selected instead of single
-            targets = []
-            if btn in selected and len(selected) > 1:
-                targets = [b.file_path for b in selected if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
-            elif btn and btn.file_path and btn.file_path.exists() and not getattr(btn, "is_special", False):
-                targets = [btn.file_path]
-            else:
-                targets = []
+        if not btn and not selected:
+            return
 
-            if targets:
-                from pathlib import Path as _Path
+        # Collect target buttons to remove and any physical file targets to delete
+        buttons_to_remove = []
+        target_names = set()
+        if btn in selected and len(selected) > 1:
+            for b in selected:
+                if getattr(b, "is_special", False):
+                    continue
+                buttons_to_remove.append(b)
+                if b.file_path:
+                    target_names.add(b.file_path.name)
+        elif btn and not getattr(btn, "is_special", False):
+            buttons_to_remove.append(btn)
+            if btn.file_path:
+                target_names.add(btn.file_path.name)
+
+        # Also find all other buttons with matching names (in case of duplicates)
+        for b in list(self.buttons):
+            if b.file_path and b.file_path.name in target_names and b not in buttons_to_remove:
+                buttons_to_remove.append(b)
+
+        # Locate physical files or symlinks across desktop directories
+        targets = []
+        seen_targets = set()
+        for fname in target_names:
+            for desk_folder in [self.desktop_dir, Path.home() / "Desktop", Path.home() / "Masaüstü"]:
+                try:
+                    cand = (desk_folder / fname)
+                    if cand not in seen_targets and (cand.exists() or os.path.lexists(cand)):
+                        seen_targets.add(cand)
+                        targets.append(cand)
+                except Exception:
+                    pass
+
+        # If physical files/symlinks exist, prompt confirmation and execute deletion
+        if targets:
+            try:
                 from PySide6.QtWidgets import QDialog as _QDialog
                 from src.vitre_files.dialogs import DeleteConfirmDialog, ProtectedFolderDialog
                 from src.vitre_files.operations import FileOperations
@@ -1833,40 +1984,57 @@ class DesktopShortcutsLayer(QWidget):
                     if not targets:
                         return
 
-                # Build FileInfo-like list from paths for richer chips
                 dlg = DeleteConfirmDialog(targets, theme=self.theme, parent=self.window() or self, is_desktop=True)
                 if dlg.exec() != _QDialog.Accepted:
                     return
-                # After confirmation, trash all targets
-                from src.vitre_files.operations import FileOperations
-                FileOperations.trash_or_delete_items(targets, is_async=True)
+
+                # Delete targets (synchronous for reliable fallback)
+                ok = FileOperations.trash_or_delete_items(targets, is_async=False)
+                if not ok:
+                    # Fallback force unlink for stubborn files / broken links
+                    for t in targets:
+                        try:
+                            if os.path.islink(t) or not t.is_dir():
+                                t.unlink(missing_ok=True)
+                            else:
+                                shutil.rmtree(t, ignore_errors=True)
+                        except Exception:
+                            if sys.platform != "win32":
+                                try:
+                                    subprocess.run(["pkexec", "rm", "-rf", str(t)], check=False)
+                                except Exception:
+                                    pass
+
                 if hasattr(self, "bridge") and self.bridge:
-                    self.bridge.play_sound("trash")
-                # Remove corresponding buttons
-                remaining = []
-                for b in list(self.buttons):
-                    if b.file_path and b.file_path.resolve() in {p.resolve() for p in targets}:
-                        b.hide()
-                        b.deleteLater()
-                    else:
-                        remaining.append(b)
-                self.buttons = remaining
-                self.update()
-                return
-        except Exception:
-            pass
-        # Fallback single trash
-        if btn.file_path and btn.file_path.exists():
-            from src.vitre_files.operations import FileOperations
-            FileOperations.trash_or_delete_items([btn.file_path], is_async=True)
-            if hasattr(self, "bridge") and self.bridge:
-                self.bridge.play_sound("trash")
-        if btn in self.buttons:
-            self.buttons.remove(btn)
-            btn.hide()
-            btn.deleteLater()
-            self.save_shortcut_positions()
-            self.update()
+                    try:
+                        self.bridge.play_sound("trash")
+                    except Exception:
+                        pass
+            except Exception:
+                # Direct force unlink if dialog or operation failed
+                for t in targets:
+                    try:
+                        if os.path.islink(t) or not t.is_dir():
+                            t.unlink(missing_ok=True)
+                        else:
+                            shutil.rmtree(t, ignore_errors=True)
+                    except Exception:
+                        if sys.platform != "win32":
+                            try:
+                                subprocess.run(["pkexec", "rm", "-rf", str(t)], check=False)
+                            except Exception:
+                                pass
+
+        # Clean up widget instances from desktop
+        for b in buttons_to_remove:
+            if b in self.buttons:
+                self.buttons.remove(b)
+            b.hide()
+            b.deleteLater()
+
+        self.save_shortcut_positions()
+        self.arrange_default_grid()
+        self.update()
 
     def update_theme(self):
         for btn in self.buttons:

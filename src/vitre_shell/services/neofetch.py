@@ -54,7 +54,7 @@ class NeofetchService:
         arch = platform.machine() or "x86_64"
 
         # OS
-        os_name = "Artan Linux 1.0.0 (Vitre DE) x86_64"
+        os_name = "Artan Linux 1.0.0.202609 (Vitre DE) x86_64"
         os_release_paths = ["/etc/os-release", "/usr/lib/os-release"]
         for p in os_release_paths:
             if os.path.exists(p):
@@ -82,7 +82,7 @@ class NeofetchService:
             host_name = f"{platform.system()} Desktop ({platform.node() or 'PC'})"
 
         # Kernel
-        kernel = platform.release() or "6.18.33-linos-amd64"
+        kernel = platform.release() or "6.18.33-artan-amd64"
 
         # Uptime
         uptime_str = "4 hours, 12 mins"
@@ -142,7 +142,7 @@ class NeofetchService:
 
         # DE & WM & Theme
         de_str = "Vitre Shell (Qt6 / PySide6)"
-        wm_str = "Labwc (Wayland Compositor)" if os.name != "nt" else "Vitre Compositor (Windows)"
+        wm_str = "Arvit (Artan Wayland Compositor)" if os.name != "nt" else "Arvit Compositor (Windows)"
         theme_str = "Vitre Acrylic Glass [Dark]"
         icons_str = "Papirus-Dark / Artan"
         terminal_str = "Vitre Terminal"

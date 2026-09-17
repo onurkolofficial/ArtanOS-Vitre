@@ -11,7 +11,7 @@ from typing import List, Optional, Union
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
     QFrame, QGridLayout, QWidget, QScrollArea, QSizePolicy, QApplication,
-    QGraphicsDropShadowEffect
+    QGraphicsDropShadowEffect, QCheckBox
 )
 from PySide6.QtCore import (
     Qt, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect, Property, QEvent,
@@ -3451,5 +3451,903 @@ class AppActionConfirmDialog(QDialog):
             self.reject()
             return
         super().keyPressEvent(event)
+
+
+# ---------------------------------------------------------------------------
+# Open With / Choose Application Dialog — Frosted Glass Lightbox
+# ---------------------------------------------------------------------------
+class OpenWithDialog(QDialog):
+    """
+    Frosted glass 'Open With / Choose Application' Lightbox.
+    Matches DeleteConfirmDialog, AdminAuthDialog, and AppActionConfirmDialog visual language:
+    - Fullscreen/parent lightbox overlay with wallpaper blur & acrylic noise grain
+    - Badged header with icon + 'Şu Uygulama ile Aç' / 'Open With'
+    - Filename, detected MIME / extension info, and size
+    - Real-time search/filter input to quickly find any installed application
+    - Scrollable list of installed system applications (with icons, titles, categories)
+    - Custom command section: allows entering custom command (e.g. 'nano %f', 'python3', 'vlc')
+    - 'Always use this application for this file type' checkbox option
+    - Action buttons: Cancel (ghost) + Open (accent)
+    - Double click on any app opens immediately
+    - Dismissable on empty space/backdrop click and ESC key
+    - Draggable card
+    - Smooth cubic fade-in animation
+    """
+    def __init__(self, file_path: Union[Path, str, FileInfo], theme=None, parent=None):
+        super().__init__(parent)
+        if isinstance(file_path, FileInfo):
+            self.file_path = file_path.path
+        elif isinstance(file_path, str):
+            self.file_path = Path(file_path)
+        else:
+            self.file_path = Path(file_path)
+
+        self.theme = theme
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_StyledBackground, False)
+        self.setModal(True)
+
+        self._parent_win = self._resolve_target_window(parent)
+        self._sync_lightbox_geometry()
+
+        try:
+            from src.vitre_shell.core.config import config as shell_config
+            self._blur_enabled = bool(shell_config.get("theme.blur", True))
+        except Exception:
+            self._blur_enabled = True
+
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            self._tokens = get_theme_tokens(self.theme)
+        except Exception:
+            self._tokens = {
+                "is_light": False,
+                "text_main": "#ffffff",
+                "text_muted": "#94a3b8",
+                "text_secondary": "#94a3b8",
+                "card_border": "rgba(255,255,255,0.12)",
+                "accent": "#38bdf8",
+                "danger": "#ef4444",
+                "warning": "#f59e0b"
+            }
+
+        self._is_dragging = False
+        self._drag_start_pos = None
+        self._card_start_pos = None
+        self._blurred_backdrop = None
+        self._backdrop_opacity = 1.0
+        self._anim = None
+
+        self._all_apps: List[Dict[str, Any]] = []
+        self._app_items: List[QWidget] = []
+        self._selected_app: Optional[Dict[str, Any]] = None
+        self._chosen_command: str = ""
+
+        self._load_system_apps()
+        self._init_ui()
+        self._apply_style()
+        self._reposition_card()
+
+        if self._parent_win and self._parent_win != self:
+            try:
+                self._parent_win.installEventFilter(self)
+            except Exception:
+                pass
+
+    def _resolve_target_window(self, parent):
+        curr = parent
+        while curr:
+            from src.vitre_shell.window_manager.container import VitreWindowContainer
+            if isinstance(curr, VitreWindowContainer):
+                return curr
+            if hasattr(curr, "blurred_wallpaper") and curr.blurred_wallpaper is not None:
+                return curr
+            p = curr.parentWidget()
+            if not p:
+                break
+            curr = p
+        if parent:
+            try:
+                w = parent.window()
+                if w:
+                    return w
+            except Exception:
+                pass
+        for tw in QApplication.topLevelWidgets():
+            if tw.isVisible() and hasattr(tw, "blurred_wallpaper"):
+                return tw
+        for tw in QApplication.topLevelWidgets():
+            if tw.isVisible() and tw.width() > 400 and tw.height() > 300:
+                return tw
+        return None
+
+    def _sync_lightbox_geometry(self):
+        target = self._parent_win
+        if target and target.isVisible():
+            try:
+                g = target.geometry()
+                self.setGeometry(g)
+            except Exception:
+                self.resize(1024, 768)
+        else:
+            self.resize(1024, 768)
+
+    def _reposition_card(self):
+        if hasattr(self, "root") and self.root:
+            cx = (self.width() - self.root.width()) // 2
+            cy = (self.height() - self.root.height()) // 2
+            self.root.move(max(10, cx), max(10, cy))
+
+    def get_backdrop_opacity(self) -> float:
+        return self._backdrop_opacity
+
+    def set_backdrop_opacity(self, val: float):
+        self._backdrop_opacity = max(0.0, min(1.0, float(val)))
+        self.update()
+
+    backdrop_opacity = Property(float, get_backdrop_opacity, set_backdrop_opacity)
+
+    def _load_system_apps(self):
+        """Loads and sorts installed system applications."""
+        try:
+            from src.vitre_shell.services.apps_manager import apps_manager
+            apps = list(apps_manager.apps)
+        except Exception:
+            apps = []
+
+        known_ids = {a.get("id") for a in apps if isinstance(a, dict)}
+        fallbacks = [
+            {"id": "vitre-files", "name": _("Vitre Files"), "exec": "vitre-files %F", "icon": "folder", "comment": _("File Manager"), "category_key": "Utilities"},
+            {"id": "vitre-terminal", "name": _("Vitre Terminal"), "exec": "vitre-terminal -e %f", "icon": "terminal", "comment": _("Terminal Emulator"), "category_key": "System"},
+            {"id": "vitre-settings", "name": _("Vitre Settings"), "exec": "vitre-settings", "icon": "settings", "comment": _("System Settings"), "category_key": "Settings"},
+        ]
+        for fb in fallbacks:
+            if fb["id"] not in known_ids:
+                apps.append(fb)
+                known_ids.add(fb["id"])
+
+        unique_apps = []
+        seen = set()
+        for a in apps:
+            if not isinstance(a, dict):
+                continue
+            name = a.get("name", "").strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            unique_apps.append(a)
+
+        unique_apps.sort(key=lambda a: a.get("name", "").lower())
+        self._all_apps = unique_apps
+
+    def _init_ui(self):
+        self.root = QWidget(self)
+        self.root.setObjectName("openWithRoot")
+        self.root.setFixedWidth(500)
+        self.root.setStyleSheet("QWidget#openWithRoot { background: transparent; }")
+
+        layout = QVBoxLayout(self.root)
+        layout.setContentsMargins(22, 20, 22, 18)
+        layout.setSpacing(12)
+
+        # Header: badge + title & subtitle
+        header = QHBoxLayout()
+        header.setSpacing(14)
+        header.setAlignment(Qt.AlignTop)
+
+        icon_box = QLabel(self.root)
+        icon_box.setFixedSize(44, 44)
+        icon_box.setAlignment(Qt.AlignCenter)
+        icon_box.setStyleSheet(
+            "background: rgba(56,189,248,0.14);"
+            "border: 1.2px solid rgba(56,189,248,0.30);"
+            "border-radius: 10px;"
+        )
+        icon_box.setPixmap(SvgIconHelper.pixmap("grid", "#38bdf8", 22))
+        header.addWidget(icon_box, 0, Qt.AlignTop)
+
+        text_col = QVBoxLayout()
+        text_col.setSpacing(3)
+        text_col.setContentsMargins(0, 0, 0, 0)
+
+        self.lbl_title = QLabel(_("Open With"), self.root)
+        self.lbl_title.setObjectName("openWithTitle")
+        text_col.addWidget(self.lbl_title)
+
+        # Build informative file description
+        ext = self.file_path.suffix.lower() if self.file_path.suffix else _("Unknown")
+        try:
+            size_str = format_file_size(self.file_path.stat().st_size) if self.file_path.exists() else ""
+        except Exception:
+            size_str = ""
+
+        sub_parts = [self.file_path.name]
+        if ext and ext != _("Unknown"):
+            sub_parts.append(f"({ext})")
+        if size_str:
+            sub_parts.append(f"• {size_str}")
+
+        self.lbl_desc = QLabel(" ".join(sub_parts), self.root)
+        self.lbl_desc.setObjectName("openWithDesc")
+        self.lbl_desc.setWordWrap(True)
+        text_col.addWidget(self.lbl_desc)
+
+        header.addLayout(text_col, 1)
+        layout.addLayout(header)
+
+        # Search bar
+        self.search_input = QLineEdit(self.root)
+        self.search_input.setObjectName("openWithSearch")
+        self.search_input.setPlaceholderText(_("Search applications..."))
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.textChanged.connect(self._filter_apps)
+        layout.addWidget(self.search_input)
+
+        # Applications List Container
+        self.lbl_apps_header = QLabel(_("Installed Applications"), self.root)
+        self.lbl_apps_header.setObjectName("openWithSectionHeader")
+        layout.addWidget(self.lbl_apps_header)
+
+        self.scroll_area = QScrollArea(self.root)
+        self.scroll_area.setObjectName("openWithScroll")
+        self.scroll_area.setFixedHeight(190)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+
+        self.scroll_content = QWidget()
+        self.scroll_content.setObjectName("openWithScrollContent")
+        self.apps_layout = QVBoxLayout(self.scroll_content)
+        self.apps_layout.setContentsMargins(2, 2, 2, 2)
+        self.apps_layout.setSpacing(4)
+        self.apps_layout.setAlignment(Qt.AlignTop)
+
+        for app in self._all_apps:
+            item_widget = self._build_app_item(app)
+            self._app_items.append(item_widget)
+            self.apps_layout.addWidget(item_widget)
+
+        self.scroll_area.setWidget(self.scroll_content)
+        layout.addWidget(self.scroll_area)
+
+        # Custom Command Section
+        self.lbl_cmd_header = QLabel(_("Or enter a custom command:"), self.root)
+        self.lbl_cmd_header.setObjectName("openWithSectionHeader")
+        layout.addWidget(self.lbl_cmd_header)
+
+        self.cmd_input = QLineEdit(self.root)
+        self.cmd_input.setObjectName("openWithCmd")
+        self.cmd_input.setPlaceholderText(_("e.g. nano %f, python3, vlc"))
+        self.cmd_input.setClearButtonEnabled(True)
+        self.cmd_input.textChanged.connect(self._on_cmd_changed)
+        layout.addWidget(self.cmd_input)
+
+        # Remember / Always use checkbox
+        chk_label = _("Always use this application for this file type")
+        if ext and ext != _("Unknown"):
+            chk_label = _("Always use this application for {ext} files").format(ext=ext)
+        self.chk_always = QCheckBox(chk_label, self.root)
+        self.chk_always.setObjectName("openWithChk")
+        self.chk_always.setCursor(Qt.PointingHandCursor)
+        layout.addWidget(self.chk_always)
+
+        # Footer action buttons
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 4, 0, 0)
+        footer.setSpacing(10)
+        footer.addStretch(1)
+
+        self.btn_cancel = QPushButton(_("Cancel"), self.root)
+        self.btn_cancel.setObjectName("openWithCancelBtn")
+        self.btn_cancel.setCursor(Qt.PointingHandCursor)
+        self.btn_cancel.setFixedHeight(36)
+        self.btn_cancel.setMinimumWidth(88)
+        self.btn_cancel.clicked.connect(self.reject)
+        footer.addWidget(self.btn_cancel)
+
+        self.btn_open = QPushButton(_("Open"), self.root)
+        self.btn_open.setObjectName("openWithOkBtn")
+        self.btn_open.setCursor(Qt.PointingHandCursor)
+        self.btn_open.setFixedHeight(36)
+        self.btn_open.setMinimumWidth(110)
+        self.btn_open.setDefault(True)
+        self.btn_open.setEnabled(False)
+        self.btn_open.clicked.connect(self._on_accept)
+        footer.addWidget(self.btn_open)
+
+        layout.addLayout(footer)
+
+    def _build_app_item(self, app: dict) -> QWidget:
+        item = QFrame(self.scroll_content)
+        item.setObjectName("openWithAppItem")
+        item.setCursor(Qt.PointingHandCursor)
+        item.setFixedHeight(44)
+        item.setProperty("app_data", app)
+        item.setProperty("is_selected", False)
+
+        item_layout = QHBoxLayout(item)
+        item_layout.setContentsMargins(8, 4, 8, 4)
+        item_layout.setSpacing(10)
+
+        # App icon
+        icon_lbl = QLabel(item)
+        icon_lbl.setFixedSize(26, 26)
+        icon_lbl.setAlignment(Qt.AlignCenter)
+        icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        app_icon = app.get("icon", "application-x-executable")
+        pm = SvgIconHelper.pixmap(app_icon, "#38bdf8", 24)
+        if pm.isNull():
+            pm = SvgIconHelper.pixmap("application-x-executable", "#38bdf8", 24)
+        if not pm.isNull():
+            icon_lbl.setPixmap(pm)
+        item_layout.addWidget(icon_lbl)
+
+        # Text column (Name + Category/Comment)
+        txt_col = QVBoxLayout()
+        txt_col.setSpacing(1)
+        txt_col.setContentsMargins(0, 0, 0, 0)
+
+        name_lbl = QLabel(app.get("name", _("Application")), item)
+        name_lbl.setObjectName("appItemName")
+        name_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        txt_col.addWidget(name_lbl)
+
+        sub_text = app.get("comment") or app.get("category_display") or app.get("category_key") or ""
+        sub_lbl = QLabel(sub_text, item)
+        sub_lbl.setObjectName("appItemSub")
+        sub_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        txt_col.addWidget(sub_lbl)
+
+        item_layout.addLayout(txt_col, 1)
+
+        # Check indicator
+        check_icon = QLabel(item)
+        check_icon.setObjectName("appItemCheck")
+        check_icon.setFixedSize(18, 18)
+        check_icon.setAlignment(Qt.AlignCenter)
+        check_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        check_icon.setPixmap(SvgIconHelper.pixmap("check", "#38bdf8", 14))
+        check_icon.hide()
+        item_layout.addWidget(check_icon)
+        item.setProperty("check_lbl", check_icon)
+
+        def _on_mouse_press(e):
+            if e.button() == Qt.MouseButton.LeftButton:
+                self._select_app(app, item)
+                e.accept()
+
+        def _on_double_click(e):
+            if e.button() == Qt.MouseButton.LeftButton:
+                self._select_app(app, item)
+                self._on_accept()
+                e.accept()
+
+        item.mousePressEvent = _on_mouse_press
+        item.mouseDoubleClickEvent = _on_double_click
+        return item
+
+    def _select_app(self, app: dict, item_widget: QWidget):
+        self._selected_app = app
+        if hasattr(self, "cmd_input"):
+            self.cmd_input.blockSignals(True)
+            self.cmd_input.clear()
+            self.cmd_input.blockSignals(False)
+
+        for w in self._app_items:
+            is_sel = (w == item_widget)
+            w.setProperty("is_selected", is_sel)
+            chk = w.property("check_lbl")
+            if chk:
+                chk.setVisible(is_sel)
+            w.style().unpolish(w)
+            w.style().polish(w)
+            w.update()
+
+        self.btn_open.setEnabled(True)
+
+    def _filter_apps(self, text: str):
+        query = (text or "").strip().lower()
+        visible_count = 0
+        for w in self._app_items:
+            app = w.property("app_data")
+            if not app:
+                w.setVisible(False)
+                continue
+            name = app.get("name", "").lower()
+            comment = (app.get("comment") or "").lower()
+            cat = (app.get("category_key") or "").lower()
+            ex = (app.get("exec") or "").lower()
+
+            matches = (not query) or (query in name) or (query in comment) or (query in cat) or (query in ex)
+            w.setVisible(matches)
+            if matches:
+                visible_count += 1
+
+    def _on_cmd_changed(self, text: str):
+        cmd = text.strip()
+        if cmd:
+            # Deselect app list items
+            self._selected_app = None
+            for w in self._app_items:
+                w.setProperty("is_selected", False)
+                chk = w.property("check_lbl")
+                if chk:
+                    chk.hide()
+                w.style().unpolish(w)
+                w.style().polish(w)
+                w.update()
+            self.btn_open.setEnabled(True)
+        else:
+            if not self._selected_app:
+                self.btn_open.setEnabled(False)
+
+    def _apply_style(self):
+        try:
+            from src.vitre_settings.theme_helper import get_theme_tokens
+            tokens = get_theme_tokens(self.theme)
+        except Exception:
+            tokens = self._tokens
+        self._tokens = tokens
+        is_light = tokens.get("is_light", False)
+        text = tokens.get("text_main", "#ffffff" if not is_light else "#0f172a")
+        text_muted = tokens.get("text_muted", "#94a3b8")
+        text_sec = tokens.get("text_secondary", "#94a3b8")
+        blue_border = "rgba(56, 189, 248, 0.45)" if not is_light else "rgba(2, 132, 199, 0.45)"
+        box_bg = "rgba(0, 0, 0, 0.22)" if not is_light else "rgba(0, 0, 0, 0.04)"
+        accent = tokens.get("accent", "#38bdf8")
+
+        bg_item_hover = "rgba(255, 255, 255, 0.08)" if not is_light else "rgba(0, 0, 0, 0.04)"
+        bg_item_sel = "rgba(56, 189, 248, 0.18)" if not is_light else "rgba(2, 132, 199, 0.12)"
+
+        self.update()
+        self.setStyleSheet(f"""
+            QWidget#openWithRoot {{
+                background: transparent;
+            }}
+            QLabel#openWithTitle {{
+                font-size: 17px;
+                font-weight: 700;
+                color: {text};
+                background: transparent;
+                border: none;
+            }}
+            QLabel#openWithDesc {{
+                font-size: 12.5px;
+                color: {text_sec};
+                background: transparent;
+                border: none;
+            }}
+            QLabel#openWithSectionHeader {{
+                font-size: 11px;
+                font-weight: 700;
+                color: {text_muted};
+                background: transparent;
+                border: none;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+            }}
+            QLineEdit#openWithSearch {{
+                background: {box_bg};
+                border: 1.2px solid {blue_border};
+                border-radius: 8px;
+                padding: 6px 12px;
+                color: {text};
+                font-size: 13px;
+            }}
+            QLineEdit#openWithSearch:focus {{
+                border: 1.2px solid {accent};
+                background: {"rgba(0,0,0,0.38)" if not is_light else "rgba(255,255,255,0.95)"};
+            }}
+            QScrollArea#openWithScroll {{
+                background: {box_bg};
+                border: 1.2px solid {blue_border};
+                border-radius: 10px;
+            }}
+            QWidget#openWithScrollContent {{
+                background: transparent;
+            }}
+            QFrame#openWithAppItem {{
+                background: transparent;
+                border: 1px solid transparent;
+                border-radius: 8px;
+            }}
+            QFrame#openWithAppItem:hover {{
+                background: {bg_item_hover};
+            }}
+            QFrame#openWithAppItem[is_selected="true"] {{
+                background: {bg_item_sel};
+                border: 1px solid {accent};
+            }}
+            QLabel#appItemName {{
+                font-size: 12.5px;
+                font-weight: 600;
+                color: {text};
+                background: transparent;
+            }}
+            QLabel#appItemSub {{
+                font-size: 11px;
+                color: {text_muted};
+                background: transparent;
+            }}
+            QLineEdit#openWithCmd {{
+                background: {box_bg};
+                border: 1.2px solid {blue_border};
+                border-radius: 8px;
+                padding: 6px 12px;
+                color: {text};
+                font-size: 13px;
+            }}
+            QLineEdit#openWithCmd:focus {{
+                border: 1.2px solid {accent};
+                background: {"rgba(0,0,0,0.38)" if not is_light else "rgba(255,255,255,0.95)"};
+            }}
+            QCheckBox#openWithChk {{
+                font-size: 12px;
+                color: {text_sec};
+                background: transparent;
+                spacing: 8px;
+            }}
+            QCheckBox#openWithChk::indicator {{
+                width: 16px;
+                height: 16px;
+                border-radius: 4px;
+                border: 1.2px solid {blue_border};
+                background: {box_bg};
+            }}
+            QCheckBox#openWithChk::indicator:checked {{
+                background: {accent};
+                border: 1.2px solid {accent};
+            }}
+            QPushButton#openWithCancelBtn {{
+                background: rgba(255,255,255,0.06);
+                border: 1px solid rgba(255,255,255,0.12);
+                border-radius: 8px;
+                color: {text};
+                font-size: 13px;
+                font-weight: 600;
+                padding: 0 16px;
+            }}
+            QPushButton#openWithCancelBtn:hover {{
+                background: rgba(255,255,255,0.12);
+                border-color: rgba(255,255,255,0.22);
+            }}
+            QPushButton#openWithCancelBtn:pressed {{
+                background: rgba(255,255,255,0.04);
+            }}
+            QPushButton#openWithOkBtn {{
+                background: {accent};
+                border: 1px solid {accent};
+                border-radius: 8px;
+                color: {"#04131e" if not is_light else "#ffffff"};
+                font-size: 13px;
+                font-weight: 700;
+                padding: 0 18px;
+            }}
+            QPushButton#openWithOkBtn:hover {{
+                background: {"#7dd3fc" if not is_light else "#0284c7"};
+                border-color: {"#7dd3fc" if not is_light else "#0284c7"};
+            }}
+            QPushButton#openWithOkBtn:pressed {{
+                background: {"#0284c7" if not is_light else "#0369a1"};
+            }}
+            QPushButton#openWithOkBtn:disabled {{
+                background: {"rgba(255,255,255,0.08)" if not is_light else "rgba(0,0,0,0.06)"};
+                border: 1px solid {"rgba(255,255,255,0.10)" if not is_light else "rgba(0,0,0,0.08)"};
+                color: {text_muted};
+            }}
+            QScrollArea#openWithScroll QScrollBar:vertical {{
+                width: 5px;
+                background: transparent;
+                margin: 2px 2px 2px 0px;
+                border: none;
+            }}
+            QScrollArea#openWithScroll QScrollBar::handle:vertical {{
+                background: rgba(148, 163, 184, 0.45);
+                border-radius: 2px;
+                min-height: 24px;
+            }}
+            QScrollArea#openWithScroll QScrollBar::handle:vertical:hover {{
+                background: rgba(148, 163, 184, 0.75);
+            }}
+            QScrollArea#openWithScroll QScrollBar::add-line:vertical,
+            QScrollArea#openWithScroll QScrollBar::sub-line:vertical {{
+                width: 0px;
+                height: 0px;
+                border: none;
+                background: none;
+            }}
+            QScrollArea#openWithScroll QScrollBar::add-page:vertical,
+            QScrollArea#openWithScroll QScrollBar::sub-page:vertical {{
+                background: transparent;
+            }}
+        """)
+
+    def _capture_and_blur_backdrop(self):
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        if not blur_on:
+            self._blurred_backdrop = None
+            return
+
+        desktop = None
+        for w in QApplication.topLevelWidgets():
+            if hasattr(w, "blurred_wallpaper") and getattr(w, "blurred_wallpaper") is not None:
+                desktop = w
+                break
+        if desktop is None and self._parent_win and hasattr(self._parent_win, "window"):
+            cand = self._parent_win.window()
+            if hasattr(cand, "blurred_wallpaper") and cand.blurred_wallpaper:
+                desktop = cand
+
+        bw = None
+        if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper and not desktop.blurred_wallpaper.isNull():
+            bw = desktop.blurred_wallpaper
+        else:
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                if hasattr(SharedBlurProvider, "_cached_pixmap") and SharedBlurProvider._cached_pixmap and not SharedBlurProvider._cached_pixmap.isNull():
+                    bw = SharedBlurProvider._cached_pixmap
+                else:
+                    bw = SharedBlurProvider.get_blurred_pixmap()
+            except Exception:
+                pass
+
+        if bw and not bw.isNull() and bw.width() > 0 and bw.height() > 0:
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                _crop = SharedBlurProvider.get_slice(QRect(self.mapToGlobal(QPoint(0, 0)), self.size()))
+                if _crop is not None and not _crop.isNull():
+                    self._blurred_backdrop = _crop
+                    return
+            except Exception:
+                pass
+            try:
+                _gpos = self.mapToGlobal(QPoint(0, 0))
+                _dpos = desktop.mapFromGlobal(_gpos) if desktop else _gpos
+                if bw.width() == (desktop.width() if desktop else bw.width()) and bw.height() == (desktop.height() if desktop else bw.height()):
+                    _crop = bw.copy(max(0, _dpos.x()), max(0, _dpos.y()), max(1, self.width()), max(1, self.height()))
+                    if not _crop.isNull():
+                        self._blurred_backdrop = _crop
+                        return
+            except Exception:
+                pass
+
+        try:
+            p = self._parent_win
+            if p and p.isVisible():
+                snap = p.grab()
+                if snap and not snap.isNull():
+                    w, h = snap.width(), snap.height()
+                    current = snap
+                    for step_w, step_h in [(32, 24), (16, 12), (8, 6), (4, 3), (2, 2)]:
+                        current = current.scaled(
+                            QSize(max(1, w // step_w), max(1, h // step_h)),
+                            Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+                        )
+                    self._blurred_backdrop = current.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        except Exception:
+            self._blurred_backdrop = None
+
+    def get_command(self) -> str:
+        """Resolves the command string to execute with the file path."""
+        file_quoted = f'"{self.file_path}"'
+
+        # Custom command has precedence if text is provided
+        if hasattr(self, "cmd_input") and self.cmd_input.text().strip():
+            cmd = self.cmd_input.text().strip()
+            if "%f" in cmd:
+                return cmd.replace("%f", file_quoted)
+            elif "%F" in cmd:
+                return cmd.replace("%F", file_quoted)
+            elif "%u" in cmd:
+                return cmd.replace("%u", f'"{self.file_path.as_uri()}"')
+            elif "%U" in cmd:
+                return cmd.replace("%U", f'"{self.file_path.as_uri()}"')
+            else:
+                return f'{cmd} {file_quoted}'
+
+        if self._selected_app:
+            exec_tpl = self._selected_app.get("exec", "")
+            if not exec_tpl:
+                exec_tpl = self._selected_app.get("id", "")
+            if "%" in exec_tpl:
+                import re
+                cmd = re.sub(r"%[fF]", file_quoted, exec_tpl)
+                cmd = re.sub(r"%[uU]", f'"{self.file_path.as_uri()}"', cmd)
+                cmd = re.sub(r"%[a-zA-Z]", "", cmd).strip()
+                if str(self.file_path) not in cmd:
+                    cmd = f'{cmd} {file_quoted}'
+                return cmd
+            return f'{exec_tpl} {file_quoted}'
+
+        return ""
+
+    def get_association_target(self) -> str:
+        """Returns the identifier to persist for default associations."""
+        if hasattr(self, "cmd_input") and self.cmd_input.text().strip():
+            return self.cmd_input.text().strip()
+        if self._selected_app:
+            return self._selected_app.get("id") or self._selected_app.get("exec", "")
+        return ""
+
+    def _on_accept(self):
+        cmd = self.get_command()
+        if not cmd:
+            return
+        if hasattr(self, "chk_always") and self.chk_always.isChecked():
+            try:
+                from src.vitre_files.operations import FileOperations
+                ext = self.file_path.suffix.lower()
+                target = self.get_association_target()
+                if ext and target:
+                    FileOperations.set_file_association(ext, target)
+            except Exception:
+                pass
+        self._chosen_command = cmd
+        self.accept()
+
+    def launch(self, bridge=None) -> bool:
+        """Executes the chosen application or custom command with the file."""
+        cmd = getattr(self, "_chosen_command", None) or self.get_command()
+        if not cmd:
+            return False
+        try:
+            if bridge and hasattr(bridge, "launch_app"):
+                bridge.launch_app(cmd)
+                return True
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.services.apps_manager import apps_manager
+            return apps_manager.launch(cmd)
+        except Exception:
+            import subprocess
+            try:
+                subprocess.Popen(cmd, shell=True, start_new_session=True)
+                return True
+            except Exception:
+                return False
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reposition_card()
+
+    def showEvent(self, event):
+        if getattr(self, "_blurred_backdrop", None) is None:
+            self._capture_and_blur_backdrop()
+        super().showEvent(event)
+        self._sync_lightbox_geometry()
+        self._reposition_card()
+        try:
+            self._anim = QPropertyAnimation(self, b"backdrop_opacity", self)
+            self._anim.setDuration(160)
+            self._anim.setStartValue(0.0)
+            self._anim.setEndValue(1.0)
+            self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._anim.start()
+        except Exception:
+            self._backdrop_opacity = 1.0
+        self.raise_()
+        self.activateWindow()
+
+    def paintEvent(self, event):
+        from PySide6.QtGui import QPainter as _QP, QColor as _QC, QPen
+        from PySide6.QtCore import QRectF as _QRF
+        painter = _QP(self)
+        painter.setRenderHint(_QP.Antialiasing, True)
+        painter.setRenderHint(_QP.SmoothPixmapTransform, True)
+        op = getattr(self, "_backdrop_opacity", 1.0)
+        painter.setOpacity(op)
+
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            blur_on = bool(_cfg.get("theme.blurEnabled", True))
+        except Exception:
+            blur_on = True
+
+        is_light = self._tokens.get("is_light", False)
+        tint = _QC(248, 250, 252, 230) if is_light else _QC(15, 20, 30, 235)
+        border = _QC(2, 132, 199, 210) if is_light else _QC(56, 189, 248, 210)
+
+        # 1. Paint frosted glass blurred backdrop (matching DeleteConfirmDialog)
+        if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
+            painter.drawPixmap(self.rect(), self._blurred_backdrop)
+
+            # 2. Acrylic noise grain overlay
+            try:
+                from src.vitre_shell.core.blur import _generate_noise_pixmap
+                noise_pm = _generate_noise_pixmap()
+                if noise_pm and not noise_pm.isNull():
+                    old_op = painter.compositionMode()
+                    painter.setCompositionMode(_QP.CompositionMode_Overlay)
+                    nw = noise_pm.width()
+                    nh = noise_pm.height()
+                    for x in range(0, self.width(), nw):
+                        for y in range(0, self.height(), nh):
+                            painter.drawPixmap(x, y, noise_pm)
+                    painter.setCompositionMode(old_op)
+            except Exception:
+                pass
+
+            # 3. Translucent frosted surface tint
+            surf_color = _QC(241, 245, 249, 110) if is_light else _QC(10, 14, 23, 135)
+            painter.fillRect(self.rect(), surf_color)
+        else:
+            surf_color = _QC(241, 245, 249, 210) if is_light else _QC(10, 14, 23, 215)
+            painter.fillRect(self.rect(), surf_color)
+
+        # 4. Draw frosted glass card behind self.root with signature blue border
+        if hasattr(self, "root") and self.root and self.root.isVisible():
+            rg = self.root.geometry()
+            painter.setPen(QPen(border, 1.5))
+            painter.setBrush(tint)
+            painter.drawRoundedRect(_QRF(rg.x() + 0.5, rg.y() + 0.5, rg.width() - 1, rg.height() - 1), 14, 14)
+        painter.end()
+
+    def mousePressEvent(self, event):
+        if hasattr(self, "root") and self.root:
+            gp = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if not self.root.geometry().contains(gp):
+                self.reject()
+                event.accept()
+                return
+            else:
+                if gp.y() <= (self.root.y() + 60):
+                    self._is_dragging = True
+                    self._drag_start_pos = gp
+                    self._card_start_pos = self.root.pos()
+                    event.accept()
+                    return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+            curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            delta = curr - self._drag_start_pos
+            self.root.move(self._card_start_pos + delta)
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._is_dragging = False
+        super().mouseReleaseEvent(event)
+
+    def eventFilter(self, watched, event):
+        if watched == self._parent_win:
+            if event.type() in (QEvent.Type.Move, QEvent.Type.Resize):
+                self._sync_lightbox_geometry()
+                self._reposition_card()
+                self.update()
+        return super().eventFilter(watched, event)
+
+    def done(self, r):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().done(r)
+
+    def closeEvent(self, event):
+        try:
+            if self._parent_win and self._parent_win != self:
+                self._parent_win.removeEventFilter(self)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.reject()
+            return
+        super().keyPressEvent(event)
+
 
 

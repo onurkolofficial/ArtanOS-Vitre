@@ -49,8 +49,8 @@ arvit: ## Arvit Kompositör Build
 locales: ## Çoklu dil kataloglarını (.pot, .po, .mo) derle
 	$(PYTHON) scripts/compile_locales.py
 
-test: ## Tüm testleri çalıştır (servisler + paket derleme)
-	$(PYTHON) -m unittest discover -s tests -v
+test: ## Tüm testleri çalıştır (bellek optimizasyonlu runner)
+	$(PYTHON) scripts/run_tests.py
 
 test-services: ## Shell servis testlerini çalıştır
 	$(PYTHON) -m unittest tests.test_services -v

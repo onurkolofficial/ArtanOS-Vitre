@@ -92,7 +92,7 @@ class MetricGraphWidget(QWidget):
         # Plot margins
         pad_top = 18.0
         pad_bottom = 12.0
-        pad_left = 32.0
+        pad_left = 44.0
         pad_right = 14.0
 
         plot_w = w - (pad_left + pad_right)
@@ -176,12 +176,7 @@ class MetricGraphWidget(QWidget):
         painter.setBrush(QBrush(QColor(255, 255, 255)))
         painter.drawEllipse(last_pt, 3.0, 3.0)
 
-        # 4. Top Header Info (Current value + Peak)
-        painter.setFont(QFont("Inter", 9, QFont.Bold))
-        painter.setPen(accent)
-        val_text = f"{self._current_val:.1f} {self.unit}"
-        painter.drawText(QRectF(pad_left, 3, 160, 16), Qt.AlignLeft | Qt.AlignVCenter, val_text)
-
+        # 4. Top Header Info (Peak tracking)
         painter.setFont(QFont("Inter", 8))
         painter.setPen(text_col)
         peak_text = f"60s Peak: {self._peak_val:.1f}%"

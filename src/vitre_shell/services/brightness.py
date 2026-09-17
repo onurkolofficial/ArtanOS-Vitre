@@ -9,15 +9,17 @@ import logging
 from pathlib import Path
 from typing import Optional
 from ..core.event_bus import bus
+from ..core.config import config
 
 logger = logging.getLogger("Artan Linux.Brightness")
 
 
 class BrightnessService:
     def __init__(self):
-        self._brightness = 75  # 0 - 100
-        self._night_light_enabled = False
-        self._night_light_temp = 4500  # Kelvin
+        self._brightness = int(config.get("display.brightness", 75))
+        self._night_light_enabled = bool(config.get("display.nightLight", False))
+        self._night_light_temp = int(config.get("display.nightLightTemp", 4500))
+        self._hdr_enabled = bool(config.get("display.hdr", False))
         self._has_brightnessctl = shutil.which("brightnessctl") is not None
         self._has_gammastep = shutil.which("gammastep") is not None
         self._has_wlsunset = shutil.which("wlsunset") is not None
@@ -90,13 +92,25 @@ class BrightnessService:
                     except Exception:
                         pass
 
+        config.set("display.brightness", self._brightness)
         bus.emit("brightness_changed", {"brightness": self._brightness})
         if show_osd:
             bus.emit("osd_show", {"type": "brightness", "value": self._brightness})
 
+    @property
+    def hdr_enabled(self) -> bool:
+        return self._hdr_enabled
+
+    def set_hdr(self, enabled: bool) -> None:
+        self._hdr_enabled = bool(enabled)
+        config.set("display.hdr", self._hdr_enabled)
+        bus.emit("hdr_changed", {"enabled": self._hdr_enabled})
+
     def set_night_light(self, enabled: bool, temp_k: int = 4500) -> None:
-        self._night_light_enabled = enabled
-        self._night_light_temp = temp_k
+        self._night_light_enabled = bool(enabled)
+        self._night_light_temp = int(temp_k)
+        config.set("display.nightLight", self._night_light_enabled)
+        config.set("display.nightLightTemp", self._night_light_temp)
 
         if self._night_process:
             try:
@@ -105,7 +119,7 @@ class BrightnessService:
             except Exception:
                 pass
 
-        if enabled:
+        if self._night_light_enabled:
             if self._has_gammastep:
                 try:
                     self._night_process = subprocess.Popen(["gammastep", "-O", str(temp_k)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

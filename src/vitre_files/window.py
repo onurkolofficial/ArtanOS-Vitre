@@ -646,7 +646,7 @@ class FilesContentWidget(QWidget):
         if file_info.is_dir:
             self.service.set_path(file_info.path)
         else:
-            FileOperations.open_item(file_info.path)
+            FileOperations.open_item(file_info.path, parent=self.window() or self)
 
     def _is_in_trash(self, path: Optional[Path] = None) -> bool:
         """Checks if current browsing location is inside user Trash."""
@@ -1048,6 +1048,15 @@ class FilesContentWidget(QWidget):
         dlg = FilePropertiesDialog(target, theme=self.theme, parent=self)
         dlg.exec()
 
+    def _action_open_with(self, file_info: Optional[FileInfo] = None):
+        if not file_info:
+            sel = self._get_current_selection()
+            if sel:
+                file_info = sel[0]
+        if not file_info or not file_info.path:
+            return
+        FileOperations.open_with(file_info.path, parent=self.window() or self)
+
     def contextMenuEvent(self, event):
         gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
         self.show_context_menu(gp)
@@ -1090,6 +1099,8 @@ class FilesContentWidget(QWidget):
             # Item context menu
             if len(sel) == 1:
                 menu.add_action(_("Open"), lambda: self._on_item_opened(sel[0]), icon_name="play")
+                if not sel[0].is_dir:
+                    menu.add_action(_("Open With..."), lambda: self._action_open_with(sel[0]), icon_name="grid")
                 if sel[0].is_dir:
                     menu.add_action(_("Open in New Tab"), lambda: self.create_tab(initial_path=sel[0].path), icon_name="plus")
                     menu.add_action(_("Open in Terminal"), self._action_open_terminal, icon_name="terminal")
