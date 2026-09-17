@@ -568,7 +568,7 @@ class SvgIconHelper:
                 "zap": "#38bdf8",
                 "store": "#38bdf8",
                 "sysman": "#38bdf8",
-                "camera-video": "#f43f5e",
+                "camera-video": "#38bdf8",
                 "camera": "#0ea5e9",
                 "screencast": "#38bdf8",
             }

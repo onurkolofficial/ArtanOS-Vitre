@@ -191,37 +191,42 @@ void seat_request_set_selection(struct wl_listener *listener,
 
 static bool view_at(struct arvit_view *view, double lx, double ly,
 		struct wlr_surface **surface, double *sx, double *sy) {
-	if (!view->mapped) {
+	if (!view || !view->mapped) {
 		return false;
 	}
 	if (view->type == ARVIT_VIEW_XDG) {
+		if (!view->xdg_toplevel || !view->xdg_toplevel->base) {
+			return false;
+		}
 		double view_sx = lx - view->x;
 		double view_sy = ly - view->y;
 		double _sx, _sy;
 		struct wlr_surface *_surface = wlr_xdg_surface_surface_at(
 			view->xdg_toplevel->base, view_sx, view_sy, &_sx, &_sy);
 		if (_surface) {
-			*sx = _sx;
-			*sy = _sy;
-			*surface = _surface;
+			if (sx) *sx = _sx;
+			if (sy) *sy = _sy;
+			if (surface) *surface = _surface;
 			return true;
 		}
 		return false;
 	}
 #if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
-	struct wlr_xwayland_surface *xsurface = view->xwayland_surface;
-	if (!xsurface->surface) {
-		return false;
-	}
-	double _sx, _sy;
-	struct wlr_surface *_surface = wlr_surface_surface_at(
-		xsurface->surface, lx - xsurface->x, ly - xsurface->y,
-		&_sx, &_sy);
-	if (_surface) {
-		*sx = _sx;
-		*sy = _sy;
-		*surface = _surface;
-		return true;
+	if (view->type == ARVIT_VIEW_XWAYLAND) {
+		struct wlr_xwayland_surface *xsurface = view->xwayland_surface;
+		if (!xsurface || !xsurface->surface) {
+			return false;
+		}
+		double _sx, _sy;
+		struct wlr_surface *_surface = wlr_surface_surface_at(
+			xsurface->surface, lx - xsurface->x, ly - xsurface->y,
+			&_sx, &_sy);
+		if (_surface) {
+			if (sx) *sx = _sx;
+			if (sy) *sy = _sy;
+			if (surface) *surface = _surface;
+			return true;
+		}
 	}
 #endif
 	return false;
@@ -267,6 +272,9 @@ static struct wlr_surface *layer_surface_at(struct arvit_server *server,
 static void process_cursor_move(struct arvit_server *server, uint32_t time) {
 	(void)time;
 	struct arvit_view *view = server->grabbed_view;
+	if (!view) {
+		return;
+	}
 	int nx = (int)(server->cursor->x - server->grab_x);
 	int ny = (int)(server->cursor->y - server->grab_y);
 	if (view->type == ARVIT_VIEW_XDG) {
@@ -274,10 +282,16 @@ static void process_cursor_move(struct arvit_server *server, uint32_t time) {
 		return;
 	}
 #if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
-	struct wlr_xwayland_surface *s = view->xwayland_surface;
-	wlr_xwayland_surface_configure(s, (int16_t)nx, (int16_t)ny,
-		s->width, s->height);
-	wlr_scene_node_set_position(&view->tree->node, nx, ny);
+	if (view->type == ARVIT_VIEW_XWAYLAND) {
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		if (s) {
+			wlr_xwayland_surface_configure(s, (int16_t)nx, (int16_t)ny,
+				s->width, s->height);
+		}
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node, nx, ny);
+		}
+	}
 #endif
 }
 
@@ -285,6 +299,9 @@ static void process_cursor_resize(struct arvit_server *server,
 		uint32_t time) {
 	(void)time;
 	struct arvit_view *view = server->grabbed_view;
+	if (!view) {
+		return;
+	}
 	double border_x = server->cursor->x - server->grab_x;
 	double border_y = server->cursor->y - server->grab_y;
 	int new_left = server->grab_geobox.x;
@@ -408,25 +425,42 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 	struct arvit_server *server =
 		wl_container_of(listener, server, cursor_button);
 	struct wlr_pointer_button_event *event = data;
+
+	if (server->locked) {
+		wlr_seat_pointer_notify_button(server->seat,
+			event->time_msec, event->button, event->state);
+		return;
+	}
+
+	double sx = 0, sy = 0;
+	struct wlr_surface *surface =
+		layer_surface_at(server, server->cursor->x, server->cursor->y,
+			&sx, &sy);
+
+	struct arvit_view *view = NULL;
+	if (!surface) {
+		view = desktop_view_at(server,
+			server->cursor->x, server->cursor->y, &surface, &sx, &sy);
+	}
+
+	if (surface) {
+		wlr_seat_pointer_notify_enter(server->seat, surface, sx, sy);
+	}
+
 	wlr_seat_pointer_notify_button(server->seat,
 		event->time_msec, event->button, event->state);
+
 	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
 		server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
 		return;
 	}
-	if (server->locked) {
-		return;
-	}
-	double sx, sy;
-	struct wlr_surface *surface;
-	struct arvit_view *view = desktop_view_at(server,
-		server->cursor->x, server->cursor->y, &surface, &sx, &sy);
-	if (view) {
+
+	if (view && view->mapped) {
 		wlr_log(WLR_DEBUG, "Arvit: click layout=%.0f,%.0f -> "
 			"surface=%.0f,%.0f (reqscale=%.1f)",
 			server->cursor->x, server->cursor->y, sx, sy,
 			arvit_output_scale());
-		focus_view(view, surface);
+		focus_view(view, surface ? surface : view_surface(view));
 	}
 }
 

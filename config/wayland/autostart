@@ -46,11 +46,14 @@ if command -v wlr-randr >/dev/null 2>&1; then
   fi
 fi
 
-if command -v spice-vdagent >/dev/null 2>&1; then
-  spice-vdagent 2>/dev/null &
-fi
-if command -v VBoxClient-all >/dev/null 2>&1; then
-  VBoxClient-all 2>/dev/null &
+# VM integration agents (require X11 / Xwayland)
+if [ -n "$DISPLAY" ]; then
+  if command -v spice-vdagent >/dev/null 2>&1; then
+    spice-vdagent 2>/dev/null &
+  fi
+  if command -v VBoxClient-all >/dev/null 2>&1; then
+    VBoxClient-all 2>/dev/null &
+  fi
 fi
 
 # 1. Background Wallpaper Immediate Fallback (swaybg)

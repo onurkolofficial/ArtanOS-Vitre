@@ -34,6 +34,7 @@ xserver-xorg-core
 xwayland
 spice-vdagent
 wlr-randr
+pciutils
 
 # Networking & Connectivity
 network-manager

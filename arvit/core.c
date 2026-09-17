@@ -62,14 +62,21 @@ float arvit_output_scale(void) {
 }
 
 struct wlr_surface *view_surface(struct arvit_view *view) {
+	if (!view) {
+		return NULL;
+	}
 	if (view->type == ARVIT_VIEW_XDG) {
+		if (!view->xdg_toplevel || !view->xdg_toplevel->base) {
+			return NULL;
+		}
 		return view->xdg_toplevel->base->surface;
 	}
 #if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
-	return view->xwayland_surface->surface;
-#else
-	return NULL;
+	if (view->type == ARVIT_VIEW_XWAYLAND && view->xwayland_surface) {
+		return view->xwayland_surface->surface;
+	}
 #endif
+	return NULL;
 }
 
 /* ------------------------------------------------------------------ */
@@ -99,8 +106,9 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 	struct arvit_server *server = view->server;
 	struct wlr_seat *seat = server->seat;
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(seat);
+	struct wlr_surface *main_surface = surface ? surface : view_surface(view);
 	struct wlr_surface *prev_surface = seat->keyboard_state.focused_surface;
-	if (prev_surface == surface) {
+	if (prev_surface == main_surface) {
 		server->focused_view = view;
 		return;
 	}
@@ -109,24 +117,26 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 	}
 	wl_list_remove(&view->link);
 	wl_list_insert(&server->views, &view->link);
-	wlr_scene_node_raise_to_top(&view->tree->node);
+	if (view->tree) {
+		wlr_scene_node_raise_to_top(&view->tree->node);
+	}
 	view_activate(view, true);
 	server->focused_view = view;
-	static const struct wlr_keyboard_modifiers empty_mods;
-	wlr_seat_keyboard_notify_enter(seat, surface,
-		keyboard ? keyboard->keycodes : NULL,
-		keyboard ? keyboard->num_keycodes : 0,
-		keyboard ? &keyboard->modifiers : &empty_mods);
+	if (keyboard != NULL && main_surface != NULL) {
+		wlr_seat_keyboard_notify_enter(seat, main_surface,
+			keyboard->keycodes, keyboard->num_keycodes,
+			&keyboard->modifiers);
+	}
 }
 
 void focus_layer(struct arvit_server *server,
 		struct wlr_surface *surface) {
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(server->seat);
-	static const struct wlr_keyboard_modifiers empty_mods;
-	wlr_seat_keyboard_notify_enter(server->seat, surface,
-		keyboard ? keyboard->keycodes : NULL,
-		keyboard ? keyboard->num_keycodes : 0,
-		keyboard ? &keyboard->modifiers : &empty_mods);
+	if (keyboard != NULL && surface != NULL) {
+		wlr_seat_keyboard_notify_enter(server->seat, surface,
+			keyboard->keycodes, keyboard->num_keycodes,
+			&keyboard->modifiers);
+	}
 }
 
 void focus_topmost(struct arvit_server *server) {
@@ -135,7 +145,8 @@ void focus_topmost(struct arvit_server *server) {
 	}
 	struct arvit_layer *layer;
 	wl_list_for_each(layer, &server->layers, link) {
-		if (layer->mapped && layer->layer_surface->current.keyboard_interactive ==
+		if (layer->mapped && layer->layer_surface && layer->layer_surface->surface &&
+				layer->layer_surface->current.keyboard_interactive ==
 				ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE) {
 			focus_layer(server, layer->layer_surface->surface);
 			return;
@@ -148,6 +159,7 @@ void focus_topmost(struct arvit_server *server) {
 			return;
 		}
 	}
+	wlr_seat_keyboard_clear_focus(server->seat);
 }
 
 /* ------------------------------------------------------------------ */
@@ -155,7 +167,7 @@ void focus_topmost(struct arvit_server *server) {
 /* ------------------------------------------------------------------ */
 
 void view_set_position(struct arvit_view *view, int x, int y) {
-	if (!view->tree) {
+	if (!view || !view->tree) {
 		return;
 	}
 	if (view->type == ARVIT_VIEW_XDG) {
@@ -292,6 +304,53 @@ int main(int argc, char *argv[]) {
 	if (optind < argc) {
 		print_usage(argv[0]);
 		return 0;
+	}
+
+	/* F4: Automatic VM / software-fallback detection before backend creation. */
+	if (!getenv("WLR_RENDERER")) {
+		bool is_vm = false;
+		FILE *f = fopen("/sys/class/dmi/id/product_name", "r");
+		if (f) {
+			char buf[128] = {0};
+			if (fgets(buf, sizeof(buf), f)) {
+				if (strstr(buf, "VirtualBox") || strstr(buf, "QEMU") ||
+				    strstr(buf, "KVM") || strstr(buf, "VMware") ||
+				    strstr(buf, "Bochs")) {
+					is_vm = true;
+				}
+			}
+			fclose(f);
+		}
+		if (!is_vm) {
+			FILE *f2 = fopen("/sys/class/dmi/id/sys_vendor", "r");
+			if (f2) {
+				char buf[128] = {0};
+				if (fgets(buf, sizeof(buf), f2)) {
+					if (strstr(buf, "innotek") || strstr(buf, "QEMU") ||
+					    strstr(buf, "VMware") || strstr(buf, "Oracle")) {
+						is_vm = true;
+					}
+				}
+				fclose(f2);
+			}
+		}
+		if (!is_vm) {
+			if (access("/sys/module/vmwgfx", F_OK) == 0 ||
+			    access("/sys/module/vboxvideo", F_OK) == 0 ||
+			    access("/sys/module/bochs", F_OK) == 0 ||
+			    access("/sys/module/virtio_gpu", F_OK) == 0 ||
+			    access("/sys/module/qxl", F_OK) == 0) {
+				is_vm = true;
+			}
+		}
+		if (is_vm) {
+			wlr_log(WLR_INFO, "Arvit: VM detected via DMI/sysfs -> "
+				"forcing WLR_RENDERER=pixman, WLR_NO_HARDWARE_CURSORS=1, LIBGL_ALWAYS_SOFTWARE=1");
+			setenv("WLR_RENDERER", "pixman", 1);
+			setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
+			setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
+			setenv("WLR_RENDERER_ALLOW_SOFTWARE", "1", 1);
+		}
 	}
 
 	struct arvit_server server = {0};
@@ -513,7 +572,7 @@ int main(int argc, char *argv[]) {
 			found_theme, cursor_size);
 	} else {
 		wlr_log(WLR_INFO, "Arvit: cursor theme not found, "
-			"using default", NULL);
+			"using default");
 		server.cursor_mgr = wlr_xcursor_manager_create(NULL,
 			cursor_size);
 	}

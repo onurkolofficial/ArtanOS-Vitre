@@ -159,7 +159,7 @@ reload_cursor_theme(struct arvit_server *server,
 	} else {
 		wlr_log(WLR_INFO,
 			"control: cursor theme not found, "
-			"using default", NULL);
+			"using default");
 		server->cursor_mgr = wlr_xcursor_manager_create(
 			NULL, size);
 	}

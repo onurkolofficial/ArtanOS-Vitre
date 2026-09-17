@@ -130,12 +130,23 @@ export WLR_RENDERER_ALLOW_SOFTWARE=1
 export QT_QPA_PLATFORM="wayland;xcb"
 
 IS_VM=0
-if systemd-detect-virt -q 2>/dev/null || [ -e /dev/vboxguest ] || lspci 2>/dev/null | grep -qi 'virtualbox\|qemu\|vmware\|bochs'; then
+if systemd-detect-virt -q 2>/dev/null || \
+   [ -e /dev/vboxguest ] || \
+   [ -d /sys/module/vmwgfx ] || \
+   [ -d /sys/module/vboxvideo ] || \
+   [ -d /sys/module/bochs ] || \
+   [ -d /sys/module/virtio_gpu ] || \
+   [ -d /sys/module/qxl ] || \
+   grep -qiE 'virtualbox|innotek|oracle|qemu|vmware|bochs|kvm' /sys/class/dmi/id/* 2>/dev/null || \
+   grep -qiE 'vmwgfx|vboxvideo|bochs|virtio_gpu' /proc/modules 2>/dev/null || \
+   (command -v lspci >/dev/null 2>&1 && lspci 2>/dev/null | grep -qiE 'virtualbox|qemu|vmware|bochs|virtio'); then
   IS_VM=1
   export LIBGL_ALWAYS_SOFTWARE=1
   export MESA_GLSL_CACHE_DISABLE=1
   # CRITICAL FIX: Do NOT set MESA_LOADER_DRIVER_OVERRIDE=zink in VMs as it crashes without Vulkan
   export WLR_RENDERER=pixman
+  export WLR_NO_HARDWARE_CURSORS=1
+  export WLR_RENDERER_ALLOW_SOFTWARE=1
   export QT_QUICK_BACKEND=software
   echo "[$(date)] Sanal makine (VM) algılandı: pixman/software render aktif (Zink devre dışı)" >> "$LOG"
 fi

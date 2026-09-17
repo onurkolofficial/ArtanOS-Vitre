@@ -484,6 +484,28 @@ class TestArvitMvp(unittest.TestCase):
         ):
             self.assertIn(signal, self.src, f"missing signal: {signal}")
 
+    # --- VM safeguards & session robustness ---
+
+    def test_vm_safeguards_in_session(self):
+        """Verify vitre-session has multi-layered VM detection and pixman/software fallback."""
+        self.assertIn("WLR_RENDERER=pixman", self.session)
+        self.assertIn("LIBGL_ALWAYS_SOFTWARE=1", self.session)
+        self.assertIn("/sys/module/vmwgfx", self.session)
+        self.assertIn("WLR_NO_HARDWARE_CURSORS=1", self.session)
+
+    def test_vm_detection_in_core(self):
+        """Verify arvit core.c has DMI/sysfs VM detection."""
+        self.assertIn("/sys/class/dmi/id/product_name", self.src)
+        self.assertIn("/sys/module/vmwgfx", self.src)
+        self.assertIn("pixman", self.src)
+
+    def test_autostart_vboxclient_guarded(self):
+        """Verify autostart guards VBoxClient-all to only run under X11."""
+        autostart_path = PROJECT_ROOT / "config" / "wayland" / "autostart"
+        if autostart_path.is_file():
+            content = autostart_path.read_text(encoding="utf-8")
+            self.assertIn('[ -n "$DISPLAY" ]', content)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

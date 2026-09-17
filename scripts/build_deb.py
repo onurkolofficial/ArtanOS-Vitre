@@ -321,11 +321,22 @@ def build_package(pkg: dict, version: str = DEB_VERSION):
             if is_exec:
                 os.chmod(target_file, 0o755)
         elif src_path.is_dir():
-            shutil.copytree(src_path, dest_dir / src_path.name, dirs_exist_ok=True,
-                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-            for root, _, files in os.walk(dest_dir / src_path.name):
+            target = dest_dir / src_path.name
+            ignore_fn = shutil.ignore_patterns("__pycache__", "*.pyc")
+            for root, dirs, files in os.walk(src_path):
+                rel = Path(root).relative_to(src_path)
+                dst = target / rel
+                dst.mkdir(parents=True, exist_ok=True)
+                ignored = ignore_fn(root, files)
                 for f in files:
-                    normalize_file_crlf(Path(root) / f)
+                    if f not in ignored:
+                        src_file = Path(root) / f
+                        dst_file = dst / f
+                        try:
+                            shutil.copy2(src_file, dst_file)
+                        except shutil.SameFileError:
+                            pass
+                        normalize_file_crlf(dst_file)
         else:
             raise FileNotFoundError(f"[{pkg_name}] Kaynak bulunamadı: {src_rel}")
 
@@ -390,6 +401,17 @@ def build_all_deb(only: list = None, parallel: bool = True, force_locales: bool 
     if BUILD_ROOT.exists():
         shutil.rmtree(BUILD_ROOT)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
+    if not os.access(DIST_DIR, os.W_OK):
+        try:
+            os.chmod(DIST_DIR, 0o777)
+        except Exception:
+            pass
+        if not os.access(DIST_DIR, os.W_OK):
+            raise PermissionError(
+                f"'{DIST_DIR}' klasörüne yazma izni yok. Daha önce 'sudo' veya 'root' ile derleme yapılmış olabilir.\n"
+                f"Lütfen şu komutu çalıştırarak klasör sahibini düzeltin:\n"
+                f"  sudo chown -R $USER:$USER dist build"
+            )
 
     locale_dir = PROJECT_ROOT / "usr" / "share" / "locale"
     locales_exist = locale_dir.exists() and any(locale_dir.iterdir())

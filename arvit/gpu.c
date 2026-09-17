@@ -3,12 +3,20 @@
  */
 #include "arvit.h"
 #include <GLES2/gl2.h>
+#include <wlr/render/gles2.h>
 
 void arvit_detect_gpu(struct arvit_server *srv) {
 	memset(&srv->gpu, 0, sizeof(srv->gpu));
 	srv->gpu.vendor = ARVIT_GPU_UNKNOWN;
 	srv->gpu.has_hw_cursor = true;
 	srv->gpu.needs_no_hw_cursor = false;
+
+	if (!srv->renderer || !wlr_renderer_is_gles2(srv->renderer)) {
+		srv->gpu.vendor = ARVIT_GPU_UNKNOWN;
+		srv->gpu.needs_no_hw_cursor = true;
+		setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
+		return;
+	}
 
 	const char *renderer = (const char *)glGetString(GL_RENDERER);
 	const char *vendor_str = (const char *)glGetString(GL_VENDOR);

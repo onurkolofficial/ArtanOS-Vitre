@@ -37,6 +37,9 @@ if [ "$1" = "clean" ] || [ "$1" = "--clean" ]; then
       rm -rf "$work_path"
     fi
   done
+  if [ -n "$SUDO_USER" ]; then
+    chown -R "$SUDO_USER:$SUDO_USER" "$OUTPUT_DIR" "$PROJECT_ROOT/dist" "$PROJECT_ROOT/build" 2>/dev/null || true
+  fi
   echo "[+] Temizleme tamamlandı."
   exit 0
 fi
@@ -185,7 +188,17 @@ if [ -d "$PROJECT_ROOT/config/cursors" ]; then
   ln -sf vitre_white_glass_24 config/includes.chroot/usr/share/icons/vitre_white_glass_28
   ln -sf vitre_black_glass_24 config/includes.chroot/usr/share/icons/vitre_black_glass
   ln -sf vitre_black_glass_24 config/includes.chroot/usr/share/icons/vitre_black_glass_28
-  ln -sf vitre_dark_24 config/includes.chroot/usr/share/icons/default
+  # Do NOT symlink 'default' directly because /usr/share/icons/default already exists
+  # as a directory in Debian chroot (adwaita-icon-theme), which causes rsync error code 23
+  # ('cannot delete non-empty directory / could not make way for new symlink').
+  # Instead, configure default/index.theme properly as a directory.
+  mkdir -p config/includes.chroot/usr/share/icons/default
+  cat << 'EOF_DEF_CURSOR' > config/includes.chroot/usr/share/icons/default/index.theme
+[Icon Theme]
+Name=Default
+Comment=Default Cursor Theme
+Inherits=vitre_dark_24
+EOF_DEF_CURSOR
 fi
 
 # Build Arvit compositor from source on the build host.
@@ -480,6 +493,14 @@ find config/ -type f \( \
   -o -name "vitre-*" -o -name "artan-*" \
 \) -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 
+# Fix WSL/NTFS artifact issues: strip extended attributes and remove broken symlinks
+# When cp -r copies files from /mnt/c/ (NTFS via WSL), 9P bridge may attach
+# xattrs that cause rsync (used internally by live-build) to fail with code 23.
+echo "[+] WSL/NTFS xattr ve kırık symlink temizliği yapılıyor..."
+find config/includes.chroot -type f -exec setfattr -x user.DOSATTRIB {} \; 2>/dev/null || true
+find config/includes.chroot -type f -exec setfattr -x security.selinux {} \; 2>/dev/null || true
+find config/includes.chroot -xtype l -delete 2>/dev/null || true
+
 echo "[+] ISO İmajı Derleniyor (Bu işlem internet hızınıza bağlı olarak birkaç dakika sürebilir)..."
 lb build
 
@@ -506,6 +527,9 @@ if [ -n "$ISO_FILE" ] && [ -f "$ISO_FILE" ]; then
     echo "============================================================"
     echo "[+] Geçici çalışma alanı temizleniyor..."
     cd "$SCRIPT_DIR" && rm -rf "$BUILD_DIR"
+    if [ -n "$SUDO_USER" ]; then
+      chown -R "$SUDO_USER:$SUDO_USER" "$OUTPUT_DIR" "$PROJECT_ROOT/dist" "$PROJECT_ROOT/build" 2>/dev/null || true
+    fi
     exit 0
   else
     echo "[-] Hata: ISO kopyalanamadı."

@@ -1672,7 +1672,8 @@ class Desktop(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        self.lower()
+        if sys.platform == "win32":
+            self.lower()
         self.wallpaper.setGeometry(0, 0, self.width(), self.height())
         self.wallpaper.lower()
         self.wallpaper._rescale()
@@ -1733,11 +1734,13 @@ class Desktop(QWidget):
     def _on_lock_screen_unlocked(self, username: str):
         logger.info(f"Lock screen unlocked for {username}")
         self.activateWindow()
-        self.lower()
+        if sys.platform == "win32":
+            self.lower()
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        self.lower()
+        if sys.platform == "win32":
+            self.lower()
 
     def nativeEvent(self, event_type, message):
         """Prevents desktop window from stealing global top-level focus/activation when clicked."""
@@ -1763,7 +1766,8 @@ class Desktop(QWidget):
         return super().nativeEvent(event_type, message)
 
     def mousePressEvent(self, event):
-        self.lower()
+        if sys.platform == "win32":
+            self.lower()
         if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self._marquee_active = False
             super().mousePressEvent(event)
@@ -1809,23 +1813,36 @@ class Desktop(QWidget):
         if event.button() == Qt.LeftButton:
             # Check if click is over a shortcut button
             over_button = False
-            for btn in self.shortcuts.buttons:
-                btn_rect = QRect(self.shortcuts.mapTo(self, btn.pos()), btn.size())
-                if btn_rect.contains(pos):
-                    over_button = True
-                    break
+            try:
+                shortcuts_layer = getattr(self, "shortcuts", None)
+                if shortcuts_layer and hasattr(shortcuts_layer, "buttons"):
+                    for btn in shortcuts_layer.buttons:
+                        if btn and btn.isVisible():
+                            btn_rect = QRect(shortcuts_layer.mapTo(self, btn.pos()), btn.size())
+                            if btn_rect.contains(pos):
+                                over_button = True
+                                break
+            except Exception:
+                over_button = False
+
             self.press_over_button = over_button
             if not over_button:
                 self._marquee_active = True
                 is_ctrl = bool(event.modifiers() & Qt.ControlModifier)
-                if not is_ctrl:
-                    self.shortcuts.clear_selection()
-                    self._marquee_initial_selected = set()
-                else:
-                    self._marquee_initial_selected = set(self.shortcuts.selected_buttons())
+                try:
+                    if not is_ctrl:
+                        self.shortcuts.clear_selection()
+                        self._marquee_initial_selected = set()
+                    else:
+                        self._marquee_initial_selected = set(self.shortcuts.selected_buttons())
+                except Exception:
+                    pass
 
-                self.rubber_band_origin = pos
-                self.rubber_band.setGeometry(QRect(self.rubber_band_origin, QSize()))
+                try:
+                    self.rubber_band_origin = pos
+                    self.rubber_band.setGeometry(QRect(self.rubber_band_origin, QSize()))
+                except Exception:
+                    pass
                 event.accept()
             else:
                 self._marquee_active = False

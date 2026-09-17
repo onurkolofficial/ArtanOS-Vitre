@@ -33,64 +33,70 @@ void view_resolve_scene_buffer(struct arvit_view *view) {
 }
 
 int animation_tick(void *data) {
-	struct arvit_view *view = data;
-	struct arvit_anim *anim = &view->anim;
-	struct arvit_server *server = view->server;
-
-	if (anim->type == ARVIT_ANIM_NONE || anim->duration_ms <= 0) {
+	struct arvit_server *server = data;
+	if (!server) {
 		return 0;
 	}
-
-	anim->progress += (1000.0 / ARVIT_ANIM_FPS) / anim->duration_ms;
-	if (anim->progress >= 1.0) {
-		anim->progress = 1.0;
-	}
-
-	double eased = ease_out_cubic(anim->progress);
-
-	if (anim->type == ARVIT_ANIM_OPEN) {
-		view_resolve_scene_buffer(view);
-		if (view->scene_buffer) {
-			wlr_scene_buffer_set_opacity(view->scene_buffer,
-				(float)eased);
+	bool any_armed = false;
+	struct arvit_view *view, *tmp;
+	wl_list_for_each_safe(view, tmp, &server->views, link) {
+		struct arvit_anim *anim = &view->anim;
+		if (!anim->armed || anim->type == ARVIT_ANIM_NONE || anim->duration_ms <= 0) {
+			continue;
 		}
-	} else if (anim->type == ARVIT_ANIM_CLOSE) {
-		view_resolve_scene_buffer(view);
-		if (view->scene_buffer) {
-			wlr_scene_buffer_set_opacity(view->scene_buffer,
-				(float)(1.0 - eased));
-		}
-	}
 
-	if (anim->progress >= 1.0) {
-		anim->armed = false;
+		anim->progress += (1000.0 / ARVIT_ANIM_FPS) / anim->duration_ms;
+		if (anim->progress >= 1.0) {
+			anim->progress = 1.0;
+		}
+
+		double eased = ease_out_cubic(anim->progress);
+
 		if (anim->type == ARVIT_ANIM_OPEN) {
 			view_resolve_scene_buffer(view);
 			if (view->scene_buffer) {
-				wlr_scene_buffer_set_opacity(
-					view->scene_buffer, 1.0f);
+				wlr_scene_buffer_set_opacity(view->scene_buffer,
+					(float)eased);
 			}
 		} else if (anim->type == ARVIT_ANIM_CLOSE) {
-			anim->type = ARVIT_ANIM_NONE;
-			if (anim->unmap_deferred) {
-				anim->unmap_deferred = false;
-				view->mapped = false;
-				wlr_log(WLR_DEBUG,
-					"Arvit: deferred close anim done, "
-					"unmapping view");
-				if (server->focused_view == view) {
-					server->focused_view = NULL;
-					view_activate(view, false);
-					focus_topmost(server);
-				}
+			view_resolve_scene_buffer(view);
+			if (view->scene_buffer) {
+				wlr_scene_buffer_set_opacity(view->scene_buffer,
+					(float)(1.0 - eased));
 			}
-			return 0;
 		}
-		anim->type = ARVIT_ANIM_NONE;
-		return 0;
+
+		if (anim->progress >= 1.0) {
+			anim->armed = false;
+			if (anim->type == ARVIT_ANIM_OPEN) {
+				view_resolve_scene_buffer(view);
+				if (view->scene_buffer) {
+					wlr_scene_buffer_set_opacity(
+						view->scene_buffer, 1.0f);
+				}
+			} else if (anim->type == ARVIT_ANIM_CLOSE) {
+				anim->type = ARVIT_ANIM_NONE;
+				if (anim->unmap_deferred) {
+					anim->unmap_deferred = false;
+					view->mapped = false;
+					wlr_log(WLR_DEBUG,
+						"Arvit: deferred close anim done, "
+						"unmapping view");
+					if (server->focused_view == view) {
+						server->focused_view = NULL;
+						view_activate(view, false);
+						focus_topmost(server);
+					}
+				}
+				continue;
+			}
+			anim->type = ARVIT_ANIM_NONE;
+		} else {
+			any_armed = true;
+		}
 	}
 
-	if (anim->armed) {
+	if (any_armed && server->anim_timer) {
 		wl_event_source_timer_update(server->anim_timer,
 			1000 / ARVIT_ANIM_FPS);
 	}
