@@ -248,37 +248,46 @@ class SharedBlurProvider:
 
     @classmethod
     def get_blurred_pixmap(cls) -> Optional[QPixmap]:
-        """Loads and returns the shared blurred wallpaper pixmap, validated against the active wallpaper."""
+        """Loads and returns the shared blurred wallpaper pixmap, validated against the active wallpaper and blur intensity."""
         active_wp = cls.get_current_wallpaper_path()
         active_wp_str = str(active_wp.resolve()) if active_wp else ""
 
-        # Fast path: in-memory cached pixmap matches the active wallpaper
+        current_intensity = "high"
+        try:
+            from .config import config
+            current_intensity = str(config.get("wallpaper.blurIntensity", "high"))
+        except Exception:
+            current_intensity = "high"
+
+        # Fast path: in-memory cached pixmap matches the active wallpaper and intensity
         if cls._cached_pixmap and not cls._cached_pixmap.isNull():
-            if not active_wp_str or cls._cached_wallpaper_path == active_wp_str:
+            if (not active_wp_str or cls._cached_wallpaper_path == active_wp_str) and (
+                not cls._cached_intensity or cls._cached_intensity == current_intensity
+            ):
                 return cls._cached_pixmap
 
         cache_path = cls.get_cache_file()
         meta_file = cls.get_meta_file()
 
-        # Check if disk cache matches active wallpaper
+        # Check if disk cache matches active wallpaper and intensity
         disk_valid = False
         if cache_path.exists() and meta_file.exists():
             try:
                 meta_content = meta_file.read_text(encoding="utf-8").strip()
-                cached_wp = meta_content.split("|")[0]
-                if cached_wp == active_wp_str:
+                parts = meta_content.split("|")
+                cached_wp = parts[0] if parts else ""
+                cached_int = parts[1] if len(parts) > 1 else ""
+                if cached_wp == active_wp_str and (not current_intensity or cached_int == current_intensity):
                     disk_valid = True
             except Exception:
                 disk_valid = False
 
         if not disk_valid and active_wp and active_wp.exists():
-            # Disk cache is stale or missing; regenerate for active wallpaper
+            # Disk cache is stale or missing; regenerate for active wallpaper with current intensity
             try:
-                from .config import config
-                intensity = config.get("wallpaper.blurIntensity", "very_high")
                 pm = QPixmap(str(active_wp))
                 if not pm.isNull():
-                    cls.save_blurred_wallpaper(pm, intensity=intensity, wallpaper_path=active_wp_str)
+                    cls.save_blurred_wallpaper(pm, intensity=current_intensity, wallpaper_path=active_wp_str)
                     return cls._cached_pixmap
             except Exception:
                 pass
@@ -286,11 +295,12 @@ class SharedBlurProvider:
         if cache_path.exists():
             try:
                 mtime = cache_path.stat().st_mtime
-                if cls._cached_pixmap is None or mtime > cls._last_mtime or cls._cached_wallpaper_path != active_wp_str:
+                if cls._cached_pixmap is None or mtime > cls._last_mtime or cls._cached_wallpaper_path != active_wp_str or cls._cached_intensity != current_intensity:
                     pm = QPixmap(str(cache_path))
                     if not pm.isNull():
                         cls._cached_pixmap = pm
                         cls._cached_wallpaper_path = active_wp_str
+                        cls._cached_intensity = current_intensity
                         cls._last_mtime = mtime
                         cls._last_check_time = time.time()
             except Exception:
@@ -461,13 +471,20 @@ class SharedBlurProvider:
 
         # 1. Paint Blurred Backdrop Slice
         if blur_enabled:
+            eff_intensity = intensity
+            if eff_intensity == "high":
+                try:
+                    from .config import config
+                    eff_intensity = str(config.get("wallpaper.blurIntensity", "high"))
+                except Exception:
+                    eff_intensity = "high"
             global_geo = QRect(global_pos, rect.size())
             slice_pm = cls.get_slice(global_geo)
             if slice_pm and not slice_pm.isNull():
                 painter.drawPixmap(rect, slice_pm)
             else:
                 tint_alphas = {"low": 180, "medium": 200, "high": 220, "very_high": 235, "ultra": 245}
-                tint_alpha = tint_alphas.get(intensity, 220)
+                tint_alpha = tint_alphas.get(eff_intensity, 220)
                 grad = QLinearGradient(0, 0, 0, rect.height())
                 grad.setColorAt(0.0, QColor(24, 32, 47, tint_alpha))
                 grad.setColorAt(1.0, QColor(11, 15, 25, min(250, tint_alpha + 10)))

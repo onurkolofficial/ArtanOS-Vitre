@@ -281,6 +281,10 @@ progress_bar.sprite.SetPosition(progress_box.x, progress_box.y, 16);
 
 # Animation State
 global.time = 0;
+global.current_progress = 0.0;
+global.target_progress = 0.0;
+global.quitting = 0;
+global.fade_opacity = 1.0;
 
 # Refresh Callback (Invoked at ~50-60 FPS)
 fun refresh_callback() {
@@ -292,20 +296,49 @@ fun refresh_callback() {
 
     # Subtle breathing glow opacity on logo
     pulse = (Math.Sin(global.time * 0.06) * 0.08) + 0.92;
-    logo.sprite.SetOpacity(pulse);
+    if (global.quitting == 0) {
+        logo.sprite.SetOpacity(pulse);
+    }
+
+    # Smooth progress bar interpolation
+    if (global.quitting == 1) {
+        global.target_progress = 1.0;
+        # Fast smooth rush to 100% on shutdown/quit
+        global.current_progress = global.current_progress + (1.0 - global.current_progress) * 0.25;
+    } else {
+        global.current_progress = global.current_progress + (global.target_progress - global.current_progress) * 0.12;
+    }
+
+    if (global.current_progress > 0.02) {
+        max_w = progress_bar.image.GetWidth();
+        new_w = max_w * global.current_progress;
+        if (new_w > max_w) new_w = max_w;
+        if (new_w > 1) {
+            progress_box.sprite.SetOpacity(0.85 * global.fade_opacity);
+            cropped = progress_bar.image.Crop(0, 0, new_w, progress_bar.image.GetHeight());
+            progress_bar.sprite.SetImage(cropped);
+            progress_bar.sprite.SetOpacity(1.0 * global.fade_opacity);
+        }
+    }
+
+    # If quitting and progress reached 100%, perform smooth fade-out
+    if (global.quitting == 1 && global.current_progress >= 0.97) {
+        global.fade_opacity = global.fade_opacity - 0.12;
+        if (global.fade_opacity < 0.0) global.fade_opacity = 0.0;
+
+        logo.sprite.SetOpacity(global.fade_opacity);
+        spinner.sprite.SetOpacity(global.fade_opacity);
+        progress_box.sprite.SetOpacity(global.fade_opacity * 0.85);
+        progress_bar.sprite.SetOpacity(global.fade_opacity);
+    }
 }
 
 Plymouth.SetRefreshFunction(refresh_callback);
 
 # Boot Progress Callback
 fun progress_callback(duration, progress) {
-    if (progress > 0.05) {
-        new_width = progress_bar.image.GetWidth() * progress;
-        if (new_width > 0) {
-            progress_box.sprite.SetOpacity(0.8);
-            cropped = progress_bar.image.Crop(0, 0, new_width, progress_bar.image.GetHeight());
-            progress_bar.sprite.SetImage(cropped);
-        }
+    if (progress > global.target_progress) {
+        global.target_progress = progress;
     }
 }
 
@@ -320,12 +353,10 @@ fun message_callback(text) {
 
 Plymouth.SetMessageFunction(message_callback);
 
-# Smooth Fade-out on Quit Transition
+# Smooth Completion & Fade-out on Quit Transition
 fun quit_callback() {
-    logo.sprite.SetOpacity(0.0);
-    spinner.sprite.SetOpacity(0.0);
-    progress_box.sprite.SetOpacity(0.0);
-    progress_bar.sprite.SetOpacity(0.0);
+    global.quitting = 1;
+    global.target_progress = 1.0;
 }
 
 Plymouth.SetQuitFunction(quit_callback);

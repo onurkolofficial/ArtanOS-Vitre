@@ -430,16 +430,20 @@ class DesktopShortcutItem(QToolButton):
                 if self not in selected_btns:
                     selected_btns = [self]
 
+                shortcut_ids = [self.layer._get_shortcut_id(b) for b in selected_btns if hasattr(self.layer, "_get_shortcut_id")]
                 paths = [str(b.file_path.resolve()) for b in selected_btns if b.file_path and b.file_path.exists()]
-                if not paths:
+                if not paths and not shortcut_ids:
                     super().mouseMoveEvent(event)
                     return
 
                 drag = QDrag(self)
                 mime = QMimeData()
-                mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
-                mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
-                mime.setText("\n".join(paths))
+                if shortcut_ids:
+                    mime.setData("application/x-vitre-shortcut-item", json.dumps(shortcut_ids).encode("utf-8"))
+                if paths:
+                    mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
+                    mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
+                    mime.setText("\n".join(paths))
                 drag.setMimeData(mime)
 
                 # Icon preview & badge
@@ -1775,7 +1779,7 @@ class DesktopShortcutsLayer(QWidget):
             event.ignore()
             return
         mime = event.mimeData()
-        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut-item") or mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
@@ -1786,7 +1790,7 @@ class DesktopShortcutsLayer(QWidget):
             event.ignore()
             return
         mime = event.mimeData()
-        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut-item") or mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
@@ -1797,6 +1801,26 @@ class DesktopShortcutsLayer(QWidget):
             event.ignore()
             return
         mime = event.mimeData()
+
+        if mime.hasFormat("application/x-vitre-shortcut-item"):
+            try:
+                raw_ids = json.loads(mime.data("application/x-vitre-shortcut-item").data().decode("utf-8"))
+            except Exception:
+                raw_ids = []
+            if raw_ids:
+                moved_buttons = [b for b in self.buttons if self._get_shortcut_id(b) in raw_ids]
+                if moved_buttons:
+                    base_btn = moved_buttons[0]
+                    base_offset = pos - QPoint(base_btn.width() // 2, base_btn.height() // 2)
+                    orig_base_pos = base_btn.pos()
+                    for btn in moved_buttons:
+                        delta = btn.pos() - orig_base_pos
+                        new_x = max(8, min(self.width() - btn.width() - 8, base_offset.x() + delta.x()))
+                        new_y = max(8, min(self.height() - btn.height() - 8, base_offset.y() + delta.y()))
+                        btn.move(new_x, new_y)
+                    self.snap_buttons_to_grid(moved_buttons)
+                    event.acceptProposedAction()
+                    return
 
         if mime.hasFormat("application/x-vitre-shortcut"):
             raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")

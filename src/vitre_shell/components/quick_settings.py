@@ -38,14 +38,10 @@ class SystemTrayFlyout(QFrame):
         root.setContentsMargins(14, 12, 14, 12)
         root.setSpacing(6)
 
-        # Header
+        # Header (subtitle "Running in background" kaldırıldı)
         self.lbl_title = QLabel(_("System Tray"))
         self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
         root.addWidget(self.lbl_title)
-
-        self.lbl_sub = QLabel(_("Running in background"))
-        self.lbl_sub.setStyleSheet(f"font-size: 11.5px; color: {theme.text_secondary};")
-        root.addWidget(self.lbl_sub)
 
         # Divider line
         div = QFrame()
@@ -58,17 +54,229 @@ class SystemTrayFlyout(QFrame):
         self.empty_lbl.setStyleSheet(f"color: {theme.text_muted}; font-size: 12.5px; padding: 16px;")
         root.addWidget(self.empty_lbl, 1)
 
+        # Square-grid icon container — sadece simgeler (kare ızgara)
+        self.grid_container = QWidget(self)
+        self.grid_container.setObjectName("trayGridContainer")
+        self.grid_container.setStyleSheet("QWidget#trayGridContainer { background: transparent; }")
+        self.grid = QGridLayout(self.grid_container)
+        self.grid.setContentsMargins(0, 4, 0, 0)
+        self.grid.setSpacing(8)
+        self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.grid_container.hide()
+        root.addWidget(self.grid_container, 1)
+
+        # GPU vendor tile (tek kare simge) — grid içinde gösterilir
+        self._gpu_tile = None  # QPushButton as square tile
+        self._gpu_info = None
+        self.gpu_card = self.grid_container  # backward compat alias
+        # Keep legacy attrs for external code (title/sub/icon) as hidden no-op labels
+        self.gpu_icon = QLabel(self)
+        self.gpu_icon.hide()
+        self.gpu_title = QLabel(_("Grafik Sürücüsü"), self)
+        self.gpu_title.hide()
+        self.gpu_sub = QLabel("", self)
+        self.gpu_sub.hide()
+        self.gpu_btn = QPushButton(self)
+        self.gpu_btn.hide()
+        self.gpu_btn.clicked.connect(self._open_gpu_settings)
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("gpu_updated", self._on_gpu_updated)
+        except Exception:
+            pass
+
         try:
             from src.vitre_locales import subscribe as vl_subscribe
             vl_subscribe(self.retranslate_ui)
         except Exception:
             pass
 
+    def _vendor_icon_for_tray(self, vendor) -> tuple:
+        try:
+            v = str(getattr(vendor, "value", vendor or "")).lower()
+        except Exception:
+            v = ""
+        if v == "nvidia":
+            return ("gpu_nvidia", "#76B900")
+        if v == "intel":
+            return ("gpu_intel", "#0071C5")
+        if v == "amd":
+            return ("gpu_amd", "#ED1C24")
+        return ("gpu", self.theme.text if self.theme else "#38bdf8")
+
+    def _ensure_gpu_tile(self, icon_name: str, color: str, tooltip: str):
+        """Creates or updates the single square grid tile for GPU vendor."""
+        if self._gpu_tile is None:
+            btn = QPushButton(self.grid_container)
+            btn.setObjectName("trayGridTile")
+            btn.setFixedSize(52, 52)
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.setIcon(SvgIconHelper.icon(icon_name, color, 22))
+            btn.setIconSize(QSize(22, 22))
+            btn.setToolTip(tooltip)
+            btn.setStyleSheet(
+                "QPushButton#trayGridTile { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; }"
+                "QPushButton#trayGridTile:hover { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.28); }"
+            )
+            btn.clicked.connect(self._open_gpu_settings)
+            # Right-click opens driver manager via context menu
+            btn.setContextMenuPolicy(Qt.CustomContextMenu)
+            btn.customContextMenuRequested.connect(lambda pos: self._show_gpu_tile_menu(btn.mapToGlobal(pos)))
+            self.grid.addWidget(btn, 0, 0)
+            self._gpu_tile = btn
+        else:
+            try:
+                self._gpu_tile.setIcon(SvgIconHelper.icon(icon_name, color, 22))
+                self._gpu_tile.setToolTip(tooltip)
+            except Exception:
+                pass
+
+    def _show_gpu_tile_menu(self, global_pos):
+        try:
+            from src.vitre_shell.qvitre.menu import QVitreMenu
+            menu = QVitreMenu(theme=self.theme, parent=self)
+            menu.setAttribute(Qt.WA_DeleteOnClose, True)
+            menu.add_action(_("Grafik Ayarlarını Aç"), lambda: self._open_gpu_settings(), icon_name="wrench")
+            menu.add_action(_("Sürücü Yöneticisini Aç"), lambda: self._open_driver_manager(), icon_name="driver")
+            menu.exec(global_pos)
+        except Exception:
+            pass
+
+    def _find_desktop(self):
+        try:
+            p = self.parent()
+            # Walk up to Desktop (has .bridge and ._hide_flyouts)
+            cur = p
+            for _ in range(12):
+                if cur is None:
+                    break
+                if hasattr(cur, "_hide_flyouts") and hasattr(cur, "bridge"):
+                    return cur
+                cur = cur.parent() if hasattr(cur, "parent") else None
+            # Fallback: search top-level Desktop
+            for w in QApplication.topLevelWidgets():
+                if hasattr(w, "_hide_flyouts") and hasattr(w, "tray_flyout"):
+                    return w
+        except Exception:
+            pass
+        return None
+
+    def _open_driver_manager(self):
+        try:
+            desk = self._find_desktop()
+            if desk is not None:
+                desk._hide_flyouts(animated=True)
+                # Launch after flyout hide animation so blur fades correctly
+                def _launch():
+                    try:
+                        desk.bridge.launch_app("vitre-drivers")
+                    except Exception:
+                        try:
+                            self.bridge.launch_app("vitre-drivers")
+                        except Exception:
+                            pass
+                QTimer.singleShot(180, _launch)
+                return
+        except Exception:
+            pass
+        try:
+            parent = self.parent()
+            desk = parent
+            while desk and not hasattr(desk, "bridge"):
+                desk = desk.parent() if hasattr(desk, "parent") else None
+            bridge = getattr(desk, "bridge", None) if desk else None
+            if bridge and hasattr(bridge, "launch_app"):
+                bridge.launch_app("vitre-drivers")
+                self.hide()
+                return
+        except Exception:
+            pass
+        try:
+            self.bridge.launch_app("vitre-drivers")
+            self.hide()
+        except Exception:
+            pass
+
+    def _on_gpu_updated(self, info):
+        try:
+            vendor = getattr(info, "vendor", None)
+            name = getattr(info, "name", _("Grafik Sürücüsü"))
+            util = getattr(info, "utilization", 0.0)
+            temp = getattr(info, "temperature", 0.0)
+            vram_used = getattr(info, "vram_used_mb", 0)
+            vram_total = getattr(info, "vram_total_mb", 0)
+            icon_name, color = self._vendor_icon_for_tray(vendor)
+            self._gpu_info = info
+            tooltip = f"{name}\n{util:.0f}% • {temp:.0f}°C • {vram_used}/{vram_total} MB"
+            # Backward compat: keep dummy labels updated for external callers
+            try:
+                self.gpu_icon.setPixmap(SvgIconHelper.pixmap(icon_name, color, 22))
+                self.gpu_title.setText(name)
+                self.gpu_sub.setText(f"{util:.0f}%  {temp:.0f}°C  •  {vram_used}/{vram_total} MB")
+            except Exception:
+                pass
+            self._ensure_gpu_tile(icon_name, color, tooltip)
+            self.empty_lbl.hide()
+            self.grid_container.show()
+        except Exception:
+            pass
+
+    def _open_gpu_settings(self):
+        try:
+            desk = self._find_desktop()
+            if desk is not None:
+                desk._hide_flyouts(animated=True)
+                def _launch():
+                    try:
+                        desk.bridge.launch_app("vitre-drivers --gpu-settings")
+                    except Exception:
+                        try:
+                            self.bridge.launch_app("vitre-drivers --gpu-settings")
+                        except Exception:
+                            pass
+                QTimer.singleShot(180, _launch)
+                return
+        except Exception:
+            pass
+        try:
+            parent = self.parent()
+            desk = parent
+            while desk and not hasattr(desk, "bridge"):
+                desk = desk.parent() if hasattr(desk, "parent") else None
+            bridge = getattr(desk, "bridge", None) if desk else None
+            if bridge and hasattr(bridge, "launch_app"):
+                bridge.launch_app("vitre-drivers --gpu-settings")
+                self.hide()
+                return
+        except Exception:
+            pass
+        try:
+            self.bridge.launch_app("vitre-drivers --gpu-settings")
+            self.hide()
+        except Exception:
+            pass
+
     def retranslate_ui(self, *args):
         try:
             self.lbl_title.setText(_("System Tray"))
-            self.lbl_sub.setText(_("Running in background"))
+            if hasattr(self, "lbl_sub") and self.lbl_sub is not None:
+                self.lbl_sub.setText(_("Running in background"))
             self.empty_lbl.setText(_("No running applications"))
+            self.gpu_title.setText(_("Grafik Sürücüsü"))
+            self.gpu_btn.setToolTip(_("Grafik Ayarlarını Aç"))
+            # Update grid tile tooltip if present
+            if getattr(self, "_gpu_info", None) is not None and getattr(self, "_gpu_tile", None) is not None:
+                try:
+                    info = self._gpu_info
+                    name = getattr(info, "name", _("Grafik Sürücüsü"))
+                    util = getattr(info, "utilization", 0.0)
+                    temp = getattr(info, "temperature", 0.0)
+                    vram_used = getattr(info, "vram_used_mb", 0)
+                    vram_total = getattr(info, "vram_total_mb", 0)
+                    self._gpu_tile.setToolTip(f"{name}\n{util:.0f}% • {temp:.0f}°C • {vram_used}/{vram_total} MB")
+                except Exception:
+                    pass
         except Exception:
             pass
 
@@ -582,11 +790,11 @@ class QuickSettingsFlyout(QFrame):
 
     def _toggle_rec(self):
         self.hide()
-        QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-scsaver --mode record --hud"))
+        QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-screcorder --mode record"))
 
     def _take_screenshot(self):
         self.hide()
-        QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-scsaver --mode screenshot --hud"))
+        QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-screcorder --mode screenshot"))
 
     def _on_vol_changed(self, val):
         self.bridge.set_volume(val)

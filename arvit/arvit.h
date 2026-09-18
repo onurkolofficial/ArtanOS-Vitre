@@ -338,6 +338,8 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface);
 void focus_layer(struct arvit_server *server, struct wlr_surface *surface);
 void focus_topmost(struct arvit_server *server);
 void view_set_position(struct arvit_view *view, int x, int y);
+bool view_is_desktop(struct arvit_view *view);
+void begin_interactive(struct arvit_view *view, enum arvit_cursor_mode mode, uint32_t edges);
 
 /* ------------------------------------------------------------------ */
 /* Cross-module function declarations (anim.c)                        */

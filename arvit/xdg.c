@@ -100,12 +100,13 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 	focus_topmost(server);
 }
 
-static void begin_interactive(struct arvit_view *view,
+void begin_interactive(struct arvit_view *view,
 		enum arvit_cursor_mode mode, uint32_t edges) {
 	struct arvit_server *server = view->server;
 	struct wlr_surface *focused_surface =
 		server->seat->pointer_state.focused_surface;
-	if (view_surface(view) != focused_surface) {
+	if (!focused_surface ||
+			wlr_surface_get_root_surface(focused_surface) != view_surface(view)) {
 		return;
 	}
 	server->grabbed_view = view;

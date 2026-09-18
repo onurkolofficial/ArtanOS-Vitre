@@ -95,6 +95,53 @@ void view_activate(struct arvit_view *view, bool active) {
 #endif
 }
 
+static bool contains_ci(const char *haystack, const char *needle) {
+	if (!haystack || !needle) return false;
+	size_t nlen = strlen(needle);
+	size_t hlen = strlen(haystack);
+	if (nlen > hlen) return false;
+	for (size_t i = 0; i <= hlen - nlen; i++) {
+		if (strncasecmp(haystack + i, needle, nlen) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool view_is_desktop(struct arvit_view *view) {
+	if (!view) {
+		return false;
+	}
+	if (view->type == ARVIT_VIEW_XDG) {
+		if (!view->xdg_toplevel) {
+			return false;
+		}
+		const char *app_id = view->xdg_toplevel->app_id;
+		const char *title = view->xdg_toplevel->title;
+		if (app_id && (contains_ci(app_id, "desktop") || strcasecmp(app_id, "vitre-shell") == 0)) {
+			return true;
+		}
+		if (title && (contains_ci(title, "desktop") || strcasecmp(title, "Vitre Desktop") == 0)) {
+			return true;
+		}
+	}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	else if (view->type == ARVIT_VIEW_XWAYLAND && view->xwayland_surface) {
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		if (s->class && contains_ci(s->class, "desktop")) {
+			return true;
+		}
+		if (s->instance && contains_ci(s->instance, "desktop")) {
+			return true;
+		}
+		if (s->title && contains_ci(s->title, "desktop")) {
+			return true;
+		}
+	}
+#endif
+	return false;
+}
+
 /* ------------------------------------------------------------------ */
 /* Focus                                                              */
 /* ------------------------------------------------------------------ */
@@ -116,9 +163,17 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 		view_activate(server->focused_view, false);
 	}
 	wl_list_remove(&view->link);
-	wl_list_insert(&server->views, &view->link);
-	if (view->tree) {
-		wlr_scene_node_raise_to_top(&view->tree->node);
+	if (view_is_desktop(view)) {
+		/* Desktop view stays pinned to bottom of stack so external apps stay visible */
+		wl_list_insert(server->views.prev, &view->link);
+		if (view->tree) {
+			wlr_scene_node_lower_to_bottom(&view->tree->node);
+		}
+	} else {
+		wl_list_insert(&server->views, &view->link);
+		if (view->tree) {
+			wlr_scene_node_raise_to_top(&view->tree->node);
+		}
 	}
 	view_activate(view, true);
 	server->focused_view = view;

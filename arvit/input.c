@@ -450,8 +450,16 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 	wlr_seat_pointer_notify_button(server->seat,
 		event->time_msec, event->button, event->state);
 
+#ifndef BTN_LEFT
+#define BTN_LEFT 0x110
+#endif
+#ifndef BTN_RIGHT
+#define BTN_RIGHT 0x111
+#endif
+
 	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
 		server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
+		server->grabbed_view = NULL;
 		return;
 	}
 
@@ -461,6 +469,19 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 			server->cursor->x, server->cursor->y, sx, sy,
 			arvit_output_scale());
 		focus_view(view, surface ? surface : view_surface(view));
+
+		/* Super (Logo) or Alt + Click allows moving/resizing any window */
+		struct wlr_keyboard *kb = wlr_seat_get_keyboard(server->seat);
+		uint32_t mods = kb ? wlr_keyboard_get_modifiers(kb) : 0;
+		if (!view_is_desktop(view) && (mods & (WLR_MODIFIER_LOGO | WLR_MODIFIER_ALT))) {
+			if (event->button == BTN_LEFT) {
+				begin_interactive(view, ARVIT_CURSOR_MOVE, 0);
+				return;
+			} else if (event->button == BTN_RIGHT) {
+				begin_interactive(view, ARVIT_CURSOR_RESIZE, WLR_EDGE_BOTTOM | WLR_EDGE_RIGHT);
+				return;
+			}
+		}
 	}
 }
 

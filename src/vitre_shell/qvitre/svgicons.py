@@ -309,6 +309,14 @@ class SvgIconHelper:
         "briefcase": '<svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2" fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><line x1="12" y1="12" x2="12" y2="12.01" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
         "clipboard": '<svg viewBox="0 0 24 24"><rect width="16" height="18" x="4" y="4" rx="2" fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 4V2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><line x1="8" y1="11" x2="16" y2="11" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="15" x2="13" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "check_circle": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "harddrive": '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5" fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2"/><circle cx="9" cy="11" r="2.2" fill="none" stroke="{stroke}" stroke-width="1.6"/><circle cx="9" cy="11" r="0.7" fill="{stroke}"/><line x1="14" y1="9" x2="17" y2="9" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round"/><line x1="14" y1="12.5" x2="17" y2="12.5" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round"/><line x1="14" y1="16" x2="17" y2="16" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round"/></svg>',
+        "driver": '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2"/><rect x="8" y="8" width="8" height="8" rx="1.2" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/><line x1="8" y1="6" x2="8" y2="4" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="12" y1="6" x2="12" y2="4" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="16" y1="6" x2="16" y2="4" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="8" y1="18" x2="8" y2="20" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="12" y1="18" x2="12" y2="20" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="16" y1="18" x2="16" y2="20" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/></svg>',
+        "gpu": '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2.2" fill="{fill}" fill-opacity="0.20" stroke="{stroke}" stroke-width="2"/><rect x="7" y="10" width="6" height="4" rx="1" fill="{fill}" stroke="{stroke}" stroke-width="1.4"/><circle cx="15.5" cy="12" r="1.2" fill="{stroke}"/><line x1="6" y1="8" x2="6" y2="6" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="10" y1="8" x2="10" y2="6" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="6" y1="16" x2="6" y2="18" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><line x1="10" y1="16" x2="10" y2="18" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/></svg>',
+        "gpu_nvidia": '<svg viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="#76B900" fill-opacity="0.18" stroke="#76B900" stroke-width="1.8"/><path d="M12 6.5L6.2 12 12 17.5 17.8 12 12 6.5z" fill="#76B900" fill-opacity="0.95" stroke="#76B900" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 9.2L8.6 12 12 14.8 15.4 12 12 9.2z" fill="#ffffff" fill-opacity="0.95"/></svg>',
+        "gpu_intel": '<svg viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="#0071C5" fill-opacity="0.18" stroke="#0071C5" stroke-width="1.8"/><circle cx="12" cy="12" r="4.8" fill="#0071C5" fill-opacity="0.95"/><circle cx="12" cy="12" r="2.2" fill="#ffffff"/><text x="12" y="10.2" font-family="sans-serif" font-size="3.2" font-weight="900" fill="#0071C5" text-anchor="middle">intel</text></svg>',
+        "gpu_amd": '<svg viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="#ED1C24" fill-opacity="0.18" stroke="#ED1C24" stroke-width="1.8"/><path d="M7 8.5l5 2 5-2v7l-5 2-5-2v-7z" fill="#ED1C24" fill-opacity="0.95" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round"/><text x="12" y="14.2" font-family="sans-serif" font-size="4.5" font-weight="900" fill="#ffffff" text-anchor="middle">A</text></svg>',
+        "wrench": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a3.5 3.5 0 0 0-4.95 4.95l-4.2 4.2a1.2 1.2 0 0 0 1.7 1.7l4.2-4.2A3.5 3.5 0 0 0 14.7 6.3z"/><circle cx="14.2" cy="9.8" r="1" fill="{stroke}"/></svg>',
+        "activity": '<svg viewBox="0 0 24 24"><polyline points="3 12 7 12 9 7 13 17 15 12 21 12" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="3" width="20" height="18" rx="3" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
     }
 
     # Common aliases & Standard XDG Desktop icon mappings
@@ -410,6 +418,14 @@ class SvgIconHelper:
         "vitre-store": "store",
         "vitre-files": "folder",
         "vitre-sysman": "sysman",
+        "vitre-drivers": "driver",
+        "vitre_drivers": "driver",
+        "drivers": "driver",
+        "gpu": "gpu",
+        "nvidia": "gpu_nvidia",
+        "intel-gpu": "gpu_intel",
+        "amd-gpu": "gpu_amd",
+        "vitre-screcorder": "camera-video",
         "vitre-scsaver": "camera-video",
         "scsaver": "camera-video",
         "camera-video": "camera-video",
@@ -571,6 +587,12 @@ class SvgIconHelper:
                 "camera-video": "#38bdf8",
                 "camera": "#0ea5e9",
                 "screencast": "#38bdf8",
+                "driver": "#38bdf8",
+                "gpu": "#38bdf8",
+                "gpu_nvidia": "#76B900",
+                "gpu_intel": "#0071C5",
+                "gpu_amd": "#ED1C24",
+                "harddrive": "#64748b",
             }
         },
         "vitre-neon": {
@@ -604,6 +626,12 @@ class SvgIconHelper:
                 "camera-video": "#ff007f",
                 "camera": "#00f5d4",
                 "screencast": "#00f5d4",
+                "driver": "#00f5d4",
+                "gpu": "#00f5d4",
+                "gpu_nvidia": "#76B900",
+                "gpu_intel": "#0071C5",
+                "gpu_amd": "#ED1C24",
+                "harddrive": "#64748b",
             }
         },
         "vitre-pastel": {
@@ -637,6 +665,12 @@ class SvgIconHelper:
                 "camera-video": "#fb7185",
                 "camera": "#93c5fd",
                 "screencast": "#fcd34d",
+                "driver": "#38bdf8",
+                "gpu": "#38bdf8",
+                "gpu_nvidia": "#76B900",
+                "gpu_intel": "#0071C5",
+                "gpu_amd": "#ED1C24",
+                "harddrive": "#64748b",
             }
         }
     }
@@ -929,6 +963,88 @@ class SvgIconHelper:
         return False
 
     @classmethod
+    def _vendor_file_candidates(cls, icon_key: str) -> list:
+        """Returns candidate Path list for vendor logo file override."""
+        key = icon_key.lower().strip()
+        # Map icon alias → canonical
+        norm = cls.ALIASES.get(key, key)
+        # Determine vendor
+        if norm in ("gpu_nvidia", "gpu-nvidia", "nvidia"):
+            bases = ["nvidia.png", "nvidia.jpg", "nvidia.jpeg", "nvidia.ico", "nvidia.svg", "nvidia.webp"]
+        elif norm in ("gpu_intel", "gpu-intel", "intel", "intel-gpu"):
+            bases = ["intel.png", "intel.jpg", "intel.jpeg", "intel.ico", "intel.svg", "intel.webp"]
+        elif norm in ("gpu_amd", "gpu-amd", "amd", "amd-gpu"):
+            bases = ["amd.ico", "amd.png", "amd.jpg", "amd.jpeg", "amd.svg", "amd.webp"]
+        else:
+            return []
+        cands: list = []
+        # 0) src/vitre_drivers/icons
+        try:
+            # src/vitre_drivers/icons -> repo root + src/vitre_drivers/icons
+            qvitre_dir = Path(__file__).resolve().parent  # .../src/vitre_shell/qvitre
+            src_dir = qvitre_dir.parent.parent  # .../src
+            drivers_icons = src_dir / "vitre_drivers" / "icons"
+            for b in bases:
+                cands.append(drivers_icons / b)
+                cands.append(drivers_icons / b.capitalize())
+            # Kurulu sistem yolu: /usr/lib/artan/src/vitre_drivers/icons
+            for sys_base in [Path("/usr/lib/artan/src/vitre_drivers/icons"), Path("/usr/lib/vitre/src/vitre_drivers/icons")]:
+                for b in bases:
+                    cands.append(sys_base / b)
+        except Exception:
+            pass
+        # Deduplicate preserving order
+        seen = set()
+        uniq = []
+        for p in cands:
+            s = str(p).lower()
+            if s not in seen:
+                seen.add(s)
+                uniq.append(p)
+        return uniq
+
+    @classmethod
+    def _vendor_file_for_icon(cls, name_or_source: str, size: int) -> 'QPixmap | None':
+        """Harici vendor dosyası varsa (örn. /nvidia.png) ölçeklenmiş pixmap döndürür, yoksa None."""
+        if not isinstance(name_or_source, str) or not name_or_source.strip():
+            return None
+        key = name_or_source.strip().lower()
+        norm = cls.ALIASES.get(key, key)
+        if norm not in ("gpu_nvidia", "gpu_intel", "gpu_amd", "nvidia", "intel", "amd", "gpu-nvidia", "gpu-intel", "gpu-amd"):
+            return None
+        # Dosya adayı ara
+        for p in cls._vendor_file_candidates(norm):
+            try:
+                if p.exists() and p.is_file():
+                    # ICO için QIcon, PNG/JPG için QPixmap
+                    suffix = p.suffix.lower()
+                    if suffix == ".ico":
+                        icon = QIcon(str(p))
+                        if not icon.isNull():
+                            pm = icon.pixmap(size, size)
+                            if not pm.isNull():
+                                # ICO içinde birden fazla boyut olabilir; istenen boyuta ölçekle
+                                if pm.width() != size or pm.height() != size:
+                                    pm = pm.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                                return pm
+                    elif suffix == ".svg" and HAS_SVG:
+                        renderer = QSvgRenderer(str(p))
+                        pixmap = QPixmap(size, size)
+                        pixmap.fill(Qt.transparent)
+                        painter = QPainter(pixmap)
+                        painter.setRenderHint(QPainter.Antialiasing)
+                        renderer.render(painter)
+                        painter.end()
+                        return pixmap
+                    else:
+                        pm = QPixmap(str(p))
+                        if not pm.isNull():
+                            return pm.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            except Exception:
+                continue
+        return None
+
+    @classmethod
     def pixmap(cls, name_or_source: Union[str, QPixmap, QIcon], color: str = "#ffffff", size: int = 16, fixed: bool = False) -> QPixmap:
         """Önbellekli ikon çözümleyici (aynı (kaynak, renk, boyut, tema) aynı pikseli döner)."""
         if isinstance(name_or_source, str) and name_or_source.strip():
@@ -988,6 +1104,16 @@ class SvgIconHelper:
 
         source = name_or_source.strip()
         svg_color, svg_alpha = cls._parse_color_and_opacity(color)
+
+        # 0b. Vendor file override: /nvidia.png /intel.png /amd.ico → dosya öncelikli
+        # Kullanıcı "/nvidia.png" gibi mutlak yollarla harici logo sağlamak isterse,
+        # SVG yerine doğrudan dosya pixmap’i döndürülür (dosya yoksa SVG fallback).
+        try:
+            _vendor_file = cls._vendor_file_for_icon(source, size)
+            if _vendor_file is not None and not _vendor_file.isNull():
+                return _vendor_file
+        except Exception:
+            pass
 
         # Fast fixed SVG lookup (bypasses system themes, candidate themes, and category colors)
         if fixed:
@@ -1304,7 +1430,7 @@ class SvgIconHelper:
             p.drawLine(QPointF(8 * scale, 7 * scale), QPointF(9.5 * scale, 4.5 * scale))
             p.drawLine(QPointF(9.5 * scale, 4.5 * scale), QPointF(14.5 * scale, 4.5 * scale))
             p.drawLine(QPointF(14.5 * scale, 4.5 * scale), QPointF(16 * scale, 7 * scale))
-        elif name in ("video", "screen_recording", "camera-video", "camera_video", "screencast", "screen-recorder", "screen_recorder", "vitre-scsaver", "scsaver", "recorder"):
+        elif name in ("video", "screen_recording", "camera-video", "camera_video", "screencast", "screen-recorder", "screen_recorder", "vitre-screcorder", "vitre-scsaver", "scsaver", "recorder"):
             p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(3 * scale, 6 * scale, 12 * scale, 12 * scale), 2 * scale, 2 * scale)

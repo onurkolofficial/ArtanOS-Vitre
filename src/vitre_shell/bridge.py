@@ -30,7 +30,7 @@ class ServiceBridge(QObject):
     snapshot_ready = Signal(dict)
     notification_popup = Signal(dict)
     notification_progress_update = Signal(dict)
-    notification_dismiss = Signal(int)
+    notification_dismiss = Signal(object)
     osd_show = Signal(dict)
 
     # Faz 0: poll bölme — hızlı döngü ucuz işler (config + sysfs pil),

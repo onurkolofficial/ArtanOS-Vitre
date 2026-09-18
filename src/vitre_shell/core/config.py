@@ -81,7 +81,9 @@ class ConfigManager:
                 "showBattery": True,
                 "showNetwork": True,
                 "showVolume": True,
-                "showNotifications": True
+                "showNotifications": True,
+                "showGpuPill": True,
+                "showTrayGrid": True
             },
             "dock": {
                 "enabled": True,

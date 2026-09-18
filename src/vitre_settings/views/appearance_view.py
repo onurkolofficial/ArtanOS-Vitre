@@ -4,10 +4,11 @@ Vitre Settings - Appearance & Wallpaper View (Görünüm & Tema)
 
 from pathlib import Path
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame, QPushButton, QFileDialog, QComboBox
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame, QPushButton, QFileDialog, QComboBox,
+    QGraphicsOpacityEffect
 )
-from PySide6.QtCore import Qt, QSize, Signal
-from PySide6.QtGui import QPixmap, QCursor
+from PySide6.QtCore import Qt, QSize, Signal, QPropertyAnimation, QEasingCurve, QTimer, QPoint, QRect, QRectF, Property
+from PySide6.QtGui import QPixmap, QCursor, QPainter, QPainterPath, QColor, QBrush
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
 from src.vitre_settings.widgets import QVitreSelectBox
@@ -123,6 +124,85 @@ class WallpaperThumbWidget(QFrame):
         super().mousePressEvent(event)
 
 
+class ThemeTransitionOverlay(QWidget):
+    """Modern theme transition overlay — captures old theme pixmap and fades to new theme.
+    Prevents perceived freeze by showing smooth 350ms cross-fade while heavy Theme.apply runs.
+    """
+    def __init__(self, parent, old_pixmap: QPixmap, center: QPoint = None, parent_rect: QRect = None):
+        super().__init__(parent)
+        self._pixmap = old_pixmap
+        self._center = center or QPoint(parent.width() // 2, parent.height() // 2)
+        # Map center to overlay coordinates
+        try:
+            if parent and center:
+                # center is global, convert to overlay local
+                self._center = parent.mapFromGlobal(center) if hasattr(parent, "mapFromGlobal") else center
+        except Exception:
+            pass
+        self._radius = 0.0
+        self._max_radius = 0.0
+        try:
+            if parent_rect:
+                # Max radius to cover entire window from center
+                corners = [
+                    QPoint(0, 0),
+                    QPoint(parent_rect.width(), 0),
+                    QPoint(0, parent_rect.height()),
+                    QPoint(parent_rect.width(), parent_rect.height()),
+                ]
+                self._max_radius = max(((self._center - c).manhattanLength() for c in corners))
+                # More accurate Euclidean
+                import math
+                self._max_radius = max(math.hypot(self._center.x() - c.x(), self._center.y() - c.y()) for c in corners)
+            else:
+                self._max_radius = max(parent.width(), parent.height()) * 1.5 if parent else 800
+        except Exception:
+            self._max_radius = 1200
+
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
+        # Cover parent
+        try:
+            self.setGeometry(parent.rect() if parent else QRect(0, 0, 800, 600))
+        except Exception:
+            pass
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool) if parent is None else self.setWindowFlags(Qt.Widget)
+        # Opacity effect for fade
+        self._opacity_effect = QGraphicsOpacityEffect(self)
+        self._opacity_effect.setOpacity(1.0)
+        self.setGraphicsEffect(self._opacity_effect)
+        self.show()
+        self.raise_()
+
+    def get_radius(self) -> float:
+        return self._radius
+
+    def set_radius(self, r: float):
+        self._radius = r
+        self.update()
+
+    radius = Property(float, get_radius, set_radius)
+
+    def paintEvent(self, event):
+        if self._pixmap is None or self._pixmap.isNull():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        # Circular reveal: clip to circle expanding from center, outside is transparent (shows new theme underneath)
+        # For fade effect, we just draw the old pixmap with opacity; circular clip adds modern feel
+        if self._radius > 0 and self._radius < self._max_radius:
+            path = QPainterPath()
+            path.addEllipse(self._center, self._radius, self._radius)
+            painter.setClipPath(path)
+        # Draw old pixmap stretched to overlay size
+        try:
+            painter.drawPixmap(self.rect(), self._pixmap)
+        except Exception:
+            pass
+        painter.end()
+
+
 class AppearanceView(QWidget):
     """
     Appearance configuration: Dark/Light theme, Blur effects, Shadows, and Wallpaper picker.
@@ -135,14 +215,58 @@ class AppearanceView(QWidget):
         self._thumb_widgets = []
         self._init_ui()
 
+    def _clear_layout(self, layout):
+        """Recursively clears a layout, hiding popups and deleting widgets/layouts."""
+        if layout is None:
+            return
+        while layout.count():
+            item = layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                # Hide any popup (e.g. QComboBox dropdown) before deletion
+                try:
+                    if hasattr(w, "hidePopup"):
+                        w.hidePopup()
+                except Exception:
+                    pass
+                w.setParent(None)
+                w.deleteLater()
+            else:
+                child_layout = item.layout()
+                if child_layout is not None:
+                    self._clear_layout(child_layout)
+                    child_layout.deleteLater()
+            # Also handle spacer items (no widget/layout) — just discard
+        # Finally delete the layout itself if it's not the view's main layout being replaced
+        # (The caller handles deleting the top-level layout)
+
     def _init_ui(self):
-        if self.layout():
-            while self.layout().count():
-                item = self.layout().takeAt(0)
-                w = item.widget()
-                if w is not None:
-                    w.deleteLater()
-            QWidget().setLayout(self.layout())
+        # FIX: Prevent blue focus overlay (QScrollArea viewport highlight) and orphaned layouts
+        try:
+            self.setFocusPolicy(Qt.NoFocus)
+            # Ensure viewport of parent scroll area (if any) also has NoFocus
+            p = self.parentWidget()
+            while p is not None:
+                try:
+                    if hasattr(p, "viewport"):
+                        p.viewport().setFocusPolicy(Qt.NoFocus)
+                        p.viewport().setAutoFillBackground(False)
+                    p.setFocusPolicy(Qt.NoFocus)
+                except Exception:
+                    pass
+                p = p.parentWidget()
+        except Exception:
+            pass
+        # FIX: Properly clear old layout without leaving orphaned nested layouts/widgets (blue overlay bug)
+        # Use temp-widget trick to detach old layout from self (required by Qt; setParent(None) alone leaves widget's layout pointer set)
+        old_layout = self.layout()
+        if old_layout is not None:
+            self._clear_layout(old_layout)
+            # Detach: reparent old layout to a temporary widget, then delete the temp widget
+            # This is the Qt-approved way to remove a layout from a widget
+            tmp = QWidget()
+            tmp.setLayout(old_layout)
+            tmp.deleteLater()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -347,29 +471,224 @@ class AppearanceView(QWidget):
         """Retranslate entire view on dynamic locale change."""
         self._init_ui()
 
+    def _update_theme_inplace(self):
+        """Lightweight in-place theme refresh without full rebuild (avoids 5-6s freeze)."""
+        try:
+            tokens = get_theme_tokens(self.theme)
+        except Exception:
+            tokens = get_theme_tokens(None)
+        # Banner
+        try:
+            if hasattr(self, "banner"):
+                self.banner.setStyleSheet(f"""
+                    QFrame#appBanner {{
+                        background: {tokens['banner_bg']};
+                        border: 1px solid {tokens['banner_border']};
+                        border-radius: 12px;
+                    }}
+                """)
+            if hasattr(self, "icon_lbl"):
+                self.icon_lbl.setStyleSheet(f"""
+                    QLabel {{
+                        background: {tokens['banner_icon_bg']};
+                        border: none;
+                        border-radius: 10px;
+                    }}
+                """)
+                self.icon_lbl.setPixmap(SvgIconHelper.pixmap("palette", tokens['banner_icon_fg'], 26))
+            if hasattr(self, "title_lbl"):
+                self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
+            if hasattr(self, "sub_lbl"):
+                self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
+            if hasattr(self, "sec_theme"):
+                self.sec_theme.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+            if hasattr(self, "sec_fx"):
+                self.sec_fx.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
+            if hasattr(self, "sec_wp"):
+                self.sec_wp.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+        except Exception:
+            pass
+        # Cards and controls via their own update_theme (fast)
+        for child in self.findChildren(QWidget):
+            if child is self:
+                continue
+            if hasattr(child, "update_theme") and callable(getattr(child, "update_theme")):
+                try:
+                    # Avoid recursing into self
+                    if child is not self:
+                        child.update_theme(self.theme)
+                except Exception:
+                    pass
+        # Wallpaper thumbs: just refresh border (uses tokens)
+        try:
+            for thumb in getattr(self, "_thumb_widgets", []):
+                thumb.theme = self.theme
+                thumb.set_active(thumb.is_active)
+        except Exception:
+            pass
+        self.update()
+
     def update_theme(self, theme=None):
-        if theme:
-            self.theme = theme
+        # FIX: Normalize theme and avoid full rebuild for theme switches (performance)
+        normalized = None
+        if theme is not None:
+            try:
+                from src.vitre_settings.theme_helper import get_theme_mode
+                from src.vitre_shell.theme import Theme
+                new_mode = get_theme_mode(theme)
+                cur_mode = get_theme_mode(self.theme)
+                if isinstance(theme, str):
+                    try:
+                        normalized = Theme(config)
+                        if getattr(normalized, "mode", "").lower() != new_mode.lower():
+                            normalized.mode = new_mode
+                    except Exception:
+                        normalized = theme
+                else:
+                    normalized = theme
+                # If layout exists, do lightweight in-place update (fast, no 5s freeze)
+                if self.layout() is not None and self.layout().count() > 0:
+                    self.theme = normalized if normalized is not None else theme
+                    self._update_theme_inplace()
+                    return
+            except Exception:
+                pass
+            self.theme = normalized if normalized is not None else theme
         self._init_ui()
 
     def _on_toggle_theme(self, checked: bool):
+        # Guard against re-entrancy during animation
+        if getattr(self, "_in_transition", False):
+            return
+        self._in_transition = True
         mode = "dark" if checked else "light"
-        config.set("theme.mode", mode)
-        self.theme = mode
-        self.theme_changed.emit(mode)
-        from src.vitre_shell.core.event_bus import bus
-        bus.emit("theme_changed", mode)
-        self.update_theme(mode)
+        # Capture current window for smooth transition (before heavy work)
+        win = self.window()
+        old_pixmap = None
+        center_global = None
+        try:
+            # Center for circular reveal = toggle switch position
+            if hasattr(self, "sw_dark") and self.sw_dark:
+                center_global = self.sw_dark.mapToGlobal(QPoint(self.sw_dark.width() // 2, self.sw_dark.height() // 2))
+            if win:
+                old_pixmap = win.grab()
+        except Exception:
+            old_pixmap = None
+        overlay = None
+        if win and old_pixmap and not old_pixmap.isNull():
+            try:
+                overlay = ThemeTransitionOverlay(win, old_pixmap, center_global, win.rect())
+                overlay.show()
+                overlay.raise_()
+            except Exception:
+                overlay = None
+
+        def _do_switch():
+            try:
+                config.set("theme.mode", mode)
+                try:
+                    from src.vitre_shell.theme import Theme
+                    new_theme = Theme(config)
+                    self.theme = new_theme
+                    try:
+                        from PySide6.QtWidgets import QApplication
+                        app = QApplication.instance()
+                        if app and hasattr(new_theme, "apply"):
+                            new_theme.apply(app)
+                    except Exception:
+                        pass
+                except Exception:
+                    self.theme = mode
+                self.theme_changed.emit(mode)
+                from src.vitre_shell.core.event_bus import bus
+                bus.emit("theme_changed", mode)
+                # Defer in-place theme update to next event loop to keep UI responsive
+                def _apply_inplace():
+                    try:
+                        self.update_theme(self.theme)
+                    except Exception:
+                        pass
+                    # Animate overlay away (circular reveal + fade)
+                    if overlay:
+                        try:
+                            # Animate radius from 0 to max (reveal new theme underneath)
+                            anim_radius = QPropertyAnimation(overlay, b"radius")
+                            anim_radius.setDuration(420)
+                            anim_radius.setStartValue(0.0)
+                            anim_radius.setEndValue(overlay._max_radius if hasattr(overlay, "_max_radius") else 1200)
+                            anim_radius.setEasingCurve(QEasingCurve.OutCubic)
+                            # Also fade opacity
+                            anim_opacity = QPropertyAnimation(overlay._opacity_effect, b"opacity")
+                            anim_opacity.setDuration(380)
+                            anim_opacity.setStartValue(1.0)
+                            anim_opacity.setEndValue(0.0)
+                            anim_opacity.setEasingCurve(QEasingCurve.InOutQuad)
+                            # Chain finish
+                            def _on_finished():
+                                try:
+                                    overlay.deleteLater()
+                                except Exception:
+                                    pass
+                                self._in_transition = False
+                            anim_opacity.finished.connect(_on_finished)
+                            anim_radius.start()
+                            anim_opacity.start()
+                            # Keep refs to prevent GC
+                            overlay._anim_radius = anim_radius
+                            overlay._anim_opacity = anim_opacity
+                        except Exception:
+                            try:
+                                overlay.deleteLater()
+                            except Exception:
+                                pass
+                            self._in_transition = False
+                    else:
+                        self._in_transition = False
+                QTimer.singleShot(0, _apply_inplace)
+            except Exception:
+                self._in_transition = False
+                try:
+                    if overlay:
+                        overlay.deleteLater()
+                except Exception:
+                    pass
+        # Defer heavy work to next event loop so overlay can paint first (avoids freeze perception)
+        QTimer.singleShot(10, _do_switch)
+        # Fallback: ensure flag cleared if something goes wrong
+        QTimer.singleShot(2000, lambda: setattr(self, "_in_transition", False) if getattr(self, "_in_transition", False) else None)
 
     def _on_toggle_blur(self, checked: bool):
         config.set("theme.blurEnabled", checked)
         if hasattr(self, "combo_blur_intensity"):
             self.combo_blur_intensity.setEnabled(checked)
+        from src.vitre_shell.core.event_bus import bus
+        bus.emit("blur_enabled_changed", checked)
+        try:
+            self.window().update()
+        except Exception:
+            pass
 
     def _on_change_blur_intensity(self, index: int):
         intensity_keys = ["low", "high", "ultra"]
         if 0 <= index < len(intensity_keys):
-            config.set("wallpaper.blurIntensity", intensity_keys[index])
+            chosen = intensity_keys[index]
+            config.set("wallpaper.blurIntensity", chosen)
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("blur_intensity_changed", chosen)
+            try:
+                from src.vitre_shell.core.blur import SharedBlurProvider
+                wp = SharedBlurProvider.get_current_wallpaper_path()
+                if wp and wp.exists():
+                    from PySide6.QtGui import QPixmap
+                    pm = QPixmap(str(wp))
+                    if not pm.isNull():
+                        SharedBlurProvider.save_blurred_wallpaper(pm, intensity=chosen, wallpaper_path=str(wp.resolve()))
+            except Exception:
+                pass
+            try:
+                self.window().update()
+            except Exception:
+                pass
 
     def _on_toggle_shadows(self, checked: bool):
         config.set("theme.shadowsEnabled", checked)

@@ -127,10 +127,17 @@ class GPUBlurBackend:
         self._fbo_size = (0, 0)
         self._initialized_pipeline = False
 
-        self._try_create_context()
+        from PySide6.QtCore import QCoreApplication
+        if QCoreApplication.instance() is not None:
+            self._try_create_context()
 
     def _try_create_context(self):
         """Attempts to create an offscreen OpenGL context."""
+        if self.is_available:
+            return
+        from PySide6.QtCore import QCoreApplication
+        if QCoreApplication.instance() is None:
+            return
         try:
             fmt = QSurfaceFormat()
             fmt.setRenderableType(QSurfaceFormat.RenderableType.OpenGLES)
@@ -228,11 +235,10 @@ class GPUBlurBackend:
             img = source.toImage().convertToFormat(QImage.Format.Format_RGBA8888)
             # Use QOpenGLTexture for clean texture management
             from PySide6.QtOpenGL import QOpenGLTexture
-            src_texture = QOpenGLTexture(QOpenGLTexture.Target.Target2D)
+            src_texture = QOpenGLTexture(img)
             src_texture.setMinificationFilter(QOpenGLTexture.Filter.Linear)
             src_texture.setMagnificationFilter(QOpenGLTexture.Filter.Linear)
             src_texture.setWrapMode(QOpenGLTexture.WrapMode.ClampToEdge)
-            src_texture.setData(img)
             src_tex_id = src_texture.textureId()
 
             texel_w = 1.0 / float(w)
@@ -448,9 +454,19 @@ class BlurEngine:
         self._sw_backend = SoftwareBlurBackend()
         self._preference: str = "auto"  # "auto", "gpu", "cpu"
         self._active_backend: str = "cpu"  # what's actually in use
-
+        self._backends_initialized = False
         self._load_preference()
+
+    @property
+    def active_backend(self) -> str:
+        self._ensure_backends()
+        return self._active_backend
+
+    def _ensure_backends(self):
+        if self._backends_initialized:
+            return
         self._init_backends()
+        self._backends_initialized = True
 
     def _load_preference(self):
         """Reads blur backend preference from config."""
@@ -468,10 +484,24 @@ class BlurEngine:
             self._preference = env_val
 
     def _init_backends(self):
-        """Initializes backends based on preference."""
+        """Initializes backends based on preference and hardware environment."""
         if self._preference == "cpu":
             self._active_backend = "cpu"
             logger.info("BlurEngine: using CPU backend (preference=cpu)")
+            return
+
+        # Check for VM / software rendering environment (VirtualBox, QEMU, LLVMpipe)
+        is_vm_or_software = (
+            os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1" or
+            os.environ.get("WLR_RENDERER") == "pixman" or
+            os.environ.get("QT_QUICK_BACKEND") == "software" or
+            os.path.exists("/dev/vboxguest") or
+            os.path.exists("/sys/module/vboxvideo") or
+            os.path.exists("/sys/module/vmwgfx")
+        )
+        if is_vm_or_software and self._preference == "auto":
+            self._active_backend = "cpu"
+            logger.info("BlurEngine: VM or software rendering detected — defaulting to CPU backend")
             return
 
         # Try GPU
@@ -490,10 +520,12 @@ class BlurEngine:
     @property
     def active_backend(self) -> str:
         """Returns the currently active backend: ``"gpu"`` or ``"cpu"``."""
+        self._ensure_backends()
         return self._active_backend
 
     def is_gpu_available(self) -> bool:
         """Returns True if GPU blur is available and active."""
+        self._ensure_backends()
         return self._gpu_backend is not None and self._gpu_backend.is_available
 
     def blur(self, source: QPixmap, intensity: str = "high",
@@ -510,6 +542,8 @@ class BlurEngine:
         """
         if source.isNull():
             return None
+
+        self._ensure_backends()
 
         preset = INTENSITY_PRESETS.get(intensity, INTENSITY_PRESETS["high"])
 

@@ -152,6 +152,7 @@ class Desktop(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setObjectName("desktop")
+        self.setWindowTitle("Vitre Desktop")
         self.setAcceptDrops(True)
         self.setCursor(cursor_service.cursor("arrow"))
         cursor_service.cursor_changed.connect(lambda *args: self.setCursor(cursor_service.cursor("arrow")))
@@ -245,6 +246,16 @@ class Desktop(QWidget):
         self._alt_tab_filter = AltTabEventFilter(self)
         QApplication.instance().installEventFilter(self._alt_tab_filter)
 
+        # 4d. GPU Tray Service (vendor logo + live % / °C in panel)
+        try:
+            from src.vitre_shell.services.gpu_tray_service import get_gpu_tray_service
+            self.gpu_tray_service = get_gpu_tray_service(parent=self)
+            self.gpu_tray_service.start(interval_ms=2000)
+            # Wire panel pill click handlers via bridge (panel already has fallback)
+            # No extra wiring needed — panel GpuPill connects via bridge.launch_app
+        except Exception as _e:
+            self.gpu_tray_service = None
+
         # Sync top panel workspace index
         if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
             self.top_panel.workspaces.set_active_index(self.window_manager.active_workspace)
@@ -278,6 +289,8 @@ class Desktop(QWidget):
         bus.on("wallpaper_changed", self._on_bus_wallpaper_changed)
         bus.on("night_light_changed", self._on_night_light_changed)
         bus.on("hdr_changed", self._on_hdr_changed)
+        bus.on("blur_intensity_changed", self._on_blur_intensity_changed)
+        bus.on("blur_enabled_changed", self._on_blur_enabled_changed)
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
@@ -301,10 +314,10 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop)
         def _take_screenshot():
             self.bridge.play_sound("notification")
-            self.bridge.launch_app("vitre-scsaver --mode screenshot --hud")
+            self.bridge.launch_app("vitre-screcorder --mode screenshot")
         QShortcut(QKeySequence("Print"), self, _take_screenshot)
-        QShortcut(QKeySequence("Shift+Print"), self, lambda: self.bridge.launch_app("vitre-scsaver --area"))
-        QShortcut(QKeySequence("Ctrl+Print"), self, lambda: self.bridge.launch_app("vitre-scsaver --mode record --hud"))
+        QShortcut(QKeySequence("Shift+Print"), self, lambda: self.bridge.launch_app("vitre-screcorder --area"))
+        QShortcut(QKeySequence("Ctrl+Print"), self, lambda: self.bridge.launch_app("vitre-screcorder --mode record"))
         self.shortcut_f5 = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
         self.shortcut_f5.setContext(Qt.ShortcutContext.WindowShortcut)
         self.shortcut_f5.activated.connect(self._refresh_desktop)
@@ -1332,7 +1345,38 @@ class Desktop(QWidget):
             QApplication.processEvents()
 
         clean_id = (app_id_or_exec or "").strip().lower()
-        if "settings" in clean_id or "preferences" in clean_id:
+        # NOTE: drivers (--gpu-settings) must be checked BEFORE settings,
+        # because "gpu-settings" contains substring "settings".
+        if "drivers" in clean_id or "driver" in clean_id:
+            from src.vitre_drivers.window import create_drivers_widget
+            is_gpu = ("--gpu" in app_id_or_exec or "gpusettings" in clean_id or "gpu-settings" in app_id_or_exec)
+            if is_gpu:
+                cont = self.window_manager.open_app(
+                    app_id="vitre-drivers",
+                    title=_("Sürücü Yöneticisi"),
+                    content_factory=lambda: create_drivers_widget(),
+                    icon_name="driver",
+                    initial_size=QSize(1120, 680),
+                    force_new=force_new
+                )
+                try:
+                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
+                    if cw and hasattr(cw, "open_gpu_settings"):
+                        from PySide6.QtCore import QTimer as _QT
+                        _QT.singleShot(350, cw.open_gpu_settings)
+                except Exception:
+                    pass
+                return True
+            self.window_manager.open_app(
+                app_id="vitre-drivers",
+                title=_("Sürücü Yöneticisi"),
+                content_factory=lambda: create_drivers_widget(),
+                icon_name="driver",
+                initial_size=QSize(1120, 680),
+                force_new=force_new
+            )
+            return True
+        elif "settings" in clean_id or "preferences" in clean_id:
             import shlex
             target_tab = "home"
             target_app = None
@@ -1422,37 +1466,50 @@ class Desktop(QWidget):
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
-        elif "scsaver" in clean_id or "screenshot" in clean_id or "recorder" in clean_id:
-            if "--hud" in app_id_or_exec or "--area" in app_id_or_exec or "--fullscreen" in app_id_or_exec:
-                from src.vitre_scsaver.hud_bar import ScsaverHudBar
-                from src.vitre_scsaver.overlay import AreaSelectionOverlay
-                from src.vitre_scsaver.capturer import screenshot_engine
+        elif "screcorder" in clean_id or "scsaver" in clean_id or "screenshot" in clean_id or "recorder" in clean_id:
+            if "--area" in app_id_or_exec:
+                from src.vitre_screcorder.overlay import AreaSelectionOverlay
+                from src.vitre_screcorder.capturer import screenshot_engine
 
-                if "--area" in app_id_or_exec:
-                    overlay = AreaSelectionOverlay()
-                    overlay.area_selected.connect(lambda rect: screenshot_engine.capture_area(rect))
-                    overlay.show()
-                    overlay.raise_()
-                    overlay.activateWindow()
-                elif "--fullscreen" in app_id_or_exec:
-                    QTimer.singleShot(150, lambda: screenshot_engine.capture_full_screen())
+                overlay = AreaSelectionOverlay()
+                overlay.area_selected.connect(lambda rect: screenshot_engine.capture_area(rect))
+                overlay.show()
+                overlay.raise_()
+                overlay.activateWindow()
+            elif "--fullscreen" in app_id_or_exec:
+                from src.vitre_screcorder.capturer import screenshot_engine
+
+                QTimer.singleShot(150, lambda: screenshot_engine.capture_full_screen())
+            elif "--mode window" in app_id_or_exec:
+                from src.vitre_screcorder.window import create_scsaver_widget
+
+                self.window_manager.open_app(
+                    app_id="vitre-screcorder",
+                    title=_("Ekran Kaydedici"),
+                    content_factory=lambda: create_scsaver_widget(),
+                    icon_name="camera-video",
+                    initial_size=QSize(780, 560),
+                    force_new=force_new
+                )
+            else:
+                from src.vitre_screcorder.hud_bar import ScsaverHudBar
+
+                existing_hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, ScsaverHudBar)), None)
+                # Also search for embedded HUD child of Desktop (Wayland deterministic top-center)
+                if not existing_hud:
+                    for w in self.findChildren(ScsaverHudBar):
+                        existing_hud = w
+                        break
+                is_rec = ("--mode record" in app_id_or_exec or
+                          any(p in ("record", "video") for p in app_id_or_exec.split()))
+                target_mode = ScsaverHudBar.MODE_RECORD if is_rec else ScsaverHudBar.MODE_SCREENSHOT
+                if existing_hud:
+                    existing_hud.switch_mode(target_mode)
+                    existing_hud.show_hud()
                 else:
-                    mode = ScsaverHudBar.MODE_RECORD if "record" in app_id_or_exec else ScsaverHudBar.MODE_SCREENSHOT
-                    hud = ScsaverHudBar(mode=mode)
+                    hud = ScsaverHudBar(mode=target_mode)
                     hud.show_hud()
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return True
 
-            from src.vitre_scsaver.window import create_scsaver_widget
-            self.window_manager.open_app(
-                app_id="vitre-scsaver",
-                title=_("Ekran Kaydedici"),
-                content_factory=lambda: create_scsaver_widget(),
-                icon_name="camera-video",
-                initial_size=QSize(780, 560),
-                force_new=force_new
-            )
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
@@ -1513,15 +1570,36 @@ class Desktop(QWidget):
                 initial_size=QSize(1000, 640)
             )
             return True
-        elif "scsaver" in clean_id:
-            from src.vitre_scsaver.window import create_scsaver_widget
+        elif "drivers" in clean_id or "driver" in clean_id:
+            from src.vitre_drivers.window import create_drivers_widget
             self.window_manager.toggle_app(
-                app_id="vitre-scsaver",
-                title=_("Ekran Kaydedici"),
-                content_factory=lambda: create_scsaver_widget(),
-                icon_name="camera-video",
-                initial_size=QSize(780, 560)
+                app_id="vitre-drivers",
+                title=_("Sürücü Yöneticisi"),
+                content_factory=lambda: create_drivers_widget(),
+                icon_name="driver",
+                initial_size=QSize(1120, 680)
             )
+            return True
+        elif "screcorder" in clean_id or "scsaver" in clean_id or "recorder" in clean_id:
+            from src.vitre_screcorder.hud_bar import ScsaverHudBar
+
+            existing_hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, ScsaverHudBar)), None)
+            if not existing_hud:
+                for w in self.findChildren(ScsaverHudBar):
+                    existing_hud = w
+                    break
+            if existing_hud and existing_hud.isVisible():
+                existing_hud._close_hud()
+            else:
+                is_rec = ("--mode record" in clean_id or
+                          any(p in ("record", "video") for p in clean_id.split()))
+                target_mode = ScsaverHudBar.MODE_RECORD if is_rec else ScsaverHudBar.MODE_SCREENSHOT
+                if existing_hud:
+                    existing_hud.switch_mode(target_mode)
+                    existing_hud.show_hud()
+                else:
+                    hud = ScsaverHudBar(mode=target_mode)
+                    hud.show_hud()
             return True
         return False
 
@@ -1731,16 +1809,28 @@ class Desktop(QWidget):
             self._update_blurred_backdrop()
             self._force_repaint_all()
 
+    def _on_blur_intensity_changed(self, intensity=None):
+        self._blur_last_intensity = None
+        self._update_blurred_backdrop()
+        self._force_repaint_all()
+
+    def _on_blur_enabled_changed(self, enabled=None):
+        self._blur_last_intensity = None
+        self._update_blurred_backdrop()
+        self._force_repaint_all()
+
     def _on_lock_screen_unlocked(self, username: str):
         logger.info(f"Lock screen unlocked for {username}")
         self.activateWindow()
-        if sys.platform == "win32":
-            self.lower()
+        self.lower()
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if sys.platform == "win32":
-            self.lower()
+        self.lower()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.lower()
 
     def nativeEvent(self, event_type, message):
         """Prevents desktop window from stealing global top-level focus/activation when clicked."""
@@ -1766,8 +1856,7 @@ class Desktop(QWidget):
         return super().nativeEvent(event_type, message)
 
     def mousePressEvent(self, event):
-        if sys.platform == "win32":
-            self.lower()
+        self.lower()
         if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self._marquee_active = False
             super().mousePressEvent(event)

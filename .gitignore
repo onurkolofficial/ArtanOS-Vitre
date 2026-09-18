@@ -34,6 +34,3 @@ node_modules/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Other
-.Continue_PLAN.txt

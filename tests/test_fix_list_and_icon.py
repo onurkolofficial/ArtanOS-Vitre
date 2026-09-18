@@ -9,7 +9,7 @@ from PySide6.QtTest import QTest
 from src.vitre_files.views import FilesListView
 from src.vitre_files.file_model import FileInfo
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_scsaver.window import ScsaverMainWindow
+from src.vitre_screcorder.window import ScsaverMainWindow
 from src.vitre_shell.services.apps_manager import apps_manager
 
 class TestListModeDoubleClickAndScsaverIcon(unittest.TestCase):
@@ -78,6 +78,7 @@ class TestListModeDoubleClickAndScsaverIcon(unittest.TestCase):
     def test_scsaver_icon_theme_compatibility(self):
         """Verify that screen recorder icons are registered, theme-compatible and not letter fallbacks."""
         # Check ALIASES
+        self.assertEqual(SvgIconHelper.ALIASES.get("vitre-screcorder"), "camera-video")
         self.assertEqual(SvgIconHelper.ALIASES.get("vitre-scsaver"), "camera-video")
         self.assertEqual(SvgIconHelper.ALIASES.get("scsaver"), "camera-video")
         self.assertEqual(SvgIconHelper.ALIASES.get("camera-video"), "camera-video")
@@ -95,7 +96,7 @@ class TestListModeDoubleClickAndScsaverIcon(unittest.TestCase):
         # Check theme colors
         for theme_id in ("vitre-default", "vitre-neon", "vitre-pastel"):
             SvgIconHelper.set_theme(theme_id)
-            for name in ("camera-video", "vitre-scsaver", "camera", "screencast"):
+            for name in ("camera-video", "vitre-screcorder", "vitre-scsaver", "camera", "screencast"):
                 pm = SvgIconHelper.pixmap(name, "#38bdf8", 48)
                 self.assertFalse(pm.isNull(), f"Pixmap for {name} in {theme_id} must not be null")
                 self.assertGreaterEqual(pm.width(), 48)
@@ -114,9 +115,9 @@ class TestListModeDoubleClickAndScsaverIcon(unittest.TestCase):
         icon = win.windowIcon()
         self.assertFalse(icon.isNull(), "ScsaverMainWindow must have a valid window icon")
 
-        # Verify apps_manager identifies vitre-scsaver
+        # Verify apps_manager identifies vitre-screcorder
         apps_manager.rescan()
-        scsaver_app = next((a for a in apps_manager.apps if a.get("id") == "vitre-scsaver"), None)
+        scsaver_app = next((a for a in apps_manager.apps if a.get("id") in ("vitre-screcorder", "vitre-scsaver")), None)
         if scsaver_app:
             self.assertEqual(scsaver_app.get("icon"), "camera-video")
             self.assertIn("Ekran Kaydedici", scsaver_app.get("name"))

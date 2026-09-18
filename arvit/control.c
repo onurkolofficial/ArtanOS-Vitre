@@ -177,7 +177,7 @@ reload_cursor_theme(struct arvit_server *server,
 /* ------------------------------------------------------------------ */
 
 static void
-handle_command(struct arvit_server *server, const char *cmd)
+handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 {
 	/* Trim trailing whitespace/newline */
 	char buf[CTRL_BUF_SIZE];
@@ -197,6 +197,101 @@ handle_command(struct arvit_server *server, const char *cmd)
 	/* PING / PONG */
 	if (strcmp(buf, "PING") == 0) {
 		wlr_log(WLR_INFO, "control: PONG");
+		if (client_fd >= 0) {
+			write(client_fd, "PONG\n", 5);
+		}
+		return;
+	}
+
+	/* WINDOWS: lists all active client windows in JSON */
+	if (strcmp(buf, "WINDOWS") == 0) {
+		if (client_fd >= 0) {
+			char out[4096];
+			size_t wlen = 0;
+			wlen += snprintf(out + wlen, sizeof(out) - wlen, "[");
+			bool first = true;
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if (!view->mapped || view_is_desktop(view)) {
+					continue;
+				}
+				const char *title = "";
+				const char *app_id = "";
+				if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel) {
+					title = view->xdg_toplevel->title ? view->xdg_toplevel->title : "";
+					app_id = view->xdg_toplevel->app_id ? view->xdg_toplevel->app_id : "";
+				}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+				else if (view->type == ARVIT_VIEW_XWAYLAND && view->xwayland_surface) {
+					title = view->xwayland_surface->title ? view->xwayland_surface->title : "";
+					app_id = view->xwayland_surface->class ? view->xwayland_surface->class : "";
+				}
+#endif
+				if (!title[0] && !app_id[0]) {
+					continue;
+				}
+				char esc_title[128] = {0};
+				char esc_app[64] = {0};
+				for (int i = 0, j = 0; title[i] && j < 120; i++) {
+					if (title[i] == '"' || title[i] == '\\') esc_title[j++] = '\\';
+					esc_title[j++] = title[i];
+				}
+				for (int i = 0, j = 0; app_id[i] && j < 60; i++) {
+					if (app_id[i] == '"' || app_id[i] == '\\') esc_app[j++] = '\\';
+					esc_app[j++] = app_id[i];
+				}
+				wlen += snprintf(out + wlen, sizeof(out) - wlen,
+					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\"}",
+					first ? "" : ",", (void *)view, esc_title, esc_app);
+				first = false;
+				if (wlen >= sizeof(out) - 150) break;
+			}
+			wlen += snprintf(out + wlen, sizeof(out) - wlen, "]\n");
+			write(client_fd, out, wlen);
+		}
+		return;
+	}
+
+	/* FOCUS:<id> */
+	if (strncmp(buf, "FOCUS:", 6) == 0) {
+		const char *id_str = buf + 6;
+		void *target_ptr = NULL;
+		if (sscanf(id_str, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view == target_ptr && view->mapped) {
+					focus_view(view, view_surface(view));
+					if (client_fd >= 0) write(client_fd, "OK\n", 3);
+					return;
+				}
+			}
+		}
+		if (client_fd >= 0) write(client_fd, "ERR\n", 4);
+		return;
+	}
+
+	/* CLOSE:<id> */
+	if (strncmp(buf, "CLOSE:", 6) == 0) {
+		const char *id_str = buf + 6;
+		void *target_ptr = NULL;
+		if (sscanf(id_str, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view == target_ptr && view->mapped) {
+					if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel) {
+						wlr_xdg_toplevel_send_close(view->xdg_toplevel);
+					}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+					else if (view->type == ARVIT_VIEW_XWAYLAND && view->xwayland_surface) {
+						wlr_xwayland_surface_close(view->xwayland_surface);
+					}
+#endif
+					if (client_fd >= 0) write(client_fd, "OK\n", 3);
+					return;
+				}
+			}
+		}
+		if (client_fd >= 0) write(client_fd, "ERR\n", 4);
 		return;
 	}
 
@@ -248,7 +343,7 @@ control_fd_handler(int fd, uint32_t mask, void *data)
 		ssize_t n = read(client_fd, buf, sizeof(buf) - 1);
 		if (n > 0) {
 			buf[n] = '\0';
-			handle_command(server, buf);
+			handle_command(server, buf, client_fd);
 		}
 
 		close(client_fd);

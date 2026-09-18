@@ -105,14 +105,16 @@ PACKAGES = [
             ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
-            ("config/xdg/vitre-scsaver.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-screcorder.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-drivers.desktop", "usr/share/applications", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
             ("config/bin/vitre-terminal", "usr/bin", True),
             ("config/bin/vitre-files", "usr/bin", True),
             ("config/bin/vitre-store", "usr/bin", True),
             ("config/bin/vitre-sysman", "usr/bin", True),
-            ("config/bin/vitre-scsaver", "usr/bin", True),
+            ("config/bin/vitre-screcorder", "usr/bin", True),
+            ("config/bin/vitre-drivers", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -197,17 +199,32 @@ PACKAGES = [
         ],
     },
     {
-        "name": "vitre-scsaver",
+        "name": "vitre-screcorder",
         "section": "utils",
-        "summary": "Vitre Screen Recorder & Saver - Native Recording & Screenshot Tool",
+        "summary": "Vitre Screen Recorder - Native Recording & Screenshot Tool",
         "body": "Modern, fast, and feature-rich PySide6 screen video recorder and screenshot tool "
-                "for Artan Linux. Provides full-screen and area capture, floating HUD control bar, "
+                "for Artan Linux. Provides full-screen and area capture, fixed top HUD control bar, "
                 "dimming overlay, and integration with system shortcut keys.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
         "files": [
-            ("src/vitre_scsaver", "usr/lib/artan/src", False),
-            ("config/xdg/vitre-scsaver.desktop", "usr/share/applications", False),
-            ("config/bin/vitre-scsaver", "usr/bin", True),
+            ("src/vitre_screcorder", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-screcorder.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-screcorder", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-drivers",
+        "section": "utils",
+        "summary": "Vitre Drivers - Native Driver Manager & GPU Control Center",
+        "body": "Modern PySide6 driver manager for Artan Linux. Provides hardware driver "
+                "installation, removal and update (APT/pkexec), categorized device views "
+                "(graphics, network, audio), live GPU metrics (NVIDIA/Intel/AMD), "
+                "system tray vendor logo, and dedicated GPU settings window.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
+        "files": [
+            ("src/vitre_drivers", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-drivers.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-drivers", "usr/bin", True),
         ],
     },
 ]
@@ -247,7 +264,7 @@ CRLF_EXTENSIONS = {".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".tx
 CRLF_NAMES = {
     "control", "postinst", "vitre-settings", "vitre-terminal",
     "vitre-session", "autostart", "artanfetch", "neofetch",
-    "vitre-files", "vitre-store", "vitre-sysman"
+    "vitre-files", "vitre-store", "vitre-sysman", "vitre-drivers", "vitre-screcorder"
 }
 
 

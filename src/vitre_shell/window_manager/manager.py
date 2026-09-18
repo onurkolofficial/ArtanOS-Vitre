@@ -194,10 +194,25 @@ class VitreWindowManager(QObject):
                 self.activate_window(container)
                 return container
 
-        # Calculate staggered initial position
-        count = len(self.containers)
-        offset_x = 80 + (count % 8) * 36
-        offset_y = 60 + (count % 8) * 30
+        # Calculate initial position
+        # Single-instance apps (Ayarlar/Mağaza) → always centered in work area (deterministic)
+        # Multi-instance (Terminal/Files) → staggered so new windows are visible
+        is_single = app_id in SINGLE_INSTANCE_APPS
+        if is_single:
+            try:
+                work_area = self.get_safe_work_area()
+                cx = work_area.center().x() - initial_size.width() // 2
+                cy = work_area.center().y() - initial_size.height() // 2
+                # Clamp inside work area
+                cx = max(work_area.x(), min(cx, work_area.right() - initial_size.width()))
+                cy = max(work_area.y(), min(cy, work_area.bottom() - initial_size.height()))
+                offset_x, offset_y = cx, cy
+            except Exception:
+                offset_x, offset_y = 80, 60
+        else:
+            count = len(self.containers)
+            offset_x = 80 + (count % 8) * 36
+            offset_y = 60 + (count % 8) * 30
 
         self._instance_counter += 1
         instance_id = f"{app_id}_{self._instance_counter}"

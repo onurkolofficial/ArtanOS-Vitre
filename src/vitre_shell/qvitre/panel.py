@@ -127,6 +127,12 @@ class QVitrePanel(QVitreWindow):
     def _build_ui(self, theme, bridge):
         # Lazy import to avoid circular
         from ..widgets import BrandButton, WorkspaceBar, ClockWidget, TrayToggleButton, StatusPill, NotifBadgeButton
+        try:
+            from ..components.panel import GpuPill
+            HAS_GPU_PILL = True
+        except Exception:
+            HAS_GPU_PILL = False
+            GpuPill = None
         from PySide6.QtWidgets import QHBoxLayout
 
         layout = QHBoxLayout(self)
@@ -161,6 +167,35 @@ class QVitrePanel(QVitreWindow):
 
         layout.addStretch(1)
 
+        # GPU pill (vendor logo + live % °C)
+        try:
+            if HAS_GPU_PILL and GpuPill is not None:
+                self.gpu_pill = GpuPill(theme, self)
+                try:
+                    # Use helpers that hide flyouts + blur before launch
+                    from PySide6.QtCore import QTimer as _QT
+                    def _launch_gpu():
+                        desk = self.window()
+                        if desk is not None and hasattr(desk, "_hide_flyouts"):
+                            desk._hide_flyouts(animated=True)
+                            _QT.singleShot(180, lambda: bridge.launch_app("vitre-drivers --gpu-settings") if hasattr(bridge, "launch_app") else None)
+                        else:
+                            bridge.launch_app("vitre-drivers --gpu-settings")
+                    def _launch_drv():
+                        desk = self.window()
+                        if desk is not None and hasattr(desk, "_hide_flyouts"):
+                            desk._hide_flyouts(animated=True)
+                            _QT.singleShot(180, lambda: bridge.launch_app("vitre-drivers") if hasattr(bridge, "launch_app") else None)
+                        else:
+                            bridge.launch_app("vitre-drivers")
+                    self.gpu_pill.clicked.connect(_launch_gpu)
+                    self.gpu_pill.rightClicked.connect(_launch_drv)
+                except Exception:
+                    pass
+                layout.addWidget(self.gpu_pill)
+        except Exception:
+            pass
+
         self.tray_btn = TrayToggleButton(theme, self)
         self.tray_btn.clicked.connect(self.toggle_tray)
         layout.addWidget(self.tray_btn)
@@ -190,6 +225,11 @@ class QVitrePanel(QVitreWindow):
                 w.setFixedHeight(inner_h)
         for w in (self.tray_btn, self.notif_btn):
             w.setFixedSize(icon_h, icon_h)
+        if hasattr(self, "gpu_pill") and self.gpu_pill:
+            try:
+                self.gpu_pill.setFixedHeight(inner_h)
+            except Exception:
+                pass
 
         self.update_alignment()
 
@@ -241,6 +281,16 @@ class QVitrePanel(QVitreWindow):
         self.app_buttons = self.dock_container.app_buttons
         dock_h = theme.dock_height - 6 if theme else 46
         for app in matched:
+            # Vendor-specific icon for vitre-drivers
+            try:
+                if "driver" in str(app.get("id", "")).lower():
+                    from ..services.gpu_tray_service import get_drivers_icon_name
+                    v_icon = get_drivers_icon_name()
+                    if v_icon != "driver":
+                        app = dict(app)
+                        app["icon"] = v_icon
+            except Exception:
+                pass
             btn = DockAppButton(app, theme, self)
             btn.setFixedSize(dock_h, dock_h)
             btn.clicked.connect(lambda _=False, e=app.get("exec", ""): bridge.launch_app(e))
@@ -265,6 +315,12 @@ class QVitrePanel(QVitreWindow):
         if hasattr(self, "tray_btn") and self.tray_btn:
             icon_name = "chevron_down" if getattr(self.tray_btn, "is_open", False) else "chevron_up"
             self.tray_btn.setIcon(SvgIconHelper.icon(icon_name, self.theme.text, 14))
+        if hasattr(self, "gpu_pill") and self.gpu_pill:
+            try:
+                self.gpu_pill.theme = self.theme
+                self.gpu_pill.update_theme()
+            except Exception:
+                pass
         if hasattr(self, "status_pill") and self.status_pill:
             self.status_pill.update_theme()
         if hasattr(self, "notif_btn") and self.notif_btn:

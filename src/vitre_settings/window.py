@@ -1113,6 +1113,12 @@ class SettingsContentWidget(QWidget):
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
             scroll.setStyleSheet("background: transparent; border: none;")
+            scroll.setFocusPolicy(Qt.NoFocus)
+            try:
+                scroll.viewport().setFocusPolicy(Qt.NoFocus)
+                scroll.viewport().setAutoFillBackground(False)
+            except Exception:
+                pass
             enable_drag_scroll(scroll)
             self._scroll_containers[tab_id] = scroll
             self.stack.addWidget(scroll)
@@ -1129,6 +1135,12 @@ class SettingsContentWidget(QWidget):
         scroll_search.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll_search.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll_search.setStyleSheet("background: transparent; border: none;")
+        scroll_search.setFocusPolicy(Qt.NoFocus)
+        try:
+            scroll_search.viewport().setFocusPolicy(Qt.NoFocus)
+            scroll_search.viewport().setAutoFillBackground(False)
+        except Exception:
+            pass
         scroll_search.setWidget(self.search_results_view)
         enable_drag_scroll(scroll_search)
         self.stack.addWidget(scroll_search)
@@ -1248,8 +1260,36 @@ class SettingsContentWidget(QWidget):
 
     def update_theme(self, theme=None):
         """Live synchronization of light/dark theme styles across settings."""
-        if theme:
-            self.theme = theme
+        # Normalize string mode to Theme object for consistent handling
+        if theme is not None:
+            if isinstance(theme, str):
+                try:
+                    from src.vitre_shell.theme import Theme
+                    theme_obj = Theme(config)
+                    # Ensure mode matches string
+                    if getattr(theme_obj, "mode", "").lower() != theme.lower():
+                        theme_obj.mode = theme.lower()
+                    self.theme = theme_obj
+                    # Apply globally to QApplication palette/stylesheet (prevents blue highlight overlay)
+                    try:
+                        from PySide6.QtWidgets import QApplication
+                        app = QApplication.instance()
+                        if app and hasattr(theme_obj, "apply"):
+                            theme_obj.apply(app)
+                    except Exception:
+                        pass
+                except Exception:
+                    self.theme = theme
+            else:
+                self.theme = theme
+                # Also apply if Theme object
+                try:
+                    from PySide6.QtWidgets import QApplication
+                    app = QApplication.instance()
+                    if app and hasattr(theme, "apply"):
+                        theme.apply(app)
+                except Exception:
+                    pass
         self._apply_static_theme()
 
         # Propagate theme only to already loaded views
@@ -1579,6 +1619,12 @@ class SettingsWindow(QMainWindow):
         cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
         self.setMinimumSize(400, 300)
         self.resize(1240, 720)
+        # Deterministic initial placement — center on primary screen (Wayland move is ignored, so use timer)
+        try:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self._center_on_screen)
+        except Exception:
+            pass
 
     def open_app_detail(self, app_id: str) -> bool:
         """Navigates to the app detail page in Settings."""
@@ -1612,8 +1658,33 @@ class SettingsWindow(QMainWindow):
         root_layout.addWidget(self.content_widget, 1)
 
     def update_theme(self, theme=None):
-        if theme:
-            self.theme = theme
+        # Normalize string mode to Theme object and apply globally
+        if theme is not None:
+            if isinstance(theme, str):
+                try:
+                    from src.vitre_shell.theme import Theme
+                    theme_obj = Theme(config)
+                    if getattr(theme_obj, "mode", "").lower() != theme.lower():
+                        theme_obj.mode = theme.lower()
+                    self.theme = theme_obj
+                    try:
+                        from PySide6.QtWidgets import QApplication
+                        app = QApplication.instance()
+                        if app and hasattr(theme_obj, "apply"):
+                            theme_obj.apply(app)
+                    except Exception:
+                        pass
+                except Exception:
+                    self.theme = theme
+            else:
+                self.theme = theme
+                try:
+                    from PySide6.QtWidgets import QApplication
+                    app = QApplication.instance()
+                    if app and hasattr(theme, "apply"):
+                        theme.apply(app)
+                except Exception:
+                    pass
         self.title_bar.update_theme(self.theme)
         self.central_widget.update_theme(self.theme)
         self.content_widget.update_theme(self.theme)
@@ -1706,8 +1777,34 @@ class SettingsWindow(QMainWindow):
         if hasattr(self, "central_widget"):
             self.central_widget.set_blur_enabled(enabled)
 
+    def _center_on_screen(self):
+        """Centers window on primary screen's available geometry — deterministic placement."""
+        try:
+            screen = QGuiApplication.primaryScreen()
+            if not screen:
+                screens = QGuiApplication.screens()
+                screen = screens[0] if screens else None
+            if screen:
+                geo = screen.availableGeometry() if hasattr(screen, "availableGeometry") else screen.geometry()
+                if geo.width() > 0 and geo.height() > 0:
+                    x = geo.x() + (geo.width() - self.width()) // 2
+                    y = geo.y() + (geo.height() - self.height()) // 2
+                    self.move(x, y)
+                    if self.windowHandle():
+                        self.windowHandle().setPosition(QPoint(x, y))
+        except Exception:
+            pass
+
     def showEvent(self, event):
         super().showEvent(event)
+        # Ensure centered on every show (covers re-open after close)
+        try:
+            self._center_on_screen()
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self._center_on_screen)
+            QTimer.singleShot(50, self._center_on_screen)
+        except Exception:
+            pass
         if self._blur_enabled:
             enable_window_blur(self, "vitre-settings")
 

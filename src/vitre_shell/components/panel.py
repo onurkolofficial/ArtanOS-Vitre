@@ -409,6 +409,214 @@ class NotifBadgeButton(QPushButton):
         painter.end()
 
 
+class GpuPill(QFrame):
+    """
+    Panel GPU indicator: vendor logo (nvidia/intel/amd) + live % / °C.
+    Click → opens GPU settings window; right-click → driver manager.
+    Hidden until first gpu_updated event.
+    """
+    clicked = Signal()
+    rightClicked = Signal()
+
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("gpuPill")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("Grafik Sürücüsü"))
+        self.setFixedHeight(26)
+        # Flexible width: icon 16 + 2*padding + text
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.hide()
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(6, 2, 8, 2)
+        lay.setSpacing(5)
+
+        self.icon_lbl = QLabel(self)
+        self.icon_lbl.setFixedSize(16, 16)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.icon_lbl)
+
+        self.text_lbl = QLabel("--%", self)
+        self.text_lbl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {theme.text};")
+        lay.addWidget(self.text_lbl)
+
+        self._vendor = None
+        self._last_info = None
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_context_menu)
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("gpu_updated", self._on_gpu_updated)
+        except Exception:
+            pass
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            _cfg.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+        self._refresh_icon()
+        # Respect initial config
+        try:
+            from src.vitre_shell.core.config import config as _cfg2
+            if not bool(_cfg2.get("panel.showGpuPill", True)):
+                self.hide()
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            self.setToolTip(_("Grafik Sürücüsü"))
+        except Exception:
+            pass
+
+    def _vendor_icon(self, vendor) -> tuple:
+        # Returns (icon_name, color)
+        try:
+            v = str(getattr(vendor, "value", vendor or "")).lower()
+        except Exception:
+            v = ""
+        if v == "nvidia":
+            return ("gpu_nvidia", "#76B900")
+        if v == "intel":
+            return ("gpu_intel", "#0071C5")
+        if v == "amd":
+            return ("gpu_amd", "#ED1C24")
+        return ("gpu", self.theme.text if self.theme else "#38bdf8")
+
+    def _refresh_icon(self):
+        vendor = getattr(self, "_vendor", None)
+        icon_name, color = self._vendor_icon(vendor)
+        try:
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, color, 14))
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, value):
+        try:
+            if key_path == "panel.showGpuPill":
+                if bool(value):
+                    # Re-show if we have info already
+                    if self._last_info is not None:
+                        self._on_gpu_updated(self._last_info)
+                    else:
+                        self.hide()
+                else:
+                    self.hide()
+        except Exception:
+            pass
+
+    def _show_context_menu(self, pos):
+        try:
+            from src.vitre_shell.qvitre.menu import QVitreMenu
+            menu = QVitreMenu(theme=self.theme, parent=self)
+            menu.setAttribute(Qt.WA_DeleteOnClose, True)
+            menu.add_action(_("Grafik Ayarlarını Aç"), lambda: self.clicked.emit(), icon_name="wrench")
+            menu.add_action(_("Sürücü Yöneticisini Aç"), lambda: self.rightClicked.emit(), icon_name="driver")
+            menu.addSeparator()
+            menu.add_action(_("Gizle"), self._hide_pill, icon_name="eye_off")
+            global_pos = self.mapToGlobal(pos)
+            menu.exec(global_pos)
+        except Exception:
+            pass
+
+    def _hide_pill(self):
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            _cfg.set("panel.showGpuPill", False)
+        except Exception:
+            self.hide()
+
+    def _on_gpu_updated(self, info):
+        try:
+            # Respect user hide preference
+            try:
+                from src.vitre_shell.core.config import config as _cfg
+                if not bool(_cfg.get("panel.showGpuPill", True)):
+                    self._vendor = getattr(info, "vendor", None)
+                    self._last_info = info
+                    # Still update text for when re-enabled, but keep hidden
+                    util = getattr(info, "utilization", 0.0)
+                    temp = getattr(info, "temperature", 0.0)
+                    name = getattr(info, "name", "")
+                    self.text_lbl.setText(f"{util:.0f}% {temp:.0f}°")
+                    self.setToolTip(f"{name}\n{util:.0f}% • {temp:.0f}°C • {getattr(info, 'vram_used_mb', 0)}/{getattr(info, 'vram_total_mb', 0)} MB")
+                    self._refresh_icon()
+                    self.hide()
+                    return
+            except Exception:
+                pass
+            self._vendor = getattr(info, "vendor", None)
+            self._last_info = info
+            util = getattr(info, "utilization", 0.0)
+            temp = getattr(info, "temperature", 0.0)
+            name = getattr(info, "name", "")
+            # Text: "42% 58°"
+            self.text_lbl.setText(f"{util:.0f}% {temp:.0f}°")
+            self.setToolTip(f"{name}\n{util:.0f}% • {temp:.0f}°C • {getattr(info, 'vram_used_mb', 0)}/{getattr(info, 'vram_total_mb', 0)} MB")
+            self._refresh_icon()
+            if not self.isVisible():
+                self.show()
+            self.update()
+        except Exception:
+            pass
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if self.rect().contains(pos):
+                self.clicked.emit()
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if self.rect().contains(pos):
+                self.rightClicked.emit()
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)
+
+    def update_theme(self):
+        self._refresh_icon()
+        try:
+            self.text_lbl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {self.theme.text};")
+        except Exception:
+            pass
+        self.update()
+
+    def closeEvent(self, event):
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.unsubscribe("gpu_updated", self._on_gpu_updated)
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            _cfg.unsubscribe(self._on_config_changed)
+        except Exception:
+            pass
+        try:
+            from src.vitre_locales import unsubscribe as vl_unsubscribe
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+
 class Panel(QFrame):
     open_launcher = Signal()
     toggle_tray = Signal()
@@ -470,6 +678,15 @@ class Panel(QFrame):
         layout.addStretch(1)
 
         # ==================== RIGHT SECTION ====================
+        # GPU Vendor Pill (nvidia/intel/amd live % °C) — hidden until gpu_updated
+        self.gpu_pill = GpuPill(theme, self)
+        try:
+            self.gpu_pill.clicked.connect(self._launch_gpu_settings_from_pill)
+            self.gpu_pill.rightClicked.connect(self._launch_drivers_from_pill)
+        except Exception:
+            pass
+        layout.addWidget(self.gpu_pill)
+
         # System Tray Chevron
         self.tray_btn = TrayToggleButton(theme, self)
         self.tray_btn.clicked.connect(self.toggle_tray)
@@ -502,11 +719,57 @@ class Panel(QFrame):
                 w.setFixedHeight(inner_h)
         for w in (self.tray_btn, self.notif_btn):
             w.setFixedSize(icon_h, icon_h)
+        # GPU pill height matches status pill inner
+        if hasattr(self, "gpu_pill") and self.gpu_pill:
+            self.gpu_pill.setFixedHeight(inner_h)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
         painter.end()
+
+    def _find_desktop(self):
+        try:
+            w = self.window()
+            if w is not None and hasattr(w, "_hide_flyouts"):
+                return w
+            # Fallback walk
+            for top in __import__("PySide6.QtWidgets", fromlist=["QApplication"]).QApplication.topLevelWidgets():
+                if hasattr(top, "_hide_flyouts") and hasattr(top, "tray_flyout"):
+                    return top
+        except Exception:
+            pass
+        return None
+
+    def _launch_gpu_settings_from_pill(self):
+        try:
+            desk = self._find_desktop()
+            if desk is not None:
+                desk._hide_flyouts(animated=True)
+                from PySide6.QtCore import QTimer
+                QTimer.singleShot(180, lambda: self.bridge.launch_app("vitre-drivers --gpu-settings") if hasattr(self.bridge, "launch_app") else None)
+                return
+        except Exception:
+            pass
+        try:
+            self.bridge.launch_app("vitre-drivers --gpu-settings")
+        except Exception:
+            pass
+
+    def _launch_drivers_from_pill(self):
+        try:
+            desk = self._find_desktop()
+            if desk is not None:
+                desk._hide_flyouts(animated=True)
+                from PySide6.QtCore import QTimer
+                QTimer.singleShot(180, lambda: self.bridge.launch_app("vitre-drivers") if hasattr(self.bridge, "launch_app") else None)
+                return
+        except Exception:
+            pass
+        try:
+            self.bridge.launch_app("vitre-drivers")
+        except Exception:
+            pass
 
     def _build_dock_apps(self):
         from src.vitre_shell.services.apps_manager import apps_manager
@@ -546,7 +809,23 @@ class Panel(QFrame):
             self.dock_layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
 
+    def _resolve_drivers_app_icon(self, app: dict) -> dict:
+        """Returns a copy of app dict with vendor-specific icon for vitre-drivers."""
+        try:
+            aid = str(app.get("id", "")).lower()
+            if "driver" in aid:
+                from src.vitre_shell.services.gpu_tray_service import get_drivers_icon_name
+                vendor_icon = get_drivers_icon_name()
+                if vendor_icon != "driver":
+                    patched = dict(app)
+                    patched["icon"] = vendor_icon
+                    return patched
+        except Exception:
+            pass
+        return app
+
     def _make_dock_button(self, app: dict, icon_h: int = None):
+        app = self._resolve_drivers_app_icon(app)
         btn = DockAppButton(app, self.theme, self)
         if icon_h is not None:
             btn.setFixedSize(icon_h, icon_h)
@@ -659,6 +938,12 @@ class Panel(QFrame):
         if hasattr(self, "tray_btn") and self.tray_btn:
             icon_name = "chevron_down" if getattr(self.tray_btn, "is_open", False) else "chevron_up"
             self.tray_btn.setIcon(SvgIconHelper.icon(icon_name, self.theme.text, 14))
+        if hasattr(self, "gpu_pill") and self.gpu_pill:
+            try:
+                self.gpu_pill.theme = self.theme
+                self.gpu_pill.update_theme()
+            except Exception:
+                pass
         if hasattr(self, "status_pill") and self.status_pill:
             self.status_pill.update_theme()
         if hasattr(self, "notif_btn") and self.notif_btn:

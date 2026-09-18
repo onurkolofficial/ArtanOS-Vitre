@@ -29,7 +29,7 @@ except Exception:
 
 
 class NotificationCard(QFrame):
-    dismissed = Signal(int)
+    dismissed = Signal(object)
 
     def __init__(self, notif: dict, theme, parent=None):
         super().__init__(parent)
@@ -270,9 +270,25 @@ class NotificationCard(QFrame):
         # Timer (default 10000ms, disabled for persistent progress notifications)
         timeout = notif.get("timeout_ms", 10000)
         self._timer = None
+        # Clamp timeout to 32-bit int range (QTimer expects int); also avoid overflow
+        try:
+            timeout = int(timeout)
+            if timeout < 0:
+                timeout = 0
+            if timeout > 2147483647:
+                timeout = 2147483647
+        except Exception:
+            timeout = 10000
+        # Ensure nid is 32-bit safe for Signal emission
+        try:
+            # mask to signed 32-bit positive
+            self.nid = int(self.nid) & 0x7FFFFFFF if isinstance(self.nid, int) else self.nid
+        except Exception:
+            pass
         if not self.is_progress and timeout and notif.get("urgency", 1) < 2:
             self._timer = QTimer(self)
             self._timer.setSingleShot(True)
+            # Use object signal to avoid 32-bit overflow for large nid
             self._timer.timeout.connect(lambda: self.dismissed.emit(self.nid))
             self._timer.start(timeout)
 
@@ -395,8 +411,16 @@ class NotificationStack(QWidget):
     def add(self, notif: dict):
         nid = notif.get("id")
         if nid is None:
-            nid = id(notif)
+            # Use small 31-bit id to avoid Signal(int) overflow (id() is 64-bit pointer)
+            nid = id(notif) & 0x7FFFFFFF
             notif["id"] = nid
+        else:
+            # Mask any large nid to 31-bit safe range
+            try:
+                nid = int(nid) & 0x7FFFFFFF
+                notif["id"] = nid
+            except Exception:
+                pass
 
         if nid in self.cards:
             self.remove(nid)
@@ -414,8 +438,14 @@ class NotificationStack(QWidget):
     def update_progress(self, notif: dict):
         nid = notif.get("id")
         if nid is None:
-            nid = id(notif)
+            nid = id(notif) & 0x7FFFFFFF
             notif["id"] = nid
+        else:
+            try:
+                nid = int(nid) & 0x7FFFFFFF
+                notif["id"] = nid
+            except Exception:
+                pass
 
         if nid in self.cards and hasattr(self.cards[nid], "update_progress"):
             self.cards[nid].update_progress(notif)
@@ -423,12 +453,25 @@ class NotificationStack(QWidget):
         else:
             self.add(notif)
 
-    def remove(self, nid: int):
+    def remove(self, nid):
+        # Accept both int and object (masked to 31-bit)
+        try:
+            nid = int(nid) & 0x7FFFFFFF if isinstance(nid, int) else nid
+        except Exception:
+            pass
         card = self.cards.pop(nid, None)
         if card:
             self._card_layout.removeWidget(card)
             card.deleteLater()
-        self._update_geometry()
+        # Defer geometry update to avoid re-entrancy during signal emission
+        try:
+            self._update_geometry()
+        except Exception as e:
+            # Log but don't propagate OverflowError
+            try:
+                print(f"[NotificationStack] _update_geometry error: {e}")
+            except Exception:
+                pass
         if not self.cards:
             self.hide()
 
@@ -436,32 +479,76 @@ class NotificationStack(QWidget):
         if not self.cards:
             self.hide()
             return
-        desk = self.parentWidget()
+        try:
+            desk = self.parentWidget()
+        except Exception as e:
+            # Handle shiboken overflow / deleted parent
+            try:
+                print(f"[NotificationStack] parentWidget error: {e}")
+            except Exception:
+                pass
+            return
         if not desk:
             return
 
-        top_offset = 12
-        if hasattr(desk, "top_panel") and desk.top_panel and desk.top_panel.isVisible():
-            top_offset = desk.top_panel.geometry().bottom() + 10
+        try:
+            top_offset = 12
+            if hasattr(desk, "top_panel") and desk.top_panel and desk.top_panel.isVisible():
+                top_offset = desk.top_panel.geometry().bottom() + 10
 
-        w = 380
-        x = max(10, desk.width() - w - 16)
+            w = 380
+            # Clamp desk width to int range
+            try:
+                dw = int(desk.width())
+            except Exception:
+                dw = 1920
+            x = max(10, dw - w - 16)
 
-        total_h = 0
-        for card in self.cards.values():
-            card.adjustSize()
-            sh = card.sizeHint().height()
-            min_h = card.minimumSizeHint().height()
-            card_h = max(sh, min_h, card.height(), 76)
-            total_h += card_h
-        total_h += max(0, len(self.cards) - 1) * self._card_layout.spacing()
+            total_h = 0
+            for card in self.cards.values():
+                try:
+                    card.adjustSize()
+                    sh = int(card.sizeHint().height())
+                    min_h = int(card.minimumSizeHint().height())
+                    ch = int(card.height())
+                except Exception:
+                    sh = min_h = ch = 76
+                card_h = max(sh, min_h, ch, 76)
+                # Clamp to avoid overflow
+                if card_h > 10000:
+                    card_h = 200
+                total_h += card_h
+            total_h += max(0, len(self.cards) - 1) * int(self._card_layout.spacing())
 
-        max_avail_h = max(100, desk.height() - top_offset - 16)
-        if hasattr(desk, "bottom_panel") and desk.bottom_panel and desk.bottom_panel.isVisible():
-            max_avail_h -= desk.bottom_panel.height()
-        elif hasattr(desk, "dock") and desk.dock and desk.dock.isVisible():
-            max_avail_h -= desk.dock.height()
+            try:
+                dh = int(desk.height())
+            except Exception:
+                dh = 1080
+            max_avail_h = max(100, dh - top_offset - 16)
+            if hasattr(desk, "bottom_panel") and desk.bottom_panel and desk.bottom_panel.isVisible():
+                try:
+                    max_avail_h -= int(desk.bottom_panel.height())
+                except Exception:
+                    pass
+            elif hasattr(desk, "dock") and desk.dock and desk.dock.isVisible():
+                try:
+                    max_avail_h -= int(desk.dock.height())
+                except Exception:
+                    pass
 
-        final_h = max(30, min(total_h, max_avail_h))
-        self.setGeometry(x, top_offset, w, final_h)
-        self.raise_()
+            # Clamp heights to 32-bit safe range
+            total_h = max(0, min(total_h, 10000))
+            max_avail_h = max(100, min(max_avail_h, 10000))
+            final_h = max(30, min(total_h, max_avail_h))
+            # Ensure geometry values are within int32
+            x = max(0, min(x, 10000))
+            top_offset = max(0, min(top_offset, 10000))
+            w = max(0, min(w, 10000))
+            final_h = max(0, min(final_h, 10000))
+            self.setGeometry(x, top_offset, w, final_h)
+            self.raise_()
+        except Exception as e:
+            try:
+                print(f"[NotificationStack] _update_geometry inner error: {e}")
+            except Exception:
+                pass

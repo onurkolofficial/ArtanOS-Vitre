@@ -413,9 +413,18 @@ class AltTabSwitcherOverlay(QWidget):
 
         # Grab windows in MRU order from window manager
         if hasattr(self.window_manager, "get_mru_windows"):
-            self._windows = self.window_manager.get_mru_windows()
+            self._windows = list(self.window_manager.get_mru_windows())
         else:
             self._windows = list(getattr(self.window_manager, "containers", []))
+
+        # Query external system applications (running via Arvit Wayland or X11)
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            ext_wins = external_windows_service.get_windows()
+            if ext_wins:
+                self._windows.extend(ext_wins)
+        except Exception:
+            pass
 
         # Clear existing cards and content
         self._clear_cards()
@@ -561,8 +570,13 @@ class AltTabSwitcherOverlay(QWidget):
                 self.window_manager.set_workspace(target_ws)
 
             # Restore and activate window
-            if hasattr(self.window_manager, "activate_window"):
+            from src.vitre_shell.services.external_windows import ExternalWindowItem
+            if isinstance(target, ExternalWindowItem):
+                target.activate()
+            elif hasattr(self.window_manager, "activate_window"):
                 self.window_manager.activate_window(target)
+            elif hasattr(target, "activate"):
+                target.activate()
 
         # Re-assert focus after the overlay fades out so hiding it
         # cannot pull keyboard focus away from the target window.
@@ -572,6 +586,10 @@ class AltTabSwitcherOverlay(QWidget):
         """Ensures keyboard focus lands inside the committed window."""
         try:
             if target is None:
+                return
+            from src.vitre_shell.services.external_windows import ExternalWindowItem
+            if isinstance(target, ExternalWindowItem):
+                target.activate()
                 return
             if hasattr(target, "isVisible") and (not target.isVisible() or target.isHidden()):
                 return

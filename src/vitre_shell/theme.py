@@ -30,6 +30,11 @@ DEFAULT_FONT_STACK = [
 
 _CJK_FONTS_LOADED = False
 
+# Performance caches for theme switching (avoid 5-6s freeze)
+_RAW_CSS_CACHE: str | None = None
+_STYLESHEET_CACHE: dict[str, str] = {}
+_LAST_APPLIED_KEY: str | None = None
+
 
 def load_unicode_fallback_fonts():
     """Dynamically loads Korean, CJK, Devanagari/Hindi, Thai, Arabic and Unicode fallback fonts into QFontDatabase."""
@@ -251,19 +256,36 @@ class Theme:
         return getattr(self, "surface_active", "rgba(255, 255, 255, 0.18)")
 
     # ---- global stylesheet loaded from style.css ----
-    def stylesheet(self) -> str:
-        css_file = Path(__file__).resolve().parent / "style.css"
-        raw_css = ""
-        if css_file.exists():
-            try:
-                raw_css = css_file.read_text(encoding="utf-8")
-            except Exception:
-                raw_css = ""
+    def _cache_key(self) -> str:
+        """Cache key for compiled stylesheet (mode + relevant tokens)."""
+        try:
+            return f"{self.mode}|{self.bg}|{self.surface}|{self.surface_solid}|{self.border}|{self.text}|{self.accent}|{self.font_family}|{self.panel_height}|{self.radius}|{self.menu_bg}"
+        except Exception:
+            return self.mode
 
-        if not raw_css:
-            raw_css = """
+    def stylesheet(self) -> str:
+        global _RAW_CSS_CACHE, _STYLESHEET_CACHE
+        # Cache raw CSS file content (20KB read) — only read once
+        if _RAW_CSS_CACHE is None:
+            css_file = Path(__file__).resolve().parent / "style.css"
+            raw_css = ""
+            if css_file.exists():
+                try:
+                    raw_css = css_file.read_text(encoding="utf-8")
+                except Exception:
+                    raw_css = ""
+            if not raw_css:
+                raw_css = """
             QWidget { color: var(--text-main); font-family: var(--font-family); font-size: 13px; }
             """
+            _RAW_CSS_CACHE = raw_css
+        else:
+            raw_css = _RAW_CSS_CACHE
+
+        # Use compiled cache per theme key
+        key = self._cache_key()
+        if key in _STYLESHEET_CACHE:
+            return _STYLESHEET_CACHE[key]
 
         replacements = {
             "var(--bg-color)": self.bg,
@@ -295,10 +317,22 @@ class Theme:
         for var_name, val in replacements.items():
             compiled_css = compiled_css.replace(var_name, str(val))
 
+        _STYLESHEET_CACHE[key] = compiled_css
+        # Keep cache bounded
+        if len(_STYLESHEET_CACHE) > 8:
+            oldest = next(iter(_STYLESHEET_CACHE))
+            _STYLESHEET_CACHE.pop(oldest, None)
         return compiled_css
 
     def apply(self, app: QApplication) -> None:
+        global _LAST_APPLIED_KEY
+        # Debounce: if same theme already applied, skip heavy setStyleSheet/setPalette
+        cur_key = self._cache_key()
+        if _LAST_APPLIED_KEY == cur_key:
+            return
+        _LAST_APPLIED_KEY = cur_key
         load_unicode_fallback_fonts()
+        # Use cached stylesheet
         app.setStyleSheet(self.stylesheet())
         palette = QPalette()
         base = QColor(self.bg)

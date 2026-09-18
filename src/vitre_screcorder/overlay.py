@@ -11,24 +11,40 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget, QApplication
 
+from src.vitre_shell.i18n import _
+
 
 class DimmingScrimOverlay(QWidget):
     """
     Flat dark dimming overlay displayed behind the floating HUD bar.
     Dismissed automatically when recording or area selection starts.
+    Clicking the scrim closes the HUD (emits clicked).
     """
+    clicked = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowFlags(
-            Qt.FramelessWindowHint |
-            Qt.WindowStaysOnTopHint |
-            Qt.Tool |
-            Qt.BypassWindowManagerHint
-        )
+        # When embedded as child of Desktop, use Widget flag; otherwise Tool
+        if parent is not None:
+            self.setWindowFlags(Qt.Widget | Qt.FramelessWindowHint)
+        else:
+            self.setWindowFlags(
+                Qt.FramelessWindowHint |
+                Qt.WindowStaysOnTopHint |
+                Qt.Tool |
+                Qt.BypassWindowManagerHint
+            )
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self._update_geometry()
 
     def _update_geometry(self):
+        # If parent exists, cover parent rect; otherwise cover primary screen
+        try:
+            if self.parentWidget() is not None:
+                self.setGeometry(self.parentWidget().rect())
+                return
+        except Exception:
+            pass
         screen = QApplication.primaryScreen()
         if screen:
             self.setGeometry(screen.geometry())
@@ -40,7 +56,11 @@ class DimmingScrimOverlay(QWidget):
         painter.end()
 
     def mousePressEvent(self, event):
-        # Prevent clicks from falling through while HUD is active
+        # Emit clicked to close HUD, prevent clicks falling through
+        try:
+            self.clicked.emit()
+        except Exception:
+            pass
         event.accept()
 
 
@@ -78,7 +98,7 @@ class AreaSelectionOverlay(QWidget):
             self.setGeometry(screen.geometry())
 
     def get_selected_rect(self) -> QRect:
-        if not self._start_pos or not self._current_pos:
+        if self._start_pos.isNull() and self._current_pos.isNull():
             return QRect()
         x = min(self._start_pos.x(), self._current_pos.x())
         y = min(self._start_pos.y(), self._current_pos.y())
@@ -87,7 +107,6 @@ class AreaSelectionOverlay(QWidget):
         return QRect(x, y, w, h)
 
     def mousePressEvent(self, event):
-        # User requested: "ekranda fare sağ tıklandığı anda çerçeve çizerek alıntı seçimini yapacağız"
         # Support both RightButton and LeftButton for seamless interaction
         if event.button() in (Qt.RightButton, Qt.LeftButton):
             self._is_drawing = True
@@ -175,6 +194,6 @@ class AreaSelectionOverlay(QWidget):
             painter.setFont(font)
             painter.setPen(QColor(255, 255, 255, 210))
             hint_rect = QRect(0, 80, self.width(), 36)
-            painter.drawText(hint_rect, Qt.AlignCenter, "Sağ veya sol tıkla basılı tutup sürükleyerek alanı seçin (ESC: İptal)")
+            painter.drawText(hint_rect, Qt.AlignCenter, _("Sağ veya sol tıkla basılı tutup sürükleyerek alanı seçin (ESC: İptal)"))
 
         painter.end()

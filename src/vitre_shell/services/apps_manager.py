@@ -457,6 +457,7 @@ class AppsManager:
             "vitre-settings": _("Settings"),
             "vitre-store": _("Vitre Store"),
             "vitre-sysman": _("System Manager"),
+            "vitre-screcorder": _("Ekran Kaydedici"),
             "vitre-scsaver": _("Ekran Kaydedici"),
         }
         app_id = path.stem
@@ -477,6 +478,7 @@ class AppsManager:
             "vitre-settings": _("System, desktop, network, and hardware control center"),
             "vitre-store": _("Application package installer and store"),
             "vitre-sysman": _("System Manager"),
+            "vitre-screcorder": _("Ekran videosu ve ekran görüntüsü yakalayın"),
             "vitre-scsaver": _("Ekran videosu ve ekran görüntüsü yakalayın"),
         }
         if stem_lower in system_app_comments:

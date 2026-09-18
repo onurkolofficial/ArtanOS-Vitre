@@ -1,0 +1,129 @@
+"""
+Test to verify that launching vitre-screcorder from desktop/app launcher
+always opens the modern fixed top-center HUD bar (ScsaverHudBar)
+and never the legacy container window.
+"""
+
+import sys
+import unittest
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.vitre_shell.main import Desktop
+from src.vitre_shell.bridge import ServiceBridge
+from src.vitre_shell.theme import Theme
+from src.vitre_shell.core.config import config
+from src.vitre_screcorder.hud_bar import ScsaverHudBar
+from src.vitre_screcorder.window import ScsaverMainWindow, ScsaverContentWidget
+
+
+class TestScrecorderDesktopLaunch(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication(sys.argv)
+        cls.app.setApplicationName("Vitre Shell")
+        cls.theme = Theme(config)
+        cls.bridge = ServiceBridge(poll_ms=1000)
+        cls.desktop = Desktop(cls.bridge, cls.theme)
+
+    def _find_hud(self):
+        # HUD may be topLevel Tool window or embedded child of Desktop (for deterministic top-center on Wayland)
+        hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, ScsaverHudBar)), None)
+        if hud is None:
+            try:
+                for w in self.desktop.findChildren(ScsaverHudBar):
+                    if w.isVisible():
+                        hud = w
+                        break
+                if hud is None:
+                    for w in self.desktop.findChildren(ScsaverHudBar):
+                        hud = w
+                        break
+            except Exception:
+                pass
+        return hud
+
+    @classmethod
+    def tearDownClass(cls):
+        # Close any HUDs (both topLevel and embedded child)
+        for w in list(QApplication.topLevelWidgets()):
+            if isinstance(w, ScsaverHudBar):
+                w._close_hud()
+        try:
+            for w in list(cls.desktop.findChildren(ScsaverHudBar)):
+                w._close_hud()
+        except Exception:
+            pass
+        cls.desktop.close()
+
+    def tearDown(self):
+        # Clean up any open HUDs
+        for w in list(QApplication.topLevelWidgets()):
+            if isinstance(w, ScsaverHudBar):
+                w._close_hud()
+        try:
+            for w in list(self.desktop.findChildren(ScsaverHudBar)):
+                w._close_hud()
+        except Exception:
+            pass
+
+    def test_open_embedded_app_opens_hud_bar_not_legacy_window(self):
+        """Verifies launch_app/open_embedded_app('vitre-screcorder') opens ScsaverHudBar."""
+        initial_windows_count = len(self.desktop.window_manager.windows)
+
+        res = self.desktop.open_embedded_app("vitre-screcorder")
+        self.assertTrue(res)
+
+        # Ensure NO new window was opened in window_manager
+        self.assertEqual(
+            len(self.desktop.window_manager.windows),
+            initial_windows_count,
+            "Legacy container window should NOT be added to window_manager"
+        )
+
+        # Verify ScsaverHudBar is created and visible (topLevel or embedded child)
+        active_hud = self._find_hud()
+        self.assertIsNotNone(active_hud, "ScsaverHudBar must be created")
+        self.assertTrue(active_hud.isVisible(), "ScsaverHudBar must be visible")
+        self.assertEqual(active_hud.mode, ScsaverHudBar.MODE_SCREENSHOT)
+
+    def test_open_with_desktop_exec_arguments(self):
+        """Verifies launch with %U or full desktop command opens HUD bar."""
+        res = self.desktop.open_embedded_app("vitre-screcorder %U")
+        self.assertTrue(res)
+
+        active_hud = self._find_hud()
+        self.assertIsNotNone(active_hud)
+        self.assertTrue(active_hud.isVisible())
+
+    def test_open_in_record_mode(self):
+        """Verifies launching with record mode switches HUD to MODE_RECORD."""
+        res = self.desktop.open_embedded_app("vitre-screcorder --mode record")
+        self.assertTrue(res)
+
+        active_hud = self._find_hud()
+        self.assertIsNotNone(active_hud)
+        self.assertTrue(active_hud.isVisible())
+        self.assertEqual(active_hud.mode, ScsaverHudBar.MODE_RECORD)
+
+    def test_close_hud_does_not_quit_shell_app(self):
+        """Verifies _close_hud() closes the HUD without calling app.quit() on Vitre Shell."""
+        self.desktop.open_embedded_app("vitre-screcorder")
+        active_hud = self._find_hud()
+        self.assertIsNotNone(active_hud)
+
+        # Close the HUD
+        active_hud._close_hud()
+
+        # Application must still be valid and running
+        self.assertIsNotNone(QApplication.instance())
+        self.assertEqual(QApplication.instance().applicationName(), "Vitre Shell")
+
+
+if __name__ == "__main__":
+    unittest.main()
