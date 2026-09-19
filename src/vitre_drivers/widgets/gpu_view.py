@@ -118,7 +118,7 @@ class GpuView(QWidget):
 
         v = QVBoxLayout()
         v.setSpacing(2)
-        self.lbl_gpu_name = QLabel(_("Grafik Kartı"), self.header)
+        self.lbl_gpu_name = QLabel(_("Graphics Card"), self.header)
         self.lbl_gpu_name.setStyleSheet("font-size: 15px; font-weight: 800;")
         v.addWidget(self.lbl_gpu_name)
         self.lbl_gpu_driver = QLabel("—", self.header)
@@ -126,7 +126,7 @@ class GpuView(QWidget):
         v.addWidget(self.lbl_gpu_driver)
         h.addLayout(v, 1)
 
-        self.btn_settings = QPushButton(_("Ayarları Aç"), self.header)
+        self.btn_settings = QPushButton(_("Open Settings"), self.header)
         self.btn_settings.setFixedHeight(32)
         self.btn_settings.setIcon(SvgIconHelper.icon("wrench", "#ffffff", 14))
         self.btn_settings.setStyleSheet("QPushButton { background: #38bdf8; color: white; border-radius: 8px; padding: 0 14px; font-weight: 600; } QPushButton:hover { background: #0ea5e9; }")
@@ -139,10 +139,10 @@ class GpuView(QWidget):
         # Metrics grid
         grid = QHBoxLayout()
         grid.setSpacing(8)
-        self.card_util = _MetricCard(_("Kullanım"), "activity", self.theme, self)
-        self.card_temp = _MetricCard(_("Sıcaklık"), "flame", self.theme, self)
+        self.card_util = _MetricCard(_("Usage"), "activity", self.theme, self)
+        self.card_temp = _MetricCard(_("Temperature"), "flame", self.theme, self)
         self.card_vram = _MetricCard("VRAM", "harddrive", self.theme, self)
-        self.card_clock = _MetricCard(_("Frekans"), "zap", self.theme, self)
+        self.card_clock = _MetricCard(_("Frequency"), "zap", self.theme, self)
         for c in (self.card_util, self.card_temp, self.card_vram, self.card_clock):
             grid.addWidget(c, 1)
         root.addLayout(grid)
@@ -150,16 +150,16 @@ class GpuView(QWidget):
         # Second row: power / fan
         row2 = QHBoxLayout()
         row2.setSpacing(8)
-        self.card_power = _MetricCard(_("Güç"), "zap", self.theme, self)
+        self.card_power = _MetricCard(_("Power"), "zap", self.theme, self)
         self.card_fan = _MetricCard(_("Fan"), "refresh", self.theme, self)
         # Placeholder spare
-        self.card_extra = _MetricCard(_("Sürücü"), "driver", self.theme, self)
+        self.card_extra = _MetricCard(_("Driver"), "driver", self.theme, self)
         for c in (self.card_power, self.card_fan, self.card_extra):
             row2.addWidget(c, 1)
         root.addLayout(row2)
 
         # Live hint
-        self.lbl_live = QLabel(_("Canlı veriler her saniye yenilenir"), self)
+        self.lbl_live = QLabel(_("Live data refreshes every second"), self)
         self.lbl_live.setStyleSheet("font-size: 11px; color: #94a3b8;")
         self.lbl_live.setAlignment(Qt.AlignCenter)
         root.addWidget(self.lbl_live)
@@ -214,13 +214,13 @@ class GpuView(QWidget):
             self.header.setStyleSheet(f"QFrame#gpuHeader {{ background: {bg}; border: 1px solid {border}; border-radius: 12px; }}")
 
     def retranslate_ui(self):
-        self.lbl_gpu_name.setText(_("Grafik Kartı"))
-        self.card_util.lbl_title.setText(_("Kullanım"))
-        self.card_temp.lbl_title.setText(_("Sıcaklık"))
+        self.lbl_gpu_name.setText(_("Graphics Card"))
+        self.card_util.lbl_title.setText(_("Usage"))
+        self.card_temp.lbl_title.setText(_("Temperature"))
         self.card_vram.lbl_title.setText("VRAM")
-        self.card_clock.lbl_title.setText(_("Frekans"))
-        self.card_power.lbl_title.setText(_("Güç"))
+        self.card_clock.lbl_title.setText(_("Frequency"))
+        self.card_power.lbl_title.setText(_("Power"))
         self.card_fan.lbl_title.setText(_("Fan"))
-        self.card_extra.lbl_title.setText(_("Sürücü"))
-        self.btn_settings.setText(_("Ayarları Aç"))
-        self.lbl_live.setText(_("Canlı veriler her saniye yenilenir"))
+        self.card_extra.lbl_title.setText(_("Driver"))
+        self.btn_settings.setText(_("Open Settings"))
+        self.lbl_live.setText(_("Live data refreshes every second"))

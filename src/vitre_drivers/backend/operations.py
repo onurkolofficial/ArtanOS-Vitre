@@ -40,6 +40,11 @@ class DriverOperations:
         if action == "update":
             # update = install latest candidate
             return ["apt-get", "install", "-y", "--only-upgrade", package]
+        if action in ("revert", "downgrade"):
+            # eski sürüme dön: allow downgrade
+            return ["apt-get", "install", "-y", "--allow-downgrades", package]
+        if action == "check":
+            return ["apt-get", "update"]
         return ["apt-get", "install", "-y", package]
 
     @staticmethod

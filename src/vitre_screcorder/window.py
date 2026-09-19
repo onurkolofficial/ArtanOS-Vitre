@@ -187,14 +187,14 @@ class ScsaverContentWidget(QWidget):
         header.addLayout(title_vbox, 1)
 
         # Quick directory opening buttons
-        btn_open_pics = QPushButton(_("Resimler"))
+        btn_open_pics = QPushButton(_("Pictures"))
         btn_open_pics.setIcon(QIcon(SvgIconHelper.pixmap("folder", "#94a3b8", 14)))
         btn_open_pics.setCursor(Qt.PointingHandCursor)
         btn_open_pics.setStyleSheet(self._action_btn_style())
         btn_open_pics.clicked.connect(lambda: self._open_folder(get_screenshot_dir()))
         header.addWidget(btn_open_pics)
 
-        btn_open_vids = QPushButton(_("Videolar"))
+        btn_open_vids = QPushButton(_("Videos"))
         btn_open_vids.setIcon(QIcon(SvgIconHelper.pixmap("video", "#94a3b8", 14)))
         btn_open_vids.setCursor(Qt.PointingHandCursor)
         btn_open_vids.setStyleSheet(self._action_btn_style())
@@ -207,9 +207,9 @@ class ScsaverContentWidget(QWidget):
         mode_box = QHBoxLayout()
         mode_box.setSpacing(10)
 
-        self.btn_mode_shot = SegmentedButton(_("Ekran Görüntüsü"), "camera", self)
+        self.btn_mode_shot = SegmentedButton(_("Screenshot"), "camera", self)
         self.btn_mode_shot.setChecked(True)
-        self.btn_mode_rec = SegmentedButton(_("Ekran Kaydı"), "record", self)
+        self.btn_mode_rec = SegmentedButton(_("Screen Recording"), "record", self)
 
         self.btn_group = QButtonGroup(self)
         self.btn_group.addButton(self.btn_mode_shot)
@@ -235,10 +235,10 @@ class ScsaverContentWidget(QWidget):
 
         # Area option
         row_area = QHBoxLayout()
-        self.lbl_area = QLabel(_("Yakalama Alanı:"))
+        self.lbl_area = QLabel(_("Capture Area:"))
         lbl_area = self.lbl_area
         lbl_area.setStyleSheet("font-weight: 600; color: #cbd5e1; font-size: 13px;")
-        self.radio_shot_full = QRadioButton(_("Tam Ekran"))
+        self.radio_shot_full = QRadioButton(_("Full Screen"))
         self.radio_shot_full.setChecked(True)
         self.radio_shot_full.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
         self.radio_shot_area = QRadioButton(_("Seçili Alan (Sağ Tık / Kırpma)"))
@@ -255,12 +255,12 @@ class ScsaverContentWidget(QWidget):
         self.lbl_delay = QLabel(_("Gecikme:"))
         lbl_delay = self.lbl_delay
         lbl_delay.setStyleSheet("font-weight: 600; color: #cbd5e1; font-size: 13px;")
-        self.radio_delay_0 = QRadioButton(_("Yok (Anında)"))
+        self.radio_delay_0 = QRadioButton(_("None (Instant)"))
         self.radio_delay_0.setChecked(True)
         self.radio_delay_0.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
-        self.radio_delay_3 = QRadioButton(_("3 Saniye"))
+        self.radio_delay_3 = QRadioButton(_("3 seconds"))
         self.radio_delay_3.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
-        self.radio_delay_5 = QRadioButton(_("5 Saniye"))
+        self.radio_delay_5 = QRadioButton(_("5 seconds"))
         self.radio_delay_5.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
         row_delay.addWidget(lbl_delay)
         row_delay.addSpacing(12)
@@ -271,7 +271,7 @@ class ScsaverContentWidget(QWidget):
         shot_layout.addLayout(row_delay)
 
         # Big Action Button
-        self.btn_capture = QPushButton(_("Ekran Görüntüsü Al"))
+        self.btn_capture = QPushButton(_("Take Screenshot"))
         self.btn_capture.setIcon(QIcon(SvgIconHelper.pixmap("camera", "#ffffff", 18)))
         self.btn_capture.setCursor(Qt.PointingHandCursor)
         self.btn_capture.setFixedHeight(44)
@@ -301,13 +301,13 @@ class ScsaverContentWidget(QWidget):
         rec_layout.setSpacing(12)
 
         row_rec_area = QHBoxLayout()
-        self.lbl_rec_mode = QLabel(_("Kayıt Alanı:"))
+        self.lbl_rec_mode = QLabel(_("Recording Area:"))
         lbl_rec_mode = self.lbl_rec_mode
         lbl_rec_mode.setStyleSheet("font-weight: 600; color: #cbd5e1; font-size: 13px;")
-        self.radio_rec_full = QRadioButton(_("Tam Ekran"))
+        self.radio_rec_full = QRadioButton(_("Full Screen"))
         self.radio_rec_full.setChecked(True)
         self.radio_rec_full.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
-        self.radio_rec_hud = QRadioButton(_("Üst Kontrol Çubuğu ile Başlat (HUD Bar)"))
+        self.radio_rec_hud = QRadioButton(_("Start with Top Control Bar (HUD Bar)"))
         self.radio_rec_hud.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
         row_rec_area.addWidget(lbl_rec_mode)
         row_rec_area.addSpacing(12)
@@ -317,13 +317,13 @@ class ScsaverContentWidget(QWidget):
         rec_layout.addLayout(row_rec_area)
 
         row_fps = QHBoxLayout()
-        self.lbl_fps = QLabel(_("Kare Hızı (FPS):"))
+        self.lbl_fps = QLabel(_("Frame Rate (FPS):"))
         lbl_fps = self.lbl_fps
         lbl_fps.setStyleSheet("font-weight: 600; color: #cbd5e1; font-size: 13px;")
-        self.radio_fps_30 = QRadioButton(_("30 FPS (Standart)"))
+        self.radio_fps_30 = QRadioButton(_("30 FPS (Standard)"))
         self.radio_fps_30.setChecked(True)
         self.radio_fps_30.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
-        self.radio_fps_60 = QRadioButton(_("60 FPS (Yüksek Kalite)"))
+        self.radio_fps_60 = QRadioButton(_("60 FPS (High Quality)"))
         self.radio_fps_60.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
         row_fps.addWidget(lbl_fps)
         row_fps.addSpacing(12)
@@ -332,7 +332,7 @@ class ScsaverContentWidget(QWidget):
         row_fps.addStretch(1)
         rec_layout.addLayout(row_fps)
 
-        self.btn_start_rec = QPushButton(_("Kaydı Başlat"))
+        self.btn_start_rec = QPushButton(_("Start Recording"))
         self.btn_start_rec.setIcon(QIcon(SvgIconHelper.pixmap("record", "#ffffff", 18)))
         self.btn_start_rec.setCursor(Qt.PointingHandCursor)
         self.btn_start_rec.setFixedHeight(44)
@@ -363,7 +363,7 @@ class ScsaverContentWidget(QWidget):
         self.btn_mode_rec.toggled.connect(self._on_mode_toggled)
 
         # 4. Recent Captures List / Showcase
-        self.lbl_recent = QLabel(_("Son Kayıtlar"))
+        self.lbl_recent = QLabel(_("Recent Recordings"))
         lbl_recent = self.lbl_recent
         lbl_recent.setStyleSheet("font-size: 14px; font-weight: 700; color: #e2e8f0; font-family: 'Inter', sans-serif;")
         root.addWidget(lbl_recent)
@@ -766,45 +766,45 @@ class ScsaverContentWidget(QWidget):
             if hasattr(self, 'sub_lbl'):
                 self.sub_lbl.setText(_("Ekran videosu ve yüksek kaliteli ekran görüntüsü alma aracı"))
             if hasattr(self, 'btn_open_pics'):
-                self.btn_open_pics.setText(_("Resimler"))
+                self.btn_open_pics.setText(_("Pictures"))
             if hasattr(self, 'btn_open_vids'):
-                self.btn_open_vids.setText(_("Videolar"))
+                self.btn_open_vids.setText(_("Videos"))
             if hasattr(self, 'btn_mode_shot'):
-                self.btn_mode_shot.setText(_("Ekran Görüntüsü"))
+                self.btn_mode_shot.setText(_("Screenshot"))
             if hasattr(self, 'btn_mode_rec'):
-                self.btn_mode_rec.setText(_("Ekran Kaydı"))
+                self.btn_mode_rec.setText(_("Screen Recording"))
             if hasattr(self, 'lbl_area'):
-                self.lbl_area.setText(_("Yakalama Alanı:"))
+                self.lbl_area.setText(_("Capture Area:"))
             if hasattr(self, 'radio_shot_full'):
-                self.radio_shot_full.setText(_("Tam Ekran"))
+                self.radio_shot_full.setText(_("Full Screen"))
             if hasattr(self, 'radio_shot_area'):
                 self.radio_shot_area.setText(_("Seçili Alan (Sağ Tık / Kırpma)"))
             if hasattr(self, 'lbl_delay'):
                 self.lbl_delay.setText(_("Gecikme:"))
             if hasattr(self, 'radio_delay_0'):
-                self.radio_delay_0.setText(_("Yok (Anında)"))
+                self.radio_delay_0.setText(_("None (Instant)"))
             if hasattr(self, 'radio_delay_3'):
-                self.radio_delay_3.setText(_("3 Saniye"))
+                self.radio_delay_3.setText(_("3 seconds"))
             if hasattr(self, 'radio_delay_5'):
-                self.radio_delay_5.setText(_("5 Saniye"))
+                self.radio_delay_5.setText(_("5 seconds"))
             if hasattr(self, 'btn_capture'):
-                self.btn_capture.setText(_("Ekran Görüntüsü Al"))
+                self.btn_capture.setText(_("Take Screenshot"))
             if hasattr(self, 'lbl_rec_mode'):
-                self.lbl_rec_mode.setText(_("Kayıt Alanı:"))
+                self.lbl_rec_mode.setText(_("Recording Area:"))
             if hasattr(self, 'radio_rec_full'):
-                self.radio_rec_full.setText(_("Tam Ekran"))
+                self.radio_rec_full.setText(_("Full Screen"))
             if hasattr(self, 'radio_rec_hud'):
-                self.radio_rec_hud.setText(_("Üst Kontrol Çubuğu ile Başlat (HUD Bar)"))
+                self.radio_rec_hud.setText(_("Start with Top Control Bar (HUD Bar)"))
             if hasattr(self, 'lbl_fps'):
-                self.lbl_fps.setText(_("Kare Hızı (FPS):"))
+                self.lbl_fps.setText(_("Frame Rate (FPS):"))
             if hasattr(self, 'radio_fps_30'):
-                self.radio_fps_30.setText(_("30 FPS (Standart)"))
+                self.radio_fps_30.setText(_("30 FPS (Standard)"))
             if hasattr(self, 'radio_fps_60'):
-                self.radio_fps_60.setText(_("60 FPS (Yüksek Kalite)"))
+                self.radio_fps_60.setText(_("60 FPS (High Quality)"))
             if hasattr(self, 'btn_start_rec'):
-                self.btn_start_rec.setText(_("Kaydı Başlat"))
+                self.btn_start_rec.setText(_("Start Recording"))
             if hasattr(self, 'lbl_recent'):
-                self.lbl_recent.setText(_("Son Kayıtlar"))
+                self.lbl_recent.setText(_("Recent Recordings"))
             # Window title
             try:
                 win = self.window()

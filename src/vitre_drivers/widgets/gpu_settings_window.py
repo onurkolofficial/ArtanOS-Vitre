@@ -43,7 +43,7 @@ class GpuSettingsContent(QWidget):
         self.ic.setFixedSize(28, 28)
         self._refresh_vendor_icon()
         hdr.addWidget(self.ic)
-        self.lbl_title = QLabel(_("Grafik Ayarları"), self)
+        self.lbl_title = QLabel(_("Graphics Settings"), self)
         self.lbl_title.setStyleSheet("font-size: 14px; font-weight: 800;")
         hdr.addWidget(self.lbl_title, 1)
         self.lbl_vendor = QLabel(self.gpu_name or str(self.vendor.value), self)
@@ -82,28 +82,28 @@ class GpuSettingsContent(QWidget):
             return f, lay
 
         # 1. Display
-        g1, l1 = group(_("Ekran & Çözünürlük"), _("Bağlı monitörler ve yenileme hızı"))
+        g1, l1 = group(_("Display & Resolution"), _("Connected monitors and refresh rate"))
         self.combo_res = QComboBox(g1)
-        self.combo_res.addItems(["1920×1080 @ 60Hz", "2560×1440 @ 144Hz", "3840×2160 @ 60Hz", _("Otomatik")])
+        self.combo_res.addItems(["1920×1080 @ 60Hz", "2560×1440 @ 144Hz", "3840×2160 @ 60Hz", _("Automatic")])
         self.combo_res.setFixedHeight(30)
         l1.addWidget(self.combo_res)
-        self.chk_vsync = QCheckBox(_("V-Sync açık"), g1)
+        self.chk_vsync = QCheckBox(_("V-Sync enabled"), g1)
         l1.addWidget(self.chk_vsync)
-        self.chk_compositor = QCheckBox(_("Kompozitör gölge/blur açık"), g1)
+        self.chk_compositor = QCheckBox(_("Compositor shadow/blur enabled"), g1)
         self.chk_compositor.setChecked(True)
         l1.addWidget(self.chk_compositor)
         v.addWidget(g1)
 
         # 2. Performance / Power
-        g2, l2 = group(_("Performans & Güç"), _("Güç profili ve saat hızı limiti"))
+        g2, l2 = group(_("Performance & Power"), _("Power profile and clock speed limit"))
         self.combo_power = QComboBox(g2)
-        self.combo_power.addItems([_("Dengeli"), _("Performans"), _("Güç Tasarrufu"), _("Maksimum Performans")])
+        self.combo_power.addItems([_("Balanced"), _("Performance"), _("Power Saving"), _("Maximum Performance")])
         self.combo_power.setFixedHeight(30)
         l2.addWidget(self.combo_power)
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        lbl = QLabel(_("Güç Limiti"), g2)
+        lbl = QLabel(_("Power Limit"), g2)
         lbl.setFixedWidth(90)
         row.addWidget(lbl)
         self.slider_power = QSlider(Qt.Horizontal, g2)
@@ -118,12 +118,12 @@ class GpuSettingsContent(QWidget):
         v.addWidget(g2)
 
         # 3. Fan / Sıcaklık (only hint, real control needs driver)
-        g3, l3 = group(_("Soğutma"), _("Fan eğrisi ve sıcaklık hedefi (sürücü destekliyorsa)"))
+        g3, l3 = group(_("Cooling"), _("Fan curve and temperature target (if supported by driver)"))
         self.combo_fan = QComboBox(g3)
-        self.combo_fan.addItems([_("Otomatik"), _("Sessiz"), _("Agresif"), _("Manuel")])
+        self.combo_fan.addItems([_("Automatic"), _("Silent"), _("Aggressive"), _("Manual")])
         self.combo_fan.setFixedHeight(30)
         l3.addWidget(self.combo_fan)
-        self.lbl_fan_hint = QLabel(_("Not: Fan kontrolü için nvidia-settings / CoreCtrl gerekebilir."), g3)
+        self.lbl_fan_hint = QLabel(_("Note: nvidia-settings / CoreCtrl may be required for fan control."), g3)
         self.lbl_fan_hint.setWordWrap(True)
         self.lbl_fan_hint.setStyleSheet("font-size: 11px; color: #94a3b8;")
         l3.addWidget(self.lbl_fan_hint)
@@ -131,10 +131,10 @@ class GpuSettingsContent(QWidget):
 
         # 4. Vendor specific
         if self.vendor == GpuVendor.NVIDIA:
-            g4, l4 = group("NVIDIA", _("Özel ayarlar"))
+            g4, l4 = group("NVIDIA", _("Custom settings"))
             self.chk_gflex = QCheckBox("G-Sync / FreeSync uyumlu", g4)
             l4.addWidget(self.chk_gflex)
-            self.btn_nvidia = QPushButton(_("nvidia-settings'i Aç"), g4)
+            self.btn_nvidia = QPushButton(_("Open nvidia-settings"), g4)
             self.btn_nvidia.setFixedHeight(30)
             self.btn_nvidia.setIcon(SvgIconHelper.icon("gpu_nvidia", "#76B900", 14))
             self.btn_nvidia.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
@@ -143,7 +143,7 @@ class GpuSettingsContent(QWidget):
             l4.addWidget(self.btn_nvidia)
             v.addWidget(g4)
         elif self.vendor == GpuVendor.AMD:
-            g4, l4 = group("AMD", _("Özel ayarlar"))
+            g4, l4 = group("AMD", _("Custom settings"))
             self.chk_freesync = QCheckBox("FreeSync", g4)
             self.chk_freesync.setChecked(True)
             l4.addWidget(self.chk_freesync)
@@ -151,7 +151,7 @@ class GpuSettingsContent(QWidget):
             l4.addWidget(self.chk_tearfree)
             v.addWidget(g4)
         elif self.vendor == GpuVendor.INTEL:
-            g4, l4 = group("Intel", _("Özel ayarlar"))
+            g4, l4 = group("Intel", _("Custom settings"))
             self.chk_vaapi = QCheckBox("VA-API donanım hızlandırma", g4)
             self.chk_vaapi.setChecked(True)
             l4.addWidget(self.chk_vaapi)
@@ -164,14 +164,14 @@ class GpuSettingsContent(QWidget):
         # Bottom bar
         bar = QHBoxLayout()
         bar.addStretch(1)
-        self.btn_close = QPushButton(_("Kapat"), self)
+        self.btn_close = QPushButton(_("Close"), self)
         self.btn_close.setFixedHeight(32)
         self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_close.setStyleSheet("QPushButton { background: rgba(100,116,139,0.12); color: #334155; border: 1px solid rgba(100,116,139,0.20); border-radius: 8px; padding: 0 16px; font-weight: 600; } QPushButton:hover { background: rgba(100,116,139,0.20); }")
         self.btn_close.clicked.connect(lambda: self.closed.emit())
         bar.addWidget(self.btn_close)
 
-        self.btn_apply = QPushButton(_("Uygula"), self)
+        self.btn_apply = QPushButton(_("Apply"), self)
         self.btn_apply.setFixedHeight(32)
         self.btn_apply.setIcon(SvgIconHelper.icon("check", "#ffffff", 14))
         self.btn_apply.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
@@ -239,9 +239,9 @@ class GpuSettingsContent(QWidget):
         self._refresh_vendor_icon()
 
     def retranslate_ui(self):
-        self.lbl_title.setText(_("Grafik Ayarları"))
-        self.btn_close.setText(_("Kapat"))
-        self.btn_apply.setText(_("Uygula"))
+        self.lbl_title.setText(_("Graphics Settings"))
+        self.btn_close.setText(_("Close"))
+        self.btn_apply.setText(_("Apply"))
 
 
 class GpuSettingsWindow(QFrame):
@@ -281,14 +281,14 @@ class GpuSettingsWindow(QFrame):
         except Exception:
             pass
         tl.addWidget(self.title_ic)
-        self.title_lbl = QLabel(_("Grafik Ayarları"), self.titlebar)
+        self.title_lbl = QLabel(_("Graphics Settings"), self.titlebar)
         self.title_lbl.setStyleSheet("font-weight: 700; font-size: 13px;")
         tl.addWidget(self.title_lbl)
         tl.addStretch(1)
         for icon_name, tip, cb in [
-            ("window_minimize", _("Küçült"), self.showMinimized),
-            ("window_maximize", _("Büyüt"), self._toggle_max),
-            ("window_close", _("Kapat"), self.close),
+            ("window_minimize", _("Minimize"), self.showMinimized),
+            ("window_maximize", _("Maximize"), self._toggle_max),
+            ("window_close", _("Close"), self.close),
         ]:
             btn = QPushButton(self.titlebar)
             btn.setFixedSize(28, 28)
@@ -352,5 +352,5 @@ class GpuSettingsWindow(QFrame):
         self.content.update_theme(theme)
 
     def retranslate_ui(self):
-        self.title_lbl.setText(_("Grafik Ayarları"))
+        self.title_lbl.setText(_("Graphics Settings"))
         self.content.retranslate_ui()

@@ -1676,6 +1676,13 @@ class Desktop(QWidget):
             return
         if not hosts:
             return
+        # Track if any host changes sizeHint to trigger desktop relayout
+        before_sizes = {}
+        for host in hosts:
+            try:
+                before_sizes[id(host)] = host.sizeHint().width()
+            except Exception:
+                pass
         for win_app_id, win_count in (counts or {}).items():
             if not win_app_id or int(win_count or 0) <= 0:
                 continue
@@ -1697,6 +1704,21 @@ class Desktop(QWidget):
                     host.prune_idle_transient_buttons()
             except Exception:
                 continue
+        # If any dock/panel grew/shrank, recompute floating geometry (fit mode needs new width)
+        try:
+            changed = False
+            for host in hosts:
+                try:
+                    if host.sizeHint().width() != before_sizes.get(id(host), 0):
+                        changed = True
+                        break
+                except Exception:
+                    pass
+            if changed and hasattr(self, "_layout_floating_widgets"):
+                # Schedule on next event loop to avoid re-entrancy during window_manager signals
+                QTimer.singleShot(0, self._layout_floating_widgets)
+        except Exception:
+            pass
 
     def _update_dock_active_app(self, app_id):
         """Highlights the active app in the dock."""

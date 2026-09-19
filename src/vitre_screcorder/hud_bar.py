@@ -260,18 +260,18 @@ class ScRecorderSettingsPopover(QWidget):
         lay.setSpacing(10)
 
         # Title
-        self.lbl_title = QLabel(_("Kayıt Ayarları"), self)
+        self.lbl_title = QLabel(_("Recording Settings"), self)
         lay.addWidget(self.lbl_title)
 
         # Audio Toggle Checkbox
-        self.chk_audio = QCheckBox(_("Mikrofon / Ses Kaydı Ekle"), self)
+        self.chk_audio = QCheckBox(_("Add Microphone / Audio Recording"), self)
         self.chk_audio.setChecked(False)
         self.chk_audio.setCursor(Qt.PointingHandCursor)
         lay.addWidget(self.chk_audio)
 
         # FPS selector
         fps_row = QHBoxLayout()
-        self.lbl_fps = QLabel(_("Video Hızı (FPS):"), self)
+        self.lbl_fps = QLabel(_("Video Speed (FPS):"), self)
         fps_row.addWidget(self.lbl_fps)
 
         self.cmb_fps = QComboBox(self)
@@ -285,7 +285,7 @@ class ScRecorderSettingsPopover(QWidget):
         btns_row = QHBoxLayout()
         btns_row.setSpacing(8)
 
-        self.btn_open_pics = QPushButton(_("Fotoğraflar"), self)
+        self.btn_open_pics = QPushButton(_("Photos"), self)
         self.btn_open_pics.setCursor(Qt.PointingHandCursor)
         self.btn_open_pics.setStyleSheet("""
             QPushButton {
@@ -305,7 +305,7 @@ class ScRecorderSettingsPopover(QWidget):
         self.btn_open_pics.clicked.connect(self._open_pictures)
         btns_row.addWidget(self.btn_open_pics)
 
-        self.btn_open_vids = QPushButton(_("Videolar"), self)
+        self.btn_open_vids = QPushButton(_("Videos"), self)
         self.btn_open_vids.setCursor(Qt.PointingHandCursor)
         self.btn_open_vids.setStyleSheet("""
             QPushButton {
@@ -361,15 +361,15 @@ class ScRecorderSettingsPopover(QWidget):
     def retranslate_ui(self, *args, **kwargs):
         try:
             if hasattr(self, 'lbl_title'):
-                self.lbl_title.setText(_("Kayıt Ayarları"))
+                self.lbl_title.setText(_("Recording Settings"))
             if hasattr(self, 'chk_audio'):
-                self.chk_audio.setText(_("Mikrofon / Ses Kaydı Ekle"))
+                self.chk_audio.setText(_("Add Microphone / Audio Recording"))
             if hasattr(self, 'lbl_fps'):
-                self.lbl_fps.setText(_("Video Hızı (FPS):"))
+                self.lbl_fps.setText(_("Video Speed (FPS):"))
             if hasattr(self, 'btn_open_pics'):
-                self.btn_open_pics.setText(_("Fotoğraflar"))
+                self.btn_open_pics.setText(_("Photos"))
             if hasattr(self, 'btn_open_vids'):
-                self.btn_open_vids.setText(_("Videolar"))
+                self.btn_open_vids.setText(_("Videos"))
             self._apply_theme()
         except Exception:
             pass
@@ -633,11 +633,11 @@ class ScsaverHudBar(QWidget):
 
         if self.mode == self.MODE_SCREENSHOT:
             # [[Bölge Seçimi] [Tüm Ekran]]
-            self.btn_area = HudButton(_("Bölge Seçimi"), "crop", self, is_primary=True)
+            self.btn_area = HudButton(_("Select Area"), "crop", self, is_primary=True)
             self.btn_area.clicked.connect(self._trigger_area_selection)
             self.group1_layout.addWidget(self.btn_area)
 
-            self.btn_full = HudButton(_("Tüm Ekran"), "camera", self)
+            self.btn_full = HudButton(_("Full Screen"), "camera", self)
             self.btn_full.clicked.connect(self._trigger_full_screen)
             self.group1_layout.addWidget(self.btn_full)
         else:
@@ -656,16 +656,16 @@ class ScsaverHudBar(QWidget):
             self.lbl_timer.hide()
             self.group1_layout.addWidget(self.lbl_timer)
 
-            self.btn_rec = HudButton(_("Kayıt Başlat"), "record", self, is_danger=True)
+            self.btn_rec = HudButton(_("Start Recording"), "record", self, is_danger=True)
             self.btn_rec.clicked.connect(self._start_recording)
             self.group1_layout.addWidget(self.btn_rec)
 
-            self.btn_pause = HudButton(_("Duraklat"), "pause", self)
+            self.btn_pause = HudButton(_("Pause"), "pause", self)
             self.btn_pause.clicked.connect(self._toggle_pause)
             self.btn_pause.setEnabled(False)
             self.group1_layout.addWidget(self.btn_pause)
 
-            self.btn_stop = HudButton(_("Durdur & Kaydet"), "stop", self, is_primary=True)
+            self.btn_stop = HudButton(_("Stop & Save"), "stop", self, is_primary=True)
             self.btn_stop.clicked.connect(self._stop_recording)
             self.btn_stop.setEnabled(False)
             self.group1_layout.addWidget(self.btn_stop)
@@ -687,7 +687,7 @@ class ScsaverHudBar(QWidget):
         is_rec_active = (self.mode == self.MODE_RECORD)
 
         self.btn_mode_screenshot = HudButton(
-            _("Ekran Görüntüsü"),
+            _("Screenshot"),
             "camera",
             self,
             is_active=is_sc_active
@@ -696,7 +696,7 @@ class ScsaverHudBar(QWidget):
         self.group2_layout.addWidget(self.btn_mode_screenshot)
 
         self.btn_mode_record = HudButton(
-            _("Video Kaydı"),
+            _("Video Recording"),
             "video",
             self,
             is_active=is_rec_active
@@ -1006,9 +1006,9 @@ class ScsaverHudBar(QWidget):
                         self.btn_pause.setEnabled(True)
                         # Update pause button text according to paused state
                         if was_paused:
-                            self.btn_pause.setText(_("Devam Et"))
+                            self.btn_pause.setText(_("Resume"))
                         else:
-                            self.btn_pause.setText(_("Duraklat"))
+                            self.btn_pause.setText(_("Pause"))
                     if hasattr(self, 'btn_stop'):
                         self.btn_stop.setEnabled(True)
                     # Ensure pulse timer state matches
@@ -1251,11 +1251,11 @@ class ScsaverHudBar(QWidget):
     def _toggle_pause(self):
         recording_engine.pause_recording()
         if recording_engine.is_paused:
-            self.btn_pause.setText(_("Devam Et"))
+            self.btn_pause.setText(_("Resume"))
             self.btn_pause.setIcon(QIcon(SvgIconHelper.pixmap("record", "#38bdf8", 16)))
             self.pulse_timer.stop()
         else:
-            self.btn_pause.setText(_("Duraklat"))
+            self.btn_pause.setText(_("Pause"))
             self.btn_pause.setIcon(QIcon(SvgIconHelper.pixmap("pause", "#cbd5e1", 16)))
             self.pulse_timer.start()
 

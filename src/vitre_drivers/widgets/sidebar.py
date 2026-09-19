@@ -3,7 +3,7 @@
 Vitre Drivers - Sidebar Navigation
 """
 
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QHBoxLayout
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QHBoxLayout, QScrollArea
 from PySide6.QtCore import Qt, Signal, QSize
 
 from src.vitre_shell.i18n import _
@@ -16,9 +16,18 @@ class DriversSidebar(QWidget):
 
     ITEMS = [
         ("overview", "Genel Bakış", "activity"),
+        ("updater", "Güncelleyici", "download"),
         ("graphics", "Grafik Kartları", "gpu"),
         ("network", "Ağ", "wifi"),
         ("audio", "Ses", "volume_high"),
+        ("bluetooth", "Bluetooth", "bluetooth"),
+        ("processor", "İşlemci", "cpu"),
+        ("storage", "Depolama", "harddrive"),
+        ("monitors", "Monitörler", "display"),
+        ("mouse_keyboard", "Fare ve Klavye", "keyboard"),
+        ("camera", "Kamera", "camera"),
+        ("power", "Güç", "battery"),
+        ("usb", "USB", "usb"),
         ("other", "Diğer Aygıtlar", "harddrive"),
     ]
 
@@ -38,19 +47,36 @@ class DriversSidebar(QWidget):
         self.update_theme(self.theme)
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 16, 10, 16)
-        layout.setSpacing(6)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(10, 16, 10, 16)
+        outer.setSpacing(6)
 
-        self.lbl_header = QLabel(_("SÜRÜCÜ YÖNETİCİSİ"), self)
+        self.lbl_header = QLabel(_("DRIVER MANAGER"), self)
         self.lbl_header.setObjectName("sidebarHeader")
-        layout.addWidget(self.lbl_header)
-        layout.addSpacing(6)
+        outer.addWidget(self.lbl_header)
+        outer.addSpacing(4)
+
+        # Scroll area for nav items (too many items for fixed height)
+        self.scroll = QScrollArea(self)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setStyleSheet("QScrollArea { background: transparent; border: none; } QWidget#scrollInner { background: transparent; } QScrollBar:vertical { background: transparent; width: 6px; } QScrollBar::handle:vertical { background: rgba(100,116,139,0.35); border-radius: 3px; } QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }")
+        self.scroll.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.scroll.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+
+        inner = QWidget(self.scroll)
+        inner.setObjectName("scrollInner")
+        inner.setAttribute(Qt.WA_TranslucentBackground, True)
+        inner_layout = QVBoxLayout(inner)
+        inner_layout.setContentsMargins(0, 0, 4, 0)
+        inner_layout.setSpacing(6)
 
         for tab_id, label_key, icon_name in self.ITEMS:
-            btn = QPushButton(self)
+            btn = QPushButton(inner)
             btn.setObjectName("sidebarBtn")
-            btn.setFixedHeight(42)
+            btn.setFixedHeight(38)
             btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
             bl = QHBoxLayout(btn)
             bl.setContentsMargins(12, 0, 10, 0)
@@ -75,10 +101,13 @@ class DriversSidebar(QWidget):
             self._count_labels[tab_id] = cnt
 
             btn.clicked.connect(lambda _, tid=tab_id: self.select_tab(tid))
-            layout.addWidget(btn)
+            inner_layout.addWidget(btn)
             self._buttons[tab_id] = btn
 
-        layout.addStretch(1)
+        inner_layout.addStretch(1)
+        inner.setLayout(inner_layout)
+        self.scroll.setWidget(inner)
+        outer.addWidget(self.scroll, 1)
 
         # Footer
         self.footer = QFrame(self)
@@ -89,10 +118,10 @@ class DriversSidebar(QWidget):
         self.footer_title = QLabel("Artan Linux / Vitre", self.footer)
         self.footer_title.setStyleSheet("font-size: 11px; font-weight: 700; color: #38bdf8;")
         fl.addWidget(self.footer_title)
-        self.footer_sub = QLabel(_("Sürücüler güncel"), self.footer)
+        self.footer_sub = QLabel(_("Drivers up to date"), self.footer)
         self.footer_sub.setStyleSheet("font-size: 10.5px; color: #94a3b8;")
         fl.addWidget(self.footer_sub)
-        layout.addWidget(self.footer)
+        outer.addWidget(self.footer)
 
     def select_tab(self, tab_id: str):
         if tab_id not in self._buttons:
@@ -117,7 +146,7 @@ class DriversSidebar(QWidget):
             if total_updates > 0:
                 self.footer_sub.setText(_(f"{total_updates} güncelleme mevcut"))
             else:
-                self.footer_sub.setText(_("Sürücüler güncel"))
+                self.footer_sub.setText(_("Drivers up to date"))
         except Exception:
             pass
 
@@ -197,7 +226,7 @@ class DriversSidebar(QWidget):
         self._update_states()
 
     def retranslate_ui(self):
-        self.lbl_header.setText(_("SÜRÜCÜ YÖNETİCİSİ"))
+        self.lbl_header.setText(_("DRIVER MANAGER"))
         for tab_id, label_key, _ic in self.ITEMS:
             if tab_id in self._text_labels:
                 self._text_labels[tab_id].setText(_(label_key))

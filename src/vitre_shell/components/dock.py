@@ -865,6 +865,18 @@ class Dock(QFrame):
                 continue
         return None
 
+    def _request_parent_relayout(self):
+        """Ask Desktop to recompute dock geometry so sizeHint change is reflected."""
+        try:
+            self.updateGeometry()
+            # Notify parent Desktop to re-run _layout_floating_widgets (dock width = sizeHint when fit)
+            desktop = self.window()
+            if desktop is not None and hasattr(desktop, "_layout_floating_widgets"):
+                # Use singleShot to avoid re-entrancy during window_manager signal emissions
+                QTimer.singleShot(0, desktop._layout_floating_widgets)
+        except Exception:
+            pass
+
     def ensure_running_button(self, app_dict: dict):
         """Adds a transient button for a running app that has none. Returns the button."""
         aid = (app_dict or {}).get("id", "")
@@ -878,6 +890,7 @@ class Dock(QFrame):
         btn.clicked.connect(lambda _=False, e=app_dict.get("exec", ""): self._on_app_clicked(e))
         self.dock_layout.addWidget(btn)
         self.app_buttons[aid] = btn
+        self._request_parent_relayout()
         return btn
 
     def _remove_button(self, app_id: str) -> bool:
@@ -902,23 +915,42 @@ class Dock(QFrame):
             del self.app_buttons[target_key]
         except KeyError:
             pass
+        self._request_parent_relayout()
         return True
 
     def prune_idle_transient_buttons(self):
         """Removes transient buttons that are neither pinned nor running."""
+        removed = False
         for key, btn in list(self.app_buttons.items()):
             try:
                 if (getattr(btn, "_transient", False)
                         and btn.instance_count == 0
                         and not self.is_pinned(btn.app.get("id", ""))):
-                    self._remove_button(btn.app.get("id", ""))
+                    if self._remove_button(btn.app.get("id", "")):
+                        removed = True
             except Exception:
                 continue
+        # _remove_button already triggers relayout, but batch case might need one more
+        if removed:
+            self._request_parent_relayout()
 
     def sizeHint(self):
         count = len(self.app_buttons)
+        # 16 = main_layout left+right (8+8), 42 = button width, 6 = spacing
         w = 16 + (count * 42) + ((count - 1) * 6) if count else 120
+        # Clamp to available desktop width when possible to avoid off-screen
+        try:
+            desktop = self.window()
+            if desktop is not None and hasattr(desktop, "width") and desktop.width() > 100:
+                side_m = 8 if bool(getattr(self.theme.config, "get", lambda *a, **k: True)("panel.dockFloating", True)) else 0
+                max_w = max(120, desktop.width() - (2 * side_m) - 16)
+                w = min(w, max_w)
+        except Exception:
+            pass
         return QSize(max(w, 120), self.size_hint)
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
 
     def _all_apps(self):
         from src.vitre_shell.services.apps_manager import apps_manager

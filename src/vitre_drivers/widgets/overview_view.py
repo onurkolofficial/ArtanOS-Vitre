@@ -87,11 +87,11 @@ class OverviewView(QWidget):
         root.setSpacing(12)
 
         # Header
-        title = QLabel(_("Sistem Sürücüleri"), self)
+        title = QLabel(_("System Drivers"), self)
         title.setStyleSheet(f"font-size: 18px; font-weight: 800; color: {self.theme.text if self.theme else '#fff'};")
         self.lbl_title = title
         root.addWidget(title)
-        sub = QLabel(_("Donanım sürücülerini görüntüleyin, yükleyin ve güncelleyin"), self)
+        sub = QLabel(_("View, install and update hardware drivers"), self)
         sub.setStyleSheet(f"font-size: 12px; color: {self.theme.text_secondary if self.theme else '#aaa'};")
         self.lbl_sub = sub
         root.addWidget(sub)
@@ -102,10 +102,10 @@ class OverviewView(QWidget):
         grid = QGridLayout(grid_wrap)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(10)
-        self.card_total = _StatCard("harddrive", "0", _("Toplam Aygıt"), _("Algılanan donanım"), "#38bdf8", self.theme, grid_wrap)
-        self.card_active = _StatCard("check_circle", "0", _("Aktif"), _("Sürücü yüklü"), "#10b981", self.theme, grid_wrap)
-        self.card_update = _StatCard("download", "0", _("Güncelleme"), _("Yeni sürüm var"), "#f59e0b", self.theme, grid_wrap)
-        self.card_missing = _StatCard("shield", "0", _("Eksik"), _("Sürücü bulunamadı"), "#ef4444", self.theme, grid_wrap)
+        self.card_total = _StatCard("harddrive", "0", _("Total Devices"), _("Detected hardware"), "#38bdf8", self.theme, grid_wrap)
+        self.card_active = _StatCard("check_circle", "0", _("Active"), _("Driver installed"), "#10b981", self.theme, grid_wrap)
+        self.card_update = _StatCard("download", "0", _("Update"), _("New version available"), "#f59e0b", self.theme, grid_wrap)
+        self.card_missing = _StatCard("shield", "0", _("Missing"), _("Driver not found"), "#ef4444", self.theme, grid_wrap)
         grid.addWidget(self.card_total, 0, 0)
         grid.addWidget(self.card_active, 0, 1)
         grid.addWidget(self.card_update, 1, 0)
@@ -115,7 +115,7 @@ class OverviewView(QWidget):
         # Actions row
         actions = QHBoxLayout()
         actions.setSpacing(8)
-        self.btn_scan = QPushButton(_("Yeniden Tara"), self)
+        self.btn_scan = QPushButton(_("Rescan"), self)
         self.btn_scan.setFixedHeight(34)
         self.btn_scan.setIcon(SvgIconHelper.icon("refresh", "#ffffff", 14))
         self.btn_scan.setStyleSheet("QPushButton { background: #38bdf8; color: white; border-radius: 8px; padding: 0 14px; font-weight: 600; } QPushButton:hover { background: #0ea5e9; }")
@@ -123,7 +123,7 @@ class OverviewView(QWidget):
         self.btn_scan.clicked.connect(lambda: self.action_requested.emit("scan"))
         actions.addWidget(self.btn_scan)
 
-        self.btn_update_all = QPushButton(_("Tümünü Güncelle"), self)
+        self.btn_update_all = QPushButton(_("Update All"), self)
         self.btn_update_all.setFixedHeight(34)
         self.btn_update_all.setIcon(SvgIconHelper.icon("download", "#0ea5e9", 14))
         self.btn_update_all.setStyleSheet("QPushButton { background: rgba(56,189,248,0.12); color: #0ea5e9; border: 1px solid rgba(56,189,248,0.25); border-radius: 8px; padding: 0 14px; font-weight: 600; } QPushButton:hover { background: rgba(56,189,248,0.20); }")
@@ -131,7 +131,7 @@ class OverviewView(QWidget):
         self.btn_update_all.clicked.connect(lambda: self.action_requested.emit("update_all"))
         actions.addWidget(self.btn_update_all)
 
-        self.btn_gpu = QPushButton(_("Grafik Ayarları"), self)
+        self.btn_gpu = QPushButton(_("Graphics Settings"), self)
         self.btn_gpu.setFixedHeight(34)
         self.btn_gpu.setIcon(SvgIconHelper.icon("gpu", "#8b5cf6", 14))
         self.btn_gpu.setStyleSheet("QPushButton { background: rgba(139,92,246,0.12); color: #7c3aed; border: 1px solid rgba(139,92,246,0.25); border-radius: 8px; padding: 0 14px; font-weight: 600; } QPushButton:hover { background: rgba(139,92,246,0.20); }")
@@ -151,7 +151,7 @@ class OverviewView(QWidget):
         self.banner_ic.setFixedSize(20, 20)
         self.banner_ic.setPixmap(SvgIconHelper.pixmap("info", "#38bdf8", 16))
         bl.addWidget(self.banner_ic)
-        self.banner_lbl = QLabel(_("Açık kaynak sürücüler önerilir; özel (proprietary) sürücüler ek özellikler sağlayabilir."), self.banner)
+        self.banner_lbl = QLabel(_("Open source drivers are recommended; proprietary drivers may provide additional features."), self.banner)
         self.banner_lbl.setWordWrap(True)
         self.banner_lbl.setStyleSheet("font-size: 11.5px;")
         bl.addWidget(self.banner_lbl, 1)
@@ -186,13 +186,13 @@ class OverviewView(QWidget):
             pass
 
     def retranslate_ui(self):
-        self.lbl_title.setText(_("Sistem Sürücüleri"))
-        self.lbl_sub.setText(_("Donanım sürücülerini görüntüleyin, yükleyin ve güncelleyin"))
-        self.card_total.retranslate(_("Toplam Aygıt"), _("Algılanan donanım"))
-        self.card_active.retranslate(_("Aktif"), _("Sürücü yüklü"))
-        self.card_update.retranslate(_("Güncelleme"), _("Yeni sürüm var"))
-        self.card_missing.retranslate(_("Eksik"), _("Sürücü bulunamadı"))
-        self.btn_scan.setText(_("Yeniden Tara"))
-        self.btn_update_all.setText(_("Tümünü Güncelle"))
-        self.btn_gpu.setText(_("Grafik Ayarları"))
-        self.banner_lbl.setText(_("Açık kaynak sürücüler önerilir; özel (proprietary) sürücüler ek özellikler sağlayabilir."))
+        self.lbl_title.setText(_("System Drivers"))
+        self.lbl_sub.setText(_("View, install and update hardware drivers"))
+        self.card_total.retranslate(_("Total Devices"), _("Detected hardware"))
+        self.card_active.retranslate(_("Active"), _("Driver installed"))
+        self.card_update.retranslate(_("Update"), _("New version available"))
+        self.card_missing.retranslate(_("Missing"), _("Driver not found"))
+        self.btn_scan.setText(_("Rescan"))
+        self.btn_update_all.setText(_("Update All"))
+        self.btn_gpu.setText(_("Graphics Settings"))
+        self.banner_lbl.setText(_("Open source drivers are recommended; proprietary drivers may provide additional features."))

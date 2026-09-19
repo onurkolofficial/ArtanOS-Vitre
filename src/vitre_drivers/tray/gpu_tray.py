@@ -93,15 +93,15 @@ class GpuTrayIcon(QSystemTrayIcon):
     def _build_menu(self):
         self.menu.clear()
         # Header disabled action showing live line
-        self.act_live = self.menu.addAction(_("Yükleniyor..."))
+        self.act_live = self.menu.addAction(_("Loading..."))
         self.act_live.setEnabled(False)
         self.menu.addSeparator()
-        act_gpu = self.menu.addAction(SvgIconHelper.icon("gpu", "#38bdf8", 14), _("Grafik Ayarlarını Aç"))
+        act_gpu = self.menu.addAction(SvgIconHelper.icon("gpu", "#38bdf8", 14), _("Open Graphics Settings"))
         act_gpu.triggered.connect(lambda: self.open_gpu_settings_requested.emit())
-        act_mgr = self.menu.addAction(SvgIconHelper.icon("driver", "#38bdf8", 14), _("Sürücü Yöneticisini Aç"))
+        act_mgr = self.menu.addAction(SvgIconHelper.icon("driver", "#38bdf8", 14), _("Open Driver Manager"))
         act_mgr.triggered.connect(lambda: self.open_manager_requested.emit())
         self.menu.addSeparator()
-        act_quit = self.menu.addAction(SvgIconHelper.icon("window_close", "#94a3b8", 12), _("Kapat"))
+        act_quit = self.menu.addAction(SvgIconHelper.icon("window_close", "#94a3b8", 12), _("Close"))
         act_quit.triggered.connect(lambda: self.hide())
 
     def _poll(self):

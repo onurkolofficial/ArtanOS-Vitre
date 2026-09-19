@@ -52,8 +52,17 @@ _VENDOR_MAP = {
 }
 
 _CATEGORY_KEYWORDS = {
+    # Öncelik sırası önemli: spesifik kategoriler önce eşleşmeli
+    "bluetooth": ["bluetooth"],
+    "processor": ["processor", "host bridge", "cpu", "central processor"],
+    "storage": ["sata controller", "sata", "nvme", "non-volatile memory", "mass storage", "raid bus controller", "raid", "storage controller", "ide interface"],
+    "monitors": ["monitor", "display controller", "panel"],
+    "mouse_keyboard": ["input device", "mouse", "keyboard", "hid", "pointing device"],
+    "camera": ["camera", "imaging device", "webcam", "multimedia controller", "video capture"],
+    "power": ["battery", "power", "smbus", "signal processing controller", "power management"],
+    "usb": ["usb controller", "usb host", "xhci", "ehci", "ohci", "uhci", "usb"],
     "graphics": ["vga", "3d controller", "display", "graphics", "gpu"],
-    "network": ["network controller", "ethernet controller", "wireless", "wifi", "wlan", "bluetooth"],
+    "network": ["network controller", "ethernet controller", "wireless", "wifi", "wlan"],
     "audio": ["audio device", "multimedia audio", "audio controller", "sound"],
 }
 
@@ -73,6 +82,30 @@ def _categorize(class_text: str) -> str:
             if kw in low:
                 return cat
     # Fallback by common driver names
+    return "other"
+
+
+def _categorize_combined(class_text: str, vendor_text: str = "", name: str = "", driver: str = "") -> str:
+    """Birleşik metin üzerinden kategori tespiti (lspci name + class + driver)."""
+    combined = f"{class_text} {vendor_text} {name} {driver}".lower()
+    for cat, keywords in _CATEGORY_KEYWORDS.items():
+        for kw in keywords:
+            if kw in combined:
+                return cat
+    # Driver ismine göre ek heuristik
+    drv = (driver or "").lower()
+    if drv in ("btusb", "bluetooth", "btrtl", "btintel", "btbcm"):
+        return "bluetooth"
+    if drv in ("uvcvideo",):
+        return "camera"
+    if drv in ("usbhid", "hid_generic", "psmouse", "atkbd"):
+        return "mouse_keyboard"
+    if drv in ("xhci_hcd", "ehci_pci", "ohci_pci", "uhci_hcd"):
+        return "usb"
+    if drv in ("nvme", "ahci", "sd_mod", "sr_mod"):
+        return "storage"
+    if drv in ("processor",):
+        return "processor"
     return "other"
 
 
@@ -98,8 +131,9 @@ class DriverDetector:
         entries: List[DriverEntry] = []
         if sys.platform.startswith("linux"):
             entries = self._detect_linux()
-        if not entries:
-            entries = self._fallback_entries()
+        # Demo veriler kaldırıldı — yalnızca gerçek sistemden algılananlar gösterilir
+        # if not entries:
+        #     entries = self._fallback_entries()
 
         # Enrich with apt version info
         try:
@@ -132,6 +166,37 @@ class DriverDetector:
             if e.current_driver and e.current_driver in lsmod_map:
                 e.version_current = lsmod_map[e.current_driver].get("version", e.version_current)
 
+        # Supplementary: lsusb for USB / Bluetooth / Camera / Mouse-Keyboard
+        try:
+            usb_entries = self._detect_lsusb()
+            # Avoid duplicates by pci_addr/id
+            existing_ids = {e.id for e in entries}
+            for ue in usb_entries:
+                if ue.id not in existing_ids:
+                    entries.append(ue)
+        except Exception:
+            pass
+
+        # Supplementary: lscpu / /proc/cpuinfo for processor
+        try:
+            cpu_entries = self._detect_cpu()
+            existing_ids = {e.id for e in entries}
+            for ce in cpu_entries:
+                if ce.id not in existing_ids:
+                    entries.append(ce)
+        except Exception:
+            pass
+
+        # Supplementary: lsblk / storage
+        try:
+            stor_entries = self._detect_storage()
+            existing_ids = {e.id for e in entries}
+            for se in stor_entries:
+                if se.id not in existing_ids:
+                    entries.append(se)
+        except Exception:
+            pass
+
         return entries
 
     def _parse_lspci(self, text: str) -> List[DriverEntry]:
@@ -144,17 +209,38 @@ class DriverDetector:
             if cur is None:
                 return
             vendor = _normalize_vendor(cur.get("vendor_text", ""))
-            category = _categorize(cur.get("class_text", ""))
             driver_in_use = cur.get("driver_in_use", "")
             modules = cur.get("modules", [])
+            # Birleşik kategori tespiti (class + vendor + name + driver)
+            category = _categorize_combined(
+                cur.get("class_text", ""),
+                cur.get("vendor_text", ""),
+                cur.get("name", ""),
+                driver_in_use or (modules[0] if modules else "")
+            )
             # Choose current driver
             cur_drv = driver_in_use or (modules[0] if modules else "")
             # Package mapping heuristic
             pkg, avail_ver, is_open = self._map_package(cur_drv, vendor, category)
             status = "active" if cur_drv else "missing"
             # Detect update_available via apt later, mark missing if no driver
-            icon = "gpu" if category == "graphics" else ("harddrive" if category == "other" else "driver")
-            if vendor == "nvidia":
+            # Kategori-ikon haritası
+            _ICON_MAP = {
+                "bluetooth": "bluetooth",
+                "processor": "cpu",
+                "storage": "harddrive",
+                "monitors": "display",
+                "mouse_keyboard": "keyboard",
+                "camera": "camera",
+                "power": "battery",
+                "usb": "usb",
+                "graphics": "gpu",
+                "network": "wifi",
+                "audio": "volume_high",
+                "other": "driver",
+            }
+            icon = _ICON_MAP.get(category, "driver")
+            if vendor == "nvidia" and category == "graphics":
                 icon = "gpu_nvidia"
             elif vendor == "intel" and category == "graphics":
                 icon = "gpu_intel"
@@ -247,7 +333,6 @@ class DriverDetector:
         # Graphics
         if category == "graphics":
             if vendor == "nvidia" or drv in ("nvidia", "nvidia_current", "nouveau"):
-                # Prefer nvidia-driver meta
                 return ("nvidia-driver", "", False)
             if vendor == "amd" or drv in ("amdgpu", "radeon"):
                 return ("firmware-amd-graphics", "", True)
@@ -263,6 +348,33 @@ class DriverDetector:
         if category == "audio":
             if "snd" in drv:
                 return ("firmware-sof-signed", "", True)
+        # Yeni kategoriler
+        if category == "bluetooth":
+            if "btusb" in drv or "bluetooth" in drv or not drv:
+                return ("firmware-iwlwifi" if "intel" in vendor else "firmware-realtek" if "realtek" in vendor else "bluez-firmware", "", True)
+            return ("bluez", "", True)
+        if category == "processor":
+            if "intel" in vendor or "intel" in drv:
+                return ("intel-microcode", "", False if "intel" in vendor else True)
+            if "amd" in vendor:
+                return ("amd64-microcode", "", True)
+            return ("firmware-misc-nonfree", "", True)
+        if category == "storage":
+            if "nvme" in drv:
+                return ("firmware-misc-nonfree", "", True)
+            if "ahci" in drv or "sata" in drv:
+                return ("firmware-misc-nonfree", "", True)
+            return ("firmware-misc-nonfree", "", True)
+        if category == "monitors":
+            return ("firmware-misc-nonfree", "", True)
+        if category == "mouse_keyboard":
+            return ("xserver-xorg-input-all", "", True)
+        if category == "camera":
+            return ("firmware-misc-nonfree", "", True)
+        if category == "power":
+            return ("firmware-misc-nonfree", "", True)
+        if category == "usb":
+            return ("usbutils", "", True)
         # Generic
         if drv:
             return (f"firmware-{drv}", "", True)
@@ -300,50 +412,175 @@ class DriverDetector:
                 else:
                     e.status = "active"
 
-    # ------------------------------------------------------------------ Fallback
+    # ------------------------------------------------------------------ lsusb / cpu / storage helpers
+    def _detect_lsusb(self) -> List[DriverEntry]:
+        entries: List[DriverEntry] = []
+        rc, out, _ = _run(["lsusb"], timeout=3)
+        if rc != 0 or not out.strip():
+            return entries
+        for line in out.splitlines():
+            # Bus 001 Device 002: ID 8087:0024 Intel Corp. Integrated Rate Matching Hub
+            m = re.match(r"Bus\s+(\d+)\s+Device\s+(\d+):\s+ID\s+([0-9a-fA-F]{4}:[0-9a-fA-F]{4})\s+(.+)", line)
+            if not m:
+                continue
+            bus, dev, dev_id, name = m.groups()
+            low = name.lower()
+            vendor = _normalize_vendor(name)
+            # Kategorize lsusb name
+            if "bluetooth" in low:
+                cat = "bluetooth"
+                drv = "btusb"
+                icon = "bluetooth"
+                pkg = "bluez"
+            elif "camera" in low or "webcam" in low or "imaging" in low:
+                cat = "camera"
+                drv = "uvcvideo"
+                icon = "camera"
+                pkg = "firmware-misc-nonfree"
+            elif "mouse" in low or "keyboard" in low or "logitech" in low and ("receiver" in low or "unifying" in low):
+                cat = "mouse_keyboard"
+                drv = "usbhid"
+                icon = "keyboard"
+                pkg = "xserver-xorg-input-all"
+            elif "wireless" in low or "wifi" in low:
+                cat = "network"
+                drv = "usbhid"
+                icon = "wifi"
+                pkg = "firmware-iwlwifi"
+            else:
+                # Generic USB device
+                if "hub" in low:
+                    continue  # skip hubs
+                # Heuristic: if not matched, count as usb
+                cat = "usb"
+                drv = "usbhid"
+                icon = "usb"
+                pkg = "usbutils"
+                # More precise for HID
+                if "hid" in low or "receiver" in low:
+                    cat = "mouse_keyboard"
+                    icon = "keyboard"
+                    pkg = "xserver-xorg-input-all"
+
+            entries.append(DriverEntry(
+                id=f"usb:{bus}:{dev}:{dev_id}",
+                name=name.strip(),
+                vendor=vendor,
+                category=cat,
+                pci_addr=f"{bus}:{dev}",
+                device_id=dev_id,
+                current_driver=drv,
+                available_driver=pkg,
+                version_current="",
+                version_available="",
+                status="active",
+                package=pkg,
+                is_open_source=True,
+                description="USB Device",
+                icon=icon,
+            ))
+        return entries
+
+    def _detect_cpu(self) -> List[DriverEntry]:
+        entries: List[DriverEntry] = []
+        # /proc/cpuinfo
+        try:
+            if os.path.exists("/proc/cpuinfo"):
+                with open("/proc/cpuinfo", "r", encoding="utf-8", errors="ignore") as f:
+                    txt = f.read()
+                m = re.search(r"model name\s+:\s*(.+)", txt)
+                if m:
+                    model = m.group(1).strip()
+                    vendor = "intel" if "intel" in model.lower() else "amd" if "amd" in model.lower() else "generic"
+                    icon = "cpu"
+                    pkg = "intel-microcode" if vendor == "intel" else "amd64-microcode" if vendor == "amd" else "firmware-misc-nonfree"
+                    entries.append(DriverEntry(
+                        id="cpu:0",
+                        name=model,
+                        vendor=vendor,
+                        category="processor",
+                        pci_addr="",
+                        device_id="",
+                        current_driver="processor",
+                        available_driver=pkg,
+                        version_current="",
+                        version_available="",
+                        status="active",
+                        package=pkg,
+                        is_open_source=True,
+                        description="Processor",
+                        icon=icon,
+                    ))
+                    return entries
+        except Exception:
+            pass
+        # lscpu fallback
+        rc, out, _ = _run(["lscpu"], timeout=2)
+        if rc == 0 and out.strip():
+            model = ""
+            for line in out.splitlines():
+                if "Model name" in line:
+                    model = line.split(":", 1)[1].strip() if ":" in line else line
+                    break
+            if model:
+                vendor = "intel" if "intel" in model.lower() else "amd" if "amd" in model.lower() else "generic"
+                pkg = "intel-microcode" if vendor == "intel" else "amd64-microcode" if vendor == "amd" else ""
+                entries.append(DriverEntry(
+                    id="cpu:0", name=model, vendor=vendor, category="processor",
+                    pci_addr="", device_id="", current_driver="processor",
+                    available_driver=pkg, status="active", package=pkg,
+                    is_open_source=True, description="Processor", icon="cpu"
+                ))
+        return entries
+
+    def _detect_storage(self) -> List[DriverEntry]:
+        entries: List[DriverEntry] = []
+        rc, out, _ = _run(["lsblk", "-d", "-o", "NAME,MODEL,SIZE,TRAN,ROTA"], timeout=2)
+        if rc != 0 or not out.strip():
+            return entries
+        lines = out.splitlines()
+        if len(lines) < 2:
+            return entries
+        for line in lines[1:]:
+            line = line.strip()
+            if not line:
+                continue
+            parts = line.split()
+            if not parts:
+                continue
+            name = parts[0]
+            # naive parse: NAME MODEL...
+            # lsblk output variable; use regex for robustness is complex, keep simple
+            model = " ".join(parts[1:-2]) if len(parts) > 3 else " ".join(parts[1:])
+            tran = parts[-2] if len(parts) >= 2 else ""
+            # ROTA last
+            vendor = _normalize_vendor(model)
+            desc = f"Storage ({tran})" if tran else "Storage"
+            pkg = "firmware-misc-nonfree"
+            icon = "harddrive"
+            cat = "storage"
+            # Monitör değil, depolama
+            entries.append(DriverEntry(
+                id=f"storage:{name}",
+                name=model.strip() or f"/dev/{name}",
+                vendor=vendor,
+                category=cat,
+                pci_addr="",
+                device_id="",
+                current_driver="sd_mod" if tran == "sata" else "nvme" if tran == "nvme" else "ahci",
+                available_driver=pkg,
+                version_current="",
+                version_available="",
+                status="active",
+                package=pkg,
+                is_open_source=True,
+                description=desc,
+                icon=icon,
+            ))
+        return entries
+
+    # ------------------------------------------------------------------ Fallback (demo kaldırıldı)
     def _fallback_entries(self) -> List[DriverEntry]:
-        """Demo / Windows fallback so UI is usable in preview."""
-        demo = [
-            DriverEntry(
-                id="0000:01:00.0", name="NVIDIA GeForce RTX 4060", vendor="nvidia",
-                category="graphics", pci_addr="01:00.0", device_id="10de:2882",
-                current_driver="nvidia", available_driver="nvidia-driver",
-                version_current="550.163.01", version_available="550.163.01",
-                status="active", package="nvidia-driver", is_open_source=False,
-                description="VGA compatible controller", icon="gpu_nvidia"
-            ),
-            DriverEntry(
-                id="0000:00:02.0", name="Intel UHD Graphics 770", vendor="intel",
-                category="graphics", pci_addr="00:02.0", device_id="8086:4680",
-                current_driver="i915", available_driver="firmware-misc-nonfree",
-                version_current="6.8.0", version_available="6.8.0",
-                status="active", package="firmware-misc-nonfree", is_open_source=True,
-                description="VGA compatible controller", icon="gpu_intel"
-            ),
-            DriverEntry(
-                id="0000:00:14.3", name="Intel Wi-Fi 6 AX211", vendor="intel",
-                category="network", pci_addr="00:14.3", device_id="8086:51f0",
-                current_driver="iwlwifi", available_driver="firmware-iwlwifi",
-                version_current="20240220", version_available="20241210",
-                status="update_available", package="firmware-iwlwifi", is_open_source=True,
-                description="Network controller", icon="driver"
-            ),
-            DriverEntry(
-                id="0000:00:1f.3", name="Intel Alder Lake HD Audio", vendor="intel",
-                category="audio", pci_addr="00:1f.3", device_id="8086:51c8",
-                current_driver="snd_hda_intel", available_driver="firmware-sof-signed",
-                version_current="2.2.8", version_available="2.2.8",
-                status="active", package="firmware-sof-signed", is_open_source=True,
-                description="Audio device", icon="driver"
-            ),
-            DriverEntry(
-                id="0000:03:00.0", name="Realtek RTL8125 2.5GbE", vendor="realtek",
-                category="network", pci_addr="03:00.0", device_id="10ec:8125",
-                current_driver="r8169", available_driver="firmware-realtek",
-                version_current="20240220", version_available="20240220",
-                status="active", package="firmware-realtek", is_open_source=True,
-                description="Ethernet controller", icon="driver"
-            ),
-        ]
-        # Optionally add AMD demo if no nvidia present
-        return demo
+        """Demo veriler kaldırıldı — yalnızca gerçek sistemden algılama yapılır."""
+        return []
+

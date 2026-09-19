@@ -1,0 +1,21 @@
+1: Ekran kaydedici uygulaması açılmıyor;
+Error calling Python override of QToolButton::mouseDoubleClickEvent(): Traceback (most recent call last):
+  File "/mnt/c/Onur/_ArtanOS_Vitre/src/vitre_shell/components/desktop_shortcuts.py", line 666, in mouseDoubleClickEvent
+    self._launch_item()
+    ~~~~~~~~~~~~~~~~~^^
+  File "/mnt/c/Onur/_ArtanOS_Vitre/src/vitre_shell/components/desktop_shortcuts.py", line 493, in _launch_item
+    self.bridge.launch_app(self.exec_cmd)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/mnt/c/Onur/_ArtanOS_Vitre/src/vitre_shell/main.py", line 1282, in _smart_launch_app
+    if self.open_embedded_app(app_id_or_exec):
+       ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/mnt/c/Onur/_ArtanOS_Vitre/src/vitre_shell/main.py", line 1495, in open_embedded_app
+    from src.vitre_screcorder.hud_bar import ScsaverHudBar
+  File "/mnt/c/Onur/_ArtanOS_Vitre/src/vitre_screcorder/hud_bar.py", line 263
+    self.lbl_title = QLabel(_"Recording Settings"), self)
+                                                        ^
+SyntaxError: unmatched ')'
+
+2: Başlatıcıda bazı uygulamaları başlattığımda başlatıcı kapanmıyor.
+
+3: Sürücü Yöneticisi uygulamasında eksik çevirileri tamamlayalım.
