@@ -173,19 +173,18 @@ class FilesTabItem(QFrame):
         else:
             icon_name = "folder"
 
-        accent_col = "#0284c7" if is_light else "#38bdf8"
-        icon_col = accent_col if self.is_active else ("#64748b" if is_light else "#94a3b8")
+        icon_col = ("#0f172a" if is_light else "#ffffff") if self.is_active else ("#64748b" if is_light else "#94a3b8")
         self.icon_lbl.setPixmap(SvgIconHelper.fixed_pixmap(icon_name, icon_col, 15))
         self.close_btn.setIcon(SvgIconHelper.fixed_icon("window_close", "#94a3b8" if is_light else "#cbd5e1", 10))
 
         if self.is_active:
-            bg = "rgba(255, 255, 255, 0.85)" if is_light else "rgba(30, 41, 59, 0.75)"
-            border = "rgba(2, 132, 199, 0.40)" if is_light else "rgba(56, 189, 248, 0.45)"
+            bg = "rgba(255, 255, 255, 0.85)" if is_light else "rgba(255, 255, 255, 0.08)"
+            border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.14)"
             text_col = "#0f172a" if is_light else "#ffffff"
             font_weight = "600"
         else:
-            bg = "rgba(255, 255, 255, 0.45)" if is_light else "rgba(15, 23, 42, 0.40)"
-            border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
+            bg = "rgba(255, 255, 255, 0.45)" if is_light else "rgba(255, 255, 255, 0.03)"
+            border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.06)"
             text_col = "#475569" if is_light else "#94a3b8"
             font_weight = "500"
 
@@ -199,7 +198,7 @@ class FilesTabItem(QFrame):
                 border-bottom-right-radius: 0px;
             }}
             QFrame#filesTabItem:hover {{
-                background: {"rgba(255, 255, 255, 0.65)" if is_light else "rgba(30, 41, 59, 0.55)"};
+                background: {"rgba(255, 255, 255, 0.65)" if is_light else "rgba(255, 255, 255, 0.06)"};
             }}
             QLabel#tabTitle {{
                 color: {text_col};
@@ -523,7 +522,7 @@ class FilesTabBar(QFrame):
             }}
             QPushButton#newTabBtn:hover {{
                 background: {btn_hover};
-                border-color: #38bdf8;
+                border-color: {"rgba(0,0,0,0.18)" if is_light else "rgba(255,255,255,0.20)"};
             }}
         """)
 

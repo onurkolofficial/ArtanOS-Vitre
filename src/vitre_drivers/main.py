@@ -13,22 +13,23 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+from src.vitre_shell.i18n import _
 from src.vitre_drivers.window import VitreDriversWindow
 from src.vitre_shell.services.cursor_service import install_global_cursor_filter
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Vitre Sürücü Yöneticisi")
-    parser.add_argument("--gpu-settings", action="store_true", help="Doğrudan grafik ayarları penceresini aç")
-    parser.add_argument("--tray", action="store_true", help="Sistem tepsisinde vendor logosu ile başlat (arka plan)")
-    parser.add_argument("--cli", action="store_true", help="Sürücü listesini terminale yazdır")
+    parser = argparse.ArgumentParser(description=_("Vitre Driver Manager"))
+    parser.add_argument("--gpu-settings", action="store_true", help=_("Directly open graphics settings window"))
+    parser.add_argument("--tray", action="store_true", help=_("Start in system tray with vendor logo (background)"))
+    parser.add_argument("--cli", action="store_true", help=_("Print driver list to terminal"))
     args = parser.parse_args()
 
     if args.cli:
         from src.vitre_drivers.backend.driver_detector import DriverDetector
         d = DriverDetector()
         entries = d.detect_all(force=True)
-        print(f"{'Aygıt':<36} {'Sürücü':<16} {'Durum':<16} {'Paket'}")
+        print(f"{_('Device'):<36} {_('Driver'):<16} {_('Status'):<16} {_('Package')}")
         print("-" * 90)
         for e in entries:
             print(f"{e.name[:36]:<36} {e.current_driver:<16} {e.status:<16} {e.package}")

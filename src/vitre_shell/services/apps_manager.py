@@ -457,8 +457,10 @@ class AppsManager:
             "vitre-settings": _("Settings"),
             "vitre-store": _("Vitre Store"),
             "vitre-sysman": _("System Manager"),
-            "vitre-screcorder": _("Ekran Kaydedici"),
-            "vitre-scsaver": _("Ekran Kaydedici"),
+            "vitre-screcorder": _("Screen Recorder"),
+            "vitre-scsaver": _("Screen Recorder"),
+            "vitre-drivers": _("Driver Manager"),
+            "vitre-photos": _("Photos"),
         }
         app_id = path.stem
         if stem_lower in system_app_names:
@@ -478,8 +480,10 @@ class AppsManager:
             "vitre-settings": _("System, desktop, network, and hardware control center"),
             "vitre-store": _("Application package installer and store"),
             "vitre-sysman": _("System Manager"),
-            "vitre-screcorder": _("Ekran videosu ve ekran görüntüsü yakalayın"),
-            "vitre-scsaver": _("Ekran videosu ve ekran görüntüsü yakalayın"),
+            "vitre-screcorder": _("Capture screen videos and high-quality screenshots"),
+            "vitre-scsaver": _("Capture screen videos and high-quality screenshots"),
+            "vitre-drivers": _("View, install and update hardware drivers"),
+            "vitre-photos": _("View and edit photos and images"),
         }
         if stem_lower in system_app_comments:
             comment = system_app_comments[stem_lower]
@@ -610,6 +614,24 @@ class AppsManager:
                 "category_display": _("System")
             },
             {
+                "id": "vitre-photos",
+                "name": _("Photos"),
+                "exec": "vitre-photos",
+                "icon": "image",
+                "comment": _("View and edit photos and images"),
+                "category_key": "Graphics",
+                "category_display": _("Graphics")
+            },
+            {
+                "id": "vitre-videos",
+                "name": _("Videos"),
+                "exec": "vitre-videos",
+                "icon": "video",
+                "comment": _("Watch and manage videos and movies"),
+                "category_key": "AudioVideo",
+                "category_display": _("Sound & Video")
+            },
+            {
                 "id": "vitre-sysman",
                 "name": _("System Manager"),
                 "exec": "vitre-sysman",
@@ -705,6 +727,40 @@ class AppsManager:
             except Exception:
                 extra = []
             if _launch_python_script("src/vitre_terminal/main.py", extra, elevated=as_admin):
+                return True
+            if as_admin:
+                return self._launch_elevated(target_exec)
+
+        if target_stripped.startswith("vitre-photos") or app_stripped.startswith("vitre-photos"):
+            import shlex
+
+            try:
+                parts = shlex.split(target_exec, posix=(sys.platform != "win32"))
+                extra = parts[1:] if len(parts) > 1 and parts[0].startswith("vitre-photos") else []
+            except Exception:
+                if " " in target_exec:
+                    raw_arg = target_exec.strip().split(" ", 1)[1].strip().strip("'").strip('"')
+                    extra = [raw_arg] if raw_arg else []
+                else:
+                    extra = []
+            if _launch_python_script("src/vitre_photos/main.py", extra, elevated=as_admin):
+                return True
+            if as_admin:
+                return self._launch_elevated(target_exec)
+
+        if target_stripped.startswith("vitre-videos") or app_stripped.startswith("vitre-videos"):
+            import shlex
+
+            try:
+                parts = shlex.split(target_exec, posix=(sys.platform != "win32"))
+                extra = parts[1:] if len(parts) > 1 and parts[0].startswith("vitre-videos") else []
+            except Exception:
+                if " " in target_exec:
+                    raw_arg = target_exec.strip().split(" ", 1)[1].strip().strip("'").strip('"')
+                    extra = [raw_arg] if raw_arg else []
+                else:
+                    extra = []
+            if _launch_python_script("src/vitre_videos/main.py", extra, elevated=as_admin):
                 return True
             if as_admin:
                 return self._launch_elevated(target_exec)

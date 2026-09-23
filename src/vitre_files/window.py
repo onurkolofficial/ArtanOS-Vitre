@@ -213,7 +213,7 @@ class FilesContentWidget(QWidget):
         self.btn_trash_restore = QPushButton(_("Restore"), self.trash_banner)
         self.btn_trash_restore.setObjectName("trashRestoreBtn")
         self.btn_trash_restore.setCursor(Qt.PointingHandCursor)
-        self.btn_trash_restore.setIcon(SvgIconHelper.icon("refresh", "#38bdf8", 13))
+        self.btn_trash_restore.setIcon(SvgIconHelper.icon("refresh", "#ffffff", 13))
         self.btn_trash_restore.setIconSize(QSize(13, 13))
         self.btn_trash_restore.setFixedHeight(30)
         self.btn_trash_restore.clicked.connect(self._action_restore)
@@ -1226,20 +1226,20 @@ class FilesContentWidget(QWidget):
                     border: none;
                 }}
                 QPushButton#trashRestoreBtn {{
-                    background: rgba(56, 189, 248, 0.15);
-                    border: 1px solid rgba(56, 189, 248, 0.35);
+                    background: rgba(255, 255, 255, 0.08);
+                    border: 1px solid rgba(255, 255, 255, 0.16);
                     border-radius: 6px;
-                    color: #38bdf8;
+                    color: #f8fafc;
                     font-size: 11.5px;
                     font-weight: 600;
                     padding: 4px 12px;
                 }}
                 QPushButton#trashRestoreBtn:hover {{
-                    background: rgba(56, 189, 248, 0.28);
-                    border-color: rgba(56, 189, 248, 0.55);
+                    background: rgba(255, 255, 255, 0.14);
+                    border-color: rgba(255, 255, 255, 0.24);
                 }}
                 QPushButton#trashRestoreBtn:pressed {{
-                    background: rgba(56, 189, 248, 0.40);
+                    background: rgba(255, 255, 255, 0.20);
                 }}
                 QPushButton#trashDeleteBtn {{
                     background: #dc2626;
@@ -1437,7 +1437,7 @@ class VitreFilesWindow(QMainWindow):
 
         # App Logo (Vector folder icon)
         self.app_icon_lbl = QLabel(self.titlebar)
-        self.app_icon_lbl.setPixmap(SvgIconHelper.pixmap("folder", "#38bdf8", 16))
+        self.app_icon_lbl.setPixmap(SvgIconHelper.pixmap("folder", "#ffffff", 16))
         self.app_icon_lbl.setFixedSize(18, 18)
         self.app_icon_lbl.setScaledContents(True)
         titlebar_layout.addWidget(self.app_icon_lbl)
@@ -1579,7 +1579,7 @@ class VitreFilesWindow(QMainWindow):
     def paintEvent(self, event):
         painter = QPainter(self)
         corner_r = 0 if self._is_maximized else 10
-        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
+        border_col = QColor(255, 255, 255, 30) if not self._is_maximized else QColor(0, 0, 0, 0)
         SharedBlurProvider.paint_frosted_glass(
             painter=painter,
             rect=self.rect(),

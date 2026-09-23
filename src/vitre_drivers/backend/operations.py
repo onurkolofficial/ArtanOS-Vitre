@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from PySide6.QtCore import QThread, Signal
+from src.vitre_shell.i18n import _
 
 
 @dataclass
@@ -49,7 +50,7 @@ class DriverOperations:
 
     @staticmethod
     def dry_run_message(package: str, action: str) -> str:
-        return f"[Simülasyon] {action} {package} — gerçek sistemde pkexec ile çalıştırılacak."
+        return _("[Simulation] {action} {package} — will be executed with pkexec on live system.").format(action=action, package=package)
 
 
 class OperationWorker(QThread):
@@ -73,10 +74,10 @@ class OperationWorker(QThread):
             for i in range(3):
                 if self._cancel:
                     break
-                self.progress.emit(f"Simüle ediliyor: {act} {pkg} ({i+1}/3)...")
+                self.progress.emit(_("Simulating: {act} {pkg} ({i}/3)...").format(act=act, pkg=pkg, i=i+1))
                 time.sleep(0.5)
             self.progress.emit(DriverOperations.dry_run_message(pkg, act))
-            self.finished_result.emit(OperationResult(True, "Simülasyon başarılı", pkg, act))
+            self.finished_result.emit(OperationResult(True, _("Simulation successful"), pkg, act))
             return
 
         cmd = DriverOperations.build_command(pkg, act)
@@ -85,7 +86,7 @@ class OperationWorker(QThread):
         if use_pkexec:
             cmd = ["pkexec"] + cmd
 
-        self.progress.emit(f"Komut: {' '.join(cmd)}")
+        self.progress.emit(_("Command: {cmd}").format(cmd=' '.join(cmd)))
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             for line in proc.stdout:
@@ -98,8 +99,8 @@ class OperationWorker(QThread):
                 self.progress.emit(line.rstrip())
             proc.wait(timeout=300)
             if proc.returncode == 0:
-                self.finished_result.emit(OperationResult(True, f"{pkg} {act} başarılı", pkg, act))
+                self.finished_result.emit(OperationResult(True, _("{pkg} {act} successful").format(pkg=pkg, act=act), pkg, act))
             else:
-                self.finished_result.emit(OperationResult(False, f"{pkg} {act} başarısız (kod {proc.returncode})", pkg, act))
+                self.finished_result.emit(OperationResult(False, _("{pkg} {act} failed (code {code})").format(pkg=pkg, act=act, code=proc.returncode), pkg, act))
         except Exception as e:
             self.finished_result.emit(OperationResult(False, str(e), pkg, act))

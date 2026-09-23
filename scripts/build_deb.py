@@ -107,6 +107,8 @@ PACKAGES = [
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-screcorder.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-drivers.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-photos.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-videos.desktop", "usr/share/applications", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
             ("config/bin/vitre-terminal", "usr/bin", True),
@@ -115,6 +117,8 @@ PACKAGES = [
             ("config/bin/vitre-sysman", "usr/bin", True),
             ("config/bin/vitre-screcorder", "usr/bin", True),
             ("config/bin/vitre-drivers", "usr/bin", True),
+            ("config/bin/vitre-photos", "usr/bin", True),
+            ("config/bin/vitre-videos", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -227,6 +231,36 @@ PACKAGES = [
             ("config/bin/vitre-drivers", "usr/bin", True),
         ],
     },
+    {
+        "name": "vitre-photos",
+        "section": "graphics",
+        "summary": "Vitre Photos - Native Photo Viewer & Image Editor",
+        "body": "Modern, fast, and feature-rich PySide6 photo viewer and image editor "
+                "for Artan Linux. Provides image viewing with smooth sub-pixel zoom, "
+                "filmstrip thumbnail browsing, slideshow, EXIF inspection, cropping, "
+                "color adjustments, creative filters, markups, and format conversion.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
+        "files": [
+            ("src/vitre_photos", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-photos.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-photos", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-videos",
+        "section": "video",
+        "summary": "Vitre Videos - Native Media Player & Video Library",
+        "body": "Modern, fast, and feature-rich PySide6 video player and media library "
+                "for Artan Linux. Provides hardware-accelerated video playback, "
+                "playlist navigation, speed control, audio/subtitle track selection, "
+                "aspect ratio controls, snapshots, and recent videos management.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtmultimedia, python3-pyside6.qtmultimediawidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_videos", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-videos.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-videos", "usr/bin", True),
+        ],
+    },
 ]
 
 
@@ -264,7 +298,7 @@ CRLF_EXTENSIONS = {".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".tx
 CRLF_NAMES = {
     "control", "postinst", "vitre-settings", "vitre-terminal",
     "vitre-session", "autostart", "artanfetch", "neofetch",
-    "vitre-files", "vitre-store", "vitre-sysman", "vitre-drivers", "vitre-screcorder"
+    "vitre-files", "vitre-store", "vitre-sysman", "vitre-drivers", "vitre-screcorder", "vitre-photos", "vitre-videos"
 }
 
 

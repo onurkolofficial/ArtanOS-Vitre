@@ -453,7 +453,7 @@ class GpuDetailView(QWidget):
         self.combo_dlss.setFixedHeight(28)
         self.lay_nvidia.addWidget(QLabel(_("DLSS"), self.grp_nvidia))
         self.lay_nvidia.addWidget(self.combo_dlss)
-        self.chk_gflex = QCheckBox("G-Sync / FreeSync uyumlu", self.grp_nvidia)
+        self.chk_gflex = QCheckBox(_("G-Sync / FreeSync Compatible"), self.grp_nvidia)
         self.lay_nvidia.addWidget(self.chk_gflex)
         self.chk_hdr_nvidia = QCheckBox(_("HDR Enabled"), self.grp_nvidia)
         self.lay_nvidia.addWidget(self.chk_hdr_nvidia)
@@ -509,7 +509,7 @@ class GpuDetailView(QWidget):
         self.combo_xess.setFixedHeight(28)
         self.lay_intel.addWidget(QLabel(_("XeSS"), self.grp_intel))
         self.lay_intel.addWidget(self.combo_xess)
-        self.chk_vaapi = QCheckBox("VA-API donanım hızlandırma", self.grp_intel)
+        self.chk_vaapi = QCheckBox(_("VA-API Hardware Acceleration"), self.grp_intel)
         self.chk_vaapi.setChecked(True)
         self.lay_intel.addWidget(self.chk_vaapi)
         self.chk_adaptive = QCheckBox(_("Adaptive Sync"), self.grp_intel)
@@ -1218,6 +1218,8 @@ class GpuDetailView(QWidget):
             self.lbl_power_title.setText(_("Power Limit"))
             self.lbl_fan_hint.setText(_("Note: nvidia-settings / CoreCtrl may be required for fan control."))
             self.btn_nvidia.setText(_("Open nvidia-settings"))
+            self.chk_gflex.setText(_("G-Sync / FreeSync Compatible"))
+            self.chk_vaapi.setText(_("VA-API Hardware Acceleration"))
             self.btn_apply.setText(_("Apply"))
         except Exception:
             pass

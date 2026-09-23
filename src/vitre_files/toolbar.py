@@ -276,7 +276,7 @@ class FilesToolbar(QFrame):
             }}
             QPushButton#toolbarBtn:hover {{
                 background: {btn_hover};
-                border-color: {tokens.get('accent', '#38bdf8')};
+                border-color: {"rgba(0, 0, 0, 0.16)" if is_light else "rgba(255, 255, 255, 0.20)"};
             }}
             QPushButton#toolbarBtn:pressed {{
                 background: {btn_active};
@@ -295,8 +295,8 @@ class FilesToolbar(QFrame):
                 placeholder-text-color: {search_placeholder_col};
             }}
             QLineEdit#filesSearchInput:focus {{
-                border: 1px solid #38bdf8;
-                background: rgba(56, 189, 248, 0.06);
+                border: 1px solid {"rgba(0, 0, 0, 0.25)" if is_light else "rgba(255, 255, 255, 0.24)"};
+                background: {"rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.07)"};
             }}
         """)
 

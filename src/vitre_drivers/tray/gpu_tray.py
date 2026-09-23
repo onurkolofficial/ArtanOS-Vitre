@@ -86,7 +86,7 @@ class GpuTrayIcon(QSystemTrayIcon):
                 GpuVendor.AMD: "AMD",
                 GpuVendor.UNKNOWN: "GPU"
             }.get(self._vendor, "GPU")
-            self.setToolTip(f"{vendor_label} — Vitre Sürücü Yöneticisi")
+            self.setToolTip(f"{vendor_label} — " + _("Vitre Driver Manager"))
         except Exception:
             pass
 

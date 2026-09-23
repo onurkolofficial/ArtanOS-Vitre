@@ -1465,8 +1465,96 @@ class Desktop(QWidget):
             )
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
+        # Check Photos / Image files BEFORE Screen Recorder to ensure screenshots and pictures
+        # open directly in Photos rather than launching the recorder HUD.
+        _IMAGE_EXTS = {
+            ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif",
+            ".svg", ".ico", ".tiff", ".tif", ".jfif", ".tga"
+        }
+        _VIDEO_EXTS = {
+            ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv",
+            ".wmv", ".m4v", ".ts", ".ogv", ".3gp", ".mpg", ".mpeg"
+        }
+        cmd_tokens = app_id_or_exec.strip().split() if app_id_or_exec else []
+        cmd_first = cmd_tokens[0].strip().strip("'").strip('"').lower() if cmd_tokens else ""
+        is_direct_img = False
+        is_direct_video = False
+        try:
+            raw_path_cand = app_id_or_exec.strip().strip("'").strip('"')
+            if any(raw_path_cand.lower().endswith(ext) for ext in _IMAGE_EXTS):
+                is_direct_img = True
+            elif any(raw_path_cand.lower().endswith(ext) for ext in _VIDEO_EXTS):
+                is_direct_video = True
+        except Exception:
+            pass
+
+        if cmd_first in ("vitre-photos", "photos", "image-viewer") or cmd_first.startswith("vitre-photos") or "vitre-photos" in clean_id or is_direct_img:
+            target_path = None
+            if is_direct_img and cmd_first not in ("vitre-photos", "photos", "image-viewer") and "vitre-photos" not in clean_id:
+                cand_p = Path(raw_path_cand)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _IMAGE_EXTS):
+                    target_path = cand_p
+            elif len(cmd_tokens) > 1:
+                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
+                cand_p = Path(cand_str)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _IMAGE_EXTS):
+                    target_path = cand_p
+            elif Path(app_id_or_exec).exists():
+                target_path = Path(app_id_or_exec)
+
+            title_str = f"{target_path.name} - {_('Photos')}" if target_path else _("Photos")
+            try:
+                from src.vitre_photos.window import create_photos_widget
+                self.window_manager.open_app(
+                    app_id="vitre-photos",
+                    title=title_str,
+                    content_factory=lambda: create_photos_widget(initial_path=target_path),
+                    icon_name="image",
+                    initial_size=QSize(1120, 720),
+                    force_new=force_new
+                )
+            except Exception as e:
+                logger.error(f"Failed to open vitre-photos: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
             return True
-        elif "screcorder" in clean_id or "scsaver" in clean_id or "screenshot" in clean_id or "recorder" in clean_id:
+        elif cmd_first in ("vitre-videos", "videos", "video-player") or cmd_first.startswith("vitre-videos") or "vitre-videos" in clean_id or is_direct_video:
+            target_path = None
+            if is_direct_video and cmd_first not in ("vitre-videos", "videos", "video-player") and "vitre-videos" not in clean_id:
+                cand_p = Path(raw_path_cand)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _VIDEO_EXTS):
+                    target_path = cand_p
+            elif len(cmd_tokens) > 1:
+                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
+                cand_p = Path(cand_str)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _VIDEO_EXTS):
+                    target_path = cand_p
+            elif Path(app_id_or_exec).exists():
+                target_path = Path(app_id_or_exec)
+
+            title_str = f"{target_path.name} - {_('Videos')}" if target_path else _("Videos")
+            try:
+                from src.vitre_videos.window import create_videos_widget
+                self.window_manager.open_app(
+                    app_id="vitre-videos",
+                    title=title_str,
+                    content_factory=lambda: create_videos_widget(initial_path=target_path),
+                    icon_name="video",
+                    initial_size=QSize(1120, 700),
+                    force_new=force_new
+                )
+            except Exception as e:
+                logger.error(f"Failed to open vitre-videos: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
+        elif cmd_first in ("vitre-screcorder", "vitre-scsaver", "screcorder", "scsaver") or cmd_first.startswith(("vitre-screcorder", "vitre-scsaver")) or (cmd_first == "screenshot" and not is_direct_img and not is_direct_video):
             if "--area" in app_id_or_exec:
                 from src.vitre_screcorder.overlay import AreaSelectionOverlay
                 from src.vitre_screcorder.capturer import screenshot_engine
@@ -1485,7 +1573,7 @@ class Desktop(QWidget):
 
                 self.window_manager.open_app(
                     app_id="vitre-screcorder",
-                    title=_("Ekran Kaydedici"),
+                    title=_("Screen Recorder"),
                     content_factory=lambda: create_scsaver_widget(),
                     icon_name="camera-video",
                     initial_size=QSize(780, 560),
@@ -1578,6 +1666,26 @@ class Desktop(QWidget):
                 content_factory=lambda: create_drivers_widget(),
                 icon_name="driver",
                 initial_size=QSize(1120, 680)
+            )
+            return True
+        elif "photos" in clean_id or "image-viewer" in clean_id:
+            from src.vitre_photos.window import create_photos_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-photos",
+                title=_("Photos"),
+                content_factory=lambda: create_photos_widget(),
+                icon_name="image",
+                initial_size=QSize(1120, 720)
+            )
+            return True
+        elif "videos" in clean_id or "video-player" in clean_id:
+            from src.vitre_videos.window import create_videos_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-videos",
+                title=_("Videos"),
+                content_factory=lambda: create_videos_widget(),
+                icon_name="video",
+                initial_size=QSize(1120, 700)
             )
             return True
         elif "screcorder" in clean_id or "scsaver" in clean_id or "recorder" in clean_id:

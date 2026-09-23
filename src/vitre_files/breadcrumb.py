@@ -166,7 +166,7 @@ class BreadcrumbBar(QFrame):
             
             # If home, add home icon
             if i == 0 and is_in_home:
-                btn.setIcon(SvgIconHelper.fixed_icon("home", "#38bdf8" if mode == "dark" else "#0284c7", 12))
+                btn.setIcon(SvgIconHelper.fixed_icon("home", "#0f172a" if is_light else "#e2e8f0", 12))
                 btn.setIconSize(QSize(12, 12))
 
             # Is active current dir

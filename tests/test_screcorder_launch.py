@@ -124,6 +124,40 @@ class TestScrecorderDesktopLaunch(unittest.TestCase):
         self.assertIsNotNone(QApplication.instance())
         self.assertEqual(QApplication.instance().applicationName(), "Vitre Shell")
 
+    def test_screenshot_image_file_opens_photos_not_screcorder(self):
+        """Verifies opening a screenshot image path opens Photos, NOT Screen Recorder HUD."""
+        # Clean any existing HUD
+        self.tearDown()
+        
+        # Test command with 'screenshot' in the path
+        test_path = "/home/user/Pictures/Screenshots/Screenshot_2026-09-23_220000.png"
+        res = self.desktop.open_embedded_app(f"vitre-photos '{test_path}'")
+        self.assertTrue(res)
+
+        # ScsaverHudBar MUST NOT be opened or visible
+        hud = self._find_hud()
+        if hud:
+            self.assertFalse(hud.isVisible(), "ScsaverHudBar must NOT be visible when opening an image")
+
+        # Vitre Photos window MUST be in window_manager
+        photos_windows = self.desktop.window_manager.get_windows_for_app("vitre-photos")
+        self.assertGreater(len(photos_windows), 0, "vitre-photos window container must be created")
+
+    def test_direct_image_path_opens_photos(self):
+        """Verifies opening a direct image path (e.g. from file association) opens Photos."""
+        self.tearDown()
+        test_path = "C:/Users/test/Pictures/Screenshots/test_recorder_image.png"
+        res = self.desktop.open_embedded_app(test_path)
+        self.assertTrue(res)
+
+        hud = self._find_hud()
+        if hud:
+            self.assertFalse(hud.isVisible(), "ScsaverHudBar must NOT be visible for direct image path")
+
+        photos_windows = self.desktop.window_manager.get_windows_for_app("vitre-photos")
+        self.assertGreater(len(photos_windows), 0, "vitre-photos window container must be created")
+
 
 if __name__ == "__main__":
     unittest.main()
+

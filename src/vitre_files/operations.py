@@ -1082,6 +1082,22 @@ class FileOperations(QObject):
                 return str(val)
         except Exception:
             pass
+
+        DEFAULT_VITRE_EXT_MAP = {
+            "png": "vitre-photos",
+            "jpg": "vitre-photos",
+            "jpeg": "vitre-photos",
+            "webp": "vitre-photos",
+            "bmp": "vitre-photos",
+            "gif": "vitre-photos",
+            "svg": "vitre-photos",
+            "ico": "vitre-photos",
+            "tiff": "vitre-photos",
+            "tif": "vitre-photos",
+            "jfif": "vitre-photos",
+        }
+        if ext in DEFAULT_VITRE_EXT_MAP:
+            return DEFAULT_VITRE_EXT_MAP[ext]
         return None
 
     @classmethod
@@ -1215,6 +1231,25 @@ class FileOperations(QObject):
             # 3. Custom Vitre Association
             custom_target = cls.get_file_association(p_res)
             if custom_target:
+                # If launching inside Vitre Desktop Shell, use open_embedded_app
+                desktop = None
+                if parent:
+                    desktop = parent.window() if hasattr(parent, "window") else parent
+                if not desktop and bridge and hasattr(bridge, "desktop"):
+                    desktop = getattr(bridge, "desktop", None)
+                if not desktop:
+                    try:
+                        from PySide6.QtWidgets import QApplication
+                        for top_w in QApplication.topLevelWidgets():
+                            if hasattr(top_w, "open_embedded_app"):
+                                desktop = top_w
+                                break
+                    except Exception:
+                        pass
+                if desktop and hasattr(desktop, "open_embedded_app") and custom_target == "vitre-photos":
+                    if desktop.open_embedded_app(f"vitre-photos '{p_res}'"):
+                        return True
+
                 file_arg = f'"{p_res}"' if sys.platform == "win32" else f"'{p_res}'"
                 cmd = custom_target
                 for ph in ("%f", "%F", "%u", "%U"):

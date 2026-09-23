@@ -179,9 +179,9 @@ class ScsaverContentWidget(QWidget):
 
         title_vbox = QVBoxLayout()
         title_vbox.setSpacing(2)
-        self.title_lbl = QLabel(_("Ekran Kaydedici"))
+        self.title_lbl = QLabel(_("Screen Recorder"))
         # Theme-aware will be set in _apply_theme
-        self.sub_lbl = QLabel(_("Ekran videosu ve yüksek kaliteli ekran görüntüsü alma aracı"))
+        self.sub_lbl = QLabel(_("Capture screen videos and high-quality screenshots"))
         title_vbox.addWidget(self.title_lbl)
         title_vbox.addWidget(self.sub_lbl)
         header.addLayout(title_vbox, 1)
@@ -241,7 +241,7 @@ class ScsaverContentWidget(QWidget):
         self.radio_shot_full = QRadioButton(_("Full Screen"))
         self.radio_shot_full.setChecked(True)
         self.radio_shot_full.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
-        self.radio_shot_area = QRadioButton(_("Seçili Alan (Sağ Tık / Kırpma)"))
+        self.radio_shot_area = QRadioButton(_("Selected Area (Right Click / Crop)"))
         self.radio_shot_area.setStyleSheet("color: #f1f5f9; font-size: 12.5px;")
         row_area.addWidget(lbl_area)
         row_area.addSpacing(12)
@@ -252,7 +252,7 @@ class ScsaverContentWidget(QWidget):
 
         # Delay option
         row_delay = QHBoxLayout()
-        self.lbl_delay = QLabel(_("Gecikme:"))
+        self.lbl_delay = QLabel(_("Delay:"))
         lbl_delay = self.lbl_delay
         lbl_delay.setStyleSheet("font-weight: 600; color: #cbd5e1; font-size: 13px;")
         self.radio_delay_0 = QRadioButton(_("None (Instant)"))
@@ -762,9 +762,9 @@ class ScsaverContentWidget(QWidget):
         """Live retranslate without rebuilding layout (consistent with other apps)."""
         try:
             if hasattr(self, 'title_lbl'):
-                self.title_lbl.setText(_("Ekran Kaydedici"))
+                self.title_lbl.setText(_("Screen Recorder"))
             if hasattr(self, 'sub_lbl'):
-                self.sub_lbl.setText(_("Ekran videosu ve yüksek kaliteli ekran görüntüsü alma aracı"))
+                self.sub_lbl.setText(_("Capture screen videos and high-quality screenshots"))
             if hasattr(self, 'btn_open_pics'):
                 self.btn_open_pics.setText(_("Pictures"))
             if hasattr(self, 'btn_open_vids'):
@@ -778,9 +778,9 @@ class ScsaverContentWidget(QWidget):
             if hasattr(self, 'radio_shot_full'):
                 self.radio_shot_full.setText(_("Full Screen"))
             if hasattr(self, 'radio_shot_area'):
-                self.radio_shot_area.setText(_("Seçili Alan (Sağ Tık / Kırpma)"))
+                self.radio_shot_area.setText(_("Selected Area (Right Click / Crop)"))
             if hasattr(self, 'lbl_delay'):
-                self.lbl_delay.setText(_("Gecikme:"))
+                self.lbl_delay.setText(_("Delay:"))
             if hasattr(self, 'radio_delay_0'):
                 self.radio_delay_0.setText(_("None (Instant)"))
             if hasattr(self, 'radio_delay_3'):
@@ -809,7 +809,7 @@ class ScsaverContentWidget(QWidget):
             try:
                 win = self.window()
                 if win:
-                    win.setWindowTitle(_("Ekran Kaydedici"))
+                    win.setWindowTitle(_("Screen Recorder"))
             except Exception:
                 pass
             # Recent list empty text will be updated on next refresh
@@ -827,7 +827,7 @@ class ScsaverMainWindow(QMainWindow):
     """Standalone main window for vitre-scsaver."""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(_("Ekran Kaydedici"))
+        self.setWindowTitle(_("Screen Recorder"))
         self.setWindowIcon(QIcon(SvgIconHelper.pixmap("camera-video", "#38bdf8", 32)))
         self.resize(720, 520)
 
@@ -859,7 +859,7 @@ class ScsaverMainWindow(QMainWindow):
 
     def _on_language_changed(self, *args, **kwargs):
         try:
-            self.setWindowTitle(_("Ekran Kaydedici"))
+            self.setWindowTitle(_("Screen Recorder"))
         except Exception:
             pass
         try:

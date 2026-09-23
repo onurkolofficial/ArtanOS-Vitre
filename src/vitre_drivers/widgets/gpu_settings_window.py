@@ -132,7 +132,7 @@ class GpuSettingsContent(QWidget):
         # 4. Vendor specific
         if self.vendor == GpuVendor.NVIDIA:
             g4, l4 = group("NVIDIA", _("Custom settings"))
-            self.chk_gflex = QCheckBox("G-Sync / FreeSync uyumlu", g4)
+            self.chk_gflex = QCheckBox(_("G-Sync / FreeSync Compatible"), g4)
             l4.addWidget(self.chk_gflex)
             self.btn_nvidia = QPushButton(_("Open nvidia-settings"), g4)
             self.btn_nvidia.setFixedHeight(30)
@@ -152,7 +152,7 @@ class GpuSettingsContent(QWidget):
             v.addWidget(g4)
         elif self.vendor == GpuVendor.INTEL:
             g4, l4 = group("Intel", _("Custom settings"))
-            self.chk_vaapi = QCheckBox("VA-API donanım hızlandırma", g4)
+            self.chk_vaapi = QCheckBox(_("VA-API Hardware Acceleration"), g4)
             self.chk_vaapi.setChecked(True)
             l4.addWidget(self.chk_vaapi)
             v.addWidget(g4)
@@ -242,6 +242,12 @@ class GpuSettingsContent(QWidget):
         self.lbl_title.setText(_("Graphics Settings"))
         self.btn_close.setText(_("Close"))
         self.btn_apply.setText(_("Apply"))
+        if hasattr(self, "chk_gflex"):
+            self.chk_gflex.setText(_("G-Sync / FreeSync Compatible"))
+        if hasattr(self, "btn_nvidia"):
+            self.btn_nvidia.setText(_("Open nvidia-settings"))
+        if hasattr(self, "chk_vaapi"):
+            self.chk_vaapi.setText(_("VA-API Hardware Acceleration"))
 
 
 class GpuSettingsWindow(QFrame):

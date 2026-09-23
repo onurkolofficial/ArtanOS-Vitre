@@ -318,7 +318,8 @@ class PlacesSidebar(QFrame):
         self._current_path = path.resolve()
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
-        btn_active_col = "#0284c7" if is_light else "#38bdf8"
+        icon_active_col = "#0f172a" if is_light else "#ffffff"
+        icon_inactive_col = "#64748b" if is_light else "#cbd5e1"
         for loc_id, btn in self._nav_buttons.items():
             btn_path_str = btn.property("location_path")
             is_active = False
@@ -331,7 +332,7 @@ class PlacesSidebar(QFrame):
             btn.style().unpolish(btn)
             btn.style().polish(btn)
             icon_name = btn.property("icon_name") or "folder"
-            icon_col = btn_active_col if is_active else ("#475569" if is_light else "#cbd5e1")
+            icon_col = icon_active_col if is_active else icon_inactive_col
             btn.setIcon(SvgIconHelper.fixed_icon(icon_name, icon_col, 15))
             btn.update()
 
@@ -344,12 +345,14 @@ class PlacesSidebar(QFrame):
         sb_bg = "rgba(255, 255, 255, 0.40)" if is_light else "rgba(15, 23, 42, 0.35)"
         sb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         hdr_col = "#475569" if is_light else "rgba(255, 255, 255, 0.45)"
-        btn_col = "#1e293b" if is_light else "rgba(255, 255, 255, 0.85)"
-        btn_hover_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.08)"
+        btn_col = "#475569" if is_light else "#94a3b8"
+        btn_hover_bg = "rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"
         btn_hover_border = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.12)"
-        btn_active_bg = "rgba(2, 132, 199, 0.12)" if is_light else "rgba(56, 189, 248, 0.16)"
-        btn_active_border = "rgba(2, 132, 199, 0.30)" if is_light else "rgba(56, 189, 248, 0.38)"
-        btn_active_col = "#0284c7" if is_light else "#38bdf8"
+        btn_active_bg = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.12)"
+        btn_active_border = "rgba(0, 0, 0, 0.14)" if is_light else "rgba(255, 255, 255, 0.20)"
+        btn_active_col = "#0f172a" if is_light else "#ffffff"
+        icon_active_col = "#0f172a" if is_light else "#ffffff"
+        icon_inactive_col = "#64748b" if is_light else "#cbd5e1"
 
         self.setStyleSheet(f"""
             QFrame#filesSidebar {{
@@ -393,7 +396,7 @@ class PlacesSidebar(QFrame):
             QPushButton#sidebarNavBtn[drag_over="true"] {{
                 color: {btn_active_col};
                 background-color: {btn_active_bg};
-                border: 1.5px dashed {btn_active_col};
+                border: 1.5px dashed rgba(255, 255, 255, 0.40);
             }}
         """)
 
@@ -401,6 +404,6 @@ class PlacesSidebar(QFrame):
         for loc_id, btn in self._nav_buttons.items():
             icon_name = btn.property("icon_name") or "folder"
             is_active = (btn.property("active") is True)
-            icon_col = btn_active_col if is_active else ("#475569" if is_light else "#cbd5e1")
+            icon_col = icon_active_col if is_active else icon_inactive_col
             btn.setIcon(SvgIconHelper.fixed_icon(icon_name, icon_col, 15))
             btn.setIconSize(QSize(15, 15))

@@ -120,7 +120,7 @@ class TestListModeDoubleClickAndScsaverIcon(unittest.TestCase):
         scsaver_app = next((a for a in apps_manager.apps if a.get("id") in ("vitre-screcorder", "vitre-scsaver")), None)
         if scsaver_app:
             self.assertEqual(scsaver_app.get("icon"), "camera-video")
-            self.assertIn("Ekran Kaydedici", scsaver_app.get("name"))
+            self.assertTrue("Ekran Kaydedici" in scsaver_app.get("name") or "Screen Recorder" in scsaver_app.get("name"))
 
 if __name__ == "__main__":
     unittest.main()

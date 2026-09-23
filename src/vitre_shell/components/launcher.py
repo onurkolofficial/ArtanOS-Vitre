@@ -50,7 +50,7 @@ class AppPropertiesDialog(QVitreDialog):
         exec_cmd = app.get("exec", "")
         path_str = app.get("path", "")
         app_id = app.get("id", "")
-        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitre-sysman")
+        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitre-sysman", "vitre-photos")
 
         # Header with App Icon, Name, and Comment
         header = QHBoxLayout()
@@ -1231,8 +1231,8 @@ class Launcher(QWidget):
     def _update_container_geometry(self):
         if self.width() <= 0 or self.height() <= 0:
             return
-        avail_w = self.width()
-        avail_h = self.height()
+        avail_w = max(200, self.width())
+        avail_h = max(200, self.height())
         wrap = getattr(self, "_wrap_lay", None) or self._center_wrap.layout()
         if self._fullscreen:
             self.container.setMinimumSize(avail_w, avail_h)
@@ -1260,8 +1260,8 @@ class Launcher(QWidget):
                 top_y = (tp.geometry().bottom() + 8) if (tp is not None and tp.geometry().height() > 0) else (self.theme.panel_height + 14)
                 left_x = (tp.geometry().left() + 8) if (tp is not None and tp.geometry().width() > 0) else 16
 
-                dlg_w = min(840, avail_w - 32)
-                dlg_h = min(540, avail_h - top_y - 24)
+                dlg_w = max(200, min(840, avail_w - 32))
+                dlg_h = max(200, min(540, avail_h - top_y - 24))
                 self.container.setMinimumSize(dlg_w, dlg_h)
                 self.container.setMaximumSize(dlg_w, dlg_h)
 
@@ -1269,7 +1269,12 @@ class Launcher(QWidget):
                 y = max(8, min(top_y, avail_h - dlg_h - 8))
 
                 wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-                wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
+                wrap.setContentsMargins(
+                    max(0, x),
+                    max(0, y),
+                    max(0, avail_w - x - dlg_w),
+                    max(0, avail_h - y - dlg_h)
+                )
                 self._target_container_pos = QPoint(x, y)
                 self._anchored_top = True
             else:
@@ -1279,8 +1284,8 @@ class Launcher(QWidget):
                 bot_y_offset = bot_panel_h + 16
                 left_x = (bp.geometry().left() + 8) if (bp is not None and bp.geometry().width() > 0) else 16
 
-                dlg_w = min(840, avail_w - 32)
-                dlg_h = min(540, avail_h - bot_y_offset - 24)
+                dlg_w = max(200, min(840, avail_w - 32))
+                dlg_h = max(200, min(540, avail_h - bot_y_offset - 24))
                 self.container.setMinimumSize(dlg_w, dlg_h)
                 self.container.setMaximumSize(dlg_w, dlg_h)
 
@@ -1289,7 +1294,12 @@ class Launcher(QWidget):
                 y = max(8, min(y, avail_h - dlg_h - bot_y_offset))
 
                 wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-                wrap.setContentsMargins(x, y, avail_w - x - dlg_w, avail_h - y - dlg_h)
+                wrap.setContentsMargins(
+                    max(0, x),
+                    max(0, y),
+                    max(0, avail_w - x - dlg_w),
+                    max(0, avail_h - y - dlg_h)
+                )
                 self._target_container_pos = QPoint(x, y)
                 self._anchored_top = False
 

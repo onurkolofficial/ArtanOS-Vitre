@@ -15,20 +15,20 @@ class DriversSidebar(QWidget):
     category_selected = Signal(str)
 
     ITEMS = [
-        ("overview", "Genel Bakış", "activity"),
-        ("updater", "Güncelleyici", "download"),
-        ("graphics", "Grafik Kartları", "gpu"),
-        ("network", "Ağ", "wifi"),
-        ("audio", "Ses", "volume_high"),
+        ("overview", "Overview", "activity"),
+        ("updater", "Updater", "download"),
+        ("graphics", "Graphics Cards", "gpu"),
+        ("network", "Network Devices", "wifi"),
+        ("audio", "Audio Devices", "volume_high"),
         ("bluetooth", "Bluetooth", "bluetooth"),
-        ("processor", "İşlemci", "cpu"),
-        ("storage", "Depolama", "harddrive"),
-        ("monitors", "Monitörler", "display"),
-        ("mouse_keyboard", "Fare ve Klavye", "keyboard"),
-        ("camera", "Kamera", "camera"),
-        ("power", "Güç", "battery"),
+        ("processor", "Processor", "cpu"),
+        ("storage", "Storage", "harddrive"),
+        ("monitors", "Monitors", "display"),
+        ("mouse_keyboard", "Mouse and Keyboard", "keyboard"),
+        ("camera", "Camera", "camera"),
+        ("power", "Power", "battery"),
         ("usb", "USB", "usb"),
-        ("other", "Diğer Aygıtlar", "harddrive"),
+        ("other", "Other Devices", "harddrive"),
     ]
 
     def __init__(self, theme=None, parent=None):
@@ -144,7 +144,7 @@ class DriversSidebar(QWidget):
         total_updates = int(self._counts.get("_updates", 0))
         try:
             if total_updates > 0:
-                self.footer_sub.setText(_(f"{total_updates} güncelleme mevcut"))
+                self.footer_sub.setText(_("{n} updates available").format(n=total_updates))
             else:
                 self.footer_sub.setText(_("Drivers up to date"))
         except Exception:

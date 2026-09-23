@@ -372,7 +372,7 @@ class DriversContentWidget(QWidget):
         # Confirm — simplified: direct run (QVitreAlert question kept for compat)
         try:
             from src.vitre_shell.qvitre.alert import QVitreAlert
-            QVitreAlert.question(self, _("Remove driver?"), _(f"{pkg} kaldırılacak. Devam edilsin mi?"), theme=self.theme, movable=True)
+            QVitreAlert.question(self, _("Remove driver?"), _("{pkg} will be removed. Do you want to continue?").format(pkg=pkg), theme=self.theme, movable=True)
         except Exception:
             pass
         if self.stack.currentIndex() == 14 and getattr(self.view_driver_detail, "_entry", None) is not None and getattr(self.view_driver_detail._entry, "id", None) == eid:
@@ -472,7 +472,7 @@ class DriversContentWidget(QWidget):
             pass
         self.view_updater.set_busy(True)
         # ensure updater log shows start
-        self.view_updater.append_log(f"[…] {action} — {pkg} başlıyor...")
+        self.view_updater.append_log(f"[…] {action} — {pkg} " + _("starting..."))
         worker = OperationWorker(pkg, action, self)
         self._op_worker = worker
         worker.progress.connect(self.view_updater.append_log)
@@ -502,7 +502,7 @@ class DriversContentWidget(QWidget):
         def do_check():
             self.refresh_drivers()
             cnt = sum(1 for e in self.entries if e.status == "update_available")
-            self.view_updater.append_log(_(f"{cnt} güncelleme bulundu.") if cnt else _("All drivers are up to date."))
+            self.view_updater.append_log(_("{cnt} updates found.").format(cnt=cnt) if cnt else _("All drivers are up to date."))
             self.view_updater.set_progress(100 if cnt >= 0 else 100)
             # finish after short delay to show 100%
             QTimer.singleShot(400, lambda: (self.view_updater.finish_operation(True, _("Check completed.")), self._set_sidebar_enabled(True)))
@@ -527,7 +527,7 @@ class DriversContentWidget(QWidget):
         except Exception:
             pass
         self.view_updater.set_busy(True)
-        self.view_updater.append_log(_(f"{len(updatable)} paket güncellenecek..."))
+        self.view_updater.append_log(_("{n} packages will be updated...").format(n=len(updatable)))
         total = len(updatable)
         # sequential processing
         idx = {"i": 0}
@@ -864,7 +864,7 @@ class _DetailsDialog(QDialog):
         row(_("Device"), entry.name)
         row(_("Vendor"), entry.vendor)
         row(_("Category"), entry.category)
-        row("PCI", entry.pci_addr or "—")
+        row(_("PCI"), entry.pci_addr or "—")
         row(_("Device ID"), entry.device_id or "—")
         row(_("Driver"), entry.current_driver or "—")
         row(_("Package"), entry.package or "—")

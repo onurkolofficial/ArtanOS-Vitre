@@ -19,6 +19,14 @@ DEFAULT_DOMAIN = "vitre"
 # Languages written right-to-left
 RTL_LANGUAGES = {"ar", "he", "fa", "ur"}
 
+# Backward compatibility: legacy Turkish keys mapped to standard English keys
+_LEGACY_KEY_ALIASES = {
+    "Ekran Kaydedici": "Screen Recorder",
+    "Gecikme:": "Delay:",
+    "Hafif": "Light",
+    "Yeni Cihaz Ara": "Search for Devices",
+}
+
 
 class LocaleManager:
     """
@@ -186,6 +194,9 @@ class LocaleManager:
         """
         if not key:
             return ""
+
+        # Map legacy Turkish keys to standard English keys
+        key = _LEGACY_KEY_ALIASES.get(key, key)
 
         trans = self._find_translation(self._lang)
         result = trans.gettext(key)

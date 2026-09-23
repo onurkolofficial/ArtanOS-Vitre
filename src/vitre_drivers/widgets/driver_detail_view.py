@@ -19,71 +19,71 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 
-# 1-2 örnek ayar tanımı (test için, gerçek donanımda uygulanabilir)
+# 1-2 sample settings definition (for testing, can be applied on real hardware)
 _CATEGORY_SAMPLE_SETTINGS = {
     "graphics": [
-        ("combo", "Çözünürlük", ["1920×1080", "2560×1440", "3840×2160", "Otomatik"]),
-        ("check", "Donanım Hızlandırma", True),
+        ("combo", "Resolution", ["1920×1080", "2560×1440", "3840×2160", "Automatic"]),
+        ("check", "Hardware Acceleration", True),
     ],
     "network": [
-        ("check", "Güç Tasarrufu (WoWLAN)", False),
-        ("combo", "Bant Tercihi", ["Otomatik", "2.4 GHz", "5 GHz", "6 GHz"]),
+        ("check", "Power Saving (WoWLAN)", False),
+        ("combo", "Band Preference", ["Automatic", "2.4 GHz", "5 GHz", "6 GHz"]),
     ],
     "audio": [
-        ("combo", "Örnekleme Hızı", ["44.1 kHz", "48 kHz", "96 kHz"]),
-        ("check", "Gürültü Engelleme", True),
+        ("combo", "Sample Rate", ["44.1 kHz", "48 kHz", "96 kHz"]),
+        ("check", "Noise Cancellation", True),
     ],
     "bluetooth": [
-        ("check", "Görünürlük", True),
-        ("combo", "Güç Modu", ["Otomatik", "Dengeli", "Yüksek Performans"]),
+        ("check", "Discoverability", True),
+        ("combo", "Power Mode", ["Automatic", "Balanced", "High Performance"]),
     ],
     "processor": [
-        ("combo", "Güç Profili", ["Dengeli", "Performans", "Güç Tasarrufu"]),
+        ("combo", "Power Profile", ["Balanced", "Performance", "Power Saver"]),
         ("check", "Turbo Boost", True),
     ],
     "storage": [
-        ("check", "TRIM Etkin", True),
-        ("combo", "Güç Yönetimi (APM)", ["Kapalı", "Dengeli", "Agresif"]),
+        ("check", "TRIM Enabled", True),
+        ("combo", "Advanced Power Management (APM)", ["Off", "Balanced", "Aggressive"]),
     ],
     "monitors": [
-        ("combo", "Yenileme Hızı", ["60 Hz", "75 Hz", "120 Hz", "144 Hz"]),
-        ("check", "Gece Işığı", False),
+        ("combo", "Refresh Rate", ["60 Hz", "75 Hz", "120 Hz", "144 Hz"]),
+        ("check", "Night Light", False),
     ],
     "mouse_keyboard": [
-        ("combo", "Hassasiyet", ["Düşük", "Orta", "Yüksek", "Çok Yüksek"]),
-        ("check", "Tuş Tekrarı", True),
+        ("combo", "Sensitivity", ["Low", "Medium", "High", "Very High"]),
+        ("check", "Key Repeat", True),
     ],
     "camera": [
-        ("combo", "Çözünürlük", ["720p", "1080p", "1440p", "Otomatik"]),
-        ("check", "Otomatik Odak", True),
+        ("combo", "Resolution", ["720p", "1080p", "1440p", "Automatic"]),
+        ("check", "Auto Focus", True),
     ],
     "power": [
-        ("combo", "Batarya Eşiği", ["%80", "%90", "%100", "Özel"]),
-        ("check", "Hızlı Şarj", False),
+        ("combo", "Battery Threshold", ["80%", "90%", "100%", "Custom"]),
+        ("check", "Fast Charging", False),
     ],
     "usb": [
-        ("check", "Otomatik Askıya Alma", False),
-        ("combo", "Güç Limiti", ["500 mA", "900 mA", "1500 mA", "Otomatik"]),
+        ("check", "Auto Suspend", False),
+        ("combo", "Power Limit", ["500 mA", "900 mA", "1500 mA", "Automatic"]),
     ],
     "other": [
-        ("check", "Uyumluluk Modu", False),
-        ("combo", "Sürücü Kaynağı", ["Açık Kaynak", "Kapalı Kaynak", "Otomatik"]),
+        ("check", "Compatibility Mode", False),
+        ("combo", "Driver Source", ["Open Source", "Proprietary", "Automatic"]),
     ],
 }
 
 _CATEGORY_TITLES = {
-    "graphics": "Grafik Kartları",
-    "network": "Ağ Aygıtları",
-    "audio": "Ses Aygıtları",
+    "graphics": "Graphics Cards",
+    "network": "Network Devices",
+    "audio": "Audio Devices",
     "bluetooth": "Bluetooth",
-    "processor": "İşlemci",
-    "storage": "Depolama",
-    "monitors": "Monitörler",
-    "mouse_keyboard": "Fare ve Klavye",
-    "camera": "Kamera",
-    "power": "Güç",
+    "processor": "Processor",
+    "storage": "Storage",
+    "monitors": "Monitors",
+    "mouse_keyboard": "Mouse and Keyboard",
+    "camera": "Camera",
+    "power": "Power",
     "usb": "USB",
-    "other": "Diğer Aygıtlar",
+    "other": "Other Devices",
 }
 
 
@@ -96,10 +96,10 @@ def _category_title(cat: str) -> str:
 
 
 STATUS_META = {
-    "active": ("#10b981", "Aktif"),
-    "update_available": ("#f59e0b", "Güncelleme Var"),
-    "missing": ("#ef4444", "Eksik"),
-    "error": ("#ef4444", "Hata"),
+    "active": ("#10b981", "Active"),
+    "update_available": ("#f59e0b", "Update Available"),
+    "missing": ("#ef4444", "Missing"),
+    "error": ("#ef4444", "Error"),
 }
 
 
@@ -593,7 +593,7 @@ class DriverDetailView(QWidget):
         self.progress_bar.setValue(0)
         self.lbl_progress_pct.setText("%0")
         self.log_view.clear()
-        self.log_view.append(f"[…] {action} — {package} başlıyor...")
+        self.log_view.append(f"[…] {action} — {package} " + _("starting..."))
         self._operation_running = True
         self.btn_back.setEnabled(False)
         self.btn_back.setToolTip(_("You cannot go back while the operation is in progress."))
@@ -843,7 +843,7 @@ class DriverDetailView(QWidget):
             except Exception:
                 pass
         # row keys
-        keys_device = [_("Device"), _("Vendor"), _("Category"), "PCI", _("Device ID"), _("Open Source"), _("Description")]
+        keys_device = [_("Device"), _("Vendor"), _("Category"), _("PCI"), _("Device ID"), _("Open Source"), _("Description")]
         for (lk, _), k in zip(self._row_widgets_device, keys_device):
             try:
                 lk.setText(k)

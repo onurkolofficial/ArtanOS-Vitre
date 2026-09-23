@@ -390,10 +390,17 @@ class QVitreFileDialog(QVitreDialog):
         self.select_folder = select_folder
         self.selected_path: Optional[str] = None
 
-        # Parse directory
-        if not directory or not os.path.exists(directory):
-            directory = str(Path.home())
-        self.current_dir = Path(directory).resolve()
+        # Parse directory and optional pre-selected filename
+        self._init_filename = ""
+        if directory and os.path.exists(directory):
+            p_dir = Path(directory).resolve()
+            if p_dir.is_file():
+                self._init_filename = p_dir.name
+                self.current_dir = p_dir.parent
+            else:
+                self.current_dir = p_dir
+        else:
+            self.current_dir = Path.home().resolve()
 
         # Parse filters
         self.filter_str = filter_str
@@ -475,7 +482,7 @@ class QVitreFileDialog(QVitreDialog):
         lbl_fn.setStyleSheet("font-size: 13px; font-weight: 500;")
         bottom_row.addWidget(lbl_fn)
 
-        self.fn_edit = QLineEdit()
+        self.fn_edit = QLineEdit(self._init_filename)
         self.fn_edit.setFixedHeight(34)
         self.fn_edit.setPlaceholderText(_("File name..."))
         self.fn_edit.returnPressed.connect(self._confirm_selection)
@@ -489,6 +496,7 @@ class QVitreFileDialog(QVitreDialog):
         self.combo_filter.setFixedHeight(34)
         for f in raw_filters:
             self.combo_filter.addItem(f)
+        self._parsed_exts = self._parse_filter_extensions(raw_filters[0])
         self.combo_filter.currentIndexChanged.connect(self._on_filter_changed)
         bottom_row.addWidget(self.combo_filter)
 
@@ -643,7 +651,14 @@ class QVitreFileDialog(QVitreDialog):
         if not fn:
             return
         target = self.current_dir / fn
-        if self.save_mode or target.exists():
+        if self.save_mode:
+            if not target.suffix and self._parsed_exts:
+                target = target.with_suffix(self._parsed_exts[0])
+            self.selected_path = str(target)
+            self.file_selected.emit(self.selected_path)
+            self.accept()
+            return
+        elif target.exists():
             self.selected_path = str(target)
             self.file_selected.emit(self.selected_path)
             self.accept()
@@ -721,6 +736,8 @@ class QVitreFileDialog(QVitreDialog):
     ) -> Tuple[str, str]:
         """Convenience method matching QFileDialog.getOpenFileName signature."""
         theme = getattr(parent, "theme", None)
+        if not theme and parent and hasattr(parent, "window"):
+            theme = getattr(parent.window(), "theme", None)
         dlg = cls(parent=parent, title=title or _("Select File"), directory=directory, filter_str=filter_str, save_mode=False, theme=theme)
         if dlg.exec() == QDialog.Accepted and dlg.selected_path:
             return (dlg.selected_path, filter_str)
@@ -736,6 +753,8 @@ class QVitreFileDialog(QVitreDialog):
     ) -> Tuple[str, str]:
         """Convenience method matching QFileDialog.getSaveFileName signature."""
         theme = getattr(parent, "theme", None)
+        if not theme and parent and hasattr(parent, "window"):
+            theme = getattr(parent.window(), "theme", None)
         dlg = cls(parent=parent, title=title or _("Save File"), directory=directory, filter_str=filter_str, save_mode=True, theme=theme)
         if dlg.exec() == QDialog.Accepted and dlg.selected_path:
             return (dlg.selected_path, filter_str)
@@ -750,6 +769,8 @@ class QVitreFileDialog(QVitreDialog):
     ) -> str:
         """Convenience method matching QFileDialog.getExistingDirectory signature."""
         theme = getattr(parent, "theme", None)
+        if not theme and parent and hasattr(parent, "window"):
+            theme = getattr(parent.window(), "theme", None)
         dlg = cls(parent=parent, title=title or _("Select Folder"), directory=directory, filter_str="", save_mode=False, select_folder=True, theme=theme)
         if dlg.exec() == QDialog.Accepted and dlg.selected_path:
             return dlg.selected_path
