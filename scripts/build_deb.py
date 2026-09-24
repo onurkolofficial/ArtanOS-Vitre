@@ -278,6 +278,21 @@ PACKAGES = [
             ("config/bin/vitre-notepad", "usr/bin", True),
         ],
     },
+    {
+        "name": "vitre-calculator",
+        "section": "math",
+        "summary": "Vitre Calculator - Native Standard & Scientific Calculator",
+        "body": "Modern, fast, and feature-rich PySide6 calculator for Artan Linux. "
+                "Provides Standard (normal) and Scientific (advanced) calculation modes, "
+                "memory operations, calculation history tape with instant recall, trigonometry, "
+                "logarithms, roots, powers, factorials, and frosted acrylic glass styling.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_calculator", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-calculator.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-calculator", "usr/bin", True),
+        ],
+    },
 ]
 
 

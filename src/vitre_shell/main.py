@@ -1527,6 +1527,25 @@ class Desktop(QWidget):
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
+        elif cmd_first in ("vitre-calculator", "calculator", "calc") or cmd_first.startswith("vitre-calculator") or "vitre-calculator" in clean_id or "calculator" in clean_id:
+            try:
+                from src.vitre_calculator.window import create_calculator_widget
+                self.window_manager.open_app(
+                    app_id="vitre-calculator",
+                    title=_("Calculator"),
+                    content_factory=lambda: create_calculator_widget(),
+                    icon_name="calculator",
+                    initial_size=QSize(380, 580),
+                    force_new=force_new
+                )
+            except Exception as e:
+                logger.error(f"Failed to open vitre-calculator: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
         elif cmd_first in ("vitre-photos", "photos", "image-viewer") or cmd_first.startswith("vitre-photos") or "vitre-photos" in clean_id or is_direct_img:
             target_path = None
             if is_direct_img and cmd_first not in ("vitre-photos", "photos", "image-viewer") and "vitre-photos" not in clean_id:
@@ -1725,6 +1744,16 @@ class Desktop(QWidget):
                 content_factory=lambda: create_notepad_widget(),
                 icon_name="notepad",
                 initial_size=QSize(960, 640)
+            )
+            return True
+        elif "calculator" in clean_id or "calc" in clean_id:
+            from src.vitre_calculator.window import create_calculator_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-calculator",
+                title=_("Calculator"),
+                content_factory=lambda: create_calculator_widget(),
+                icon_name="calculator",
+                initial_size=QSize(380, 580)
             )
             return True
         elif "videos" in clean_id or "video-player" in clean_id:

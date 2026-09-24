@@ -1,0 +1,13 @@
+#!/bin/sh
+# Vitre Calculator Executable Launcher
+if [ -d "/usr/lib/artan" ]; then
+    export PYTHONPATH="/usr/lib/artan:$PYTHONPATH"
+    exec python3 /usr/lib/artan/src/vitre_calculator/main.py "$@"
+elif [ -d "/usr/lib/vitre" ]; then
+    export PYTHONPATH="/usr/lib/vitre:$PYTHONPATH"
+    exec python3 /usr/lib/vitre/src/vitre_calculator/main.py "$@"
+else
+    DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+    export PYTHONPATH="$DIR:$PYTHONPATH"
+    exec python3 "$DIR/src/vitre_calculator/main.py" "$@"
+fi

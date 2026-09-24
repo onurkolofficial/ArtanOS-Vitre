@@ -264,6 +264,7 @@ class SvgIconHelper:
         "zap": '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "font": '<svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="4" x2="12" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="20" x2="15" y2="20" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "notepad": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="9" y1="13" x2="15" y2="13" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="17" x2="13" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "calculator": '<svg viewBox="0 0 24 24"><rect width="16" height="20" x="4" y="2" rx="3" fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2"/><line x1="8" x2="16" y1="6" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="16" x2="16" y1="14" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M8 18h.01M12 18h.01"/></svg>',
         "bold": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path fill="none" stroke="{stroke}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></svg>',
         "italic": '<svg viewBox="0 0 24 24"><line x1="19" y1="4" x2="10" y2="4" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/><line x1="14" y1="20" x2="5" y2="20" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/><line x1="15" y1="4" x2="9" y2="20" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/></svg>',
         "underline": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 3v7a6 6 0 0 0 12 0V3"/><line x1="4" y1="21" x2="20" y2="21" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -358,6 +359,11 @@ class SvgIconHelper:
 
     # Common aliases & Standard XDG Desktop icon mappings
     ALIASES = {
+        "vitre-calculator": "calculator",
+        "vitre_calculator": "calculator",
+        "calculator": "calculator",
+        "accessories-calculator": "calculator",
+        "calc": "calculator",
         "vitre-notepad": "notepad",
         "vitre_notepad": "notepad",
         "notepad": "notepad",
@@ -543,6 +549,7 @@ class SvgIconHelper:
 
     # Standard Freedesktop / XDG icon candidate names for system icon themes (e.g. Adwaita)
     SYSTEM_ICON_CANDIDATES = {
+        "calculator": ["accessories-calculator", "calc", "gnome-calculator", "kcalc", "calculator", "accessories-calculator-symbolic"],
         "folder": ["folder", "inode-directory", "folder-documents", "folder-symbolic"],
         "folder_plus": ["folder-new", "folder", "folder-new-symbolic"],
         "home": ["user-home", "go-home", "folder-home", "home", "user-home-symbolic"],
@@ -624,6 +631,7 @@ class SvgIconHelper:
                 "file_text": "#334155",
                 "file_plain": "#94a3b8",
                 "terminal": "#38bdf8",
+                "calculator": "#38bdf8",
                 "settings": "#38bdf8",
                 "trash": "#ef4444",
                 "zap": "#38bdf8",
