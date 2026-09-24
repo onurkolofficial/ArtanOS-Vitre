@@ -109,6 +109,7 @@ PACKAGES = [
             ("config/xdg/vitre-drivers.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-photos.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-videos.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-notepad.desktop", "usr/share/applications", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
             ("config/bin/vitre-terminal", "usr/bin", True),
@@ -119,6 +120,7 @@ PACKAGES = [
             ("config/bin/vitre-drivers", "usr/bin", True),
             ("config/bin/vitre-photos", "usr/bin", True),
             ("config/bin/vitre-videos", "usr/bin", True),
+            ("config/bin/vitre-notepad", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -259,6 +261,21 @@ PACKAGES = [
             ("src/vitre_videos", "usr/lib/artan/src", False),
             ("config/xdg/vitre-videos.desktop", "usr/share/applications", False),
             ("config/bin/vitre-videos", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-notepad",
+        "section": "editors",
+        "summary": "Vitre Notepad - Native Text Editor & Markdown Viewer",
+        "body": "Modern, fast, and feature-rich PySide6 text editor and Markdown viewer "
+                "for Artan Linux. Provides rich typography controls (bold, italic, underline, "
+                "font sizes, font families), real-time Markdown live preview, find and replace, "
+                "document statistics, word wrap, and clean export capabilities.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_notepad", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-notepad.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-notepad", "usr/bin", True),
         ],
     },
 ]

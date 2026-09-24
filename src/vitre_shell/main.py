@@ -1475,20 +1475,59 @@ class Desktop(QWidget):
             ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv",
             ".wmv", ".m4v", ".ts", ".ogv", ".3gp", ".mpg", ".mpeg"
         }
+        _TEXT_EXTS = {
+            ".txt", ".md", ".markdown", ".log", ".note", ".rst"
+        }
         cmd_tokens = app_id_or_exec.strip().split() if app_id_or_exec else []
         cmd_first = cmd_tokens[0].strip().strip("'").strip('"').lower() if cmd_tokens else ""
         is_direct_img = False
         is_direct_video = False
+        is_direct_text = False
         try:
             raw_path_cand = app_id_or_exec.strip().strip("'").strip('"')
             if any(raw_path_cand.lower().endswith(ext) for ext in _IMAGE_EXTS):
                 is_direct_img = True
             elif any(raw_path_cand.lower().endswith(ext) for ext in _VIDEO_EXTS):
                 is_direct_video = True
+            elif any(raw_path_cand.lower().endswith(ext) for ext in _TEXT_EXTS):
+                is_direct_text = True
         except Exception:
             pass
 
-        if cmd_first in ("vitre-photos", "photos", "image-viewer") or cmd_first.startswith("vitre-photos") or "vitre-photos" in clean_id or is_direct_img:
+        if cmd_first in ("vitre-notepad", "notepad", "text-editor") or cmd_first.startswith("vitre-notepad") or "vitre-notepad" in clean_id or is_direct_text:
+            target_path = None
+            if is_direct_text and cmd_first not in ("vitre-notepad", "notepad", "text-editor") and "vitre-notepad" not in clean_id:
+                cand_p = Path(raw_path_cand)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _TEXT_EXTS):
+                    target_path = cand_p
+            elif len(cmd_tokens) > 1:
+                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
+                cand_p = Path(cand_str)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _TEXT_EXTS):
+                    target_path = cand_p
+            elif Path(app_id_or_exec).exists():
+                target_path = Path(app_id_or_exec)
+
+            title_str = f"{target_path.name} - {_('Notepad')}" if target_path else _("Notepad")
+            try:
+                from src.vitre_notepad.window import create_notepad_widget
+                self.window_manager.open_app(
+                    app_id="vitre-notepad",
+                    title=title_str,
+                    content_factory=lambda: create_notepad_widget(initial_path=target_path),
+                    icon_name="notepad",
+                    initial_size=QSize(960, 640),
+                    force_new=force_new
+                )
+            except Exception as e:
+                logger.error(f"Failed to open vitre-notepad: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
+        elif cmd_first in ("vitre-photos", "photos", "image-viewer") or cmd_first.startswith("vitre-photos") or "vitre-photos" in clean_id or is_direct_img:
             target_path = None
             if is_direct_img and cmd_first not in ("vitre-photos", "photos", "image-viewer") and "vitre-photos" not in clean_id:
                 cand_p = Path(raw_path_cand)
@@ -1676,6 +1715,16 @@ class Desktop(QWidget):
                 content_factory=lambda: create_photos_widget(),
                 icon_name="image",
                 initial_size=QSize(1120, 720)
+            )
+            return True
+        elif "notepad" in clean_id or "text-editor" in clean_id:
+            from src.vitre_notepad.window import create_notepad_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-notepad",
+                title=_("Notepad"),
+                content_factory=lambda: create_notepad_widget(),
+                icon_name="notepad",
+                initial_size=QSize(960, 640)
             )
             return True
         elif "videos" in clean_id or "video-player" in clean_id:

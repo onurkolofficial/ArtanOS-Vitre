@@ -1095,6 +1095,12 @@ class FileOperations(QObject):
             "tiff": "vitre-photos",
             "tif": "vitre-photos",
             "jfif": "vitre-photos",
+            "txt": "vitre-notepad",
+            "md": "vitre-notepad",
+            "markdown": "vitre-notepad",
+            "log": "vitre-notepad",
+            "note": "vitre-notepad",
+            "rst": "vitre-notepad",
         }
         if ext in DEFAULT_VITRE_EXT_MAP:
             return DEFAULT_VITRE_EXT_MAP[ext]
@@ -1246,8 +1252,8 @@ class FileOperations(QObject):
                                 break
                     except Exception:
                         pass
-                if desktop and hasattr(desktop, "open_embedded_app") and custom_target == "vitre-photos":
-                    if desktop.open_embedded_app(f"vitre-photos '{p_res}'"):
+                if desktop and hasattr(desktop, "open_embedded_app") and custom_target in ("vitre-photos", "vitre-notepad"):
+                    if desktop.open_embedded_app(f"{custom_target} '{p_res}'"):
                         return True
 
                 file_arg = f'"{p_res}"' if sys.platform == "win32" else f"'{p_res}'"

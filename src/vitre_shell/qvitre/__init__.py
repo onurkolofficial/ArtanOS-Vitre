@@ -16,7 +16,7 @@ from .notification import QVitreNotification
 from .dropdown import QVitreDropDown
 from .selectbox import QVitreSelectBox, VitreSelectBox
 from .slider import QVitreSlider, VitreSlider
-from .dialog import QVitreDialog, QVitreFileDialog, QVitreDialogTitleBar
+from .dialog import QVitreDialog, QVitreFileDialog, QVitreColorDialog, QVitreDialogTitleBar
 from .animation import WidgetAnimator
 from .svgicons import SvgIconHelper, HAS_SVG
 from .scroll import enable_drag_scroll, enable_window_drag_scroll, DragScrollFilter
@@ -35,6 +35,7 @@ __all__ = [
     "VitreSlider",
     "QVitreDialog",
     "QVitreFileDialog",
+    "QVitreColorDialog",
     "QVitreDialogTitleBar",
     "WidgetAnimator",
     "SvgIconHelper",

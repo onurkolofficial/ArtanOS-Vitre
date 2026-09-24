@@ -461,6 +461,7 @@ class AppsManager:
             "vitre-scsaver": _("Screen Recorder"),
             "vitre-drivers": _("Driver Manager"),
             "vitre-photos": _("Photos"),
+            "vitre-notepad": _("Notepad"),
         }
         app_id = path.stem
         if stem_lower in system_app_names:
@@ -484,6 +485,7 @@ class AppsManager:
             "vitre-scsaver": _("Capture screen videos and high-quality screenshots"),
             "vitre-drivers": _("View, install and update hardware drivers"),
             "vitre-photos": _("View and edit photos and images"),
+            "vitre-notepad": _("Fast and lightweight text editor and Markdown viewer"),
         }
         if stem_lower in system_app_comments:
             comment = system_app_comments[stem_lower]
@@ -623,6 +625,15 @@ class AppsManager:
                 "category_display": _("Graphics")
             },
             {
+                "id": "vitre-notepad",
+                "name": _("Notepad"),
+                "exec": "vitre-notepad",
+                "icon": "notepad",
+                "comment": _("Fast and lightweight text editor and Markdown viewer"),
+                "category_key": "Utilities",
+                "category_display": _("Utilities")
+            },
+            {
                 "id": "vitre-videos",
                 "name": _("Videos"),
                 "exec": "vitre-videos",
@@ -727,6 +738,23 @@ class AppsManager:
             except Exception:
                 extra = []
             if _launch_python_script("src/vitre_terminal/main.py", extra, elevated=as_admin):
+                return True
+            if as_admin:
+                return self._launch_elevated(target_exec)
+
+        if target_stripped.startswith("vitre-notepad") or app_stripped.startswith("vitre-notepad"):
+            import shlex
+
+            try:
+                parts = shlex.split(target_exec, posix=(sys.platform != "win32"))
+                extra = parts[1:] if len(parts) > 1 and parts[0].startswith("vitre-notepad") else []
+            except Exception:
+                if " " in target_exec:
+                    raw_arg = target_exec.strip().split(" ", 1)[1].strip().strip("'").strip('"')
+                    extra = [raw_arg] if raw_arg else []
+                else:
+                    extra = []
+            if _launch_python_script("src/vitre_notepad/main.py", extra, elevated=as_admin):
                 return True
             if as_admin:
                 return self._launch_elevated(target_exec)

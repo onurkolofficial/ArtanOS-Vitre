@@ -18,7 +18,7 @@ from typing import Optional, Callable
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
     QGraphicsDropShadowEffect, QApplication, QSizePolicy, QScrollArea,
-    QLineEdit, QTextEdit, QPlainTextEdit
+    QLineEdit, QTextEdit, QPlainTextEdit, QAbstractScrollArea
 )
 from PySide6.QtCore import (
     Qt, QPoint, QSize, QRect, QRectF, Signal, QEvent,
@@ -586,7 +586,7 @@ class VitreTitleBar(QFrame):
                 self.container.restore(animate=False)
 
                 restored_w = self.container.width()
-                new_x = int(curr_pos.x() - (restored_w * ratio_x))
+                new_x = max(0, int(curr_pos.x() - (restored_w * ratio_x)))
                 new_y = max(0, curr_pos.y() - 15)
                 self.container.move(new_x, new_y)
                 self._container_start_pos = QPoint(new_x, new_y)
@@ -601,7 +601,7 @@ class VitreTitleBar(QFrame):
             top_panel = getattr(parent, "top_panel", None) if parent else None
             min_y = (top_panel.geometry().bottom() + 6) if (top_panel and top_panel.isVisible()) else 0
 
-            clamped_x = max(-self.container.width() + 100, min(new_pos.x(), parent_rect.width() - 100))
+            clamped_x = max(0, min(new_pos.x(), parent_rect.width() - 100))
             clamped_y = max(min_y, min(new_pos.y(), parent_rect.height() - 50))
 
             self.container.move(clamped_x, clamped_y)
@@ -1026,7 +1026,12 @@ class VitreWindowContainer(QWidget):
         self._install_focus_filter_recursive(widget)
 
         # Check if the content widget itself or its descendants manage their own scroll areas
-        has_internal_scroll = isinstance(widget, QScrollArea) or len(widget.findChildren(QScrollArea)) > 0
+        has_internal_scroll = (
+            isinstance(widget, (QScrollArea, QAbstractScrollArea))
+            or len(widget.findChildren(QAbstractScrollArea)) > 0
+            or getattr(widget, "has_internal_scroll", False)
+            or bool(widget.property("has_internal_scroll"))
+        )
         self._has_internal_scroll = has_internal_scroll
         if has_internal_scroll:
             self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1037,9 +1042,10 @@ class VitreWindowContainer(QWidget):
             self.scroll_area.horizontalScrollBar().setValue(0)
         else:
             self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-            self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+            self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             self.scroll_area.verticalScrollBar().setEnabled(True)
-            self.scroll_area.horizontalScrollBar().setEnabled(True)
+            self.scroll_area.horizontalScrollBar().setEnabled(False)
+            self.scroll_area.horizontalScrollBar().setValue(0)
 
         # Enable drag-scroll across window container and all nested QScrollAreas in the app
         enable_window_drag_scroll(widget)

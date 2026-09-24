@@ -19,7 +19,8 @@ from typing import Optional, List, Tuple, Union
 from PySide6.QtWidgets import (
     QDialog, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QLineEdit, QListWidget, QListWidgetItem, QSplitter,
-    QGraphicsDropShadowEffect, QApplication, QFileDialog, QComboBox
+    QGraphicsDropShadowEffect, QApplication, QFileDialog, QComboBox,
+    QSlider, QSpinBox, QGridLayout
 )
 from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, QEvent, QTimer
 from PySide6.QtGui import (
@@ -777,5 +778,362 @@ class QVitreFileDialog(QVitreDialog):
         return ""
 
 
-__all__ = ["QVitreDialog", "QVitreFileDialog", "QVitreDialogTitleBar"]
+class QVitreColorDialog(QVitreDialog):
+    """
+    Modern acrylic frosted glass color picker matching Vitre OS aesthetic.
+    Features:
+      - 24 curated preset color swatches (Tailwind/Vitre color harmony)
+      - Live dual-color preview (Previous vs. New color)
+      - Interactive R, G, B sliders with numeric inputs and dynamic gradient bars
+      - Direct Hex code input (#RRGGBB)
+      - Drop-in static method: QVitreColorDialog.getColor(initial_color, parent, title) -> QColor
+    """
+    PRESET_COLORS = [
+        "#000000", "#1e293b", "#475569", "#94a3b8", "#cbd5e1", "#ffffff",
+        "#ef4444", "#f97316", "#f59e0b", "#eab308", "#84cc16", "#10b981",
+        "#14b8a6", "#06b6d4", "#0284c7", "#3b82f6", "#6366f1", "#8b5cf6",
+        "#a855f7", "#d946ef", "#ec4899", "#f43f5e", "#78350f", "#0f172a",
+    ]
+
+    def __init__(
+        self,
+        initial_color: Union[QColor, str] = Qt.black,
+        parent: Optional[QWidget] = None,
+        title: str = "",
+        theme=None
+    ):
+        if isinstance(initial_color, str):
+            init_c = QColor(initial_color)
+            if not init_c.isValid():
+                init_c = QColor(0, 0, 0)
+        elif isinstance(initial_color, (QColor, Qt.GlobalColor)):
+            init_c = QColor(initial_color)
+        else:
+            init_c = QColor(0, 0, 0)
+
+        super().__init__(
+            title=title or _("Select Color"),
+            icon_name="palette",
+            theme=theme,
+            parent=parent,
+            modal=True
+        )
+
+        self._initial_color = init_c
+        self._current_color = QColor(init_c)
+        self._updating_inputs = False
+
+        self.setFixedSize(380, 480)
+        self._init_ui()
+        self._sync_inputs(self._current_color)
+        self.update_theme()
+
+    def _init_ui(self):
+        # 1. Preview Card & Hex input
+        preview_card = QFrame(self.content_widget)
+        preview_card.setObjectName("colorPreviewCard")
+        prev_layout = QHBoxLayout(preview_card)
+        prev_layout.setContentsMargins(10, 10, 10, 10)
+        prev_layout.setSpacing(12)
+
+        # Dual color box: Old vs New
+        self.color_box = QFrame(preview_card)
+        self.color_box.setFixedSize(88, 48)
+        self.color_box.setObjectName("dualColorBox")
+        prev_layout.addWidget(self.color_box)
+
+        # Hex Input
+        hex_container = QVBoxLayout()
+        hex_container.setSpacing(3)
+        hex_lbl = QLabel(_("HEX Color"), preview_card)
+        hex_lbl.setStyleSheet("font-size: 11px; font-weight: 500; color: #94a3b8; background: transparent;")
+        self.hex_input = QLineEdit(preview_card)
+        self.hex_input.setFixedHeight(28)
+        self.hex_input.setMaxLength(9)
+        self.hex_input.setPlaceholderText("#000000")
+        self.hex_input.textChanged.connect(self._on_hex_changed)
+        hex_container.addWidget(hex_lbl)
+        hex_container.addWidget(self.hex_input)
+        prev_layout.addLayout(hex_container, 1)
+
+        self.content_layout.addWidget(preview_card)
+
+        # 2. Preset Swatches (Grid)
+        swatch_lbl = QLabel(_("Preset Swatches"), self.content_widget)
+        swatch_lbl.setStyleSheet("font-size: 11px; font-weight: 600; color: #94a3b8; background: transparent;")
+        self.content_layout.addWidget(swatch_lbl)
+
+        self.swatch_grid_widget = QWidget(self.content_widget)
+        self.swatch_grid_widget.setStyleSheet("background: transparent;")
+        swatch_grid = QGridLayout(self.swatch_grid_widget)
+        swatch_grid.setContentsMargins(0, 0, 0, 0)
+        swatch_grid.setSpacing(6)
+
+        self.swatch_buttons: List[QPushButton] = []
+        for i, hex_code in enumerate(self.PRESET_COLORS):
+            btn = QPushButton(self.swatch_grid_widget)
+            btn.setFixedSize(36, 26)
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.setToolTip(hex_code)
+            btn.setStyleSheet(f"""
+                QPushButton {{
+                    background-color: {hex_code};
+                    border: 1px solid rgba(255, 255, 255, 0.2);
+                    border-radius: 5px;
+                }}
+                QPushButton:hover {{
+                    border: 2px solid #38bdf8;
+                }}
+            """)
+            btn.clicked.connect(lambda checked=False, c=hex_code: self._set_color_from_hex(c))
+            row = i // 6
+            col = i % 6
+            swatch_grid.addWidget(btn, row, col)
+            self.swatch_buttons.append(btn)
+
+        self.content_layout.addWidget(self.swatch_grid_widget)
+
+        # 3. RGB Sliders
+        rgb_group = QFrame(self.content_widget)
+        rgb_group.setObjectName("rgbGroup")
+        rgb_layout = QVBoxLayout(rgb_group)
+        rgb_layout.setContentsMargins(10, 8, 10, 8)
+        rgb_layout.setSpacing(8)
+
+        self.slider_r, self.spin_r = self._create_channel_row("R", "#ef4444", rgb_layout)
+        self.slider_g, self.spin_g = self._create_channel_row("G", "#22c55e", rgb_layout)
+        self.slider_b, self.spin_b = self._create_channel_row("B", "#3b82f6", rgb_layout)
+
+        self.content_layout.addWidget(rgb_group)
+        self.content_layout.addStretch(1)
+
+        # 4. Action Buttons (Cancel / Select)
+        btn_layout = QHBoxLayout()
+        btn_layout.setSpacing(10)
+        btn_layout.addStretch(1)
+
+        self.btn_cancel = QPushButton(_("Cancel"), self.content_widget)
+        self.btn_cancel.setFixedSize(84, 32)
+        self.btn_cancel.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_cancel.clicked.connect(self.reject)
+        btn_layout.addWidget(self.btn_cancel)
+
+        self.btn_ok = QPushButton(_("Select"), self.content_widget)
+        self.btn_ok.setFixedSize(88, 32)
+        self.btn_ok.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_ok.clicked.connect(self.accept)
+        btn_layout.addWidget(self.btn_ok)
+
+        self.content_layout.addLayout(btn_layout)
+
+    def _create_channel_row(self, label_text: str, accent_color: str, parent_layout: QVBoxLayout):
+        row = QHBoxLayout()
+        row.setSpacing(8)
+
+        lbl = QLabel(label_text)
+        lbl.setFixedWidth(16)
+        lbl.setStyleSheet(f"font-weight: 700; color: {accent_color}; font-size: 12px; background: transparent;")
+        row.addWidget(lbl)
+
+        slider = QSlider(Qt.Horizontal)
+        slider.setRange(0, 255)
+        slider.setFixedHeight(20)
+        slider.setCursor(QCursor(Qt.PointingHandCursor))
+        slider.valueChanged.connect(self._on_rgb_slider_changed)
+        row.addWidget(slider, 1)
+
+        spin = QSpinBox()
+        spin.setRange(0, 255)
+        spin.setFixedSize(56, 26)
+        spin.setButtonSymbols(QSpinBox.NoButtons)
+        spin.setAlignment(Qt.AlignCenter)
+        spin.valueChanged.connect(self._on_rgb_spin_changed)
+        row.addWidget(spin)
+
+        parent_layout.addLayout(row)
+        return slider, spin
+
+    def _on_rgb_slider_changed(self):
+        if self._updating_inputs:
+            return
+        r = self.slider_r.value()
+        g = self.slider_g.value()
+        b = self.slider_b.value()
+        self._current_color = QColor(r, g, b)
+        self._sync_inputs(self._current_color, source="slider")
+
+    def _on_rgb_spin_changed(self):
+        if self._updating_inputs:
+            return
+        r = self.spin_r.value()
+        g = self.spin_g.value()
+        b = self.spin_b.value()
+        self._current_color = QColor(r, g, b)
+        self._sync_inputs(self._current_color, source="spin")
+
+    def _on_hex_changed(self, text: str):
+        if self._updating_inputs:
+            return
+        t = text.strip()
+        if not t.startswith("#"):
+            t = "#" + t
+        c = QColor(t)
+        if c.isValid():
+            self._current_color = c
+            self._sync_inputs(self._current_color, source="hex")
+
+    def _set_color_from_hex(self, hex_code: str):
+        c = QColor(hex_code)
+        if c.isValid():
+            self._current_color = c
+            self._sync_inputs(self._current_color)
+
+    def _sync_inputs(self, color: QColor, source: str = ""):
+        self._updating_inputs = True
+        r, g, b = color.red(), color.green(), color.blue()
+        hex_str = color.name(QColor.HexRgb).upper()
+
+        if source != "slider":
+            self.slider_r.setValue(r)
+            self.slider_g.setValue(g)
+            self.slider_b.setValue(b)
+
+        if source != "spin":
+            self.spin_r.setValue(r)
+            self.spin_g.setValue(g)
+            self.spin_b.setValue(b)
+
+        if source != "hex":
+            self.hex_input.setText(hex_str)
+
+        # Update preview box (Old color on left, New color on right)
+        old_hex = self._initial_color.name(QColor.HexRgb)
+        new_hex = hex_str
+        self.color_box.setStyleSheet(f"""
+            QFrame#dualColorBox {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                    stop:0 {old_hex}, stop:0.499 {old_hex},
+                    stop:0.5 {new_hex}, stop:1 {new_hex});
+                border: 1px solid rgba(255, 255, 255, 0.25);
+                border-radius: 8px;
+            }}
+        """)
+
+        self._updating_inputs = False
+
+    def update_theme(self):
+        if hasattr(self, "titlebar") and self.titlebar:
+            self.titlebar.update_theme()
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+
+        card_bg = "rgba(255, 255, 255, 0.45)" if is_light else "rgba(255, 255, 255, 0.05)"
+        card_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.10)"
+        input_bg = "rgba(255, 255, 255, 0.7)" if is_light else "rgba(255, 255, 255, 0.08)"
+        text_color = "#0f172a" if is_light else "#f8fafc"
+
+        self.hex_input.setStyleSheet(f"""
+            QLineEdit {{
+                background: {input_bg};
+                color: {text_color};
+                border: 1px solid {card_border};
+                border-radius: 6px;
+                padding: 2px 8px;
+                font-family: monospace;
+                font-size: 13px;
+                font-weight: 600;
+            }}
+            QLineEdit:focus {{
+                border: 1.5px solid #38bdf8;
+            }}
+        """)
+
+        slider_qss = f"""
+            QSlider::groove:horizontal {{
+                height: 6px;
+                background: {"rgba(0,0,0,0.12)" if is_light else "rgba(255,255,255,0.14)"};
+                border-radius: 3px;
+            }}
+            QSlider::handle:horizontal {{
+                background: #38bdf8;
+                border: 2px solid #ffffff;
+                width: 14px;
+                margin: -4px 0;
+                border-radius: 7px;
+            }}
+            QSpinBox {{
+                background: {input_bg};
+                color: {text_color};
+                border: 1px solid {card_border};
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 600;
+            }}
+        """
+
+        self.setStyleSheet(f"""
+            QFrame#colorPreviewCard, QFrame#rgbGroup {{
+                background: {card_bg};
+                border: 1px solid {card_border};
+                border-radius: 10px;
+            }}
+            {slider_qss}
+            QPushButton {{
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+        """)
+
+        self.btn_cancel.setStyleSheet(f"""
+            QPushButton {{
+                background: {"rgba(0,0,0,0.06)" if is_light else "rgba(255,255,255,0.08)"};
+                color: {text_color};
+                border: 1px solid {card_border};
+                border-radius: 6px;
+            }}
+            QPushButton:hover {{
+                background: {"rgba(0,0,0,0.12)" if is_light else "rgba(255,255,255,0.14)"};
+            }}
+        """)
+
+        self.btn_ok.setStyleSheet("""
+            QPushButton {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0284c7, stop:1 #2563eb);
+                color: #ffffff;
+                border: none;
+                border-radius: 6px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0369a1, stop:1 #1d4ed8);
+            }
+        """)
+
+    def selected_color(self) -> QColor:
+        return self._current_color
+
+    @classmethod
+    def getColor(
+        cls,
+        initial: Union[QColor, str] = Qt.black,
+        parent: Optional[QWidget] = None,
+        title: str = ""
+    ) -> QColor:
+        """
+        Convenience static method providing drop-in compatibility with QColorDialog.getColor.
+        Returns the chosen QColor if accepted, or an invalid QColor() if canceled.
+        """
+        theme = getattr(parent, "theme", None)
+        if not theme and parent and hasattr(parent, "window"):
+            theme = getattr(parent.window(), "theme", None)
+
+        dlg = cls(initial_color=initial, parent=parent, title=title or _("Select Color"), theme=theme)
+        if dlg.exec() == QDialog.Accepted:
+            return dlg.selected_color()
+        return QColor()
+
+
+__all__ = ["QVitreDialog", "QVitreFileDialog", "QVitreColorDialog", "QVitreDialogTitleBar"]
+
 

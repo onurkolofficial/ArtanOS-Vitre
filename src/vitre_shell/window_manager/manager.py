@@ -141,6 +141,7 @@ class VitreWindowManager(QObject):
                 "vitre-store": lambda: _("Vitre Store"),
                 "vitre-sysman": lambda: _("System Manager"),
                 "vitre-photos": lambda: _("Photos"),
+                "vitre-notepad": lambda: _("Notepad"),
             }
             for container in list(self.containers):
                 if container:

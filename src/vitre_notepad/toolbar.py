@@ -1,0 +1,610 @@
+# -*- coding: utf-8 -*-
+"""
+Vitre Notepad - Menu & Formatting Toolbar Components
+Features:
+  - Upper Row: "Dosya | Görünüm | Düzen" dropdown menu buttons + Font & Size pickers
+  - Lower Row: Pixel-perfect formatting toolstrip matching the design mock:
+    [B] [I] [U] [S] [A] [Highlighter] [Tx] | [Align Left] [Center] [Right] [Justify] [Bullet] [Number] [Word Wrap] [Markdown M↓]
+  - Integrated with acrylic QVitreColorDialog for custom color selection.
+"""
+
+from typing import List, Optional
+from PySide6.QtCore import Qt, QSize, Signal, QPoint
+from PySide6.QtWidgets import (
+    QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QToolButton,
+    QComboBox, QFontComboBox, QSpinBox, QMenu, QWidget, QLabel
+)
+from PySide6.QtGui import QFont, QColor, QFontDatabase, QAction
+
+from src.vitre_shell.i18n import _
+from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_shell.qvitre.dialog import QVitreColorDialog
+from src.vitre_shell.services.cursor_service import cursor_service
+
+
+class NotepadToolbar(QFrame):
+    """
+    Two-tier toolbar for Vitre Notepad:
+    Row 1: Menu buttons (Dosya | Görünüm | Düzen) and font typography family/size.
+    Row 2: Formatting toolstrip directly matching the user's uploaded interface.
+    """
+    # File signals
+    new_clicked = Signal()
+    open_clicked = Signal()
+    save_clicked = Signal()
+    save_as_clicked = Signal()
+    export_clicked = Signal(str)  # 'html', 'pdf', 'txt', 'md'
+    close_tab_clicked = Signal()
+    quit_clicked = Signal()
+
+    # Edit signals
+    undo_clicked = Signal()
+    redo_clicked = Signal()
+    cut_clicked = Signal()
+    copy_clicked = Signal()
+    paste_clicked = Signal()
+    select_all_clicked = Signal()
+    find_clicked = Signal()
+
+    # View signals
+    wrap_toggled = Signal(bool)
+    markdown_preview_toggled = Signal(bool)
+    zoom_in_clicked = Signal()
+    zoom_out_clicked = Signal()
+    zoom_reset_clicked = Signal()
+    toggle_fullscreen_clicked = Signal()
+
+    # Formatting signals
+    bold_toggled = Signal(bool)
+    italic_toggled = Signal(bool)
+    underline_toggled = Signal(bool)
+    strike_toggled = Signal(bool)
+    font_family_changed = Signal(str)
+    font_size_changed = Signal(int)
+    text_color_changed = Signal(QColor)
+    highlight_color_changed = Signal(QColor)
+    clear_format_clicked = Signal()
+
+    # Alignment signals
+    align_changed = Signal(Qt.AlignmentFlag)
+
+    # Lists
+    bullet_list_clicked = Signal()
+    number_list_clicked = Signal()
+
+    COMMON_FONT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72]
+
+    def __init__(self, parent=None, is_dark: bool = True):
+        super().__init__(parent)
+        self.is_dark = is_dark
+        self.setObjectName("notepadToolbar")
+        self.setFixedHeight(72)
+        self.setMinimumWidth(520)
+        self.setProperty("no_drag_scroll", True)
+        setattr(self, "no_drag_scroll", True)
+        self._block_signals = False
+
+        self._current_text_color = QColor("#f8fafc" if is_dark else "#0f172a")
+        self._current_highlight_color = QColor("#facc15")
+
+        self._init_ui()
+        self.apply_theme(is_dark)
+
+    def _init_ui(self):
+        root_lay = QVBoxLayout(self)
+        root_lay.setContentsMargins(8, 2, 8, 4)
+        root_lay.setSpacing(2)
+
+        # =====================================================================
+        # ROW 1: MENU BUTTONS ("Dosya | Görünüm | Düzen") & FONT CONTROLS
+        # =====================================================================
+        self.menu_row = QWidget(self)
+        self.menu_row.setFixedHeight(30)
+        self.menu_row.setProperty("no_drag_scroll", True)
+        setattr(self.menu_row, "no_drag_scroll", True)
+        self.menu_row.setStyleSheet("background: transparent;")
+        menu_lay = QHBoxLayout(self.menu_row)
+        menu_lay.setContentsMargins(0, 0, 0, 0)
+        menu_lay.setSpacing(2)
+
+        # 1.1 "Dosya" (File) Menu Button
+        self.btn_menu_file = QPushButton(_("File"), self.menu_row)
+        self.btn_menu_file.setObjectName("menuBtn")
+        self.btn_menu_file.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        self._setup_file_menu()
+        menu_lay.addWidget(self.btn_menu_file)
+
+        # 1.2 "Görünüm" (View) Menu Button
+        self.btn_menu_view = QPushButton(_("View"), self.menu_row)
+        self.btn_menu_view.setObjectName("menuBtn")
+        self.btn_menu_view.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        self._setup_view_menu()
+        menu_lay.addWidget(self.btn_menu_view)
+
+        # 1.3 "Düzen" (Edit) Menu Button
+        self.btn_menu_edit = QPushButton(_("Edit"), self.menu_row)
+        self.btn_menu_edit.setObjectName("menuBtn")
+        self.btn_menu_edit.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        self._setup_edit_menu()
+        menu_lay.addWidget(self.btn_menu_edit)
+
+        # Backward compatibility references for tests and shortcuts
+        self.btn_new = QPushButton(self)
+        self.btn_new.setVisible(False)
+        self.btn_new.clicked.connect(self.new_clicked.emit)
+
+        self.btn_open = QPushButton(self)
+        self.btn_open.setVisible(False)
+        self.btn_open.clicked.connect(self.open_clicked.emit)
+
+        self.btn_save = QPushButton(self)
+        self.btn_save.setVisible(False)
+        self.btn_save.clicked.connect(self.save_clicked.emit)
+
+        self.btn_save_as = QPushButton(self)
+        self.btn_save_as.setVisible(False)
+        self.btn_save_as.clicked.connect(self.save_as_clicked.emit)
+
+        self.btn_undo = QPushButton(self)
+        self.btn_undo.setVisible(False)
+        self.btn_undo.clicked.connect(self.undo_clicked.emit)
+
+        self.btn_redo = QPushButton(self)
+        self.btn_redo.setVisible(False)
+        self.btn_redo.clicked.connect(self.redo_clicked.emit)
+
+        self.btn_find = QPushButton(self)
+        self.btn_find.setVisible(False)
+        self.btn_find.clicked.connect(self.find_clicked.emit)
+
+        menu_lay.addStretch(1)
+
+        # 1.4 Typography Font Family Combobox
+        self.combo_font = QFontComboBox(self.menu_row)
+        self.combo_font.setFixedSize(140, 24)
+        self.combo_font.setToolTip(_("Font Family"))
+        self.combo_font.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        self.combo_font.currentFontChanged.connect(self._on_font_family_changed)
+        menu_lay.addWidget(self.combo_font)
+
+        # 1.5 Typography Font Size Combobox
+        self.combo_size = QComboBox(self.menu_row)
+        self.combo_size.setFixedSize(54, 24)
+        self.combo_size.setToolTip(_("Font Size"))
+        self.combo_size.setEditable(True)
+        self.combo_size.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        for sz in self.COMMON_FONT_SIZES:
+            self.combo_size.addItem(str(sz))
+        self.combo_size.setCurrentText("12")
+        self.combo_size.currentTextChanged.connect(self._on_font_size_changed)
+        menu_lay.addWidget(self.combo_size)
+
+        root_lay.addWidget(self.menu_row)
+
+        # Separator line between rows
+        self.row_sep = QFrame(self)
+        self.row_sep.setFrameShape(QFrame.HLine)
+        self.row_sep.setFrameShadow(QFrame.Plain)
+        self.row_sep.setFixedHeight(1)
+        root_lay.addWidget(self.row_sep)
+
+        # =====================================================================
+        # ROW 2: FORMATTING TOOLSTRIP MATCHING USER IMAGE
+        # [B] [I] [U] [S] [A] [Highlighter] [Tx] | [Align Left] [Center] [Right] [Justify] [Bullet] [Number] [Word Wrap] [Markdown M↓]
+        # =====================================================================
+        self.format_row = QWidget(self)
+        self.format_row.setFixedHeight(32)
+        self.format_row.setProperty("no_drag_scroll", True)
+        setattr(self.format_row, "no_drag_scroll", True)
+        self.format_row.setStyleSheet("background: transparent;")
+        fmt_lay = QHBoxLayout(self.format_row)
+        fmt_lay.setContentsMargins(0, 2, 0, 0)
+        fmt_lay.setSpacing(3)
+
+        # 1. Bold (B)
+        self.btn_bold = self._create_format_toggle_btn("bold", _("Bold (Ctrl+B)"), self.bold_toggled.emit)
+        fmt_lay.addWidget(self.btn_bold)
+
+        # 2. Italic (I)
+        self.btn_italic = self._create_format_toggle_btn("italic", _("Italic (Ctrl+I)"), self.italic_toggled.emit)
+        fmt_lay.addWidget(self.btn_italic)
+
+        # 3. Underline (U)
+        self.btn_underline = self._create_format_toggle_btn("underline", _("Underline (Ctrl+U)"), self.underline_toggled.emit)
+        fmt_lay.addWidget(self.btn_underline)
+
+        # 4. Strikethrough (S)
+        self.btn_strike = self._create_format_toggle_btn("strikethrough", _("Strikethrough"), self.strike_toggled.emit)
+        fmt_lay.addWidget(self.btn_strike)
+
+        # 5. Text Color (A) - Uses acrylic QVitreColorDialog
+        self.btn_color = self._create_format_btn("text_color", _("Text Color"), self._prompt_text_color)
+        fmt_lay.addWidget(self.btn_color)
+
+        # 6. Highlighter / Pipette - Uses acrylic QVitreColorDialog
+        self.btn_highlight = self._create_format_btn("highlighter", _("Highlight Color"), self._prompt_highlight_color)
+        fmt_lay.addWidget(self.btn_highlight)
+
+        # 7. Clear Formatting (Tx)
+        self.btn_clear_fmt = self._create_format_btn("clear_format", _("Clear Formatting"), self.clear_format_clicked.emit)
+        fmt_lay.addWidget(self.btn_clear_fmt)
+
+        # 8. Vertical Separator (|)
+        fmt_lay.addWidget(self._create_separator())
+
+        # 9. Align Left
+        self.btn_align_left = self._create_format_btn("align_left", _("Align Left"), lambda: self.align_changed.emit(Qt.AlignLeft))
+        fmt_lay.addWidget(self.btn_align_left)
+
+        # 10. Align Center
+        self.btn_align_center = self._create_format_btn("align_center", _("Align Center"), lambda: self.align_changed.emit(Qt.AlignCenter))
+        fmt_lay.addWidget(self.btn_align_center)
+
+        # 11. Align Right
+        self.btn_align_right = self._create_format_btn("align_right", _("Align Right"), lambda: self.align_changed.emit(Qt.AlignRight))
+        fmt_lay.addWidget(self.btn_align_right)
+
+        # 12. Align Justify
+        self.btn_align_justify = self._create_format_btn("align_justify", _("Justify"), lambda: self.align_changed.emit(Qt.AlignJustify))
+        fmt_lay.addWidget(self.btn_align_justify)
+
+        # 13. Bullet List
+        self.btn_bullet = self._create_format_btn("list_bullet", _("Bullet List"), self.bullet_list_clicked.emit)
+        fmt_lay.addWidget(self.btn_bullet)
+
+        # 14. Numbered List
+        self.btn_number = self._create_format_btn("list_number", _("Numbered List"), self.number_list_clicked.emit)
+        fmt_lay.addWidget(self.btn_number)
+
+        fmt_lay.addStretch(1)
+
+        # 15. Word Wrap (Curved arrow)
+        self.btn_wrap = self._create_format_toggle_btn("word_wrap", _("Toggle Word Wrap"), self.wrap_toggled.emit)
+        self.btn_wrap.setChecked(True)
+        fmt_lay.addWidget(self.btn_wrap)
+
+        # 16. Markdown [M↓] Preview Switch
+        self.btn_markdown = self._create_format_toggle_btn("markdown", _("Toggle Markdown Live Preview"), self.markdown_preview_toggled.emit)
+        fmt_lay.addWidget(self.btn_markdown)
+
+        root_lay.addWidget(self.format_row)
+
+    # -------------------------------------------------------------------------
+    # MENU DEFINITIONS
+    # -------------------------------------------------------------------------
+    def _setup_file_menu(self):
+        self.file_menu = QVitreMenu(self)
+        act_new = self.file_menu.addAction(_("New Tab"))
+        act_new.setShortcut("Ctrl+T")
+        act_new.triggered.connect(self.new_clicked.emit)
+
+        act_new_win = self.file_menu.addAction(_("New Document"))
+        act_new_win.setShortcut("Ctrl+N")
+        act_new_win.triggered.connect(self.new_clicked.emit)
+
+        act_open = self.file_menu.addAction(_("Open File..."))
+        act_open.setShortcut("Ctrl+O")
+        act_open.triggered.connect(self.open_clicked.emit)
+
+        self.file_menu.addSeparator()
+
+        act_save = self.file_menu.addAction(_("Save"))
+        act_save.setShortcut("Ctrl+S")
+        act_save.triggered.connect(self.save_clicked.emit)
+
+        act_save_as = self.file_menu.addAction(_("Save As..."))
+        act_save_as.setShortcut("Ctrl+Shift+S")
+        act_save_as.triggered.connect(self.save_as_clicked.emit)
+
+        export_menu = self.file_menu.addMenu(_("Export Document"))
+        exp_pdf = export_menu.addAction(_("Export as PDF (.pdf)"))
+        exp_pdf.triggered.connect(lambda: self.export_clicked.emit("pdf"))
+        exp_html = export_menu.addAction(_("Export as HTML (.html)"))
+        exp_html.triggered.connect(lambda: self.export_clicked.emit("html"))
+        exp_md = export_menu.addAction(_("Export as Markdown (.md)"))
+        exp_md.triggered.connect(lambda: self.export_clicked.emit("md"))
+        exp_txt = export_menu.addAction(_("Export as Plain Text (.txt)"))
+        exp_txt.triggered.connect(lambda: self.export_clicked.emit("txt"))
+
+        self.file_menu.addSeparator()
+
+        act_close_tab = self.file_menu.addAction(_("Close Tab"))
+        act_close_tab.setShortcut("Ctrl+W")
+        act_close_tab.triggered.connect(self.close_tab_clicked.emit)
+
+        act_quit = self.file_menu.addAction(_("Quit"))
+        act_quit.setShortcut("Ctrl+Q")
+        act_quit.triggered.connect(self.quit_clicked.emit)
+
+        self.btn_menu_file.clicked.connect(lambda: self._show_popup_menu(self.file_menu, self.btn_menu_file))
+
+    def _setup_view_menu(self):
+        self.view_menu = QVitreMenu(self)
+        act_md = self.view_menu.addAction(_("Markdown Live Preview"))
+        act_md.setCheckable(True)
+        act_md.setChecked(False)
+        act_md.triggered.connect(lambda chk: self.btn_markdown.setChecked(chk))
+        self.markdown_preview_toggled.connect(act_md.setChecked)
+
+        act_wrap = self.view_menu.addAction(_("Word Wrap"))
+        act_wrap.setCheckable(True)
+        act_wrap.setChecked(True)
+        act_wrap.triggered.connect(lambda chk: self.btn_wrap.setChecked(chk))
+        self.wrap_toggled.connect(act_wrap.setChecked)
+
+        self.view_menu.addSeparator()
+
+        act_zoom_in = self.view_menu.addAction(_("Zoom In"))
+        act_zoom_in.setShortcut("Ctrl++")
+        act_zoom_in.triggered.connect(self.zoom_in_clicked.emit)
+
+        act_zoom_out = self.view_menu.addAction(_("Zoom Out"))
+        act_zoom_out.setShortcut("Ctrl+-")
+        act_zoom_out.triggered.connect(self.zoom_out_clicked.emit)
+
+        act_zoom_reset = self.view_menu.addAction(_("Reset Zoom"))
+        act_zoom_reset.setShortcut("Ctrl+0")
+        act_zoom_reset.triggered.connect(self.zoom_reset_clicked.emit)
+
+        self.view_menu.addSeparator()
+
+        act_fs = self.view_menu.addAction(_("Toggle Fullscreen"))
+        act_fs.setShortcut("F11")
+        act_fs.triggered.connect(self.toggle_fullscreen_clicked.emit)
+
+        self.btn_menu_view.clicked.connect(lambda: self._show_popup_menu(self.view_menu, self.btn_menu_view))
+
+    def _setup_edit_menu(self):
+        self.edit_menu = QVitreMenu(self)
+        act_undo = self.edit_menu.addAction(_("Undo"))
+        act_undo.setShortcut("Ctrl+Z")
+        act_undo.triggered.connect(self.undo_clicked.emit)
+
+        act_redo = self.edit_menu.addAction(_("Redo"))
+        act_redo.setShortcut("Ctrl+Y")
+        act_redo.triggered.connect(self.redo_clicked.emit)
+
+        self.edit_menu.addSeparator()
+
+        act_cut = self.edit_menu.addAction(_("Cut"))
+        act_cut.setShortcut("Ctrl+X")
+        act_cut.triggered.connect(self.cut_clicked.emit)
+
+        act_copy = self.edit_menu.addAction(_("Copy"))
+        act_copy.setShortcut("Ctrl+C")
+        act_copy.triggered.connect(self.copy_clicked.emit)
+
+        act_paste = self.edit_menu.addAction(_("Paste"))
+        act_paste.setShortcut("Ctrl+V")
+        act_paste.triggered.connect(self.paste_clicked.emit)
+
+        act_sel = self.edit_menu.addAction(_("Select All"))
+        act_sel.setShortcut("Ctrl+A")
+        act_sel.triggered.connect(self.select_all_clicked.emit)
+
+        self.edit_menu.addSeparator()
+
+        act_find = self.edit_menu.addAction(_("Find & Replace..."))
+        act_find.setShortcut("Ctrl+F")
+        act_find.triggered.connect(self.find_clicked.emit)
+
+        self.btn_menu_edit.clicked.connect(lambda: self._show_popup_menu(self.edit_menu, self.btn_menu_edit))
+
+    def _show_popup_menu(self, menu: QVitreMenu, btn: QPushButton):
+        pos = btn.mapToGlobal(QPoint(0, btn.height() + 2))
+        menu.exec(pos)
+
+    # -------------------------------------------------------------------------
+    # FORMAT BUTTON FACTORY
+    # -------------------------------------------------------------------------
+    def _create_format_btn(self, icon_name: str, tooltip: str, callback) -> QToolButton:
+        btn = QToolButton(self.format_row)
+        btn.setIcon(SvgIconHelper.icon(icon_name, "#e2e8f0" if self.is_dark else "#0f172a", 15))
+        btn.setIconSize(QSize(16, 16))
+        btn.setToolTip(tooltip)
+        btn.setFixedSize(28, 28)
+        btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        btn.clicked.connect(callback)
+        return btn
+
+    def _create_format_toggle_btn(self, icon_name: str, tooltip: str, callback) -> QToolButton:
+        btn = QToolButton(self.format_row)
+        btn.setIcon(SvgIconHelper.icon(icon_name, "#e2e8f0" if self.is_dark else "#0f172a", 15))
+        btn.setIconSize(QSize(16, 16))
+        btn.setToolTip(tooltip)
+        btn.setFixedSize(28, 28)
+        btn.setCheckable(True)
+        btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        btn.toggled.connect(callback)
+        return btn
+
+    def _create_separator(self) -> QFrame:
+        sep = QFrame(self.format_row)
+        sep.setFrameShape(QFrame.VLine)
+        sep.setFrameShadow(QFrame.Plain)
+        sep.setFixedWidth(1)
+        sep.setFixedHeight(18)
+        sep.setStyleSheet("background: rgba(255, 255, 255, 0.15);")
+        return sep
+
+    # -------------------------------------------------------------------------
+    # COLOR DIALOGS (Integrated with QVitreColorDialog)
+    # -------------------------------------------------------------------------
+    def _prompt_text_color(self):
+        col = QVitreColorDialog.getColor(
+            initial=self._current_text_color,
+            parent=self.window(),
+            title=_("Select Text Color")
+        )
+        if col.isValid():
+            self._current_text_color = col
+            self.text_color_changed.emit(col)
+
+    def _prompt_highlight_color(self):
+        col = QVitreColorDialog.getColor(
+            initial=self._current_highlight_color,
+            parent=self.window(),
+            title=_("Select Highlight Color")
+        )
+        if col.isValid():
+            self._current_highlight_color = col
+            self.highlight_color_changed.emit(col)
+
+    # -------------------------------------------------------------------------
+    # FONT CHANGED HANDLERS
+    # -------------------------------------------------------------------------
+    def _on_font_family_changed(self, font: QFont):
+        if not self._block_signals:
+            self.font_family_changed.emit(font.family())
+
+    def _on_font_size_changed(self, text: str):
+        if self._block_signals:
+            return
+        try:
+            sz = int(text)
+            if sz > 0:
+                self.font_size_changed.emit(sz)
+        except ValueError:
+            pass
+
+    # -------------------------------------------------------------------------
+    # STATE SYNC WITH CURSOR
+    # -------------------------------------------------------------------------
+    def set_formatting_state(self, bold: bool, italic: bool, underline: bool, strike: bool):
+        self._block_signals = True
+        try:
+            self.btn_bold.setChecked(bold)
+            self.btn_italic.setChecked(italic)
+            self.btn_underline.setChecked(underline)
+            self.btn_strike.setChecked(strike)
+        finally:
+            self._block_signals = False
+
+    def set_font_family(self, family: str):
+        if not family:
+            return
+        self._block_signals = True
+        try:
+            self.combo_font.setCurrentFont(QFont(family))
+        finally:
+            self._block_signals = False
+
+    def set_font_size(self, size: int):
+        if size <= 0:
+            return
+        self._block_signals = True
+        try:
+            self.combo_size.setCurrentText(str(size))
+        finally:
+            self._block_signals = False
+
+    def set_markdown_active(self, active: bool):
+        self._block_signals = True
+        try:
+            self.btn_markdown.setChecked(active)
+        finally:
+            self._block_signals = False
+
+    def sync_formatting(self, fmt, alignment: Qt.AlignmentFlag):
+        self._block_signals = True
+        try:
+            self.btn_bold.setChecked(fmt.fontWeight() >= QFont.Bold)
+            self.btn_italic.setChecked(fmt.fontItalic())
+            self.btn_underline.setChecked(fmt.fontUnderline())
+            self.btn_strike.setChecked(fmt.fontStrikeOut())
+
+            fams = fmt.fontFamilies()
+            fam = fams[0] if (isinstance(fams, (list, tuple)) and fams) else fmt.fontFamily()
+            if fam:
+                self.combo_font.setCurrentFont(QFont(fam))
+
+            pt = int(fmt.fontPointSize())
+            if pt > 0:
+                self.combo_size.setCurrentText(str(pt))
+        finally:
+            self._block_signals = False
+
+    # -------------------------------------------------------------------------
+    # THEME STYLESHEET
+    # -------------------------------------------------------------------------
+    def apply_theme(self, is_dark: bool):
+        self.is_dark = is_dark
+        if is_dark:
+            bg = "rgba(10, 15, 26, 0.95)"
+            border = "rgba(255, 255, 255, 0.08)"
+            menu_btn_hover = "rgba(255, 255, 255, 0.10)"
+            menu_btn_pressed = "rgba(255, 255, 255, 0.16)"
+            btn_hover = "rgba(255, 255, 255, 0.08)"
+            btn_checked_bg = "rgba(56, 189, 248, 0.18)"
+            btn_checked_border = "1.5px solid #38bdf8"
+            combo_bg = "rgba(255, 255, 255, 0.07)"
+            combo_border = "rgba(255, 255, 255, 0.12)"
+            text_color = "#f8fafc"
+            icon_color = "#e2e8f0"
+            sep_color = "rgba(255, 255, 255, 0.08)"
+        else:
+            bg = "rgba(248, 250, 252, 0.96)"
+            border = "rgba(0, 0, 0, 0.08)"
+            menu_btn_hover = "rgba(0, 0, 0, 0.06)"
+            menu_btn_pressed = "rgba(0, 0, 0, 0.12)"
+            btn_hover = "rgba(0, 0, 0, 0.06)"
+            btn_checked_bg = "rgba(2, 132, 199, 0.18)"
+            btn_checked_border = "1.5px solid #0284c7"
+            combo_bg = "rgba(0, 0, 0, 0.05)"
+            combo_border = "rgba(0, 0, 0, 0.12)"
+            text_color = "#0f172a"
+            icon_color = "#1e293b"
+            sep_color = "rgba(0, 0, 0, 0.08)"
+
+        self.row_sep.setStyleSheet(f"background: {sep_color};")
+
+        self.setStyleSheet(f"""
+            QFrame#notepadToolbar {{
+                background: {bg};
+                border-bottom: 1px solid {border};
+            }}
+            QPushButton#menuBtn {{
+                background: transparent;
+                border: none;
+                border-radius: 4px;
+                color: {text_color};
+                font-size: 12px;
+                font-weight: 500;
+                padding: 3px 8px;
+            }}
+            QPushButton#menuBtn:hover {{
+                background: {menu_btn_hover};
+            }}
+            QPushButton#menuBtn:pressed {{
+                background: {menu_btn_pressed};
+            }}
+            QToolButton {{
+                background: transparent;
+                border: 1px solid transparent;
+                border-radius: 6px;
+                padding: 0px;
+            }}
+            QToolButton:hover {{
+                background: {btn_hover};
+            }}
+            QToolButton:checked {{
+                background: {btn_checked_bg};
+                border: {btn_checked_border};
+            }}
+            QFontComboBox, QComboBox {{
+                background: {combo_bg};
+                border: 1px solid {combo_border};
+                border-radius: 5px;
+                color: {text_color};
+                font-size: 11px;
+                padding: 1px 6px;
+            }}
+            QFontComboBox:focus, QComboBox:focus {{
+                border: 1px solid #38bdf8;
+            }}
+            QComboBox::drop-down, QFontComboBox::drop-down {{
+                border: none;
+                width: 14px;
+            }}
+        """)
