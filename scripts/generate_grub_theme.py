@@ -9,6 +9,7 @@ import os
 import sys
 import shutil
 from pathlib import Path
+from typing import Optional
 
 # Ensure project root is in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
