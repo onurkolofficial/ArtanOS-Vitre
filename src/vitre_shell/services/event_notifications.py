@@ -53,7 +53,7 @@ class EventNotificationManager:
     def _is_in_grace_period(self) -> bool:
         return (time.time() - self._startup_time) < self._startup_grace_period
 
-    def _notify(self, summary: str, body: str = "", icon: str = "preferences-system-notifications", timeout_ms: int = 10000, urgency: int = 1, force: bool = False):
+    def _notify(self, summary: str, body: str = "", icon: str = "preferences-system-notifications", timeout_ms: int = 10000, urgency: int = 1, force: bool = False, is_setting_change: bool = True):
         if self._is_in_grace_period():
             return
         if not force and not self._is_all_events_enabled():
@@ -66,7 +66,8 @@ class EventNotificationManager:
                 body=body,
                 icon=icon,
                 timeout_ms=timeout_ms,
-                urgency=urgency
+                urgency=urgency,
+                is_setting_change=is_setting_change
             )
         except Exception as e:
             logger.error(f"Failed to post event notification: {e}", exc_info=True)
@@ -96,13 +97,15 @@ class EventNotificationManager:
                 self._notify(
                     summary=_("New Folder Created"),
                     body=_("Folder '{name}' created").format(name=name) if name else _("New folder created"),
-                    icon="folder"
+                    icon="folder",
+                    is_setting_change=False
                 )
             else:
                 self._notify(
                     summary=_("New File Created"),
                     body=_("File '{name}' created").format(name=name) if name else _("New file created"),
-                    icon="file_text"
+                    icon="file_text",
+                    is_setting_change=False
                 )
         elif action in ("delete", "trash"):
             names = data.get("names", [])
@@ -114,26 +117,30 @@ class EventNotificationManager:
                     self._notify(
                         summary=_("Item Deleted"),
                         body=_("'{name}' permanently deleted").format(name=name),
-                        icon="trash"
+                        icon="trash",
+                        is_setting_change=False
                     )
                 else:
                     self._notify(
                         summary=_("Moved to Trash"),
                         body=_("'{name}' moved to trash").format(name=name),
-                        icon="trash"
+                        icon="trash",
+                        is_setting_change=False
                     )
             elif count > 1:
                 if permanent:
                     self._notify(
                         summary=_("{count} Items Deleted").format(count=count),
                         body=_("{count} files permanently deleted").format(count=count),
-                        icon="trash"
+                        icon="trash",
+                        is_setting_change=False
                     )
                 else:
                     self._notify(
                         summary=_("{count} Items Moved to Trash").format(count=count),
                         body=_("{count} files moved to trash").format(count=count),
-                        icon="trash"
+                        icon="trash",
+                        is_setting_change=False
                     )
 
     def _on_theme_changed(self, mode: str):

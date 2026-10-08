@@ -7,8 +7,9 @@ from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QFrame, QSlider, QScrollArea, QApplication, QSizePolicy
+    QFrame, QSlider, QScrollArea, QApplication, QSizePolicy, QStackedWidget, QLineEdit
 )
+from src.vitre_settings.widgets.switches import ToggleSwitch
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, Property, QEasingCurve, QPropertyAnimation
 )
@@ -351,24 +352,25 @@ class QuickTile(QPushButton):
             layout.setSpacing(10)
 
             self.icon_lbl.setFixedSize(22, 22)
+            self.icon_lbl.setStyleSheet("background: transparent; border: none;")
             layout.addWidget(self.icon_lbl)
 
             self.title_lbl.setMaximumWidth(16777215)
             self.sub_lbl.setMaximumWidth(16777215)
             self.title_lbl.setWordWrap(False)
-            self.title_lbl.setStyleSheet("font-size: 12.5px; font-weight: 700; background: transparent;")
+            self.title_lbl.setStyleSheet("font-size: 12.5px; font-weight: 700; background: transparent; border: none;")
             self.title_lbl.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
             layout.addWidget(self.title_lbl)
 
             layout.addStretch(1)
 
-            self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent;")
+            self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent; border: none;")
             self.sub_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             layout.addWidget(self.sub_lbl)
 
         elif cols == 3:
             # 3. Kare Modu: Kare biçiminde ızgarada ayarlar
-            self.setFixedSize(112, 84)
+            self.setFixedSize(112, 88)
             self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
             layout = QVBoxLayout(self)
@@ -377,18 +379,28 @@ class QuickTile(QPushButton):
             layout.setAlignment(Qt.AlignCenter)
 
             self.icon_lbl.setFixedSize(22, 22)
+            self.icon_lbl.setStyleSheet("background: transparent; border: none;")
             layout.addWidget(self.icon_lbl, 0, Qt.AlignCenter)
 
-            self.title_lbl.setMaximumWidth(104)
-            self.sub_lbl.setMaximumWidth(104)
-            self.title_lbl.setWordWrap(True)
-            self.title_lbl.setStyleSheet("font-size: 11px; font-weight: 700; background: transparent;")
+            self.title_lbl.setFixedWidth(104)
+            self.title_lbl.setFixedHeight(18)
+            self.title_lbl.setWordWrap(False)
+            self.title_lbl.setStyleSheet("font-size: 11px; font-weight: 700; background: transparent; border: none;")
             self.title_lbl.setAlignment(Qt.AlignCenter)
             layout.addWidget(self.title_lbl, 0, Qt.AlignCenter)
 
-            self.sub_lbl.setStyleSheet("font-size: 10px; background: transparent;")
+            self.sub_lbl.setFixedWidth(104)
+            self.sub_lbl.setFixedHeight(15)
+            self.sub_lbl.setWordWrap(False)
+            self.sub_lbl.setStyleSheet("font-size: 10px; background: transparent; border: none;")
             self.sub_lbl.setAlignment(Qt.AlignCenter)
             layout.addWidget(self.sub_lbl, 0, Qt.AlignCenter)
+
+            if getattr(self, "subtitle", None):
+                fm = self.sub_lbl.fontMetrics()
+                elided = fm.elidedText(self.subtitle, Qt.ElideRight, 100)
+                self.sub_lbl.setText(elided)
+                self.sub_lbl.setToolTip(self.subtitle if elided != self.subtitle else "")
 
         else:
             # 2. Dikdörtgen Modu (Standart 2 sütunlu ızgara)
@@ -400,6 +412,7 @@ class QuickTile(QPushButton):
             layout.setSpacing(8)
 
             self.icon_lbl.setFixedSize(20, 20)
+            self.icon_lbl.setStyleSheet("background: transparent; border: none;")
             layout.addWidget(self.icon_lbl)
 
             txt_box = QVBoxLayout()
@@ -409,11 +422,11 @@ class QuickTile(QPushButton):
             self.title_lbl.setMaximumWidth(16777215)
             self.sub_lbl.setMaximumWidth(16777215)
             self.title_lbl.setWordWrap(False)
-            self.title_lbl.setStyleSheet("font-size: 12px; font-weight: 700; background: transparent;")
+            self.title_lbl.setStyleSheet("font-size: 12px; font-weight: 700; background: transparent; border: none;")
             self.title_lbl.setAlignment(Qt.AlignLeft)
             txt_box.addWidget(self.title_lbl)
 
-            self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent;")
+            self.sub_lbl.setStyleSheet("font-size: 11px; background: transparent; border: none;")
             self.sub_lbl.setAlignment(Qt.AlignLeft)
             txt_box.addWidget(self.sub_lbl)
 
@@ -430,7 +443,14 @@ class QuickTile(QPushButton):
         self.active = active
         if subtitle is not None:
             self.subtitle = subtitle
-            self.sub_lbl.setText(subtitle)
+            if self.cols == 3:
+                fm = self.sub_lbl.fontMetrics()
+                elided = fm.elidedText(subtitle, Qt.ElideRight, 100)
+                self.sub_lbl.setText(elided)
+                self.sub_lbl.setToolTip(subtitle if elided != subtitle else "")
+            else:
+                self.sub_lbl.setText(subtitle)
+                self.sub_lbl.setToolTip("")
         self._refresh_icon()
         self._apply_style()
 
@@ -447,6 +467,1148 @@ class QuickTile(QPushButton):
                 w.style().unpolish(w)
                 w.style().polish(w)
         self.update()
+
+
+
+class QuickSettingsSubPage(QWidget):
+    """Base class for Quick Settings drill-down sub-pages with header, back button and toggle."""
+    back_requested = Signal()
+
+    def __init__(self, title: str, theme, parent=None, has_refresh: bool = False):
+        super().__init__(parent)
+        self.theme = theme
+        self.title_text = title
+        self.has_refresh = has_refresh
+
+        c_text = getattr(theme, "text", "#ffffff")
+        c_border = getattr(theme, "border", "rgba(255, 255, 255, 0.12)")
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+
+        # Header bar
+        header = QHBoxLayout()
+        header.setContentsMargins(4, 2, 4, 2)
+        header.setSpacing(8)
+
+        # Back button
+        self.btn_back = QPushButton(self)
+        self.btn_back.setFixedSize(30, 30)
+        self.btn_back.setCursor(Qt.PointingHandCursor)
+        self.btn_back.setIcon(SvgIconHelper.icon("arrow_left", c_text, 16))
+        self.btn_back.setIconSize(QSize(16, 16))
+        self.btn_back.setToolTip(_("Back"))
+        self.btn_back.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 8px;
+            }
+            QPushButton:hover {
+                background: rgba(128, 128, 128, 0.20);
+                border: 1px solid rgba(255, 255, 255, 0.22);
+            }
+            QPushButton:pressed {
+                background: rgba(128, 128, 128, 0.35);
+            }
+        """)
+        self.btn_back.clicked.connect(self.back_requested.emit)
+        header.addWidget(self.btn_back)
+
+        # Title
+        self.lbl_title = QLabel(title)
+        self.lbl_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        header.addWidget(self.lbl_title)
+
+        header.addStretch(1)
+
+        # Refresh button (for Wi-Fi / BT)
+        if has_refresh:
+            self.btn_refresh = QPushButton(self)
+            self.btn_refresh.setFixedSize(30, 30)
+            self.btn_refresh.setCursor(Qt.PointingHandCursor)
+            self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", c_text, 14))
+            self.btn_refresh.setIconSize(QSize(14, 14))
+            self.btn_refresh.setToolTip(_("Refresh"))
+            self.btn_refresh.setStyleSheet("""
+                QPushButton {
+                    background: transparent;
+                    border: 1px solid rgba(255, 255, 255, 0.10);
+                    border-radius: 8px;
+                }
+                QPushButton:hover {
+                    background: rgba(128, 128, 128, 0.20);
+                    border: 1px solid rgba(255, 255, 255, 0.22);
+                }
+                QPushButton:pressed {
+                    background: rgba(128, 128, 128, 0.35);
+                }
+            """)
+            header.addWidget(self.btn_refresh)
+        else:
+            self.btn_refresh = None
+
+        # On / Off Toggle switch
+        self.toggle = ToggleSwitch(checked=False, parent=self, theme=theme)
+        header.addWidget(self.toggle)
+
+        layout.addLayout(header)
+
+        # Divider line
+        div = QFrame()
+        div.setFixedHeight(1)
+        div.setStyleSheet(f"background: {c_border}; margin-top: 2px; margin-bottom: 2px;")
+        layout.addWidget(div)
+
+        # Scroll Area for page content
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setStyleSheet("background: transparent; border: none;")
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+
+        self.content_widget = QWidget()
+        self.content_widget.setStyleSheet("background: transparent; QLabel { background: transparent; border: none; }")
+        self.content_layout = QVBoxLayout(self.content_widget)
+        self.content_layout.setContentsMargins(2, 4, 2, 4)
+        self.content_layout.setSpacing(8)
+
+        self.scroll.setWidget(self.content_widget)
+        layout.addWidget(self.scroll, 1)
+
+        self.setStyleSheet("QLabel { background: transparent; border: none; }")
+
+    def update_theme(self, theme):
+        self.theme = theme
+        c_text = getattr(theme, "text", "#ffffff")
+        self.lbl_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        self.btn_back.setIcon(SvgIconHelper.icon("arrow_left", c_text, 16))
+        if self.btn_refresh:
+            self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", c_text, 14))
+        self.toggle.update_theme(theme)
+
+
+class WifiSubPage(QuickSettingsSubPage):
+    def __init__(self, bridge, theme, flyout):
+        super().__init__(_("Wi-Fi"), theme, flyout, has_refresh=True)
+        self.bridge = bridge
+        self.flyout = flyout
+        self._wifi_enabled = True
+
+        self.toggle.toggled.connect(self._on_toggle)
+        if self.btn_refresh:
+            self.btn_refresh.clicked.connect(self._on_refresh)
+
+        self._build_ui()
+        self.refresh_data()
+
+    def _build_ui(self):
+        c_text = getattr(self.theme, "text", "#ffffff")
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+
+        # 1. Off state view
+        self.off_widget = QWidget()
+        off_layout = QVBoxLayout(self.off_widget)
+        off_layout.setContentsMargins(16, 40, 16, 40)
+        off_layout.setSpacing(10)
+        off_layout.setAlignment(Qt.AlignCenter)
+
+        self.off_icon = QLabel()
+        self.off_icon.setAlignment(Qt.AlignCenter)
+        self.off_icon.setStyleSheet("background: transparent; border: none;")
+        self.off_icon.setPixmap(SvgIconHelper.pixmap("wifi_off", c_sec, 44, fixed=True))
+        off_layout.addWidget(self.off_icon)
+
+        self.off_title = QLabel(_("Wi-Fi Turned Off"))
+        self.off_title.setAlignment(Qt.AlignCenter)
+        self.off_title.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        off_layout.addWidget(self.off_title)
+
+        self.off_desc = QLabel(_("Search for wireless networks and connect automatically"))
+        self.off_desc.setAlignment(Qt.AlignCenter)
+        self.off_desc.setWordWrap(True)
+        self.off_desc.setStyleSheet(f"font-size: 12px; color: {c_sec}; background: transparent; border: none;")
+        off_layout.addWidget(self.off_desc)
+
+        self.content_layout.addWidget(self.off_widget)
+
+        # 2. On state view
+        self.on_widget = QWidget()
+        self.on_layout = QVBoxLayout(self.on_widget)
+        self.on_layout.setContentsMargins(0, 0, 0, 0)
+        self.on_layout.setSpacing(10)
+
+        # Connected network card
+        self.connected_card = QFrame()
+        self.connected_card.setObjectName("activeNetCard")
+        self.connected_card.setStyleSheet(f"""
+            QFrame#activeNetCard {{
+                background: rgba(255, 255, 255, 0.07);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 10px;
+                padding: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """)
+        c_layout = QVBoxLayout(self.connected_card)
+        c_layout.setContentsMargins(10, 8, 10, 8)
+        c_layout.setSpacing(6)
+
+        c_header = QLabel(_("CONNECTED NETWORK"))
+        c_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
+        c_layout.addWidget(c_header)
+
+        c_row = QHBoxLayout()
+        c_row.setSpacing(8)
+        self.active_icon = QLabel()
+        self.active_icon.setStyleSheet("background: transparent; border: none;")
+        self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 20, fixed=True))
+        c_row.addWidget(self.active_icon)
+
+        text_box = QVBoxLayout()
+        text_box.setSpacing(2)
+        self.active_ssid_lbl = QLabel("Artan Linux-Secure-5G")
+        self.active_ssid_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        self.active_sub_lbl = QLabel(_("Connected") + " • %95")
+        self.active_sub_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        text_box.addWidget(self.active_ssid_lbl)
+        text_box.addWidget(self.active_sub_lbl)
+        c_row.addLayout(text_box, 1)
+
+        self.btn_disconnect = QPushButton(_("Disconnect"))
+        self.btn_disconnect.setCursor(Qt.PointingHandCursor)
+        self.btn_disconnect.setStyleSheet(f"""
+            QPushButton {{
+                background: rgba(255, 255, 255, 0.08);
+                color: {c_text};
+                border: 1px solid rgba(255, 255, 255, 0.15);
+                border-radius: 6px;
+                padding: 4px 10px;
+                font-size: 11.5px;
+            }}
+            QPushButton:hover {{
+                background: rgba(239, 68, 68, 0.20);
+                border-color: rgba(239, 68, 68, 0.40);
+                color: #ef4444;
+            }}
+        """)
+        self.btn_disconnect.clicked.connect(self._on_disconnect)
+        c_row.addWidget(self.btn_disconnect)
+
+        c_layout.addLayout(c_row)
+        self.on_layout.addWidget(self.connected_card)
+
+        # Available networks section
+        self.avail_header = QLabel(_("AVAILABLE NETWORKS"))
+        self.avail_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; margin-top: 6px; background: transparent; border: none;")
+        self.on_layout.addWidget(self.avail_header)
+
+        self.nets_list_widget = QWidget()
+        self.nets_list_layout = QVBoxLayout(self.nets_list_widget)
+        self.nets_list_layout.setContentsMargins(0, 0, 0, 0)
+        self.nets_list_layout.setSpacing(6)
+        self.on_layout.addWidget(self.nets_list_widget)
+
+        self.on_layout.addStretch(1)
+        self.content_layout.addWidget(self.on_widget)
+
+    def refresh_data(self):
+        from src.vitre_shell.services.network import network_service
+        c_text = getattr(self.theme, "text", "#ffffff")
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+        c_acc_hover = getattr(self.theme, "accent_start", c_acc)
+
+        self._wifi_enabled = network_service.wifi_enabled
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(self._wifi_enabled, animate=False)
+        self.toggle.blockSignals(False)
+
+        if not self._wifi_enabled:
+            self.off_widget.show()
+            self.on_widget.hide()
+            return
+
+        self.off_widget.hide()
+        self.on_widget.show()
+
+        if network_service.is_connected and network_service.ssid and network_service.ssid not in ("Kapalı", "Bağlı Değil", "Uçak Modu"):
+            self.connected_card.show()
+            self.active_ssid_lbl.setText(network_service.ssid)
+            self.active_sub_lbl.setText(f"{_('Connected')} • %{network_service.signal_strength}")
+        else:
+            self.connected_card.hide()
+
+        nets = network_service.scan_wifi()
+        while self.nets_list_layout.count():
+            item = self.nets_list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        for net in nets:
+            ssid = net.get("ssid", "")
+            if not ssid or (network_service.is_connected and ssid == network_service.ssid):
+                continue
+            signal = net.get("signal", 50)
+            sec = net.get("security", "WPA2")
+            band = net.get("band", "5 GHz")
+
+            row_card = QFrame()
+            row_card.setObjectName("wifiRowCard")
+            row_card.setStyleSheet("""
+                QFrame#wifiRowCard {
+                    background: rgba(255, 255, 255, 0.04);
+                    border: 1px solid rgba(255, 255, 255, 0.08);
+                    border-radius: 8px;
+                }
+                QFrame#wifiRowCard:hover {
+                    background: rgba(255, 255, 255, 0.08);
+                    border: 1px solid rgba(255, 255, 255, 0.15);
+                }
+                QLabel {
+                    background: transparent;
+                    border: none;
+                }
+            """)
+            rl = QHBoxLayout(row_card)
+            rl.setContentsMargins(10, 8, 10, 8)
+            rl.setSpacing(8)
+
+            icon = QLabel()
+            icon.setStyleSheet("background: transparent; border: none;")
+            icon.setPixmap(SvgIconHelper.pixmap("wifi", c_text, 16, fixed=True))
+            rl.addWidget(icon)
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(2)
+            lbl_name = QLabel(ssid)
+            lbl_name.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
+            lbl_sub = QLabel(f"{sec} • %{signal} • {band}")
+            lbl_sub.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
+            info_col.addWidget(lbl_name)
+            info_col.addWidget(lbl_sub)
+            rl.addLayout(info_col, 1)
+
+            btn_conn = QPushButton(_("Connect"))
+            btn_conn.setCursor(Qt.PointingHandCursor)
+            btn_conn.setStyleSheet(f"""
+                QPushButton {{
+                    background: {c_acc};
+                    color: #ffffff;
+                    border: none;
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    font-size: 11px;
+                    font-weight: 600;
+                }}
+                QPushButton:hover {{
+                    background: {c_acc_hover};
+                }}
+            """)
+            btn_conn.clicked.connect(lambda checked=False, s=ssid: self._on_connect(s))
+            rl.addWidget(btn_conn)
+
+            self.nets_list_layout.addWidget(row_card)
+
+    def _on_toggle(self, checked):
+        from src.vitre_shell.services.network import network_service
+        if checked != network_service.wifi_enabled:
+            self.flyout._toggle_wifi()
+        self.refresh_data()
+
+    def _on_refresh(self):
+        from src.vitre_shell.services.network import network_service
+        network_service.scan_wifi()
+        self.refresh_data()
+
+    def _on_connect(self, ssid):
+        from src.vitre_shell.services.network import network_service
+        network_service.connect_wifi(ssid)
+        self.refresh_data()
+
+    def _on_disconnect(self):
+        from src.vitre_shell.services.network import network_service
+        network_service.disconnect_wifi()
+        self.refresh_data()
+
+    def set_state(self, wifi_on: bool, ssid: str):
+        self._wifi_enabled = wifi_on
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(wifi_on, animate=False)
+        self.toggle.blockSignals(False)
+        self.refresh_data()
+
+    def retranslate_ui(self):
+        self.lbl_title.setText(_("Wi-Fi"))
+        self.btn_back.setToolTip(_("Back"))
+        if self.btn_refresh:
+            self.btn_refresh.setToolTip(_("Refresh"))
+        self.off_title.setText(_("Wi-Fi Turned Off"))
+        self.off_desc.setText(_("Search for wireless networks and connect automatically"))
+        self.avail_header.setText(_("AVAILABLE NETWORKS"))
+        self.btn_disconnect.setText(_("Disconnect"))
+
+
+class BluetoothSubPage(QuickSettingsSubPage):
+    def __init__(self, bridge, theme, flyout):
+        super().__init__(_("Bluetooth"), theme, flyout, has_refresh=True)
+        self.bridge = bridge
+        self.flyout = flyout
+        self._bt_enabled = True
+
+        self.toggle.toggled.connect(self._on_toggle)
+        if self.btn_refresh:
+            self.btn_refresh.clicked.connect(self._on_refresh)
+
+        self._build_ui()
+        self.refresh_data()
+
+    def _build_ui(self):
+        c_text = getattr(self.theme, "text", "#ffffff")
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+
+        # Off state
+        self.off_widget = QWidget()
+        off_layout = QVBoxLayout(self.off_widget)
+        off_layout.setContentsMargins(16, 40, 16, 40)
+        off_layout.setSpacing(10)
+        off_layout.setAlignment(Qt.AlignCenter)
+
+        self.off_icon = QLabel()
+        self.off_icon.setAlignment(Qt.AlignCenter)
+        self.off_icon.setStyleSheet("background: transparent; border: none;")
+        self.off_icon.setPixmap(SvgIconHelper.pixmap("bluetooth_off", c_sec, 44, fixed=True))
+        off_layout.addWidget(self.off_icon)
+
+        self.off_title = QLabel(_("Bluetooth Turned Off"))
+        self.off_title.setAlignment(Qt.AlignCenter)
+        self.off_title.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        off_layout.addWidget(self.off_title)
+
+        self.off_desc = QLabel(_("Wireless device pairing, Bluetooth adapter and peripherals"))
+        self.off_desc.setAlignment(Qt.AlignCenter)
+        self.off_desc.setWordWrap(True)
+        self.off_desc.setStyleSheet(f"font-size: 12px; color: {c_sec}; background: transparent; border: none;")
+        off_layout.addWidget(self.off_desc)
+
+        self.content_layout.addWidget(self.off_widget)
+
+        # On state
+        self.on_widget = QWidget()
+        self.on_layout = QVBoxLayout(self.on_widget)
+        self.on_layout.setContentsMargins(0, 0, 0, 0)
+        self.on_layout.setSpacing(10)
+
+        # Paired devices header
+        self.paired_header = QLabel(_("Paired Devices"))
+        self.paired_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
+        self.on_layout.addWidget(self.paired_header)
+
+        self.paired_container = QWidget()
+        self.paired_layout = QVBoxLayout(self.paired_container)
+        self.paired_layout.setContentsMargins(0, 0, 0, 0)
+        self.paired_layout.setSpacing(6)
+        self.on_layout.addWidget(self.paired_container)
+
+        # Discovered nearby devices header
+        self.nearby_header = QLabel(_("Discovered Nearby Devices"))
+        self.nearby_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; margin-top: 6px; background: transparent; border: none;")
+        self.on_layout.addWidget(self.nearby_header)
+
+        self.nearby_container = QWidget()
+        self.nearby_layout = QVBoxLayout(self.nearby_container)
+        self.nearby_layout.setContentsMargins(0, 0, 0, 0)
+        self.nearby_layout.setSpacing(6)
+        self.on_layout.addWidget(self.nearby_container)
+
+        self.on_layout.addStretch(1)
+        self.content_layout.addWidget(self.on_widget)
+
+    def refresh_data(self):
+        from src.vitre_shell.services.bluetooth import bluetooth_service
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+
+        self._bt_enabled = bluetooth_service.is_enabled
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(self._bt_enabled, animate=False)
+        self.toggle.blockSignals(False)
+
+        if not self._bt_enabled:
+            self.off_widget.show()
+            self.on_widget.hide()
+            return
+
+        self.off_widget.hide()
+        self.on_widget.show()
+
+        while self.paired_layout.count():
+            it = self.paired_layout.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        while self.nearby_layout.count():
+            it = self.nearby_layout.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+
+        devs = bluetooth_service.devices
+        if not devs:
+            empty_lbl = QLabel(_("No paired or saved Bluetooth devices found."))
+            empty_lbl.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
+            self.paired_layout.addWidget(empty_lbl)
+        else:
+            for dev in devs:
+                card = self._create_device_card(dev, is_paired=True)
+                self.paired_layout.addWidget(card)
+
+        nearby = bluetooth_service.nearby_devices or bluetooth_service.scan_devices()
+        for dev in nearby:
+            card = self._create_device_card(dev, is_paired=False)
+            self.nearby_layout.addWidget(card)
+
+    def _create_device_card(self, dev: dict, is_paired: bool) -> QFrame:
+        c_text = getattr(self.theme, "text", "#ffffff")
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+        c_acc_hover = getattr(self.theme, "accent_start", c_acc)
+
+        mac = dev.get("mac", "")
+        name = dev.get("name", _("Unknown Device"))
+        icon_str = dev.get("icon", "📱")
+        is_conn = dev.get("connected", False)
+        bat = dev.get("battery", None)
+
+        card = QFrame()
+        card.setObjectName("btDevCard")
+        card.setStyleSheet("""
+            QFrame#btDevCard {
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 8px;
+            }
+            QFrame#btDevCard:hover {
+                background: rgba(255, 255, 255, 0.08);
+                border: 1px solid rgba(255, 255, 255, 0.15);
+            }
+            QLabel {
+                background: transparent;
+                border: none;
+            }
+        """)
+        cl = QHBoxLayout(card)
+        cl.setContentsMargins(10, 8, 10, 8)
+        cl.setSpacing(8)
+
+        icon_lbl = QLabel(icon_str)
+        icon_lbl.setStyleSheet("font-size: 16px; background: transparent; border: none;")
+        cl.addWidget(icon_lbl)
+
+        info_box = QVBoxLayout()
+        info_box.setSpacing(2)
+        lbl_name = QLabel(name)
+        lbl_name.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
+
+        status_text = _("Connected") if is_conn else _("Disconnected")
+        if bat is not None:
+            status_text += f" • %{bat}"
+        lbl_status = QLabel(status_text)
+        lbl_status.setStyleSheet(f"font-size: 10.5px; color: {c_acc if is_conn else c_sec}; background: transparent; border: none;")
+        info_box.addWidget(lbl_name)
+        info_box.addWidget(lbl_status)
+        cl.addLayout(info_box, 1)
+
+        btn_action = QPushButton(_("Disconnect") if is_conn else _("Connect"))
+        btn_action.setCursor(Qt.PointingHandCursor)
+        if is_conn:
+            btn_action.setStyleSheet(f"""
+                QPushButton {{
+                    background: rgba(255, 255, 255, 0.08);
+                    color: {c_text};
+                    border: 1px solid rgba(255, 255, 255, 0.15);
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    font-size: 11px;
+                }}
+                QPushButton:hover {{
+                    background: rgba(239, 68, 68, 0.20);
+                    border-color: rgba(239, 68, 68, 0.40);
+                    color: #ef4444;
+                }}
+            """)
+            btn_action.clicked.connect(lambda checked=False, m=mac: self._on_disconnect_dev(m))
+        else:
+            btn_action.setStyleSheet(f"""
+                QPushButton {{
+                    background: {c_acc};
+                    color: #ffffff;
+                    border: none;
+                    border-radius: 6px;
+                    padding: 4px 10px;
+                    font-size: 11px;
+                    font-weight: 600;
+                }}
+                QPushButton:hover {{
+                    background: {c_acc_hover};
+                }}
+            """)
+            btn_action.clicked.connect(lambda checked=False, m=mac: self._on_connect_dev(m))
+        cl.addWidget(btn_action)
+
+        return card
+
+    def _on_toggle(self, checked):
+        from src.vitre_shell.services.bluetooth import bluetooth_service
+        if checked != bluetooth_service.is_enabled:
+            self.flyout._toggle_bt()
+        self.refresh_data()
+
+    def _on_refresh(self):
+        from src.vitre_shell.services.bluetooth import bluetooth_service
+        bluetooth_service.scan_devices()
+        self.refresh_data()
+
+    def _on_connect_dev(self, mac):
+        from src.vitre_shell.services.bluetooth import bluetooth_service
+        bluetooth_service.connect_device(mac)
+        self.refresh_data()
+
+    def _on_disconnect_dev(self, mac):
+        from src.vitre_shell.services.bluetooth import bluetooth_service
+        bluetooth_service.disconnect_device(mac)
+        self.refresh_data()
+
+    def set_state(self, bt_on: bool):
+        self._bt_enabled = bt_on
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(bt_on, animate=False)
+        self.toggle.blockSignals(False)
+        self.refresh_data()
+
+    def retranslate_ui(self):
+        self.lbl_title.setText(_("Bluetooth"))
+        self.btn_back.setToolTip(_("Back"))
+        if self.btn_refresh:
+            self.btn_refresh.setToolTip(_("Refresh"))
+        self.off_title.setText(_("Bluetooth Turned Off"))
+        self.off_desc.setText(_("Wireless device pairing, Bluetooth adapter and peripherals"))
+        self.paired_header.setText(_("Paired Devices"))
+        self.nearby_header.setText(_("Discovered Nearby Devices"))
+
+
+class HotspotSubPage(QuickSettingsSubPage):
+    def __init__(self, bridge, theme, flyout):
+        super().__init__(_("Hotspot"), theme, flyout, has_refresh=False)
+        self.bridge = bridge
+        self.flyout = flyout
+        self._hotspot_on = False
+
+        self.toggle.toggled.connect(self._on_toggle)
+
+        self._build_ui()
+        self.refresh_data()
+
+    def _build_ui(self):
+        c_text = getattr(self.theme, "text", "#ffffff")
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_muted = getattr(self.theme, "text_muted", "#64748b")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+        c_acc_hover = getattr(self.theme, "accent_start", c_acc)
+
+        # 1. Status card
+        self.status_card = QFrame()
+        self.status_card.setObjectName("hotspotStatusCard")
+        self.status_card.setStyleSheet(f"""
+            QFrame#hotspotStatusCard {{
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 10px;
+                padding: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """)
+        sc_layout = QVBoxLayout(self.status_card)
+        sc_layout.setContentsMargins(10, 8, 10, 8)
+        sc_layout.setSpacing(6)
+
+        sc_row = QHBoxLayout()
+        sc_row.setSpacing(8)
+        self.status_icon = QLabel()
+        self.status_icon.setStyleSheet("background: transparent; border: none;")
+        self.status_icon.setPixmap(SvgIconHelper.pixmap("hotspot", c_acc, 22, fixed=True))
+        sc_row.addWidget(self.status_icon)
+
+        status_text_box = QVBoxLayout()
+        status_text_box.setSpacing(2)
+        self.status_title = QLabel(_("Mobile Hotspot"))
+        self.status_title.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        self.status_sub = QLabel(_("Off"))
+        self.status_sub.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        status_text_box.addWidget(self.status_title)
+        status_text_box.addWidget(self.status_sub)
+        sc_row.addLayout(status_text_box, 1)
+
+        self.status_badge = QLabel("● " + _("Off"))
+        self.status_badge.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_muted}; background: transparent; border: none;")
+        sc_row.addWidget(self.status_badge)
+        sc_layout.addLayout(sc_row)
+
+        self.device_count_lbl = QLabel(f"{_('Total Devices')}: 0  •  2.4 GHz / 5 GHz")
+        self.device_count_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; padding-top: 2px; background: transparent; border: none;")
+        sc_layout.addWidget(self.device_count_lbl)
+
+        self.content_layout.addWidget(self.status_card)
+
+        # 2. Configuration card
+        self.config_card = QFrame()
+        self.config_card.setObjectName("hotspotConfigCard")
+        self.config_card.setStyleSheet(f"""
+            QFrame#hotspotConfigCard {{
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 10px;
+                padding: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """)
+        cc_layout = QVBoxLayout(self.config_card)
+        cc_layout.setContentsMargins(10, 10, 10, 10)
+        cc_layout.setSpacing(8)
+
+        self.cfg_header = QLabel(_("Configure Hotspot"))
+        self.cfg_header.setStyleSheet(f"font-size: 12px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        cc_layout.addWidget(self.cfg_header)
+
+        # SSID input
+        self.lbl_ssid = QLabel(_("Hotspot Name (SSID)"))
+        self.lbl_ssid.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        cc_layout.addWidget(self.lbl_ssid)
+
+        self.txt_ssid = QLineEdit()
+        self.txt_ssid.setStyleSheet(f"""
+            QLineEdit {{
+                background: rgba(0, 0, 0, 0.20);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 6px;
+                padding: 5px 8px;
+                color: {c_text};
+                font-size: 12px;
+            }}
+            QLineEdit:focus {{
+                border: 1px solid {c_acc};
+            }}
+        """)
+        cc_layout.addWidget(self.txt_ssid)
+
+        # Password input
+        self.lbl_pwd = QLabel(_("Hotspot Password"))
+        self.lbl_pwd.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        cc_layout.addWidget(self.lbl_pwd)
+
+        self.txt_pwd = QLineEdit()
+        self.txt_pwd.setStyleSheet(f"""
+            QLineEdit {{
+                background: rgba(0, 0, 0, 0.20);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 6px;
+                padding: 5px 8px;
+                color: {c_text};
+                font-size: 12px;
+            }}
+            QLineEdit:focus {{
+                border: 1px solid {c_acc};
+            }}
+        """)
+        cc_layout.addWidget(self.txt_pwd)
+
+        self.lbl_feedback = QLabel()
+        self.lbl_feedback.setStyleSheet("font-size: 11px; color: #ef4444; background: transparent; border: none;")
+        self.lbl_feedback.hide()
+        cc_layout.addWidget(self.lbl_feedback)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        self.btn_save = QPushButton(_("Save"))
+        self.btn_save.setCursor(Qt.PointingHandCursor)
+        self.btn_save.setStyleSheet(f"""
+            QPushButton {{
+                background: {c_acc};
+                color: #ffffff;
+                font-size: 11.5px;
+                font-weight: 600;
+                border: none;
+                border-radius: 6px;
+                padding: 6px 16px;
+            }}
+            QPushButton:hover {{
+                background: {c_acc_hover};
+            }}
+        """)
+        self.btn_save.clicked.connect(self._on_save_config)
+        btn_row.addWidget(self.btn_save)
+        cc_layout.addLayout(btn_row)
+
+        self.content_layout.addWidget(self.config_card)
+        self.content_layout.addStretch(1)
+
+    def refresh_data(self):
+        from src.vitre_shell.services.network import network_service
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_muted = getattr(self.theme, "text_muted", "#64748b")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+
+        self._hotspot_on = network_service.hotspot_enabled
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(self._hotspot_on, animate=False)
+        self.toggle.blockSignals(False)
+
+        if not self.txt_ssid.hasFocus():
+            self.txt_ssid.setText(network_service.hotspot_ssid)
+        if not self.txt_pwd.hasFocus():
+            self.txt_pwd.setText(network_service.hotspot_password)
+
+        if self._hotspot_on:
+            self.status_icon.setPixmap(SvgIconHelper.pixmap("hotspot", c_acc, 22, fixed=True))
+            self.status_sub.setText(f"{network_service.hotspot_ssid}  •  {_('On')}")
+            self.status_badge.setText("● " + _("On"))
+            self.status_badge.setStyleSheet("font-size: 11px; font-weight: 600; color: #10b981; background: transparent; border: none;")
+            self.device_count_lbl.setText(f"{_('Total Devices')}: 0  •  2.4 GHz / 5 GHz")
+        else:
+            self.status_icon.setPixmap(SvgIconHelper.pixmap("hotspot", c_sec, 22, fixed=True))
+            self.status_sub.setText(_("Off"))
+            self.status_badge.setText("● " + _("Off"))
+            self.status_badge.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_muted}; background: transparent; border: none;")
+            self.device_count_lbl.setText(f"{_('Total Devices')}: 0  •  WPA2-Personal")
+
+    def _on_toggle(self, checked):
+        from src.vitre_shell.services.network import network_service
+        if checked != network_service.hotspot_enabled:
+            self.flyout._toggle_hotspot()
+        self.refresh_data()
+
+    def _on_save_config(self):
+        s = self.txt_ssid.text().strip()
+        p = self.txt_pwd.text().strip()
+        if len(p) < 8:
+            self.lbl_feedback.setText(_("Password must be at least 8 characters"))
+            self.lbl_feedback.setStyleSheet("font-size: 11px; color: #ef4444; background: transparent; border: none;")
+            self.lbl_feedback.show()
+            return
+        if hasattr(self.bridge, "set_hotspot_config"):
+            self.bridge.set_hotspot_config(s, p)
+        else:
+            from src.vitre_shell.services.network import network_service
+            network_service.set_hotspot_config(s, p)
+        self.lbl_feedback.setText(_("Saved!"))
+        self.lbl_feedback.setStyleSheet("font-size: 11px; color: #10b981; background: transparent; border: none;")
+        self.lbl_feedback.show()
+        QTimer.singleShot(2500, self.lbl_feedback.hide)
+        self.refresh_data()
+
+    def set_state(self, hotspot_on: bool, ssid: str, password: str = ""):
+        self._hotspot_on = hotspot_on
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(hotspot_on, animate=False)
+        self.toggle.blockSignals(False)
+        if ssid and not self.txt_ssid.hasFocus():
+            self.txt_ssid.setText(ssid)
+        if password and not self.txt_pwd.hasFocus():
+            self.txt_pwd.setText(password)
+        self.refresh_data()
+
+    def retranslate_ui(self):
+        self.lbl_title.setText(_("Hotspot"))
+        self.btn_back.setToolTip(_("Back"))
+        self.status_title.setText(_("Mobile Hotspot"))
+        self.cfg_header.setText(_("Configure Hotspot"))
+        self.lbl_ssid.setText(_("Hotspot Name (SSID)"))
+        self.lbl_pwd.setText(_("Hotspot Password"))
+        self.btn_save.setText(_("Save"))
+
+
+class MirrorSubPage(QuickSettingsSubPage):
+    def __init__(self, bridge, theme, flyout):
+        super().__init__(_("Screen Mirroring"), theme, flyout, has_refresh=False)
+        self.bridge = bridge
+        self.flyout = flyout
+        self._mirror_on = False
+
+        self.toggle.toggled.connect(self._on_toggle)
+
+        self._build_ui()
+        self.refresh_data()
+
+    def _build_ui(self):
+        c_text = getattr(self.theme, "text", "#ffffff")
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_muted = getattr(self.theme, "text_muted", "#64748b")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+        c_acc_hover = getattr(self.theme, "accent_start", c_acc)
+
+        # 1. Status card
+        self.status_card = QFrame()
+        self.status_card.setObjectName("mirrorStatusCard")
+        self.status_card.setStyleSheet(f"""
+            QFrame#mirrorStatusCard {{
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 10px;
+                padding: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """)
+        sc_layout = QVBoxLayout(self.status_card)
+        sc_layout.setContentsMargins(10, 8, 10, 8)
+        sc_layout.setSpacing(6)
+
+        sc_row = QHBoxLayout()
+        sc_row.setSpacing(8)
+        self.status_icon = QLabel()
+        self.status_icon.setStyleSheet("background: transparent; border: none;")
+        self.status_icon.setPixmap(SvgIconHelper.pixmap("screen_mirror", c_acc, 22, fixed=True))
+        sc_row.addWidget(self.status_icon)
+
+        text_box = QVBoxLayout()
+        text_box.setSpacing(2)
+        self.status_title = QLabel(_("Screen Mirroring"))
+        self.status_title.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        self.status_sub = QLabel(_("Off"))
+        self.status_sub.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        text_box.addWidget(self.status_title)
+        text_box.addWidget(self.status_sub)
+        sc_row.addLayout(text_box, 1)
+
+        self.status_badge = QLabel("● " + _("Off"))
+        self.status_badge.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_muted}; background: transparent; border: none;")
+        sc_row.addWidget(self.status_badge)
+        sc_layout.addLayout(sc_row)
+
+        self.content_layout.addWidget(self.status_card)
+
+        # Broadcast Stream Details card
+        self.stream_card = QFrame()
+        self.stream_card.setObjectName("streamCard")
+        self.stream_card.setStyleSheet(f"""
+            QFrame#streamCard {{
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 10px;
+                padding: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """)
+        stream_layout = QVBoxLayout(self.stream_card)
+        stream_layout.setContentsMargins(10, 10, 10, 10)
+        stream_layout.setSpacing(8)
+
+        self.lbl_url_title = QLabel(_("Name broadcasted to other devices"))
+        self.lbl_url_title.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        stream_layout.addWidget(self.lbl_url_title)
+
+        url_row = QHBoxLayout()
+        url_row.setSpacing(6)
+        self.txt_url = QLineEdit("http://artan-desktop.local:8080")
+        self.txt_url.setReadOnly(True)
+        self.txt_url.setStyleSheet(f"""
+            QLineEdit {{
+                background: rgba(0, 0, 0, 0.20);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 6px;
+                padding: 5px 8px;
+                color: {c_text};
+                font-size: 11.5px;
+            }}
+        """)
+        url_row.addWidget(self.txt_url, 1)
+
+        self.btn_copy = QPushButton(_("Copy Output"))
+        self.btn_copy.setCursor(Qt.PointingHandCursor)
+        self.btn_copy.setStyleSheet(f"""
+            QPushButton {{
+                background: rgba(255, 255, 255, 0.08);
+                color: {c_text};
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 6px;
+                padding: 5px 10px;
+                font-size: 11px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background: rgba(255, 255, 255, 0.16);
+            }}
+        """)
+        self.btn_copy.clicked.connect(self._on_copy_url)
+        url_row.addWidget(self.btn_copy)
+        stream_layout.addLayout(url_row)
+
+        stream_info = QLabel("WebRTC • 60 FPS • 1080p")
+        stream_info.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
+        stream_layout.addWidget(stream_info)
+
+        self.content_layout.addWidget(self.stream_card)
+
+        # Receivers card
+        self.receivers_card = QFrame()
+        self.receivers_card.setObjectName("receiversCard")
+        self.receivers_card.setStyleSheet(f"""
+            QFrame#receiversCard {{
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 10px;
+                padding: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """)
+        rec_layout = QVBoxLayout(self.receivers_card)
+        rec_layout.setContentsMargins(10, 10, 10, 10)
+        rec_layout.setSpacing(6)
+
+        self.rec_header = QLabel(_("Other Devices"))
+        self.rec_header.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; background: transparent; border: none;")
+        rec_layout.addWidget(self.rec_header)
+
+        receivers = [
+            ("Salon Smart TV", "Miracast / DLNA", "display"),
+            ("Artan Tablet", "AirPlay / Web", "display"),
+            ("Ofis Projeksiyon Cihazı", "Google Cast", "display"),
+        ]
+        for name, proto, ic in receivers:
+            r_row = QFrame()
+            r_row.setObjectName("mirrorDevCard")
+            r_row.setStyleSheet("""
+                QFrame#mirrorDevCard {
+                    background: rgba(255, 255, 255, 0.03);
+                    border: 1px solid rgba(255, 255, 255, 0.06);
+                    border-radius: 6px;
+                }
+                QFrame#mirrorDevCard:hover {
+                    background: rgba(255, 255, 255, 0.07);
+                }
+                QLabel {
+                    background: transparent;
+                    border: none;
+                }
+            """)
+            rl = QHBoxLayout(r_row)
+            rl.setContentsMargins(8, 6, 8, 6)
+            rl.setSpacing(8)
+
+            ricon = QLabel()
+            ricon.setStyleSheet("background: transparent; border: none;")
+            ricon.setPixmap(SvgIconHelper.pixmap(ic, c_text, 16, fixed=True))
+            rl.addWidget(ricon)
+
+            r_info = QVBoxLayout()
+            r_info.setSpacing(1)
+            r_lbl = QLabel(name)
+            r_lbl.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
+            r_sub = QLabel(proto)
+            r_sub.setStyleSheet(f"font-size: 10px; color: {c_sec}; background: transparent; border: none;")
+            r_info.addWidget(r_lbl)
+            r_info.addWidget(r_sub)
+            rl.addLayout(r_info, 1)
+
+            btn_cast = QPushButton(_("Connect"))
+            btn_cast.setCursor(Qt.PointingHandCursor)
+            btn_cast.setStyleSheet(f"""
+                QPushButton {{
+                    background: {c_acc};
+                    color: #ffffff;
+                    border: none;
+                    border-radius: 5px;
+                    padding: 3px 8px;
+                    font-size: 10.5px;
+                    font-weight: 600;
+                }}
+                QPushButton:hover {{
+                    background: {c_acc_hover};
+                }}
+            """)
+            def _on_cast(btn=btn_cast, n=name):
+                if btn.text() == _("Connect"):
+                    btn.setText(_("Connected"))
+                    btn.setStyleSheet(f"background: #10b981; color: #ffffff; border-radius: 5px; padding: 3px 8px; font-size: 10.5px;")
+                else:
+                    btn.setText(_("Connect"))
+                    btn.setStyleSheet(f"background: {c_acc}; color: #ffffff; border-radius: 5px; padding: 3px 8px; font-size: 10.5px;")
+            btn_cast.clicked.connect(_on_cast)
+            rl.addWidget(btn_cast)
+
+            rec_layout.addWidget(r_row)
+
+        self.content_layout.addWidget(self.receivers_card)
+        self.content_layout.addStretch(1)
+
+    def refresh_data(self):
+        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
+        c_muted = getattr(self.theme, "text_muted", "#64748b")
+        c_acc = getattr(self.theme, "accent", "#38bdf8")
+
+        self._mirror_on = getattr(self.flyout, "_mirror_enabled", False)
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(self._mirror_on, animate=False)
+        self.toggle.blockSignals(False)
+
+        if self._mirror_on:
+            self.status_icon.setPixmap(SvgIconHelper.pixmap("screen_mirror", c_acc, 22, fixed=True))
+            self.status_sub.setText("http://artan-desktop.local:8080")
+            self.status_badge.setText("● " + _("On"))
+            self.status_badge.setStyleSheet("font-size: 11px; font-weight: 600; color: #10b981; background: transparent; border: none;")
+            self.stream_card.show()
+            self.receivers_card.show()
+        else:
+            self.status_icon.setPixmap(SvgIconHelper.pixmap("screen_mirror", c_sec, 22, fixed=True))
+            self.status_sub.setText(_("Off"))
+            self.status_badge.setText("● " + _("Off"))
+            self.status_badge.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_muted}; background: transparent; border: none;")
+            self.stream_card.hide()
+            self.receivers_card.show()
+
+    def _on_toggle(self, checked):
+        self.flyout._toggle_mirror()
+        self.refresh_data()
+
+    def _on_copy_url(self):
+        try:
+            QApplication.clipboard().setText(self.txt_url.text())
+            orig = self.btn_copy.text()
+            self.btn_copy.setText(_("Copied!"))
+            QTimer.singleShot(1500, lambda: self.btn_copy.setText(orig))
+        except Exception:
+            pass
+
+    def set_state(self, mirror_on: bool):
+        self._mirror_on = mirror_on
+        self.toggle.blockSignals(True)
+        self.toggle.setChecked(mirror_on, animate=False)
+        self.toggle.blockSignals(False)
+        self.refresh_data()
+
+    def retranslate_ui(self):
+        self.lbl_title.setText(_("Screen Mirroring"))
+        self.btn_back.setToolTip(_("Back"))
+        self.status_title.setText(_("Screen Mirroring"))
+        self.lbl_url_title.setText(_("Name broadcasted to other devices"))
+        self.rec_header.setText(_("Other Devices"))
 
 
 class QuickSettingsFlyout(QFrame):
@@ -493,14 +1655,13 @@ class QuickSettingsFlyout(QFrame):
         container_vbox.addWidget(self.grid_widget, 0)
 
         self.scroll.setWidget(self.tiles_container)
-        root.addWidget(self.scroll, 1)
 
         # Initialize the 10 quick tiles
         self.tile_wifi = QuickTile("wifi", _("Wi-Fi"), "Artan Linux-Secure-5G", True, theme, self)
-        self.tile_wifi.clicked.connect(self._toggle_wifi)
+        self.tile_wifi.clicked.connect(lambda: self.show_subpage("wifi"))
 
         self.tile_bt = QuickTile("bluetooth", _("Bluetooth"), _("On (2 Devices)"), True, theme, self)
-        self.tile_bt.clicked.connect(self._toggle_bt)
+        self.tile_bt.clicked.connect(lambda: self.show_subpage("bt"))
 
         self.tile_airplane = QuickTile("airplane", _("Airplane Mode"), _("Off"), False, theme, self)
         self.tile_airplane.clicked.connect(self._toggle_airplane)
@@ -517,10 +1678,10 @@ class QuickSettingsFlyout(QFrame):
         self.tile_dark.clicked.connect(self._toggle_dark_mode)
 
         self.tile_hotspot = QuickTile("hotspot", _("Hotspot"), _("Off"), False, theme, self)
-        self.tile_hotspot.clicked.connect(self._toggle_hotspot)
+        self.tile_hotspot.clicked.connect(lambda: self.show_subpage("hotspot"))
 
         self.tile_mirror = QuickTile("screen_mirror", _("Screen Mirroring"), _("Off"), False, theme, self)
-        self.tile_mirror.clicked.connect(self._toggle_mirror)
+        self.tile_mirror.clicked.connect(lambda: self.show_subpage("mirror"))
 
         self.tile_rec = QuickTile("record", _("Screen Recording"), _("Off"), False, theme, self)
         self.tile_rec.clicked.connect(self._toggle_rec)
@@ -604,13 +1765,74 @@ class QuickSettingsFlyout(QFrame):
         bright_box.addWidget(self.bright_label)
         capsule_layout.addLayout(bright_box)
 
-        root.addWidget(self.sliders_capsule, 0)
+        # 3. Stacked widget for Main Page (tiles + sliders) and Drill-down Subpages
+        self.stack = QStackedWidget(self)
+        self.stack.setObjectName("qsStack")
+        self.stack.setStyleSheet("QStackedWidget#qsStack { background: transparent; }")
+
+        # Page 0: Main Page
+        self.main_page = QWidget()
+        self.main_page.setObjectName("qsMainPage")
+        self.main_page.setStyleSheet("QWidget#qsMainPage { background: transparent; }")
+        main_layout = QVBoxLayout(self.main_page)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(10)
+        main_layout.addWidget(self.scroll, 1)
+        main_layout.addWidget(self.sliders_capsule, 0)
+        self.stack.addWidget(self.main_page)
+
+        # Page 1: Wi-Fi Subpage
+        self.subpage_wifi = WifiSubPage(self.bridge, theme, self)
+        self.subpage_wifi.back_requested.connect(self.go_back)
+        self.stack.addWidget(self.subpage_wifi)
+
+        # Page 2: Bluetooth Subpage
+        self.subpage_bt = BluetoothSubPage(self.bridge, theme, self)
+        self.subpage_bt.back_requested.connect(self.go_back)
+        self.stack.addWidget(self.subpage_bt)
+
+        # Page 3: Hotspot Subpage
+        self.subpage_hotspot = HotspotSubPage(self.bridge, theme, self)
+        self.subpage_hotspot.back_requested.connect(self.go_back)
+        self.stack.addWidget(self.subpage_hotspot)
+
+        # Page 4: Screen Mirroring Subpage
+        self.subpage_mirror = MirrorSubPage(self.bridge, theme, self)
+        self.subpage_mirror.back_requested.connect(self.go_back)
+        self.stack.addWidget(self.subpage_mirror)
+
+        root.addWidget(self.stack, 1)
+        self.current_subpage = "main"
+
         self._update_volume_display(65)
         try:
             from src.vitre_locales import subscribe as vl_subscribe
             vl_subscribe(self.retranslate_ui)
         except Exception:
             pass
+
+    def show_subpage(self, name: str):
+        name = str(name).lower()
+        self.current_subpage = name
+        if name in ("wifi", "wi-fi"):
+            self.subpage_wifi.refresh_data()
+            self.stack.setCurrentWidget(self.subpage_wifi)
+        elif name in ("bt", "bluetooth"):
+            self.subpage_bt.refresh_data()
+            self.stack.setCurrentWidget(self.subpage_bt)
+        elif name in ("hotspot", "mobile_hotspot"):
+            self.subpage_hotspot.refresh_data()
+            self.stack.setCurrentWidget(self.subpage_hotspot)
+        elif name in ("mirror", "screen_mirror"):
+            self.subpage_mirror.refresh_data()
+            self.stack.setCurrentWidget(self.subpage_mirror)
+        else:
+            self.go_back()
+
+    def go_back(self):
+        self.current_subpage = "main"
+        self.stack.setCurrentIndex(0)
+        self._ensure_bottom_anchored()
 
     def closeEvent(self, event):
         try:
@@ -655,6 +1877,14 @@ class QuickSettingsFlyout(QFrame):
             self.tile_shot.title_lbl.setText(_("Screenshot"))
             self.tile_shot.sub_lbl.setText(_("Capture"))
         self._update_volume_display()
+        if hasattr(self, "subpage_wifi"):
+            self.subpage_wifi.retranslate_ui()
+        if hasattr(self, "subpage_bt"):
+            self.subpage_bt.retranslate_ui()
+        if hasattr(self, "subpage_hotspot"):
+            self.subpage_hotspot.retranslate_ui()
+        if hasattr(self, "subpage_mirror"):
+            self.subpage_mirror.retranslate_ui()
 
     def _ensure_bottom_anchored(self):
         """Ensures grid tiles stay strictly anchored at the bottom right above sliders capsule."""
@@ -717,7 +1947,7 @@ class QuickSettingsFlyout(QFrame):
         if cols == 1:
             tiles_h = 10 * 52 - 8
         elif cols == 3:
-            tiles_h = 4 * 92 - 8
+            tiles_h = 4 * 96 - 8
         else:
             tiles_h = 5 * 58 - 8
 
@@ -725,6 +1955,34 @@ class QuickSettingsFlyout(QFrame):
         chrome_h = 34
         needed = tiles_h + capsule_h + chrome_h
         return max(240, min(max_height, needed))
+
+    def _find_desktop(self):
+        try:
+            p = self.parent()
+            cur = p
+            for _ in range(12):
+                if cur is None:
+                    break
+                if hasattr(cur, "_hide_flyouts") and hasattr(cur, "bridge"):
+                    return cur
+                cur = cur.parent() if hasattr(cur, "parent") else None
+            for w in QApplication.topLevelWidgets():
+                if hasattr(w, "_hide_flyouts") and (hasattr(w, "quick_settings") or hasattr(w, "tray_flyout")):
+                    return w
+        except Exception:
+            pass
+        return None
+
+    def _close_and_clear_blur(self):
+        self.hide()
+        desktop = self._find_desktop()
+        if desktop:
+            if hasattr(desktop, "_hide_flyouts"):
+                desktop._hide_flyouts(animated=False)
+            if hasattr(desktop, "_update_background_blur"):
+                desktop._update_background_blur()
+            if hasattr(desktop, "blur_overlay") and desktop.blur_overlay:
+                desktop.blur_overlay.hide()
 
     def _toggle_mute(self):
         self.bridge.toggle_mute(show_osd=False)
@@ -756,7 +2014,15 @@ class QuickSettingsFlyout(QFrame):
             tile.update_theme()
         self.tile_dark.set_active(self.theme.mode == "dark", _("Dark") if self.theme.mode == "dark" else _("Light"))
         self._update_volume_display()
-        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", self.theme.text, 16, fixed=True))
+        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", getattr(self.theme, "text", "#ffffff"), 16, fixed=True))
+        if hasattr(self, "subpage_wifi"):
+            self.subpage_wifi.update_theme(self.theme)
+        if hasattr(self, "subpage_bt"):
+            self.subpage_bt.update_theme(self.theme)
+        if hasattr(self, "subpage_hotspot"):
+            self.subpage_hotspot.update_theme(self.theme)
+        if hasattr(self, "subpage_mirror"):
+            self.subpage_mirror.update_theme(self.theme)
         self.update()
 
     def _toggle_wifi(self):
@@ -766,7 +2032,10 @@ class QuickSettingsFlyout(QFrame):
         self.bridge.toggle_bluetooth()
 
     def _toggle_airplane(self):
-        self.tile_airplane.set_active(not self.tile_airplane.active, _("On") if not self.tile_airplane.active else _("Off"))
+        new_act = not self.tile_airplane.active
+        self.tile_airplane.set_active(new_act, _("On") if new_act else _("Off"))
+        from src.vitre_shell.services.network import network_service
+        network_service.toggle_airplane_mode(new_act)
 
     def _toggle_night(self):
         new_state = self.bridge.toggle_night_light()
@@ -782,18 +2051,44 @@ class QuickSettingsFlyout(QFrame):
         if desktop and hasattr(desktop, "toggle_theme"):
             desktop.toggle_theme()
 
-    def _toggle_hotspot(self):
-        self.tile_hotspot.set_active(not self.tile_hotspot.active, _("On") if not self.tile_hotspot.active else _("Off"))
+    def _toggle_hotspot(self, force_state: Optional[bool] = None):
+        if force_state is not None:
+            new_state = force_state
+        else:
+            new_state = not self.tile_hotspot.active
+        sub_text = _("On") if new_state else _("Off")
+        if hasattr(self, "subpage_hotspot"):
+            ssid = getattr(self.subpage_hotspot.txt_ssid, "text", lambda: "")()
+            self.subpage_hotspot.set_state(new_state, ssid)
+            if new_state and ssid:
+                sub_text = ssid
+                self.tile_hotspot.setToolTip(f"{_('Hotspot')}: {ssid}")
+            else:
+                self.tile_hotspot.setToolTip("")
+        else:
+            self.tile_hotspot.setToolTip("")
+        self.tile_hotspot.set_active(new_state, sub_text)
+        if hasattr(self.bridge, "toggle_hotspot"):
+            self.bridge.toggle_hotspot(new_state)
+        else:
+            from src.vitre_shell.services.network import network_service
+            network_service.toggle_hotspot(new_state)
 
-    def _toggle_mirror(self):
-        self.tile_mirror.set_active(not self.tile_mirror.active, _("On") if not self.tile_mirror.active else _("Off"))
+    def _toggle_mirror(self, force_state: Optional[bool] = None):
+        if force_state is not None:
+            self._mirror_enabled = force_state
+        else:
+            self._mirror_enabled = not getattr(self, "_mirror_enabled", False)
+        self.tile_mirror.set_active(self._mirror_enabled, _("On") if self._mirror_enabled else _("Off"))
+        if hasattr(self, "subpage_mirror"):
+            self.subpage_mirror.set_state(self._mirror_enabled)
 
     def _toggle_rec(self):
-        self.hide()
+        self._close_and_clear_blur()
         QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-screcorder --mode record"))
 
     def _take_screenshot(self):
-        self.hide()
+        self._close_and_clear_blur()
         QTimer.singleShot(150, lambda: self.bridge.launch_app("vitre-screcorder --mode screenshot"))
 
     def _on_vol_changed(self, val):
@@ -812,6 +2107,9 @@ class QuickSettingsFlyout(QFrame):
         net = state.get("network", {})
         wifi_on = net.get("wifi_enabled", True)
         ssid = net.get("ssid", "Artan Linux-Secure-5G")
+        hotspot_on = net.get("hotspot_enabled", False)
+        hotspot_ssid = net.get("hotspot_ssid", "Artan-Hotspot")
+        airplane_on = net.get("airplane_mode", False)
 
         bt = state.get("bluetooth", {})
         bt_on = bt.get("enabled", False)
@@ -824,7 +2122,7 @@ class QuickSettingsFlyout(QFrame):
         bright = bright_data.get("value", bright_data.get("brightness", 80))
         night_on = bright_data.get("night_light", False)
 
-        sig = (wifi_on, ssid, bt_on, vol, muted, bright, night_on)
+        sig = (wifi_on, ssid, bt_on, vol, muted, bright, night_on, hotspot_on, hotspot_ssid, airplane_on)
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
@@ -833,7 +2131,16 @@ class QuickSettingsFlyout(QFrame):
 
         self.tile_bt.set_active(bt_on, _("On (2 Devices)") if bt_on else _("Off"))
 
+        self.tile_airplane.set_active(airplane_on, _("On") if airplane_on else _("Off"))
+
         self.tile_night.set_active(night_on, _("On") if night_on else _("Off"))
+
+        if hotspot_on:
+            self.tile_hotspot.set_active(True, hotspot_ssid)
+            self.tile_hotspot.setToolTip(f"{_('Hotspot')}: {hotspot_ssid}")
+        else:
+            self.tile_hotspot.set_active(False, _("Off"))
+            self.tile_hotspot.setToolTip("")
 
         self._muted = muted
         self.vol_slider.blockSignals(True)
@@ -846,11 +2153,30 @@ class QuickSettingsFlyout(QFrame):
         self.bright_label.setText(f"%{bright}")
         self.bright_slider.blockSignals(False)
 
+        if hasattr(self, "subpage_wifi"):
+            self.subpage_wifi.set_state(wifi_on, ssid)
+        if hasattr(self, "subpage_bt"):
+            self.subpage_bt.set_state(bt_on)
+        if hasattr(self, "subpage_hotspot"):
+            self.subpage_hotspot.set_state(hotspot_on, hotspot_ssid, net.get("hotspot_password", ""))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.raise_()
+        desk = self._find_desktop()
+        if desk and hasattr(desk, "notif_stack") and desk.notif_stack and desk.notif_stack.isVisible():
+            desk.notif_stack.stackUnder(self)
+
     def animate_show(self, start_pos: QPoint, end_pos: QPoint, duration: int = 200, callback=None):
         self.animator.animate_show(start_pos, end_pos, duration=duration, callback=callback)
+        self.raise_()
+        desk = self._find_desktop()
+        if desk and hasattr(desk, "notif_stack") and desk.notif_stack and desk.notif_stack.isVisible():
+            desk.notif_stack.stackUnder(self)
         QTimer.singleShot(10, lambda: self.scroll.verticalScrollBar().setValue(self.scroll.verticalScrollBar().maximum()))
 
     def animate_hide(self, end_pos: QPoint = None, duration: int = 160, callback=None):
+        self.go_back()
         self.animator.animate_hide(end_pos=end_pos, duration=duration, callback=callback)
 
     def mousePressEvent(self, event):

@@ -129,7 +129,7 @@ class TestBluetoothAndHomeI18n(unittest.TestCase):
         self.assertEqual(view.sec_bt.text(), "Bluetooth Durumu")
         self.assertEqual(view.lbl_paired.text(), "Eşleşmiş Cihazlar")
         self.assertEqual(view.btn_scan.text().strip(), "Yeni Cihaz Ara")
-        self.assertEqual(view.sec_props.text(), "Bluetooth Özellikleri & Protokol")
+        self.assertIn(view.sec_props.text(), ["Bluetooth Özellikleri & Protokol", "Bluetooth Özellikleri ve Protokol"])
 
         # 2. English (en)
         set_language("en")

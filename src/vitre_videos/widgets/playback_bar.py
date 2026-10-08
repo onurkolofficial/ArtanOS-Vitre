@@ -96,7 +96,7 @@ class PlaybackBar(QFrame):
         self.btn_prev = self._create_btn("arrow_left", _("Previous Video"), self.prev_clicked, size=32)
         ctrl_row.addWidget(self.btn_prev)
 
-        self.btn_step_back = self._create_btn("backward" if "backward" in SvgIconHelper.SVGS else "arrow_left", _("Rewind 10s (Left Arrow)"), self.step_backward_clicked, size=32)
+        self.btn_step_back = self._create_btn("backward", _("Rewind 10s (Left Arrow)"), self.step_backward_clicked, size=32)
         ctrl_row.addWidget(self.btn_step_back)
 
         # Primary Play/Pause Button
@@ -121,7 +121,7 @@ class PlaybackBar(QFrame):
         self.btn_play.clicked.connect(self.play_toggled)
         ctrl_row.addWidget(self.btn_play)
 
-        self.btn_step_fwd = self._create_btn("forward" if "forward" in SvgIconHelper.SVGS else "arrow_right", _("Forward 10s (Right Arrow)"), self.step_forward_clicked, size=32)
+        self.btn_step_fwd = self._create_btn("forward", _("Forward 10s (Right Arrow)"), self.step_forward_clicked, size=32)
         ctrl_row.addWidget(self.btn_step_fwd)
 
         self.btn_next = self._create_btn("arrow_right", _("Next Video"), self.next_clicked, size=32)
@@ -167,7 +167,7 @@ class PlaybackBar(QFrame):
         ctrl_row.addWidget(self.btn_speed)
 
         # Loop mode button
-        self.btn_loop = self._create_btn("repeat" if "repeat" in SvgIconHelper.SVGS else "refresh", _("Repeat Mode"), self.loop_mode_toggled, size=32)
+        self.btn_loop = self._create_btn("repeat", _("Repeat Mode"), self.loop_mode_toggled, size=32)
         ctrl_row.addWidget(self.btn_loop)
 
         # Playlist sidebar toggle

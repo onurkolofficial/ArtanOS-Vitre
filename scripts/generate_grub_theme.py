@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QGraphicsScene, QGraphicsBlurEffect
 from PySide6.QtCore import Qt, QRect, QRectF, QPointF, QSize
 from PySide6.QtGui import (
     QImage, QPainter, QColor, QBrush, QPen, QPainterPath,
@@ -170,25 +170,29 @@ def generate_frosted_glass_background(src_wp_path: Path, out_png: Path, out_jpg:
     card_y = (canvas_h - card_h) // 2   # 320
     radius = 20.0
 
-    # 2. Extract card region with margin for blur
-    pad = 36
+    # 2. Extract card region with generous padding for rich, silky Gaussian blur
+    pad = 120
     sub_x = max(0, card_x - pad)
     sub_y = max(0, card_y - pad)
     sub_w = min(canvas_w - sub_x, card_w + pad * 2)
     sub_h = min(canvas_h - sub_y, card_h + pad * 2)
 
-    cur = base.copy(sub_x, sub_y, sub_w, sub_h)
-    for sw, sh in [(32, 24), (16, 12), (8, 6), (4, 3), (2, 2)]:
-        cur = cur.scaled(
-            max(1, sub_w // sw), max(1, sub_h // sh),
-            Qt.AspectRatioMode.IgnoreAspectRatio,
-            Qt.TransformationMode.SmoothTransformation
-        )
-    blurred = cur.scaled(
-        sub_w, sub_h,
-        Qt.AspectRatioMode.IgnoreAspectRatio,
-        Qt.TransformationMode.SmoothTransformation
-    )
+    sub_img = base.copy(sub_x, sub_y, sub_w, sub_h)
+    pm = QPixmap.fromImage(sub_img)
+    scene = QGraphicsScene()
+    item = scene.addPixmap(pm)
+    blur = QGraphicsBlurEffect()
+    blur.setBlurRadius(75)
+    blur.setBlurHints(QGraphicsBlurEffect.QualityHint)
+    item.setGraphicsEffect(blur)
+
+    blurred = QImage(sub_w, sub_h, QImage.Format_ARGB32_Premultiplied)
+    blurred.fill(Qt.transparent)
+    bp = QPainter(blurred)
+    bp.setRenderHint(QPainter.Antialiasing, True)
+    bp.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    scene.render(bp, QRectF(0, 0, sub_w, sub_h), QRectF(0, 0, sub_w, sub_h))
+    bp.end()
 
     painter = QPainter(base)
     painter.setRenderHint(QPainter.Antialiasing, True)
@@ -210,20 +214,12 @@ def generate_frosted_glass_background(src_wp_path: Path, out_png: Path, out_jpg:
     painter.save()
     painter.setClipPath(card_path)
 
-    # A. Draw blurred wallpaper slice
+    # A. Draw smooth blurred wallpaper slice
     painter.drawImage(sub_x, sub_y, blurred)
 
-    # B. Semi-translucent dark acrylic tint
-    tint_color = QColor(12, 18, 30, 185)
+    # B. Semi-translucent dark acrylic tint (WITHOUT top specular highlight glare)
+    tint_color = QColor(12, 18, 30, 195)
     painter.fillPath(card_path, QBrush(tint_color))
-
-    # C. Specular reflection highlight gradient at top
-    specular_h = 160
-    top_grad = QLinearGradient(card_x, card_y, card_x, card_y + specular_h)
-    top_grad.setColorAt(0.0, QColor(255, 255, 255, 42))
-    top_grad.setColorAt(0.35, QColor(255, 255, 255, 14))
-    top_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
-    painter.fillRect(QRectF(card_x, card_y, card_w, specular_h), QBrush(top_grad))
 
     painter.restore()
 
@@ -250,6 +246,35 @@ def generate_frosted_glass_background(src_wp_path: Path, out_png: Path, out_jpg:
     base.save(str(out_png), "PNG")
     base.save(str(out_jpg), "JPG", 95)
     print(f"[OK] Frosted acrylic glass background generated -> {out_png.name} & {out_jpg.name}")
+
+
+def generate_grub_screenshot(bg_png: Path, out_screenshot: Path, overlay_png: Optional[Path] = None):
+    """
+    Renders the unified 1920x1080 GRUB2 boot menu screenshot matching the active theme,
+    featuring the updated blurred background, glass card, selection pill, item icons, and countdown.
+    """
+    if not bg_png.exists():
+        print(f"[!] Background {bg_png} does not exist for screenshot generation.")
+        return
+
+    canvas = QImage(str(bg_png))
+    if canvas.isNull():
+        return
+
+    overlay_img = None
+    if overlay_png and overlay_png.exists():
+        overlay_img = QImage(str(overlay_png))
+
+    painter = QPainter(canvas)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+    if overlay_img and not overlay_img.isNull():
+        painter.drawImage(0, 0, overlay_img)
+    painter.end()
+
+    out_screenshot.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(str(out_screenshot), "PNG")
+    print(f"[OK] New GRUB Menu screenshot exported -> {out_screenshot}")
 
 
 def build_grub_theme():
@@ -558,6 +583,11 @@ DISTRIB_DESCRIPTION="Artan Linux 1.0 (Vitre Edition)"
     (system_dir / "issue.net").write_text(issue, encoding="utf-8")
     (system_dir / "hostname").write_text("artan\n", encoding="utf-8")
     print("[OK] System identification files (os-release, lsb-release, issue, hostname) generated")
+
+    # 11. Generate updated mockup screenshot in Artan Screenshots
+    menu_overlay = theme_dir / "menu_overlay.png"
+    screenshot_path = PROJECT_ROOT / "Artan Screenshots" / "Grub Menu.png"
+    generate_grub_screenshot(dest_wp_png, screenshot_path, menu_overlay)
 
     print("============================================================")
     print("  [OK] Artan Linux GRUB2 Theme, Bootloaders, and System IDs Generated Successfully!")

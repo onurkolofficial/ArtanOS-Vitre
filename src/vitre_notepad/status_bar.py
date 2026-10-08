@@ -21,6 +21,7 @@ class NotepadStatusBar(QFrame):
         self.is_dark = is_dark
         self.setObjectName("notepadStatusBar")
         self.setFixedHeight(26)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self._init_ui()
         self.apply_theme(is_dark)
 
@@ -63,12 +64,12 @@ class NotepadStatusBar(QFrame):
     def apply_theme(self, is_dark: bool):
         self.is_dark = is_dark
         if is_dark:
-            bg = "rgba(10, 15, 26, 0.90)"
+            bg = "rgba(11, 15, 25, 0.40)"
             border = "rgba(255, 255, 255, 0.08)"
             text_color = "#94a3b8"
             hover_bg = "rgba(255, 255, 255, 0.10)"
         else:
-            bg = "rgba(244, 245, 248, 0.92)"
+            bg = "rgba(244, 245, 248, 0.45)"
             border = "rgba(0, 0, 0, 0.08)"
             text_color = "#64748b"
             hover_bg = "rgba(0, 0, 0, 0.06)"

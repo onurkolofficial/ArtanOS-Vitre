@@ -230,6 +230,44 @@ class TestVideosWindowAndContentWidget(unittest.TestCase):
         self.assertTrue(cw.video_view.error_overlay_wrap.isHidden())
 
 
+class TestPlaybackBar(unittest.TestCase):
+    """Tests transport controls, seek bar, and icon definitions."""
+
+    def test_backward_and_forward_vector_icons(self):
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+        self.assertIn("backward", SvgIconHelper.SVGS)
+        self.assertIn("forward", SvgIconHelper.SVGS)
+        self.assertIn("skip_back", SvgIconHelper.SVGS)
+        self.assertIn("skip_forward", SvgIconHelper.SVGS)
+
+        # Vector rendering
+        pm_back = SvgIconHelper.pixmap("backward", "#ffffff", 24)
+        pm_fwd = SvgIconHelper.pixmap("forward", "#ffffff", 24)
+        self.assertFalse(pm_back.isNull())
+        self.assertFalse(pm_fwd.isNull())
+        self.assertEqual(pm_back.width(), 24)
+        self.assertEqual(pm_fwd.width(), 24)
+
+        # Aliases
+        self.assertEqual(SvgIconHelper.ALIASES.get("rewind"), "backward")
+        self.assertEqual(SvgIconHelper.ALIASES.get("fast_forward"), "forward")
+
+    def test_playback_bar_transport_buttons(self):
+        bar = PlaybackBar()
+        self.assertIsNotNone(bar.btn_prev)
+        self.assertIsNotNone(bar.btn_step_back)
+        self.assertIsNotNone(bar.btn_play)
+        self.assertIsNotNone(bar.btn_step_fwd)
+        self.assertIsNotNone(bar.btn_next)
+
+        # Icons should be properly populated and not null
+        self.assertFalse(bar.btn_prev.icon().isNull())
+        self.assertFalse(bar.btn_step_back.icon().isNull())
+        self.assertFalse(bar.btn_play.icon().isNull())
+        self.assertFalse(bar.btn_step_fwd.icon().isNull())
+        self.assertFalse(bar.btn_next.icon().isNull())
+
+
 class TestDesktopVideosIntegration(unittest.TestCase):
     """Tests apps_manager and shell integration for vitre-videos."""
 

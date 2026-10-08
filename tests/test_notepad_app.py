@@ -295,9 +295,8 @@ class TestNotepadMenuBarAndFormatStrip(unittest.TestCase):
 
     def test_image_format_buttons_present(self):
         tb = self.widget.toolbar
-        # Exactly matching user-provided interface buttons
         format_buttons = [
-            tb.btn_bold, tb.btn_italic, tb.btn_underline, tb.btn_strike,
+            tb.btn_font, tb.btn_bold, tb.btn_italic, tb.btn_underline, tb.btn_strike,
             tb.btn_color, tb.btn_highlight, tb.btn_clear_fmt,
             tb.btn_align_left, tb.btn_align_center, tb.btn_align_right, tb.btn_align_justify,
             tb.btn_bullet, tb.btn_number, tb.btn_wrap, tb.btn_markdown
@@ -305,6 +304,60 @@ class TestNotepadMenuBarAndFormatStrip(unittest.TestCase):
         for btn in format_buttons:
             self.assertIsNotNone(btn)
             self.assertTrue(hasattr(btn, "clicked") or hasattr(btn, "toggled"))
+
+    def test_font_dialog_button_present(self):
+        tb = self.widget.toolbar
+        self.assertIsNotNone(tb.btn_font)
+        self.assertTrue(hasattr(tb.btn_font, "clicked"))
+        # Comboboxes in toolbar header should be hidden per user request
+        self.assertFalse(tb.combo_font.isVisible())
+        self.assertFalse(tb.combo_size.isVisible())
+
+    def test_header_separator_present_and_styled(self):
+        cw = self.widget
+        self.assertTrue(hasattr(cw, "header_separator"))
+        self.assertIsNotNone(cw.header_separator)
+        self.assertEqual(cw.header_separator.height(), 1)
+        self.assertIn("rgba(0, 0, 0", cw.header_separator.styleSheet())
+
+        # Check theme switching
+        cw.apply_theme(is_dark=False)
+        self.assertIn("rgba(0, 0, 0, 0.15)", cw.header_separator.styleSheet())
+        cw.apply_theme(is_dark=True)
+        self.assertIn("rgba(0, 0, 0, 0.65)", cw.header_separator.styleSheet())
+
+        # Check position in layout: header_separator must be directly before stack (text writing area)
+        sep_idx = cw.root_layout.indexOf(cw.header_separator)
+        stack_idx = cw.root_layout.indexOf(cw.stack)
+        self.assertEqual(sep_idx, stack_idx - 1)
+
+
+class TestQVitreFontDialog(unittest.TestCase):
+    """Tests for acrylic frosted-glass QVitreFontDialog component."""
+
+    def test_font_dialog_initialization(self):
+        from src.vitre_shell.qvitre.dialog import QVitreFontDialog
+        test_font = QFont("Inter", 16)
+        test_font.setBold(True)
+        test_font.setItalic(False)
+
+        dlg = QVitreFontDialog(initial_font=test_font)
+        self.assertEqual(dlg.selected_font().pointSize(), 16)
+        self.assertTrue(dlg.selected_font().bold())
+        self.assertFalse(dlg.selected_font().italic())
+        self.assertGreater(dlg.family_list.count(), 0)
+        self.assertGreater(dlg.size_list.count(), 0)
+
+    def test_font_dialog_size_and_style_changes(self):
+        from src.vitre_shell.qvitre.dialog import QVitreFontDialog
+        dlg = QVitreFontDialog(initial_font=QFont("Inter", 12))
+        dlg.size_spin.setValue(24)
+        self.assertEqual(dlg.selected_font().pointSize(), 24)
+
+        dlg.btn_bold.setChecked(True)
+        dlg.btn_italic.setChecked(True)
+        self.assertTrue(dlg.selected_font().bold())
+        self.assertTrue(dlg.selected_font().italic())
 
 
 class TestSystemAssociations(unittest.TestCase):
@@ -355,6 +408,69 @@ class TestWindowDraggingAndScrollContainment(unittest.TestCase):
 
         handler = cw.tab_bar._get_window_handler()
         self.assertEqual(handler, container.titlebar)
+
+
+class TestNotepadMenuSeparatorsAndContextMenu(unittest.TestCase):
+    """Tests for header separator visibility, menu button hover, and frosted context menu."""
+
+    def setUp(self):
+        self.cw = NotepadContentWidget()
+
+    def test_header_separator_wa_translucent_disabled(self):
+        """Header separator must not have WA_TranslucentBackground so that background color paints."""
+        self.assertFalse(self.cw.header_separator.testAttribute(Qt.WA_TranslucentBackground))
+        self.cw.header_separator.resize(100, 1)
+        from PySide6.QtGui import QPixmap, QColor
+        pix = QPixmap(100, 1)
+        pix.fill(QColor(255, 255, 255))
+        self.cw.header_separator.render(pix)
+        rendered_col = pix.toImage().pixelColor(50, 0)
+        # In dark mode, background is rgba(0, 0, 0, 0.65) over white, so it must not remain pure white
+        self.assertNotEqual(rendered_col.name(), "#ffffff")
+
+    def test_menu_row_and_button_hover_styles(self):
+        """Menu row must be scoped and QPushButton#menuBtn:hover must be styled."""
+        tb = self.cw.toolbar
+        self.assertEqual(tb.menu_row.objectName(), "notepadMenuRow")
+        self.assertIn("QWidget#notepadMenuRow", tb.menu_row.styleSheet())
+        self.assertIn("QPushButton#menuBtn:hover", tb.styleSheet())
+        self.assertIn("QPushButton#menuBtn:pressed", tb.styleSheet())
+
+    def test_editor_vitre_context_menu(self):
+        """NotepadEditor contextMenuEvent must create QVitreMenu with standard edit actions."""
+        from src.vitre_shell.qvitre.menu import QVitreMenu
+        from PySide6.QtGui import QContextMenuEvent
+        from PySide6.QtCore import QPoint
+
+        editor = NotepadEditor(is_dark=True)
+        self.assertTrue(editor.property("_has_custom_context_menu"))
+
+        # Intercept exec
+        exec_called = []
+        orig_exec = QVitreMenu.exec
+        def mock_exec(menu_self, pos=None):
+            exec_called.append(menu_self)
+            return None
+
+        QVitreMenu.exec = mock_exec
+        try:
+            ev = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(10, 10), QPoint(10, 10))
+            editor.contextMenuEvent(ev)
+            self.assertEqual(len(exec_called), 1)
+            menu = exec_called[0]
+            self.assertIsInstance(menu, QVitreMenu)
+
+            action_texts = [a.text() for a in menu.actions() if not a.isSeparator()]
+            # All actions present
+            self.assertTrue(any("Undo" in t or "Geri" in t for t in action_texts))
+            self.assertTrue(any("Redo" in t or "Yinele" in t for t in action_texts))
+            self.assertTrue(any("Cut" in t or "Kes" in t for t in action_texts))
+            self.assertTrue(any("Copy" in t or "Kopyala" in t for t in action_texts))
+            self.assertTrue(any("Paste" in t or "Yapıştır" in t for t in action_texts))
+            self.assertTrue(any("Delete" in t or "Sil" in t for t in action_texts))
+            self.assertTrue(any("Select All" in t or "Tümünü Seç" in t for t in action_texts))
+        finally:
+            QVitreMenu.exec = orig_exec
 
 
 if __name__ == "__main__":

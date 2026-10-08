@@ -32,6 +32,7 @@ class DummyBridge:
     def set_brightness(self, val): pass
     def set_battery_profile(self, p): pass
     def launch_app(self, app): pass
+    def toggle_airplane_mode(self, enabled=None): pass
 
 
 class DummyTheme:

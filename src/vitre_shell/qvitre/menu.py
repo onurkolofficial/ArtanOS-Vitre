@@ -373,12 +373,12 @@ class VitreContextMenuFilter(QObject):
     using the frosted glass QVitreMenu with styled actions and SVG icons.
     """
     _ICON_KEYWORDS = [
-        ("undo", "rotate_ccw"),
-        ("geri al", "rotate_ccw"),
-        ("redo", "rotate_cw"),
-        ("yinele", "rotate_cw"),
-        ("cut", "split_horizontal"),
-        ("kes", "split_horizontal"),
+        ("undo", "undo"),
+        ("geri al", "undo"),
+        ("redo", "redo"),
+        ("yinele", "redo"),
+        ("cut", "scissors"),
+        ("kes", "scissors"),
         ("copy", "copy"),
         ("kopyala", "copy"),
         ("paste", "paste"),
@@ -391,18 +391,24 @@ class VitreContextMenuFilter(QObject):
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if event.type() == QEvent.Type.ContextMenu:
-            if isinstance(watched, (QLineEdit, QTextEdit, QPlainTextEdit)):
-                if watched.property("_vitre_custom_menu_active"):
+            target = watched
+            if not isinstance(target, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                parent = watched.parent() if hasattr(watched, "parent") else None
+                if isinstance(parent, (QTextEdit, QPlainTextEdit)):
+                    target = parent
+
+            if isinstance(target, (QLineEdit, QTextEdit, QPlainTextEdit)):
+                if target.property("_vitre_custom_menu_active") or target.property("_has_custom_context_menu"):
                     return False
 
-                watched.setProperty("_vitre_custom_menu_active", True)
+                target.setProperty("_vitre_custom_menu_active", True)
                 try:
-                    handled = self._show_frosted_text_menu(watched, event)
+                    handled = self._show_frosted_text_menu(target, event)
                     if handled:
                         event.accept()
                         return True
                 finally:
-                    watched.setProperty("_vitre_custom_menu_active", False)
+                    target.setProperty("_vitre_custom_menu_active", False)
 
         return super().eventFilter(watched, event)
 
@@ -442,10 +448,19 @@ class VitreContextMenuFilter(QObject):
             if act.isSeparator():
                 vitre_menu.addSeparator()
             else:
+                raw_txt = act.text()
+                clean_txt = raw_txt.replace("&", "")
+                if "\t" in clean_txt:
+                    parts = clean_txt.split("\t", 1)
+                    clean_txt = parts[0]
+                    if not act.shortcut() or act.shortcut().isEmpty():
+                        act.setShortcut(parts[1])
+                act.setText(clean_txt)
+
                 if act.icon().isNull():
-                    txt = act.text().lower().replace("&", "")
+                    txt_lower = clean_txt.lower()
                     for kw, icon_name in self._ICON_KEYWORDS:
-                        if kw in txt:
+                        if kw in txt_lower:
                             act.setIcon(SvgIconHelper.fixed_icon(icon_name, color, 16))
                             break
                 vitre_menu.addAction(act)

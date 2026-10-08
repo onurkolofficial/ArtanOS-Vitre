@@ -83,8 +83,8 @@ class NotepadToolbar(QFrame):
         self.setMinimumWidth(520)
         self.setProperty("no_drag_scroll", True)
         setattr(self, "no_drag_scroll", True)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self._block_signals = False
-
         self._current_text_color = QColor("#f8fafc" if is_dark else "#0f172a")
         self._current_highlight_color = QColor("#facc15")
 
@@ -100,10 +100,11 @@ class NotepadToolbar(QFrame):
         # ROW 1: MENU BUTTONS ("Dosya | Görünüm | Düzen") & FONT CONTROLS
         # =====================================================================
         self.menu_row = QWidget(self)
+        self.menu_row.setObjectName("notepadMenuRow")
         self.menu_row.setFixedHeight(30)
         self.menu_row.setProperty("no_drag_scroll", True)
         setattr(self.menu_row, "no_drag_scroll", True)
-        self.menu_row.setStyleSheet("background: transparent;")
+        self.menu_row.setStyleSheet("QWidget#notepadMenuRow { background: transparent; }")
         menu_lay = QHBoxLayout(self.menu_row)
         menu_lay.setContentsMargins(0, 0, 0, 0)
         menu_lay.setSpacing(2)
@@ -160,38 +161,31 @@ class NotepadToolbar(QFrame):
 
         menu_lay.addStretch(1)
 
-        # 1.4 Typography Font Family Combobox
-        self.combo_font = QFontComboBox(self.menu_row)
-        self.combo_font.setFixedSize(140, 24)
-        self.combo_font.setToolTip(_("Font Family"))
-        self.combo_font.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+        # Typography Font Family & Size Comboboxes (retained hidden for backward-compatibility & testing)
+        self.combo_font = QFontComboBox(self)
+        self.combo_font.setVisible(False)
         self.combo_font.currentFontChanged.connect(self._on_font_family_changed)
-        menu_lay.addWidget(self.combo_font)
 
-        # 1.5 Typography Font Size Combobox
-        self.combo_size = QComboBox(self.menu_row)
-        self.combo_size.setFixedSize(54, 24)
-        self.combo_size.setToolTip(_("Font Size"))
+        self.combo_size = QComboBox(self)
+        self.combo_size.setVisible(False)
         self.combo_size.setEditable(True)
-        self.combo_size.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         for sz in self.COMMON_FONT_SIZES:
             self.combo_size.addItem(str(sz))
         self.combo_size.setCurrentText("12")
         self.combo_size.currentTextChanged.connect(self._on_font_size_changed)
-        menu_lay.addWidget(self.combo_size)
 
         root_lay.addWidget(self.menu_row)
 
-        # Separator line between rows
+        # Separator line between rows (kept transparent to maintain clean frosted glass look)
         self.row_sep = QFrame(self)
-        self.row_sep.setFrameShape(QFrame.HLine)
-        self.row_sep.setFrameShadow(QFrame.Plain)
-        self.row_sep.setFixedHeight(1)
+        self.row_sep.setFixedHeight(0)
+        self.row_sep.setStyleSheet("background: transparent;")
+        self.row_sep.hide()
         root_lay.addWidget(self.row_sep)
 
         # =====================================================================
         # ROW 2: FORMATTING TOOLSTRIP MATCHING USER IMAGE
-        # [B] [I] [U] [S] [A] [Highlighter] [Tx] | [Align Left] [Center] [Right] [Justify] [Bullet] [Number] [Word Wrap] [Markdown M↓]
+        # [Font Dialog] | [B] [I] [U] [S] [A] [Highlighter] [Tx] | [Align Left] [Center] [Right] [Justify] [Bullet] [Number] [Word Wrap] [Markdown M↓]
         # =====================================================================
         self.format_row = QWidget(self)
         self.format_row.setFixedHeight(32)
@@ -201,6 +195,11 @@ class NotepadToolbar(QFrame):
         fmt_lay = QHBoxLayout(self.format_row)
         fmt_lay.setContentsMargins(0, 2, 0, 0)
         fmt_lay.setSpacing(3)
+
+        # 0. Font & Typography Dialog trigger
+        self.btn_font = self._create_format_btn("font", _("Font & Typography... (Ctrl+Shift+F)"), self._prompt_font_dialog)
+        fmt_lay.addWidget(self.btn_font)
+        fmt_lay.addWidget(self._create_separator())
 
         # 1. Bold (B)
         self.btn_bold = self._create_format_toggle_btn("bold", _("Bold (Ctrl+B)"), self.bold_toggled.emit)
@@ -349,6 +348,11 @@ class NotepadToolbar(QFrame):
 
         self.view_menu.addSeparator()
 
+        act_font = self.view_menu.addAction(_("Font & Typography..."))
+        act_font.setShortcut("Ctrl+Shift+F")
+        act_font.triggered.connect(self._prompt_font_dialog)
+        self.addAction(act_font)
+
         act_fs = self.view_menu.addAction(_("Toggle Fullscreen"))
         act_fs.setShortcut("F11")
         act_fs.triggered.connect(self.toggle_fullscreen_clicked.emit)
@@ -389,6 +393,9 @@ class NotepadToolbar(QFrame):
         act_find.setShortcut("Ctrl+F")
         act_find.triggered.connect(self.find_clicked.emit)
 
+        act_font_edit = self.edit_menu.addAction(_("Font & Typography..."))
+        act_font_edit.triggered.connect(self._prompt_font_dialog)
+
         self.btn_menu_edit.clicked.connect(lambda: self._show_popup_menu(self.edit_menu, self.btn_menu_edit))
 
     def _show_popup_menu(self, menu: QVitreMenu, btn: QPushButton):
@@ -419,18 +426,53 @@ class NotepadToolbar(QFrame):
         btn.toggled.connect(callback)
         return btn
 
-    def _create_separator(self) -> QFrame:
-        sep = QFrame(self.format_row)
-        sep.setFrameShape(QFrame.VLine)
-        sep.setFrameShadow(QFrame.Plain)
-        sep.setFixedWidth(1)
-        sep.setFixedHeight(18)
-        sep.setStyleSheet("background: rgba(255, 255, 255, 0.15);")
+    def _create_separator(self) -> QWidget:
+        sep = QWidget(self.format_row)
+        sep.setFixedWidth(6)
+        sep.setStyleSheet("background: transparent;")
         return sep
 
     # -------------------------------------------------------------------------
-    # COLOR DIALOGS (Integrated with QVitreColorDialog)
+    # FONT & COLOR DIALOGS (Integrated with QVitreFontDialog & QVitreColorDialog)
     # -------------------------------------------------------------------------
+    def _prompt_font_dialog(self):
+        """Opens modern acrylic frosted-glass typography picker window."""
+        from src.vitre_shell.qvitre.dialog import QVitreFontDialog
+
+        curr_family = self.combo_font.currentFont().family() if hasattr(self, "combo_font") else "Inter"
+        try:
+            curr_size = int(self.combo_size.currentText())
+        except (ValueError, TypeError):
+            curr_size = 12
+
+        init_font = QFont(curr_family, curr_size)
+        if hasattr(self, "btn_bold"):
+            init_font.setBold(self.btn_bold.isChecked())
+        if hasattr(self, "btn_italic"):
+            init_font.setItalic(self.btn_italic.isChecked())
+
+        font, ok = QVitreFontDialog.getFont(
+            initial=init_font,
+            parent=self.window(),
+            title=_("Font & Typography")
+        )
+        if ok and font:
+            family = font.family()
+            size = font.pointSize()
+
+            self.set_font_family(family)
+            self.set_font_size(size)
+            self.font_family_changed.emit(family)
+            self.font_size_changed.emit(size)
+
+            if hasattr(self, "btn_bold") and font.bold() != self.btn_bold.isChecked():
+                self.btn_bold.setChecked(font.bold())
+                self.bold_toggled.emit(font.bold())
+
+            if hasattr(self, "btn_italic") and font.italic() != self.btn_italic.isChecked():
+                self.btn_italic.setChecked(font.italic())
+                self.italic_toggled.emit(font.italic())
+
     def _prompt_text_color(self):
         col = QVitreColorDialog.getColor(
             initial=self._current_text_color,
@@ -531,25 +573,31 @@ class NotepadToolbar(QFrame):
     def apply_theme(self, is_dark: bool):
         self.is_dark = is_dark
         if is_dark:
-            bg = "rgba(10, 15, 26, 0.95)"
-            border = "rgba(255, 255, 255, 0.08)"
-            menu_btn_hover = "rgba(255, 255, 255, 0.10)"
-            menu_btn_pressed = "rgba(255, 255, 255, 0.16)"
-            btn_hover = "rgba(255, 255, 255, 0.08)"
-            btn_checked_bg = "rgba(56, 189, 248, 0.18)"
+            bg = "rgba(11, 15, 25, 0.40)"
+            border = "rgba(0, 0, 0, 0.65)"
+            menu_btn_hover = "rgba(255, 255, 255, 0.16)"
+            menu_btn_hover_border = "rgba(255, 255, 255, 0.22)"
+            menu_btn_hover_color = "#ffffff"
+            menu_btn_pressed = "rgba(56, 189, 248, 0.25)"
+            btn_hover = "rgba(255, 255, 255, 0.12)"
+            btn_hover_border = "rgba(255, 255, 255, 0.18)"
+            btn_checked_bg = "rgba(56, 189, 248, 0.25)"
             btn_checked_border = "1.5px solid #38bdf8"
-            combo_bg = "rgba(255, 255, 255, 0.07)"
+            combo_bg = "rgba(255, 255, 255, 0.06)"
             combo_border = "rgba(255, 255, 255, 0.12)"
             text_color = "#f8fafc"
             icon_color = "#e2e8f0"
             sep_color = "rgba(255, 255, 255, 0.08)"
         else:
-            bg = "rgba(248, 250, 252, 0.96)"
-            border = "rgba(0, 0, 0, 0.08)"
-            menu_btn_hover = "rgba(0, 0, 0, 0.06)"
-            menu_btn_pressed = "rgba(0, 0, 0, 0.12)"
-            btn_hover = "rgba(0, 0, 0, 0.06)"
-            btn_checked_bg = "rgba(2, 132, 199, 0.18)"
+            bg = "rgba(248, 250, 252, 0.45)"
+            border = "rgba(0, 0, 0, 0.15)"
+            menu_btn_hover = "rgba(0, 0, 0, 0.08)"
+            menu_btn_hover_border = "rgba(0, 0, 0, 0.16)"
+            menu_btn_hover_color = "#000000"
+            menu_btn_pressed = "rgba(2, 132, 199, 0.20)"
+            btn_hover = "rgba(0, 0, 0, 0.08)"
+            btn_hover_border = "rgba(0, 0, 0, 0.14)"
+            btn_checked_bg = "rgba(2, 132, 199, 0.20)"
             btn_checked_border = "1.5px solid #0284c7"
             combo_bg = "rgba(0, 0, 0, 0.05)"
             combo_border = "rgba(0, 0, 0, 0.12)"
@@ -557,7 +605,7 @@ class NotepadToolbar(QFrame):
             icon_color = "#1e293b"
             sep_color = "rgba(0, 0, 0, 0.08)"
 
-        self.row_sep.setStyleSheet(f"background: {sep_color};")
+        self.row_sep.setStyleSheet("background: transparent;")
 
         self.setStyleSheet(f"""
             QFrame#notepadToolbar {{
@@ -566,18 +614,21 @@ class NotepadToolbar(QFrame):
             }}
             QPushButton#menuBtn {{
                 background: transparent;
-                border: none;
-                border-radius: 4px;
+                border: 1px solid transparent;
+                border-radius: 5px;
                 color: {text_color};
                 font-size: 12px;
                 font-weight: 500;
-                padding: 3px 8px;
+                padding: 3px 9px;
             }}
             QPushButton#menuBtn:hover {{
                 background: {menu_btn_hover};
+                border: 1px solid {menu_btn_hover_border};
+                color: {menu_btn_hover_color};
             }}
             QPushButton#menuBtn:pressed {{
                 background: {menu_btn_pressed};
+                border: 1px solid rgba(56, 189, 248, 0.40);
             }}
             QToolButton {{
                 background: transparent;
@@ -587,10 +638,15 @@ class NotepadToolbar(QFrame):
             }}
             QToolButton:hover {{
                 background: {btn_hover};
+                border: 1px solid {btn_hover_border};
             }}
             QToolButton:checked {{
                 background: {btn_checked_bg};
                 border: {btn_checked_border};
+            }}
+            QToolButton:pressed {{
+                background: rgba(56, 189, 248, 0.35);
+                border: 1.5px solid #38bdf8;
             }}
             QFontComboBox, QComboBox {{
                 background: {combo_bg};
@@ -599,6 +655,9 @@ class NotepadToolbar(QFrame):
                 color: {text_color};
                 font-size: 11px;
                 padding: 1px 6px;
+            }}
+            QFontComboBox:hover, QComboBox:hover {{
+                border: 1px solid rgba(56, 189, 248, 0.40);
             }}
             QFontComboBox:focus, QComboBox:focus {{
                 border: 1px solid #38bdf8;

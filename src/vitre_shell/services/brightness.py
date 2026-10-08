@@ -20,6 +20,7 @@ class BrightnessService:
         self._night_light_enabled = bool(config.get("display.nightLight", False))
         self._night_light_temp = int(config.get("display.nightLightTemp", 4500))
         self._hdr_enabled = bool(config.get("display.hdr", False))
+        self._hdr_intensity = int(config.get("display.hdrIntensity", 75))
         self._has_brightnessctl = shutil.which("brightnessctl") is not None
         self._has_gammastep = shutil.which("gammastep") is not None
         self._has_wlsunset = shutil.which("wlsunset") is not None
@@ -101,10 +102,19 @@ class BrightnessService:
     def hdr_enabled(self) -> bool:
         return self._hdr_enabled
 
+    @property
+    def hdr_intensity(self) -> int:
+        return self._hdr_intensity
+
+    def set_hdr_intensity(self, value: int) -> None:
+        self._hdr_intensity = max(10, min(100, int(value)))
+        config.set("display.hdrIntensity", self._hdr_intensity)
+        bus.emit("hdr_changed", {"enabled": self._hdr_enabled, "intensity": self._hdr_intensity})
+
     def set_hdr(self, enabled: bool) -> None:
         self._hdr_enabled = bool(enabled)
         config.set("display.hdr", self._hdr_enabled)
-        bus.emit("hdr_changed", {"enabled": self._hdr_enabled})
+        bus.emit("hdr_changed", {"enabled": self._hdr_enabled, "intensity": self._hdr_intensity})
 
     def set_night_light(self, enabled: bool, temp_k: int = 4500) -> None:
         self._night_light_enabled = bool(enabled)

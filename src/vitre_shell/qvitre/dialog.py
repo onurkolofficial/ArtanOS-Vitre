@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, QEvent, QTimer
 from PySide6.QtGui import (
     QPainter, QColor, QPainterPath, QPen, QBrush, QMouseEvent,
-    QCursor, QPixmap, QIcon, QFont
+    QCursor, QPixmap, QIcon, QFont, QFontDatabase
 )
 
 from src.vitre_shell.core.blur import SharedBlurProvider
@@ -1134,6 +1134,370 @@ class QVitreColorDialog(QVitreDialog):
         return QColor()
 
 
-__all__ = ["QVitreDialog", "QVitreFileDialog", "QVitreColorDialog", "QVitreDialogTitleBar"]
+class QVitreFontDialog(QVitreDialog):
+    """
+    Modern acrylic frosted glass typography & font picker matching Vitre OS aesthetic.
+    Features:
+      - Searchable font families list with system font icons
+      - Font size spinbox + quick preset list (8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72)
+      - Weight and style toggles (Bold, Italic)
+      - Live multi-language typography preview card
+      - Drop-in static method: QVitreFontDialog.getFont(initial, parent, title) -> Tuple[QFont, bool]
+    """
+    COMMON_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72]
+
+    def __init__(
+        self,
+        initial_font: Optional[QFont] = None,
+        parent: Optional[QWidget] = None,
+        title: str = "",
+        theme=None
+    ):
+        init_f = QFont(initial_font) if initial_font else QFont("Inter", 12)
+        super().__init__(
+            title=title or _("Font & Typography"),
+            icon_name="font",
+            theme=theme,
+            parent=parent,
+            modal=True
+        )
+
+        self._current_font = QFont(init_f)
+        self.setFixedSize(540, 520)
+        system_fams = [f for f in QFontDatabase.families() if f and not f.startswith("@")]
+        if not system_fams:
+            system_fams = [
+                "Inter", "Roboto", "DejaVu Sans", "Segoe UI", "Ubuntu",
+                "Arial", "Consolas", "Courier New", "Fira Code", "Liberation Sans",
+                "Monospace", "Noto Sans", "Sans-Serif", "Tahoma", "Times New Roman", "Verdana"
+            ]
+        self._all_families: List[str] = sorted(list(set(system_fams)), key=lambda s: s.lower())
+        self._init_ui()
+        self._sync_inputs(self._current_font)
+        self.update_theme()
+
+    def _init_ui(self):
+        # 1. Search Bar for Font Families
+        search_card = QFrame(self.content_widget)
+        search_card.setObjectName("fontSearchCard")
+        search_row = QHBoxLayout(search_card)
+        search_row.setContentsMargins(10, 6, 10, 6)
+        search_row.setSpacing(8)
+
+        search_lbl = QLabel()
+        search_lbl.setPixmap(SvgIconHelper.pixmap("search", "#38bdf8", 14))
+        search_lbl.setFixedSize(16, 16)
+        search_row.addWidget(search_lbl)
+
+        self.search_input = QLineEdit(search_card)
+        self.search_input.setFixedHeight(28)
+        self.search_input.setPlaceholderText(_("Search font family..."))
+        self.search_input.textChanged.connect(self._filter_families)
+        search_row.addWidget(self.search_input, 1)
+
+        self.content_layout.addWidget(search_card)
+
+        # 2. Dual Columns: Families List on Left, Sizes & Styles on Right
+        cols_widget = QWidget(self.content_widget)
+        cols_widget.setStyleSheet("background: transparent;")
+        cols_layout = QHBoxLayout(cols_widget)
+        cols_layout.setContentsMargins(0, 0, 0, 0)
+        cols_layout.setSpacing(12)
+
+        # Left Column: Font Families
+        left_col = QVBoxLayout()
+        left_col.setSpacing(4)
+        lbl_fam = QLabel(_("Font Family"), cols_widget)
+        lbl_fam.setStyleSheet("font-size: 11px; font-weight: 600; color: #94a3b8; background: transparent;")
+        left_col.addWidget(lbl_fam)
+
+        self.family_list = QListWidget(cols_widget)
+        self.family_list.setFixedHeight(180)
+        self.family_list.setSelectionMode(QListWidget.SingleSelection)
+        self.family_list.itemSelectionChanged.connect(self._on_family_selected)
+        left_col.addWidget(self.family_list, 1)
+        cols_layout.addLayout(left_col, 3)
+
+        # Right Column: Size & Style
+        right_col = QVBoxLayout()
+        right_col.setSpacing(4)
+
+        size_hdr = QHBoxLayout()
+        lbl_sz = QLabel(_("Size"), cols_widget)
+        lbl_sz.setStyleSheet("font-size: 11px; font-weight: 600; color: #94a3b8; background: transparent;")
+        size_hdr.addWidget(lbl_sz)
+
+        self.size_spin = QSpinBox(cols_widget)
+        self.size_spin.setRange(6, 144)
+        self.size_spin.setValue(self._current_font.pointSize() or 12)
+        self.size_spin.setFixedHeight(26)
+        self.size_spin.setFixedWidth(64)
+        self.size_spin.valueChanged.connect(self._on_size_spin_changed)
+        size_hdr.addWidget(self.size_spin, 0, Qt.AlignRight)
+        right_col.addLayout(size_hdr)
+
+        self.size_list = QListWidget(cols_widget)
+        self.size_list.setFixedHeight(110)
+        for s in self.COMMON_SIZES:
+            item = QListWidgetItem(str(s))
+            item.setTextAlignment(Qt.AlignCenter)
+            self.size_list.addItem(item)
+        self.size_list.itemClicked.connect(self._on_size_preset_clicked)
+        right_col.addWidget(self.size_list, 1)
+
+        # Style toggles
+        lbl_style = QLabel(_("Style"), cols_widget)
+        lbl_style.setStyleSheet("font-size: 11px; font-weight: 600; color: #94a3b8; background: transparent; margin-top: 2px;")
+        right_col.addWidget(lbl_style)
+
+        style_row = QHBoxLayout()
+        style_row.setSpacing(6)
+        self.btn_bold = QPushButton(_("Bold"), cols_widget)
+        self.btn_bold.setCheckable(True)
+        self.btn_bold.setFixedHeight(28)
+        self.btn_bold.toggled.connect(self._on_style_toggled)
+        style_row.addWidget(self.btn_bold, 1)
+
+        self.btn_italic = QPushButton(_("Italic"), cols_widget)
+        self.btn_italic.setCheckable(True)
+        self.btn_italic.setFixedHeight(28)
+        self.btn_italic.toggled.connect(self._on_style_toggled)
+        style_row.addWidget(self.btn_italic, 1)
+        right_col.addLayout(style_row)
+
+        cols_layout.addLayout(right_col, 2)
+        self.content_layout.addWidget(cols_widget)
+
+        # 3. Live Preview Card
+        self.preview_card = QFrame(self.content_widget)
+        self.preview_card.setObjectName("fontPreviewCard")
+        prev_lay = QVBoxLayout(self.preview_card)
+        prev_lay.setContentsMargins(12, 10, 12, 10)
+        prev_lay.setSpacing(4)
+
+        prev_hdr = QLabel(_("Preview"), self.preview_card)
+        prev_hdr.setStyleSheet("font-size: 11px; font-weight: 600; color: #94a3b8; background: transparent;")
+        prev_lay.addWidget(prev_hdr)
+
+        self.preview_lbl = QLabel(
+            "Artan Linux — Vitre Notepad\n"
+            "The quick brown fox jumps over the lazy dog. 1234567890\n"
+            "Türkçe: Şş İı Ğğ Üü Öö Çç",
+            self.preview_card
+        )
+        self.preview_lbl.setObjectName("fontPreviewLabel")
+        self.preview_lbl.setWordWrap(True)
+        self.preview_lbl.setAlignment(Qt.AlignCenter)
+        self.preview_lbl.setMinimumHeight(60)
+        prev_lay.addWidget(self.preview_lbl, 1)
+
+        self.content_layout.addWidget(self.preview_card)
+        self.content_layout.addStretch(1)
+
+        # 4. Action Buttons (Cancel / Apply)
+        btn_layout = QHBoxLayout()
+        btn_layout.setSpacing(10)
+        btn_layout.addStretch(1)
+
+        self.btn_cancel = QPushButton(_("Cancel"), self.content_widget)
+        self.btn_cancel.setFixedSize(84, 32)
+        self.btn_cancel.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_cancel.clicked.connect(self.reject)
+        btn_layout.addWidget(self.btn_cancel)
+
+        self.btn_ok = QPushButton(_("Apply"), self.content_widget)
+        self.btn_ok.setObjectName("fontApplyBtn")
+        self.btn_ok.setFixedSize(96, 32)
+        self.btn_ok.setCursor(QCursor(Qt.PointingHandCursor))
+        self.btn_ok.clicked.connect(self.accept)
+        btn_layout.addWidget(self.btn_ok)
+
+        self.content_layout.addLayout(btn_layout)
+
+    def _sync_inputs(self, font: QFont):
+        self._filter_families()
+        fam = font.family()
+        items = self.family_list.findItems(fam, Qt.MatchExactly)
+        if items:
+            self.family_list.setCurrentItem(items[0])
+            self.family_list.scrollToItem(items[0])
+        elif self.family_list.count() > 0:
+            self.family_list.setCurrentRow(0)
+
+        sz = font.pointSize() or 12
+        self.size_spin.setValue(sz)
+        self._sync_size_list(sz)
+
+        self.btn_bold.setChecked(font.bold())
+        self.btn_italic.setChecked(font.italic())
+        self._update_preview()
+
+    def _filter_families(self, text: str = ""):
+        filter_text = (self.search_input.text() if hasattr(self, "search_input") else text).strip().lower()
+        curr_selected = self.family_list.currentItem().text() if self.family_list.currentItem() else self._current_font.family()
+
+        self.family_list.blockSignals(True)
+        self.family_list.clear()
+        selected_item = None
+        for fam in self._all_families:
+            if not filter_text or filter_text in fam.lower():
+                it = QListWidgetItem(fam)
+                self.family_list.addItem(it)
+                if fam == curr_selected:
+                    selected_item = it
+
+        if selected_item:
+            self.family_list.setCurrentItem(selected_item)
+            self.family_list.scrollToItem(selected_item)
+        elif self.family_list.count() > 0:
+            self.family_list.setCurrentRow(0)
+        self.family_list.blockSignals(False)
+
+    def _on_family_selected(self):
+        it = self.family_list.currentItem()
+        if it:
+            self._current_font.setFamily(it.text())
+            self._update_preview()
+
+    def _sync_size_list(self, val: int):
+        self.size_list.blockSignals(True)
+        items = self.size_list.findItems(str(val), Qt.MatchExactly)
+        if items:
+            self.size_list.setCurrentItem(items[0])
+            self.size_list.scrollToItem(items[0])
+        else:
+            self.size_list.clearSelection()
+        self.size_list.blockSignals(False)
+
+    def _on_size_spin_changed(self, val: int):
+        self._current_font.setPointSize(val)
+        self._sync_size_list(val)
+        self._update_preview()
+
+    def _on_size_preset_clicked(self, item: QListWidgetItem):
+        try:
+            val = int(item.text())
+            self.size_spin.setValue(val)
+        except ValueError:
+            pass
+
+    def _on_style_toggled(self):
+        self._current_font.setBold(self.btn_bold.isChecked())
+        self._current_font.setItalic(self.btn_italic.isChecked())
+        self._update_preview()
+
+    def _update_preview(self):
+        prev_f = QFont(self._current_font)
+        display_pt = max(9, min(24, prev_f.pointSize()))
+        prev_f.setPointSize(display_pt)
+        self.preview_lbl.setFont(prev_f)
+
+    def selected_font(self) -> QFont:
+        return QFont(self._current_font)
+
+    def update_theme(self):
+        if hasattr(self, "titlebar") and self.titlebar:
+            self.titlebar.update_theme()
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+
+        card_bg = "rgba(255, 255, 255, 0.45)" if is_light else "rgba(255, 255, 255, 0.05)"
+        card_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.10)"
+        input_bg = "rgba(255, 255, 255, 0.70)" if is_light else "rgba(255, 255, 255, 0.08)"
+        list_bg = "rgba(255, 255, 255, 0.60)" if is_light else "rgba(255, 255, 255, 0.04)"
+        text_color = "#0f172a" if is_light else "#f8fafc"
+        accent_color = "#0284c7" if is_light else "#38bdf8"
+        btn_hover = "rgba(0,0,0,0.06)" if is_light else "rgba(255,255,255,0.08)"
+
+        self.setStyleSheet(f"""
+            QFrame#fontSearchCard, QFrame#fontPreviewCard {{
+                background: {card_bg};
+                border: 1px solid {card_border};
+                border-radius: 10px;
+            }}
+            QLineEdit, QSpinBox {{
+                background: {input_bg};
+                color: {text_color};
+                border: 1px solid {card_border};
+                border-radius: 6px;
+                padding: 2px 8px;
+                font-size: 12px;
+            }}
+            QLineEdit:focus, QSpinBox:focus {{
+                border: 1.5px solid {accent_color};
+            }}
+            QListWidget {{
+                background: {list_bg};
+                border: 1px solid {card_border};
+                border-radius: 8px;
+                color: {text_color};
+                padding: 4px;
+                font-size: 12px;
+            }}
+            QListWidget::item {{
+                border-radius: 4px;
+                padding: 3px 6px;
+            }}
+            QListWidget::item:hover {{
+                background: rgba(56, 189, 248, 0.15);
+            }}
+            QListWidget::item:selected {{
+                background: rgba(56, 189, 248, 0.30);
+                color: {text_color};
+                border: 1px solid {accent_color};
+            }}
+            QPushButton {{
+                background: {input_bg};
+                color: {text_color};
+                border: 1px solid {card_border};
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: 500;
+            }}
+            QPushButton:hover {{
+                background: {btn_hover};
+                border-color: {accent_color};
+            }}
+            QPushButton:checked {{
+                background: rgba(56, 189, 248, 0.30);
+                border: 1.5px solid {accent_color};
+                color: {text_color};
+            }}
+            QPushButton#fontApplyBtn {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0284c7, stop:1 #38bdf8);
+                color: #ffffff;
+                font-weight: 600;
+                border: none;
+            }}
+            QPushButton#fontApplyBtn:hover {{
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0369a1, stop:1 #0284c7);
+            }}
+            QLabel#fontPreviewLabel {{
+                color: {text_color};
+                background: transparent;
+            }}
+        """)
+
+    @classmethod
+    def getFont(
+        cls,
+        initial: Optional[QFont] = None,
+        parent: Optional[QWidget] = None,
+        title: str = ""
+    ) -> Tuple[QFont, bool]:
+        """
+        Drop-in modal font picker returning (selected_font, accepted_bool).
+        """
+        theme = getattr(parent, "theme", None)
+        if not theme and parent and hasattr(parent, "window"):
+            theme = getattr(parent.window(), "theme", None)
+
+        dlg = cls(initial_font=initial, parent=parent, title=title or _("Font & Typography"), theme=theme)
+        if dlg.exec() == QDialog.Accepted:
+            return dlg.selected_font(), True
+        return initial or QFont(), False
+
+
+__all__ = ["QVitreDialog", "QVitreFileDialog", "QVitreColorDialog", "QVitreFontDialog", "QVitreDialogTitleBar"]
 
 

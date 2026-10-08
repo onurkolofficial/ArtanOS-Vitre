@@ -84,7 +84,7 @@ class TestDisplayAndNotificationsI18n(unittest.TestCase):
         self.assertEqual(_("Night Light (Blue Light Filter)"), "Gece Işığı (Mavi Işık Filtresi)")
         self.assertEqual(_("Color Temperature"), "Renk Sıcaklığı")
         self.assertEqual(_("HDR"), "HDR (Yüksek Dinamik Aralık)")
-        self.assertEqual(_("Hardware Information & Wayland Arvit"), "Donanım Bilgileri & Wayland Arvit")
+        self.assertEqual(_("Hardware Information & Wayland Arvit"), "Donanım Bilgileri ve Wayland Arvit")
         self.assertEqual(_("Supported (Active)"), "Destekleniyor (Aktif)")
 
         # Norwegian
@@ -126,7 +126,7 @@ class TestDisplayAndNotificationsI18n(unittest.TestCase):
         self.assertTrue(view.sec_selected.text().startswith("Seçili Monitör Ayarları"))
         self.assertEqual(view.row_bright.title_lbl.text(), "Monitör Parlaklığı")
         self.assertEqual(view.row_night.title_lbl.text(), "Gece Işığı (Mavi Işık Filtresi)")
-        self.assertEqual(view.sec_hw.text(), "Donanım Bilgileri & Wayland Arvit")
+        self.assertEqual(view.sec_hw.text(), "Donanım Bilgileri ve Wayland Arvit")
 
         # Switch to Norwegian
         set_language("no")

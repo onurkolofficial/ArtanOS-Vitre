@@ -6,7 +6,7 @@ sliders capsule, and Panels & Notifications settings page integration.
 import sys
 import unittest
 from pathlib import Path
-from PySide6.QtWidgets import QApplication, QWidget, QFrame, QSizePolicy
+from PySide6.QtWidgets import QApplication, QWidget, QFrame, QSizePolicy, QLabel
 from PySide6.QtCore import Qt, QPoint
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -56,7 +56,7 @@ class TestQuickSettings(unittest.TestCase):
         tile.set_columns(3)
         self.assertEqual(tile.cols, 3)
         self.assertEqual(tile.width(), 112)
-        self.assertEqual(tile.height(), 84)
+        self.assertEqual(tile.height(), 88)
         self.assertEqual(tile.sizePolicy().horizontalPolicy(), QSizePolicy.Fixed)
 
         # Transition back to 1 column without losing child widgets or crashing
@@ -278,6 +278,403 @@ class TestQuickSettings(unittest.TestCase):
         flyout.deleteLater()
 
 
+    def test_quick_tile_wifi_text_visibility_in_3_col(self):
+        """In 3-column mode, Wi-Fi title must have dedicated height and long subtitle must be elided cleanly."""
+        tile = QuickTile("wifi", "Wi-Fi", "Artan Linux-Secure-5G", True, self.theme, self.parent)
+        tile.set_columns(3)
+
+        # Title label must have explicit height and no word wrap so it is never squashed
+        self.assertEqual(tile.title_lbl.height(), 18)
+        self.assertFalse(tile.title_lbl.wordWrap())
+        self.assertEqual(tile.title_lbl.text(), "Wi-Fi")
+
+        # Subtitle label must be elided and not word wrap into multiple lines
+        self.assertEqual(tile.sub_lbl.height(), 15)
+        self.assertFalse(tile.sub_lbl.wordWrap())
+        self.assertTrue(tile.sub_lbl.text().endswith("…") or tile.sub_lbl.text().endswith("..."))
+
+    def test_quick_settings_screenshot_and_rec_clears_blur(self):
+        """Screenshot and screen record triggers must clear background blur overlay."""
+        class MockDesktop(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.bridge = None
+                self.hide_flyouts_called = False
+                self.update_blur_called = False
+                self.blur_overlay = QWidget()
+                self.blur_overlay.show()
+            def _hide_flyouts(self, animated=False):
+                self.hide_flyouts_called = True
+                self.blur_overlay.hide()
+            def _update_background_blur(self):
+                self.update_blur_called = True
+
+        mock_desk = MockDesktop()
+        mock_desk.bridge = self.bridge
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, mock_desk)
+
+        # 1. Test real _find_desktop() resolution via parent hierarchy
+        found = flyout._find_desktop()
+        self.assertEqual(found, mock_desk)
+
+        # 2. Test _close_and_clear_blur clears blur and hides flyout
+        flyout.show()
+        flyout._close_and_clear_blur()
+        self.assertTrue(flyout.isHidden())
+        self.assertTrue(mock_desk.hide_flyouts_called)
+        self.assertTrue(mock_desk.blur_overlay.isHidden())
+
+        # 3. Test _take_screenshot and _toggle_rec execute cleanly without AttributeError
+        flyout.show()
+        mock_desk.blur_overlay.show()
+        flyout._take_screenshot()
+        self.assertTrue(flyout.isHidden())
+        self.assertTrue(mock_desk.blur_overlay.isHidden())
+
+        flyout.show()
+        mock_desk.blur_overlay.show()
+        flyout._toggle_rec()
+        self.assertTrue(flyout.isHidden())
+        self.assertTrue(mock_desk.blur_overlay.isHidden())
+
+        mock_desk.deleteLater()
+
+    def test_night_light_overlay_independent_of_hdr(self):
+        """Night light overlay must only paint warm tint when night light is enabled, not when only HDR is on."""
+        from src.vitre_shell.components.night_light import NightLightOverlay
+        from PySide6.QtGui import QPaintEvent, QPixmap, QColor
+        from PySide6.QtCore import QRect
+
+        nl = NightLightOverlay(self.parent)
+        nl.resize(200, 200)
+
+        # 1. Neither active: overlay is hidden
+        nl.set_night_light(False)
+        nl.set_hdr_mode(False)
+        self.assertFalse(nl.enabled)
+
+        # 2. Only HDR active: must NOT paint amber night light tint
+        nl.set_hdr_mode(True)
+        self.assertTrue(nl.enabled)
+        pix = QPixmap(200, 200)
+        pix.fill(QColor(0, 0, 0, 0))
+        nl.render(pix)
+        img = pix.toImage()
+        c = img.pixelColor(100, 100)
+        # Amber night light has high red and low blue (r=255, b ~ 15-70).
+        # HDR boost is a subtle cool sky tint (r=14, g=165, b=233).
+        self.assertNotEqual(c.red(), 255)
+        self.assertGreater(c.blue(), c.red())
+
+        # 3. Night Light active (with HDR off): paints pure warm amber tint
+        nl.set_hdr_mode(False)
+        nl.set_night_light(True, 3000)
+        pix2 = QPixmap(200, 200)
+        pix2.fill(QColor(0, 0, 0, 0))
+        nl.render(pix2)
+        c2 = pix2.toImage().pixelColor(100, 100)
+        self.assertEqual(c2.red(), 255)
+        self.assertGreater(c2.red(), c2.blue())
+
+    def test_airplane_mode_disables_wifi_and_bluetooth(self):
+        """Airplane mode must disable both Wi-Fi and Bluetooth, and update Quick Settings tiles and StatusPill."""
+        from src.vitre_shell.services.network import network_service
+        from src.vitre_shell.services.bluetooth import bluetooth_service
+        from src.vitre_shell.components.panel import StatusPill
+
+        # Ensure initial state: Wi-Fi on, Bluetooth on, Airplane off
+        network_service.toggle_airplane_mode(False)
+        bluetooth_service.set_enabled(True)
+        network_service._wifi_enabled = True
+
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, self.parent)
+        status_pill = StatusPill(self.theme, self.bridge, self.parent)
+
+        # 1. Turn Airplane Mode ON via network_service
+        network_service.toggle_airplane_mode(True)
+        self.assertTrue(network_service.airplane_mode)
+        self.assertFalse(network_service.wifi_enabled)
+        self.assertFalse(bluetooth_service.is_enabled)
+
+        # Snapshot sync to flyout and status_pill
+        snap = self.bridge.snapshot()
+        self.assertTrue(snap["network"]["airplane_mode"])
+        self.assertFalse(snap["network"]["wifi_enabled"])
+        self.assertFalse(snap["bluetooth"]["enabled"])
+
+        flyout.update_state(snap)
+        self.assertTrue(flyout.tile_airplane.active)
+        self.assertFalse(flyout.tile_wifi.active)
+        self.assertFalse(flyout.tile_bt.active)
+
+        status_pill.update_state(snap)
+        self.assertTrue(status_pill._airplane_mode)
+        self.assertFalse(status_pill._wifi_on)
+        self.assertFalse(status_pill._bt_on)
+
+        # 2. Turn Airplane Mode OFF via flyout tile click
+        flyout.tile_airplane.click()
+        self.assertFalse(network_service.airplane_mode)
+        self.assertTrue(network_service.wifi_enabled)
+        self.assertTrue(bluetooth_service.is_enabled)
+
+        snap2 = self.bridge.snapshot()
+        self.assertFalse(snap2["network"]["airplane_mode"])
+        self.assertTrue(snap2["network"]["wifi_enabled"])
+        self.assertTrue(snap2["bluetooth"]["enabled"])
+
+        flyout.update_state(snap2)
+        self.assertFalse(flyout.tile_airplane.active)
+        self.assertTrue(flyout.tile_wifi.active)
+        self.assertTrue(flyout.tile_bt.active)
+
+        status_pill.update_state(snap2)
+        self.assertFalse(status_pill._airplane_mode)
+        self.assertTrue(status_pill._wifi_on)
+        self.assertTrue(status_pill._bt_on)
+
+        # Clean up
+        network_service.toggle_airplane_mode(False)
+        flyout.deleteLater()
+        status_pill.deleteLater()
+
+    def test_bluetooth_off_icon_on_status_pill(self):
+        """StatusPill must render bluetooth_off (slashed) icon when Bluetooth is turned off."""
+        from src.vitre_shell.components.panel import StatusPill
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+
+        pill = StatusPill(self.theme, self.bridge, self.parent)
+
+        # 1. Bluetooth ON
+        pill.update_state({"bluetooth": {"enabled": True}, "network": {"wifi_enabled": True}})
+        self.assertTrue(pill._bt_on)
+
+        # 2. Bluetooth OFF -> must switch to bluetooth_off
+        pill.update_state({"bluetooth": {"enabled": False}, "network": {"wifi_enabled": True}})
+        self.assertFalse(pill._bt_on)
+
+        # Verify bluetooth_off SVG renders cleanly
+        pm = SvgIconHelper.pixmap("bluetooth_off", self.theme.text_secondary, 14, fixed=True)
+        self.assertFalse(pm.isNull())
+        self.assertEqual(pm.width(), 14)
+        self.assertEqual(pm.height(), 14)
+
+        pill.deleteLater()
+
+    def test_hotspot_icon_on_status_pill(self):
+        """StatusPill must show hotspot icon when Hotspot is ON, and hide it when Hotspot is OFF."""
+        from src.vitre_shell.components.panel import StatusPill
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+
+        pill = StatusPill(self.theme, self.bridge, self.parent)
+        self.assertTrue(hasattr(pill, "hotspot_icon"))
+        self.assertTrue(pill.hotspot_icon.isHidden())
+
+        # 1. Hotspot ON -> icon becomes visible
+        pill.update_state({"network": {"wifi_enabled": True, "hotspot_enabled": True}})
+        self.assertTrue(pill._hotspot_on)
+        self.assertFalse(pill.hotspot_icon.isHidden())
+
+        # Verify hotspot pixmap is set
+        pm = SvgIconHelper.pixmap("hotspot", self.theme.text, 14, fixed=True)
+        self.assertFalse(pm.isNull())
+        self.assertEqual(pm.width(), 14)
+        self.assertEqual(pm.height(), 14)
+
+        # 2. Hotspot OFF -> icon hides
+        pill.update_state({"network": {"wifi_enabled": True, "hotspot_enabled": False}})
+        self.assertFalse(pill._hotspot_on)
+        self.assertTrue(pill.hotspot_icon.isHidden())
+
+        pill.deleteLater()
+
+    def test_hotspot_toggle_and_configuration(self):
+        """Hotspot tile enters drill-down subpage, toggle switches hotspot, and its SSID/password is configurable."""
+        from src.vitre_shell.services.network import network_service
+
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, self.parent)
+
+        # 1. Configure Hotspot SSID and password
+        ok_invalid = network_service.set_hotspot_config("MyHotspot", "short")
+        self.assertFalse(ok_invalid)  # Password must be at least 8 characters
+
+        ok_valid = network_service.set_hotspot_config("MyTestHotspot", "SecurePass123")
+        self.assertTrue(ok_valid)
+        self.assertEqual(network_service.hotspot_ssid, "MyTestHotspot")
+        self.assertEqual(network_service.hotspot_password, "SecurePass123")
+
+        # 2. Clicking Hotspot tile transitions to the dedicated subpage
+        network_service.toggle_hotspot(False)
+        self.assertFalse(network_service.hotspot_enabled)
+
+        flyout.tile_hotspot.click()
+        self.assertEqual(flyout.current_subpage, "hotspot")
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_hotspot)
+
+        # 3. Toggle Hotspot ON via subpage toggle switch
+        flyout.subpage_hotspot.toggle.setChecked(True)
+        self.assertTrue(network_service.hotspot_enabled)
+
+        # Bridge snapshot verification
+        snap = self.bridge.snapshot()
+        self.assertTrue(snap["network"]["hotspot_enabled"])
+        self.assertEqual(snap["network"]["hotspot_ssid"], "MyTestHotspot")
+
+        flyout.update_state(snap)
+        self.assertTrue(flyout.tile_hotspot.active)
+        self.assertIn("MyTestHotspot", flyout.tile_hotspot.toolTip())
+
+        # 4. Toggle Hotspot OFF via subpage toggle switch
+        flyout.subpage_hotspot.toggle.setChecked(False)
+        self.assertFalse(network_service.hotspot_enabled)
+
+        snap2 = self.bridge.snapshot()
+        self.assertFalse(snap2["network"]["hotspot_enabled"])
+
+        flyout.update_state(snap2)
+        self.assertFalse(flyout.tile_hotspot.active)
+
+        # 5. Clicking back button returns to the main tile grid
+        flyout.subpage_hotspot.btn_back.click()
+        self.assertEqual(flyout.current_subpage, "main")
+        self.assertEqual(flyout.stack.currentIndex(), 0)
+
+        # Clean up
+        network_service.toggle_hotspot(False)
+        network_service.set_hotspot_config("Artan Linux-Hotspot", "12345678")
+        flyout.deleteLater()
+
+    def test_quick_settings_subpages_navigation(self):
+        """Wi-Fi, Bluetooth, and Screen Mirroring tiles transition to dedicated subpages with back button returning to main."""
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, self.parent)
+
+        # 1. Wi-Fi subpage
+        flyout.tile_wifi.click()
+        self.assertEqual(flyout.current_subpage, "wifi")
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_wifi)
+        self.assertIsNotNone(flyout.subpage_wifi.btn_refresh)
+        self.assertIsNotNone(flyout.subpage_wifi.toggle)
+        # Back to main
+        flyout.subpage_wifi.btn_back.click()
+        self.assertEqual(flyout.current_subpage, "main")
+        self.assertEqual(flyout.stack.currentIndex(), 0)
+
+        # 2. Bluetooth subpage
+        flyout.tile_bt.click()
+        self.assertEqual(flyout.current_subpage, "bt")
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_bt)
+        self.assertIsNotNone(flyout.subpage_bt.btn_refresh)
+        self.assertIsNotNone(flyout.subpage_bt.toggle)
+        # Back to main
+        flyout.subpage_bt.btn_back.click()
+        self.assertEqual(flyout.current_subpage, "main")
+        self.assertEqual(flyout.stack.currentIndex(), 0)
+
+        # 3. Screen Mirroring subpage
+        flyout.tile_mirror.click()
+        self.assertEqual(flyout.current_subpage, "mirror")
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_mirror)
+        self.assertIsNotNone(flyout.subpage_mirror.toggle)
+        self.assertTrue(hasattr(flyout.subpage_mirror, "txt_url"))
+        # Back to main
+        flyout.subpage_mirror.btn_back.click()
+        self.assertEqual(flyout.current_subpage, "main")
+        self.assertEqual(flyout.stack.currentIndex(), 0)
+
+        flyout.deleteLater()
+
+    def test_subpage_list_items_have_no_borders_on_labels(self):
+        """Verify that items in Wi-Fi, Bluetooth, Hotspot and Mirror lists do not assign borders to QLabels."""
+        from src.vitre_shell.services.network import network_service
+        if not network_service.wifi_enabled:
+            network_service.toggle_wifi(True)
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, self.parent)
+
+        # Wi-Fi subpage
+        flyout.show_subpage("wifi")
+        wifi_page = flyout.subpage_wifi
+        self.assertIn("border: none", wifi_page.styleSheet())
+        self.assertIn("border: none", wifi_page.content_widget.styleSheet())
+        self.assertIn("border: none", wifi_page.connected_card.styleSheet())
+
+        # Check nets_list_layout cards
+        self.assertGreater(wifi_page.nets_list_layout.count(), 0)
+        first_row = wifi_page.nets_list_layout.itemAt(0).widget()
+        self.assertIsNotNone(first_row)
+        self.assertEqual(first_row.objectName(), "wifiRowCard")
+        self.assertIn("border: none", first_row.styleSheet())
+        # Check label children inside row card
+        for child in first_row.findChildren(QLabel):
+            self.assertIn("border: none", child.styleSheet())
+
+        # Bluetooth subpage
+        flyout.show_subpage("bt")
+        bt_page = flyout.subpage_bt
+        if bt_page.paired_layout.count() > 0:
+            first_bt = bt_page.paired_layout.itemAt(0).widget()
+            if first_bt:
+                self.assertIn("border: none", first_bt.styleSheet())
+
+        # Hotspot subpage
+        flyout.show_subpage("hotspot")
+        self.assertIn("border: none", flyout.subpage_hotspot.status_card.styleSheet())
+        self.assertIn("border: none", flyout.subpage_hotspot.config_card.styleSheet())
+
+        # Mirror subpage
+        flyout.show_subpage("mirror")
+        self.assertIn("border: none", flyout.subpage_mirror.status_card.styleSheet())
+        self.assertIn("border: none", flyout.subpage_mirror.stream_card.styleSheet())
+        self.assertIn("border: none", flyout.subpage_mirror.receivers_card.styleSheet())
+
+        flyout.deleteLater()
+
+    def test_notification_suppression_and_stacking_when_quick_settings_open(self):
+        """Verify that setting change notifications are suppressed while quick settings is open, and regular notifications stack under."""
+        from src.vitre_shell.components.notifications import NotificationStack
+        desktop = QWidget()
+        desktop.resize(1280, 800)
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, desktop)
+        desktop.quick_settings = flyout
+        notif_stack = NotificationStack(self.bridge, self.theme, desktop)
+        desktop.notif_stack = notif_stack
+
+        desktop.show()
+        flyout.show()
+        QApplication.instance().processEvents()
+
+        self.assertTrue(flyout.isVisible())
+
+        # 1. Setting change notification arrives while flyout is visible -> suppressed from toast stack
+        setting_notif = {
+            "id": 101,
+            "app_name": "Artan Linux",
+            "summary": "Wi-Fi Kapatıldı",
+            "body": "Kablosuz bağlantı kesildi",
+            "icon": "wifi_off",
+            "is_setting_change": True,
+        }
+        notif_stack.add(setting_notif)
+        self.assertNotIn(101, notif_stack.cards)
+
+        # 2. General app notification arrives while flyout is visible -> displayed but stacked under flyout
+        app_notif = {
+            "id": 202,
+            "app_name": "Terminal",
+            "summary": "Build Finished",
+            "body": "Compilation completed successfully",
+            "icon": "terminal",
+        }
+        notif_stack.add(app_notif)
+        self.assertIn(202, notif_stack.cards)
+        self.assertTrue(notif_stack.isVisible())
+
+        # Clean up
+        notif_stack.deleteLater()
+        flyout.deleteLater()
+        desktop.deleteLater()
+
+
 if __name__ == "__main__":
     unittest.main()
+
 

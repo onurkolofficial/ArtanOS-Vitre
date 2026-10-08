@@ -105,14 +105,16 @@ class BluetoothService:
             pass
         return info
 
-    def toggle(self) -> None:
-        self._enabled = not self._enabled
+    def set_enabled(self, enabled: bool) -> None:
+        if self._enabled == enabled:
+            return
+        self._enabled = enabled
         if self._has_bt:
             state = "on" if self._enabled else "off"
             try:
                 subprocess.run(["bluetoothctl", "power", state], check=False, timeout=1.5)
             except Exception as e:
-                logger.debug(f"Failed to toggle bluetooth: {e}")
+                logger.debug(f"Failed to set bluetooth power: {e}")
 
         if self._enabled:
             self.refresh()
@@ -120,6 +122,9 @@ class BluetoothService:
             self._devices = []
 
         bus.emit("bluetooth_changed", {"enabled": self._enabled, "devices": self._devices if self._enabled else []})
+
+    def toggle(self) -> None:
+        self.set_enabled(not self._enabled)
 
     def scan_devices(self) -> List[Dict[str, Any]]:
         """Scans for nearby Bluetooth devices."""

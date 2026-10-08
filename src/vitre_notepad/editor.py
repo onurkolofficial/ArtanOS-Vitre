@@ -32,6 +32,8 @@ class NotepadEditor(QTextEdit):
         self.is_dark = is_dark
         self.setObjectName("notepadEditor")
         self.setAcceptDrops(True)
+        self.setProperty("_has_custom_context_menu", True)
+        self.setProperty("_vitre_custom_menu_active", True)
         self._zoom_level = 0
         self._base_font_size = 12
 
@@ -47,20 +49,33 @@ class NotepadEditor(QTextEdit):
         self.cursorPositionChanged.connect(self._on_cursor_changed)
         self.textChanged.connect(self._on_text_changed)
 
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        if self.viewport():
+            self.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setCursorWidth(2)
+
         self.apply_theme(is_dark)
 
     def apply_theme(self, is_dark: bool):
         self.is_dark = is_dark
         if is_dark:
-            bg = "rgba(10, 15, 26, 0.98)"
+            bg = "rgba(10, 15, 26, 0.35)"
             text_color = "#f8fafc"
-            selection_bg = "rgba(56, 189, 248, 0.35)"
+            selection_bg = "rgba(56, 189, 248, 0.40)"
             selection_color = "#ffffff"
+            sb_track = "transparent"
+            sb_handle = "rgba(255, 255, 255, 0.18)"
+            sb_handle_hover = "rgba(56, 189, 248, 0.65)"
+            sb_handle_pressed = "#38bdf8"
         else:
-            bg = "#ffffff"
+            bg = "rgba(255, 255, 255, 0.40)"
             text_color = "#0f172a"
-            selection_bg = "rgba(2, 132, 199, 0.25)"
+            selection_bg = "rgba(2, 132, 199, 0.30)"
             selection_color = "#0f172a"
+            sb_track = "transparent"
+            sb_handle = "rgba(0, 0, 0, 0.18)"
+            sb_handle_hover = "rgba(2, 132, 199, 0.65)"
+            sb_handle_pressed = "#0284c7"
 
         self.setStyleSheet(f"""
             QTextEdit#notepadEditor {{
@@ -71,6 +86,56 @@ class NotepadEditor(QTextEdit):
                 selection-background-color: {selection_bg};
                 selection-color: {selection_color};
                 line-height: 1.5;
+            }}
+            QScrollBar:vertical {{
+                background: {sb_track};
+                width: 8px;
+                margin: 4px 2px 4px 0px;
+                border-radius: 4px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {sb_handle};
+                border-radius: 4px;
+                min-height: 28px;
+            }}
+            QScrollBar::handle:vertical:hover {{
+                background: {sb_handle_hover};
+            }}
+            QScrollBar::handle:vertical:pressed {{
+                background: {sb_handle_pressed};
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                height: 0px;
+                background: transparent;
+                border: none;
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+                background: transparent;
+            }}
+            QScrollBar:horizontal {{
+                background: {sb_track};
+                height: 8px;
+                margin: 0px 4px 2px 4px;
+                border-radius: 4px;
+            }}
+            QScrollBar::handle:horizontal {{
+                background: {sb_handle};
+                border-radius: 4px;
+                min-width: 28px;
+            }}
+            QScrollBar::handle:horizontal:hover {{
+                background: {sb_handle_hover};
+            }}
+            QScrollBar::handle:horizontal:pressed {{
+                background: {sb_handle_pressed};
+            }}
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                width: 0px;
+                background: transparent;
+                border: none;
+            }}
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+                background: transparent;
             }}
         """)
 
@@ -101,12 +166,22 @@ class NotepadEditor(QTextEdit):
         fmt = QTextCharFormat()
         fmt.setFontFamilies([family])
         self._apply_char_format(fmt)
+        cursor = self.textCursor()
+        if not cursor.hasSelection():
+            f = self.font()
+            f.setFamily(family)
+            self.setFont(f)
 
     def set_font_size(self, size: int):
         self._base_font_size = size
         fmt = QTextCharFormat()
         fmt.setFontPointSize(size)
         self._apply_char_format(fmt)
+        cursor = self.textCursor()
+        if not cursor.hasSelection():
+            f = self.font()
+            f.setPointSize(size)
+            self.setFont(f)
 
     def set_text_color(self, color: QColor):
         fmt = QTextCharFormat()
@@ -347,3 +422,88 @@ class NotepadEditor(QTextEdit):
                     e.acceptProposedAction()
                     return
         super().dropEvent(e)
+
+    # -------------------------------------------------------------------------
+    # Context Menu (Vitre Frosted Glass & Acrylic)
+    # -------------------------------------------------------------------------
+    def contextMenuEvent(self, event):
+        from src.vitre_shell.qvitre.menu import QVitreMenu
+        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+
+        theme = getattr(self, "theme", None)
+        if not theme:
+            curr = self.parent()
+            while curr:
+                if hasattr(curr, "theme") and curr.theme:
+                    theme = curr.theme
+                    break
+                curr = curr.parent()
+
+        if not theme:
+            try:
+                from src.vitre_shell.core.config import config
+                from src.vitre_shell.theme import Theme
+                theme = Theme(config)
+            except Exception:
+                theme = None
+
+        menu = QVitreMenu(theme=theme, parent=self)
+        menu.setAttribute(Qt.WA_DeleteOnClose, True)
+        icon_col = "#e2e8f0" if self.is_dark else "#0f172a"
+
+        # 1. Undo
+        act_undo = menu.addAction(_("Undo"), self.undo)
+        act_undo.setShortcut("Ctrl+Z")
+        act_undo.setIcon(SvgIconHelper.icon("undo", icon_col, 16))
+        act_undo.setEnabled(self.document().isUndoAvailable())
+
+        # 2. Redo
+        act_redo = menu.addAction(_("Redo"), self.redo)
+        act_redo.setShortcut("Ctrl+Shift+Z")
+        act_redo.setIcon(SvgIconHelper.icon("redo", icon_col, 16))
+        act_redo.setEnabled(self.document().isRedoAvailable())
+
+        menu.addSeparator()
+
+        # 3. Cut
+        act_cut = menu.addAction(_("Cut"), self.cut)
+        act_cut.setShortcut("Ctrl+X")
+        act_cut.setIcon(SvgIconHelper.icon("scissors", icon_col, 16))
+        act_cut.setEnabled(self.textCursor().hasSelection() and not self.isReadOnly())
+
+        # 4. Copy
+        act_copy = menu.addAction(_("Copy"), self.copy)
+        act_copy.setShortcut("Ctrl+C")
+        act_copy.setIcon(SvgIconHelper.icon("copy", icon_col, 16))
+        act_copy.setEnabled(self.textCursor().hasSelection())
+
+        # 5. Paste
+        clipboard = QApplication.clipboard()
+        can_paste = bool(clipboard.text()) and not self.isReadOnly()
+        act_paste = menu.addAction(_("Paste"), self.paste)
+        act_paste.setShortcut("Ctrl+V")
+        act_paste.setIcon(SvgIconHelper.icon("paste", icon_col, 16))
+        act_paste.setEnabled(can_paste)
+
+        # 6. Delete
+        def _delete_selected():
+            tc = self.textCursor()
+            if tc.hasSelection():
+                tc.removeSelectedText()
+
+        act_del = menu.addAction(_("Delete"), _delete_selected)
+        act_del.setShortcut("Del")
+        act_del.setIcon(SvgIconHelper.icon("trash", icon_col, 16))
+        act_del.setEnabled(self.textCursor().hasSelection() and not self.isReadOnly())
+
+        menu.addSeparator()
+
+        # 7. Select All
+        act_sel = menu.addAction(_("Select All"), self.selectAll)
+        act_sel.setShortcut("Ctrl+A")
+        act_sel.setIcon(SvgIconHelper.icon("check", icon_col, 16))
+        act_sel.setEnabled(bool(self.toPlainText()))
+
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        menu.exec(gp)
+        event.accept()

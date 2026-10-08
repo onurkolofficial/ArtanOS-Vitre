@@ -26,6 +26,7 @@ class MarkdownPreviewWidget(QFrame):
         super().__init__(parent)
         self.is_dark = is_dark
         self.setObjectName("markdownPreviewWidget")
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setMinimumWidth(260)
         self._init_ui()
         self.apply_theme(is_dark)
@@ -76,6 +77,9 @@ class MarkdownPreviewWidget(QFrame):
         # Content Browser
         self.browser = QTextBrowser(self)
         self.browser.setObjectName("previewBrowser")
+        self.browser.setAttribute(Qt.WA_TranslucentBackground, True)
+        if self.browser.viewport():
+            self.browser.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
         self.browser.setOpenExternalLinks(True)
         self.browser.setFrameShape(QFrame.NoFrame)
         lay.addWidget(self.browser, 1)
@@ -84,8 +88,8 @@ class MarkdownPreviewWidget(QFrame):
         self.is_dark = is_dark
         if is_dark:
             border_color = "rgba(255, 255, 255, 0.10)"
-            header_bg = "rgba(18, 24, 38, 0.85)"
-            browser_bg = "rgba(13, 17, 26, 0.90)"
+            header_bg = "rgba(18, 24, 38, 0.50)"
+            browser_bg = "rgba(13, 17, 26, 0.40)"
             text_color = "#e2e8f0"
             code_bg = "rgba(255, 255, 255, 0.08)"
             code_border = "rgba(255, 255, 255, 0.12)"
@@ -97,8 +101,8 @@ class MarkdownPreviewWidget(QFrame):
             table_header_bg = "rgba(255, 255, 255, 0.06)"
         else:
             border_color = "rgba(0, 0, 0, 0.09)"
-            header_bg = "rgba(244, 245, 248, 0.95)"
-            browser_bg = "rgba(255, 255, 255, 0.95)"
+            header_bg = "rgba(244, 245, 248, 0.60)"
+            browser_bg = "rgba(255, 255, 255, 0.50)"
             text_color = "#0f172a"
             code_bg = "rgba(0, 0, 0, 0.05)"
             code_border = "rgba(0, 0, 0, 0.08)"

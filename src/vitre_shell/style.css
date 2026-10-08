@@ -360,22 +360,31 @@ QFrame#quickTileActive:pressed, QPushButton#quickTileActive:pressed {
 
 QFrame#quickTileActive QLabel, QPushButton#quickTileActive QLabel {
     background: transparent;
+    border: none;
     color: #ffffff;
 }
 
 QFrame#quickTileActive QLabel#tileSub, QPushButton#quickTileActive QLabel#tileSub {
     background: transparent;
+    border: none;
     color: rgba(255, 255, 255, 0.90);
 }
 
 QFrame#quickTile QLabel, QPushButton#quickTile QLabel {
     background: transparent;
+    border: none;
     color: var(--text-main);
 }
 
 QFrame#quickTile QLabel#tileSub, QPushButton#quickTile QLabel#tileSub {
     background: transparent;
+    border: none;
     color: var(--text-secondary);
+}
+
+QFrame#quickSettingsPanel QLabel {
+    background: transparent;
+    border: none;
 }
 
 /* --------------------------------------------------------------------------

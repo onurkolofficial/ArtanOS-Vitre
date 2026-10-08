@@ -14,11 +14,11 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFrame, QFileDialog, QMessageBox, QStackedWidget
 )
-from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent
+from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent, QPainter, QColor
 
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.core.blur import enable_window_blur
+from src.vitre_shell.core.blur import enable_window_blur, SharedBlurProvider
 from src.vitre_shell.services.cursor_service import cursor_service
 
 from .tab_bar import NotepadTabBar
@@ -42,6 +42,7 @@ class NotepadContentWidget(QWidget):
         self.theme = theme
         self.setObjectName("notepadContentWidget")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("QWidget#notepadContentWidget { background: transparent; }")
         self.setAcceptDrops(True)
         self.has_internal_scroll = True
         self.setProperty("has_internal_scroll", True)
@@ -71,6 +72,8 @@ class NotepadContentWidget(QWidget):
             self._is_dark = True
 
     def _init_ui(self):
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("QWidget#notepadContentWidget { background: transparent; }")
         self.root_layout = QVBoxLayout(self)
         self.root_layout.setContentsMargins(0, 0, 0, 0)
         self.root_layout.setSpacing(0)
@@ -88,13 +91,53 @@ class NotepadContentWidget(QWidget):
         self.find_bar.setVisible(False)
         self.root_layout.addWidget(self.find_bar)
 
-        # 4. Stacked Document Pages
+        # 4. Thin dark horizontal line separating top toolbar and text editor area
+        self.header_separator = QFrame(self)
+        self.header_separator.setObjectName("notepadHeaderSeparator")
+        self.header_separator.setFixedHeight(1)
+        self._update_header_separator_style()
+        self.root_layout.addWidget(self.header_separator)
+
+        # 5. Stacked Document Pages (Text Writing Area)
         self.stack = QStackedWidget(self)
+        self.stack.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.stack.setStyleSheet("background: transparent;")
         self.root_layout.addWidget(self.stack, 1)
 
-        # 5. Bottom Status Bar
+        # 6. Bottom Status Bar
         self.status_bar = NotepadStatusBar(self, is_dark=self._is_dark)
         self.root_layout.addWidget(self.status_bar)
+
+        # 7. Frosted glass context menu integration for inputs
+        try:
+            from src.vitre_shell.qvitre.menu import install_vitre_context_menu_filter
+            install_vitre_context_menu_filter()
+        except Exception:
+            pass
+
+    def _update_header_separator_style(self):
+        if hasattr(self, "header_separator") and self.header_separator:
+            sep_col = "rgba(0, 0, 0, 0.65)" if self._is_dark else "rgba(0, 0, 0, 0.15)"
+            self.header_separator.setStyleSheet(
+                f"QFrame#notepadHeaderSeparator {{ background-color: {sep_col}; border: none; min-height: 1px; max-height: 1px; }}"
+            )
+
+    def apply_theme(self, is_dark: bool):
+        self._is_dark = is_dark
+        if hasattr(self, "toolbar") and self.toolbar:
+            self.toolbar.apply_theme(is_dark)
+        if hasattr(self, "tab_bar") and self.tab_bar:
+            self.tab_bar.apply_theme(is_dark)
+        if hasattr(self, "status_bar") and self.status_bar:
+            self.status_bar.apply_theme(is_dark)
+        if hasattr(self, "find_bar") and self.find_bar:
+            self.find_bar.apply_theme(is_dark)
+        self._update_header_separator_style()
+        if hasattr(self, "stack") and self.stack:
+            for i in range(self.stack.count()):
+                page = self.stack.widget(i)
+                if hasattr(page, "apply_theme"):
+                    page.apply_theme(is_dark)
 
     def attach_to_titlebar(self, titlebar):
         """Attaches notepad tab bar to host titlebar (Files/Terminal style)."""
@@ -449,20 +492,26 @@ class _NotepadTitleBar(QFrame):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("""
             QFrame#notepadTitleBar {
-                background: rgba(10, 15, 26, 0.95);
-                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                background: rgba(11, 15, 25, 0.75);
+                border-bottom: 1px solid rgba(56, 189, 248, 0.20);
             }
             QLabel {
                 color: #e2e8f0;
                 font-size: 12px;
             }
             QPushButton {
-                background: transparent;
-                border: none;
-                border-radius: 4px;
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 6px;
+                padding: 0px;
             }
             QPushButton:hover {
-                background: rgba(255, 255, 255, 0.1);
+                background: rgba(255, 255, 255, 0.20);
+                border-color: rgba(255, 255, 255, 0.35);
+            }
+            QPushButton:pressed {
+                background: rgba(56, 189, 248, 0.35);
+                border-color: #38bdf8;
             }
         """)
 
@@ -512,7 +561,22 @@ class _NotepadTitleBar(QFrame):
         self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setToolTip(_("Close"))
         self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_close.setStyleSheet("QPushButton:hover { background: #ef4444; }")
+        self.btn_close.setStyleSheet("""
+            QPushButton {
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(239, 68, 68, 0.88);
+                border-color: #ef4444;
+            }
+            QPushButton:pressed {
+                background: #dc2626;
+                border-color: #b91c1c;
+            }
+        """)
         self.btn_close.clicked.connect(self.window.close)
         lay.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
@@ -598,13 +662,7 @@ class VitreNotepadWindow(QMainWindow):
     def _init_ui(self, initial_path: Optional[Path]):
         central = QWidget(self)
         central.setObjectName("notepadCentralWidget")
-        central.setStyleSheet("""
-            QWidget#notepadCentralWidget {
-                background: rgba(10, 15, 26, 0.96);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 10px;
-            }
-        """)
+        central.setStyleSheet("QWidget#notepadCentralWidget { background: transparent; }")
 
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -670,6 +728,45 @@ class VitreNotepadWindow(QMainWindow):
             enable_window_blur(self, "vitre-notepad")
         except Exception:
             pass
+        self.update()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        self.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not self._is_maximized:
+            self._normal_geometry = self.geometry()
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        try:
+            from src.vitre_shell.core.config import config
+            blur_on = bool(config.get("theme.blurEnabled", True))
+            mode = config.get("theme.mode", "dark")
+        except Exception:
+            blur_on = True
+            mode = "dark"
+
+        if mode == "light":
+            tint = QColor(245, 247, 250, 175)
+            border_col = QColor(0, 0, 0, 40) if not self._is_maximized else QColor(0, 0, 0, 0)
+        else:
+            tint = QColor(15, 20, 30, 160)
+            border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
+
+        corner_r = 0 if self._is_maximized else 10
+        SharedBlurProvider.paint_frosted_glass(
+            painter=painter,
+            rect=self.rect(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
+            tint_color=tint,
+            border_color=border_col,
+            corner_radius=corner_r,
+            blur_enabled=blur_on
+        )
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
@@ -688,6 +785,7 @@ class VitreNotepadWindow(QMainWindow):
             avail = self.screen().availableGeometry() if hasattr(self, "screen") else self.geometry()
             self.setGeometry(avail)
             self._is_maximized = True
+        self.update()
 
     def closeEvent(self, event: QCloseEvent):
         if self.content_widget._confirm_save_if_modified():

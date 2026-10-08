@@ -661,8 +661,116 @@ class TestVitreSettings(unittest.TestCase):
 
         disp_view.deleteLater()
 
+    def test_apps_view_scroll_and_uninstall_vs_disable(self):
+        """Tests AppsView detail page scroll reset to top, restore on back, and Uninstall vs Disable button."""
+        from src.vitre_settings.views.apps_view import AppsView
+        from PySide6.QtWidgets import QScrollArea
+        from src.vitre_shell.i18n import set_language
+
+        set_language("tr")
+
+        # 1. Create scroll area hosting AppsView
+        scroll_area = QScrollArea()
+        scroll_area.resize(800, 600)
+        apps_view = AppsView(theme=self.window.theme)
+        scroll_area.setWidget(apps_view)
+        scroll_area.show()
+        app.processEvents()
+
+        # Simulate user scrolling down in the list
+        scroll_area.verticalScrollBar().setRange(0, 1000)
+        scroll_area.verticalScrollBar().setValue(350)
+        self.assertEqual(scroll_area.verticalScrollBar().value(), 350)
+
+        # 2. Open a local app (vitre-notepad)
+        local_app = {
+            "id": "vitre-notepad.desktop",
+            "name": "Not Defteri",
+            "exec": "vitre-notepad",
+            "category_key": "Utilities",
+            "is_disabled": False
+        }
+        apps_view._open_app_detail(local_app)
+        app.processEvents()
+
+        # Check detail page is open
+        self.assertEqual(apps_view.stack.currentIndex(), 1)
+        # Check scroll position was reset to top (0)
+        self.assertEqual(scroll_area.verticalScrollBar().value(), 0)
+
+        # Check action button for local app: Should be visible, "Devre Dışı Bırak"
+        self.assertTrue(apps_view.btn_toggle_disabled.isVisible())
+        self.assertEqual(apps_view.btn_toggle_disabled.text(), "Devre Dışı Bırak")
+        self.assertTrue(apps_view._is_local_app(local_app))
+        self.assertFalse(apps_view._is_core_system(local_app))
+
+        # 3. Return back to list
+        apps_view._back_to_list()
+        app.processEvents()
+        self.assertEqual(apps_view.stack.currentIndex(), 0)
+        # Check scroll position was restored
+        self.assertEqual(scroll_area.verticalScrollBar().value(), 350)
+
+        # 4. Open a core system app (vitre-settings)
+        core_app = {
+            "id": "vitre-settings.desktop",
+            "name": "Ayarlar",
+            "exec": "vitre-settings",
+            "category_key": "Settings"
+        }
+        apps_view._open_app_detail(core_app)
+        app.processEvents()
+        self.assertTrue(apps_view._is_core_system(core_app))
+        self.assertFalse(apps_view.btn_toggle_disabled.isVisible())
+
+        # 5. Open a non-local / third-party installed app (firefox)
+        third_party_app = {
+            "id": "firefox.desktop",
+            "name": "Firefox",
+            "exec": "firefox",
+            "category_key": "Network",
+            "is_disabled": False
+        }
+        apps_view._open_app_detail(third_party_app)
+        app.processEvents()
+        self.assertFalse(apps_view._is_local_app(third_party_app))
+        self.assertFalse(apps_view._is_core_system(third_party_app))
+        # Button MUST show "Kaldır" (not "Devre Dışı Bırak")
+        self.assertTrue(apps_view.btn_toggle_disabled.isVisible())
+        self.assertEqual(apps_view.btn_toggle_disabled.text(), "Kaldır")
+
+        apps_view.deleteLater()
+        scroll_area.deleteLater()
+
+    def test_turkish_translations_no_ampersand_mnemonics(self):
+        """Tests that Turkish translations do not contain raw '&' which triggers Qt '_' mnemonics."""
+        from src.vitre_shell.i18n import set_language
+        from src.vitre_locales import _
+        from src.vitre_locales.languages.tr import CATALOG
+
+        set_language("tr")
+
+        self.assertEqual(_("Appearance & Themes"), "Görünüm ve Temalar")
+        self.assertEqual(_("Font & Size"), "Yazı Tipi ve Boyut")
+        self.assertEqual(_("Shell & Behavior"), "Kabuk ve Davranış")
+        self.assertEqual(_("Icons & Icon Themes"), "Simgeler ve Simge Paketleri")
+        self.assertEqual(_("Performance & Power"), "Performans ve Güç")
+        self.assertEqual(_("User Accounts & Security"), "Kullanıcı Hesapları ve Güvenlik")
+        self.assertEqual(_("Bluetooth Properties & Protocol"), "Bluetooth Özellikleri ve Protokol")
+        self.assertEqual(_("Hardware Information & Wayland Arvit"), "Donanım Bilgileri ve Wayland Arvit")
+        self.assertEqual(_("Driver & Package"), "Sürücü ve Paket")
+        self.assertEqual(_("Camera & EXIF"), "Kamera ve EXIF")
+        self.assertEqual(_("Black & White"), "Siyah ve Beyaz")
+        self.assertEqual(_("Stop & Save"), "Durdur ve Kaydet")
+        self.assertEqual(_("Uninstall"), "Kaldır")
+
+        # Ensure NO translation value in the Turkish catalog contains raw '&'
+        for k, v in CATALOG.items():
+            self.assertNotIn("&", v, f"Found raw '&' in translation value for key: {k!r} -> {v!r}")
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
 

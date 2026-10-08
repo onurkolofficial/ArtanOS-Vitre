@@ -409,6 +409,26 @@ class NotificationStack(QWidget):
         self.hide()
 
     def add(self, notif: dict):
+        desk = self.parentWidget()
+        qs = getattr(desk, "quick_settings", None) if desk else None
+        qs_open = qs is not None and qs.isVisible() and not getattr(getattr(qs, "animator", None), "is_closing", False)
+
+        # 2: Check if notification is a setting change
+        is_setting = bool(notif.get("is_setting_change", False))
+        if not is_setting:
+            app_name = str(notif.get("app_name", "")).strip().lower()
+            icon_name = str(notif.get("icon", "")).strip().lower()
+            if app_name in ("artan linux", "settings", "ayarlar", "system", "sistem"):
+                if icon_name in ("wifi", "wifi_off", "bluetooth", "bluetooth_off", "moon", "sun",
+                                 "zap", "battery", "battery_charging", "sliders", "display",
+                                 "hotspot", "screen_mirror", "globe"):
+                    is_setting = True
+
+        # When quick settings is open, suppress setting change popup notifications
+        # so they do not pop up over the quick settings flyout
+        if qs_open and is_setting:
+            return
+
         nid = notif.get("id")
         if nid is None:
             # Use small 31-bit id to avoid Signal(int) overflow (id() is 64-bit pointer)
@@ -433,7 +453,11 @@ class NotificationStack(QWidget):
 
         self._update_geometry()
         self.show()
-        self.raise_()
+        if qs_open:
+            self.stackUnder(qs)
+            qs.raise_()
+        else:
+            self.raise_()
 
     def update_progress(self, notif: dict):
         nid = notif.get("id")
@@ -546,7 +570,13 @@ class NotificationStack(QWidget):
             w = max(0, min(w, 10000))
             final_h = max(0, min(final_h, 10000))
             self.setGeometry(x, top_offset, w, final_h)
-            self.raise_()
+            qs = getattr(desk, "quick_settings", None) if desk else None
+            qs_open = qs is not None and qs.isVisible() and not getattr(getattr(qs, "animator", None), "is_closing", False)
+            if qs_open:
+                self.stackUnder(qs)
+                qs.raise_()
+            else:
+                self.raise_()
         except Exception as e:
             try:
                 print(f"[NotificationStack] _update_geometry inner error: {e}")

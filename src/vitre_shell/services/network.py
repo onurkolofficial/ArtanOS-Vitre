@@ -17,6 +17,7 @@ logger = logging.getLogger("Artan Linux.Network")
 
 class NetworkService:
     def __init__(self):
+        from ..core.config import config
         self._connected = True
         self._connection_type = "wifi"  # "wifi", "ethernet", "disconnected"
         self._ssid = "Artan Linux-Secure-5G"
@@ -24,6 +25,8 @@ class NetworkService:
         self._wifi_enabled = True
         self._airplane_mode = False
         self._hotspot_enabled = False
+        self._hotspot_ssid = str(config.get("network.hotspot_ssid", "Artan Linux-Hotspot"))
+        self._hotspot_password = str(config.get("network.hotspot_password", "12345678"))
         self._available_networks: List[Dict[str, Any]] = []
         self._has_nmcli = shutil.which("nmcli") is not None
         self._has_rfkill = shutil.which("rfkill") is not None
@@ -56,6 +59,14 @@ class NetworkService:
     @property
     def hotspot_enabled(self) -> bool:
         return self._hotspot_enabled
+
+    @property
+    def hotspot_ssid(self) -> str:
+        return self._hotspot_ssid
+
+    @property
+    def hotspot_password(self) -> str:
+        return self._hotspot_password
 
     @property
     def available_networks(self) -> List[Dict[str, Any]]:
@@ -101,14 +112,7 @@ class NetworkService:
                     self._connection_type = "disconnected"
                     self._ssid = "Bağlantı Yok"
 
-                bus.emit("network_changed", {
-                    "connected": self._connected,
-                    "type": self._connection_type,
-                    "ssid": self._ssid,
-                    "signal": self._signal_strength,
-                    "wifi_enabled": self._wifi_enabled,
-                    "airplane_mode": self._airplane_mode
-                })
+                self._emit_network_changed()
                 return
             except Exception as e:
                 logger.debug(f"nmcli status error: {e}")
@@ -121,14 +125,7 @@ class NetworkService:
                 {"ssid": "Office_Guest", "signal": 60, "security": "Open", "connected": False},
                 {"ssid": "TurkTelekom_WiFi_Free", "signal": 45, "security": "Open", "connected": False},
             ]
-        bus.emit("network_changed", {
-            "connected": self._connected,
-            "type": self._connection_type,
-            "ssid": self._ssid,
-            "signal": self._signal_strength,
-            "wifi_enabled": self._wifi_enabled,
-            "airplane_mode": self._airplane_mode
-        })
+        self._emit_network_changed()
 
     def toggle_wifi(self) -> None:
         self._wifi_enabled = not self._wifi_enabled
@@ -143,16 +140,11 @@ class NetworkService:
             self._ssid = "Kapalı"
             self._connected = False
         else:
+            if self._airplane_mode:
+                self._airplane_mode = False
             self.refresh()
 
-        bus.emit("network_changed", {
-            "connected": self._connected,
-            "type": self._connection_type,
-            "ssid": self._ssid,
-            "signal": self._signal_strength if self._wifi_enabled else 0,
-            "wifi_enabled": self._wifi_enabled,
-            "airplane_mode": self._airplane_mode
-        })
+        self._emit_network_changed()
 
     def toggle_airplane_mode(self, enabled: Optional[bool] = None) -> None:
         if enabled is None:
@@ -175,41 +167,95 @@ class NetworkService:
                 logger.debug(f"rfkill all error: {e}")
 
         if self._airplane_mode:
+            self._prev_wifi_state = self._wifi_enabled
             self._wifi_enabled = False
             self._connected = False
             self._ssid = "Uçak Modu"
+            # Turn off Bluetooth on airplane mode
+            try:
+                from .bluetooth import bluetooth_service
+                self._prev_bt_state = bluetooth_service.is_enabled
+                bluetooth_service.set_enabled(False)
+            except Exception as e:
+                logger.debug(f"Failed to turn off bluetooth for airplane mode: {e}")
         else:
-            self._wifi_enabled = True
+            prev_wifi = getattr(self, "_prev_wifi_state", True)
+            self._wifi_enabled = prev_wifi
+            # Restore Bluetooth on airplane mode off
+            try:
+                from .bluetooth import bluetooth_service
+                prev_bt = getattr(self, "_prev_bt_state", True)
+                if prev_bt:
+                    bluetooth_service.set_enabled(True)
+            except Exception as e:
+                logger.debug(f"Failed to restore bluetooth for airplane mode: {e}")
             self.refresh()
 
+        self._emit_network_changed()
+
+    def _emit_network_changed(self) -> None:
         bus.emit("network_changed", {
             "connected": self._connected,
             "type": self._connection_type,
             "ssid": self._ssid,
-            "signal": self._signal_strength,
+            "signal": self._signal_strength if self._wifi_enabled else 0,
             "wifi_enabled": self._wifi_enabled,
-            "airplane_mode": self._airplane_mode
+            "airplane_mode": self._airplane_mode,
+            "hotspot_enabled": self._hotspot_enabled,
+            "hotspot_ssid": self._hotspot_ssid,
+            "hotspot_password": self._hotspot_password,
         })
 
-    def toggle_hotspot(self, enabled: Optional[bool] = None, ssid: str = "Artan Linux-Hotspot", password: str = "12345678") -> bool:
+    def set_hotspot_config(self, ssid: str, password: str) -> bool:
+        """Sets hotspot SSID and password, saving to persistent configuration."""
+        if not ssid or not ssid.strip():
+            ssid = "Artan Linux-Hotspot"
+        ssid = ssid.strip()
+
+        if not password or len(password) < 8:
+            return False
+
+        from ..core.config import config
+        self._hotspot_ssid = ssid
+        self._hotspot_password = password
+        config.set("network.hotspot_ssid", ssid)
+        config.set("network.hotspot_password", password)
+
+        if self._hotspot_enabled:
+            self.toggle_hotspot(False)
+            self.toggle_hotspot(True)
+        else:
+            self._emit_network_changed()
+
+        return True
+
+    def toggle_hotspot(self, enabled: Optional[bool] = None, ssid: Optional[str] = None, password: Optional[str] = None) -> bool:
+        if ssid:
+            self._hotspot_ssid = ssid.strip()
+        if password and len(password) >= 8:
+            self._hotspot_password = password
+
         if enabled is None:
             self._hotspot_enabled = not self._hotspot_enabled
         else:
             self._hotspot_enabled = enabled
 
+        if self._hotspot_enabled and self._airplane_mode:
+            self._airplane_mode = False
+
         if self._has_nmcli:
             try:
                 if self._hotspot_enabled:
                     # Create or start hotspot
-                    cmd = ["nmcli", "device", "wifi", "hotspot", "ssid", ssid, "password", password]
-                    res = subprocess.run(cmd, capture_output=True, text=True, timeout=5.0)
-                    return res.returncode == 0
+                    cmd = ["nmcli", "device", "wifi", "hotspot", "ssid", self._hotspot_ssid, "password", self._hotspot_password]
+                    subprocess.run(cmd, capture_output=True, text=True, timeout=5.0)
                 else:
                     # Stop hotspot connection
                     subprocess.run(["nmcli", "connection", "down", "Hotspot"], capture_output=True, timeout=3.0)
-                    return True
             except Exception as e:
                 logger.debug(f"Hotspot toggle error: {e}")
+
+        self._emit_network_changed()
         return True
 
     def scan_wifi(self) -> List[Dict[str, Any]]:

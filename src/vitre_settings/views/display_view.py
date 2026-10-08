@@ -414,6 +414,30 @@ class DisplayView(QWidget):
             theme=self.theme
         )
         self.card_color.add_widget(self.row_hdr)
+
+        # HDR Intensity / Boost Slider
+        hdr_intensity_box = QHBoxLayout()
+        self.hdr_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
+        self.hdr_slider.setRange(10, 100)
+        self.hdr_slider.setValue(brightness_service.hdr_intensity)
+        self.hdr_slider.setStyleSheet("min-width: 200px;")
+        self.hdr_badge = QLabel(f"%{self.hdr_slider.value()}")
+        self.hdr_badge.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {tokens['accent']}; min-width: 38px; background: transparent; border: none;")
+        self.hdr_slider.valueChanged.connect(self._on_hdr_intensity_changed)
+        self.lbl_hdr_icon = QLabel()
+        self.lbl_hdr_icon.setPixmap(SvgIconHelper.pixmap("display", tokens['text_secondary'], 16))
+        hdr_intensity_box.addWidget(self.lbl_hdr_icon)
+        hdr_intensity_box.addWidget(self.hdr_slider)
+        hdr_intensity_box.addWidget(self.hdr_badge)
+        self.row_hdr_intensity = SettingRow(
+            _("HDR Level"),
+            _("Adjust dynamic range brightness and color vibrance boost"),
+            self._wrap_layout(hdr_intensity_box),
+            theme=self.theme
+        )
+        self.card_color.add_widget(self.row_hdr_intensity)
+        self.row_hdr_intensity.setVisible(is_hdr_on)
+
         layout.addWidget(self.card_color)
 
         # 6. Hardware Info Section
@@ -573,6 +597,11 @@ class DisplayView(QWidget):
                 _("HDR"),
                 _("10-bit deep color and high dynamic range support")
             )
+        if hasattr(self, "row_hdr_intensity"):
+            self.row_hdr_intensity.retranslate_ui(
+                _("HDR Level"),
+                _("Adjust dynamic range brightness and color vibrance boost")
+            )
 
         # Hardware Info Section
         if hasattr(self, "sec_hw"):
@@ -708,6 +737,8 @@ class DisplayView(QWidget):
             self.lbl_moon.setPixmap(SvgIconHelper.pixmap("moon", tokens['text_secondary'], 16))
         if hasattr(self, "sw_hdr"):
             self.sw_hdr.update_theme(self.theme)
+        if hasattr(self, "hdr_slider"):
+            self.hdr_slider.update_theme(self.theme)
 
         if hasattr(self, "sec_hw"):
             self.sec_hw.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
@@ -783,6 +814,10 @@ class DisplayView(QWidget):
             hdr_on = curr.get("hdr", bool(config.get("display.hdr", False)))
             self.sw_hdr.setChecked(hdr_on)
             self.sw_hdr.blockSignals(False)
+            if hasattr(self, "row_hdr_intensity"):
+                self.row_hdr_intensity.setVisible(hdr_on)
+            if hasattr(self, "hdr_slider"):
+                self.hdr_slider.setValue(brightness_service.hdr_intensity)
 
         if hasattr(self, "val_hw_port"):
             self.val_hw_port.setText(curr.get("port", "eDP-1"))
@@ -839,6 +874,8 @@ class DisplayView(QWidget):
 
     def _on_toggle_hdr(self, checked: bool):
         brightness_service.set_hdr(checked)
+        if hasattr(self, "row_hdr_intensity"):
+            self.row_hdr_intensity.setVisible(checked)
         curr = self._get_current_display()
         curr["hdr"] = checked
         prof = "BT.2020 Wide Color Gamut (HDR10)" if checked else "sRGB IEC61966-2.1"
@@ -847,3 +884,8 @@ class DisplayView(QWidget):
         if hasattr(self, "val_hw_profile"):
             self.val_hw_profile.setText(prof)
         config.set("display.hdr", checked)
+
+    def _on_hdr_intensity_changed(self, value: int):
+        if hasattr(self, "hdr_badge"):
+            self.hdr_badge.setText(f"%{value}")
+        brightness_service.set_hdr_intensity(value)

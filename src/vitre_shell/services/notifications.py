@@ -38,7 +38,7 @@ class NotificationService:
             "dnd": self._dnd_enabled
         })
 
-    def notify(self, app_name: str, summary: str, body: str = "", icon: str = "", timeout_ms: int = 10000, urgency: int = 1) -> int:
+    def notify(self, app_name: str, summary: str, body: str = "", icon: str = "", timeout_ms: int = 10000, urgency: int = 1, **extra) -> int:
         nid = self._next_id
         self._next_id += 1
 
@@ -51,7 +51,8 @@ class NotificationService:
             "timestamp": time.time(),
             "time_str": time.strftime("%H:%M"),
             "urgency": urgency,  # 0: Low, 1: Normal, 2: Critical
-            "timeout_ms": timeout_ms
+            "timeout_ms": timeout_ms,
+            **extra
         }
 
         self._history.insert(0, notif)

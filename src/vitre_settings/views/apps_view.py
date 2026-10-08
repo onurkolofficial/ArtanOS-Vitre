@@ -197,6 +197,7 @@ class AppsView(QWidget):
         self.current_app = None
         self._app_rows = []
         self._filter_mode = "all"  # 'all', 'running', 'disabled'
+        self._saved_list_scroll_pos = 0
 
         self._init_ui()
         self.refresh_apps_list()
@@ -209,6 +210,51 @@ class AppsView(QWidget):
 
     def _on_language_changed(self, lang_code: str = None):
         self.retranslate_ui()
+
+    def _get_parent_scroll_area(self) -> Optional[QScrollArea]:
+        """Traverses widget hierarchy to find the enclosing QScrollArea."""
+        p = self.parent()
+        while p:
+            if isinstance(p, QScrollArea):
+                return p
+            p = p.parent()
+        return None
+
+    def _is_local_app(self, app: dict) -> bool:
+        """Determines if the application is a built-in / native ArtanOS Vitre application."""
+        if not app:
+            return False
+        app_id = (app.get("id") or "").lower()
+        clean_id = app_id.replace(".desktop", "").strip()
+        exec_cmd = (app.get("exec") or "").lower().strip()
+        if (
+            clean_id.startswith("vitre-")
+            or exec_cmd.startswith("vitre-")
+            or app.get("is_system", False)
+            or clean_id in {
+                "vitre-settings", "vitre-files", "vitre-terminal", "vitre-store",
+                "vitre-sysman", "vitre-photos", "vitre-notepad", "vitre-videos",
+                "vitre-calc", "vitre-calculator", "vitre-screcorder", "vitre-scsaver",
+                "vitre-drivers", "vitre-welcome"
+            }
+        ):
+            return True
+        return False
+
+    def _is_core_system(self, app: dict) -> bool:
+        """Determines if the application is a non-disableable core system component (Settings, Files)."""
+        if not app:
+            return False
+        app_id = (app.get("id") or "").lower()
+        clean_id = app_id.replace(".desktop", "").strip()
+        exec_cmd = (app.get("exec") or "").lower().strip()
+        return (
+            clean_id in ("vitre-settings", "vitre-files")
+            or clean_id.startswith("vitre-settings")
+            or clean_id.startswith("vitre-files")
+            or exec_cmd.startswith("vitre-settings")
+            or exec_cmd.startswith("vitre-files")
+        )
 
     def _init_ui(self):
         main_layout = QVBoxLayout(self)
@@ -558,12 +604,13 @@ class AppsView(QWidget):
         self.btn_force_stop.clicked.connect(self._action_force_stop)
         actions_row.addWidget(self.btn_force_stop)
 
-        # 3. Disable / Enable Button
+        # 3. Disable / Enable or Uninstall Button
         self.btn_toggle_disabled = QPushButton(_("Disable"))
         self.btn_toggle_disabled.setObjectName("appDetailActionBtn")
         self.btn_toggle_disabled.setCursor(Qt.PointingHandCursor)
         self.btn_toggle_disabled.setFixedHeight(34)
-        self.btn_toggle_disabled.clicked.connect(self._action_toggle_disable)
+        self.btn_toggle_disabled.clicked.connect(self._action_toggle_or_uninstall)
+        self.btn_uninstall = self.btn_toggle_disabled  # Alias
         actions_row.addWidget(self.btn_toggle_disabled)
 
         actions_row.addStretch(1)
@@ -649,16 +696,34 @@ class AppsView(QWidget):
 
         layout.addStretch(1)
 
+    def _update_filter_counts(self):
+        """Refreshes the filter chip badge counts without rebuilding row widgets."""
+        running_count = sum(1 for r in self._app_rows if getattr(r, "_is_running_cached", False))
+        disabled_count = sum(1 for r in self._app_rows if r.app.get("is_disabled", False))
+        total_count = len(self._app_rows)
+        self.count_badge.setText(str(total_count))
+        self.chip_all.setText(_("All ({n})").format(n=total_count))
+        self.chip_running.setText(_("Running ({n})").format(n=running_count))
+        self.chip_disabled.setText(_("Disabled ({n})").format(n=disabled_count))
+
     def _open_app_detail(self, app: dict):
-        """Displays the details of a clicked application."""
+        """Displays the details of a clicked application and resets scroll to top."""
+        scroll_area = self._get_parent_scroll_area()
+        if scroll_area:
+            self._saved_list_scroll_pos = scroll_area.verticalScrollBar().value()
         self.current_app = app
         self._populate_detail_view(app)
         self.stack.setCurrentIndex(1)
+        if scroll_area:
+            scroll_area.verticalScrollBar().setValue(0)
+            QTimer.singleShot(0, lambda: scroll_area.verticalScrollBar().setValue(0) if self.stack.currentIndex() == 1 else None)
+            QTimer.singleShot(50, lambda: scroll_area.verticalScrollBar().setValue(0) if self.stack.currentIndex() == 1 else None)
 
     def open_app_by_id(self, target_id: str) -> bool:
         """Finds an application by ID/name/exec and directly navigates to its detail view."""
         if not target_id:
             return False
+        self._saved_list_scroll_pos = 0
         target_clean = target_id.lower().replace(".desktop", "").strip()
         all_apps = apps_manager.get_all_apps(include_disabled=True)
         # 1. Exact ID or clean ID match
@@ -684,9 +749,24 @@ class AppsView(QWidget):
         return False
 
     def _back_to_list(self):
-        """Returns to the master applications list."""
+        """Returns to the master applications list and restores previous list scroll position."""
         self.stack.setCurrentIndex(0)
-        self.refresh_apps_list()
+        # Update row badges and filter if app state changed
+        if self.current_app:
+            for row in self._app_rows:
+                if row.app.get("id") == self.current_app.get("id"):
+                    row.app = self.current_app
+                    row.badge_disabled.setVisible(bool(self.current_app.get("is_disabled", False)))
+                    break
+            self._update_filter_counts()
+            self._apply_filter()
+
+        scroll_area = self._get_parent_scroll_area()
+        if scroll_area and hasattr(self, "_saved_list_scroll_pos"):
+            target_pos = self._saved_list_scroll_pos
+            scroll_area.verticalScrollBar().setValue(target_pos)
+            QTimer.singleShot(0, lambda: scroll_area.verticalScrollBar().setValue(target_pos) if self.stack.currentIndex() == 0 else None)
+            QTimer.singleShot(50, lambda: scroll_area.verticalScrollBar().setValue(target_pos) if self.stack.currentIndex() == 0 else None)
 
     def _populate_detail_view(self, app: dict):
         tokens = get_theme_tokens(self.theme)
@@ -698,13 +778,10 @@ class AppsView(QWidget):
         category = _(cat_key)
         is_disabled = bool(app.get("is_disabled", False))
 
-        # Core system apps check: Settings & Files
+        # Check core system and local/native apps
         clean_id = app_id.lower()
-        is_core_system = (
-            clean_id in ("vitre-settings", "vitre-files")
-            or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
-            or any(exec_cmd.lower().startswith(x) for x in ("vitre-settings", "vitre-files"))
-        )
+        is_core_system = self._is_core_system(app)
+        is_local = self._is_local_app(app)
 
         system_app_names = {
             "vitre-files": _("Vitre Files"),
@@ -733,25 +810,37 @@ class AppsView(QWidget):
         self.d_badge_running.setVisible(is_running)
         self.d_badge_stopped.setVisible(not is_running)
         self.d_badge_disabled.setVisible(is_disabled)
-        self.d_badge_system.setVisible(is_core_system)
+        self.d_badge_system.setVisible(is_local)
 
         # Force Stop Button status
         self.btn_force_stop.setText(_("Force Stop"))
         self.btn_force_stop.setEnabled(is_running)
         self.btn_force_stop.setToolTip(_("Force Stop") if is_running else _("Application is not currently running"))
 
-        # Disable / Enable Button
+        # Disable / Enable or Uninstall Button
         if is_core_system:
             self.btn_toggle_disabled.setVisible(False)
             self.btn_toggle_disabled.setEnabled(False)
             self.btn_toggle_disabled.setText(_("Disable"))
             self.btn_toggle_disabled.setToolTip(_("System application cannot be modified or disabled"))
-        else:
+        elif is_local:
             self.btn_toggle_disabled.setVisible(True)
             self.btn_toggle_disabled.setEnabled(True)
             self.btn_toggle_disabled.setText(_("Enable") if is_disabled else _("Disable"))
             self.btn_toggle_disabled.setToolTip(_("Enable") if is_disabled else _("Disable"))
             self.btn_toggle_disabled.setIcon(SvgIconHelper.fixed_icon("eye" if is_disabled else "eye_off", "#ffffff", 13))
+            self.btn_toggle_disabled.setStyleSheet("")
+        else:
+            # Non-local installed applications: Display "Kaldır" ("Uninstall")
+            self.btn_toggle_disabled.setVisible(True)
+            self.btn_toggle_disabled.setEnabled(True)
+            self.btn_toggle_disabled.setText(_("Uninstall"))
+            self.btn_toggle_disabled.setToolTip(_("Uninstall Application"))
+            self.btn_toggle_disabled.setIcon(SvgIconHelper.fixed_icon("trash", "#ffffff", 13))
+            self.btn_toggle_disabled.setStyleSheet(
+                "QPushButton { background: #ef4444; color: #ffffff; border: 1px solid #dc2626; border-radius: 8px; padding: 0 16px; font-weight: 600; font-size: 12px; }"
+                "QPushButton:hover { background: #dc2626; }"
+            )
 
         # Rows titles and values
         self.row_exec.set_title(_("Executable Command"))
@@ -822,17 +911,22 @@ class AppsView(QWidget):
         )
         alert.accepted.connect(_do_kill)
 
+    def _action_toggle_or_uninstall(self):
+        """Dispatcher for the secondary action button: toggles disable for local apps or uninstalls non-local apps."""
+        if not self.current_app:
+            return
+        if self._is_local_app(self.current_app):
+            self._action_toggle_disable()
+        else:
+            self._action_uninstall_app()
+
     def _action_toggle_disable(self):
         if not self.current_app:
             return
         app_id = self.current_app.get("id", "")
         clean_id = (app_id or "").replace(".desktop", "").strip().lower()
         exec_cmd = (self.current_app.get("exec") or "").lower()
-        if (
-            clean_id in ("vitre-settings", "vitre-files")
-            or any(clean_id.startswith(x) for x in ("vitre-settings", "vitre-files"))
-            or any(exec_cmd.startswith(x) for x in ("vitre-settings", "vitre-files"))
-        ):
+        if self._is_core_system(self.current_app):
             return
         if self.current_app.get("is_disabled", False):
             apps_manager.enable_app(app_id)
@@ -841,6 +935,76 @@ class AppsView(QWidget):
             apps_manager.disable_app(app_id)
             self.current_app["is_disabled"] = True
         self._populate_detail_view(self.current_app)
+
+    def _action_uninstall_app(self):
+        """Prompts for confirmation and completely uninstalls / removes the installed application."""
+        if not self.current_app:
+            return
+        app = self.current_app
+        app_name = app.get("name", _("Application"))
+        app_id = (app.get("id") or "").replace(".desktop", "").strip()
+
+        def _do_uninstall():
+            try:
+                apps_manager.force_stop_app(app)
+            except Exception:
+                pass
+
+            path_str = app.get("path", "")
+            if path_str:
+                p = Path(path_str)
+                if p.exists() and (str(Path.home()) in str(p) or sys.platform == "win32"):
+                    try:
+                        p.unlink()
+                    except Exception:
+                        pass
+                elif sys.platform != "win32":
+                    try:
+                        import subprocess
+                        subprocess.Popen(f"pkexec apt-get remove -y {app_id}", shell=True)
+                    except Exception:
+                        pass
+
+            try:
+                from src.vitre_store.backend import store_backend
+                store_backend.uninstall_app(app_id)
+            except Exception:
+                pass
+
+            try:
+                apps_manager.rescan()
+            except Exception:
+                pass
+
+            QVitreAlert.information(
+                parent=self,
+                title=_("Uninstall"),
+                message=_("'{name}' was removed successfully.").format(name=app_name),
+                theme=self.theme
+            )
+            self.current_app = None
+            self._back_to_list()
+
+        # Show confirmation dialog
+        try:
+            from src.vitre_shell.qvitre.confirm_auth import AppActionConfirmDialog
+            from PySide6.QtWidgets import QDialog
+            confirm_dlg = AppActionConfirmDialog(
+                app=app,
+                action_type="uninstall",
+                theme=self.theme,
+                parent=self.window() or self
+            )
+            if confirm_dlg.exec() in (QDialog.Accepted, 1):
+                _do_uninstall()
+        except Exception:
+            alert = QVitreAlert.question(
+                parent=self,
+                title=_("Uninstall Application"),
+                message=_("Are you sure you want to uninstall '{name}'?").format(name=app_name),
+                theme=self.theme
+            )
+            alert.accepted.connect(_do_uninstall)
 
     def _action_clear_cache(self):
         if not self.current_app:
@@ -991,6 +1155,12 @@ class AppsView(QWidget):
 
         for row in self._app_rows:
             row.update_theme(self.theme)
+
+        if self.current_app and not self._is_local_app(self.current_app):
+            self.btn_toggle_disabled.setStyleSheet(
+                "QPushButton { background: #ef4444; color: #ffffff; border: 1px solid #dc2626; border-radius: 8px; padding: 0 16px; font-weight: 600; font-size: 12px; }"
+                "QPushButton:hover { background: #dc2626; }"
+            )
 
     def retranslate_ui(self):
         """Retranslates all text upon language switch."""

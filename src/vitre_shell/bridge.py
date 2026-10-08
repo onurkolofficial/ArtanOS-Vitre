@@ -92,6 +92,18 @@ class ServiceBridge(QObject):
     def toggle_wifi(self):
         network_service.toggle_wifi()
 
+    def toggle_airplane_mode(self, enabled: bool = None):
+        network_service.toggle_airplane_mode(enabled)
+
+    def set_airplane_mode(self, enabled: bool):
+        network_service.toggle_airplane_mode(enabled)
+
+    def toggle_hotspot(self, enabled: bool = None) -> bool:
+        return network_service.toggle_hotspot(enabled)
+
+    def set_hotspot_config(self, ssid: str, password: str) -> bool:
+        return network_service.set_hotspot_config(ssid, password)
+
     def set_wallpaper(self, name_or_path: str):
         wallpaper_service.set_wallpaper(name_or_path)
 
@@ -172,6 +184,10 @@ class ServiceBridge(QObject):
                     "ssid": network_service.ssid,
                     "signal": network_service.signal_strength,
                     "wifi_enabled": network_service.wifi_enabled,
+                    "airplane_mode": network_service.airplane_mode,
+                    "hotspot_enabled": network_service.hotspot_enabled,
+                    "hotspot_ssid": network_service.hotspot_ssid,
+                    "hotspot_password": network_service.hotspot_password,
                 },
                 "battery": {
                     "percentage": battery_service.percentage,

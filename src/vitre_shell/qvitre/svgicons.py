@@ -196,6 +196,7 @@ class SvgIconHelper:
         "wifi": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 12.55a11 11 0 0 1 14.08 0"></path><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M1.42 9a16 16 0 0 1 21.16 0"></path><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1" fill="{stroke}"></circle></svg>',
         "wifi_off": '<svg viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M16.72 11.06A10.94 10.94 0 0 1 19.08 12.55M5 12.55a10.94 10.94 0 0 1 5.17-2.39M10.71 5.05A16 16 0 0 1 22.58 9M1.42 9a15.91 15.91 0 0 1 4.7-2.88M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1" fill="{stroke}"></circle></svg>',
         "bluetooth": '<svg viewBox="0 0 24 24"><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "bluetooth_off": '<svg viewBox="0 0 24 24"><line x1="1" y1="1" x2="23" y2="23" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "volume_high": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
         "volume_low": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>',
         "volume_mute": '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polygon><line x1="23" y1="9" x2="17" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line><line x1="17" y1="9" x2="23" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"></line></svg>',
@@ -241,6 +242,13 @@ class SvgIconHelper:
         "play": '<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "pause": '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/><rect x="14" y="4" width="4" height="16" rx="1" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/></svg>',
         "stop": '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/></svg>',
+        "backward": '<svg viewBox="0 0 24 24"><polyline points="11 17 6 12 11 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="18 17 13 12 18 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "forward": '<svg viewBox="0 0 24 24"><polyline points="13 17 18 12 13 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="6 17 11 12 6 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "chevrons_left": '<svg viewBox="0 0 24 24"><polyline points="11 17 6 12 11 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="18 17 13 12 18 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "chevrons_right": '<svg viewBox="0 0 24 24"><polyline points="13 17 18 12 13 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="6 17 11 12 6 7" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "skip_back": '<svg viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="5" y1="19" x2="5" y2="5" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "skip_forward": '<svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="19" y1="5" x2="19" y2="19" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "repeat": '<svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
         "trash": '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="11" x2="14" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "lock": '<svg viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
         "shield": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>',
@@ -355,6 +363,8 @@ class SvgIconHelper:
         "highlighter": '<svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h3l6-6" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m22 2-7 7-4-4 7-7a2.828 2.828 0 1 1 4 4z" fill="{fill}" fill-opacity="0.25" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "word_wrap": '<svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="12" x2="15" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><path d="M15 12h4a3 3 0 0 1 0 6h-6" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="16 15 13 18 16 21" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="3" y1="18" x2="9" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "clear_format": '<svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="4" x2="12" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="16" y1="16" x2="22" y2="22" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="22" y1="16" x2="16" y2="22" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "scissors": '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="6" cy="18" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="20" y1="4" x2="8.12" y2="15.88" stroke="{stroke}" stroke-width="2"/><line x1="14.47" y1="14.48" x2="20" y2="20" stroke="{stroke}" stroke-width="2"/><line x1="8.12" y1="8.12" x2="12" y2="12" stroke="{stroke}" stroke-width="2"/></svg>',
+        "cut": '<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><circle cx="6" cy="18" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="20" y1="4" x2="8.12" y2="15.88" stroke="{stroke}" stroke-width="2"/><line x1="14.47" y1="14.48" x2="20" y2="20" stroke="{stroke}" stroke-width="2"/><line x1="8.12" y1="8.12" x2="12" y2="12" stroke="{stroke}" stroke-width="2"/></svg>',
     }
 
     # Common aliases & Standard XDG Desktop icon mappings
@@ -545,6 +555,25 @@ class SvgIconHelper:
         "file_plain": "file_plain",
         "plain": "file_plain",
         "blank": "file_plain",
+        "backward": "backward",
+        "forward": "forward",
+        "rewind": "backward",
+        "fast_forward": "forward",
+        "fast-forward": "forward",
+        "chevrons_left": "backward",
+        "chevrons-left": "backward",
+        "chevrons_right": "forward",
+        "chevrons-right": "forward",
+        "skip_back": "skip_back",
+        "skip-back": "skip_back",
+        "skip_forward": "skip_forward",
+        "skip-forward": "skip_forward",
+        "repeat": "repeat",
+        "media-playlist-repeat": "repeat",
+        "media-seek-backward": "backward",
+        "media-seek-forward": "forward",
+        "media-skip-backward": "skip_back",
+        "media-skip-forward": "skip_forward",
     }
 
     # Standard Freedesktop / XDG icon candidate names for system icon themes (e.g. Adwaita)
@@ -1267,8 +1296,10 @@ class SvgIconHelper:
         # System control indicators must never be overridden with category colors
         is_control_icon = norm_name in (
             "volume_high", "volume_low", "volume_mute",
-            "wifi", "wifi_off", "bluetooth", "battery",
-            "sun", "moon", "power", "airplane", "dark_mode"
+            "wifi", "wifi_off", "bluetooth", "bluetooth_off", "battery",
+            "sun", "moon", "power", "airplane", "dark_mode",
+            "play", "pause", "stop", "backward", "forward",
+            "skip_back", "skip_forward", "repeat"
         )
         if not is_control_icon and (color is None or color in ("#ffffff", "#38bdf8", "#0284c7")):
             theme_col = cls.get_theme_color(norm_name, None)

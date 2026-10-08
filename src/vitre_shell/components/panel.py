@@ -204,6 +204,8 @@ class StatusPill(QFrame):
         layout.setSpacing(8)
 
         self._wifi_on = True
+        self._airplane_mode = False
+        self._hotspot_on = False
         self._bt_on = False
         self._vol = 65
         self._muted = False
@@ -215,6 +217,12 @@ class StatusPill(QFrame):
         self.wifi_icon = QLabel()
         self.wifi_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.wifi_icon)
+
+        # Hotspot icon (visible only when mobile hotspot is active)
+        self.hotspot_icon = QLabel()
+        self.hotspot_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.hotspot_icon.hide()
+        layout.addWidget(self.hotspot_icon)
 
         # Bluetooth icon
         self.bt_icon = QLabel()
@@ -246,6 +254,8 @@ class StatusPill(QFrame):
     def _on_language_changed(self, *args):
         try:
             self.setToolTip(_("Quick Settings & Control Center"))
+            if getattr(self, "_hotspot_on", False):
+                self.hotspot_icon.setToolTip(_("Hotspot"))
         except Exception:
             pass
 
@@ -272,14 +282,32 @@ class StatusPill(QFrame):
         self.update()
 
     def _refresh_icons(self):
-        wifi_color = self.theme.text if self._wifi_on else self.theme.text_secondary
-        self.wifi_icon.setPixmap(
-            SvgIconHelper.pixmap("wifi" if self._wifi_on else "wifi_off", wifi_color, 14)
-        )
+        if getattr(self, "_airplane_mode", False):
+            self.wifi_icon.setPixmap(
+                SvgIconHelper.pixmap("airplane", self.theme.text, 14, fixed=True)
+            )
+            self.wifi_icon.setToolTip(_("Airplane Mode"))
+        else:
+            wifi_color = self.theme.text if self._wifi_on else self.theme.text_secondary
+            self.wifi_icon.setPixmap(
+                SvgIconHelper.pixmap("wifi" if self._wifi_on else "wifi_off", wifi_color, 14, fixed=True)
+            )
+            self.wifi_icon.setToolTip(_("Wi-Fi"))
+
+        if getattr(self, "_hotspot_on", False):
+            self.hotspot_icon.setPixmap(
+                SvgIconHelper.pixmap("hotspot", self.theme.text, 14, fixed=True)
+            )
+            self.hotspot_icon.setToolTip(_("Hotspot"))
+            self.hotspot_icon.show()
+        else:
+            self.hotspot_icon.hide()
+
         bt_color = self.theme.text if self._bt_on else self.theme.text_secondary
         self.bt_icon.setPixmap(
-            SvgIconHelper.pixmap("bluetooth", bt_color, 14)
+            SvgIconHelper.pixmap("bluetooth" if self._bt_on else "bluetooth_off", bt_color, 14, fixed=True)
         )
+        self.bt_icon.setToolTip(_("Bluetooth"))
         if self._muted or self._vol == 0:
             vol_name = "volume_mute"
         elif self._vol < 40:
@@ -294,6 +322,8 @@ class StatusPill(QFrame):
         # (Her snapshot + bus olayında çağrılır; çoğu zaman hiçbir şey değişmez.)
         net = state.get("network", {})
         wifi_on = net.get("wifi_enabled", True)
+        airplane_mode = net.get("airplane_mode", False)
+        hotspot_on = net.get("hotspot_enabled", False)
 
         bt = state.get("bluetooth", {})
         bt_on = bt.get("enabled", False)
@@ -307,12 +337,14 @@ class StatusPill(QFrame):
         bat_pct = bat.get("percentage", 88)
         bat_charging = bat.get("charging", False)
 
-        sig = (wifi_on, bt_on, muted, vol, bat_present, bat_pct, bat_charging)
+        sig = (wifi_on, airplane_mode, hotspot_on, bt_on, muted, vol, bat_present, bat_pct, bat_charging)
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
 
         self._wifi_on = wifi_on
+        self._airplane_mode = airplane_mode
+        self._hotspot_on = hotspot_on
         self._bt_on = bt_on
         self._muted = muted
         self._vol = vol

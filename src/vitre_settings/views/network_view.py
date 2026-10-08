@@ -259,9 +259,76 @@ class NetworkView(QWidget):
         card_modes = SettingCard(theme=self.theme)
         self.sw_hotspot = ToggleSwitch(network_service.hotspot_enabled)
         self.sw_hotspot.toggled.connect(self._on_toggle_hotspot)
-        hotspot_sub = _("Network Name: {name} • Wi-Fi Sharing").format(name="Artan Linux-Hotspot")
+        hotspot_sub = _("Network Name: {name} • Wi-Fi Sharing").format(name=network_service.hotspot_ssid)
         row_hotspot = SettingRow(_("Mobile Hotspot"), hotspot_sub, self.sw_hotspot, theme=self.theme)
         card_modes.add_widget(row_hotspot)
+        card_modes.add_separator()
+
+        # Hotspot SSID configuration row
+        self.txt_hotspot_ssid = QLineEdit(network_service.hotspot_ssid)
+        self.txt_hotspot_ssid.setFixedWidth(160)
+        self.txt_hotspot_ssid.setStyleSheet(f"""
+            QLineEdit {{
+                background: {tokens['input_bg']};
+                color: {tokens['text_main']};
+                border: 1px solid {tokens['card_border']};
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 12px;
+            }}
+            QLineEdit:focus {{
+                border-color: {tokens['accent']};
+            }}
+        """)
+        row_ssid = SettingRow(_("Hotspot Name (SSID)"), _("Name broadcasted to other devices"), self.txt_hotspot_ssid, theme=self.theme)
+        card_modes.add_widget(row_ssid)
+        card_modes.add_separator()
+
+        # Hotspot Password configuration row
+        pwd_box_widget = QWidget()
+        pwd_layout = QHBoxLayout(pwd_box_widget)
+        pwd_layout.setContentsMargins(0, 0, 0, 0)
+        pwd_layout.setSpacing(6)
+
+        self.txt_hotspot_pwd = QLineEdit(network_service.hotspot_password)
+        self.txt_hotspot_pwd.setFixedWidth(120)
+        self.txt_hotspot_pwd.setStyleSheet(f"""
+            QLineEdit {{
+                background: {tokens['input_bg']};
+                color: {tokens['text_main']};
+                border: 1px solid {tokens['card_border']};
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 12px;
+            }}
+            QLineEdit:focus {{
+                border-color: {tokens['accent']};
+            }}
+        """)
+
+        self.btn_save_hotspot = QPushButton(format_btn_text(_("Save")))
+        self.btn_save_hotspot.setCursor(Qt.PointingHandCursor)
+        self.btn_save_hotspot.setStyleSheet(f"""
+            QPushButton {{
+                background: {tokens['accent']};
+                color: #ffffff;
+                font-weight: 600;
+                font-size: 11px;
+                border: none;
+                border-radius: 6px;
+                padding: 5px 12px;
+            }}
+            QPushButton:hover {{
+                opacity: 0.9;
+            }}
+        """)
+        self.btn_save_hotspot.clicked.connect(self._on_save_hotspot_config)
+
+        pwd_layout.addWidget(self.txt_hotspot_pwd)
+        pwd_layout.addWidget(self.btn_save_hotspot)
+
+        row_pwd = SettingRow(_("Hotspot Password"), _("WPA2 Personal key (minimum 8 characters)"), pwd_box_widget, theme=self.theme)
+        card_modes.add_widget(row_pwd)
         card_modes.add_separator()
 
         self.sw_airplane = ToggleSwitch(network_service.airplane_mode)
@@ -473,6 +540,16 @@ class NetworkView(QWidget):
     def _on_toggle_hotspot(self, checked: bool):
         network_service.toggle_hotspot(checked)
         self._init_ui()
+
+    def _on_save_hotspot_config(self):
+        new_ssid = self.txt_hotspot_ssid.text().strip()
+        new_pwd = self.txt_hotspot_pwd.text().strip()
+        if len(new_pwd) < 8:
+            self.txt_hotspot_pwd.setStyleSheet(f"border: 1px solid #ef4444; border-radius: 6px; padding: 4px 8px; font-size: 12px; color: {self.txt_hotspot_pwd.palette().text().color().name()};")
+            return
+        network_service.set_hotspot_config(new_ssid, new_pwd)
+        self.btn_save_hotspot.setText(format_btn_text(_("Saved!")))
+        QTimer.singleShot(1200, lambda: self._init_ui())
 
     def _on_toggle_airplane(self, checked: bool):
         network_service.toggle_airplane_mode(checked)

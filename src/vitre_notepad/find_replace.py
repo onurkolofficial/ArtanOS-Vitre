@@ -31,6 +31,7 @@ class FindReplaceBar(QFrame):
         super().__init__(parent)
         self.is_dark = is_dark
         self.setObjectName("findReplaceBar")
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self._init_ui()
         self.apply_theme(is_dark)
 
@@ -141,18 +142,18 @@ class FindReplaceBar(QFrame):
     def apply_theme(self, is_dark: bool):
         self.is_dark = is_dark
         if is_dark:
-            bg = "rgba(15, 23, 42, 0.95)"
-            border = "rgba(255, 255, 255, 0.12)"
+            bg = "rgba(15, 23, 42, 0.65)"
+            border = "rgba(56, 189, 248, 0.30)"
             input_bg = "rgba(255, 255, 255, 0.08)"
             input_border = "rgba(255, 255, 255, 0.14)"
             input_focus = "#38bdf8"
             text_color = "#f8fafc"
             btn_bg = "rgba(255, 255, 255, 0.10)"
-            btn_hover = "rgba(255, 255, 255, 0.18)"
+            btn_hover = "rgba(56, 189, 248, 0.25)"
         else:
-            bg = "rgba(248, 250, 252, 0.96)"
+            bg = "rgba(248, 250, 252, 0.70)"
             border = "rgba(0, 0, 0, 0.10)"
-            input_bg = "#ffffff"
+            input_bg = "rgba(255, 255, 255, 0.80)"
             input_border = "rgba(0, 0, 0, 0.15)"
             input_focus = "#0284c7"
             text_color = "#0f172a"

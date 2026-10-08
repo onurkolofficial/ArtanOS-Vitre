@@ -870,12 +870,21 @@ class Desktop(QWidget):
             for w in (self.tray_flyout, self.quick_settings, self.calendar, self.notif_center):
                 if w and w.isVisible():
                     w.raise_()
+            self._raise_night_light_if_active()
+            QTimer.singleShot(210, self._raise_night_light_if_active)
         else:
             self.blur_overlay.fade_out(160)
+            self._raise_night_light_if_active()
+            QTimer.singleShot(170, self._raise_night_light_if_active)
 
     def raise_notifications(self):
         if hasattr(self, "notif_stack") and self.notif_stack and getattr(self.notif_stack, "cards", None):
-            self.notif_stack.raise_()
+            qs = getattr(self, "quick_settings", None)
+            if qs and qs.isVisible() and not getattr(getattr(qs, "animator", None), "is_closing", False):
+                self.notif_stack.stackUnder(qs)
+                qs.raise_()
+            else:
+                self.notif_stack.raise_()
 
     def toggle_launcher(self):
         self._hide_flyouts()
@@ -906,6 +915,8 @@ class Desktop(QWidget):
                     w.raise_()
             if getattr(self.launcher, "_fullscreen", False):
                 self.launcher.raise_()
+            self._raise_night_light_if_active()
+            QTimer.singleShot(250, self._raise_night_light_if_active)
         self._update_background_blur()
 
     # Klavye OSD handler'ları — sadece klavye için show_osd=True
@@ -2350,7 +2361,12 @@ class Desktop(QWidget):
                 top_offset = (self.top_panel.geometry().bottom() + 10) if self.top_panel else 12
                 w = 340
                 self.notif_stack.setGeometry(self.width() - w - 16, top_offset, w, 200)
-            self.notif_stack.raise_()
+            qs = getattr(self, "quick_settings", None)
+            if qs and qs.isVisible() and not getattr(getattr(qs, "animator", None), "is_closing", False):
+                self.notif_stack.stackUnder(qs)
+                qs.raise_()
+            else:
+                self.notif_stack.raise_()
 
         # 3. Dock (Dual Mode)
         if self.dock:
@@ -2497,6 +2513,11 @@ class Desktop(QWidget):
         if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
             self.night_light_overlay.raise_()
 
+    def _raise_night_light_if_active(self):
+        """Ensures night light and HDR filter overlay strictly sits on top of all panels and menus."""
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
+            self.night_light_overlay.raise_()
+
     def _on_night_light_changed(self, data: dict):
         """Live reaction to night light toggle or temperature slider change."""
         if not isinstance(data, dict):
@@ -2504,33 +2525,33 @@ class Desktop(QWidget):
         enabled = bool(data.get("enabled", False))
         temp = int(data.get("temperature", 4500))
         if hasattr(self, "night_light_overlay") and self.night_light_overlay:
-            self.night_light_overlay.set_temperature(temp)
-            if enabled:
-                self.night_light_overlay.setGeometry(self.rect())
+            self.night_light_overlay.set_night_light(enabled, temp)
+            self.night_light_overlay.setGeometry(self.rect())
+            from src.vitre_shell.services.brightness import brightness_service
+            if enabled or brightness_service.hdr_enabled:
                 self.night_light_overlay.show()
-                self.night_light_overlay.raise_()
-                self.night_light_overlay.update()
+                self._raise_night_light_if_active()
             else:
-                if not getattr(self.night_light_overlay, "_hdr_mode", False):
-                    self.night_light_overlay.hide()
-                else:
-                    self.night_light_overlay.update()
+                self.night_light_overlay.hide()
+            self.night_light_overlay.update()
 
     def _on_hdr_changed(self, data: dict):
-        """Live reaction to HDR toggle."""
+        """Live reaction to HDR toggle or intensity slider change."""
         if not isinstance(data, dict):
             return
         enabled = bool(data.get("enabled", False))
+        from src.vitre_shell.services.brightness import brightness_service
+        intensity = int(data.get("intensity", getattr(brightness_service, "hdr_intensity", 75)))
         if hasattr(self, "night_light_overlay") and self.night_light_overlay:
+            self.night_light_overlay.set_hdr_intensity(intensity)
             self.night_light_overlay.set_hdr_mode(enabled)
-            from src.vitre_shell.services.brightness import brightness_service
+            self.night_light_overlay.setGeometry(self.rect())
             if enabled or brightness_service.night_light_enabled:
-                self.night_light_overlay.setGeometry(self.rect())
                 self.night_light_overlay.show()
-                self.night_light_overlay.raise_()
-                self.night_light_overlay.update()
+                self._raise_night_light_if_active()
             else:
                 self.night_light_overlay.hide()
+            self.night_light_overlay.update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

@@ -44,14 +44,20 @@ class DocumentPage(QWidget):
             self._update_title()
 
     def _init_ui(self):
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("background: transparent;")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
 
         self.splitter = QSplitter(Qt.Horizontal, self)
+        self.splitter.setAttribute(Qt.WA_TranslucentBackground, True)
         self.splitter.setChildrenCollapsible(False)
         self.splitter.setHandleWidth(2)
         self.splitter.setStyleSheet("""
+            QSplitter {
+                background: transparent;
+            }
             QSplitter::handle {
                 background: rgba(255, 255, 255, 0.08);
             }

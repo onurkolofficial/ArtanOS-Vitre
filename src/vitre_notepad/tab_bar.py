@@ -161,8 +161,8 @@ class NotepadTabItem(QFrame):
         self.is_dark = is_dark
         if is_dark:
             if self._is_active:
-                bg = "rgba(255, 255, 255, 0.08)"
-                border = "rgba(255, 255, 255, 0.14)"
+                bg = "rgba(255, 255, 255, 0.09)"
+                border = "rgba(56, 189, 248, 0.35)"
                 text_col = "#ffffff"
                 font_weight = "600"
             else:
@@ -170,13 +170,13 @@ class NotepadTabItem(QFrame):
                 border = "rgba(255, 255, 255, 0.06)"
                 text_col = "#94a3b8"
                 font_weight = "500"
-            hover_bg = "rgba(255, 255, 255, 0.06)"
+            hover_bg = "rgba(255, 255, 255, 0.07)"
             close_hover = "rgba(239, 68, 68, 0.35)"
-            icon_col = "#cbd5e1"
+            icon_col = "#38bdf8" if self._is_active else "#cbd5e1"
         else:
             if self._is_active:
                 bg = "rgba(255, 255, 255, 0.85)"
-                border = "rgba(0, 0, 0, 0.12)"
+                border = "rgba(2, 132, 199, 0.35)"
                 text_col = "#0f172a"
                 font_weight = "600"
             else:
@@ -186,7 +186,7 @@ class NotepadTabItem(QFrame):
                 font_weight = "500"
             hover_bg = "rgba(255, 255, 255, 0.65)"
             close_hover = "rgba(239, 68, 68, 0.25)"
-            icon_col = "#64748b"
+            icon_col = "#0284c7" if self._is_active else "#64748b"
 
         self.close_btn.setIcon(SvgIconHelper.icon("window_close", icon_col, 9))
         self.setStyleSheet(f"""
@@ -351,7 +351,8 @@ class NotepadTabBar(QFrame):
         icon_col = "#cbd5e1" if is_dark else "#475569"
         btn_bg = "rgba(255, 255, 255, 0.05)" if is_dark else "rgba(0, 0, 0, 0.05)"
         btn_border = "rgba(255, 255, 255, 0.08)" if is_dark else "rgba(0, 0, 0, 0.08)"
-        btn_hover = "rgba(255, 255, 255, 0.12)" if is_dark else "rgba(0, 0, 0, 0.10)"
+        btn_hover = "rgba(255, 255, 255, 0.15)" if is_dark else "rgba(0, 0, 0, 0.10)"
+        btn_hover_border = "rgba(56, 189, 248, 0.40)" if is_dark else "rgba(2, 132, 199, 0.35)"
 
         self.btn_new_tab.setIcon(SvgIconHelper.icon("plus", icon_col, 12))
         self.btn_new_tab.setStyleSheet(f"""
@@ -363,6 +364,11 @@ class NotepadTabBar(QFrame):
             }}
             QPushButton#newTabBtn:hover {{
                 background: {btn_hover};
+                border-color: {btn_hover_border};
+            }}
+            QPushButton#newTabBtn:pressed {{
+                background: rgba(56, 189, 248, 0.30);
+                border-color: #38bdf8;
             }}
         """)
 
