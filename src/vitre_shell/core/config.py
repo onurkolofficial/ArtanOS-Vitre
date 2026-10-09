@@ -83,6 +83,7 @@ class ConfigManager:
                 "showVolume": True,
                 "showNotifications": True,
                 "showGpuPill": True,
+                "showMailPill": True,
                 "showTrayGrid": True
             },
             "dock": {

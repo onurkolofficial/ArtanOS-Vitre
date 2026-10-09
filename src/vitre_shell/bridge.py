@@ -61,7 +61,7 @@ class ServiceBridge(QObject):
         self._timer = self._slow_timer
 
     def stop(self):
-        """Stops the recurring polling timers."""
+        """Stops the recurring polling timers and active background services."""
         for name in ("_fast_timer", "_slow_timer"):
             t = getattr(self, name, None)
             try:
@@ -69,6 +69,12 @@ class ServiceBridge(QObject):
                     t.stop()
             except Exception:
                 pass
+        try:
+            from src.vitre_shell.services.mirror_service import mirror_service
+            if mirror_service.is_active:
+                mirror_service.stop()
+        except Exception:
+            pass
 
     # ---- public API used by widgets ----
     def set_volume(self, value: int, show_osd: bool = False):
@@ -89,8 +95,8 @@ class ServiceBridge(QObject):
     def set_night_light(self, enabled: bool, temp_k: int = None):
         brightness_service.set_night_light(enabled, temp_k)
 
-    def toggle_wifi(self):
-        network_service.toggle_wifi()
+    def toggle_wifi(self, enabled: bool = None):
+        network_service.toggle_wifi(enabled)
 
     def toggle_airplane_mode(self, enabled: bool = None):
         network_service.toggle_airplane_mode(enabled)
@@ -103,6 +109,18 @@ class ServiceBridge(QObject):
 
     def set_hotspot_config(self, ssid: str, password: str) -> bool:
         return network_service.set_hotspot_config(ssid, password)
+
+    def toggle_mirror(self, enabled: bool = None) -> bool:
+        from src.vitre_shell.services.mirror_service import mirror_service
+        return mirror_service.toggle(enabled)
+
+    def is_mirror_active(self) -> bool:
+        from src.vitre_shell.services.mirror_service import mirror_service
+        return mirror_service.is_active
+
+    def get_mirror_url(self) -> str:
+        from src.vitre_shell.services.mirror_service import mirror_service
+        return mirror_service.stream_url
 
     def set_wallpaper(self, name_or_path: str):
         wallpaper_service.set_wallpaper(name_or_path)
@@ -210,6 +228,12 @@ class ServiceBridge(QObject):
                     "current": wallpaper_service.current_wallpaper,
                     "wallpapers": wallpaper_service.wallpapers,
                 },
+                "mirror": {
+                    "enabled": getattr(__import__("src.vitre_shell.services.mirror_service", fromlist=["mirror_service"]).mirror_service, "is_active", False),
+                    "url": getattr(__import__("src.vitre_shell.services.mirror_service", fromlist=["mirror_service"]).mirror_service, "stream_url", ""),
+                    "clients": getattr(__import__("src.vitre_shell.services.mirror_service", fromlist=["mirror_service"]).mirror_service, "client_count", 0),
+                    "resolution": getattr(__import__("src.vitre_shell.services.mirror_service", fromlist=["mirror_service"]).mirror_service, "resolution", "1920x1080"),
+                },
                 "system": system_info_service.get_stats(),
                 "notifications": {
                     "active": notification_service.active_notifications,
@@ -254,7 +278,7 @@ class ServiceBridge(QObject):
     def _wire_bus(self):
         for evt in ("audio_changed", "network_changed", "battery_changed",
                     "brightness_changed", "wallpaper_changed", "notifications_changed",
-                    "bluetooth_changed", "night_light_changed", "hdr_changed"):
+                    "bluetooth_changed", "night_light_changed", "hdr_changed", "mirror_changed"):
             bus.subscribe(evt, self._on_event)
         bus.subscribe("notification_popup", self._on_popup)
         bus.subscribe("notification_progress_update", self._on_progress_update)

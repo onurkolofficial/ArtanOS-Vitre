@@ -462,6 +462,7 @@ class AppsManager:
             "vitre-drivers": _("Driver Manager"),
             "vitre-photos": _("Photos"),
             "vitre-notepad": _("Notepad"),
+            "vitre-mail": _("Mail"),
         }
         app_id = path.stem
         if stem_lower in system_app_names:
@@ -486,6 +487,7 @@ class AppsManager:
             "vitre-drivers": _("View, install and update hardware drivers"),
             "vitre-photos": _("View and edit photos and images"),
             "vitre-notepad": _("Fast and lightweight text editor and Markdown viewer"),
+            "vitre-mail": _("Send, receive, and organize emails (Outlook, Gmail, Hotmail, Work, School)"),
         }
         if stem_lower in system_app_comments:
             comment = system_app_comments[stem_lower]
@@ -634,6 +636,15 @@ class AppsManager:
                 "category_display": _("Utilities")
             },
             {
+                "id": "vitre-mail",
+                "name": _("Mail"),
+                "exec": "vitre-mail",
+                "icon": "mail",
+                "comment": _("Send, receive, and organize emails (Outlook, Gmail, Hotmail, Work, School)"),
+                "category_key": "Network",
+                "category_display": _("Internet & Network")
+            },
+            {
                 "id": "vitre-videos",
                 "name": _("Videos"),
                 "exec": "vitre-videos",
@@ -738,6 +749,23 @@ class AppsManager:
             except Exception:
                 extra = []
             if _launch_python_script("src/vitre_terminal/main.py", extra, elevated=as_admin):
+                return True
+            if as_admin:
+                return self._launch_elevated(target_exec)
+
+        if target_stripped.startswith("vitre-mail") or app_stripped.startswith("vitre-mail"):
+            import shlex
+
+            try:
+                parts = shlex.split(target_exec, posix=(sys.platform != "win32"))
+                extra = parts[1:] if len(parts) > 1 and parts[0].startswith("vitre-mail") else []
+            except Exception:
+                if " " in target_exec:
+                    raw_arg = target_exec.strip().split(" ", 1)[1].strip().strip("'").strip('"')
+                    extra = [raw_arg] if raw_arg else []
+                else:
+                    extra = []
+            if _launch_python_script("src/vitre_mail/main.py", extra, elevated=as_admin):
                 return True
             if as_admin:
                 return self._launch_elevated(target_exec)

@@ -1,0 +1,402 @@
+# -*- coding: utf-8 -*-
+"""
+vitre-mail - Main Window & Embedded Content Widget
+Combines the 3-pane layout (Accounts/Folders, Mail List, Content Reader),
+wires interactive signals, keyboard shortcuts, and supports both standalone
+and Vitre Window Manager embedded execution.
+"""
+
+from pathlib import Path
+from typing import Optional
+
+from PySide6.QtCore import Qt, QSize, QPoint, Signal
+from PySide6.QtWidgets import (
+    QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
+    QPushButton, QFrame, QSystemTrayIcon, QApplication
+)
+from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent, QPainter, QColor
+
+from src.vitre_shell.i18n import _
+from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.core.blur import SharedBlurProvider
+
+from .models import Account, MailMessage, FolderType
+from .storage import MailStorage
+from .left_pane import AccountsFoldersPane
+from .middle_pane import MailListPane
+from .right_pane import MailContentPane
+from .compose_dialog import ComposeMailDialog
+from .account_dialog import AddAccountDialog
+from .tray import VitreMailTrayIcon
+
+
+class MailContentWidget(QWidget):
+    """
+    Core 3-pane content widget for Vitre Mail.
+    Can run standalone inside VitreMailWindow or embedded directly in VitreWindowManager.
+    """
+    title_changed = Signal(str)
+
+    def __init__(self, theme=None, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("mailContentWidget")
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("QWidget#mailContentWidget { background: transparent; }")
+
+        # Scroll properties for Vitre Window Manager integration
+        self.has_internal_scroll = True
+        self.setProperty("has_internal_scroll", True)
+        self.setProperty("no_drag_scroll", True)
+        self.setMinimumWidth(820)
+        self.setMinimumHeight(520)
+
+        self.storage = MailStorage()
+        self._init_ui()
+        self._connect_signals()
+        self._setup_shortcuts()
+
+        # Initial message selection
+        self.middle_pane.select_first()
+
+    def _init_ui(self):
+        root_layout = QHBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+
+        # 1. Leftmost pane: Accounts & Folders (~230px)
+        self.left_pane = AccountsFoldersPane(self.storage, self)
+        root_layout.addWidget(self.left_pane)
+
+        # 2. Middle pane: Mail List (~340-400px)
+        self.middle_pane = MailListPane(self.storage, self)
+        root_layout.addWidget(self.middle_pane)
+
+        # 3. Rightmost pane: Mail Content / Reader (expands, 1)
+        self.right_pane = MailContentPane(self.storage, self)
+        root_layout.addWidget(self.right_pane, 1)
+
+    def _connect_signals(self):
+        # Left -> Middle / Right
+        self.left_pane.account_and_folder_selected.connect(self._on_account_and_folder_selected)
+        self.left_pane.account_changed.connect(self._on_account_changed)
+        self.left_pane.folder_changed.connect(self._on_folder_changed)
+        self.left_pane.compose_requested.connect(self.open_compose)
+        self.left_pane.add_account_requested.connect(self.open_add_account)
+        self.left_pane.refresh_requested.connect(self.refresh_all)
+
+        # Middle -> Right
+        self.middle_pane.mail_selected.connect(self._on_mail_selected)
+        self.middle_pane.star_toggled.connect(self._on_middle_star_toggled)
+        self.middle_pane.read_toggled.connect(self._on_middle_read_toggled)
+        self.middle_pane.message_moved.connect(self._on_middle_message_moved)
+
+        # Right -> Left / Middle / Actions
+        self.right_pane.delete_requested.connect(self._on_right_delete_requested)
+        self.right_pane.archive_requested.connect(self._on_right_archive_requested)
+        self.right_pane.star_toggled.connect(self._on_right_star_toggled)
+        self.right_pane.compose_requested.connect(self.open_compose)
+        self.right_pane.mail_sent.connect(lambda m: self.refresh_all())
+
+    def _setup_shortcuts(self):
+        # Ctrl+N -> Compose
+        sc_new = QShortcut(QKeySequence("Ctrl+N"), self)
+        sc_new.activated.connect(self.open_compose)
+
+        # Ctrl+F -> Search
+        sc_find = QShortcut(QKeySequence("Ctrl+F"), self)
+        sc_find.activated.connect(self.middle_pane.search_input.setFocus)
+
+        # F5 -> Refresh
+        sc_ref = QShortcut(QKeySequence("F5"), self)
+        sc_ref.activated.connect(self.refresh_all)
+
+        # Delete -> Delete selected mail
+        sc_del = QShortcut(QKeySequence(Qt.Key_Delete), self)
+        sc_del.activated.connect(self._delete_current_mail)
+
+    def _on_account_and_folder_selected(self, account: Optional[Account], folder_id: str):
+        self.middle_pane.set_account_and_folder(account, folder_id)
+        self.left_pane.update_badges()
+        self.middle_pane.select_first()
+
+    def _on_account_changed(self, account: Optional[Account]):
+        self.middle_pane.set_account(account)
+        self.left_pane.update_badges()
+        self.middle_pane.select_first()
+
+    def _on_folder_changed(self, folder_id: str):
+        self.middle_pane.set_folder(folder_id)
+        self.middle_pane.select_first()
+
+    def _on_tag_selected(self, tag_name: str):
+        self.middle_pane.set_tag(tag_name)
+        self.middle_pane.select_first()
+
+    def _on_mail_selected(self, msg_id: str):
+        msg = self.storage.get_message(msg_id)
+        self.right_pane.set_message(msg)
+        self.left_pane.update_badges()
+
+    def _on_middle_star_toggled(self, msg_id: str, new_starred: bool):
+        if self.right_pane.current_message and self.right_pane.current_message.id == msg_id:
+            self.right_pane.current_message.is_starred = new_starred
+            icon_name = "star_filled" if new_starred else "star"
+            color = "#fbbf24" if new_starred else "#cbd5e1"
+            self.right_pane.star_tb_btn.setIcon(SvgIconHelper.icon(icon_name, color=color, size=14))
+
+    def _on_middle_read_toggled(self, msg_id: str, new_read: bool):
+        self.left_pane.update_badges()
+
+    def _on_middle_message_moved(self, msg_id: str, target_folder: str):
+        if self.right_pane.current_message and self.right_pane.current_message.id == msg_id:
+            self.right_pane.show_empty_state()
+        self.left_pane.update_badges()
+
+    def _on_right_delete_requested(self, msg_id: str):
+        self.middle_pane.reload_messages()
+        self.right_pane.show_empty_state()
+        self.left_pane.update_badges()
+
+    def _on_right_archive_requested(self, msg_id: str):
+        self.middle_pane.reload_messages()
+        self.right_pane.show_empty_state()
+        self.left_pane.update_badges()
+
+    def _on_right_star_toggled(self, msg_id: str):
+        if msg_id in self.middle_pane.card_widgets:
+            msg = self.storage.get_message(msg_id)
+            if msg:
+                self.middle_pane.card_widgets[msg_id].set_starred(msg.is_starred)
+
+    def open_compose(self):
+        curr_acc = self.left_pane.selected_account
+        self.right_pane.open_inline_compose(account=curr_acc)
+
+    def open_add_account(self):
+        dlg = AddAccountDialog(self.storage, parent=self)
+        dlg.account_added.connect(self._on_account_added)
+        dlg.exec()
+
+    def _on_account_added(self, account: Account):
+        self.left_pane.refresh_accounts_combo()
+        self.left_pane.update_badges()
+        self.middle_pane.reload_messages()
+        self.right_pane.compose_view.refresh_accounts()
+
+    def refresh_all(self):
+        self.left_pane.update_badges()
+        self.middle_pane.reload_messages()
+        if self.right_pane.current_message:
+            reloaded = self.storage.get_message(self.right_pane.current_message.id)
+            self.right_pane.set_message(reloaded)
+
+    def _delete_current_mail(self):
+        if self.right_pane.current_message:
+            mid = self.right_pane.current_message.id
+            self.storage.delete_message(mid)
+            self._on_right_delete_requested(mid)
+
+
+class VitreMailTitleBar(QFrame):
+    """Custom compact acrylic titlebar for standalone window mode."""
+
+    def __init__(self, window: 'VitreMailWindow'):
+        super().__init__(window)
+        self.win = window
+        self.setFixedHeight(38)
+        self.setStyleSheet("""
+            QFrame {
+                background: rgba(15, 23, 42, 0.85);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            }
+        """)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 0, 8, 0)
+        layout.setSpacing(8)
+
+        # App Icon & Title
+        icon_lbl = QLabel(self)
+        icon_lbl.setPixmap(SvgIconHelper.pixmap("mail", color="#38bdf8", size=16))
+        layout.addWidget(icon_lbl)
+
+        self.title_lbl = QLabel(_("Vitre Mail"), self)
+        self.title_lbl.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 600;")
+        layout.addWidget(self.title_lbl, 1)
+
+        # Window Controls (Minimize, Maximize, Close)
+        btn_min = self._make_ctrl_btn("window_minimize", self.win.showMinimized)
+        self.btn_max = self._make_ctrl_btn("window_maximize", self.win._toggle_maximize)
+        btn_close = self._make_ctrl_btn("window_close", self.win.close, is_close=True)
+
+        layout.addWidget(btn_min)
+        layout.addWidget(self.btn_max)
+        layout.addWidget(btn_close)
+
+        self._drag_pos = None
+
+    def _make_ctrl_btn(self, icon_name: str, slot, is_close: bool = False) -> QPushButton:
+        btn = QPushButton(self)
+        btn.setFixedSize(30, 24)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.setIcon(SvgIconHelper.icon(icon_name, color="#cbd5e1", size=12))
+        btn.setIconSize(QSize(12, 12))
+        if is_close:
+            btn.setStyleSheet("""
+                QPushButton { background: transparent; border: none; border-radius: 4px; }
+                QPushButton:hover { background: #ef4444; }
+            """)
+        else:
+            btn.setStyleSheet("""
+                QPushButton { background: transparent; border: none; border-radius: 4px; }
+                QPushButton:hover { background: rgba(255, 255, 255, 0.1); }
+            """)
+        btn.clicked.connect(slot)
+        return btn
+
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.win.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if event.buttons() == Qt.LeftButton and self._drag_pos is not None:
+            self.win.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent):
+        if event.button() == Qt.LeftButton:
+            self.win._toggle_maximize()
+
+
+class VitreMailWindow(QMainWindow):
+    """
+    Top-level standalone application window for Vitre Mail.
+    Renders with frameless frosted glass acrylic styling,
+    supports background execution in system tray, and native notifications.
+    """
+
+    def __init__(self, parent=None, start_in_tray: bool = False):
+        super().__init__(parent)
+        self.setWindowTitle(_("Vitre Mail"))
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.resize(1140, 720)
+        self.setMinimumSize(840, 540)
+
+        self._is_maximized = False
+        self._normal_geometry = self.geometry()
+        self._force_quit = False
+
+        # Root container
+        central = QWidget(self)
+        central.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setCentralWidget(central)
+
+        central_layout = QVBoxLayout(central)
+        central_layout.setContentsMargins(0, 0, 0, 0)
+        central_layout.setSpacing(0)
+
+        # Titlebar
+        self.titlebar = VitreMailTitleBar(self)
+        central_layout.addWidget(self.titlebar)
+
+        # Content Widget
+        self.content_widget = MailContentWidget(parent=self)
+        central_layout.addWidget(self.content_widget, 1)
+
+        # System Tray Icon integration
+        self.tray_icon: Optional[VitreMailTrayIcon] = None
+        try:
+            self.tray_icon = VitreMailTrayIcon(
+                window=self,
+                storage=self.content_widget.storage,
+                theme=getattr(self.content_widget, "theme", None),
+                parent=self
+            )
+            if QSystemTrayIcon.isSystemTrayAvailable():
+                self.tray_icon.show()
+        except Exception:
+            pass
+
+        if start_in_tray:
+            self.hide()
+        else:
+            self.show()
+
+    def closeEvent(self, event: QCloseEvent):
+        """
+        When closed via window controls, hides to system tray instead of exiting,
+        allowing background email sync and notifications to remain active.
+        """
+        if getattr(self, "_force_quit", False):
+            if self.tray_icon:
+                self.tray_icon.hide()
+            event.accept()
+        elif self.tray_icon:
+            event.ignore()
+            self.hide()
+        else:
+            event.accept()
+
+    def force_quit(self):
+        """Terminates the application completely."""
+        self._force_quit = True
+        if self.tray_icon:
+            self.tray_icon.hide()
+        self.close()
+        QApplication.quit()
+
+    def check_for_new_mail(self):
+        """Triggers manual mail check and updates tray."""
+        if self.tray_icon:
+            self.tray_icon.check_new_mail()
+        else:
+            self.content_widget.refresh_all()
+
+    def _toggle_maximize(self):
+        if self._is_maximized:
+            self.setGeometry(self._normal_geometry)
+            self._is_maximized = False
+            self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_maximize", color="#cbd5e1", size=12))
+        else:
+            self._normal_geometry = self.geometry()
+            avail = self.screen().availableGeometry() if hasattr(self, "screen") else self.geometry()
+            self.setGeometry(avail)
+            self._is_maximized = True
+            self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_restore", color="#cbd5e1", size=12))
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        try:
+            from src.vitre_shell.core.config import config
+            blur_on = bool(config.get("theme.blurEnabled", True))
+            mode = config.get("theme.mode", "dark")
+        except Exception:
+            blur_on = True
+            mode = "dark"
+
+        if mode == "light":
+            tint = QColor(245, 247, 250, 190)
+            border_col = QColor(0, 0, 0, 35) if not self._is_maximized else QColor(0, 0, 0, 0)
+        else:
+            tint = QColor(15, 20, 30, 180)
+            border_col = QColor(56, 189, 248, 60) if not self._is_maximized else QColor(0, 0, 0, 0)
+
+        corner_r = 0 if self._is_maximized else 10
+        SharedBlurProvider.paint_frosted_glass(
+            painter=painter,
+            rect=self.rect(),
+            global_pos=self.mapToGlobal(QPoint(0, 0)),
+            tint_color=tint,
+            border_color=border_col,
+            corner_radius=corner_r,
+            blur_enabled=blur_on
+        )
+
+
+def create_mail_widget(theme=None) -> MailContentWidget:
+    """Factory creating embedded content widget for Vitre Shell Window Manager."""
+    return MailContentWidget(theme=theme)

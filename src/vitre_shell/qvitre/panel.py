@@ -128,11 +128,14 @@ class QVitrePanel(QVitreWindow):
         # Lazy import to avoid circular
         from ..widgets import BrandButton, WorkspaceBar, ClockWidget, TrayToggleButton, StatusPill, NotifBadgeButton
         try:
-            from ..components.panel import GpuPill
+            from ..components.panel import GpuPill, MailPill
             HAS_GPU_PILL = True
+            HAS_MAIL_PILL = True
         except Exception:
             HAS_GPU_PILL = False
+            HAS_MAIL_PILL = False
             GpuPill = None
+            MailPill = None
         from PySide6.QtWidgets import QHBoxLayout
 
         layout = QHBoxLayout(self)
@@ -196,6 +199,27 @@ class QVitrePanel(QVitreWindow):
         except Exception:
             pass
 
+        # Mail pill (mail icon + unread count badge)
+        try:
+            if HAS_MAIL_PILL and MailPill is not None:
+                self.mail_pill = MailPill(theme, self)
+                try:
+                    from PySide6.QtCore import QTimer as _QT
+                    def _launch_mail():
+                        desk = self.window()
+                        if desk is not None and hasattr(desk, "_hide_flyouts"):
+                            desk._hide_flyouts(animated=True)
+                            _QT.singleShot(180, lambda: bridge.launch_app("vitre-mail") if hasattr(bridge, "launch_app") else None)
+                        else:
+                            bridge.launch_app("vitre-mail")
+                    self.mail_pill.clicked.connect(_launch_mail)
+                    self.mail_pill.rightClicked.connect(_launch_mail)
+                except Exception:
+                    pass
+                layout.addWidget(self.mail_pill)
+        except Exception:
+            pass
+
         self.tray_btn = TrayToggleButton(theme, self)
         self.tray_btn.clicked.connect(self.toggle_tray)
         layout.addWidget(self.tray_btn)
@@ -228,6 +252,11 @@ class QVitrePanel(QVitreWindow):
         if hasattr(self, "gpu_pill") and self.gpu_pill:
             try:
                 self.gpu_pill.setFixedHeight(inner_h)
+            except Exception:
+                pass
+        if hasattr(self, "mail_pill") and self.mail_pill:
+            try:
+                self.mail_pill.setFixedHeight(inner_h)
             except Exception:
                 pass
 

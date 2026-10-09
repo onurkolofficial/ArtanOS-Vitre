@@ -234,22 +234,22 @@ QPushButton#clockWidget:pressed {
 /* --------------------------------------------------------------------------
    Status Pill (.status-pill)
    -------------------------------------------------------------------------- */
-QFrame#statusPill, QPushButton#statusPill {
+QFrame#statusPill, QPushButton#statusPill, QFrame#gpuPill, QFrame#mailPill {
     background: var(--pill-bg);
     border: 1px solid transparent;
     border-radius: 4px;
     padding: 0px 8px;
 }
 
-QFrame#statusPill:hover, QPushButton#statusPill:hover {
+QFrame#statusPill:hover, QPushButton#statusPill:hover, QFrame#gpuPill:hover, QFrame#mailPill:hover {
     background: var(--surface-hover);
 }
 
-QFrame#statusPill:pressed, QPushButton#statusPill:pressed {
+QFrame#statusPill:pressed, QPushButton#statusPill:pressed, QFrame#gpuPill:pressed, QFrame#mailPill:pressed {
     background: var(--surface-active);
 }
 
-QFrame#statusPill QLabel, QPushButton#statusPill QLabel {
+QFrame#statusPill QLabel, QPushButton#statusPill QLabel, QFrame#gpuPill QLabel, QFrame#mailPill QLabel {
     background: transparent;
     color: var(--text-main);
     font-size: 12px;

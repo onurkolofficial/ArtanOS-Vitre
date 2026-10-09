@@ -668,10 +668,134 @@ class TestQuickSettings(unittest.TestCase):
         self.assertIn(202, notif_stack.cards)
         self.assertTrue(notif_stack.isVisible())
 
-        # Clean up
-        notif_stack.deleteLater()
+    def test_quick_tile_long_press_and_short_click(self):
+        """Verify QuickTile short-click vs long-press detection behavior."""
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtCore import QEvent, QPointF
+
+        tile = QuickTile("wifi", "Wi-Fi", "Connected", True, self.theme, self.parent)
+        tile.resize(170, 50)
+
+        short_clicked = []
+        long_pressed = []
+
+        tile.clicked.connect(lambda: short_clicked.append(True))
+        tile.long_pressed.connect(lambda: long_pressed.append(True))
+
+        self.assertTrue(tile._has_long_press_listener())
+
+        # 1. Short click: press and release immediately (< 450ms)
+        press_ev = QMouseEvent(QEvent.Type.MouseButtonPress, QPointF(20, 20), QPointF(20, 20), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        tile.mousePressEvent(press_ev)
+        self.assertTrue(tile._long_press_timer.isActive())
+        self.assertFalse(tile._long_press_triggered)
+
+        # Release before timer expires
+        rel_ev = QMouseEvent(QEvent.Type.MouseButtonRelease, QPointF(20, 20), QPointF(20, 20), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        tile.mouseReleaseEvent(rel_ev)
+        self.assertFalse(tile._long_press_timer.isActive())
+        self.assertEqual(len(long_pressed), 0)
+        self.assertEqual(len(short_clicked), 1)
+
+        # 2. Long press: press, timer timeout fires, release afterwards
+        short_clicked.clear()
+        long_pressed.clear()
+
+        tile.mousePressEvent(press_ev)
+        self.assertTrue(tile._long_press_timer.isActive())
+
+        # Simulate timer expiry
+        tile._on_long_press_timeout()
+        self.assertTrue(tile._long_press_triggered)
+        self.assertEqual(len(long_pressed), 1)
+
+        # Release should be consumed and NOT fire clicked
+        tile.mouseReleaseEvent(rel_ev)
+        self.assertEqual(len(short_clicked), 0)
+        self.assertEqual(len(long_pressed), 1)
+
+        tile.deleteLater()
+
+    def test_quick_settings_long_press_toggles_and_subpages(self):
+        """Verify Quick Settings Wi-Fi, Bluetooth, Hotspot, and Mirror long press toggles and short clicks."""
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, self.parent)
+
+        # Check all 4 tiles have long_press listeners connected
+        self.assertTrue(flyout.tile_wifi._has_long_press_listener())
+        self.assertTrue(flyout.tile_bt._has_long_press_listener())
+        self.assertTrue(flyout.tile_hotspot._has_long_press_listener())
+        self.assertTrue(flyout.tile_mirror._has_long_press_listener())
+
+        # 1. Test Wi-Fi long press toggle
+        initial_wifi = flyout.tile_wifi.active
+        flyout.tile_wifi._on_long_press_timeout()
+        self.assertNotEqual(flyout.tile_wifi.active, initial_wifi)
+
+        # 2. Test Bluetooth long press toggle
+        initial_bt = flyout.tile_bt.active
+        flyout.tile_bt._on_long_press_timeout()
+        self.assertNotEqual(flyout.tile_bt.active, initial_bt)
+
+        # 3. Test Hotspot long press toggle
+        initial_hotspot = flyout.tile_hotspot.active
+        flyout.tile_hotspot._on_long_press_timeout()
+        self.assertNotEqual(flyout.tile_hotspot.active, initial_hotspot)
+
+        # 4. Test Mirror long press toggle
+        initial_mirror = flyout.tile_mirror.active
+        flyout.tile_mirror._on_long_press_timeout()
+        self.assertNotEqual(flyout.tile_mirror.active, initial_mirror)
+        # Toggle mirror back
+        flyout.tile_mirror._on_long_press_timeout()
+
+        # 5. Test short clicks still open details subpages
+        flyout.tile_wifi.click()
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_wifi)
+
+        flyout.tile_bt.click()
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_bt)
+
+        flyout.tile_hotspot.click()
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_hotspot)
+
+        flyout.tile_mirror.click()
+        self.assertEqual(flyout.stack.currentWidget(), flyout.subpage_mirror)
+
         flyout.deleteLater()
-        desktop.deleteLater()
+
+    def test_screen_mirror_service_and_subpage(self):
+        """Verify Screen Mirroring service lifecycle, stream URLs, and subpage UI integration."""
+        from src.vitre_shell.services.mirror_service import mirror_service
+        from src.vitre_shell.i18n import _
+
+        # Test service lifecycle
+        self.assertFalse(mirror_service.is_active)
+        ok = mirror_service.start(8095)
+        self.assertTrue(ok)
+        self.assertTrue(mirror_service.is_active)
+        self.assertIn(":8095", mirror_service.stream_url)
+
+        # Test frame capture and fallback
+        frame = mirror_service.get_latest_frame()
+        self.assertIsNotNone(frame)
+        self.assertTrue(len(frame) > 50)
+
+        # Test flyout & subpage reflects active mirror state
+        flyout = QuickSettingsFlyout(self.bridge, self.theme, self.parent)
+        self.assertTrue(flyout.tile_mirror.active)
+        self.assertEqual(flyout.tile_mirror.subtitle, _("On"))
+
+        flyout.show_subpage("mirror")
+        self.assertTrue(hasattr(flyout.subpage_mirror, "btn_open"))
+        self.assertTrue(hasattr(flyout.subpage_mirror, "btn_copy"))
+        self.assertEqual(flyout.subpage_mirror.txt_url.text(), mirror_service.stream_url)
+
+        # Stop service
+        mirror_service.stop()
+        self.assertFalse(mirror_service.is_active)
+        self.assertEqual(mirror_service.stream_url, "")
+
+        flyout.deleteLater()
 
 
 if __name__ == "__main__":

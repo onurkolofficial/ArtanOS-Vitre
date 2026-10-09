@@ -386,6 +386,13 @@ class NotificationCard(QFrame):
 
     def mousePressEvent(self, event):
         if not self.is_progress:
+            try:
+                if bus:
+                    app_name = str(self.notif.get("app_name", "")).lower()
+                    if "mail" in app_name or "posta" in app_name:
+                        bus.emit("mail_notification_open", self.notif)
+            except Exception:
+                pass
             self.dismissed.emit(self.nid)
         super().mousePressEvent(event)
 

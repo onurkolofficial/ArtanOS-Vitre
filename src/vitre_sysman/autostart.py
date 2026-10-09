@@ -46,6 +46,15 @@ def system_autostart_dirs() -> List[Path]:
                     dirs.append(p)
             except Exception:
                 continue
+
+    # Workspace fallback for development / local runs
+    try:
+        repo_autostart = Path(__file__).resolve().parent.parent.parent / "config" / "xdg" / "autostart"
+        if repo_autostart.is_dir() and repo_autostart not in dirs:
+            dirs.append(repo_autostart)
+    except Exception:
+        pass
+
     return dirs
 
 
@@ -223,3 +232,15 @@ def set_enabled(entry_id: str, enabled: bool) -> bool:
     if base is None and not user_file.is_file():
         return False  # unknown entry
     return _write_user_override(entry_id, base or {}, False)
+
+
+def is_enabled(entry_id: str) -> bool:
+    """Checks whether an autostart entry is enabled."""
+    if not entry_id:
+        return False
+    if not entry_id.endswith(".desktop"):
+        entry_id = entry_id + ".desktop"
+    for item in list_entries():
+        if item.get("id") == entry_id:
+            return bool(item.get("enabled", True))
+    return True

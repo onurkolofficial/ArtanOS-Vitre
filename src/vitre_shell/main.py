@@ -256,6 +256,14 @@ class Desktop(QWidget):
         except Exception as _e:
             self.gpu_tray_service = None
 
+        # 4e. Mail Tray Service (in-process background mail sync & unread pill/tray)
+        try:
+            from src.vitre_shell.services.mail_tray_service import get_mail_tray_service
+            self.mail_tray_service = get_mail_tray_service(parent=self)
+            self.mail_tray_service.start(interval_ms=45000)
+        except Exception as _e:
+            self.mail_tray_service = None
+
         # Sync top panel workspace index
         if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
             self.top_panel.workspaces.set_active_index(self.window_manager.active_workspace)
@@ -291,6 +299,7 @@ class Desktop(QWidget):
         bus.on("hdr_changed", self._on_hdr_changed)
         bus.on("blur_intensity_changed", self._on_blur_intensity_changed)
         bus.on("blur_enabled_changed", self._on_blur_enabled_changed)
+        bus.on("mail_notification_open", lambda d=None: self.bridge.launch_app("vitre-mail"))
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
@@ -354,6 +363,46 @@ class Desktop(QWidget):
         else:
             self.resize(1280, 800)
         self._shell_ready = True
+
+        # Launch enabled autostart applications (vitre-mail background tray, etc.)
+        QTimer.singleShot(1500, self._launch_autostart_apps)
+
+    def _launch_autostart_apps(self):
+        """Launches enabled XDG autostart applications (unless disabled)."""
+        try:
+            from src.vitre_sysman.autostart import list_entries
+            import subprocess, shutil
+
+            BLOCKED_AUTOSTART = {
+                "picom", "compton", "xcompmgr", "arvit", "wayland", "xorg", "x11",
+                "gnome-keyring", "gnome-keyring-daemon", "pulseaudio", "pipewire",
+                "systemd", "at-spi-bus-launcher", "gdm", "lightdm", "sddm", "xdg-user-dirs-gtk"
+            }
+
+            for item in list_entries():
+                if item.get("enabled", True) and not item.get("hidden", False):
+                    raw_cmd = item.get("exec", "")
+                    tokens = [t for t in raw_cmd.split() if not t.startswith("%")]
+                    if not tokens:
+                        continue
+                    prog = tokens[0].lower().strip()
+                    if prog in ("vitre-shell", "vitre_shell") or ("main.py" in tokens and "vitre_shell" in " ".join(tokens)):
+                        continue
+                    if prog in BLOCKED_AUTOSTART or any(b in prog for b in ("picom", "compton", "xcompmgr", "arvit")):
+                        continue
+
+                    # Vitre Mail runs in-process via mail_tray_service
+                    if prog in ("vitre-mail", "mail") or "vitre_mail" in prog:
+                        if hasattr(self, "mail_tray_service") and self.mail_tray_service:
+                            self.mail_tray_service.start()
+                        continue
+
+                    if hasattr(self, "bridge") and hasattr(self.bridge, "launch_app"):
+                        self.bridge.launch_app(" ".join(tokens))
+                    elif shutil.which(prog):
+                        subprocess.Popen(tokens)
+        except Exception:
+            pass
 
     def _build_panels(self):
         panel_mode = self.theme.config.get("panel.mode", "dual")
@@ -1557,6 +1606,55 @@ class Desktop(QWidget):
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
+        elif cmd_first in ("vitre-mail", "mail", "email") or cmd_first.startswith("vitre-mail") or "vitre-mail" in clean_id or clean_id == "mail":
+            # If launched with --background or --tray, start background service without opening window
+            if any(fl in clean_id for fl in ("--background", "-b", "--tray")):
+                if hasattr(self, "mail_tray_service") and self.mail_tray_service:
+                    self.mail_tray_service.start()
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return True
+
+            try:
+                # If window is already open, restore/focus it
+                existing = self.window_manager.get_windows_for_app("vitre-mail")
+                if existing:
+                    win = existing[-1]
+                    if getattr(win, "workspace", 0) != self.window_manager.active_workspace:
+                        self.window_manager.set_workspace(getattr(win, "workspace", 0))
+                    if win.window_state == WindowState.MINIMIZED:
+                        win.show()
+                        win.restore()
+                    self.window_manager.activate_window(win)
+                    if "--compose" in clean_id:
+                        cw = getattr(win, "content_widget", None) or getattr(win, "_content_widget", None)
+                        if cw and hasattr(cw, "open_compose"):
+                            cw.open_compose()
+                    if not already_animating:
+                        cursor_service.stop_app_launch_animation()
+                    return True
+
+                from src.vitre_mail.window import create_mail_widget
+                cont = self.window_manager.open_app(
+                    app_id="vitre-mail",
+                    title=_("Mail"),
+                    content_factory=lambda: create_mail_widget(),
+                    icon_name="mail",
+                    initial_size=QSize(1140, 720),
+                    force_new=force_new
+                )
+                if "--compose" in clean_id and cont:
+                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
+                    if cw and hasattr(cw, "open_compose"):
+                        cw.open_compose()
+            except Exception as e:
+                logger.error(f"Failed to open vitre-mail: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
         elif cmd_first in ("vitre-photos", "photos", "image-viewer") or cmd_first.startswith("vitre-photos") or "vitre-photos" in clean_id or is_direct_img:
             target_path = None
             if is_direct_img and cmd_first not in ("vitre-photos", "photos", "image-viewer") and "vitre-photos" not in clean_id:
@@ -1767,6 +1865,16 @@ class Desktop(QWidget):
                 initial_size=QSize(380, 580)
             )
             return True
+        elif "mail" in clean_id or "email" in clean_id:
+            from src.vitre_mail.window import create_mail_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-mail",
+                title=_("Mail"),
+                content_factory=lambda: create_mail_widget(),
+                icon_name="mail",
+                initial_size=QSize(1140, 720)
+            )
+            return True
         elif "videos" in clean_id or "video-player" in clean_id:
             from src.vitre_videos.window import create_videos_widget
             self.window_manager.toggle_app(
@@ -1953,7 +2061,7 @@ class Desktop(QWidget):
                     p.update_state(state)
             qs_sig = repr((
                 state.get("network"), state.get("bluetooth"), state.get("audio"),
-                state.get("brightness"),
+                state.get("brightness"), state.get("mirror"),
             ))
             if qs_sig != getattr(self, "_last_qs_sig", None):
                 self._last_qs_sig = qs_sig

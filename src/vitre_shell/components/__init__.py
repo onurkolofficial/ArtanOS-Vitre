@@ -12,7 +12,7 @@ from src.vitre_shell.components.desktop_shortcuts import (
 )
 from src.vitre_shell.components.panel import (
     BrandButton, WorkspaceBar, ClockWidget, StatusPill,
-    TrayToggleButton, NotifBadgeButton, Panel
+    TrayToggleButton, NotifBadgeButton, Panel, GpuPill, MailPill
 )
 from src.vitre_shell.components.dock import (
     _PreviewCard, WindowPreviewPopup, DockAppButton, Dock
@@ -47,7 +47,7 @@ __all__ = [
 
     # Panel
     "BrandButton", "WorkspaceBar", "ClockWidget", "StatusPill",
-    "TrayToggleButton", "NotifBadgeButton", "Panel",
+    "TrayToggleButton", "NotifBadgeButton", "Panel", "GpuPill", "MailPill",
 
     # Dock & Window Preview
     "_PreviewCard", "WindowPreviewPopup", "DockAppButton", "Dock",

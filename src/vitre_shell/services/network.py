@@ -127,8 +127,11 @@ class NetworkService:
             ]
         self._emit_network_changed()
 
-    def toggle_wifi(self) -> None:
-        self._wifi_enabled = not self._wifi_enabled
+    def toggle_wifi(self, enabled: Optional[bool] = None) -> None:
+        if enabled is not None:
+            self._wifi_enabled = enabled
+        else:
+            self._wifi_enabled = not self._wifi_enabled
         if self._has_nmcli:
             state = "on" if self._wifi_enabled else "off"
             try:

@@ -649,6 +649,222 @@ class GpuPill(QFrame):
         super().closeEvent(event)
 
 
+class MailPill(QFrame):
+    """
+    Panel Mail indicator: mail icon + unread count badge.
+    Left-click -> opens Vitre Mail.
+    Right-click -> context menu (Open, Compose, Check Mail, Hide).
+    Shows in tray area of the panel.
+    """
+    clicked = Signal()
+    rightClicked = Signal()
+
+    def __init__(self, theme, parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self.setObjectName("mailPill")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("Vitre Mail"))
+        self.setFixedHeight(26)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(6, 2, 8, 2)
+        lay.setSpacing(5)
+
+        self.icon_lbl = QLabel(self)
+        self.icon_lbl.setFixedSize(16, 16)
+        self.icon_lbl.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.icon_lbl)
+
+        self.text_lbl = QLabel("", self)
+        self.text_lbl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {theme.text};")
+        self.text_lbl.hide()
+        lay.addWidget(self.text_lbl)
+
+        self._unread_count = 0
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_context_menu)
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("mail_tray_updated", self._on_mail_updated)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            _cfg.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+        self._refresh_icon()
+
+        # Query initial status if service is available
+        try:
+            from src.vitre_shell.services.mail_tray_service import get_mail_tray_service
+            svc = get_mail_tray_service()
+            if svc and svc.is_available():
+                self._on_mail_updated(svc.get_status())
+        except Exception:
+            pass
+
+        # Respect initial config
+        try:
+            from src.vitre_shell.core.config import config as _cfg2
+            if not bool(_cfg2.get("panel.showMailPill", True)):
+                self.hide()
+        except Exception:
+            pass
+
+    def _on_language_changed(self, *args):
+        try:
+            tip = f"{_('Vitre Mail')} — {self._unread_count} {_('okunmamış ileti')}" if self._unread_count > 0 else _("Vitre Mail")
+            self.setToolTip(tip)
+        except Exception:
+            pass
+
+    def _refresh_icon(self):
+        try:
+            color = "#38bdf8" if self._unread_count > 0 else (self.theme.text if self.theme else "#94a3b8")
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("mail", color, 14))
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, value):
+        try:
+            if key_path == "panel.showMailPill":
+                if bool(value):
+                    self.show()
+                else:
+                    self.hide()
+        except Exception:
+            pass
+
+    def _show_context_menu(self, pos):
+        try:
+            from src.vitre_shell.qvitre.menu import QVitreMenu
+            menu = QVitreMenu(theme=self.theme, parent=self)
+            menu.setAttribute(Qt.WA_DeleteOnClose, True)
+            menu.add_action(_("Vitre Mail'i Aç"), lambda: self.clicked.emit(), icon_name="mail")
+            menu.add_action(_("Yeni İleti Yaz"), self._on_compose, icon_name="edit")
+            menu.add_action(_("Postaları Kontrol Et"), self._on_check_mail, icon_name="refresh")
+            menu.addSeparator()
+            menu.add_action(_("Gizle"), self._hide_pill, icon_name="eye_off")
+            global_pos = self.mapToGlobal(pos)
+            menu.exec(global_pos)
+        except Exception:
+            pass
+
+    def _on_compose(self):
+        try:
+            desk = self.window()
+            if desk is not None and hasattr(desk, "_hide_flyouts"):
+                desk._hide_flyouts(animated=True)
+            if hasattr(desk, "bridge") and hasattr(desk.bridge, "launch_app"):
+                desk.bridge.launch_app("vitre-mail --compose")
+        except Exception:
+            pass
+
+    def _on_check_mail(self):
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("check_mail_requested")
+        except Exception:
+            pass
+
+    def _hide_pill(self):
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            _cfg.set("panel.showMailPill", False)
+        except Exception:
+            self.hide()
+
+    def _on_mail_updated(self, data):
+        try:
+            if isinstance(data, dict):
+                self._unread_count = data.get("unread", 0)
+                tip = data.get("tooltip", "Vitre Mail")
+                self.setToolTip(tip)
+            else:
+                self._unread_count = 0
+                self.setToolTip(_("Vitre Mail"))
+
+            if self._unread_count > 0:
+                self.text_lbl.setText(str(self._unread_count))
+                self.text_lbl.show()
+            else:
+                self.text_lbl.hide()
+
+            self._refresh_icon()
+
+            # Respect hide preference
+            try:
+                from src.vitre_shell.core.config import config as _cfg
+                if not bool(_cfg.get("panel.showMailPill", True)):
+                    self.hide()
+                    return
+            except Exception:
+                pass
+
+            if not self.isVisible():
+                self.show()
+            self.update()
+        except Exception:
+            pass
+
+    def mousePressEvent(self, event):
+        if event.button() in (Qt.LeftButton, Qt.RightButton):
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if self.rect().contains(pos):
+                self.clicked.emit()
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if self.rect().contains(pos):
+                self.rightClicked.emit()
+            event.accept()
+        else:
+            super().mouseReleaseEvent(event)
+
+    def update_theme(self):
+        if not self.theme:
+            return
+        self.text_lbl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {self.theme.text};")
+        self._refresh_icon()
+        self.update()
+
+    def closeEvent(self, event):
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.unsubscribe("mail_tray_updated", self._on_mail_updated)
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            _cfg.unsubscribe(self._on_config_changed)
+        except Exception:
+            pass
+        try:
+            from src.vitre_locales import unsubscribe as vl_unsubscribe
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+
 class Panel(QFrame):
     open_launcher = Signal()
     toggle_tray = Signal()
@@ -719,6 +935,15 @@ class Panel(QFrame):
             pass
         layout.addWidget(self.gpu_pill)
 
+        # Mail Tray Pill (in-process background mail status & unread count)
+        self.mail_pill = MailPill(theme, self)
+        try:
+            self.mail_pill.clicked.connect(self._launch_mail_from_pill)
+            self.mail_pill.rightClicked.connect(self._launch_mail_from_pill)
+        except Exception:
+            pass
+        layout.addWidget(self.mail_pill)
+
         # System Tray Chevron
         self.tray_btn = TrayToggleButton(theme, self)
         self.tray_btn.clicked.connect(self.toggle_tray)
@@ -754,6 +979,8 @@ class Panel(QFrame):
         # GPU pill height matches status pill inner
         if hasattr(self, "gpu_pill") and self.gpu_pill:
             self.gpu_pill.setFixedHeight(inner_h)
+        if hasattr(self, "mail_pill") and self.mail_pill:
+            self.mail_pill.setFixedHeight(inner_h)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -800,6 +1027,21 @@ class Panel(QFrame):
             pass
         try:
             self.bridge.launch_app("vitre-drivers")
+        except Exception:
+            pass
+
+    def _launch_mail_from_pill(self):
+        try:
+            desk = self._find_desktop()
+            if desk is not None:
+                desk._hide_flyouts(animated=True)
+                from PySide6.QtCore import QTimer
+                QTimer.singleShot(180, lambda: self.bridge.launch_app("vitre-mail") if hasattr(self.bridge, "launch_app") else None)
+                return
+        except Exception:
+            pass
+        try:
+            self.bridge.launch_app("vitre-mail")
         except Exception:
             pass
 

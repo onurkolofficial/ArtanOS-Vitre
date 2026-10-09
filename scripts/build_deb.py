@@ -110,6 +110,8 @@ PACKAGES = [
             ("config/xdg/vitre-photos.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-videos.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-notepad.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-mail.desktop", "usr/share/applications", False),
+            ("config/xdg/autostart/vitre-mail.desktop", "etc/xdg/autostart", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
             ("config/bin/vitre-terminal", "usr/bin", True),
@@ -121,6 +123,7 @@ PACKAGES = [
             ("config/bin/vitre-photos", "usr/bin", True),
             ("config/bin/vitre-videos", "usr/bin", True),
             ("config/bin/vitre-notepad", "usr/bin", True),
+            ("config/bin/vitre-mail", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -276,6 +279,21 @@ PACKAGES = [
             ("src/vitre_notepad", "usr/lib/artan/src", False),
             ("config/xdg/vitre-notepad.desktop", "usr/share/applications", False),
             ("config/bin/vitre-notepad", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-mail",
+        "section": "mail",
+        "summary": "Vitre Mail - Native Email Client for Artan Linux",
+        "body": "Modern, fast, and feature-rich email client for Artan Linux. "
+                "Supports Outlook, Gmail, Hotmail, Corporate/Work (Exchange/IMAP), "
+                "University/School (.edu), and custom IMAP/SMTP accounts in a compact 3-pane layout.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_mail", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-mail.desktop", "usr/share/applications", False),
+            ("config/xdg/autostart/vitre-mail.desktop", "etc/xdg/autostart", False),
+            ("config/bin/vitre-mail", "usr/bin", True),
         ],
     },
     {

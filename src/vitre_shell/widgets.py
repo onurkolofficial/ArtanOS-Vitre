@@ -44,6 +44,8 @@ from src.vitre_shell.components.panel import (
     TrayToggleButton,
     NotifBadgeButton,
     Panel,
+    GpuPill,
+    MailPill,
 )
 from src.vitre_shell.components.dock import (
     _PreviewCard,
@@ -114,6 +116,8 @@ __all__ = [
     "TrayToggleButton",
     "NotifBadgeButton",
     "Panel",
+    "GpuPill",
+    "MailPill",
 
     # Dock & Window Preview
     "_PreviewCard",

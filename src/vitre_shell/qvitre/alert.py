@@ -34,7 +34,21 @@ class QVitreAlert(QVitreWindow):
 
     def __init__(self, theme=None, title: str = "", message: str = "", parent=None,
                  movable: bool = False, container=None):
-        # NOTE: classmethods resolve parent to the desktop shell before calling
+        # Fallback theme from parent or system config if not provided
+        if theme is None and parent is not None:
+            theme = getattr(parent, "theme", None)
+            if theme is None:
+                p_win = parent.window() if hasattr(parent, "window") else None
+                theme = getattr(p_win, "theme", None)
+        if theme is None:
+            try:
+                from src.vitre_shell.theme import Theme
+                from src.vitre_shell.core.config import config
+                theme = Theme(config)
+            except Exception:
+                pass
+
+        # NOTE: classmethods resolve parent to the dialog or desktop shell before calling
         # here, so they hand the discovered container over explicitly.
         self._parent_container = container if container is not None else self._find_parent_container(parent)
         super().__init__(theme=theme, parent=parent)
@@ -254,11 +268,24 @@ class QVitreAlert(QVitreWindow):
         super().mouseReleaseEvent(event)
 
     @classmethod
+    def _resolve_target_parent(cls, parent):
+        if not parent:
+            return None
+        from PySide6.QtWidgets import QDialog
+        # If parent or any of its ancestors is a QDialog, center directly inside that dialog
+        curr = parent
+        while curr is not None:
+            if isinstance(curr, QDialog):
+                return curr
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+        return parent.window() if hasattr(parent, "window") else parent
+
+    @classmethod
     def warning(cls, parent=None, title: str = "", message: str = "", theme=None,
                 movable: bool = False):
         container = cls._find_parent_container(parent)
-        desktop = parent.window() if parent else None
-        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent,
+        target = cls._resolve_target_parent(parent)
+        inst = cls(theme=theme, title=title, message=message, parent=target or parent,
                    movable=movable, container=container)
         inst.btn_cancel.hide()
         inst.btn_ok.setText(_("OK"))
@@ -269,8 +296,8 @@ class QVitreAlert(QVitreWindow):
     def information(cls, parent=None, title: str = "", message: str = "", theme=None,
                     movable: bool = False):
         container = cls._find_parent_container(parent)
-        desktop = parent.window() if parent else None
-        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent,
+        target = cls._resolve_target_parent(parent)
+        inst = cls(theme=theme, title=title, message=message, parent=target or parent,
                    movable=movable, container=container)
         inst.btn_cancel.hide()
         inst.btn_ok.setText(_("OK"))
@@ -286,8 +313,8 @@ class QVitreAlert(QVitreWindow):
         movable=True allows dragging (System Manager); fixed by default (Settings).
         """
         container = cls._find_parent_container(parent)
-        desktop = parent.window() if parent else None
-        inst = cls(theme=theme, title=title, message=message, parent=desktop or parent,
+        target = cls._resolve_target_parent(parent)
+        inst = cls(theme=theme, title=title, message=message, parent=target or parent,
                    movable=movable, container=container)
         inst.btn_cancel.setText(_("Cancel"))
         inst.btn_ok.setText(ok_text if ok_text else _("OK"))
@@ -323,10 +350,11 @@ class QVitreAlert(QVitreWindow):
         desktop = self.parentWidget() or self.window()
         x, y = 100, 100
         if desktop:
-            x = (desktop.width() - self.width()) // 2
-            y = (desktop.height() - self.height()) // 2
+            x = max(0, (desktop.width() - self.width()) // 2)
+            y = max(0, (desktop.height() - self.height()) // 2)
+        self.raise_()
         if animated:
-            start_pos = QPoint(x, y - 14)
+            start_pos = QPoint(x, max(0, y - 14))
             end_pos = QPoint(x, y)
             self.animator.animate_show(start_pos, end_pos, duration=200)
         else:

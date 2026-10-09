@@ -69,6 +69,7 @@ class SystemTrayFlyout(QFrame):
         # GPU vendor tile (tek kare simge) — grid içinde gösterilir
         self._gpu_tile = None  # QPushButton as square tile
         self._gpu_info = None
+        self._mail_tile = None
         self.gpu_card = self.grid_container  # backward compat alias
         # Keep legacy attrs for external code (title/sub/icon) as hidden no-op labels
         self.gpu_icon = QLabel(self)
@@ -84,6 +85,16 @@ class SystemTrayFlyout(QFrame):
         try:
             from src.vitre_shell.core.event_bus import bus
             bus.subscribe("gpu_updated", self._on_gpu_updated)
+            bus.subscribe("mail_tray_updated", self._on_mail_tray_updated)
+        except Exception:
+            pass
+
+        # Query initial mail status if service is already running
+        try:
+            from src.vitre_shell.services.mail_tray_service import get_mail_tray_service
+            _ms = get_mail_tray_service()
+            if _ms and _ms.is_available():
+                self._on_mail_tray_updated(_ms.get_status())
         except Exception:
             pass
 
@@ -124,8 +135,8 @@ class SystemTrayFlyout(QFrame):
             # Right-click opens driver manager via context menu
             btn.setContextMenuPolicy(Qt.CustomContextMenu)
             btn.customContextMenuRequested.connect(lambda pos: self._show_gpu_tile_menu(btn.mapToGlobal(pos)))
-            self.grid.addWidget(btn, 0, 0)
             self._gpu_tile = btn
+            self._reposition_tray_tiles()
         else:
             try:
                 self._gpu_tile.setIcon(SvgIconHelper.icon(icon_name, color, 22))
@@ -258,6 +269,111 @@ class SystemTrayFlyout(QFrame):
         except Exception:
             pass
 
+    def _reposition_tray_tiles(self):
+        tiles = [t for t in [self._gpu_tile, self._mail_tile] if t is not None]
+        for idx, tile in enumerate(tiles):
+            try:
+                self.grid.removeWidget(tile)
+            except Exception:
+                pass
+            r = idx // 4
+            c = idx % 4
+            self.grid.addWidget(tile, r, c)
+
+    def _ensure_mail_tile(self, unread_count: int, tooltip: str):
+        """Creates or updates the single square grid tile for Vitre Mail."""
+        if self._mail_tile is None:
+            btn = QPushButton(self.grid_container)
+            btn.setObjectName("trayGridTileMail")
+            btn.setFixedSize(52, 52)
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.setIcon(SvgIconHelper.icon("mail", "#38bdf8", 22))
+            btn.setIconSize(QSize(22, 22))
+            btn.setToolTip(tooltip or _("Vitre Mail"))
+            btn.setStyleSheet(
+                "QPushButton#trayGridTileMail { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; }"
+                "QPushButton#trayGridTileMail:hover { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.28); }"
+            )
+            btn.clicked.connect(self._open_mail_app)
+            btn.setContextMenuPolicy(Qt.CustomContextMenu)
+            btn.customContextMenuRequested.connect(lambda pos: self._show_mail_tile_menu(btn.mapToGlobal(pos)))
+            self._mail_tile = btn
+            self._reposition_tray_tiles()
+        else:
+            try:
+                self._mail_tile.setToolTip(tooltip or _("Vitre Mail"))
+            except Exception:
+                pass
+        self.empty_lbl.hide()
+        self.grid_container.show()
+
+    def _show_mail_tile_menu(self, global_pos):
+        try:
+            from src.vitre_shell.qvitre.menu import QVitreMenu
+            menu = QVitreMenu(theme=self.theme, parent=self)
+            menu.setAttribute(Qt.WA_DeleteOnClose, True)
+            menu.add_action(_("Vitre Mail'i Aç"), lambda: self._open_mail_app(), icon_name="mail")
+            menu.add_action(_("Yeni İleti Yaz"), lambda: self._open_mail_compose(), icon_name="edit")
+            menu.add_action(_("Postaları Kontrol Et"), lambda: self._trigger_check_mail(), icon_name="refresh")
+            menu.exec(global_pos)
+        except Exception:
+            pass
+
+    def _open_mail_compose(self):
+        try:
+            desk = self._find_desktop()
+            if desk is not None:
+                desk._hide_flyouts(animated=True)
+                def _launch():
+                    try:
+                        desk.bridge.launch_app("vitre-mail --compose")
+                    except Exception:
+                        pass
+                QTimer.singleShot(180, _launch)
+                return
+        except Exception:
+            pass
+        try:
+            self.bridge.launch_app("vitre-mail --compose")
+            self.hide()
+        except Exception:
+            pass
+
+    def _trigger_check_mail(self):
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("check_mail_requested")
+        except Exception:
+            pass
+
+    def _open_mail_app(self):
+        try:
+            desk = self._find_desktop()
+            if desk is not None:
+                desk._hide_flyouts(animated=True)
+                def _launch():
+                    try:
+                        desk.bridge.launch_app("vitre-mail")
+                    except Exception:
+                        pass
+                QTimer.singleShot(180, _launch)
+                return
+        except Exception:
+            pass
+        try:
+            self.bridge.launch_app("vitre-mail")
+            self.hide()
+        except Exception:
+            pass
+
+    def _on_mail_tray_updated(self, data):
+        try:
+            unread = data.get("unread", 0) if isinstance(data, dict) else 0
+            tip = data.get("tooltip", "Vitre Mail") if isinstance(data, dict) else "Vitre Mail"
+            self._ensure_mail_tile(unread, tip)
+        except Exception:
+            pass
+
     def retranslate_ui(self, *args):
         try:
             self.lbl_title.setText(_("System Tray"))
@@ -297,6 +413,8 @@ class SystemTrayFlyout(QFrame):
 
 
 class QuickTile(QPushButton):
+    long_pressed = Signal()
+
     def __init__(self, icon_name: str, title: str, subtitle: str, active: bool, theme, parent=None, cols: int = 2):
         super().__init__(parent)
         self.theme = theme
@@ -306,6 +424,14 @@ class QuickTile(QPushButton):
         self.active = active
         self.cols = cols
         self.setCursor(QCursor(Qt.PointingHandCursor))
+
+        # Long-press detection setup (450ms hold)
+        self._long_press_timer = QTimer(self)
+        self._long_press_timer.setSingleShot(True)
+        self._long_press_timer.setInterval(450)
+        self._long_press_timer.timeout.connect(self._on_long_press_timeout)
+        self._press_pos = QPoint()
+        self._long_press_triggered = False
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setAlignment(Qt.AlignCenter)
@@ -467,6 +593,57 @@ class QuickTile(QPushButton):
                 w.style().unpolish(w)
                 w.style().polish(w)
         self.update()
+
+    def _has_long_press_listener(self) -> bool:
+        if getattr(self, "_force_long_press", False):
+            return True
+        try:
+            mo = self.metaObject()
+            idx = mo.indexOfSignal("long_pressed()")
+            if idx >= 0 and self.isSignalConnected(mo.method(idx)):
+                return True
+        except Exception:
+            pass
+        return False
+
+    def _on_long_press_timeout(self):
+        self._long_press_triggered = True
+        self.setDown(False)
+        try:
+            from src.vitre_shell.services.audio import audio_service
+            audio_service.play_sound("click")
+        except Exception:
+            pass
+        self.long_pressed.emit()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self._has_long_press_listener():
+            self._long_press_triggered = False
+            self._press_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            self._long_press_timer.start(450)
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._long_press_timer.isActive():
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if (pos - self._press_pos).manhattanLength() > 10:
+                self._long_press_timer.stop()
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._long_press_timer.isActive():
+            self._long_press_timer.stop()
+        if self._long_press_triggered:
+            self._long_press_triggered = False
+            self.setDown(False)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def leaveEvent(self, event):
+        if self._long_press_timer.isActive():
+            self._long_press_timer.stop()
+        super().leaveEvent(event)
 
 
 
@@ -1455,11 +1632,31 @@ class MirrorSubPage(QuickSettingsSubPage):
         """)
         self.btn_copy.clicked.connect(self._on_copy_url)
         url_row.addWidget(self.btn_copy)
+
+        self.btn_open = QPushButton(_("Open in Browser"))
+        self.btn_open.setCursor(Qt.PointingHandCursor)
+        self.btn_open.setStyleSheet(f"""
+            QPushButton {{
+                background: {c_acc};
+                color: #ffffff;
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 6px;
+                padding: 5px 10px;
+                font-size: 11px;
+                font-weight: 600;
+            }}
+            QPushButton:hover {{
+                background: {c_acc_hover};
+            }}
+        """)
+        self.btn_open.clicked.connect(self._on_open_browser)
+        url_row.addWidget(self.btn_open)
+
         stream_layout.addLayout(url_row)
 
-        stream_info = QLabel("WebRTC • 60 FPS • 1080p")
-        stream_info.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
-        stream_layout.addWidget(stream_info)
+        self.stream_info = QLabel("MJPEG / WebRTC • 30 FPS • 1920x1080")
+        self.stream_info.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
+        stream_layout.addWidget(self.stream_info)
 
         self.content_layout.addWidget(self.stream_card)
 
@@ -1544,9 +1741,22 @@ class MirrorSubPage(QuickSettingsSubPage):
                 }}
             """)
             def _on_cast(btn=btn_cast, n=name):
+                from src.vitre_shell.services.mirror_service import mirror_service
                 if btn.text() == _("Connect"):
+                    if not mirror_service.is_active:
+                        self.flyout._toggle_mirror(force_state=True)
                     btn.setText(_("Connected"))
-                    btn.setStyleSheet(f"background: #10b981; color: #ffffff; border-radius: 5px; padding: 3px 8px; font-size: 10.5px;")
+                    btn.setStyleSheet("background: #10b981; color: #ffffff; border-radius: 5px; padding: 3px 8px; font-size: 10.5px;")
+                    try:
+                        from src.vitre_shell.core.event_bus import bus
+                        bus.emit("notification_popup", {
+                            "summary": _("Screen Mirroring"),
+                            "body": f"{n} " + _("connected to stream."),
+                            "icon": "screen_mirror",
+                            "timeout_ms": 3000
+                        })
+                    except Exception:
+                        pass
                 else:
                     btn.setText(_("Connect"))
                     btn.setStyleSheet(f"background: {c_acc}; color: #ffffff; border-radius: 5px; padding: 3px 8px; font-size: 10.5px;")
@@ -1563,18 +1773,32 @@ class MirrorSubPage(QuickSettingsSubPage):
         c_muted = getattr(self.theme, "text_muted", "#64748b")
         c_acc = getattr(self.theme, "accent", "#38bdf8")
 
-        self._mirror_on = getattr(self.flyout, "_mirror_enabled", False)
+        from src.vitre_shell.services.mirror_service import mirror_service
+        self._mirror_on = mirror_service.is_active or getattr(self.flyout, "_mirror_enabled", False)
+        url = mirror_service.stream_url
+        if url:
+            self.txt_url.setText(url)
+        elif not self.txt_url.text():
+            self.txt_url.setText(f"http://{mirror_service.local_ip}:8080")
+
         self.toggle.blockSignals(True)
         self.toggle.setChecked(self._mirror_on, animate=False)
         self.toggle.blockSignals(False)
 
         if self._mirror_on:
             self.status_icon.setPixmap(SvgIconHelper.pixmap("screen_mirror", c_acc, 22, fixed=True))
-            self.status_sub.setText("http://artan-desktop.local:8080")
-            self.status_badge.setText("● " + _("On"))
+            display_url = mirror_service.stream_url or self.txt_url.text()
+            self.status_sub.setText(display_url)
+            client_count = mirror_service.client_count
+            if client_count > 0:
+                self.status_badge.setText(f"● {client_count} " + _("Connected"))
+            else:
+                self.status_badge.setText("● " + _("On"))
             self.status_badge.setStyleSheet("font-size: 11px; font-weight: 600; color: #10b981; background: transparent; border: none;")
             self.stream_card.show()
             self.receivers_card.show()
+            res = mirror_service.resolution
+            self.stream_info.setText(f"MJPEG / WebRTC • 30 FPS • {res}")
         else:
             self.status_icon.setPixmap(SvgIconHelper.pixmap("screen_mirror", c_sec, 22, fixed=True))
             self.status_sub.setText(_("Off"))
@@ -1584,7 +1808,9 @@ class MirrorSubPage(QuickSettingsSubPage):
             self.receivers_card.show()
 
     def _on_toggle(self, checked):
-        self.flyout._toggle_mirror()
+        from src.vitre_shell.services.mirror_service import mirror_service
+        if checked != mirror_service.is_active:
+            self.flyout._toggle_mirror(force_state=checked)
         self.refresh_data()
 
     def _on_copy_url(self):
@@ -1596,8 +1822,19 @@ class MirrorSubPage(QuickSettingsSubPage):
         except Exception:
             pass
 
-    def set_state(self, mirror_on: bool):
+    def _on_open_browser(self):
+        try:
+            import webbrowser
+            url = self.txt_url.text()
+            if url:
+                webbrowser.open(url)
+        except Exception:
+            pass
+
+    def set_state(self, mirror_on: bool, url: str = ""):
         self._mirror_on = mirror_on
+        if url:
+            self.txt_url.setText(url)
         self.toggle.blockSignals(True)
         self.toggle.setChecked(mirror_on, animate=False)
         self.toggle.blockSignals(False)
@@ -1609,6 +1846,10 @@ class MirrorSubPage(QuickSettingsSubPage):
         self.status_title.setText(_("Screen Mirroring"))
         self.lbl_url_title.setText(_("Name broadcasted to other devices"))
         self.rec_header.setText(_("Other Devices"))
+        if hasattr(self, "btn_open"):
+            self.btn_open.setText(_("Open in Browser"))
+        if hasattr(self, "btn_copy"):
+            self.btn_copy.setText(_("Copy Output"))
 
 
 class QuickSettingsFlyout(QFrame):
@@ -1659,9 +1900,11 @@ class QuickSettingsFlyout(QFrame):
         # Initialize the 10 quick tiles
         self.tile_wifi = QuickTile("wifi", _("Wi-Fi"), "Artan Linux-Secure-5G", True, theme, self)
         self.tile_wifi.clicked.connect(lambda: self.show_subpage("wifi"))
+        self.tile_wifi.long_pressed.connect(self._toggle_wifi)
 
         self.tile_bt = QuickTile("bluetooth", _("Bluetooth"), _("On (2 Devices)"), True, theme, self)
         self.tile_bt.clicked.connect(lambda: self.show_subpage("bt"))
+        self.tile_bt.long_pressed.connect(self._toggle_bt)
 
         self.tile_airplane = QuickTile("airplane", _("Airplane Mode"), _("Off"), False, theme, self)
         self.tile_airplane.clicked.connect(self._toggle_airplane)
@@ -1679,9 +1922,13 @@ class QuickSettingsFlyout(QFrame):
 
         self.tile_hotspot = QuickTile("hotspot", _("Hotspot"), _("Off"), False, theme, self)
         self.tile_hotspot.clicked.connect(lambda: self.show_subpage("hotspot"))
+        self.tile_hotspot.long_pressed.connect(self._toggle_hotspot)
 
-        self.tile_mirror = QuickTile("screen_mirror", _("Screen Mirroring"), _("Off"), False, theme, self)
+        from src.vitre_shell.services.mirror_service import mirror_service
+        self._mirror_enabled = mirror_service.is_active
+        self.tile_mirror = QuickTile("screen_mirror", _("Screen Mirroring"), _("On") if self._mirror_enabled else _("Off"), self._mirror_enabled, theme, self)
         self.tile_mirror.clicked.connect(lambda: self.show_subpage("mirror"))
+        self.tile_mirror.long_pressed.connect(self._toggle_mirror)
 
         self.tile_rec = QuickTile("record", _("Screen Recording"), _("Off"), False, theme, self)
         self.tile_rec.clicked.connect(self._toggle_rec)
@@ -2026,10 +2273,20 @@ class QuickSettingsFlyout(QFrame):
         self.update()
 
     def _toggle_wifi(self):
+        new_active = not self.tile_wifi.active
+        self.tile_wifi.set_active(new_active, _("Connecting...") if new_active else _("Off"))
         self.bridge.toggle_wifi()
+        if hasattr(self, "subpage_wifi"):
+            from src.vitre_shell.services.network import network_service
+            self.subpage_wifi.set_state(network_service.wifi_enabled, network_service.ssid)
 
     def _toggle_bt(self):
+        new_active = not self.tile_bt.active
+        self.tile_bt.set_active(new_active, _("On") if new_active else _("Off"))
         self.bridge.toggle_bluetooth()
+        if hasattr(self, "subpage_bt"):
+            from src.vitre_shell.services.bluetooth import bluetooth_service
+            self.subpage_bt.set_state(bluetooth_service.is_enabled)
 
     def _toggle_airplane(self):
         new_act = not self.tile_airplane.active
@@ -2075,13 +2332,16 @@ class QuickSettingsFlyout(QFrame):
             network_service.toggle_hotspot(new_state)
 
     def _toggle_mirror(self, force_state: Optional[bool] = None):
-        if force_state is not None:
-            self._mirror_enabled = force_state
+        if hasattr(self.bridge, "toggle_mirror"):
+            new_state = self.bridge.toggle_mirror(force_state)
         else:
-            self._mirror_enabled = not getattr(self, "_mirror_enabled", False)
+            from src.vitre_shell.services.mirror_service import mirror_service
+            new_state = mirror_service.toggle(force_state)
+        self._mirror_enabled = new_state
         self.tile_mirror.set_active(self._mirror_enabled, _("On") if self._mirror_enabled else _("Off"))
         if hasattr(self, "subpage_mirror"):
-            self.subpage_mirror.set_state(self._mirror_enabled)
+            from src.vitre_shell.services.mirror_service import mirror_service
+            self.subpage_mirror.set_state(self._mirror_enabled, mirror_service.stream_url)
 
     def _toggle_rec(self):
         self._close_and_clear_blur()
@@ -2114,6 +2374,10 @@ class QuickSettingsFlyout(QFrame):
         bt = state.get("bluetooth", {})
         bt_on = bt.get("enabled", False)
 
+        mirror_data = state.get("mirror", {})
+        mirror_on = mirror_data.get("enabled", getattr(self, "_mirror_enabled", False))
+        mirror_url = mirror_data.get("url", "")
+
         aud = state.get("audio", {})
         vol = aud.get("volume", 65)
         muted = aud.get("muted", False)
@@ -2122,7 +2386,7 @@ class QuickSettingsFlyout(QFrame):
         bright = bright_data.get("value", bright_data.get("brightness", 80))
         night_on = bright_data.get("night_light", False)
 
-        sig = (wifi_on, ssid, bt_on, vol, muted, bright, night_on, hotspot_on, hotspot_ssid, airplane_on)
+        sig = (wifi_on, ssid, bt_on, vol, muted, bright, night_on, hotspot_on, hotspot_ssid, airplane_on, mirror_on)
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
@@ -2134,6 +2398,9 @@ class QuickSettingsFlyout(QFrame):
         self.tile_airplane.set_active(airplane_on, _("On") if airplane_on else _("Off"))
 
         self.tile_night.set_active(night_on, _("On") if night_on else _("Off"))
+
+        self._mirror_enabled = mirror_on
+        self.tile_mirror.set_active(mirror_on, _("On") if mirror_on else _("Off"))
 
         if hotspot_on:
             self.tile_hotspot.set_active(True, hotspot_ssid)
@@ -2159,6 +2426,8 @@ class QuickSettingsFlyout(QFrame):
             self.subpage_bt.set_state(bt_on)
         if hasattr(self, "subpage_hotspot"):
             self.subpage_hotspot.set_state(hotspot_on, hotspot_ssid, net.get("hotspot_password", ""))
+        if hasattr(self, "subpage_mirror"):
+            self.subpage_mirror.set_state(mirror_on, mirror_url)
 
     def showEvent(self, event):
         super().showEvent(event)
