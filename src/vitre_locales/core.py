@@ -19,162 +19,6 @@ DEFAULT_DOMAIN = "vitre"
 # Languages written right-to-left
 RTL_LANGUAGES = {"ar", "he", "fa", "ur"}
 
-# Backward compatibility: legacy Turkish keys mapped to standard English keys
-_LEGACY_KEY_ALIASES = {
-    "Ekran Kaydedici": "Screen Recorder",
-    "Gecikme:": "Delay:",
-    "Hafif": "Light",
-    "Yeni Cihaz Ara": "Search for Devices",
-    "Depolama": "Storage",
-    "Disk Yöneticisi": "Disk Manager",
-    "Yeni Birim": "New Partition",
-    "Bölümü Sil": "Delete Partition",
-    "Biçimlendir": "Format",
-    "Boyutlandır": "Resize",
-    "Bağla / Ayır": "Mount / Unmount",
-    "ISO Yazdır": "Flash ISO",
-    "Önyükleme Diski Oluştur": "Create Bootable USB",
-    # Vitre Mail Turkish keys
-    "Gelen Kutusu": "Inbox",
-    "Yıldızlı": "Starred",
-    "Gönderilenler": "Sent",
-    "Taslaklar": "Drafts",
-    "Arşiv": "Archive",
-    "İstenmeyen": "Spam",
-    "Çöp Kutusu": "Trash",
-    "Tüm Gelen Kutuları": "All Inboxes",
-    "Yeni E-posta": "New Mail",
-    "Yeni İleti": "New Message",
-    "Hesap ekle": "Add Account",
-    "Hesap Ekle": "Add Account",
-    "Hesabı Kaldır": "Remove Account",
-    "Hesapları Yönet": "Manage Accounts",
-    "Hesapları Yönet...": "Manage Accounts...",
-    "Hesap Seçenekleri": "Account Options",
-    "Yeni Hesap Ekle": "Add New Account",
-    "Kayıtlı E-posta Hesapları": "Registered Email Accounts",
-    "Yapılandırılmış e-posta hesaplarınızı görüntüleyin ve yönetin.": "View and manage your configured email accounts.",
-    "Kayıtlı hesap bulunamadı": "No registered accounts found",
-    "Tüm Klasörleri Yenile": "Refresh All Folders",
-    "'{email}' hesabını kaldırmak istediğinize emin misiniz?\nBu hesaba ait tüm yerel e-postalar kalıcı olarak silinecektir.": "Are you sure you want to remove '{email}'?\nAll local emails belonging to this account will be permanently deleted.",
-    "ileti": "messages",
-    "Kaldır": "Remove",
-    "Senkronize edildi": "Synced",
-    "Yenile (F5)": "Refresh (F5)",
-    "Postaları Kontrol Et": "Check Mail",
-    "E-postalarda ara...": "Search emails...",
-    "Tümü": "All",
-    "Okunmamış": "Unread",
-    "Ekli": "Has Attachment",
-    "Tümünü Okundu İşaretle": "Mark All as Read",
-    "Bu klasörde ileti yok": "No messages in this folder",
-    "Okunmadı Olarak İşaretle": "Mark as Unread",
-    "Okundu Olarak İşaretle": "Mark as Read",
-    "Yıldız Ekle": "Add Star",
-    "Yıldızı Kaldır": "Remove Star",
-    "Çöp Kutusuna Taşı": "Move to Trash",
-    "İstenmeyen Olarak İşaretle": "Report Spam",
-    "İş": "Work",
-    "Okul": "School",
-    "Dün": "Yesterday",
-    "Bugün": "Today",
-    "Bir E-posta Seçin": "Select an Email",
-    "Yeni E-posta Yaz": "Write New Email",
-    "Yanıtla": "Reply",
-    "Tümünü Yanıtla": "Reply All",
-    "İlet": "Forward",
-    "Yıldızla": "Star",
-    "Sil": "Delete",
-    "Daha Fazla": "More Actions",
-    "Hızlı yanıt yaz...": "Quick reply...",
-    "(Konu yok)": "(No Subject)",
-    "(Taslak)": "(Draft)",
-    "Kime": "To",
-    "Kime:": "To:",
-    "Kimden": "From",
-    "Kimden:": "From:",
-    "Tarih": "Date",
-    "Konu": "Subject",
-    "Konu:": "Subject:",
-    "Ekler": "Attachments",
-    "İndir": "Download",
-    "Eki Kaydet": "Save Attachment",
-    "İstenmeyen (Spam) Bildir": "Report as Spam",
-    "Orijinal İleti": "Original Message",
-    "Ben": "Me",
-    "Eksik Bilgi": "Missing Information",
-    "Lütfen en az bir alıcı e-posta adresi girin.": "Please enter at least one recipient email address.",
-    "Hesap Bulunamadı": "No Account Found",
-    "E-posta göndermek için lütfen önce bir hesap ekleyin.": "Please add an email account first to send emails.",
-    "Başarılı": "Success",
-    "başarıyla kaydedildi.": "successfully saved.",
-    "Hata": "Error",
-    "Vazgeç": "Discard",
-    "İptal": "Cancel",
-    "Taslak Olarak Kaydet": "Save as Draft",
-    "Gönder": "Send",
-    "Yeni E-posta - Vitre Mail": "New Email - Vitre Mail",
-    "Yeni E-posta Hesabı Ekle": "Add New Email Account",
-    "Kurmak istediğiniz posta sağlayıcısını seçin veya özel IMAP/SMTP yapılandırın.": "Select an email provider or configure custom IMAP/SMTP settings.",
-    "Görünen Ad (örn. Onur Kol)": "Display Name (e.g. Onur Kol)",
-    "E-posta Adresi (örn. adiniz@outlook.com)": "Email Address (e.g. yourname@outlook.com)",
-    "E-posta Adresi": "Email Address",
-    "Parola veya Uygulama Şifresi": "Password or App Password",
-    "▼ Gelişmiş Sunucu Ayarları (IMAP / SMTP)": "▼ Advanced Server Settings (IMAP / SMTP)",
-    "▲ Gelişmiş Sunucu Ayarları (IMAP / SMTP)": "▲ Advanced Server Settings (IMAP / SMTP)",
-    "Gelişmiş Sunucu Ayarları (IMAP / SMTP)": "Advanced Server Settings (IMAP / SMTP)",
-    "Gelen IMAP Sunucusu": "Incoming IMAP Server",
-    "Giden SMTP Sunucusu": "Outgoing SMTP Server",
-    "SSL / TLS Şifreleme Kullan": "Use SSL / TLS Encryption",
-    "Hesabı Ekle": "Add Account",
-    "Geçersiz E-posta": "Invalid Email",
-    "Lütfen geçerli bir e-posta adresi girin.": "Please enter a valid email address.",
-    "Hesap Eklendi": "Account Added",
-    "hesabı başarıyla eklendi ve senkronize edildi.": "account was successfully added and synchronized.",
-    "İş / Kurumsal": "Work / Corporate",
-    "Exchange / Kurumsal IMAP": "Exchange / Corporate IMAP",
-    "Okul / Üniversite": "School / University",
-    ".edu / .edu.tr Öğrenci & Akademik": ".edu / Academic Email",
-    "Diğer / Özel": "Other / Custom",
-    "Standart IMAP & SMTP": "Standard IMAP & SMTP",
-    "İş (Kurumsal)": "Work (Corporate)",
-    "Okul (Üniversite)": "School (University)",
-    "Diğer (IMAP/SMTP)": "Other (IMAP/SMTP)",
-    "E-posta": "Email",
-    "okunmamış ileti": "unread message",
-    "yeni": "new",
-    "Tüm iletiler okundu": "All messages read",
-    "Vitre Mail — Tüm iletiler okundu": "Vitre Mail — All messages read",
-    "Bilinmeyen Gönderen": "Unknown Sender",
-    "Sunucudan senkronize edilen ileti.": "Message synchronized from server.",
-    "Vitre Mail'e Hoş Geldiniz": "Welcome to Vitre Mail",
-    "Başlamak için lütfen bir e-posta hesabı ekleyin.": "Please add an email account to get started.",
-    "Henüz hesap eklenmedi": "No accounts added yet",
-    "Vitre Mail'i Aç": "Open Vitre Mail",
-    "İzinler": "Permissions",
-    "Uygulama İzinleri": "App Permissions",
-    "Uygulama Bildirimleri": "App Notifications",
-    "Uygulamaların masaüstü bildirimleri göndermesini yönetin": "Manage which applications are allowed to send desktop notifications",
-    "Yüklü uygulamaların sistem kaynaklarına ve donanımlara erişim izinlerini denetleyin": "Control access permissions for system resources and hardware per application",
-    "Donanım ve Gizlilik İzinleri": "Hardware & Privacy Permissions",
-    "Sistem ve Kaynak İzinleri": "System & Resource Permissions",
-    "Kamera": "Camera",
-    "Mikrofon": "Microphone",
-    "Konum": "Location",
-    "Dosyalar ve Depolama": "Files & Storage",
-    "Ağ ve İnternet": "Network & Internet",
-    "Arka Plan ve Sistem Tepsisi": "Background Execution & Tray",
-    "Ses Çalma": "Audio Playback",
-    "Tümüne İzin Ver": "Allow All",
-    "Tümünü Engelle": "Block All",
-    "Varsayılanlara Sıfırla": "Reset to Defaults",
-    "Özel İzinliler": "Special Permissions",
-    "Genel Masaüstü Bildirimleri": "Global Desktop Notifications",
-    "Sistem genelinde tüm masaüstü bildirim açılır pencerelerini açın veya kapatın": "Enable or disable all desktop notification popups system-wide",
-    "İzinler ve Bildirimler": "Permissions & Notifications",
-    "Bu uygulamanın masaüstü bildirim ayarlarını yapılandırın": "Configure desktop notification settings for this application",
-    "Donanım, depolama ve gizlilik erişim izinlerini yönetin": "Manage hardware, storage, and privacy access permissions",
-}
 
 
 class LocaleManager:
@@ -344,19 +188,20 @@ class LocaleManager:
         if not key:
             return ""
 
-        # Map legacy Turkish keys to standard English keys
-        key = _LEGACY_KEY_ALIASES.get(key, key)
+        table = CATALOG.get(self._lang, {})
 
-        trans = self._find_translation(self._lang)
-        result = trans.gettext(key)
-
-        # If gettext did not translate (returned original key), check built-in catalog
-        if result == key:
-            table = CATALOG.get(self._lang, {})
-            text = table.get(key)
-            if text is None:
-                text = CATALOG.get("en", {}).get(key, key)
-            result = text
+        # 1. Direct match in active Python catalog
+        if key in table:
+            result = table[key]
+        else:
+            # 2. Try GNU gettext with direct key
+            trans = self._find_translation(self._lang)
+            res = trans.gettext(key)
+            if res != key:
+                result = res
+            else:
+                # 3. Fallback to English catalog or key itself
+                result = CATALOG.get("en", {}).get(key, key)
 
         if kwargs:
             try:
@@ -365,6 +210,7 @@ class LocaleManager:
                 pass
 
         return result
+
 
     def ngettext(self, singular: str, plural: str, n: int, **kwargs: Any) -> str:
         """

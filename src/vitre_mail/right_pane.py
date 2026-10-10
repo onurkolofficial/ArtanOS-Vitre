@@ -77,7 +77,7 @@ class AttachmentChip(QFrame):
         dl_btn = QPushButton(self)
         dl_btn.setFixedSize(22, 22)
         dl_btn.setCursor(Qt.PointingHandCursor)
-        dl_btn.setToolTip(_("İndir"))
+        dl_btn.setToolTip(_("Download"))
         dl_btn.setIcon(SvgIconHelper.icon("download", color="#38bdf8", size=13))
         dl_btn.setIconSize(QSize(13, 13))
         dl_btn.setStyleSheet("""
@@ -127,7 +127,7 @@ class MailComposeView(QWidget):
         self.mode_icon.setStyleSheet("border: none; background: transparent;")
         top_bar.addWidget(self.mode_icon)
 
-        self.mode_title = QLabel(_("Yeni İleti"), self)
+        self.mode_title = QLabel(_("New Message"), self)
         self.mode_title.setStyleSheet("color: #ffffff; font-size: 16px; font-weight: 700; border: none; background: transparent;")
         top_bar.addWidget(self.mode_title, 1)
 
@@ -135,7 +135,7 @@ class MailComposeView(QWidget):
         self.close_btn = QPushButton("✕", self)
         self.close_btn.setFixedSize(26, 26)
         self.close_btn.setCursor(Qt.PointingHandCursor)
-        self.close_btn.setToolTip(_("Kapat"))
+        self.close_btn.setToolTip(_("Close"))
         self.close_btn.setStyleSheet("""
             QPushButton {
                 background: transparent;
@@ -176,7 +176,7 @@ class MailComposeView(QWidget):
         # Row 1: From (Kimden)
         from_row = QHBoxLayout()
         from_row.setSpacing(10)
-        lbl_from = QLabel(_("Kimden:"), form_frame)
+        lbl_from = QLabel(_("From:"), form_frame)
         lbl_from.setFixedWidth(52)
         lbl_from.setStyleSheet("color: #94a3b8; font-size: 12.5px; font-weight: 600;")
         from_row.addWidget(lbl_from)
@@ -200,14 +200,14 @@ class MailComposeView(QWidget):
         # Row 2: To (Kime) + CC/BCC toggles
         to_row = QHBoxLayout()
         to_row.setSpacing(10)
-        lbl_to = QLabel(_("Kime:"), form_frame)
+        lbl_to = QLabel(_("To:"), form_frame)
         lbl_to.setFixedWidth(52)
         lbl_to.setStyleSheet("color: #94a3b8; font-size: 12.5px; font-weight: 600;")
         to_row.addWidget(lbl_to)
 
         self.to_input = QLineEdit(form_frame)
         self.to_input.setFixedHeight(30)
-        self.to_input.setPlaceholderText(_("alici@ornek.com (virgülle ayırın)"))
+        self.to_input.setPlaceholderText(_("recipient@example.com (separated by commas)"))
         self.to_input.setStyleSheet(self._input_style())
         to_row.addWidget(self.to_input, 1)
 
@@ -264,14 +264,14 @@ class MailComposeView(QWidget):
         # Row 3: Subject (Konu)
         subj_row = QHBoxLayout()
         subj_row.setSpacing(10)
-        lbl_subj = QLabel(_("Konu:"), form_frame)
+        lbl_subj = QLabel(_("Subject:"), form_frame)
         lbl_subj.setFixedWidth(52)
         lbl_subj.setStyleSheet("color: #94a3b8; font-size: 12.5px; font-weight: 600;")
         subj_row.addWidget(lbl_subj)
 
         self.subject_input = QLineEdit(form_frame)
         self.subject_input.setFixedHeight(30)
-        self.subject_input.setPlaceholderText(_("Konu başlığı"))
+        self.subject_input.setPlaceholderText(_("Subject"))
         self.subject_input.setStyleSheet(self._input_style())
         subj_row.addWidget(self.subject_input, 1)
         form_layout.addLayout(subj_row)
@@ -292,15 +292,15 @@ class MailComposeView(QWidget):
         fmt_layout.setContentsMargins(8, 2, 8, 2)
         fmt_layout.setSpacing(4)
 
-        btn_bold = self._create_fmt_btn("bold", _("Kalın (Ctrl+B)"), self._fmt_bold)
-        btn_italic = self._create_fmt_btn("italic", _("İtalik (Ctrl+I)"), self._fmt_italic)
-        btn_underline = self._create_fmt_btn("underline", _("Altı Çizili (Ctrl+U)"), self._fmt_underline)
+        btn_bold = self._create_fmt_btn("bold", _("Bold (Ctrl+B)"), self._fmt_bold)
+        btn_italic = self._create_fmt_btn("italic", _("Italic (Ctrl+I)"), self._fmt_italic)
+        btn_underline = self._create_fmt_btn("underline", _("Underline (Ctrl+U)"), self._fmt_underline)
         fmt_layout.addWidget(btn_bold)
         fmt_layout.addWidget(btn_italic)
         fmt_layout.addWidget(btn_underline)
 
         fmt_layout.addSpacing(6)
-        btn_bullet = self._create_fmt_btn("list_bullet", _("Madde İşaretleri"), self._fmt_bullet)
+        btn_bullet = self._create_fmt_btn("list_bullet", _("Bullet List"), self._fmt_bullet)
         fmt_layout.addWidget(btn_bullet)
 
         fmt_layout.addSpacing(6)
@@ -320,7 +320,7 @@ class MailComposeView(QWidget):
 
         # 4. Message Editor Body
         self.editor = QTextEdit(self)
-        self.editor.setPlaceholderText(_("İletinizi buraya yazın..."))
+        self.editor.setPlaceholderText(_("Write your message here..."))
         self.editor.setStyleSheet("""
             QTextEdit {
                 background: rgba(255, 255, 255, 0.03);
@@ -343,7 +343,7 @@ class MailComposeView(QWidget):
         footer_layout.setSpacing(10)
 
         # Discard / Cancel
-        cancel_btn = QPushButton(_("Vazgeç"), self)
+        cancel_btn = QPushButton(_("Discard"), self)
         cancel_btn.setFixedHeight(36)
         cancel_btn.setCursor(Qt.PointingHandCursor)
         cancel_btn.setStyleSheet("""
@@ -366,7 +366,7 @@ class MailComposeView(QWidget):
         footer_layout.addStretch(1)
 
         # Save draft
-        draft_btn = QPushButton(_("Taslak Olarak Kaydet"), self)
+        draft_btn = QPushButton(_("Save as Draft"), self)
         draft_btn.setFixedHeight(36)
         draft_btn.setCursor(Qt.PointingHandCursor)
         draft_btn.setStyleSheet("""
@@ -415,7 +415,7 @@ class MailComposeView(QWidget):
         s_ic.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         s_ic.setStyleSheet("border: none; background: transparent;")
         s_layout.addWidget(s_ic)
-        s_txt = QLabel(_("Gönder"), send_btn)
+        s_txt = QLabel(_("Send"), send_btn)
         s_txt.setStyleSheet("color: #ffffff; font-weight: 700; font-size: 13px; border: none; background: transparent;")
         s_txt.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         s_layout.addWidget(s_txt)
@@ -583,7 +583,7 @@ class MailComposeView(QWidget):
         self.acc_combo.clear()
         accounts = self.storage.get_accounts()
         if not accounts:
-            self.acc_combo.addItem(_("Henüz hesap eklenmedi"), userData="")
+            self.acc_combo.addItem(_("No accounts added yet"), userData="")
             self.acc_combo.setEnabled(False)
         else:
             self.acc_combo.setEnabled(True)
@@ -610,23 +610,23 @@ class MailComposeView(QWidget):
             if not subj.startswith(prefix):
                 subj = f"{prefix}{subj}"
             self.subject_input.setText(subj)
-            self.mode_title.setText(_("İlet") if is_forward else _("Yanıtla"))
+            self.mode_title.setText(_("Forward") if is_forward else _("Reply"))
 
             if not is_forward:
                 self.to_input.setText(reply_to_msg.sender_email)
             else:
                 self.to_input.clear()
 
-            quote = f"\n\n--- {_('Orijinal İleti')} ---\n"
-            quote += f"{_('Kimden')}: {reply_to_msg.sender_name} <{reply_to_msg.sender_email}>\n"
-            quote += f"{_('Tarih')}: {reply_to_msg.formatted_full_date()}\n"
-            quote += f"{_('Konu')}: {reply_to_msg.subject}\n\n"
+            quote = f"\n\n--- {_('Original Message')} ---\n"
+            quote += f"{_('From')}: {reply_to_msg.sender_name} <{reply_to_msg.sender_email}>\n"
+            quote += f"{_('Date')}: {reply_to_msg.formatted_full_date()}\n"
+            quote += f"{_('Subject')}: {reply_to_msg.subject}\n\n"
             quote += reply_to_msg.body_text or ""
 
             self.editor.setPlainText(quote)
             self.editor.moveCursor(QTextCursor.Start)
         else:
-            self.mode_title.setText(_("Yeni İleti"))
+            self.mode_title.setText(_("New Message"))
             self.to_input.clear()
             self.subject_input.clear()
             self.editor.clear()
@@ -642,8 +642,8 @@ class MailComposeView(QWidget):
         if not recipients:
             QVitreAlert.warning(
                 parent=self,
-                title=_("Eksik Bilgi"),
-                message=_("Lütfen en az bir alıcı e-posta adresi girin."),
+                title=_("Missing Information"),
+                message=_("Please enter at least one recipient email address."),
                 theme=getattr(self, "theme", None)
             )
             self.to_input.setFocus()
@@ -654,8 +654,8 @@ class MailComposeView(QWidget):
         if not acc:
             QVitreAlert.warning(
                 parent=self,
-                title=_("Hesap Bulunamadı"),
-                message=_("E-posta göndermek için lütfen önce bir e-posta hesabı ekleyin."),
+                title=_("No Account Found"),
+                message=_("Please add an email account first to send emails."),
                 theme=getattr(self, "theme", None)
             )
             return
@@ -672,7 +672,7 @@ class MailComposeView(QWidget):
             recipient_email=recipients,
             cc=[c.strip() for c in self.cc_input.text().split(",") if c.strip()],
             bcc=[b.strip() for b in self.bcc_input.text().split(",") if b.strip()],
-            subject=self.subject_input.text().strip() or _("(Konu yok)"),
+            subject=self.subject_input.text().strip() or _("(No Subject)"),
             body_text=self.editor.toPlainText(),
             body_html=self.editor.toHtml(),
             is_read=True,
@@ -688,8 +688,8 @@ class MailComposeView(QWidget):
         if not acc:
             QVitreAlert.warning(
                 parent=self,
-                title=_("Hesap Bulunamadı"),
-                message=_("Taslak kaydetmek için lütfen önce bir e-posta hesabı ekleyin."),
+                title=_("No Account Found"),
+                message=_("Please add an email account first to save drafts."),
                 theme=getattr(self, "theme", None)
             )
             return
@@ -701,7 +701,7 @@ class MailComposeView(QWidget):
             sender_name=acc.name,
             sender_email=acc.email,
             recipient_email=self.to_input.text().strip(),
-            subject=self.subject_input.text().strip() or _("(Taslak)"),
+            subject=self.subject_input.text().strip() or _("(Draft)"),
             body_text=self.editor.toPlainText(),
             body_html=self.editor.toHtml(),
             is_read=True,
@@ -780,17 +780,17 @@ class MailContentPane(QFrame):
         ib_layout.addWidget(big_mail_icon)
         empty_layout.addWidget(icon_box, 0, Qt.AlignCenter)
 
-        self.empty_title = QLabel(_("Bir E-posta Seçin"), self.empty_widget)
+        self.empty_title = QLabel(_("Select an Email"), self.empty_widget)
         self.empty_title.setAlignment(Qt.AlignCenter)
         self.empty_title.setStyleSheet("color: #f8fafc; font-size: 18px; font-weight: 700; border: none; background: transparent;")
         empty_layout.addWidget(self.empty_title)
 
-        self.empty_desc = QLabel(_("İçeriği, ekleri ve yanıt seçeneklerini görüntülemek için\nsoldaki listeden bir iletiye tıklayın."), self.empty_widget)
+        self.empty_desc = QLabel(_("Click a message from the list on the left to view its content, attachments, and reply options."), self.empty_widget)
         self.empty_desc.setAlignment(Qt.AlignCenter)
         self.empty_desc.setStyleSheet("color: #94a3b8; font-size: 13px; line-height: 1.5; border: none; background: transparent;")
         empty_layout.addWidget(self.empty_desc)
 
-        self.empty_action_btn = QPushButton(_("Yeni E-posta Yaz"), self.empty_widget)
+        self.empty_action_btn = QPushButton(_("Write New Email"), self.empty_widget)
         self.empty_action_btn.setCursor(Qt.PointingHandCursor)
         self.empty_action_btn.setFixedHeight(36)
         self.empty_action_btn.setStyleSheet("""
@@ -833,17 +833,17 @@ class MailContentPane(QFrame):
         tb_layout.setSpacing(6)
 
         # Reply
-        self.reply_btn = self._create_tb_btn("reply", _("Yanıtla"))
+        self.reply_btn = self._create_tb_btn("reply", _("Reply"))
         self.reply_btn.clicked.connect(lambda: self._on_reply(False))
         tb_layout.addWidget(self.reply_btn)
 
         # Reply All
-        self.reply_all_btn = self._create_tb_btn("reply_all", _("Tümünü Yanıtla"))
+        self.reply_all_btn = self._create_tb_btn("reply_all", _("Reply All"))
         self.reply_all_btn.clicked.connect(lambda: self._on_reply(True))
         tb_layout.addWidget(self.reply_all_btn)
 
         # Forward
-        self.forward_btn = self._create_tb_btn("forward_mail", _("İlet"))
+        self.forward_btn = self._create_tb_btn("forward_mail", _("Forward"))
         self.forward_btn.clicked.connect(self._on_forward)
         tb_layout.addWidget(self.forward_btn)
 
@@ -854,24 +854,24 @@ class MailContentPane(QFrame):
         tb_layout.addWidget(sep1)
 
         # Star toggle
-        self.star_tb_btn = self._create_tb_btn("star", _("Yıldızla"))
+        self.star_tb_btn = self._create_tb_btn("star", _("Star"))
         self.star_tb_btn.clicked.connect(self._on_star)
         tb_layout.addWidget(self.star_tb_btn)
 
         # Archive
-        self.archive_btn = self._create_tb_btn("archive", _("Arşivle"))
+        self.archive_btn = self._create_tb_btn("archive", _("Archive"))
         self.archive_btn.clicked.connect(self._on_archive)
         tb_layout.addWidget(self.archive_btn)
 
         # Delete
-        self.delete_btn = self._create_tb_btn("trash", _("Sil"))
+        self.delete_btn = self._create_tb_btn("trash", _("Delete"))
         self.delete_btn.clicked.connect(self._on_delete)
         tb_layout.addWidget(self.delete_btn)
 
         tb_layout.addStretch(1)
 
         # More Actions (...)
-        self.more_btn = self._create_tb_btn("sliders", _("Daha Fazla"))
+        self.more_btn = self._create_tb_btn("sliders", _("More Actions"))
         self.more_btn.clicked.connect(self._show_more_menu)
         tb_layout.addWidget(self.more_btn)
 
@@ -1027,7 +1027,7 @@ class MailContentPane(QFrame):
         rb_layout.setSpacing(10)
 
         self.quick_input = QLineEdit(self.reply_bar)
-        self.quick_input.setPlaceholderText(_("Hızlı yanıt yaz..."))
+        self.quick_input.setPlaceholderText(_("Quick reply..."))
         self.quick_input.setStyleSheet("""
             QLineEdit {
                 background: rgba(255, 255, 255, 0.06);
@@ -1047,7 +1047,7 @@ class MailContentPane(QFrame):
         rb_layout.addWidget(self.quick_input, 1)
 
         # Quick Send Button
-        self.quick_send_btn = QPushButton(_("Yanıtla"), self.reply_bar)
+        self.quick_send_btn = QPushButton(_("Reply"), self.reply_bar)
         self.quick_send_btn.setCursor(Qt.PointingHandCursor)
         self.quick_send_btn.setFixedHeight(32)
         self.quick_send_btn.setStyleSheet("""
@@ -1118,13 +1118,13 @@ class MailContentPane(QFrame):
         self.empty_widget.setVisible(True)
         self.reader_widget.setVisible(False)
         if not self.storage.get_accounts():
-            self.empty_title.setText(_("Vitre Mail'e Hoş Geldiniz"))
-            self.empty_desc.setText(_("Başlamak için lütfen bir e-posta hesabı ekleyin."))
-            self.empty_action_btn.setText(_("Hesap Ekle"))
+            self.empty_title.setText(_("Welcome to Vitre Mail"))
+            self.empty_desc.setText(_("Please add an email account to get started."))
+            self.empty_action_btn.setText(_("Add Account"))
         else:
-            self.empty_title.setText(_("Bir E-posta Seçin"))
-            self.empty_desc.setText(_("İçeriği, ekleri ve yanıt seçeneklerini görüntülemek için\nsoldaki listeden bir iletiye tıklayın."))
-            self.empty_action_btn.setText(_("Yeni E-posta Yaz"))
+            self.empty_title.setText(_("Select an Email"))
+            self.empty_desc.setText(_("Click a message from the list on the left to view its content, attachments, and reply options."))
+            self.empty_action_btn.setText(_("Write New Email"))
 
     def set_message(self, message: Optional[MailMessage]):
         self.current_message = message
@@ -1137,12 +1137,12 @@ class MailContentPane(QFrame):
         self.reader_widget.setVisible(True)
 
         # Subject
-        self.subject_lbl.setText(message.subject or _("(Konu yok)"))
+        self.subject_lbl.setText(message.subject or _("(No Subject)"))
 
         # Sender Info
         self.sender_name_lbl.setText(message.sender_name or message.sender_email)
         self.sender_email_lbl.setText(f"<{message.sender_email}>")
-        self.to_lbl.setText(f"{_('Kime')}: {message.recipient_email}")
+        self.to_lbl.setText(f"{_('To')}: {message.recipient_email}")
         self.date_full_lbl.setText(message.formatted_full_date())
 
         # Account badge
@@ -1175,7 +1175,7 @@ class MailContentPane(QFrame):
             total_size = sum(a.size_bytes for a in message.attachments)
             total_str = f"{total_size / (1024*1024):.1f} MB" if total_size > 1024*1024 else f"{total_size / 1024:.0f} KB"
             # Using clean real bullet •
-            self.att_title_lbl.setText(f"📎 {_('Ekler')} ({len(message.attachments)} dosya • {total_str})")
+            self.att_title_lbl.setText(f"📎 {_('Attachments')} ({len(message.attachments)} dosya • {total_str})")
 
             for att in message.attachments:
                 chip = AttachmentChip(att, self.attachments_box)
@@ -1275,10 +1275,10 @@ class MailContentPane(QFrame):
             }
         """)
 
-        act_unread = menu.addAction(_("Okunmadı Olarak İşaretle"))
+        act_unread = menu.addAction(_("Mark as Unread"))
         act_unread.triggered.connect(self._mark_unread)
 
-        act_spam = menu.addAction(_("İstenmeyen (Spam) Bildir"))
+        act_spam = menu.addAction(_("Report as Spam"))
         act_spam.triggered.connect(self._mark_spam)
 
         menu.exec(QCursor.pos())
@@ -1294,21 +1294,21 @@ class MailContentPane(QFrame):
             self.archive_requested.emit(self.current_message.id)
 
     def _on_download_attachment(self, attachment: Attachment):
-        dest, _selected_filter = QFileDialog.getSaveFileName(self, _("Eki Kaydet"), attachment.name)
+        dest, _selected_filter = QFileDialog.getSaveFileName(self, _("Save Attachment"), attachment.name)
         if dest:
             try:
                 with open(dest, "wb") as f:
                     f.write(b"%PDF-1.4 simulated attachment file content\n" + b"x" * min(attachment.size_bytes, 1024))
                 QVitreAlert.information(
                     parent=self,
-                    title=_("Başarılı"),
-                    message=f"'{attachment.name}' {_('başarıyla kaydedildi.')}",
+                    title=_("Success"),
+                    message=f"'{attachment.name}' {_('successfully saved.')}",
                     theme=getattr(self, "theme", None)
                 )
             except Exception as e:
                 QVitreAlert.warning(
                     parent=self,
-                    title=_("Hata"),
+                    title=_("Error"),
                     message=str(e),
                     theme=getattr(self, "theme", None)
                 )

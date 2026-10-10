@@ -130,7 +130,7 @@ class MailCardWidget(QFrame):
         text_layout.addWidget(self.sender_label)
 
         # Middle row: Subject (ElidedLabel)
-        self.subject_label = ElidedLabel(self.message.subject or _("(Konu yok)"), self)
+        self.subject_label = ElidedLabel(self.message.subject or _("(No Subject)"), self)
         self.subject_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         text_layout.addWidget(self.subject_label)
 
@@ -241,10 +241,10 @@ class MailCardWidget(QFrame):
         elif "hotmail" in aid:
             return "Hotmail"
         elif "work" in aid:
-            return _("İş")
+            return _("Work")
         elif "school" in aid:
-            return _("Okul")
-        return _("E-posta")
+            return _("School")
+        return _("Email")
 
     def _update_star_icon(self):
         if self.message.is_starred:
@@ -311,24 +311,24 @@ class MailCardWidget(QFrame):
         if self.message.is_read:
             act_read = menu.addAction(
                 SvgIconHelper.icon("mail", color="#38bdf8", size=14),
-                _("Okunmadı Olarak İşaretle")
+                _("Mark as Unread")
             )
         else:
             act_read = menu.addAction(
                 SvgIconHelper.icon("mail_open", color="#94a3b8", size=14),
-                _("Okundu Olarak İşaretle")
+                _("Mark as Read")
             )
         act_read.triggered.connect(lambda: self.action_requested.emit("toggle_read", self.message.id))
 
         if self.message.is_starred:
             act_star = menu.addAction(
                 SvgIconHelper.icon("star", color="#94a3b8", size=14),
-                _("Yıldızı Kaldır")
+                _("Remove Star")
             )
         else:
             act_star = menu.addAction(
                 SvgIconHelper.icon("star_filled", color="#fbbf24", size=14),
-                _("Yıldız Ekle")
+                _("Add Star")
             )
         act_star.triggered.connect(lambda: self.action_requested.emit("toggle_star", self.message.id))
 
@@ -336,19 +336,19 @@ class MailCardWidget(QFrame):
 
         act_arch = menu.addAction(
             SvgIconHelper.icon("archive", color="#38bdf8", size=14),
-            _("Arşivle")
+            _("Archive")
         )
         act_arch.triggered.connect(lambda: self.action_requested.emit("archive", self.message.id))
 
         act_spam = menu.addAction(
             SvgIconHelper.icon("spam", color="#f59e0b", size=14),
-            _("İstenmeyen Olarak İşaretle")
+            _("Report Spam")
         )
         act_spam.triggered.connect(lambda: self.action_requested.emit("spam", self.message.id))
 
         act_trash = menu.addAction(
             SvgIconHelper.icon("trash", color="#ef4444", size=14),
-            _("Çöp Kutusuna Taşı")
+            _("Move to Trash")
         )
         act_trash.triggered.connect(lambda: self.action_requested.emit("trash", self.message.id))
 
@@ -396,7 +396,7 @@ class MailListPane(QFrame):
         # 1. Search Box
         self.search_input = QLineEdit(self)
         self.search_input.setFixedHeight(34)
-        self.search_input.setPlaceholderText(_("E-postalarda ara..."))
+        self.search_input.setPlaceholderText(_("Search emails..."))
         self.search_input.setStyleSheet("""
             QLineEdit {
                 background: rgba(255, 255, 255, 0.06);
@@ -429,10 +429,10 @@ class MailListPane(QFrame):
 
         self.filter_buttons: Dict[str, QPushButton] = {}
         filters_def = [
-            ("all", _("Tümü")),
-            ("unread", _("Okunmamış")),
-            ("starred", _("Yıldızlı")),
-            ("attachment", _("Ekli")),
+            ("all", _("All")),
+            ("unread", _("Unread")),
+            ("starred", _("Starred")),
+            ("attachment", _("Has Attachment")),
         ]
 
         for f_key, f_title in filters_def:
@@ -464,7 +464,7 @@ class MailListPane(QFrame):
         self.mark_read_btn = QPushButton(self)
         self.mark_read_btn.setFixedSize(26, 26)
         self.mark_read_btn.setCursor(Qt.PointingHandCursor)
-        self.mark_read_btn.setToolTip(_("Tümünü Okundu İşaretle"))
+        self.mark_read_btn.setToolTip(_("Mark All as Read"))
         self.mark_read_btn.setIcon(SvgIconHelper.icon("check", color="#94a3b8", size=13))
         self.mark_read_btn.setIconSize(QSize(13, 13))
         self.mark_read_btn.setStyleSheet("""
@@ -606,7 +606,7 @@ class MailListPane(QFrame):
         self.count_label.setText(_("{total} iletiden {unread} okunmamış", total=len(messages), unread=unread_count))
 
         if not messages:
-            empty_lbl = QLabel(_("Bu klasörde ileti yok"), self.list_container)
+            empty_lbl = QLabel(_("No messages in this folder"), self.list_container)
             empty_lbl.setAlignment(Qt.AlignCenter)
             empty_lbl.setStyleSheet("color: #64748b; font-size: 13px; padding: 40px 10px; border: none; background: transparent;")
             self.list_layout.insertWidget(0, empty_lbl)

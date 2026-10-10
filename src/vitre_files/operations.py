@@ -1101,6 +1101,7 @@ class FileOperations(QObject):
             "log": "vitre-notepad",
             "note": "vitre-notepad",
             "rst": "vitre-notepad",
+            "deb": "vitre-debinstaller",
         }
         if ext in DEFAULT_VITRE_EXT_MAP:
             return DEFAULT_VITRE_EXT_MAP[ext]
@@ -1252,7 +1253,7 @@ class FileOperations(QObject):
                                 break
                     except Exception:
                         pass
-                if desktop and hasattr(desktop, "open_embedded_app") and custom_target in ("vitre-photos", "vitre-notepad"):
+                if desktop and hasattr(desktop, "open_embedded_app") and custom_target in ("vitre-photos", "vitre-notepad", "vitre-debinstaller", "vitre-videos"):
                     if desktop.open_embedded_app(f"{custom_target} '{p_res}'"):
                         return True
 
@@ -1403,6 +1404,7 @@ class FileOperations(QObject):
             cand = parent / f"{stem}{suffix} ({counter}){ext}"
             if not cand.exists():
                 return cand
+            counter += 1
 
 
 def ensure_default_user_folders(base_path: Optional[Path] = None) -> dict:

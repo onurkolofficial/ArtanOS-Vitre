@@ -223,9 +223,9 @@ class VideosContentWidget(QWidget):
         logger.warning(f"Playback error: {err_string}")
         err_lower = (err_string or "").lower()
         if "moov" in err_lower or "formaterror" in err_lower or "cannot open" in err_lower or "could not open" in err_lower:
-            msg = _("Bu video dosyası bozuk, eksik indirilmiş veya desteklenmeyen bir biçim içeriyor.")
+            msg = _("This video file is corrupted, incomplete, or contains an unsupported format.")
         else:
-            msg = _("Video oynatılırken bir hata oluştu.")
+            msg = _("An error occurred while playing the video.")
         self.video_view.show_error(msg, detail=err_string)
 
     def _toggle_loop_mode(self):

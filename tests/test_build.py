@@ -28,6 +28,8 @@ class TestDebBuild(unittest.TestCase):
         names = [p["name"] for p in PACKAGES]
         self.assertEqual(len(names), len(set(names)), "Paket isimleri benzersiz olmalı")
         self.assertIn("vitre-desktop", names)
+        self.assertIn("vitre-clock", names)
+        self.assertIn("vitre-camera", names)
         for pkg in PACKAGES:
             for key in ("name", "section", "summary", "body", "depends", "files"):
                 self.assertIn(key, pkg, f"{pkg.get('name', '?')} paketinde '{key}' eksik")

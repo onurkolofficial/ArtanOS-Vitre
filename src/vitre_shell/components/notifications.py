@@ -100,8 +100,10 @@ class NotificationCard(QFrame):
         top_row.setContentsMargins(0, 0, 0, 0)
         top_row.setSpacing(6)
 
-        app_name = notif.get("app_name", "Artan Linux")
+        app_name = _(notif.get("app_name", "Artan Linux")) if notif.get("app_name") else _("Artan Linux")
         time_str = notif.get("time_str", "")
+        if time_str in ("Just now", "Şimdi", ""):
+            time_str = _("Just now")
         top_text = f"{app_name}" + (f"  ·  {time_str}" if time_str else "")
         self.lbl_top = QLabel(top_text)
         self.lbl_top.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11px; font-weight: 600; background: transparent;")
@@ -197,7 +199,7 @@ class NotificationCard(QFrame):
         content_layout.addLayout(top_row)
 
         # Summary title
-        summary = notif.get("summary", "")
+        summary = _(notif.get("summary", "")) if notif.get("summary") else ""
         self.lbl_summary = QLabel(summary)
         self.lbl_summary.setStyleSheet(f"color: {theme.text}; font-size: 13px; font-weight: 700; background: transparent;")
         self.lbl_summary.setWordWrap(True)
@@ -254,7 +256,7 @@ class NotificationCard(QFrame):
             # Body text
             body = notif.get("body", "")
             if body:
-                self.lbl_body = QLabel(body)
+                self.lbl_body = QLabel(_(body))
                 self.lbl_body.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11.5px; background: transparent;")
                 self.lbl_body.setWordWrap(True)
                 content_layout.addWidget(self.lbl_body)
@@ -396,6 +398,31 @@ class NotificationCard(QFrame):
             self.dismissed.emit(self.nid)
         super().mousePressEvent(event)
 
+    def retranslate_ui(self):
+        try:
+            app_name = _(self.notif.get("app_name", "Artan Linux")) if self.notif.get("app_name") else _("Artan Linux")
+            time_str = self.notif.get("time_str", "")
+            if time_str in ("Just now", "Şimdi", ""):
+                time_str = _("Just now")
+            top_text = f"{app_name}" + (f"  ·  {time_str}" if time_str else "")
+            self.lbl_top.setText(top_text)
+
+            summary = self.notif.get("summary", "")
+            if summary:
+                self.lbl_summary.setText(_(summary))
+
+            if self.lbl_body is not None:
+                body = self.notif.get("body", "")
+                if body:
+                    self.lbl_body.setText(_(body))
+
+            if self.btn_pause_resume:
+                self._update_pause_resume_button_state()
+            if self.btn_cancel:
+                self.btn_cancel.setToolTip(_("Cancel"))
+        except Exception:
+            pass
+
 
 class NotificationStack(QWidget):
     def __init__(self, bridge, theme, parent=None):
@@ -414,6 +441,12 @@ class NotificationStack(QWidget):
 
         self.cards = {}
         self.hide()
+
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self.retranslate_ui)
+        except Exception:
+            pass
 
     def add(self, notif: dict):
         desk = self.parentWidget()
@@ -589,3 +622,13 @@ class NotificationStack(QWidget):
                 print(f"[NotificationStack] _update_geometry inner error: {e}")
             except Exception:
                 pass
+
+    def retranslate_ui(self):
+        try:
+            for card in self.cards.values():
+                if hasattr(card, "retranslate_ui"):
+                    card.retranslate_ui()
+            self._update_geometry()
+        except Exception:
+            pass
+

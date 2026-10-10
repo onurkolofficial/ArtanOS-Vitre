@@ -110,9 +110,9 @@ class MailTrayService(QObject):
             accounts = self.storage.get_accounts()
 
             if unread_total > 0:
-                tip = f"{_('Vitre Mail')} — {unread_total} {_('okunmamış ileti')}"
+                tip = f"{_('Vitre Mail')} — {unread_total} {_('unread message')}"
             else:
-                tip = f"{_('Vitre Mail')} — {_('Tüm iletiler okundu')}"
+                tip = f"{_('Vitre Mail')} — {_('All messages read')}"
 
             status = {
                 "unread": unread_total,
@@ -151,8 +151,8 @@ class MailTrayService(QObject):
         """Dispatches native desktop notification when a new email arrives."""
         try:
             self._last_notified_mail_id = mail.id
-            summary = mail.subject or _("(Konu yok)")
-            sender = mail.sender_name or mail.sender_email or _("Bilinmeyen Gönderen")
+            summary = mail.subject or _("(No Subject)")
+            sender = mail.sender_name or mail.sender_email or _("Unknown Sender")
             snippet = mail.snippet or (mail.body_text[:90] if mail.body_text else "")
             body = f"{sender}: {snippet}" if snippet else sender
 

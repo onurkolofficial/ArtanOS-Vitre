@@ -7,6 +7,7 @@ import time
 import logging
 from typing import List, Dict, Any, Optional
 from ..core.event_bus import bus
+from src.vitre_shell.i18n import _
 
 logger = logging.getLogger("Artan Linux.Notifications")
 
@@ -88,7 +89,7 @@ class NotificationService:
 
         notif = {
             "id": nid,
-            "app_name": app_name or "Sistem",
+            "app_name": app_name or _("System"),
             "summary": summary,
             "body": body,
             "icon": icon or "preferences-system-notifications",

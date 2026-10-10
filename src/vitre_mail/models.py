@@ -26,11 +26,11 @@ class AccountType:
             cls.OUTLOOK: "Outlook",
             cls.GMAIL: "Gmail",
             cls.HOTMAIL: "Hotmail",
-            cls.WORK: _("İş (Kurumsal)"),
-            cls.SCHOOL: _("Okul (Üniversite)"),
-            cls.OTHER: _("Diğer (IMAP/SMTP)"),
+            cls.WORK: _("Work (Corporate)"),
+            cls.SCHOOL: _("School (University)"),
+            cls.OTHER: _("Other (IMAP/SMTP)"),
         }
-        return names.get(acc_type, _("E-posta"))
+        return names.get(acc_type, _("Email"))
 
     @classmethod
     def get_color(cls, acc_type: str) -> str:
@@ -71,13 +71,13 @@ class FolderType:
     @classmethod
     def get_display_name(cls, folder: str) -> str:
         names = {
-            cls.INBOX: _("Gelen Kutusu"),
-            cls.STARRED: _("Yıldızlı"),
-            cls.SENT: _("Gönderilenler"),
-            cls.DRAFTS: _("Taslaklar"),
-            cls.ARCHIVE: _("Arşiv"),
-            cls.SPAM: _("İstenmeyen"),
-            cls.TRASH: _("Çöp Kutusu"),
+            cls.INBOX: _("Inbox"),
+            cls.STARRED: _("Starred"),
+            cls.SENT: _("Sent"),
+            cls.DRAFTS: _("Drafts"),
+            cls.ARCHIVE: _("Archive"),
+            cls.SPAM: _("Spam"),
+            cls.TRASH: _("Trash"),
         }
         return names.get(folder, folder.capitalize())
 
@@ -200,7 +200,7 @@ class MailMessage:
             # Yesterday
             delta = now.date() - msg_dt.date()
             if delta.days == 1:
-                return f"{_('Dün')} {msg_dt.strftime('%H:%M')}"
+                return f"{_('Yesterday')} {msg_dt.strftime('%H:%M')}"
 
             # Try Qt locale for accurate multilingual formatting
             try:

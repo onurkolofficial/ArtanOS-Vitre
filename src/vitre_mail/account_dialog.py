@@ -173,7 +173,7 @@ class AddAccountDialog(QVitreDialog):
 
     def __init__(self, storage: MailStorage, parent=None):
         super().__init__(
-            title=_("Yeni E-posta Hesabı Ekle"),
+            title=_("Add New Email Account"),
             icon_name="mail",
             parent=parent,
             modal=True
@@ -193,7 +193,7 @@ class AddAccountDialog(QVitreDialog):
         self.content_layout.setSpacing(12)
 
         # Subtitle
-        sub_lbl = QLabel(_("Kurmak istediğiniz posta sağlayıcısını seçin veya özel IMAP/SMTP yapılandırın."), self.content_widget)
+        sub_lbl = QLabel(_("Select an email provider or configure custom IMAP/SMTP settings."), self.content_widget)
         sub_lbl.setStyleSheet("color: #94a3b8; font-size: 12px; background: transparent; border: none;")
         self.content_layout.addWidget(sub_lbl)
 
@@ -213,7 +213,7 @@ class AddAccountDialog(QVitreDialog):
 
         for p_key, row, col in presets_list:
             info = self.PRESETS[p_key]
-            card = ProviderCard(p_key, info["name"], info["sub"], info["color"], info["icon"], self.content_widget)
+            card = ProviderCard(p_key, _(info["name"]), _(info["sub"]), info["color"], info["icon"], self.content_widget)
             card.clicked.connect(lambda checked=False, k=p_key: self._select_preset(k))
             self.provider_cards[p_key] = card
             grid.addWidget(card, row, col)
@@ -236,14 +236,14 @@ class AddAccountDialog(QVitreDialog):
         # Name
         self.name_input = QLineEdit(form_frame)
         self.name_input.setFixedHeight(38)
-        self.name_input.setPlaceholderText(_("Görünen Ad (örn. Onur Kol)"))
+        self.name_input.setPlaceholderText(_("Display Name (e.g. Onur Kol)"))
         self.name_input.setStyleSheet(self._input_style())
         form_layout.addWidget(self.name_input)
 
         # Email
         self.email_input = QLineEdit(form_frame)
         self.email_input.setFixedHeight(38)
-        self.email_input.setPlaceholderText(_("E-posta Adresi (örn. adiniz@outlook.com)"))
+        self.email_input.setPlaceholderText(_("Email Address (e.g. yourname@outlook.com)"))
         self.email_input.setStyleSheet(self._input_style())
         form_layout.addWidget(self.email_input)
 
@@ -251,12 +251,12 @@ class AddAccountDialog(QVitreDialog):
         self.pwd_input = QLineEdit(form_frame)
         self.pwd_input.setFixedHeight(38)
         self.pwd_input.setEchoMode(QLineEdit.Password)
-        self.pwd_input.setPlaceholderText(_("Parola veya Uygulama Şifresi"))
+        self.pwd_input.setPlaceholderText(_("Password or App Password"))
         self.pwd_input.setStyleSheet(self._input_style())
         form_layout.addWidget(self.pwd_input)
 
         # Advanced Toggle Button
-        self.adv_btn = QPushButton(_("▼ Gelişmiş Sunucu Ayarları (IMAP / SMTP)"), form_frame)
+        self.adv_btn = QPushButton(f"▼ {_('Advanced Server Settings (IMAP / SMTP)')}", form_frame)
         self.adv_btn.setCursor(Qt.PointingHandCursor)
         self.adv_btn.setStyleSheet("""
             QPushButton {
@@ -286,7 +286,7 @@ class AddAccountDialog(QVitreDialog):
         in_row.setSpacing(8)
         self.in_host = QLineEdit(self.adv_box)
         self.in_host.setFixedHeight(38)
-        self.in_host.setPlaceholderText(_("Gelen IMAP Sunucusu"))
+        self.in_host.setPlaceholderText(_("Incoming IMAP Server"))
         self.in_host.setStyleSheet(self._input_style())
         in_row.addWidget(self.in_host, 1)
 
@@ -303,7 +303,7 @@ class AddAccountDialog(QVitreDialog):
         out_row.setSpacing(8)
         self.out_host = QLineEdit(self.adv_box)
         self.out_host.setFixedHeight(38)
-        self.out_host.setPlaceholderText(_("Giden SMTP Sunucusu"))
+        self.out_host.setPlaceholderText(_("Outgoing SMTP Server"))
         self.out_host.setStyleSheet(self._input_style())
         out_row.addWidget(self.out_host, 1)
 
@@ -316,7 +316,7 @@ class AddAccountDialog(QVitreDialog):
         adv_layout.addLayout(out_row)
 
         # SSL
-        self.ssl_cb = QCheckBox(_("SSL / TLS Şifreleme Kullan"), self.adv_box)
+        self.ssl_cb = QCheckBox(_("Use SSL / TLS Encryption"), self.adv_box)
         self.ssl_cb.setChecked(True)
         self.ssl_cb.setStyleSheet("color: #cbd5e1; font-size: 11.5px; background: transparent; border: none;")
         adv_layout.addWidget(self.ssl_cb)
@@ -331,7 +331,7 @@ class AddAccountDialog(QVitreDialog):
         footer.setSpacing(10)
         footer.setContentsMargins(0, 4, 0, 0)
 
-        cancel_btn = QPushButton(_("İptal"), self.content_widget)
+        cancel_btn = QPushButton(_("Cancel"), self.content_widget)
         cancel_btn.setFixedHeight(36)
         cancel_btn.setCursor(Qt.PointingHandCursor)
         cancel_btn.setStyleSheet("""
@@ -354,7 +354,7 @@ class AddAccountDialog(QVitreDialog):
 
         footer.addStretch(1)
 
-        save_btn = QPushButton(_("Hesabı Ekle"), self.content_widget)
+        save_btn = QPushButton(_("Add Account"), self.content_widget)
         save_btn.setFixedHeight(36)
         save_btn.setCursor(Qt.PointingHandCursor)
         save_btn.setStyleSheet("""
@@ -455,34 +455,64 @@ class AddAccountDialog(QVitreDialog):
             card.set_selected(k == preset_key)
 
         info = self.PRESETS.get(preset_key, self.PRESETS[AccountType.OTHER])
-        self.in_host.setText(info["incoming"])
+
+        from src.vitre_locales import get_language
+        is_tr = (get_language() == "tr")
+
+        in_host = info["incoming"]
+        out_host = info["outgoing"]
+        if not is_tr:
+            in_host = (
+                in_host.replace("mail.sirket.com", "mail.company.com")
+                .replace("posta.universite.edu.tr", "mail.university.edu")
+                .replace("mail.ornek.com", "mail.example.com")
+            )
+            out_host = (
+                out_host.replace("smtp.sirket.com", "smtp.company.com")
+                .replace("smtp.universite.edu.tr", "smtp.university.edu")
+                .replace("smtp.ornek.com", "smtp.example.com")
+            )
+
+        self.in_host.setText(in_host)
         self.in_port.setText(str(info["in_port"]))
-        self.out_host.setText(info["outgoing"])
+        self.out_host.setText(out_host)
         self.out_port.setText(str(info["out_port"]))
 
         # Email placeholder hint
-        hint = {
-            AccountType.OUTLOOK: "ornek@outlook.com",
-            AccountType.GMAIL: "ornek@gmail.com",
-            AccountType.HOTMAIL: "ornek@hotmail.com",
-            AccountType.WORK: "ad.soyad@sirketiniz.com",
-            AccountType.SCHOOL: "ogrenci@universite.edu.tr",
-        }.get(preset_key, "adiniz@alanadiniz.com")
-        self.email_input.setPlaceholderText(f"{_('E-posta Adresi')} (örn. {hint})")
+        if is_tr:
+            hint = {
+                AccountType.OUTLOOK: "ornek@outlook.com",
+                AccountType.GMAIL: "ornek@gmail.com",
+                AccountType.HOTMAIL: "ornek@hotmail.com",
+                AccountType.WORK: "ad.soyad@sirketiniz.com",
+                AccountType.SCHOOL: "ogrenci@universite.edu.tr",
+            }.get(preset_key, "adiniz@alanadiniz.com")
+            eg_text = "örn."
+        else:
+            hint = {
+                AccountType.OUTLOOK: "user@outlook.com",
+                AccountType.GMAIL: "user@gmail.com",
+                AccountType.HOTMAIL: "user@hotmail.com",
+                AccountType.WORK: "user@company.com",
+                AccountType.SCHOOL: "student@university.edu",
+            }.get(preset_key, "user@example.com")
+            eg_text = "e.g."
+
+        self.email_input.setPlaceholderText(f"{_('Email Address')} ({eg_text} {hint})")
 
     def _toggle_advanced(self):
         vis = not self.adv_box.isVisible()
         self.adv_box.setVisible(vis)
         arrow = "▲" if vis else "▼"
-        self.adv_btn.setText(f"{arrow} {_('Gelişmiş Sunucu Ayarları (IMAP / SMTP)')}")
+        self.adv_btn.setText(f"{arrow} {_('Advanced Server Settings (IMAP / SMTP)')}")
 
     def _save_account(self):
         email = self.email_input.text().strip()
         if not email or "@" not in email:
             QVitreAlert.warning(
                 parent=self,
-                title=_("Geçersiz E-posta"),
-                message=_("Lütfen geçerli bir e-posta adresi girin."),
+                title=_("Invalid Email"),
+                message=_("Please enter a valid email address."),
                 theme=self.theme
             )
             self.email_input.setFocus()
@@ -517,8 +547,8 @@ class AddAccountDialog(QVitreDialog):
         self.account_added.emit(saved)
         alert = QVitreAlert.information(
             parent=self,
-            title=_("Hesap Eklendi"),
-            message=f"'{saved.email}' {_('hesabı başarıyla eklendi ve senkronize edildi.')}",
+            title=_("Account Added"),
+            message=f"'{saved.email}' {_('account was successfully added and synchronized.')}",
             theme=self.theme
         )
         alert.accepted.connect(self.accept)
@@ -535,7 +565,7 @@ class ManageAccountsDialog(QVitreDialog):
 
     def __init__(self, storage: MailStorage, parent=None):
         super().__init__(
-            title=_("Hesapları Yönet"),
+            title=_("Manage Accounts"),
             icon_name="settings",
             parent=parent,
             modal=True
@@ -552,7 +582,7 @@ class ManageAccountsDialog(QVitreDialog):
         self.content_layout.setSpacing(12)
 
         # Subtitle
-        sub_lbl = QLabel(_("Yapılandırılmış e-posta hesaplarınızı görüntüleyin ve yönetin."), self.content_widget)
+        sub_lbl = QLabel(_("View and manage your configured email accounts."), self.content_widget)
         sub_lbl.setStyleSheet("color: #94a3b8; font-size: 12px; background: transparent; border: none;")
         self.content_layout.addWidget(sub_lbl)
 
@@ -620,7 +650,7 @@ class ManageAccountsDialog(QVitreDialog):
         add_ic.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         add_ic.setStyleSheet("border: none; background: transparent;")
         add_b_lay.addWidget(add_ic)
-        add_lbl = QLabel(_("Yeni Hesap Ekle"), self.add_btn)
+        add_lbl = QLabel(_("Add New Account"), self.add_btn)
         add_lbl.setStyleSheet("color: inherit; font-size: 12.5px; font-weight: 600; border: none; background: transparent;")
         add_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         add_b_lay.addWidget(add_lbl)
@@ -631,7 +661,7 @@ class ManageAccountsDialog(QVitreDialog):
         footer.addStretch(1)
 
         # "Kapat" button
-        close_btn = QPushButton(_("Kapat"), self.content_widget)
+        close_btn = QPushButton(_("Close"), self.content_widget)
         close_btn.setFixedHeight(36)
         close_btn.setCursor(Qt.PointingHandCursor)
         close_btn.setStyleSheet("""
@@ -676,7 +706,7 @@ class ManageAccountsDialog(QVitreDialog):
             ic.setStyleSheet("border: none; background: transparent;")
             eb_lay.addWidget(ic)
 
-            lbl = QLabel(_("Kayıtlı hesap bulunamadı"), empty_box)
+            lbl = QLabel(_("No registered accounts found"), empty_box)
             lbl.setAlignment(Qt.AlignCenter)
             lbl.setStyleSheet("color: #94a3b8; font-size: 13px; font-weight: 600; border: none; background: transparent;")
             eb_lay.addWidget(lbl)
@@ -752,7 +782,7 @@ class ManageAccountsDialog(QVitreDialog):
 
         # Email and message count
         msg_count = len(self.storage.get_messages(account_id=acc.id))
-        sub_text = f"{acc.email}  •  {msg_count} {_('ileti')}"
+        sub_text = f"{acc.email}  •  {msg_count} {_('messages')}"
         sub_lbl = QLabel(sub_text, card)
         sub_lbl.setStyleSheet("color: #94a3b8; font-size: 11.5px; background: transparent; border: none;")
         txt_box.addWidget(sub_lbl)
@@ -763,7 +793,7 @@ class ManageAccountsDialog(QVitreDialog):
         remove_btn = QPushButton(card)
         remove_btn.setCursor(Qt.PointingHandCursor)
         remove_btn.setFixedHeight(32)
-        remove_btn.setToolTip(_("Hesabı Kaldır"))
+        remove_btn.setToolTip(_("Remove Account"))
         remove_btn.setStyleSheet("""
             QPushButton {
                 background: rgba(239, 68, 68, 0.1);
@@ -793,7 +823,7 @@ class ManageAccountsDialog(QVitreDialog):
         r_icon.setStyleSheet("border: none; background: transparent;")
         r_lay.addWidget(r_icon)
 
-        r_text = QLabel(_("Kaldır"), remove_btn)
+        r_text = QLabel(_("Remove"), remove_btn)
         r_text.setStyleSheet("color: inherit; font-size: 12px; font-weight: 600; border: none; background: transparent;")
         r_text.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         r_lay.addWidget(r_text)
@@ -806,9 +836,9 @@ class ManageAccountsDialog(QVitreDialog):
     def _confirm_and_remove(self, account: Account):
         alert = QVitreAlert.question(
             parent=self,
-            title=_("Hesabı Kaldır"),
-            message=_("'{email}' hesabını kaldırmak istediğinize emin misiniz?\nBu hesaba ait tüm yerel e-postalar kalıcı olarak silinecektir.").format(email=account.email),
-            ok_text=_("Kaldır"),
+            title=_("Remove Account"),
+            message=_("Are you sure you want to remove '{email}'?\nAll local emails belonging to this account will be permanently deleted.").format(email=account.email),
+            ok_text=_("Remove"),
             danger=True,
         )
         def _do_remove():

@@ -28,14 +28,24 @@ class PartitionTableView(QTableWidget):
         super().__init__(parent)
         self.setColumnCount(7)
         self.setHorizontalHeaderLabels([
-            _("Aygıt"), _("Etiket"), _("Dosya Sistemi"),
-            _("Boyut"), _("Kullanım"), _("Bağlama Noktası"), _("Durum")
+            _("Device"), _("Label"), _("File System"),
+            _("Size"), _("Usage"), _("Mount Point"), _("Status")
         ])
 
         self._partitions: List[Partition] = []
         self._init_ui()
 
+    def retranslate_ui(self):
+        """Updates header labels and row contents when language changes."""
+        self.setHorizontalHeaderLabels([
+            _("Device"), _("Label"), _("File System"),
+            _("Size"), _("Usage"), _("Mount Point"), _("Status")
+        ])
+        if hasattr(self, "_current_drive") and self._current_drive:
+            self.set_drive(self._current_drive, getattr(self, "_current_selected_partition", None))
+
     def _init_ui(self):
+
         self.setShowGrid(False)
         self.setAlternatingRowColors(True)
         self.setSelectionBehavior(QTableWidget.SelectRows)
@@ -90,6 +100,8 @@ class PartitionTableView(QTableWidget):
 
     def set_drive(self, drive: Optional[DiskDrive], selected_partition: Optional[Partition] = None):
         """Populates the table with partitions from the given drive."""
+        self._current_drive = drive
+        self._current_selected_partition = selected_partition
         self.clearContents()
         if not drive:
             self.setRowCount(0)
@@ -102,7 +114,7 @@ class PartitionTableView(QTableWidget):
         selected_row = -1
         for row, p in enumerate(self._partitions):
             # 0. Device name
-            dev_text = p.path or p.name if not p.is_unallocated else _("Ayrılmamış")
+            dev_text = p.path or p.name if not p.is_unallocated else _("Unallocated")
             item_dev = QTableWidgetItem(dev_text)
             item_dev.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             if p.is_unallocated:
@@ -126,7 +138,7 @@ class PartitionTableView(QTableWidget):
 
             # 4. Usage
             if p.is_unallocated:
-                usage_str = _("Boş")
+                usage_str = _("Free")
             else:
                 usage_str = f"{p.display_used} ({p.usage_percent:.0f}%)"
             item_usage = QTableWidgetItem(usage_str)
@@ -141,14 +153,14 @@ class PartitionTableView(QTableWidget):
             # 6. Status / Flags
             flags = []
             if p.is_system:
-                flags.append("Sistem")
+                flags.append(_("System"))
             if p.is_boot:
-                flags.append("Önyükleme")
+                flags.append(_("Boot"))
             if p.is_mounted:
-                flags.append("Bağlı")
+                flags.append(_("Connected"))
             if p.read_only:
-                flags.append("Salt Okunur")
-            status_text = ", ".join(flags) if flags else ("Ayrılmamış" if p.is_unallocated else "Hazır")
+                flags.append(_("Read-Only"))
+            status_text = ", ".join(flags) if flags else (_("Unallocated") if p.is_unallocated else _("Ready"))
             item_stat = QTableWidgetItem(status_text)
             item_stat.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             self.setItem(row, 6, item_stat)
@@ -199,22 +211,22 @@ class PartitionTableView(QTableWidget):
         """)
 
         if part.is_unallocated:
-            act_new = menu.addAction(_("Yeni Birim Oluştur..."))
+            act_new = menu.addAction(_("Create New Partition..."))
             act_new.triggered.connect(lambda: self.action_requested.emit("new", part))
         else:
             if part.is_mounted:
-                act_umount = menu.addAction(_("Bağlantıyı Kes (Ayır)"))
+                act_umount = menu.addAction(_("Unmount (Detach)"))
                 act_umount.triggered.connect(lambda: self.action_requested.emit("unmount", part))
             else:
-                act_mount = menu.addAction(_("Birimi Bağla"))
+                act_mount = menu.addAction(_("Mount Partition"))
                 act_mount.triggered.connect(lambda: self.action_requested.emit("mount", part))
 
             menu.addSeparator()
 
-            act_format = menu.addAction(_("Biçimlendir..."))
+            act_format = menu.addAction(_("Format..."))
             act_format.triggered.connect(lambda: self.action_requested.emit("format", part))
 
-            act_resize = menu.addAction(_("Boyutlandır..."))
+            act_resize = menu.addAction(_("Resize..."))
             act_resize.triggered.connect(lambda: self.action_requested.emit("resize", part))
 
             menu.addSeparator()

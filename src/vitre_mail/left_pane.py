@@ -184,7 +184,7 @@ class AccountHeaderButton(QPushButton):
         self.options_btn = QPushButton(self)
         self.options_btn.setFixedSize(20, 20)
         self.options_btn.setCursor(Qt.PointingHandCursor)
-        self.options_btn.setToolTip(_("Hesap Seçenekleri"))
+        self.options_btn.setToolTip(_("Account Options"))
         self.options_btn.setText("···")
         self.options_btn.setAttribute(Qt.WA_NoMousePropagation, True)
         self.options_btn.setStyleSheet("""
@@ -222,7 +222,7 @@ class AccountHeaderButton(QPushButton):
 
         act_remove = menu.addAction(
             SvgIconHelper.icon("trash", color="#ef4444", size=14),
-            _("Hesabı Kaldır")
+            _("Remove Account")
         )
         act_remove.triggered.connect(lambda: self.remove_account_requested.emit(self.account))
 
@@ -230,13 +230,13 @@ class AccountHeaderButton(QPushButton):
 
         act_manage = menu.addAction(
             SvgIconHelper.icon("settings", color="#38bdf8", size=14),
-            _("Hesapları Yönet...")
+            _("Manage Accounts...")
         )
         act_manage.triggered.connect(self.manage_accounts_requested.emit)
 
         act_refresh = menu.addAction(
             SvgIconHelper.icon("refresh", color="#94a3b8", size=14),
-            _("Tüm Klasörleri Yenile")
+            _("Refresh All Folders")
         )
         act_refresh.triggered.connect(self.refresh_requested.emit)
 
@@ -325,13 +325,13 @@ class AccountTreeSection(QWidget):
         folders_layout.setSpacing(1)
 
         folders_def = [
-            (FolderType.INBOX, _("Gelen Kutusu"), FolderType.get_icon(FolderType.INBOX)),
-            (FolderType.STARRED, _("Yıldızlı"), FolderType.get_icon(FolderType.STARRED)),
-            (FolderType.SENT, _("Gönderilenler"), FolderType.get_icon(FolderType.SENT)),
-            (FolderType.DRAFTS, _("Taslaklar"), FolderType.get_icon(FolderType.DRAFTS)),
-            (FolderType.ARCHIVE, _("Arşiv"), FolderType.get_icon(FolderType.ARCHIVE)),
-            (FolderType.SPAM, _("İstenmeyen"), FolderType.get_icon(FolderType.SPAM)),
-            (FolderType.TRASH, _("Çöp Kutusu"), FolderType.get_icon(FolderType.TRASH)),
+            (FolderType.INBOX, _("Inbox"), FolderType.get_icon(FolderType.INBOX)),
+            (FolderType.STARRED, _("Starred"), FolderType.get_icon(FolderType.STARRED)),
+            (FolderType.SENT, _("Sent"), FolderType.get_icon(FolderType.SENT)),
+            (FolderType.DRAFTS, _("Drafts"), FolderType.get_icon(FolderType.DRAFTS)),
+            (FolderType.ARCHIVE, _("Archive"), FolderType.get_icon(FolderType.ARCHIVE)),
+            (FolderType.SPAM, _("Spam"), FolderType.get_icon(FolderType.SPAM)),
+            (FolderType.TRASH, _("Trash"), FolderType.get_icon(FolderType.TRASH)),
         ]
 
         for f_id, f_title, f_icon in folders_def:
@@ -462,7 +462,7 @@ class AccountsFoldersPane(QFrame):
         compose_icon.setStyleSheet("border: none; background: transparent;")
         btn_layout.addWidget(compose_icon)
 
-        compose_text = QLabel(_("Yeni E-posta"), self.compose_btn)
+        compose_text = QLabel(_("New Mail"), self.compose_btn)
         compose_text.setStyleSheet("color: #ffffff; font-weight: 700; font-size: 13px; border: none; background: transparent;")
         compose_text.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         btn_layout.addWidget(compose_text, 1)
@@ -495,7 +495,7 @@ class AccountsFoldersPane(QFrame):
         u_icon.setStyleSheet("border: none; background: transparent;")
         u_lay.addWidget(u_icon)
 
-        u_txt = QLabel(_("Tüm Gelen Kutuları"), self.unified_btn)
+        u_txt = QLabel(_("All Inboxes"), self.unified_btn)
         u_txt.setStyleSheet("color: #f8fafc; font-size: 12.5px; font-weight: 600; border: none; background: transparent;")
         u_lay.addWidget(u_txt, 1)
 
@@ -590,7 +590,7 @@ class AccountsFoldersPane(QFrame):
         add_ic.setStyleSheet("border: none; background: transparent;")
         add_lay.addWidget(add_ic)
 
-        add_lbl = QLabel(_("Hesap ekle"), self.add_acc_btn)
+        add_lbl = QLabel(_("Add Account"), self.add_acc_btn)
         add_lbl.setStyleSheet("color: rgba(255, 255, 255, 0.85); font-size: 12.5px; border: none; background: transparent;")
         add_lay.addWidget(add_lbl, 1)
 
@@ -601,7 +601,7 @@ class AccountsFoldersPane(QFrame):
         self.manage_acc_btn = QPushButton(self.bottom_acc_container)
         self.manage_acc_btn.setCursor(Qt.PointingHandCursor)
         self.manage_acc_btn.setFixedSize(34, 34)
-        self.manage_acc_btn.setToolTip(_("Hesapları Yönet"))
+        self.manage_acc_btn.setToolTip(_("Manage Accounts"))
         self.manage_acc_btn.setIcon(SvgIconHelper.icon("settings", color="#94a3b8", size=14))
         self.manage_acc_btn.setIconSize(QSize(14, 14))
         self.manage_acc_btn.setStyleSheet("""
@@ -628,14 +628,14 @@ class AccountsFoldersPane(QFrame):
         bottom_row.setContentsMargins(4, 4, 4, 2)
         bottom_row.setSpacing(8)
 
-        status_lbl = QLabel(_("Senkronize edildi"), self)
+        status_lbl = QLabel(_("Synced"), self)
         status_lbl.setStyleSheet("color: #64748b; font-size: 11px; border: none; background: transparent;")
         bottom_row.addWidget(status_lbl, 1)
 
         sync_btn = QPushButton(self)
         sync_btn.setFixedSize(26, 26)
         sync_btn.setCursor(Qt.PointingHandCursor)
-        sync_btn.setToolTip(_("Yenile (F5)"))
+        sync_btn.setToolTip(_("Refresh (F5)"))
         sync_btn.setIcon(SvgIconHelper.icon("refresh", color="#94a3b8", size=13))
         sync_btn.setIconSize(QSize(13, 13))
         sync_btn.setStyleSheet("""
@@ -658,7 +658,7 @@ class AccountsFoldersPane(QFrame):
         accounts = self.storage.get_accounts()
 
         if not accounts:
-            empty_hint = QLabel(_("Henüz hesap eklenmedi"), self.accounts_container)
+            empty_hint = QLabel(_("No accounts added yet"), self.accounts_container)
             empty_hint.setAlignment(Qt.AlignCenter)
             empty_hint.setStyleSheet("color: #64748b; font-size: 11.5px; padding: 12px 4px; border: none; background: transparent;")
             self.accounts_layout.insertWidget(0, empty_hint)
@@ -789,7 +789,7 @@ class AccountsFoldersPane(QFrame):
         # Rebuild sections
         accounts = self.storage.get_accounts()
         if not accounts:
-            empty_hint = QLabel(_("Henüz hesap eklenmedi"), self.accounts_container)
+            empty_hint = QLabel(_("No accounts added yet"), self.accounts_container)
             empty_hint.setAlignment(Qt.AlignCenter)
             empty_hint.setStyleSheet("color: #64748b; font-size: 11.5px; padding: 12px 4px; border: none; background: transparent;")
             self.accounts_layout.insertWidget(0, empty_hint)
@@ -823,9 +823,9 @@ class AccountsFoldersPane(QFrame):
         from src.vitre_shell.qvitre.alert import QVitreAlert
         alert = QVitreAlert.question(
             parent=self.window() or self,
-            title=_("Hesabı Kaldır"),
-            message=_("'{email}' hesabını kaldırmak istediğinize emin misiniz?\nBu hesaba ait tüm yerel e-postalar kalıcı olarak silinecektir.").format(email=account.email),
-            ok_text=_("Kaldır"),
+            title=_("Remove Account"),
+            message=_("Are you sure you want to remove '{email}'?\nAll local emails belonging to this account will be permanently deleted.").format(email=account.email),
+            ok_text=_("Remove"),
             danger=True,
         )
         def _do_remove():

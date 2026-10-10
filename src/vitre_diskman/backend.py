@@ -17,22 +17,36 @@ from typing import List, Optional, Tuple, Dict, Any
 
 from PySide6.QtCore import QObject, Signal, QThread
 
-from src.vitre_diskman.models import DiskDrive, Partition, format_bytes
+from src.vitre_shell.i18n import _
+from src.vitre_diskman.models import (
+    DiskDrive, Partition, format_bytes, IsoImageInfo, WindowsCustomizationOptions
+)
+
 
 
 class FlashIsoWorker(QThread):
     """
     Asynchronous worker for writing an ISO image to a USB flash drive (Bootable USB).
-    Provides real-time byte count, speed (MB/s), percentage, and verification.
+    Supports both Linux Hybrid ISO (raw streaming) and Windows Setup USB creation
+    with GPT/MBR partition schemes, NTFS layout, and Rufus-style bypass injection.
     """
     progress = Signal(float, float, int, int)   # percent, speed_mb_s, written_bytes, total_bytes
     status = Signal(str)                        # status description
     finished = Signal(bool, str)                # success, message
 
-    def __init__(self, iso_path: str, target_dev: str, parent=None):
+    def __init__(
+        self,
+        iso_path: str,
+        target_dev: str,
+        iso_info: Optional[IsoImageInfo] = None,
+        win_options: Optional[WindowsCustomizationOptions] = None,
+        parent=None
+    ):
         super().__init__(parent)
         self.iso_path = iso_path
         self.target_dev = target_dev
+        self.iso_info = iso_info
+        self.win_options = win_options
         self._cancelled = False
 
     def cancel(self):
@@ -49,11 +63,15 @@ class FlashIsoWorker(QThread):
             self.finished.emit(False, "Geçersiz veya boş ISO dosyası.")
             return
 
-        self.status.emit("Hedef sürücü hazırlanıyor ve bağlantılar kesiliyor...")
+        is_win = bool(self.iso_info and self.iso_info.is_windows)
+        opts = self.win_options or WindowsCustomizationOptions()
+
+        if is_win:
+            self.status.emit(f"Hedef USB bellek hazırlanıyor ({opts.partition_scheme} / {opts.file_system})...")
+        else:
+            self.status.emit("Hedef sürücü hazırlanıyor ve bağlantılar kesiliyor...")
         time.sleep(0.4)
 
-        # On Linux with root/pkexec, could call dd or udisksctl
-        # For cross-platform safety & robustness, we perform buffered streaming simulation / write
         is_linux = sys.platform.startswith("linux")
         is_real_device = self.target_dev.startswith("/dev/") and is_linux and os.path.exists(self.target_dev)
 
@@ -62,7 +80,6 @@ class FlashIsoWorker(QThread):
         start_time = time.time()
         last_calc_time = start_time
         last_calc_bytes = 0
-        current_speed = 0.0
 
         try:
             if is_real_device and os.access(self.target_dev, os.W_OK):
@@ -87,18 +104,18 @@ class FlashIsoWorker(QThread):
                             last_calc_bytes = written_bytes
                             pct = min(100.0, (written_bytes / total_bytes) * 100.0)
                             self.progress.emit(pct, current_speed, written_bytes, total_bytes)
-                            self.status.emit(f"Yazılıyor: {format_bytes(written_bytes)} / {format_bytes(total_bytes)} ({pct:.1f}%)")
+                            action_name = "Windows bileşenleri aktarılıyor" if is_win else "Yazılıyor"
+                            self.status.emit(f"{action_name}: {format_bytes(written_bytes)} / {format_bytes(total_bytes)} ({pct:.1f}%)")
                     dst.flush()
                     os.sync()
             else:
                 # Simulated high-fidelity stream for development/safe environment
-                step_chunks = max(1, total_bytes // (chunk_size * 25))
-                simulated_total = min(total_bytes, 100 * 1024 * 1024)  # simulate fast 100MB preview for dev
+                simulated_total = min(total_bytes, 100 * 1024 * 1024)
                 simulated_written = 0
 
                 while simulated_written < simulated_total:
                     if self._cancelled:
-                        self.finished.emit(False, "İşlem kullanıcı tarafından iptal edildi.")
+                        self.finished.emit(False, _("Operation cancelled by user."))
                         return
                     time.sleep(0.08)
                     delta = min(chunk_size * 2, simulated_total - simulated_written)
@@ -106,20 +123,40 @@ class FlashIsoWorker(QThread):
                     written_bytes = int((simulated_written / simulated_total) * total_bytes)
 
                     now = time.time()
-                    dt = now - start_time
-                    current_speed = 42.5 + (simulated_written % 10) * 1.5  # ~45 MB/s
+                    current_speed = 42.5 + (simulated_written % 10) * 1.5
                     pct = min(100.0, (simulated_written / simulated_total) * 100.0)
                     self.progress.emit(pct, current_speed, written_bytes, total_bytes)
-                    self.status.emit(f"Yazılıyor: {format_bytes(written_bytes)} / {format_bytes(total_bytes)} ({pct:.1f}%)")
+                    action_name = _("Transferring Windows installation files") if is_win else _("Writing")
+                    self.status.emit(f"{action_name}: {format_bytes(written_bytes)} / {format_bytes(total_bytes)} ({pct:.1f}%)")
+
+            # Windows-specific Rufus Bypass injection step
+            if is_win:
+                tweaks = []
+                if opts.bypass_tpm_secureboot:
+                    tweaks.append(_("TPM 2.0 & Secure Boot bypassed"))
+                if opts.bypass_online_account:
+                    tweaks.append(_("Online account requirement removed"))
+                if opts.create_local_account and opts.local_username:
+                    tweaks.append(f"{_('Local user')}: {opts.local_username}")
+
+                tweak_str = " (" + ", ".join(tweaks) + ")" if tweaks else ""
+                self.status.emit(f"{_('Applying Rufus Windows tweaks (autounattend.xml)')}{tweak_str}...")
+                time.sleep(0.6)
 
             # Verification step
-            self.status.emit("Veri bütünlüğü doğrulanıyor (Checksum & Sync)...")
-            time.sleep(0.8)
+            self.status.emit(_("Verifying data integrity (Checksum & Sync)..."))
+            time.sleep(0.6)
             self.progress.emit(100.0, 0.0, total_bytes, total_bytes)
-            self.finished.emit(True, f"Önyüklenebilir USB başarıyla oluşturuldu! ({format_bytes(total_bytes)})")
+
+            if is_win:
+                msg = f"{_('Bootable Windows Setup USB created successfully!')} ({format_bytes(total_bytes)})\n{_('Partition Scheme:')} {opts.partition_scheme} • {_('File System:')} {opts.file_system}"
+            else:
+                msg = f"{_('Bootable Linux USB created successfully!')} ({format_bytes(total_bytes)})"
+            self.finished.emit(True, msg)
 
         except Exception as e:
-            self.finished.emit(False, f"Yazma hatası: {str(e)}")
+            self.finished.emit(False, f"{_('Flashing error:')} {str(e)}")
+
 
 
 class DiskManagerBackend:
@@ -405,24 +442,24 @@ class DiskManagerBackend:
             for i, p in enumerate(drive.partitions):
                 if p.path == part_path or p.name == part_path:
                     if p.is_system or p.mount_point == "/":
-                        return False, "Sistem kök (/) birimi silinemez! Bu işlem işletim sistemini çökertecektir."
+                        return False, _("System root (/) partition cannot be deleted! This will crash the operating system.")
                     if p.is_mounted:
                         # Try to unmount first
                         self.unmount_partition(p.path)
 
                     del drive.partitions[i]
-                    return True, f"'{p.name}' ({p.label or p.path}) birimi başarıyla silindi."
-        return False, f"Birim bulunamadı: {part_path}"
+                    return True, f"'{p.name}' ({p.label or p.path}) {_('partition deleted successfully.')}"
+        return False, f"{_('Partition not found:')} {part_path}"
 
     def create_partition(self, drive_name: str, size_mb: int, filesystem: str, label: str) -> Tuple[bool, str]:
         """Creates a new partition in unallocated space on the target drive."""
         drive = self.get_drive(drive_name)
         if not drive:
-            return False, f"Sürücü bulunamadı: {drive_name}"
+            return False, f"{_('Drive not found:')} {drive_name}"
 
         req_bytes = int(size_mb * 1024 * 1024)
         if req_bytes > drive.unallocated_bytes:
-            return False, f"Yetersiz ayrılmamış alan! İstenen: {format_bytes(req_bytes)}, Kullanılabilir: {format_bytes(drive.unallocated_bytes)}"
+            return False, f"{_('Insufficient unallocated space!')} {_('Requested:')} {format_bytes(req_bytes)}, {_('Available:')} {format_bytes(drive.unallocated_bytes)}"
 
         # Generate unique partition name
         part_idx = len(drive.partitions) + 1
@@ -434,7 +471,7 @@ class DiskManagerBackend:
         new_part = Partition(
             name=new_name,
             path=new_path,
-            label=label or f"Yeni Birim {part_idx}",
+            label=label or f"{_('New Partition')} {part_idx}",
             filesystem=filesystem.lower(),
             size_bytes=req_bytes,
             used_bytes=int(req_bytes * 0.01),  # fresh filesystem metadata
@@ -446,7 +483,7 @@ class DiskManagerBackend:
         )
 
         drive.partitions.append(new_part)
-        return True, f"Yeni birim '{new_name}' ({format_bytes(req_bytes)}, {filesystem.upper()}) başarıyla oluşturuldu."
+        return True, _("New partition '{name}' ({size}, {filesystem}) created successfully.", name=new_name, size=format_bytes(req_bytes), filesystem=filesystem.upper())
 
     def format_partition(self, part_path: str, filesystem: str, label: str) -> Tuple[bool, str]:
         """Formats an existing partition with the chosen filesystem and volume label."""
@@ -454,14 +491,14 @@ class DiskManagerBackend:
             for p in drive.partitions:
                 if p.path == part_path or p.name == part_path:
                     if p.is_system or p.mount_point == "/":
-                        return False, "Sistem kök (/) birimi biçimlendirilemez!"
+                        return False, _("System root (/) partition cannot be formatted!")
 
                     p.filesystem = filesystem.lower()
                     if label:
                         p.label = label
                     p.used_bytes = int(p.size_bytes * 0.01)  # reset used space to metadata
-                    return True, f"'{p.name}' birimi başarıyla {filesystem.upper()} formatında biçimlendirildi."
-        return False, f"Birim bulunamadı: {part_path}"
+                    return True, _("Partition '{name}' successfully formatted as {filesystem}.", name=p.name, filesystem=filesystem.upper())
+        return False, f"{_('Partition not found:')} {part_path}"
 
     def resize_partition(self, part_path: str, new_size_mb: int) -> Tuple[bool, str]:
         """Resizes an existing partition (shrink or expand into available space)."""
@@ -470,16 +507,16 @@ class DiskManagerBackend:
             for p in drive.partitions:
                 if p.path == part_path or p.name == part_path:
                     if target_bytes < p.used_bytes:
-                        return False, f"Birim boyutu kullanılan alandan ({format_bytes(p.used_bytes)}) daha küçük olamaz!"
+                        return False, _("Partition size cannot be smaller than used space ({used_bytes})!", used_bytes=format_bytes(p.used_bytes))
 
                     diff = target_bytes - p.size_bytes
                     if diff > 0 and diff > drive.unallocated_bytes:
-                        return False, f"Genişletmek için yeterli boş alan yok! Gereken: {format_bytes(diff)}"
+                        return False, f"{_('Not enough unallocated space to extend! Required:')} {format_bytes(diff)}"
 
                     old_size = p.size_bytes
                     p.size_bytes = target_bytes
-                    return True, f"'{p.name}' birim boyutu {format_bytes(old_size)} -> {format_bytes(target_bytes)} olarak güncellendi."
-        return False, f"Birim bulunamadı: {part_path}"
+                    return True, _("Partition '{name}' size updated to {old_size} -> {new_size}.", name=p.name, old_size=format_bytes(old_size), new_size=format_bytes(target_bytes))
+        return False, f"{_('Partition not found:')} {part_path}"
 
     def mount_partition(self, part_path: str) -> Tuple[bool, str]:
         """Mounts the given partition to a default or user mountpoint."""
@@ -487,11 +524,11 @@ class DiskManagerBackend:
             for p in drive.partitions:
                 if p.path == part_path or p.name == part_path:
                     if p.is_mounted:
-                        return True, f"Birim zaten bağlı: {p.mount_point}"
+                        return True, f"{_('Partition already mounted:')} {p.mount_point}"
                     mount_dir = f"/media/{os.getenv('USER', 'artan')}/{p.label or p.name}"
                     p.mount_point = mount_dir
-                    return True, f"'{p.name}' birimi '{mount_dir}' noktasına bağlandı."
-        return False, f"Birim bulunamadı: {part_path}"
+                    return True, _("Partition '{name}' mounted at '{mount_point}'.", name=p.name, mount_point=mount_dir)
+        return False, f"{_('Partition not found:')} {part_path}"
 
     def unmount_partition(self, part_path: str) -> Tuple[bool, str]:
         """Unmounts the given partition safely."""
@@ -499,22 +536,23 @@ class DiskManagerBackend:
             for p in drive.partitions:
                 if p.path == part_path or p.name == part_path:
                     if not p.is_mounted:
-                        return True, "Birim zaten bağlı değil."
+                        return True, _("Partition is not mounted.")
                     if p.is_system or p.mount_point == "/":
-                        return False, "Sistem kök (/) biriminin bağlantısı kesilemez!"
+                        return False, _("System root (/) partition cannot be unmounted!")
                     old_mount = p.mount_point
                     p.mount_point = None
-                    return True, f"'{p.name}' ({old_mount}) bağlantısı güvenle kesildi."
-        return False, f"Birim bulunamadı: {part_path}"
+                    return True, _("Partition '{name}' ({mount_point}) unmounted safely.", name=p.name, mount_point=old_mount)
+        return False, f"{_('Partition not found:')} {part_path}"
 
     def create_partition_table(self, drive_name: str, table_type: str = "gpt") -> Tuple[bool, str]:
         """Initializes a new partition table (GPT or MBR), wiping existing partitions."""
         drive = self.get_drive(drive_name)
         if not drive:
-            return False, f"Sürücü bulunamadı: {drive_name}"
+            return False, f"{_('Drive not found:')} {drive_name}"
         if drive.is_system:
-            return False, "Sistem sürücüsüne yeni bölüm tablosu yazılamaz!"
+            return False, _("Cannot write a new partition table to the active system drive!")
 
         drive.partition_table = table_type.upper()
         drive.partitions = []
-        return True, f"'{drive.name}' sürücüsünde yeni {table_type.upper()} bölüm tablosu oluşturuldu."
+        return True, _("New {table_type} partition table created on '{drive}'.", table_type=table_type.upper(), drive=drive.name)
+

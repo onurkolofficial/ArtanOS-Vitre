@@ -86,9 +86,11 @@ class NotifCardItem(QFrame):
         txt_box.setSpacing(2)
 
         hdr_row = QHBoxLayout()
-        lbl_title = QLabel(notif.get("summary", _("Notification")))
-        lbl_title.setStyleSheet(f"font-weight: 700; font-size: 12.5px; color: {self.theme.text};")
-        hdr_row.addWidget(lbl_title)
+        summary_raw = notif.get("summary", "")
+        summary_txt = _(summary_raw) if summary_raw else _("Notification")
+        self.lbl_title = QLabel(summary_txt)
+        self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 12.5px; color: {self.theme.text};")
+        hdr_row.addWidget(self.lbl_title)
         hdr_row.addStretch(1)
 
         btn_close = QPushButton("✕")
@@ -99,16 +101,32 @@ class NotifCardItem(QFrame):
         hdr_row.addWidget(btn_close)
         txt_box.addLayout(hdr_row)
 
-        lbl_body = QLabel(notif.get("body", ""))
-        lbl_body.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11.5px;")
-        lbl_body.setWordWrap(True)
-        txt_box.addWidget(lbl_body)
+        body_raw = notif.get("body", "")
+        body_txt = _(body_raw) if body_raw else ""
+        self.lbl_body = QLabel(body_txt)
+        self.lbl_body.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11.5px;")
+        self.lbl_body.setWordWrap(True)
+        txt_box.addWidget(self.lbl_body)
 
-        lbl_time = QLabel(notif.get("time_str", _("Just now")))
-        lbl_time.setStyleSheet(f"color: {theme.text_muted}; font-size: 10.5px; margin-top: 2px;")
-        txt_box.addWidget(lbl_time)
+        time_raw = notif.get("time_str", "")
+        time_txt = _("Just now") if (not time_raw or time_raw in ("Just now", "Şimdi")) else time_raw
+        self.lbl_time = QLabel(time_txt)
+        self.lbl_time.setStyleSheet(f"color: {theme.text_muted}; font-size: 10.5px; margin-top: 2px;")
+        txt_box.addWidget(self.lbl_time)
 
         layout.addLayout(txt_box, 1)
+
+    def retranslate_ui(self):
+        try:
+            summary_raw = self.notif.get("summary", "")
+            self.lbl_title.setText(_(summary_raw) if summary_raw else _("Notification"))
+            body_raw = self.notif.get("body", "")
+            self.lbl_body.setText(_(body_raw) if body_raw else "")
+            time_raw = self.notif.get("time_str", "")
+            if not time_raw or time_raw in ("Just now", "Şimdi"):
+                self.lbl_time.setText(_("Just now"))
+        except Exception:
+            pass
 
 
 class NotificationCenterFlyout(QFrame):
@@ -203,6 +221,11 @@ class NotificationCenterFlyout(QFrame):
             self.lbl_title.setText(_("Notifications"))
             self.btn_clear.setText(_("Clear All"))
             self._empty_label.setText(_("No new notifications"))
+            for i in range(self.list_layout.count()):
+                item = self.list_layout.itemAt(i)
+                w = item.widget() if item else None
+                if w and hasattr(w, "retranslate_ui"):
+                    w.retranslate_ui()
         except Exception:
             pass
 
@@ -228,15 +251,15 @@ class NotificationCenterFlyout(QFrame):
         defaults = [
             {
                 "app_name": "Artan Linux",
-                "summary": "Artan Linux 1.0 Başlatıldı",
-                "body": "Debian tabanlı Vitre Masaüstü Ortamı hazır.",
+                "summary": _("Artan Linux 1.0 Started"),
+                "body": _("Debian-based Vitre Desktop Environment is ready."),
                 "time_str": _("Just now"),
                 "icon": "artan",
             },
             {
-                "app_name": "Store",
-                "summary": "Vitre Mağaza Hazır",
-                "body": "Yeni yazılımları keşfedin veya güncellemeleri kontrol edin.",
+                "app_name": _("Store"),
+                "summary": _("Vitre Store Ready"),
+                "body": _("Discover new software or check for updates."),
                 "time_str": _("Just now"),
                 "icon": "store",
             }

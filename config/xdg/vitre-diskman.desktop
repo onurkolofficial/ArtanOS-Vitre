@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Disk Yöneticisi
+Name=Disk Manager
 Name[ar]=مدير الأقراص
 Name[az]=Disk Meneceri
 Name[bs]=Upravitelj diskovima
@@ -37,7 +37,7 @@ Name[tr]=Disk Yöneticisi
 Name[ur]=ڈسک مینیجر
 Name[uz]=Disklar boshqaruvchisi
 Name[zh]=磁盘管理器
-Comment=Disk bölümlerini yönetin, biçimlendirin ve önyüklenebilir USB oluşturun
+Comment=Manage disk partitions, format file systems, and create bootable USB drives
 Comment[en]=Manage disk partitions, format file systems, and create bootable USB drives
 Comment[de]=Verwalten Sie Festplattenpartitionen, formatieren Sie Dateisysteme und erstellen Sie bootfähige USB-Laufwerke
 Comment[fr]=Gérez les partitions de disque, formatez les systèmes de fichiers et créez des clés USB amorçables

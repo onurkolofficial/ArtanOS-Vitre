@@ -50,7 +50,7 @@ class AppPropertiesDialog(QVitreDialog):
         exec_cmd = app.get("exec", "")
         path_str = app.get("path", "")
         app_id = app.get("id", "")
-        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitre-sysman", "vitre-photos", "vitre-notepad")
+        is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitre-sysman", "vitre-photos", "vitre-notepad", "vitre-clock", "vitre-camera")
 
         # Header with App Icon, Name, and Comment
         header = QHBoxLayout()

@@ -256,9 +256,9 @@ class VitreMailTitleBar(QFrame):
         layout.addWidget(self.title_lbl, 1)
 
         # Window Controls (Minimize, Maximize, Close)
-        btn_min = self._make_ctrl_btn("window_minimize", self.win.showMinimized, tooltip=_("Simge Durumuna Küçült"))
-        self.btn_max = self._make_ctrl_btn("window_maximize", self.win._toggle_maximize, tooltip=_("Ekranı Kapla"))
-        btn_close = self._make_ctrl_btn("window_close", self.win.close, is_close=True, tooltip=_("Kapat"))
+        btn_min = self._make_ctrl_btn("window_minimize", self.win.showMinimized, tooltip=_("Minimize"))
+        self.btn_max = self._make_ctrl_btn("window_maximize", self.win._toggle_maximize, tooltip=_("Maximize"))
+        btn_close = self._make_ctrl_btn("window_close", self.win.close, is_close=True, tooltip=_("Close"))
 
         layout.addWidget(btn_min)
         layout.addWidget(self.btn_max)

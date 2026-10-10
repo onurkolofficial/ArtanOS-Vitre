@@ -40,7 +40,7 @@ class ComposeMailDialog(QDialog):
         self.reply_to_msg = reply_to_msg
         self.is_forward = is_forward
 
-        self.setWindowTitle(_("Yeni E-posta - Vitre Mail"))
+        self.setWindowTitle(_("New Email - Vitre Mail"))
         self.resize(720, 600)
         self.setMinimumSize(560, 480)
         self.setStyleSheet("""
@@ -67,7 +67,7 @@ class ComposeMailDialog(QDialog):
         title_icon.setPixmap(SvgIconHelper.pixmap("draft", color="#38bdf8", size=20))
         header_row.addWidget(title_icon)
 
-        title_text = _("İlet") if self.is_forward else (_("Yanıtla") if self.reply_to_msg else _("Yeni E-posta"))
+        title_text = _("Forward") if self.is_forward else (_("Reply") if self.reply_to_msg else _("New Mail"))
         title_lbl = QLabel(title_text, self)
         title_lbl.setStyleSheet("color: #ffffff; font-size: 16px; font-weight: 700;")
         header_row.addWidget(title_lbl, 1)
@@ -90,7 +90,7 @@ class ComposeMailDialog(QDialog):
         # Row 1: From (Kimden)
         from_row = QHBoxLayout()
         from_row.setSpacing(10)
-        lbl_from = QLabel(_("Kimden:"), form_frame)
+        lbl_from = QLabel(_("From:"), form_frame)
         lbl_from.setFixedWidth(50)
         lbl_from.setStyleSheet("color: #94a3b8; font-size: 12.5px; font-weight: 600;")
         from_row.addWidget(lbl_from)
@@ -109,7 +109,7 @@ class ComposeMailDialog(QDialog):
         """)
         accounts = self.storage.get_accounts()
         if not accounts:
-            self.acc_combo.addItem(_("Henüz hesap eklenmedi"), userData="")
+            self.acc_combo.addItem(_("No accounts added yet"), userData="")
             self.acc_combo.setEnabled(False)
         else:
             default_idx = 0
@@ -124,14 +124,14 @@ class ComposeMailDialog(QDialog):
         # Row 2: To (Kime) + CC/BCC toggles
         to_row = QHBoxLayout()
         to_row.setSpacing(10)
-        lbl_to = QLabel(_("Kime:"), form_frame)
+        lbl_to = QLabel(_("To:"), form_frame)
         lbl_to.setFixedWidth(50)
         lbl_to.setStyleSheet("color: #94a3b8; font-size: 12.5px; font-weight: 600;")
         to_row.addWidget(lbl_to)
 
         self.to_input = QLineEdit(form_frame)
         self.to_input.setFixedHeight(30)
-        self.to_input.setPlaceholderText(_("alici@ornek.com (virgülle ayırın)"))
+        self.to_input.setPlaceholderText(_("recipient@example.com (separated by commas)"))
         self.to_input.setStyleSheet(self._input_style())
         to_row.addWidget(self.to_input, 1)
 
@@ -188,14 +188,14 @@ class ComposeMailDialog(QDialog):
         # Row 3: Subject (Konu)
         subj_row = QHBoxLayout()
         subj_row.setSpacing(10)
-        lbl_subj = QLabel(_("Konu:"), form_frame)
+        lbl_subj = QLabel(_("Subject:"), form_frame)
         lbl_subj.setFixedWidth(50)
         lbl_subj.setStyleSheet("color: #94a3b8; font-size: 12.5px; font-weight: 600;")
         subj_row.addWidget(lbl_subj)
 
         self.subject_input = QLineEdit(form_frame)
         self.subject_input.setFixedHeight(30)
-        self.subject_input.setPlaceholderText(_("Konu başlığı"))
+        self.subject_input.setPlaceholderText(_("Subject"))
         self.subject_input.setStyleSheet(self._input_style())
         subj_row.addWidget(self.subject_input, 1)
         form_layout.addLayout(subj_row)
@@ -216,15 +216,15 @@ class ComposeMailDialog(QDialog):
         fmt_layout.setContentsMargins(8, 2, 8, 2)
         fmt_layout.setSpacing(4)
 
-        btn_bold = self._create_fmt_btn("bold", _("Kalın (Ctrl+B)"), self._fmt_bold)
-        btn_italic = self._create_fmt_btn("italic", _("İtalik (Ctrl+I)"), self._fmt_italic)
-        btn_underline = self._create_fmt_btn("underline", _("Altı Çizili (Ctrl+U)"), self._fmt_underline)
+        btn_bold = self._create_fmt_btn("bold", _("Bold (Ctrl+B)"), self._fmt_bold)
+        btn_italic = self._create_fmt_btn("italic", _("Italic (Ctrl+I)"), self._fmt_italic)
+        btn_underline = self._create_fmt_btn("underline", _("Underline (Ctrl+U)"), self._fmt_underline)
         fmt_layout.addWidget(btn_bold)
         fmt_layout.addWidget(btn_italic)
         fmt_layout.addWidget(btn_underline)
 
         fmt_layout.addSpacing(6)
-        btn_bullet = self._create_fmt_btn("list_bullet", _("Madde İşaretleri"), self._fmt_bullet)
+        btn_bullet = self._create_fmt_btn("list_bullet", _("Bullet List"), self._fmt_bullet)
         fmt_layout.addWidget(btn_bullet)
 
         fmt_layout.addSpacing(6)
@@ -244,7 +244,7 @@ class ComposeMailDialog(QDialog):
 
         # 4. Message Editor Body
         self.editor = QTextEdit(self)
-        self.editor.setPlaceholderText(_("İletinizi buraya yazın..."))
+        self.editor.setPlaceholderText(_("Write your message here..."))
         self.editor.setStyleSheet("""
             QTextEdit {
                 background: rgba(255, 255, 255, 0.03);
@@ -267,7 +267,7 @@ class ComposeMailDialog(QDialog):
         footer_layout.setSpacing(10)
 
         # Discard / Cancel
-        cancel_btn = QPushButton(_("Vazgeç"), self)
+        cancel_btn = QPushButton(_("Discard"), self)
         cancel_btn.setFixedHeight(36)
         cancel_btn.setCursor(Qt.PointingHandCursor)
         cancel_btn.setStyleSheet("""
@@ -290,7 +290,7 @@ class ComposeMailDialog(QDialog):
         footer_layout.addStretch(1)
 
         # Save draft
-        draft_btn = QPushButton(_("Taslak Olarak Kaydet"), self)
+        draft_btn = QPushButton(_("Save as Draft"), self)
         draft_btn.setFixedHeight(36)
         draft_btn.setCursor(Qt.PointingHandCursor)
         draft_btn.setStyleSheet("""
@@ -338,7 +338,7 @@ class ComposeMailDialog(QDialog):
         s_ic.setPixmap(SvgIconHelper.pixmap("send", color="#ffffff", size=14))
         s_ic.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         s_layout.addWidget(s_ic)
-        s_txt = QLabel(_("Gönder"), send_btn)
+        s_txt = QLabel(_("Send"), send_btn)
         s_txt.setStyleSheet("color: #ffffff; font-weight: 700; font-size: 13px;")
         s_txt.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         s_layout.addWidget(s_txt)
@@ -513,10 +513,10 @@ class ComposeMailDialog(QDialog):
             self.to_input.setText(self.reply_to_msg.sender_email)
 
         # Quoted text
-        quote = f"\n\n--- {_('Orijinal İleti')} ---\n"
-        quote += f"{_('Kimden')}: {self.reply_to_msg.sender_name} <{self.reply_to_msg.sender_email}>\n"
-        quote += f"{_('Tarih')}: {self.reply_to_msg.formatted_full_date()}\n"
-        quote += f"{_('Konu')}: {self.reply_to_msg.subject}\n\n"
+        quote = f"\n\n--- {_('Original Message')} ---\n"
+        quote += f"{_('From')}: {self.reply_to_msg.sender_name} <{self.reply_to_msg.sender_email}>\n"
+        quote += f"{_('Date')}: {self.reply_to_msg.formatted_full_date()}\n"
+        quote += f"{_('Subject')}: {self.reply_to_msg.subject}\n\n"
         quote += self.reply_to_msg.body_text or ""
 
         self.editor.setPlainText(quote)
@@ -527,8 +527,8 @@ class ComposeMailDialog(QDialog):
         if not recipients:
             QVitreAlert.warning(
                 parent=self,
-                title=_("Eksik Bilgi"),
-                message=_("Lütfen en az bir alıcı e-posta adresi girin."),
+                title=_("Missing Information"),
+                message=_("Please enter at least one recipient email address."),
                 theme=getattr(self, "theme", None)
             )
             self.to_input.setFocus()
@@ -539,8 +539,8 @@ class ComposeMailDialog(QDialog):
         if not acc:
             QVitreAlert.warning(
                 parent=self,
-                title=_("Hesap Bulunamadı"),
-                message=_("E-posta göndermek için lütfen önce bir e-posta hesabı ekleyin."),
+                title=_("No Account Found"),
+                message=_("Please add an email account first to send emails."),
                 theme=getattr(self, "theme", None)
             )
             return
@@ -557,7 +557,7 @@ class ComposeMailDialog(QDialog):
             recipient_email=recipients,
             cc=[c.strip() for c in self.cc_input.text().split(",") if c.strip()],
             bcc=[b.strip() for b in self.bcc_input.text().split(",") if b.strip()],
-            subject=self.subject_input.text().strip() or _("(Konu yok)"),
+            subject=self.subject_input.text().strip() or _("(No Subject)"),
             body_text=self.editor.toPlainText(),
             body_html=self.editor.toHtml(),
             is_read=True,
@@ -568,8 +568,8 @@ class ComposeMailDialog(QDialog):
         self.mail_sent.emit(msg)
         alert = QVitreAlert.information(
             parent=self,
-            title=_("Başarılı"),
-            message=_("E-posta başarıyla gönderildi."),
+            title=_("Success"),
+            message=_("Email sent successfully."),
             theme=getattr(self, "theme", None)
         )
         alert.accepted.connect(self.accept)
@@ -581,8 +581,8 @@ class ComposeMailDialog(QDialog):
         if not acc:
             QVitreAlert.warning(
                 parent=self,
-                title=_("Hesap Bulunamadı"),
-                message=_("Taslak kaydetmek için lütfen önce bir e-posta hesabı ekleyin."),
+                title=_("No Account Found"),
+                message=_("Please add an email account first to save drafts."),
                 theme=getattr(self, "theme", None)
             )
             return
@@ -594,7 +594,7 @@ class ComposeMailDialog(QDialog):
             sender_name=acc.name,
             sender_email=acc.email,
             recipient_email=self.to_input.text().strip(),
-            subject=self.subject_input.text().strip() or _("(Taslak)"),
+            subject=self.subject_input.text().strip() or _("(Draft)"),
             body_text=self.editor.toPlainText(),
             body_html=self.editor.toHtml(),
             is_read=True,
@@ -604,7 +604,7 @@ class ComposeMailDialog(QDialog):
         alert = QVitreAlert.information(
             parent=self,
             title=_("Kaydedildi"),
-            message=_("İleti taslaklar klasörüne kaydedildi."),
+            message=_("Message saved to drafts."),
             theme=getattr(self, "theme", None)
         )
         alert.accepted.connect(self.accept)

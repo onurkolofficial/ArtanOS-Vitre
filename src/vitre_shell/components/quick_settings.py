@@ -74,7 +74,7 @@ class SystemTrayFlyout(QFrame):
         # Keep legacy attrs for external code (title/sub/icon) as hidden no-op labels
         self.gpu_icon = QLabel(self)
         self.gpu_icon.hide()
-        self.gpu_title = QLabel(_("Grafik Sürücüsü"), self)
+        self.gpu_title = QLabel(_("Graphics Driver"), self)
         self.gpu_title.hide()
         self.gpu_sub = QLabel("", self)
         self.gpu_sub.hide()
@@ -149,8 +149,8 @@ class SystemTrayFlyout(QFrame):
             from src.vitre_shell.qvitre.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
-            menu.add_action(_("Grafik Ayarlarını Aç"), lambda: self._open_gpu_settings(), icon_name="wrench")
-            menu.add_action(_("Sürücü Yöneticisini Aç"), lambda: self._open_driver_manager(), icon_name="driver")
+            menu.add_action(_("Open Graphics Settings"), lambda: self._open_gpu_settings(), icon_name="wrench")
+            menu.add_action(_("Open Driver Manager"), lambda: self._open_driver_manager(), icon_name="driver")
             menu.exec(global_pos)
         except Exception:
             pass
@@ -213,7 +213,7 @@ class SystemTrayFlyout(QFrame):
     def _on_gpu_updated(self, info):
         try:
             vendor = getattr(info, "vendor", None)
-            name = getattr(info, "name", _("Grafik Sürücüsü"))
+            name = getattr(info, "name", _("Graphics Driver"))
             util = getattr(info, "utilization", 0.0)
             temp = getattr(info, "temperature", 0.0)
             vram_used = getattr(info, "vram_used_mb", 0)
@@ -312,9 +312,9 @@ class SystemTrayFlyout(QFrame):
             from src.vitre_shell.qvitre.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
-            menu.add_action(_("Vitre Mail'i Aç"), lambda: self._open_mail_app(), icon_name="mail")
-            menu.add_action(_("Yeni İleti Yaz"), lambda: self._open_mail_compose(), icon_name="edit")
-            menu.add_action(_("Postaları Kontrol Et"), lambda: self._trigger_check_mail(), icon_name="refresh")
+            menu.add_action(_("Open Vitre Mail"), lambda: self._open_mail_app(), icon_name="mail")
+            menu.add_action(_("Compose New Message"), lambda: self._open_mail_compose(), icon_name="edit")
+            menu.add_action(_("Check Mail"), lambda: self._trigger_check_mail(), icon_name="refresh")
             menu.exec(global_pos)
         except Exception:
             pass
@@ -380,13 +380,13 @@ class SystemTrayFlyout(QFrame):
             if hasattr(self, "lbl_sub") and self.lbl_sub is not None:
                 self.lbl_sub.setText(_("Running in background"))
             self.empty_lbl.setText(_("No running applications"))
-            self.gpu_title.setText(_("Grafik Sürücüsü"))
-            self.gpu_btn.setToolTip(_("Grafik Ayarlarını Aç"))
+            self.gpu_title.setText(_("Graphics Driver"))
+            self.gpu_btn.setToolTip(_("Open Graphics Settings"))
             # Update grid tile tooltip if present
             if getattr(self, "_gpu_info", None) is not None and getattr(self, "_gpu_tile", None) is not None:
                 try:
                     info = self._gpu_info
-                    name = getattr(info, "name", _("Grafik Sürücüsü"))
+                    name = getattr(info, "name", _("Graphics Driver"))
                     util = getattr(info, "utilization", 0.0)
                     temp = getattr(info, "temperature", 0.0)
                     vram_used = getattr(info, "vram_used_mb", 0)

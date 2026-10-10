@@ -12,8 +12,8 @@ from PySide6.QtWidgets import QWidget, QApplication
 
 from src.vitre_shell.window_manager.container import VitreWindowContainer, WindowState, WindowAnimationOverlay
 
-# Applications that are restricted to a single window instance (Settings, Store, System Manager, Disk Manager)
-SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitre-sysman", "vitre-diskman"}
+# Applications that are restricted to a single window instance (Settings, Store, System Manager, Disk Manager, Package Installer)
+SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitre-sysman", "vitre-diskman", "vitre-clock", "vitre-camera", "vitre-debinstaller"}
 
 
 class DragHoverActivationFilter(QObject):
@@ -143,6 +143,9 @@ class VitreWindowManager(QObject):
                 "vitre-diskman": lambda: _("Disk Manager"),
                 "vitre-photos": lambda: _("Photos"),
                 "vitre-notepad": lambda: _("Notepad"),
+                "vitre-clock": lambda: _("Clock"),
+                "vitre-camera": lambda: _("Camera"),
+                "vitre-debinstaller": lambda: _("Package Installer"),
             }
             for container in list(self.containers):
                 if container:

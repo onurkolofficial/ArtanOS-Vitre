@@ -213,6 +213,12 @@ class StatusPill(QFrame):
         self._bat_pct = 88
         self._bat_charging = False
 
+        # Alarm active icon (positioned at index 0, on the far left of Quick Settings)
+        self.alarm_icon = QLabel()
+        self.alarm_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.alarm_icon.hide()
+        layout.addWidget(self.alarm_icon)
+
         # Wi-Fi icon
         self.wifi_icon = QLabel()
         self.wifi_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
@@ -244,6 +250,28 @@ class StatusPill(QFrame):
         layout.addWidget(self.bat_label)
 
         self._refresh_icons()
+        self._check_alarm_state()
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("alarm_state_changed", self._set_alarm_visible)
+        except Exception:
+            pass
+
+        # Watch clock storage file for any out-of-process modifications
+        try:
+            from PySide6.QtCore import QFileSystemWatcher
+            from src.vitre_clock.models import ClockStorage
+            self._clock_file_watcher = QFileSystemWatcher(self)
+            cfg_file = str(ClockStorage.CONFIG_FILE)
+            if ClockStorage.CONFIG_FILE.exists():
+                self._clock_file_watcher.addPath(cfg_file)
+            elif ClockStorage.CONFIG_FILE.parent.exists():
+                self._clock_file_watcher.addPath(str(ClockStorage.CONFIG_FILE.parent))
+            self._clock_file_watcher.fileChanged.connect(self._on_clock_storage_changed)
+            self._clock_file_watcher.directoryChanged.connect(self._on_clock_storage_changed)
+        except Exception:
+            pass
 
         try:
             from src.vitre_locales import subscribe as vl_subscribe
@@ -251,13 +279,63 @@ class StatusPill(QFrame):
         except Exception:
             pass
 
+    def _on_clock_storage_changed(self, path=None):
+        try:
+            from src.vitre_clock.models import ClockStorage
+            cfg_file = str(ClockStorage.CONFIG_FILE)
+            if hasattr(self, "_clock_file_watcher") and ClockStorage.CONFIG_FILE.exists():
+                if cfg_file not in self._clock_file_watcher.files():
+                    self._clock_file_watcher.addPath(cfg_file)
+        except Exception:
+            pass
+        self._check_alarm_state()
+
     def _on_language_changed(self, *args):
         try:
             self.setToolTip(_("Quick Settings & Control Center"))
             if getattr(self, "_hotspot_on", False):
                 self.hotspot_icon.setToolTip(_("Hotspot"))
+            if hasattr(self, "alarm_icon") and self.alarm_icon.isVisible():
+                self.alarm_icon.setToolTip(_("Alarm"))
         except Exception:
             pass
+
+    def _check_alarm_state(self):
+        """Checks if any alarm is enabled in persistent storage and updates icon."""
+        try:
+            from src.vitre_clock.models import ClockStorage
+            data = ClockStorage.load()
+            has_active = any(bool(a.get("enabled", False)) for a in data.get("alarms", []))
+        except Exception:
+            has_active = False
+        self._set_alarm_visible(has_active)
+
+    def _set_alarm_visible(self, visible=None, *args, **kwargs):
+        """Toggles visibility of the clock icon at the far left of StatusPill."""
+        if not hasattr(self, "alarm_icon"):
+            return
+        if visible is None:
+            self._check_alarm_state()
+            return
+
+        if isinstance(visible, dict):
+            is_active = bool(visible.get("has_active", False) or visible.get("enabled", False))
+        elif isinstance(visible, (list, tuple, set)):
+            is_active = any(bool(x) for x in visible)
+        else:
+            is_active = bool(visible)
+
+        if is_active:
+            # Theme-compliant text color (white in dark mode, black in light mode)
+            color = getattr(self.theme, "text", "#f8fafc") if self.theme else "#f8fafc"
+            self.alarm_icon.setPixmap(SvgIconHelper.pixmap("clock", color, 14, fixed=True))
+            self.alarm_icon.setToolTip(_("Alarm"))
+            self.alarm_icon.show()
+            self.alarm_icon.setVisible(True)
+        else:
+            self.alarm_icon.hide()
+            self.alarm_icon.setVisible(False)
+        self.update()
 
     def click(self):
         self.clicked.emit()
@@ -279,6 +357,7 @@ class StatusPill(QFrame):
 
     def update_theme(self):
         self._refresh_icons()
+        self._check_alarm_state()
         self.update()
 
     def _refresh_icons(self):
@@ -316,6 +395,10 @@ class StatusPill(QFrame):
             vol_name = "volume_high"
         self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, self.theme.text, 14, fixed=True))
         self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", self.theme.text, 14, fixed=True))
+
+        if hasattr(self, "alarm_icon") and self.alarm_icon.isVisible():
+            color = getattr(self.theme, "text", "#f8fafc") if self.theme else "#f8fafc"
+            self.alarm_icon.setPixmap(SvgIconHelper.pixmap("clock", color, 14, fixed=True))
 
     def update_state(self, state: dict):
         # Faz 1: değer değişmediyse pahalı ikon render + label/layout işini atla.
@@ -455,7 +538,7 @@ class GpuPill(QFrame):
         self.theme = theme
         self.setObjectName("gpuPill")
         self.setCursor(QCursor(Qt.PointingHandCursor))
-        self.setToolTip(_("Grafik Sürücüsü"))
+        self.setToolTip(_("Graphics Driver"))
         self.setFixedHeight(26)
         # Flexible width: icon 16 + 2*padding + text
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
@@ -505,7 +588,7 @@ class GpuPill(QFrame):
 
     def _on_language_changed(self, *args):
         try:
-            self.setToolTip(_("Grafik Sürücüsü"))
+            self.setToolTip(_("Graphics Driver"))
         except Exception:
             pass
 
@@ -550,8 +633,8 @@ class GpuPill(QFrame):
             from src.vitre_shell.qvitre.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
-            menu.add_action(_("Grafik Ayarlarını Aç"), lambda: self.clicked.emit(), icon_name="wrench")
-            menu.add_action(_("Sürücü Yöneticisini Aç"), lambda: self.rightClicked.emit(), icon_name="driver")
+            menu.add_action(_("Open Graphics Settings"), lambda: self.clicked.emit(), icon_name="wrench")
+            menu.add_action(_("Open Driver Manager"), lambda: self.rightClicked.emit(), icon_name="driver")
             menu.addSeparator()
             menu.add_action(_("Gizle"), self._hide_pill, icon_name="eye_off")
             global_pos = self.mapToGlobal(pos)
@@ -725,7 +808,7 @@ class MailPill(QFrame):
 
     def _on_language_changed(self, *args):
         try:
-            tip = f"{_('Vitre Mail')} — {self._unread_count} {_('okunmamış ileti')}" if self._unread_count > 0 else _("Vitre Mail")
+            tip = f"{_('Vitre Mail')} — {self._unread_count} {_('unread message')}" if self._unread_count > 0 else _("Vitre Mail")
             self.setToolTip(tip)
         except Exception:
             pass
@@ -752,9 +835,9 @@ class MailPill(QFrame):
             from src.vitre_shell.qvitre.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
-            menu.add_action(_("Vitre Mail'i Aç"), lambda: self.clicked.emit(), icon_name="mail")
-            menu.add_action(_("Yeni İleti Yaz"), self._on_compose, icon_name="edit")
-            menu.add_action(_("Postaları Kontrol Et"), self._on_check_mail, icon_name="refresh")
+            menu.add_action(_("Open Vitre Mail"), lambda: self.clicked.emit(), icon_name="mail")
+            menu.add_action(_("Compose New Message"), self._on_compose, icon_name="edit")
+            menu.add_action(_("Check Mail"), self._on_check_mail, icon_name="refresh")
             menu.addSeparator()
             menu.add_action(_("Gizle"), self._hide_pill, icon_name="eye_off")
             global_pos = self.mapToGlobal(pos)

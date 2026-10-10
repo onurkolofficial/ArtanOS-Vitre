@@ -696,7 +696,7 @@ class ScsaverContentWidget(QWidget):
 
         is_light = _is_light_mode()
         if not all_recents:
-            empty_lbl = QLabel(_("Henüz bir kayıt veya ekran görüntüsü alınmadı"))
+            empty_lbl = QLabel(_("No recordings or screenshots yet"))
             empty_lbl.setStyleSheet(f"color: {'#475569' if is_light else '#64748b'}; font-size: 12px; font-style: italic;")
             self.recent_layout.addWidget(empty_lbl)
             self.recent_layout.addStretch(1)

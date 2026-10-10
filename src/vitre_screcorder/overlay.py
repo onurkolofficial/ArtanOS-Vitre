@@ -194,6 +194,6 @@ class AreaSelectionOverlay(QWidget):
             painter.setFont(font)
             painter.setPen(QColor(255, 255, 255, 210))
             hint_rect = QRect(0, 80, self.width(), 36)
-            painter.drawText(hint_rect, Qt.AlignCenter, _("Sağ veya sol tıkla basılı tutup sürükleyerek alanı seçin (ESC: İptal)"))
+            painter.drawText(hint_rect, Qt.AlignCenter, _("Click and drag with right or left button to select area (ESC: Cancel)"))
 
         painter.end()

@@ -17,7 +17,10 @@ if str(PROJECT_ROOT) not in sys.path:
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QPoint
 
-from src.vitre_diskman.models import DiskDrive, Partition, format_bytes
+from src.vitre_diskman.models import (
+    DiskDrive, Partition, format_bytes,
+    detect_iso_info, IsoImageInfo, WindowsCustomizationOptions
+)
 from src.vitre_diskman.backend import DiskManagerBackend, FlashIsoWorker
 from src.vitre_diskman.widgets import (
     PartitionMapWidget, DiskmanSidebar, DriveOverviewCard,
@@ -31,6 +34,7 @@ from src.vitre_diskman.window import (
 from src.vitre_shell.window_manager.manager import SINGLE_INSTANCE_APPS
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+
 
 app = QApplication.instance() or QApplication(sys.argv)
 
@@ -252,6 +256,39 @@ class TestDiskmanUI(unittest.TestCase):
         self.assertTrue(win.isVisible())
         win.close()
 
+    def test_retranslate_ui(self):
+        from src.vitre_shell.i18n import set_language
+
+        # Start with TR
+        set_language("tr")
+        win = VitreDiskmanWindow()
+        self.assertEqual(win.content_widget.btn_new.text(), "Yeni Bölüm")
+        self.assertEqual(win.content_widget.btn_format.text(), "Biçimlendir")
+        self.assertEqual(win.content_widget.map_hdr_lbl.text(), "Bölüm Haritası")
+        self.assertEqual(win.content_widget.sidebar.hdr_lbl.text(), "Sürücüler")
+
+        # Switch to EN
+        set_language("en")
+        win.retranslate_ui()
+        self.assertEqual(win.content_widget.btn_new.text(), "New Partition")
+        self.assertEqual(win.content_widget.btn_format.text(), "Format")
+        self.assertEqual(win.content_widget.map_hdr_lbl.text(), "Partition Map")
+        self.assertEqual(win.content_widget.sidebar.hdr_lbl.text(), "Drives")
+
+        # Switch to DE
+        set_language("de")
+        win.retranslate_ui()
+        self.assertEqual(win.content_widget.btn_new.text(), "Neue Partition")
+        self.assertEqual(win.content_widget.btn_format.text(), "Formatieren")
+        self.assertEqual(win.content_widget.map_hdr_lbl.text(), "Partitionskarte")
+        self.assertEqual(win.content_widget.sidebar.hdr_lbl.text(), "Laufwerke")
+
+        # Restore to TR
+        set_language("tr")
+        win.retranslate_ui()
+        self.assertEqual(win.content_widget.btn_new.text(), "Yeni Bölüm")
+        win.close()
+
     def test_dialogs(self):
         backend = DiskManagerBackend()
         drives = backend.get_drives()
@@ -296,10 +333,121 @@ class TestDiskmanShellIntegration(unittest.TestCase):
         self.assertIn("vitre-diskman", ids)
 
     def test_icons(self):
-        for icon_key in ("harddrive", "usb", "burn", "partition", "vitre-diskman"):
+        for icon_key in ("harddrive", "usb", "burn", "partition", "vitre-diskman", "windows", "linux"):
             pix = SvgIconHelper.pixmap(icon_key, "#38bdf8", 24)
             self.assertFalse(pix.isNull(), f"Icon {icon_key} should render valid pixmap")
 
 
+class TestIsoFeaturesAndUsbFiltering(unittest.TestCase):
+    """Tests ISO analysis, USB-only drive filtering, and Windows Rufus customization."""
+
+    def setUp(self):
+        import tempfile
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.temp_path = Path(self.temp_dir.name)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_detect_windows_iso(self):
+        win_iso = self.temp_path / "Win11_24H2_Turkish_x64.iso"
+        # Write dummy ISO with CD001 and Windows volume descriptor
+        data = bytearray(0x9000)
+        data[0x8000:0x8006] = b"\x01CD001"
+        data[0x8028:0x8048] = b"CCCOMA_X64FRE_TR-TR_DV9".ljust(32, b" ")
+        win_iso.write_bytes(data)
+
+        info = detect_iso_info(str(win_iso))
+        self.assertTrue(info.is_windows)
+        self.assertFalse(info.is_linux)
+        self.assertEqual(info.os_type, "windows")
+        self.assertIn("Windows", info.display_name)
+        self.assertEqual(info.recommended_scheme, "GPT")
+
+    def test_detect_linux_iso(self):
+        linux_iso = self.temp_path / "ArtanOS-2026-x86_64.iso"
+        data = bytearray(0x9000)
+        data[0x8000:0x8006] = b"\x01CD001"
+        data[0x8028:0x8048] = b"ARTANOS_LIVE_X86_64".ljust(32, b" ")
+        linux_iso.write_bytes(data)
+
+        info = detect_iso_info(str(linux_iso))
+        self.assertTrue(info.is_linux)
+        self.assertFalse(info.is_windows)
+        self.assertEqual(info.os_type, "linux")
+        self.assertIn("Linux", info.display_name)
+        self.assertEqual(info.recommended_scheme, "MBR")
+
+    def test_usb_only_filtering_in_dialog(self):
+        backend = DiskManagerBackend()
+        all_drives = backend.get_drives()
+        # Verify backend provides both internal and USB drives
+        has_internal = any(not d.is_removable for d in all_drives)
+        has_usb = any(d.is_removable for d in all_drives)
+        self.assertTrue(has_internal)
+        self.assertTrue(has_usb)
+
+        dialog = FlashIsoDialog(all_drives)
+        # Verify dialog combo box contains ONLY USB drives
+        self.assertGreater(dialog.combo_drives.count(), 0)
+        for i in range(dialog.combo_drives.count()):
+            drive_path = dialog.combo_drives.itemData(i)
+            matching_drive = next((d for d in all_drives if d.path == drive_path), None)
+            self.assertIsNotNone(matching_drive)
+            self.assertTrue(
+                matching_drive.is_removable or "usb" in matching_drive.drive_type.lower(),
+                f"Non-USB drive found in combo: {matching_drive.name}"
+            )
+        dialog.close()
+
+    def test_windows_customization_toggle(self):
+        backend = DiskManagerBackend()
+        drives = backend.get_drives()
+        dialog = FlashIsoDialog(drives)
+        dialog.show()
+
+        # Initially no ISO selected -> card and customization hidden
+        self.assertFalse(dialog.iso_card.isVisible())
+        self.assertFalse(dialog.win_custom_box.isVisible())
+
+
+        # Create temporary dummy Windows ISO
+        win_iso = self.temp_path / "Windows_11_Setup_x64.iso"
+        data = bytearray(0x9000)
+        data[0x8000:0x8006] = b"\x01CD001"
+        data[0x8028:0x8048] = b"CCCOMA_X64FRE_TR-TR_DV9".ljust(32, b" ")
+        win_iso.write_bytes(data)
+
+        dialog._load_iso(str(win_iso))
+
+        self.assertTrue(dialog.iso_card.isVisible())
+        self.assertTrue(dialog.win_custom_box.isVisible())
+        self.assertFalse(dialog.linux_box.isVisible())
+        self.assertIn("Windows", dialog.iso_title_lbl.text())
+
+        # Check customization values
+        win_opts = dialog.get_windows_options()
+        self.assertIsNotNone(win_opts)
+        self.assertTrue(win_opts.bypass_tpm_secureboot)
+        self.assertTrue(win_opts.bypass_online_account)
+        self.assertEqual(win_opts.partition_scheme, "GPT")
+
+        # Now load Linux ISO -> Rufus box must be hidden and Linux info shown
+        linux_iso = self.temp_path / "artan-linux-2026.iso"
+        data_linux = bytearray(0x9000)
+        data_linux[0x8000:0x8006] = b"\x01CD001"
+        data_linux[0x8028:0x8048] = b"ARTANOS_LIVE".ljust(32, b" ")
+        linux_iso.write_bytes(data_linux)
+
+        dialog._load_iso(str(linux_iso))
+
+        self.assertTrue(dialog.iso_card.isVisible())
+        self.assertFalse(dialog.win_custom_box.isVisible())
+        self.assertTrue(dialog.linux_box.isVisible())
+        self.assertIn("Linux", dialog.iso_title_lbl.text())
+        dialog.close()
+
+
 if __name__ == "__main__":
     unittest.main()
+

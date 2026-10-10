@@ -218,12 +218,12 @@ class _ErrorOverlayCard(QFrame):
         icon_lbl.setAlignment(Qt.AlignCenter)
         lay.addWidget(icon_lbl)
 
-        self.lbl_title = QLabel(_("Video Oynatılamadı"))
+        self.lbl_title = QLabel(_("Video Could Not Be Played"))
         self.lbl_title.setObjectName("errorTitle")
         self.lbl_title.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.lbl_title)
 
-        self.lbl_msg = QLabel(_("Bu video dosyası bozuk veya desteklenmeyen bir biçim içeriyor."))
+        self.lbl_msg = QLabel(_("This video file is corrupted or in an unsupported format."))
         self.lbl_msg.setObjectName("errorMsg")
         self.lbl_msg.setAlignment(Qt.AlignCenter)
         self.lbl_msg.setWordWrap(True)
@@ -239,13 +239,13 @@ class _ErrorOverlayCard(QFrame):
         btn_row.setSpacing(12)
         btn_row.setAlignment(Qt.AlignCenter)
 
-        btn_home = QPushButton(_("Ana Ekrana Dön"))
+        btn_home = QPushButton(_("Back to Home"))
         btn_home.setObjectName("errActionBtn")
         btn_home.setCursor(Qt.PointingHandCursor)
         btn_home.clicked.connect(self.home_clicked)
         btn_row.addWidget(btn_home)
 
-        btn_open = QPushButton(_("Başka Video Aç"))
+        btn_open = QPushButton(_("Open Another Video"))
         btn_open.setObjectName("errActionPrimary")
         btn_open.setCursor(Qt.PointingHandCursor)
         btn_open.clicked.connect(self.open_file_clicked)

@@ -967,6 +967,12 @@ class DesktopShortcutsLayer(QWidget):
             pass
 
         try:
+            from src.vitre_shell.i18n import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
+        except Exception:
+            pass
+
+        try:
             from src.vitre_shell.core.config import config
             config.subscribe(self._on_config_changed)
         except Exception:
@@ -974,6 +980,11 @@ class DesktopShortcutsLayer(QWidget):
 
     def cleanup(self):
         """Releases filesystem watchers and resources on layer destruction."""
+        try:
+            from src.vitre_shell.i18n import unsubscribe as vl_unsubscribe
+            vl_unsubscribe(self._on_language_changed)
+        except Exception:
+            pass
         try:
             from src.vitre_shell.core.event_bus import bus
             for evt, cb in getattr(self, "_bus_callbacks", {}).items():
@@ -990,6 +1001,27 @@ class DesktopShortcutsLayer(QWidget):
                 self.watcher = None
             except Exception:
                 pass
+
+    def _get_live_system_app_name(self, app_id: str) -> str:
+        system_app_names = {
+            "vitre-files": _("Vitre Files"),
+            "vitre-terminal": _("Vitre Terminal"),
+            "vitre-settings": _("Settings"),
+            "vitre-store": _("Vitre Store"),
+            "vitre-sysman": _("System Manager"),
+            "vitre-diskman": _("Disk Manager"),
+            "vitre-videos": _("Videos"),
+            "vitre-photos": _("Photos"),
+            "vitre-drivers": _("Driver Manager"),
+            "vitre-mail": _("Mail"),
+            "vitre-screcorder": _("Screen Recorder"),
+            "vitre-scsaver": _("Screen Recorder"),
+            "vitre-notepad": _("Notepad"),
+            "vitre-calculator": _("Calculator"),
+            "vitre-clock": _("Clock"),
+            "vitre-camera": _("Camera"),
+        }
+        return system_app_names.get(app_id, "")
 
     def _on_icon_theme_changed(self, theme_id=None):
         """Live updates all desktop shortcuts when icon theme changes."""
@@ -1008,6 +1040,12 @@ class DesktopShortcutsLayer(QWidget):
             elif btn.file_path and btn.file_path.suffix.lower() == ".desktop":
                 name, icon, exec_cmd = self._parse_desktop_file(btn.file_path)
                 btn.setText(name)
+            elif getattr(btn, "exec_cmd", None):
+                exec_first = btn.exec_cmd.split()[0].replace("'", "").replace('"', "")
+                exec_stem = Path(exec_first).stem.lower()
+                live_name = self._get_live_system_app_name(exec_stem)
+                if live_name:
+                    btn.setText(live_name)
         self.update()
 
     def _on_desktop_icon_size_changed(self, size: int):
@@ -1253,6 +1291,16 @@ class DesktopShortcutsLayer(QWidget):
         "vitre-settings": "Settings",
         "vitre-sysman": "System Manager",
         "vitre-diskman": "Disk Manager",
+        "vitre-videos": "Videos",
+        "vitre-photos": "Photos",
+        "vitre-drivers": "Driver Manager",
+        "vitre-mail": "Mail",
+        "vitre-screcorder": "Screen Recorder",
+        "vitre-scsaver": "Screen Recorder",
+        "vitre-notepad": "Notepad",
+        "vitre-calculator": "Calculator",
+        "vitre-clock": "Clock",
+        "vitre-camera": "Camera",
     }
 
     def ensure_default_shortcuts(self):
@@ -1332,19 +1380,69 @@ class DesktopShortcutsLayer(QWidget):
             "vitre-store": _("Vitre Store"),
             "vitre-sysman": _("System Manager"),
             "vitre-diskman": _("Disk Manager"),
+            "vitre-videos": _("Videos"),
+            "vitre-photos": _("Photos"),
+            "vitre-drivers": _("Driver Manager"),
+            "vitre-mail": _("Mail"),
+            "vitre-screcorder": _("Screen Recorder"),
+            "vitre-scsaver": _("Screen Recorder"),
+            "vitre-notepad": _("Notepad"),
+            "vitre-calculator": _("Calculator"),
+            "vitre-clock": _("Clock"),
+            "vitre-camera": _("Camera"),
+            "vitre-debinstaller": _("Package Installer"),
         }
-        if norm_stem in system_app_names:
-            name = system_app_names[norm_stem]
-        else:
-            name = path.stem
+        stem_aliases = {
+            "package installer": "vitre-debinstaller",
+            "package-installer": "vitre-debinstaller",
+            "debinstaller": "vitre-debinstaller",
+            "paket yükleyici": "vitre-debinstaller",
+            "paket yukleyici": "vitre-debinstaller",
+            "paket-yukleyici": "vitre-debinstaller",
+            "camera": "vitre-camera",
+            "kamera": "vitre-camera",
+            "clock": "vitre-clock",
+            "saat": "vitre-clock",
+            "calculator": "vitre-calculator",
+            "hesap makinesi": "vitre-calculator",
+            "hesap-makinesi": "vitre-calculator",
+            "notepad": "vitre-notepad",
+            "not defteri": "vitre-notepad",
+            "not-defteri": "vitre-notepad",
+            "videos": "vitre-videos",
+            "videolar": "vitre-videos",
+            "photos": "vitre-photos",
+            "fotograflar": "vitre-photos",
+            "fotoğraflar": "vitre-photos",
+            "driver manager": "vitre-drivers",
+            "surucu yoneticisi": "vitre-drivers",
+            "sürücü yöneticisi": "vitre-drivers",
+            "mail": "vitre-mail",
+            "e-posta": "vitre-mail",
+            "eposta": "vitre-mail",
+            "screen recorder": "vitre-screcorder",
+            "ekran kaydedici": "vitre-screcorder",
+            "disk manager": "vitre-diskman",
+            "disk yoneticisi": "vitre-diskman",
+            "disk yöneticisi": "vitre-diskman",
+            "settings": "vitre-settings",
+            "ayarlar": "vitre-settings",
+            "terminal": "vitre-terminal",
+            "files": "vitre-files",
+            "dosyalar": "vitre-files",
+            "store": "vitre-store",
+            "magaza": "vitre-store",
+            "mağaza": "vitre-store",
+        }
 
         icon = get_icon_for_file(path)
         exec_cmd = path.stem
+        name_generic = None
+        name_localized = None
+        curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
+
         try:
-            curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
             content = path.read_text(encoding="utf-8", errors="ignore")
-            name_generic = None
-            name_localized = None
             for line in content.splitlines():
                 line = line.strip()
                 if line.startswith(f"Name[{curr_lang}]="):
@@ -1355,15 +1453,29 @@ class DesktopShortcutsLayer(QWidget):
                     icon = line.split("=", 1)[1].strip()
                 elif line.startswith("Exec="):
                     exec_cmd = line.split("=", 1)[1].strip()
-            if norm_stem in system_app_names:
-                # Prefer the file's own localization when available so shipped
-                # localized desktop files are honored; otherwise fall back to
-                # the live in-app translation (updates on language switch).
-                name = name_localized or system_app_names[norm_stem]
-            else:
-                name = name_localized or name_generic or name
         except Exception:
             pass
+
+        # Identify if this shortcut corresponds to an internal/system app
+        exec_first = exec_cmd.split()[0].replace("'", "").replace('"', "") if exec_cmd else ""
+        exec_stem = Path(exec_first).stem.lower() if exec_first else ""
+        native_key = None
+        if norm_stem in system_app_names:
+            native_key = norm_stem
+        elif norm_stem in stem_aliases:
+            native_key = stem_aliases[norm_stem]
+        elif exec_stem in system_app_names:
+            native_key = exec_stem
+        elif exec_stem in stem_aliases:
+            native_key = stem_aliases[exec_stem]
+
+        if native_key:
+            # If the desktop file contains an explicit translation for the active language,
+            # use it; otherwise evaluate the live reactive system_app_names translation!
+            name = name_localized or system_app_names[native_key]
+        else:
+            name = name_localized or name_generic or path.stem
+
         return name, icon, exec_cmd
 
     def load_desktop_items(self):
@@ -1901,18 +2013,46 @@ class DesktopShortcutsLayer(QWidget):
             desktop_file = self.desktop_dir / f"{slug}_{idx}.desktop"
             idx += 1
 
-        content = (
-            "[Desktop Entry]\n"
-            "Type=Application\n"
-            f"Name={base_name}\n"
-            f"Exec={exec_cmd}\n"
-            f"Icon={icon}\n"
-            "Terminal=false\n"
-        )
-        try:
-            desktop_file.write_text(content, encoding="utf-8")
-        except Exception:
-            pass
+        # Check if an existing source desktop file exists
+        src_path = app_info.get("path")
+        copied = False
+        if src_path and Path(src_path).is_file():
+            try:
+                content = Path(src_path).read_text(encoding="utf-8", errors="ignore")
+                desktop_file.write_text(content, encoding="utf-8")
+                copied = True
+            except Exception:
+                pass
+        if not copied:
+            xdg_candidate = Path("config/xdg") / f"{slug}.desktop"
+            if xdg_candidate.is_file():
+                try:
+                    content = xdg_candidate.read_text(encoding="utf-8", errors="ignore")
+                    desktop_file.write_text(content, encoding="utf-8")
+                    copied = True
+                except Exception:
+                    pass
+
+        if not copied:
+            from src.vitre_shell.i18n import get_current_language
+            curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
+            name_en = self.SYSTEM_DESKTOP_NAMES_EN.get(slug, self.SYSTEM_DESKTOP_NAMES_EN.get(app_id, base_name))
+            lines = [
+                "[Desktop Entry]",
+                "Type=Application",
+                f"Name={name_en}",
+            ]
+            if curr_lang not in ("en", "") and base_name and base_name != name_en:
+                lines.append(f"Name[{curr_lang}]={base_name}")
+            lines += [
+                f"Exec={exec_cmd}",
+                f"Icon={icon}",
+                "Terminal=false",
+            ]
+            try:
+                desktop_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            except Exception:
+                pass
 
         btn = DesktopShortcutItem(
             name=base_name,

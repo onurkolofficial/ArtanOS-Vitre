@@ -159,16 +159,17 @@ class DiskmanSidebar(QWidget):
         # Header Title
         hdr = QHBoxLayout()
         hdr.setContentsMargins(4, 0, 4, 0)
-        hdr_lbl = QLabel(_("Drives"), self)
-        hdr_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;")
-        hdr.addWidget(hdr_lbl)
+        self.hdr_lbl = QLabel(_("Drives"), self)
+        self.hdr_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;")
+        hdr.addWidget(self.hdr_lbl)
         hdr.addStretch(1)
 
         self.btn_refresh = QPushButton(self)
         self.btn_refresh.setFixedSize(26, 26)
         self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", "#94a3b8", 13))
         self.btn_refresh.setIconSize(QSize(13, 13))
-        self.btn_refresh.setToolTip(_("Yenile"))
+        self.btn_refresh.setToolTip(_("Refresh"))
+
         self.btn_refresh.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_refresh.setStyleSheet(
             "QPushButton { background: transparent; border: none; border-radius: 6px; } "
@@ -201,7 +202,7 @@ class DiskmanSidebar(QWidget):
         sep.setStyleSheet("background: rgba(255, 255, 255, 0.04); height: 1px;")
         layout.addWidget(sep)
 
-        self.btn_flash = QPushButton(_("ISO Yazdır (Bootable USB)"), self)
+        self.btn_flash = QPushButton(_("Flash ISO (Bootable USB)"), self)
         self.btn_flash.setFixedHeight(36)
         self.btn_flash.setIcon(SvgIconHelper.icon("burn", "#ffffff", 15))
         self.btn_flash.setIconSize(QSize(15, 15))
@@ -222,7 +223,17 @@ class DiskmanSidebar(QWidget):
         self.btn_flash.clicked.connect(self.flash_iso_requested.emit)
         layout.addWidget(self.btn_flash)
 
+    def retranslate_ui(self):
+        """Updates static labels in the sidebar when locale changes."""
+        if hasattr(self, "hdr_lbl"):
+            self.hdr_lbl.setText(_("Drives"))
+        if hasattr(self, "btn_refresh"):
+            self.btn_refresh.setToolTip(_("Refresh"))
+        if hasattr(self, "btn_flash"):
+            self.btn_flash.setText(_("Flash ISO (Bootable USB)"))
+
     def set_drives(self, drives: List[DiskDrive], select_drive_name: Optional[str] = None):
+
         """Populates the sidebar with drives."""
         self._drives = drives
         # Clear existing items

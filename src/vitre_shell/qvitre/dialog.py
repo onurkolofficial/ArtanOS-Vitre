@@ -30,6 +30,7 @@ from PySide6.QtGui import (
 
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_shell.qvitre.selectbox import QVitreSelectBox
 from src.vitre_shell.i18n import _
 
 
@@ -489,11 +490,11 @@ class QVitreFileDialog(QVitreDialog):
         self.fn_edit.returnPressed.connect(self._confirm_selection)
         bottom_row.addWidget(self.fn_edit, 1)
 
-        # Filter combo
+        # Filter combo (QVitreSelectBox with theme reactivity and acrylic popup)
         raw_filters = [f.strip() for f in self.filter_str.split(";;") if f.strip()]
         if not raw_filters:
             raw_filters = [f"{_('All Files')} (*.*)"]
-        self.combo_filter = QComboBox()
+        self.combo_filter = QVitreSelectBox(theme=self.theme, parent=right_pane)
         self.combo_filter.setFixedHeight(34)
         for f in raw_filters:
             self.combo_filter.addItem(f)
@@ -702,14 +703,6 @@ class QVitreFileDialog(QVitreDialog):
             QLineEdit:focus {{
                 border: 1px solid #0284c7;
             }}
-            QComboBox {{
-                background: {bg_card};
-                border: 1px solid {border_col};
-                border-radius: 8px;
-                color: {text_main};
-                padding: 0px 10px;
-                font-size: 12px;
-            }}
             QWidget#vitreDialogContent QPushButton {{
                 background: {bg_card};
                 border: 1px solid {border_col};
@@ -726,6 +719,8 @@ class QVitreFileDialog(QVitreDialog):
             }}
         """
         self.setStyleSheet(style)
+        if hasattr(self, "combo_filter") and self.combo_filter:
+            self.combo_filter.update_theme(self.theme)
 
     @classmethod
     def getOpenFileName(

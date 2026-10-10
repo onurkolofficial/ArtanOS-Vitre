@@ -1413,7 +1413,7 @@ class Desktop(QWidget):
             if is_gpu:
                 cont = self.window_manager.open_app(
                     app_id="vitre-drivers",
-                    title=_("Sürücü Yöneticisi"),
+                    title=_("Driver Manager"),
                     content_factory=lambda: create_drivers_widget(),
                     icon_name="driver",
                     initial_size=QSize(1120, 680),
@@ -1429,7 +1429,7 @@ class Desktop(QWidget):
                 return True
             self.window_manager.open_app(
                 app_id="vitre-drivers",
-                title=_("Sürücü Yöneticisi"),
+                title=_("Driver Manager"),
                 content_factory=lambda: create_drivers_widget(),
                 icon_name="driver",
                 initial_size=QSize(1120, 680),
@@ -1552,11 +1552,15 @@ class Desktop(QWidget):
         _TEXT_EXTS = {
             ".txt", ".md", ".markdown", ".log", ".note", ".rst"
         }
+        _DEB_EXTS = {
+            ".deb"
+        }
         cmd_tokens = app_id_or_exec.strip().split() if app_id_or_exec else []
         cmd_first = cmd_tokens[0].strip().strip("'").strip('"').lower() if cmd_tokens else ""
         is_direct_img = False
         is_direct_video = False
         is_direct_text = False
+        is_direct_deb = False
         try:
             raw_path_cand = app_id_or_exec.strip().strip("'").strip('"')
             if any(raw_path_cand.lower().endswith(ext) for ext in _IMAGE_EXTS):
@@ -1565,6 +1569,8 @@ class Desktop(QWidget):
                 is_direct_video = True
             elif any(raw_path_cand.lower().endswith(ext) for ext in _TEXT_EXTS):
                 is_direct_text = True
+            elif any(raw_path_cand.lower().endswith(ext) for ext in _DEB_EXTS):
+                is_direct_deb = True
         except Exception:
             pass
 
@@ -1614,6 +1620,58 @@ class Desktop(QWidget):
                 )
             except Exception as e:
                 logger.error(f"Failed to open vitre-calculator: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
+        elif cmd_first in ("vitre-clock", "clock", "saat", "alarm", "timer", "stopwatch") or cmd_first.startswith("vitre-clock") or "vitre-clock" in clean_id or "clock" in clean_id:
+            try:
+                from src.vitre_clock.window import create_clock_widget
+                initial_tab = "clock"
+                if "alarm" in clean_id:
+                    initial_tab = "alarm"
+                elif "stopwatch" in clean_id or "kronometre" in clean_id:
+                    initial_tab = "stopwatch"
+                elif "timer" in clean_id or "zamanlayici" in clean_id:
+                    initial_tab = "timer"
+
+                def _clock_factory():
+                    w = create_clock_widget()
+                    if initial_tab != "clock":
+                        w.set_tab(initial_tab)
+                    return w
+
+                self.window_manager.open_app(
+                    app_id="vitre-clock",
+                    title=_("Clock"),
+                    content_factory=_clock_factory,
+                    icon_name="clock",
+                    initial_size=QSize(400, 580),
+                    force_new=force_new
+                )
+            except Exception as e:
+                logger.error(f"Failed to open vitre-clock: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
+        elif cmd_first in ("vitre-camera", "camera", "kamera") or cmd_first.startswith("vitre-camera") or "vitre-camera" in clean_id or clean_id == "camera":
+            try:
+                from src.vitre_camera.window import create_camera_widget
+                self.window_manager.open_app(
+                    app_id="vitre-camera",
+                    title=_("Camera"),
+                    content_factory=create_camera_widget,
+                    icon_name="camera",
+                    initial_size=QSize(860, 620),
+                    force_new=force_new
+                )
+            except Exception as e:
+                logger.error(f"Failed to open vitre-camera: {e}")
                 if not already_animating:
                     cursor_service.stop_app_launch_animation()
                 return False
@@ -1782,6 +1840,43 @@ class Desktop(QWidget):
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
+        elif cmd_first in ("vitre-debinstaller", "debinstaller", "gdebi", "package-installer") or cmd_first.startswith("vitre-debinstaller") or "vitre-debinstaller" in clean_id or is_direct_deb:
+            target_path = None
+            if is_direct_deb and cmd_first not in ("vitre-debinstaller", "debinstaller", "gdebi", "package-installer") and "vitre-debinstaller" not in clean_id:
+                cand_p = Path(raw_path_cand)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _DEB_EXTS):
+                    target_path = cand_p
+            elif len(cmd_tokens) > 1:
+                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
+                cand_p = Path(cand_str)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _DEB_EXTS):
+                    target_path = cand_p
+            elif Path(app_id_or_exec).exists():
+                target_path = Path(app_id_or_exec)
+
+            title_str = f"{target_path.name} - {_('Package Installer')}" if target_path else _("Package Installer")
+            try:
+                from src.vitre_debinstaller.window import create_debinstaller_widget
+                cont = self.window_manager.open_app(
+                    app_id="vitre-debinstaller",
+                    title=title_str,
+                    content_factory=lambda: create_debinstaller_widget(initial_deb_path=target_path),
+                    icon_name="package",
+                    initial_size=QSize(760, 580),
+                    force_new=force_new
+                )
+                if target_path and cont:
+                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
+                    if cw and hasattr(cw, "load_package"):
+                        cw.load_package(target_path)
+            except Exception as e:
+                logger.error(f"Failed to open vitre-debinstaller: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
         if not already_animating:
             cursor_service.stop_app_launch_animation()
         return False
@@ -1853,7 +1948,7 @@ class Desktop(QWidget):
             from src.vitre_drivers.window import create_drivers_widget
             self.window_manager.toggle_app(
                 app_id="vitre-drivers",
-                title=_("Sürücü Yöneticisi"),
+                title=_("Driver Manager"),
                 content_factory=lambda: create_drivers_widget(),
                 icon_name="driver",
                 initial_size=QSize(1120, 680)
@@ -1887,6 +1982,16 @@ class Desktop(QWidget):
                 content_factory=lambda: create_calculator_widget(),
                 icon_name="calculator",
                 initial_size=QSize(380, 580)
+            )
+            return True
+        elif "clock" in clean_id or "saat" in clean_id or "alarm" in clean_id or "timer" in clean_id or "stopwatch" in clean_id:
+            from src.vitre_clock.window import create_clock_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-clock",
+                title=_("Clock"),
+                content_factory=lambda: create_clock_widget(),
+                icon_name="clock",
+                initial_size=QSize(400, 580)
             )
             return True
         elif "mail" in clean_id or "email" in clean_id:
@@ -1930,6 +2035,16 @@ class Desktop(QWidget):
                     hud = ScsaverHudBar(mode=target_mode)
                     hud.show_hud()
             return True
+        elif "debinstaller" in clean_id or "package-installer" in clean_id or "deb-installer" in clean_id:
+            from src.vitre_debinstaller.window import create_debinstaller_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-debinstaller",
+                title=_("Package Installer"),
+                content_factory=lambda: create_debinstaller_widget(),
+                icon_name="package",
+                initial_size=QSize(760, 580)
+            )
+            return True
         return False
 
     def _update_dock_indicators(self):
@@ -1951,6 +2066,7 @@ class Desktop(QWidget):
                     ("nautilus" in aid_clean and "files" in w_clean) or
                     ("settings" in aid_clean and "settings" in w_clean) or
                     ("store" in aid_clean and "store" in w_clean) or
+                    ("debinstaller" in aid_clean and "debinstaller" in w_clean) or
                     ("sysman" in aid_clean and "sysman" in w_clean)):
                     c = max(c, win_count)
             return c

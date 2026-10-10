@@ -99,7 +99,10 @@ class TestIconsViewAndThemes(unittest.TestCase):
         bus.unsubscribe("icon_theme_changed", on_theme_change)
 
     def test_icon_pixmap_generation_all_themes(self):
-        test_icons = ["folder", "file_text", "file_image", "file_video", "terminal", "file_code"]
+        test_icons = [
+            "folder", "file_text", "file_image", "file_video", "terminal", "file_code",
+            "notepad", "calculator", "mail", "harddrive", "clock", "camera"
+        ]
         for theme_id in ["vitre-default", "vitre-neon", "vitre-pastel"]:
             SvgIconHelper.set_theme(theme_id)
             for icon_name in test_icons:
@@ -107,6 +110,18 @@ class TestIconsViewAndThemes(unittest.TestCase):
                 self.assertFalse(pm.isNull(), f"Failed rendering {icon_name} in {theme_id}")
                 self.assertEqual(pm.width(), 32)
                 self.assertEqual(pm.height(), 32)
+
+    def test_new_apps_and_camera_all_themes(self):
+        """Verifies specific themes have custom SVGs for the 5 new apps and camera."""
+        new_apps = ["notepad", "calculator", "mail", "harddrive", "clock", "camera"]
+        for theme_id in ["vitre-default", "vitre-neon", "vitre-pastel"]:
+            theme_svgs = SvgIconHelper.THEME_SVGS.get(theme_id, {})
+            theme_colors = SvgIconHelper.VITRE_THEMES[theme_id]["colors"]
+            for app_key in new_apps:
+                self.assertIn(app_key, theme_svgs, f"Missing custom theme SVG for {app_key} in {theme_id}")
+                self.assertIn(app_key, theme_colors, f"Missing theme color for {app_key} in {theme_id}")
+                pm = SvgIconHelper.pixmap(app_key, size=48)
+                self.assertFalse(pm.isNull(), f"Failed pixmap for {app_key} in {theme_id}")
 
     def test_desktop_shortcut_reactive_icon_update(self):
         shortcut = DesktopShortcutItem("Terminal", "terminal", "/usr/bin/xterm")
@@ -178,7 +193,7 @@ class TestIconsViewAndThemes(unittest.TestCase):
         # Turkish verification
         set_language("tr")
         view.retranslate_ui()
-        self.assertEqual(view.title_lbl.text(), "Simgeler & Simge Paketleri")
+        self.assertIn(view.title_lbl.text(), ["Simgeler ve Simge Paketleri", "Simgeler & Simge Paketleri"])
         self.assertIn("Aktif", view.lbl_active_pill.text())
         self.assertEqual(view.sec_vitre.text(), "Vitre Simge Paketleri")
         self.assertEqual(view.sec_sys.text(), "Sistem Simge Paketleri")

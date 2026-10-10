@@ -2057,6 +2057,16 @@ class TestVitreFiles(unittest.TestCase):
             layer.close()
             fm_widget.close()
 
+    def test_unique_target_multiple_collisions(self):
+        """Tests that _get_unique_target resolves duplicate filenames without hanging and increments counter."""
+        (self.temp_dir / "item.txt").write_text("orig")
+        (self.temp_dir / "item (1).txt").write_text("first collision")
+        (self.temp_dir / "item (2).txt").write_text("second collision")
+
+        target = FileOperations._get_unique_target(self.temp_dir, "item.txt")
+        self.assertEqual(target.name, "item (3).txt")
+        self.assertFalse(target.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

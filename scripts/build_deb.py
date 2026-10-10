@@ -112,6 +112,10 @@ PACKAGES = [
             ("config/xdg/vitre-videos.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-notepad.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-mail.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-calculator.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-clock.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-camera.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-debinstaller.desktop", "usr/share/applications", False),
             ("config/xdg/autostart/vitre-mail.desktop", "etc/xdg/autostart", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
@@ -126,6 +130,10 @@ PACKAGES = [
             ("config/bin/vitre-videos", "usr/bin", True),
             ("config/bin/vitre-notepad", "usr/bin", True),
             ("config/bin/vitre-mail", "usr/bin", True),
+            ("config/bin/vitre-calculator", "usr/bin", True),
+            ("config/bin/vitre-clock", "usr/bin", True),
+            ("config/bin/vitre-camera", "usr/bin", True),
+            ("config/bin/vitre-debinstaller", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -327,6 +335,50 @@ PACKAGES = [
             ("config/bin/vitre-calculator", "usr/bin", True),
         ],
     },
+    {
+        "name": "vitre-clock",
+        "section": "utils",
+        "summary": "Vitre Clock - Native World Clock, Alarm, Stopwatch & Timer Suite",
+        "body": "Modern, fast, and feature-rich PySide6 clock suite for Artan Linux. "
+                "Provides world clock with interactive timezone search, multiple alarms "
+                "with snooze and custom sounds, precision stopwatch with lap records, "
+                "and versatile countdown timer with frosted acrylic glass styling.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_clock", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-clock.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-clock", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-camera",
+        "section": "video",
+        "summary": "Vitre Camera - Native Camera & Video Recording Suite",
+        "body": "Modern, fast, and feature-rich PySide6 camera suite for Artan Linux. "
+                "Provides live viewfinder, photo capture with countdown timer and composition grid, "
+                "video recording with elapsed timer, camera device switching, resolution selection, "
+                "and frosted acrylic glass styling.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtmultimedia, python3-pyside6.qtmultimediawidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_camera", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-camera.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-camera", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-debinstaller",
+        "section": "utils",
+        "summary": "Vitre Package Installer - Native Debian Package (.deb) Installer",
+        "body": "Modern, fast, and feature-rich PySide6 package installer for Artan Linux. "
+                "Provides drag-and-drop package installation, package inspection (control metadata, "
+                "dependencies, file listings), package version comparison, and native dpkg/pkexec integration.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_debinstaller", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-debinstaller.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-debinstaller", "usr/bin", True),
+        ],
+    },
 ]
 
 
@@ -364,7 +416,8 @@ CRLF_EXTENSIONS = {".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".tx
 CRLF_NAMES = {
     "control", "postinst", "vitre-settings", "vitre-terminal",
     "vitre-session", "autostart", "artanfetch", "neofetch",
-    "vitre-files", "vitre-store", "vitre-sysman", "vitre-diskman", "vitre-drivers", "vitre-screcorder", "vitre-photos", "vitre-videos"
+    "vitre-files", "vitre-store", "vitre-sysman", "vitre-diskman", "vitre-drivers", "vitre-screcorder", "vitre-photos", "vitre-videos",
+    "vitre-notepad", "vitre-mail", "vitre-calculator", "vitre-clock", "vitre-camera", "vitre-debinstaller"
 }
 
 
@@ -441,6 +494,7 @@ def build_package(pkg: dict, version: str = DEB_VERSION):
             target = dest_dir / src_path.name
             ignore_fn = shutil.ignore_patterns("__pycache__", "*.pyc")
             for root, dirs, files in os.walk(src_path):
+                dirs[:] = [d for d in dirs if d != "__pycache__"]
                 rel = Path(root).relative_to(src_path)
                 dst = target / rel
                 dst.mkdir(parents=True, exist_ok=True)

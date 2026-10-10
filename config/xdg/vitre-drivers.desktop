@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Sürücü Yöneticisi
+Name=Driver Manager
 Name[ar]=مدير التعريفات
 Name[az]=Sürücü Meneceri
 Name[bs]=Upravitelj upravljačkih programa
@@ -37,7 +37,7 @@ Name[tr]=Sürücü Yöneticisi
 Name[ur]=ڈرائیور مینیجر
 Name[uz]=Drayver menejeri
 Name[zh]=驱动管理器
-Comment=Sistem sürücülerini yükleme, kaldırma ve güncelleme aracı — grafik sürücüleri için canlı tepsi desteği
+Comment=Manage, install, remove and update system drivers with live GPU tray
 Comment[ar]=إدارة وتثبيت وإزالة وتحديث تعريفات النظام مع دعم درج النظام المباشر لوحدة معالجة الرسومات
 Comment[az]=Canlı GPU tray dəstəyi ilə sistem sürücülərini idarə edin, quraşdırın, silin və yeniləyin
 Comment[bs]=Upravljajte, instalirajte, uklonite i ažurirajte sistemske upravljačke programe uz podršku za GPU tray uživo

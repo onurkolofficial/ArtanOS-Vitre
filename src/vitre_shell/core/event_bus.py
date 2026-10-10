@@ -49,5 +49,7 @@ class EventBus:
             for dead in dead_callbacks:
                 self.unsubscribe(event_name, dead)
 
+    publish = emit
+
 
 bus = EventBus()

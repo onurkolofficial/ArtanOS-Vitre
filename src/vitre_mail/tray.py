@@ -111,21 +111,21 @@ class VitreMailTrayIcon(QSystemTrayIcon):
         self.menu.addSeparator()
 
         # Action: Open Window
-        act_open = self.menu.addAction(SvgIconHelper.icon("app", "#38bdf8", 14), _("Aç"))
+        act_open = self.menu.addAction(SvgIconHelper.icon("app", "#38bdf8", 14), _("Open"))
         act_open.triggered.connect(self._show_window)
 
         # Action: Compose
-        act_compose = self.menu.addAction(SvgIconHelper.icon("edit", "#38bdf8", 14), _("Yeni İleti Yaz"))
+        act_compose = self.menu.addAction(SvgIconHelper.icon("edit", "#38bdf8", 14), _("Compose New Message"))
         act_compose.triggered.connect(self._open_compose)
 
         # Action: Check Mail
-        act_check = self.menu.addAction(SvgIconHelper.icon("refresh", "#38bdf8", 14), _("Postaları Kontrol Et"))
+        act_check = self.menu.addAction(SvgIconHelper.icon("refresh", "#38bdf8", 14), _("Check Mail"))
         act_check.triggered.connect(self.check_new_mail)
 
         self.menu.addSeparator()
 
         # Action: Quit
-        act_quit = self.menu.addAction(SvgIconHelper.icon("window_close", "#ef4444", 14), _("Çıkış"))
+        act_quit = self.menu.addAction(SvgIconHelper.icon("window_close", "#ef4444", 14), _("Exit"))
         act_quit.triggered.connect(self._force_quit)
 
     def update_status(self):
@@ -135,11 +135,11 @@ class VitreMailTrayIcon(QSystemTrayIcon):
             unread_total = counts.get("total", 0)
 
             if unread_total > 0:
-                tip = f"Vitre Mail — {unread_total} " + _("okunmamış ileti")
+                tip = f"Vitre Mail — {unread_total} " + _("unread message")
                 if hasattr(self, "act_header"):
-                    self.act_header.setText(f"Vitre Mail ({unread_total} " + _("yeni") + ")")
+                    self.act_header.setText(f"Vitre Mail ({unread_total} " + _("new") + ")")
             else:
-                tip = _("Vitre Mail — Tüm iletiler okundu")
+                tip = _("Vitre Mail — All messages read")
                 if hasattr(self, "act_header"):
                     self.act_header.setText(_("Vitre Mail"))
 
@@ -182,8 +182,8 @@ class VitreMailTrayIcon(QSystemTrayIcon):
         Displays the mail subject clearly in the title, with sender and body preview.
         """
         self._last_notified_mail_id = mail.id
-        summary = mail.subject or _("(Konu yok)")
-        sender = mail.sender_name or mail.sender_email or _("Bilinmeyen Gönderen")
+        summary = mail.subject or _("(No Subject)")
+        sender = mail.sender_name or mail.sender_email or _("Unknown Sender")
         snippet = mail.snippet or (mail.body_text[:90] if mail.body_text else "")
         body = f"{sender}: {snippet}" if snippet else sender
         icon_name = "mail"

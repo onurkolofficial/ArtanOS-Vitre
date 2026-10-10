@@ -48,7 +48,7 @@ class DriveOverviewCard(QFrame):
 
         v = QVBoxLayout()
         v.setSpacing(2)
-        self.title_lbl = QLabel("Disk Bilgisi", self)
+        self.title_lbl = QLabel(_("Drive Info"), self)
         self.title_lbl.setStyleSheet("font-size: 15px; font-weight: 700; color: #f8fafc;")
         v.addWidget(self.title_lbl)
 
@@ -57,7 +57,7 @@ class DriveOverviewCard(QFrame):
         v.addWidget(self.sub_lbl)
         top.addLayout(v, 1)
 
-        self.smart_badge = QLabel("İyi", self)
+        self.smart_badge = QLabel(_("Good"), self)
         self.smart_badge.setStyleSheet(
             "background: rgba(16, 185, 129, 0.15); color: #10b981; "
             "border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 6px; "
@@ -79,18 +79,29 @@ class DriveOverviewCard(QFrame):
             val.setStyleSheet("font-size: 12px; font-weight: 600; color: #e2e8f0;")
             grid.addWidget(k, row * 2, col)
             grid.addWidget(val, row * 2 + 1, col)
-            return val
+            return k, val
 
-        self.val_type = make_kv(0, 0, _("Arayüz / Tip"))
-        self.val_table = make_kv(0, 1, _("Bölümleme Tablosu"))
-        self.val_total = make_kv(0, 2, _("Toplam Kapasite"))
-        self.val_free = make_kv(0, 3, _("Ayrılmamış Alan"))
+        self.lbl_type, self.val_type = make_kv(0, 0, _("Interface / Type"))
+        self.lbl_table, self.val_table = make_kv(0, 1, _("Partition Table"))
+        self.lbl_total, self.val_total = make_kv(0, 2, _("Total Capacity"))
+        self.lbl_free, self.val_free = make_kv(0, 3, _("Unallocated Space"))
 
         layout.addLayout(grid)
 
+    def retranslate_ui(self):
+        self.lbl_type.setText(_("Interface / Type"))
+        self.lbl_table.setText(_("Partition Table"))
+        self.lbl_total.setText(_("Total Capacity"))
+        self.lbl_free.setText(_("Unallocated Space"))
+        if hasattr(self, "_current_drive") and self._current_drive:
+            self.set_drive(self._current_drive)
+        else:
+            self.title_lbl.setText(_("No Drive Selected"))
+
     def set_drive(self, drive: Optional[DiskDrive]):
+        self._current_drive = drive
         if not drive:
-            self.title_lbl.setText("Sürücü Seçilmedi")
+            self.title_lbl.setText(_("No Drive Selected"))
             self.sub_lbl.setText("-")
             return
 
@@ -101,7 +112,15 @@ class DriveOverviewCard(QFrame):
         self.title_lbl.setText(drive.model)
         self.sub_lbl.setText(f"{drive.path} • {drive.display_size}")
 
-        self.smart_badge.setText(drive.smart_status)
+        if drive.smart_status:
+            if "(" in drive.smart_status and ")" in drive.smart_status:
+                base, pct = drive.smart_status.split("(", 1)
+                self.smart_badge.setText(f"{_(base.strip())} ({pct}")
+            else:
+                self.smart_badge.setText(_(drive.smart_status))
+        else:
+            self.smart_badge.setText(_("Good"))
+
         self.val_type.setText(drive.drive_type)
         self.val_table.setText(drive.partition_table or "GPT")
         self.val_total.setText(drive.display_size)
@@ -137,7 +156,7 @@ class PartitionDetailsCard(QFrame):
         self.part_icon.setFixedSize(20, 20)
         top.addWidget(self.part_icon)
 
-        self.part_name_lbl = QLabel("Bölüm Seçilmedi", self)
+        self.part_name_lbl = QLabel(_("No Partition Selected"), self)
         self.part_name_lbl.setStyleSheet("font-size: 14px; font-weight: 700; color: #f8fafc;")
         top.addWidget(self.part_name_lbl)
 
@@ -150,7 +169,7 @@ class PartitionDetailsCard(QFrame):
         top.addWidget(self.fs_badge)
         top.addStretch(1)
 
-        self.flags_badge = QLabel("Sistem", self)
+        self.flags_badge = QLabel(_("System"), self)
         self.flags_badge.setStyleSheet(
             "background: rgba(245, 158, 11, 0.15); color: #f59e0b; "
             "border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; "
@@ -172,18 +191,29 @@ class PartitionDetailsCard(QFrame):
             val.setStyleSheet("font-size: 12px; font-weight: 600; color: #e2e8f0;")
             grid.addWidget(k, row * 2, col)
             grid.addWidget(val, row * 2 + 1, col)
-            return val
+            return k, val
 
-        self.val_label = make_kv(0, 0, _("Birim Etiketi"))
-        self.val_mount = make_kv(0, 1, _("Bağlama Noktası"))
-        self.val_size = make_kv(0, 2, _("Boyut"))
-        self.val_used = make_kv(0, 3, _("Kullanılan / Boş"))
+        self.lbl_label, self.val_label = make_kv(0, 0, _("Volume Label"))
+        self.lbl_mount, self.val_mount = make_kv(0, 1, _("Mount Point"))
+        self.lbl_size, self.val_size = make_kv(0, 2, _("Size"))
+        self.lbl_used, self.val_used = make_kv(0, 3, _("Used / Free"))
 
         layout.addLayout(grid)
 
+    def retranslate_ui(self):
+        self.lbl_label.setText(_("Volume Label"))
+        self.lbl_mount.setText(_("Mount Point"))
+        self.lbl_size.setText(_("Size"))
+        self.lbl_used.setText(_("Used / Free"))
+        if hasattr(self, "_current_partition") and self._current_partition:
+            self.set_partition(self._current_partition)
+        else:
+            self.part_name_lbl.setText(_("No Partition Selected"))
+
     def set_partition(self, partition: Optional[Partition]):
+        self._current_partition = partition
         if not partition:
-            self.part_name_lbl.setText("Bölüm Seçilmedi")
+            self.part_name_lbl.setText(_("No Partition Selected"))
             self.fs_badge.setVisible(False)
             self.flags_badge.setVisible(False)
             self.val_label.setText("-")
@@ -193,25 +223,26 @@ class PartitionDetailsCard(QFrame):
             return
 
         self.fs_badge.setVisible(True)
-        title = partition.label or partition.name if not partition.is_unallocated else "Ayrılmamış Alan"
-        self.part_name_lbl.setText(f"{title} ({partition.path or 'Boş Alan'})")
+        title = partition.label or partition.name if not partition.is_unallocated else _("Unallocated Space")
+        self.part_name_lbl.setText(f"{title} ({partition.path or _('Free Space')})")
         self.fs_badge.setText(partition.filesystem_display)
 
         # Flags badge
         if partition.is_system:
-            self.flags_badge.setText("Sistem Kökü (/)")
+            self.flags_badge.setText(_("System Root (/)"))
             self.flags_badge.setVisible(True)
         elif partition.is_boot:
-            self.flags_badge.setText("Önyükleme (EFI)")
+            self.flags_badge.setText(_("Boot (EFI)"))
             self.flags_badge.setVisible(True)
         else:
             self.flags_badge.setVisible(False)
 
-        self.val_label.setText(partition.label or "(Etiketsiz)")
-        self.val_mount.setText(partition.mount_point or "Bağlı Değil")
+        self.val_label.setText(partition.label or _("(No Label)"))
+        self.val_mount.setText(partition.mount_point or _("Disconnected"))
         self.val_size.setText(partition.display_size)
 
         if partition.is_unallocated:
-            self.val_used.setText(f"Tümü Boş ({partition.display_size})")
+            self.val_used.setText(f"{_('All Free')} ({partition.display_size})")
         else:
             self.val_used.setText(f"{partition.display_used} / {partition.display_free} ({partition.usage_percent:.1f}%)")
+

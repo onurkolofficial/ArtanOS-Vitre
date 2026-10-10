@@ -237,7 +237,7 @@ class AppsView(QWidget):
             or clean_id in {
                 "vitre-settings", "vitre-files", "vitre-terminal", "vitre-store",
                 "vitre-sysman", "vitre-diskman", "vitre-photos", "vitre-notepad", "vitre-videos",
-                "vitre-calc", "vitre-calculator", "vitre-screcorder", "vitre-scsaver",
+                "vitre-calc", "vitre-calculator", "vitre-clock", "vitre-camera", "vitre-screcorder", "vitre-scsaver",
                 "vitre-drivers", "vitre-welcome"
             }
         ):
@@ -699,7 +699,7 @@ class AppsView(QWidget):
         self.btn_clear_cache.clicked.connect(self._action_clear_cache)
         storage_btn_row.addWidget(self.btn_clear_cache)
 
-        self.btn_clear_data = QPushButton(_("Clear Data & Cache"))
+        self.btn_clear_data = QPushButton(_("Clear Data and Cache"))
         self.btn_clear_data.setObjectName("appDetailActionBtn")
         self.btn_clear_data.setCursor(Qt.PointingHandCursor)
         self.btn_clear_data.setFixedHeight(32)
@@ -951,7 +951,7 @@ class AppsView(QWidget):
         self.btn_notif.setText(_("Notifications"))
         self.btn_perm.setText(_("Permissions"))
         self.btn_clear_cache.setText(_("Clear Cache"))
-        self.btn_clear_data.setText(_("Clear Data & Cache"))
+        self.btn_clear_data.setText(_("Clear Data and Cache"))
 
     # Actions in detail view
     def _action_open_app(self):
@@ -1111,7 +1111,7 @@ class AppsView(QWidget):
             apps_manager.clear_app_data(self.current_app, clear_config=True)
             QVitreAlert.information(
                 parent=self,
-                title=_("Clear Data & Cache"),
+                title=_("Clear Data and Cache"),
                 message=_("Application data cleared successfully"),
                 theme=self.theme
             )
@@ -1120,7 +1120,7 @@ class AppsView(QWidget):
         # Show prompt
         alert = QVitreAlert.question(
             parent=self,
-            title=_("Clear Data & Cache"),
+            title=_("Clear Data and Cache"),
             message=_("Are you sure you want to clear cache and data for '{name}'?").format(name=app_name),
             theme=self.theme
         )
@@ -1278,7 +1278,7 @@ class AppsView(QWidget):
             self.row_perm_mgmt.set_description(_("Manage hardware, storage, and privacy access permissions"))
         self.btn_force_stop.setText(_("Force Stop"))
         self.btn_clear_cache.setText(_("Clear Cache"))
-        self.btn_clear_data.setText(_("Clear Data & Cache"))
+        self.btn_clear_data.setText(_("Clear Data and Cache"))
         if hasattr(self, "btn_toggle_disabled") and not self.current_app:
             self.btn_toggle_disabled.setText(_("Disable"))
         self.empty_lbl.setText(_("No applications found"))

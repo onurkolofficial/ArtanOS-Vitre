@@ -67,9 +67,39 @@ class DiskmanContentWidget(QWidget):
         except Exception:
             pass
 
+    def retranslate_ui(self):
+        """Dynamically re-translates UI elements when locale changes."""
+        if hasattr(self, "map_hdr_lbl"):
+            self.map_hdr_lbl.setText(_("Partition Map"))
+        if hasattr(self, "t_hdr"):
+            self.t_hdr.setText(_("Partition List"))
+        if hasattr(self, "legend_unallocated"):
+            self.legend_unallocated.setText(_("Unallocated"))
+        if hasattr(self, "btn_new"):
+            self.btn_new.setText(_("New Partition"))
+        if hasattr(self, "btn_delete"):
+            self.btn_delete.setText(_("Delete Partition"))
+        if hasattr(self, "btn_format"):
+            self.btn_format.setText(_("Format"))
+        if hasattr(self, "btn_resize"):
+            self.btn_resize.setText(_("Resize"))
+        if hasattr(self, "btn_iso"):
+            self.btn_iso.setText(_("Flash ISO"))
+        self._update_action_buttons()
+        if hasattr(self, "drive_card"):
+            self.drive_card.retranslate_ui()
+        if hasattr(self, "part_card"):
+            self.part_card.retranslate_ui()
+        if hasattr(self, "sidebar"):
+            self.sidebar.retranslate_ui()
+        if hasattr(self, "table_view"):
+            self.table_view.retranslate_ui()
+        self.refresh_drives()
+
     def closeEvent(self, event):
         self.cleanup()
         super().closeEvent(event)
+
 
     def _init_ui(self):
         root = QHBoxLayout(self)
@@ -108,9 +138,9 @@ class DiskmanContentWidget(QWidget):
         map_box.setSpacing(8)
 
         map_hdr = QHBoxLayout()
-        map_hdr_lbl = QLabel(_("Bölüm Haritası"), self.content_container)
-        map_hdr_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;")
-        map_hdr.addWidget(map_hdr_lbl)
+        self.map_hdr_lbl = QLabel(_("Partition Map"), self.content_container)
+        self.map_hdr_lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;")
+        map_hdr.addWidget(self.map_hdr_lbl)
         map_hdr.addStretch(1)
 
         # Legend indicators
@@ -121,12 +151,13 @@ class DiskmanContentWidget(QWidget):
             lbl.setStyleSheet("color: #94a3b8; font-size: 11px; margin-right: 8px;")
             map_hdr.addWidget(dot)
             map_hdr.addWidget(lbl)
+            return lbl
 
         add_legend("#10b981", "ext4")
         add_legend("#0ea5e9", "NTFS")
         add_legend("#f59e0b", "FAT32")
         add_legend("#8b5cf6", "Btrfs")
-        add_legend("#64748b", "Ayrılmamış")
+        self.legend_unallocated = add_legend("#64748b", _("Unallocated"))
         map_box.addLayout(map_hdr)
 
         self.partition_map = PartitionMapWidget(self.content_container)
@@ -144,14 +175,15 @@ class DiskmanContentWidget(QWidget):
         # 2e. Partition Table Header & Table View
         table_box = QVBoxLayout()
         table_box.setSpacing(8)
-        t_hdr = QLabel(_("Bölüm Listesi"), self.content_container)
-        t_hdr.setStyleSheet("font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;")
-        table_box.addWidget(t_hdr)
+        self.t_hdr = QLabel(_("Partition List"), self.content_container)
+        self.t_hdr.setStyleSheet("font-size: 13px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;")
+        table_box.addWidget(self.t_hdr)
 
         self.table_view = PartitionTableView(self.content_container)
         self.table_view.setMinimumHeight(150)
         table_box.addWidget(self.table_view)
         c_layout.addLayout(table_box)
+
 
         c_layout.addStretch(1)
 
@@ -191,35 +223,35 @@ class DiskmanContentWidget(QWidget):
         lay.setSpacing(6)
 
         # [Yeni Bölüm]
-        self.btn_new = QPushButton(_("Yeni Bölüm"), bar)
+        self.btn_new = QPushButton(_("New Partition"), bar)
         self.btn_new.setIcon(SvgIconHelper.icon("folder_plus", "#38bdf8", 14))
         self.btn_new.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_new.clicked.connect(self._on_action_new)
         lay.addWidget(self.btn_new)
 
         # [Bölümü Sil]
-        self.btn_delete = QPushButton(_("Bölümü Sil"), bar)
+        self.btn_delete = QPushButton(_("Delete Partition"), bar)
         self.btn_delete.setIcon(SvgIconHelper.icon("trash", "#ef4444", 14))
         self.btn_delete.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_delete.clicked.connect(self._on_action_delete)
         lay.addWidget(self.btn_delete)
 
         # [Biçimlendir]
-        self.btn_format = QPushButton(_("Biçimlendir"), bar)
+        self.btn_format = QPushButton(_("Format"), bar)
         self.btn_format.setIcon(SvgIconHelper.icon("refresh", "#f59e0b", 14))
         self.btn_format.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_format.clicked.connect(self._on_action_format)
         lay.addWidget(self.btn_format)
 
         # [Boyutlandır]
-        self.btn_resize = QPushButton(_("Boyutlandır"), bar)
+        self.btn_resize = QPushButton(_("Resize"), bar)
         self.btn_resize.setIcon(SvgIconHelper.icon("sliders", "#a855f7", 14))
         self.btn_resize.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_resize.clicked.connect(self._on_action_resize)
         lay.addWidget(self.btn_resize)
 
         # [Bağla / Ayır]
-        self.btn_mount = QPushButton(_("Bağla / Ayır"), bar)
+        self.btn_mount = QPushButton(_("Mount / Unmount"), bar)
         self.btn_mount.setIcon(SvgIconHelper.icon("folder", "#10b981", 14))
         self.btn_mount.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_mount.clicked.connect(self._on_action_mount)
@@ -228,7 +260,7 @@ class DiskmanContentWidget(QWidget):
         lay.addStretch(1)
 
         # [ISO Yazdır]
-        self.btn_iso = QPushButton(_("ISO Yazdır"), bar)
+        self.btn_iso = QPushButton(_("Flash ISO"), bar)
         self.btn_iso.setIcon(SvgIconHelper.icon("burn", "#0ea5e9", 14))
         self.btn_iso.setStyleSheet("""
             QPushButton {
@@ -304,13 +336,13 @@ class DiskmanContentWidget(QWidget):
             self.btn_format.setEnabled(not is_sys_root)
             self.btn_resize.setEnabled(True)
             self.btn_mount.setEnabled(not is_sys_root)
-            self.btn_mount.setText(_("Bağlantıyı Kes") if p.is_mounted else _("Birimi Bağla"))
+            self.btn_mount.setText(_("Disconnect") if p.is_mounted else _("Mount Partition"))
         else:
             self.btn_delete.setEnabled(False)
             self.btn_format.setEnabled(False)
             self.btn_resize.setEnabled(False)
             self.btn_mount.setEnabled(False)
-            self.btn_mount.setText(_("Bağla / Ayır"))
+            self.btn_mount.setText(_("Mount / Unmount"))
 
     # -------------------------------------------------------------------------
     # Actions & Operations
@@ -336,7 +368,7 @@ class DiskmanContentWidget(QWidget):
             return
         max_mb = int(self._current_drive.unallocated_bytes / (1024 * 1024))
         if max_mb <= 0:
-            QVitreAlert.warning(self, _("Yetersiz Alan"), _("Bu sürücüde yeni birim oluşturmak için ayrılmamış alan bulunmuyor."))
+            QVitreAlert.warning(self, _("Insufficient Space"), _("No unallocated space available on this drive to create a new partition."))
             return
 
         dlg = CreatePartitionDialog(self._current_drive, max_mb, self)
@@ -349,17 +381,17 @@ class DiskmanContentWidget(QWidget):
                 vals["label"]
             )
             if ok:
-                QVitreAlert.information(self, _("İşlem Başarılı"), msg)
+                QVitreAlert.information(self, _("Operation Successful"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("İşlem Hatası"), msg)
+                QVitreAlert.critical(self, _("Operation Error"), msg)
 
     def _on_action_delete(self):
         p = self._current_partition
         if not p or p.is_unallocated:
             return
         if p.is_system or p.mount_point == "/":
-            QVitreAlert.warning(self, _("Sistem Korunuyor"), _("Sistem kök birimi silinemez!"))
+            QVitreAlert.warning(self, _("System Protected"), _("System root partition cannot be deleted!"))
             return
 
         res = QVitreAlert.question(
@@ -370,17 +402,17 @@ class DiskmanContentWidget(QWidget):
         if res == QVitreAlert.Yes:
             ok, msg = self.backend.delete_partition(p.path or p.name)
             if ok:
-                QVitreAlert.information(self, _("İşlem Başarılı"), msg)
+                QVitreAlert.information(self, _("Operation Successful"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("Hata"), msg)
+                QVitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_format(self):
         p = self._current_partition
         if not p or p.is_unallocated:
             return
         if p.is_system or p.mount_point == "/":
-            QVitreAlert.warning(self, _("Sistem Korunuyor"), _("Sistem kök birimi biçimlendirilemez!"))
+            QVitreAlert.warning(self, _("System Protected"), _("System root partition cannot be formatted!"))
             return
 
         dlg = FormatPartitionDialog(p, self)
@@ -388,10 +420,10 @@ class DiskmanContentWidget(QWidget):
             vals = dlg.get_values()
             ok, msg = self.backend.format_partition(p.path or p.name, vals["filesystem"], vals["label"])
             if ok:
-                QVitreAlert.information(self, _("Biçimlendirme Başarılı"), msg)
+                QVitreAlert.information(self, _("Format Successful"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("Hata"), msg)
+                QVitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_resize(self):
         p = self._current_partition
@@ -406,10 +438,10 @@ class DiskmanContentWidget(QWidget):
             new_mb = dlg.get_new_size_mb()
             ok, msg = self.backend.resize_partition(p.path or p.name, new_mb)
             if ok:
-                QVitreAlert.information(self, _("Yeniden Boyutlandırma"), msg)
+                QVitreAlert.information(self, _("Resize Partition"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("Hata"), msg)
+                QVitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_mount(self):
         p = self._current_partition
@@ -421,10 +453,10 @@ class DiskmanContentWidget(QWidget):
             ok, msg = self.backend.mount_partition(p.path or p.name)
 
         if ok:
-            QVitreAlert.information(self, _("Bağlama Durumu"), msg)
+            QVitreAlert.information(self, _("Mount Status"), msg)
             self.refresh_drives()
         else:
-            QVitreAlert.critical(self, _("Hata"), msg)
+            QVitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_flash_iso(self):
         drives = self.backend.get_drives()
@@ -433,7 +465,34 @@ class DiskmanContentWidget(QWidget):
 
     def retranslate_ui(self, *args):
         """Retranslates all text strings across child widgets."""
-        pass
+        if hasattr(self, "btn_new") and self.btn_new:
+            self.btn_new.setText(_("New Partition"))
+        if hasattr(self, "btn_delete") and self.btn_delete:
+            self.btn_delete.setText(_("Delete Partition"))
+        if hasattr(self, "btn_format") and self.btn_format:
+            self.btn_format.setText(_("Format"))
+        if hasattr(self, "btn_resize") and self.btn_resize:
+            self.btn_resize.setText(_("Resize"))
+        if hasattr(self, "btn_mount") and self.btn_mount:
+            self.btn_mount.setText(_("Mount / Unmount"))
+        if hasattr(self, "btn_iso") and self.btn_iso:
+            self.btn_iso.setText(_("Flash ISO"))
+
+        if hasattr(self, "map_hdr_lbl") and self.map_hdr_lbl:
+            self.map_hdr_lbl.setText(_("Partition Map"))
+        if hasattr(self, "t_hdr") and self.t_hdr:
+            self.t_hdr.setText(_("Partition List"))
+        if hasattr(self, "legend_unallocated") and self.legend_unallocated:
+            self.legend_unallocated.setText("■ " + _("Unallocated Space"))
+
+        if hasattr(self, "sidebar") and self.sidebar:
+            self.sidebar.retranslate_ui()
+        if hasattr(self, "drive_card") and self.drive_card:
+            self.drive_card.retranslate_ui()
+        if hasattr(self, "part_card") and self.part_card:
+            self.part_card.retranslate_ui()
+        if hasattr(self, "table_view") and self.table_view:
+            self.table_view.retranslate_ui()
 
 
 class _DiskmanStandaloneTitleBar(QFrame):
@@ -581,10 +640,19 @@ class VitreDiskmanWindow(QMainWindow):
         super().showEvent(event)
         enable_window_blur(self, "vitre-diskman")
 
+    def retranslate_ui(self):
+        """Dynamically updates window title and children on locale switch."""
+        self.setWindowTitle(_("Disk Manager") + " - Artan Linux")
+        if hasattr(self, "titlebar") and self.titlebar:
+            self.titlebar.title_lbl.setText(_("Disk Manager"))
+        if hasattr(self, "content_widget") and self.content_widget:
+            self.content_widget.retranslate_ui()
+
     def closeEvent(self, event):
         if hasattr(self, "content_widget") and self.content_widget:
             self.content_widget.cleanup()
         super().closeEvent(event)
+
 
 
 def create_diskman_widget(theme=None) -> DiskmanContentWidget:

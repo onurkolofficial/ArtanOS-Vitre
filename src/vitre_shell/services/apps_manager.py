@@ -456,8 +456,9 @@ class AppsManager:
             if not shutil.which(exec_binary) and not (Path(exec_binary).is_file() and os.access(exec_binary, os.X_OK)):
                 return None
 
+        lang_code = (lang or "en").split("_")[0].split("-")[0].lower()
         # Multilingual Name: Name[tr], Name[de], Name[fr], fallback to Name
-        name = entry.get(f"Name[{lang}]", entry.get("Name", path.stem))
+        name_localized = entry.get(f"Name[{lang}]") or entry.get(f"Name[{lang_code}]")
         system_app_names = {
             "vitre-files": _("Vitre Files"),
             "vitre-terminal": _("Vitre Terminal"),
@@ -469,11 +470,26 @@ class AppsManager:
             "vitre-drivers": _("Driver Manager"),
             "vitre-photos": _("Photos"),
             "vitre-notepad": _("Notepad"),
+            "vitre-clock": _("Clock"),
+            "vitre-camera": _("Camera"),
             "vitre-mail": _("Mail"),
+            "vitre-videos": _("Videos"),
+            "vitre-calculator": _("Calculator"),
+            "vitre-diskman": _("Disk Manager"),
+            "vitre-debinstaller": _("Package Installer"),
         }
         app_id = path.stem
+        exec_binary_lower = exec_binary.lower() if exec_binary else ""
+        sys_key = None
         if stem_lower in system_app_names:
-            name = system_app_names[stem_lower]
+            sys_key = stem_lower
+        elif exec_binary_lower in system_app_names:
+            sys_key = exec_binary_lower
+
+        if sys_key:
+            name = name_localized or system_app_names[sys_key]
+        else:
+            name = name_localized or entry.get("Name", path.stem)
 
         # CLI / Terminal apps (e.g. Vim, Nano, Htop) must be run inside a terminal emulator
         terminal = entry.getboolean("Terminal", fallback=False)
@@ -482,7 +498,7 @@ class AppsManager:
                 exec_clean = f"vitre-terminal -e {exec_clean}"
 
         icon = entry.get("Icon", "application-x-executable")
-        comment = entry.get(f"Comment[{lang}]", entry.get("Comment", ""))
+        comment_localized = entry.get(f"Comment[{lang}]") or entry.get(f"Comment[{lang_code}]")
         system_app_comments = {
             "vitre-files": _("Manage, search, and organize files and folders"),
             "vitre-terminal": _("Modern and tabbed Artan Linux terminal emulator"),
@@ -494,10 +510,17 @@ class AppsManager:
             "vitre-drivers": _("View, install and update hardware drivers"),
             "vitre-photos": _("View and edit photos and images"),
             "vitre-notepad": _("Fast and lightweight text editor and Markdown viewer"),
+            "vitre-clock": _("World clock, alarms, stopwatch, and timer"),
+            "vitre-camera": _("Take photos and record videos with your cameras"),
             "vitre-mail": _("Send, receive, and organize emails (Outlook, Gmail, Hotmail, Work, School)"),
+            "vitre-videos": _("Watch and manage videos and movies"),
+            "vitre-calculator": _("Perform standard and scientific calculations with frosted acrylic glass interface"),
+            "vitre-diskman": _("Manage disks, partitions, file systems and create bootable USB drives"),
         }
-        if stem_lower in system_app_comments:
-            comment = system_app_comments[stem_lower]
+        if sys_key:
+            comment = comment_localized or system_app_comments.get(sys_key, "")
+        else:
+            comment = comment_localized or entry.get("Comment", "")
 
         cat_key = "Utilities"
         for c in categories_raw:
@@ -643,6 +666,15 @@ class AppsManager:
                 "category_display": _("Utilities")
             },
             {
+                "id": "vitre-clock",
+                "name": _("Clock"),
+                "exec": "vitre-clock",
+                "icon": "clock",
+                "comment": _("World clock, alarms, stopwatch, and timer"),
+                "category_key": "Utilities",
+                "category_display": _("Utilities")
+            },
+            {
                 "id": "vitre-mail",
                 "name": _("Mail"),
                 "exec": "vitre-mail",
@@ -657,6 +689,15 @@ class AppsManager:
                 "exec": "vitre-videos",
                 "icon": "video",
                 "comment": _("Watch and manage videos and movies"),
+                "category_key": "AudioVideo",
+                "category_display": _("Sound & Video")
+            },
+            {
+                "id": "vitre-camera",
+                "name": _("Camera"),
+                "exec": "vitre-camera",
+                "icon": "camera",
+                "comment": _("Take photos and record videos with your cameras"),
                 "category_key": "AudioVideo",
                 "category_display": _("Sound & Video")
             },
@@ -677,6 +718,33 @@ class AppsManager:
                 "comment": _("Manage disks, partitions, file systems and create bootable USB drives"),
                 "category_key": "System",
                 "category_display": _("System")
+            },
+            {
+                "id": "vitre-calculator",
+                "name": _("Calculator"),
+                "exec": "vitre-calculator",
+                "icon": "calculator",
+                "comment": _("Perform standard and scientific calculations with frosted acrylic glass interface"),
+                "category_key": "Utilities",
+                "category_display": _("Utilities")
+            },
+            {
+                "id": "vitre-drivers",
+                "name": _("Driver Manager"),
+                "exec": "vitre-drivers",
+                "icon": "driver",
+                "comment": _("View, install and update hardware drivers"),
+                "category_key": "Settings",
+                "category_display": _("Settings")
+            },
+            {
+                "id": "vitre-screcorder",
+                "name": _("Screen Recorder"),
+                "exec": "vitre-screcorder",
+                "icon": "camera-video",
+                "comment": _("Capture screen videos and high-quality screenshots"),
+                "category_key": "Utilities",
+                "category_display": _("Utilities")
             }
         ]
 

@@ -55,6 +55,10 @@ class PartitionMapWidget(QWidget):
             self._slices = []
         self.update()
 
+    def retranslate_ui(self):
+        """Triggers repaint to re-render localized strings."""
+        self.update()
+
     def set_selected_partition(self, partition: Optional[Partition]):
         """Sets selected partition to highlight."""
         self._selected_partition = partition
@@ -163,7 +167,7 @@ class PartitionMapWidget(QWidget):
                 painter.setFont(font)
                 painter.setPen(QColor(255, 255, 255, 240) if not s.is_unallocated else QColor(203, 213, 225))
 
-                title = s.label or s.name if not s.is_unallocated else "Ayrılmamış"
+                title = s.label or s.name if not s.is_unallocated else _("Unallocated")
                 if slice_w < 70 and len(title) > 8:
                     title = title[:6] + ".."
 
@@ -208,15 +212,15 @@ class PartitionMapWidget(QWidget):
         for i, (rect, s) in enumerate(self._slice_rects):
             if rect.contains(pos):
                 hovered = i
-                title = s.label or s.name if not s.is_unallocated else _("Ayrılmamış Alan")
+                title = s.label or s.name if not s.is_unallocated else _("Unallocated Space")
                 lines = [
                     f"{title} ({s.filesystem_display})",
-                    f"{_('Kapasite')}: {format_bytes(s.size_bytes)}"
+                    f"{_('Capacity')}: {format_bytes(s.size_bytes)}"
                 ]
                 if not s.is_unallocated:
-                    lines.append(f"{_('Kullanılan')}: {format_bytes(s.used_bytes)} ({s.usage_percent:.1f}%)")
-                    lines.append(f"{_('Boş Alan')}: {format_bytes(s.free_bytes)}")
-                    lines.append(f"{_('Bağlama Noktası')}: {s.mount_point or _('Bağlı Değil')}")
+                    lines.append(f"{_('Used')}: {format_bytes(s.used_bytes)} ({s.usage_percent:.1f}%)")
+                    lines.append(f"{_('Free Space')}: {format_bytes(s.free_bytes)}")
+                    lines.append(f"{_('Mount Point')}: {s.mount_point or _('Disconnected')}")
 
                 tooltip = "\n".join(lines)
                 QToolTip.showText(event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos(), tooltip, self)
