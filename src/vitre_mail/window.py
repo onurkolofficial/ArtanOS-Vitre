@@ -26,7 +26,7 @@ from .left_pane import AccountsFoldersPane
 from .middle_pane import MailListPane
 from .right_pane import MailContentPane
 from .compose_dialog import ComposeMailDialog
-from .account_dialog import AddAccountDialog
+from .account_dialog import AddAccountDialog, ManageAccountsDialog
 from .tray import VitreMailTrayIcon
 
 
@@ -83,6 +83,8 @@ class MailContentWidget(QWidget):
         self.left_pane.folder_changed.connect(self._on_folder_changed)
         self.left_pane.compose_requested.connect(self.open_compose)
         self.left_pane.add_account_requested.connect(self.open_add_account)
+        self.left_pane.manage_accounts_requested.connect(self.open_manage_accounts)
+        self.left_pane.account_removed.connect(self._on_account_removed)
         self.left_pane.refresh_requested.connect(self.refresh_all)
 
         # Middle -> Right
@@ -96,6 +98,7 @@ class MailContentWidget(QWidget):
         self.right_pane.archive_requested.connect(self._on_right_archive_requested)
         self.right_pane.star_toggled.connect(self._on_right_star_toggled)
         self.right_pane.compose_requested.connect(self.open_compose)
+        self.right_pane.add_account_requested.connect(self.open_add_account)
         self.right_pane.mail_sent.connect(lambda m: self.refresh_all())
 
     def _setup_shortcuts(self):
@@ -170,6 +173,9 @@ class MailContentWidget(QWidget):
                 self.middle_pane.card_widgets[msg_id].set_starred(msg.is_starred)
 
     def open_compose(self):
+        if not self.storage.get_accounts():
+            self.open_add_account()
+            return
         curr_acc = self.left_pane.selected_account
         self.right_pane.open_inline_compose(account=curr_acc)
 
@@ -178,11 +184,35 @@ class MailContentWidget(QWidget):
         dlg.account_added.connect(self._on_account_added)
         dlg.exec()
 
-    def _on_account_added(self, account: Account):
+    def _on_account_added(self, account: Optional[Account] = None):
         self.left_pane.refresh_accounts_combo()
         self.left_pane.update_badges()
         self.middle_pane.reload_messages()
         self.right_pane.compose_view.refresh_accounts()
+        self.right_pane.show_empty_state()
+        win = self.window()
+        if hasattr(win, "tray_icon") and win.tray_icon:
+            win.tray_icon.update_badge()
+
+    def _on_account_removed(self, account_id: str):
+        self.left_pane.refresh_accounts_combo()
+        self.left_pane.update_badges()
+        self.middle_pane.reload_messages()
+        self.right_pane.compose_view.refresh_accounts()
+        if self.right_pane.current_message and self.right_pane.current_message.account_id == account_id:
+            self.right_pane.show_empty_state()
+        if not self.storage.get_accounts():
+            self.middle_pane.reload_messages()
+            self.right_pane.show_empty_state()
+        win = self.window()
+        if hasattr(win, "tray_icon") and win.tray_icon:
+            win.tray_icon.update_badge()
+
+    def open_manage_accounts(self):
+        dlg = ManageAccountsDialog(self.storage, parent=self)
+        dlg.account_removed.connect(self._on_account_removed)
+        dlg.add_account_requested.connect(self._on_account_added)
+        dlg.exec()
 
     def refresh_all(self):
         self.left_pane.update_badges()
@@ -226,9 +256,9 @@ class VitreMailTitleBar(QFrame):
         layout.addWidget(self.title_lbl, 1)
 
         # Window Controls (Minimize, Maximize, Close)
-        btn_min = self._make_ctrl_btn("window_minimize", self.win.showMinimized)
-        self.btn_max = self._make_ctrl_btn("window_maximize", self.win._toggle_maximize)
-        btn_close = self._make_ctrl_btn("window_close", self.win.close, is_close=True)
+        btn_min = self._make_ctrl_btn("window_minimize", self.win.showMinimized, tooltip=_("Simge Durumuna Küçült"))
+        self.btn_max = self._make_ctrl_btn("window_maximize", self.win._toggle_maximize, tooltip=_("Ekranı Kapla"))
+        btn_close = self._make_ctrl_btn("window_close", self.win.close, is_close=True, tooltip=_("Kapat"))
 
         layout.addWidget(btn_min)
         layout.addWidget(self.btn_max)
@@ -236,10 +266,12 @@ class VitreMailTitleBar(QFrame):
 
         self._drag_pos = None
 
-    def _make_ctrl_btn(self, icon_name: str, slot, is_close: bool = False) -> QPushButton:
+    def _make_ctrl_btn(self, icon_name: str, slot, is_close: bool = False, tooltip: str = "") -> QPushButton:
         btn = QPushButton(self)
         btn.setFixedSize(30, 24)
         btn.setCursor(Qt.PointingHandCursor)
+        if tooltip:
+            btn.setToolTip(tooltip)
         btn.setIcon(SvgIconHelper.icon(icon_name, color="#cbd5e1", size=12))
         btn.setIconSize(QSize(12, 12))
         if is_close:

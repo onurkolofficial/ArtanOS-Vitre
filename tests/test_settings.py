@@ -42,10 +42,14 @@ class TestVitreSettings(unittest.TestCase):
 
     def test_window_creation(self):
         self.assertIsNotNone(self.window)
-        self.assertEqual(self.window.stack.count(), 18)  # 17 tabs + 1 search results page
+        self.assertEqual(self.window.stack.count(), 21)  # 20 tabs + 1 search results page
 
     def test_tab_switching(self):
-        tabs = ["network", "bluetooth", "appearance", "icons", "desktop", "panels", "display", "mouse", "shortcuts", "power", "sound", "language", "datetime", "users", "apps", "about", "home"]
+        tabs = [
+            "network", "bluetooth", "appearance", "icons", "desktop", "panels",
+            "display", "mouse", "shortcuts", "power", "storage", "sound", "language",
+            "datetime", "users", "apps", "app_notifications", "app_permissions", "about", "home"
+        ]
         for tab_id in tabs:
             self.window._select_tab(tab_id)
             self.assertEqual(self.window.current_tab, tab_id)
@@ -55,22 +59,22 @@ class TestVitreSettings(unittest.TestCase):
     def test_search_filtering(self):
         # Search for "wifi"
         self.window.search_input.setText("wifi")
-        self.assertEqual(self.window.stack.currentIndex(), 17)  # Index 17 is search results
+        self.assertEqual(self.window.stack.currentIndex(), 20)  # Index 20 is search results
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "mouse" / "fare"
         self.window.search_input.setText("fare")
-        self.assertEqual(self.window.stack.currentIndex(), 17)
+        self.assertEqual(self.window.stack.currentIndex(), 20)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "kısayol" / "shortcut"
         self.window.search_input.setText("kısayol")
-        self.assertEqual(self.window.stack.currentIndex(), 17)
+        self.assertEqual(self.window.stack.currentIndex(), 20)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Search for "simgeler" / "icons"
         self.window.search_input.setText("simgeler")
-        self.assertEqual(self.window.stack.currentIndex(), 17)
+        self.assertEqual(self.window.stack.currentIndex(), 20)
         self.assertGreater(self.window.search_results_layout.count(), 0)
 
         # Clear search

@@ -125,19 +125,20 @@ class TestEventNotifications(unittest.TestCase):
         config.set("theme.blurEnabled", False)
         self.assertEqual(notification_service.history[0]["summary"], "Bulanıklık Efekti")
 
-    def test_panels_view_toggle(self):
-        """PanelsView toggle switch controls notifications.allEvents config correctly."""
+    def test_global_notifications_toggle(self):
+        """AppNotificationsView toggle switch controls notifications.enabled config correctly."""
+        from src.vitre_settings.views.app_notifications_view import AppNotificationsView
         theme = Theme(config)
-        view = PanelsView(theme=theme)
-        self.assertTrue(hasattr(view, "sw_all_events"))
-
-        # Toggle to True
-        view.sw_all_events.setChecked(True)
-        self.assertTrue(config.get("notifications.allEvents"))
+        view = AppNotificationsView(theme=theme)
+        self.assertTrue(hasattr(view, "sw_global"))
 
         # Toggle to False
-        view.sw_all_events.setChecked(False)
-        self.assertFalse(config.get("notifications.allEvents"))
+        view.sw_global.setChecked(False)
+        self.assertFalse(config.get("notifications.enabled"))
+
+        # Toggle to True
+        view.sw_global.setChecked(True)
+        self.assertTrue(config.get("notifications.enabled"))
 
     def test_desktop_creation_respects_all_events(self):
         """Desktop folder/file creation suppresses notifications when allEvents is False, and notifies with 10s timeout when True."""

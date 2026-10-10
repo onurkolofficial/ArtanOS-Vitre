@@ -6,7 +6,7 @@ with expandable/collapsible chevron controls, unread badges, and unified inbox.
 """
 
 from typing import Optional, List, Dict
-from PySide6.QtCore import Qt, Signal, QSize
+from PySide6.QtCore import Qt, Signal, QSize, QPoint
 from PySide6.QtWidgets import (
     QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QWidget, QSizePolicy
@@ -120,6 +120,9 @@ class AccountHeaderButton(QPushButton):
     Displays chevron (> or v), provider icon/dot, account address, and unread count.
     """
     toggled = Signal(bool)
+    remove_account_requested = Signal(object) # Account
+    manage_accounts_requested = Signal()
+    refresh_requested = Signal()
 
     def __init__(self, account: Account, parent=None):
         super().__init__(parent)
@@ -132,7 +135,7 @@ class AccountHeaderButton(QPushButton):
         self.setFixedHeight(34)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 0, 8, 0)
+        layout.setContentsMargins(6, 0, 4, 0)
         layout.setSpacing(6)
 
         # Chevron arrow icon
@@ -177,8 +180,67 @@ class AccountHeaderButton(QPushButton):
         self.badge_lbl.setVisible(False)
         layout.addWidget(self.badge_lbl)
 
+        # Options button (3 dots ···)
+        self.options_btn = QPushButton(self)
+        self.options_btn.setFixedSize(20, 20)
+        self.options_btn.setCursor(Qt.PointingHandCursor)
+        self.options_btn.setToolTip(_("Hesap Seçenekleri"))
+        self.options_btn.setText("···")
+        self.options_btn.setAttribute(Qt.WA_NoMousePropagation, True)
+        self.options_btn.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                color: #94a3b8;
+                border: 1px solid transparent;
+                border-radius: 4px;
+                font-size: 13px;
+                font-weight: 700;
+                padding-bottom: 2px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.12);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                color: #ffffff;
+            }
+        """)
+        self.options_btn.clicked.connect(self._on_options_clicked)
+        layout.addWidget(self.options_btn)
+
         self._update_chevron()
         self._update_style()
+
+    def contextMenuEvent(self, event):
+        self._show_options_menu(event.globalPos())
+
+    def _on_options_clicked(self):
+        pos = self.options_btn.mapToGlobal(QPoint(0, self.options_btn.height()))
+        self._show_options_menu(pos)
+
+    def _show_options_menu(self, global_pos: QPoint):
+        from src.vitre_shell.qvitre.menu import QVitreMenu
+        menu = QVitreMenu(parent=self)
+
+        act_remove = menu.addAction(
+            SvgIconHelper.icon("trash", color="#ef4444", size=14),
+            _("Hesabı Kaldır")
+        )
+        act_remove.triggered.connect(lambda: self.remove_account_requested.emit(self.account))
+
+        menu.addSeparator()
+
+        act_manage = menu.addAction(
+            SvgIconHelper.icon("settings", color="#38bdf8", size=14),
+            _("Hesapları Yönet...")
+        )
+        act_manage.triggered.connect(self.manage_accounts_requested.emit)
+
+        act_refresh = menu.addAction(
+            SvgIconHelper.icon("refresh", color="#94a3b8", size=14),
+            _("Tüm Klasörleri Yenile")
+        )
+        act_refresh.triggered.connect(self.refresh_requested.emit)
+
+        menu.exec(global_pos)
 
     def set_expanded(self, expanded: bool):
         self.is_expanded = expanded
@@ -231,6 +293,8 @@ class AccountTreeSection(QWidget):
     """
     folder_selected = Signal(object, str)  # (Account, folder_id)
     account_header_clicked = Signal(object) # Account
+    remove_account_requested = Signal(object) # Account
+    manage_accounts_requested = Signal()
 
     def __init__(self, account: Account, storage: MailStorage, is_expanded: bool = False, parent=None):
         super().__init__(parent)
@@ -248,6 +312,9 @@ class AccountTreeSection(QWidget):
         self.header_btn = AccountHeaderButton(account, self)
         self.header_btn.set_expanded(is_expanded)
         self.header_btn.clicked.connect(self._on_header_clicked)
+        self.header_btn.remove_account_requested.connect(self.remove_account_requested.emit)
+        self.header_btn.manage_accounts_requested.connect(self.manage_accounts_requested.emit)
+        self.header_btn.refresh_requested.connect(self.update_badges)
         layout.addWidget(self.header_btn)
 
         # Folders container
@@ -316,6 +383,8 @@ class AccountsFoldersPane(QFrame):
     folder_changed = Signal(str)                     # FolderType
     compose_requested = Signal()
     add_account_requested = Signal()
+    manage_accounts_requested = Signal()
+    account_removed = Signal(str)                     # account_id
     refresh_requested = Signal()
 
     def __init__(self, storage: MailStorage, parent=None):
@@ -483,8 +552,15 @@ class AccountsFoldersPane(QFrame):
 
         self.accounts_layout.addStretch(1)
 
-        # 5. "+ Hesap ekle" Button (Outlook-style button at bottom of list)
-        self.add_acc_btn = QPushButton(self.accounts_container)
+        # 5. Bottom Accounts Actions Container ("+ Hesap ekle" and "Hesapları Yönet")
+        self.bottom_acc_container = QWidget(self.accounts_container)
+        self.bottom_acc_container.setStyleSheet("background: transparent;")
+        acc_actions_lay = QHBoxLayout(self.bottom_acc_container)
+        acc_actions_lay.setContentsMargins(0, 0, 0, 0)
+        acc_actions_lay.setSpacing(6)
+
+        # "+ Hesap ekle" Button
+        self.add_acc_btn = QPushButton(self.bottom_acc_container)
         self.add_acc_btn.setCursor(Qt.PointingHandCursor)
         self.add_acc_btn.setFixedHeight(34)
         self.add_acc_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -519,7 +595,30 @@ class AccountsFoldersPane(QFrame):
         add_lay.addWidget(add_lbl, 1)
 
         self.add_acc_btn.clicked.connect(self.add_account_requested.emit)
-        self.accounts_layout.addWidget(self.add_acc_btn)
+        acc_actions_lay.addWidget(self.add_acc_btn, 1)
+
+        # "Hesapları Yönet" Settings / Manage Button
+        self.manage_acc_btn = QPushButton(self.bottom_acc_container)
+        self.manage_acc_btn.setCursor(Qt.PointingHandCursor)
+        self.manage_acc_btn.setFixedSize(34, 34)
+        self.manage_acc_btn.setToolTip(_("Hesapları Yönet"))
+        self.manage_acc_btn.setIcon(SvgIconHelper.icon("settings", color="#94a3b8", size=14))
+        self.manage_acc_btn.setIconSize(QSize(14, 14))
+        self.manage_acc_btn.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                border: 1px dashed rgba(255, 255, 255, 0.15);
+                border-radius: 6px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.08);
+                border-color: #38bdf8;
+            }
+        """)
+        self.manage_acc_btn.clicked.connect(self.manage_accounts_requested.emit)
+        acc_actions_lay.addWidget(self.manage_acc_btn)
+
+        self.accounts_layout.addWidget(self.bottom_acc_container)
 
         scroll_area.setWidget(self.accounts_container)
         root_layout.addWidget(scroll_area, 1)
@@ -558,12 +657,22 @@ class AccountsFoldersPane(QFrame):
         """Constructs tree sections for all configured accounts."""
         accounts = self.storage.get_accounts()
 
+        if not accounts:
+            empty_hint = QLabel(_("Henüz hesap eklenmedi"), self.accounts_container)
+            empty_hint.setAlignment(Qt.AlignCenter)
+            empty_hint.setStyleSheet("color: #64748b; font-size: 11.5px; padding: 12px 4px; border: none; background: transparent;")
+            self.accounts_layout.insertWidget(0, empty_hint)
+            self.selected_account = None
+            return
+
         # Expand the first account by default
         for idx, acc in enumerate(accounts):
             is_first = (idx == 0)
             sec = AccountTreeSection(acc, self.storage, is_expanded=is_first, parent=self.accounts_container)
             sec.folder_selected.connect(self._on_section_folder_selected)
             sec.account_header_clicked.connect(self._on_section_header_clicked)
+            sec.remove_account_requested.connect(self._confirm_and_remove_account)
+            sec.manage_accounts_requested.connect(self.manage_accounts_requested.emit)
             self.account_sections[acc.id] = sec
             self.accounts_layout.addWidget(sec)
 
@@ -679,12 +788,57 @@ class AccountsFoldersPane(QFrame):
 
         # Rebuild sections
         accounts = self.storage.get_accounts()
-        for idx, acc in enumerate(accounts):
-            is_first = (idx == 0)
-            sec = AccountTreeSection(acc, self.storage, is_expanded=is_first, parent=self.accounts_container)
-            sec.folder_selected.connect(self._on_section_folder_selected)
-            sec.account_header_clicked.connect(self._on_section_header_clicked)
-            self.account_sections[acc.id] = sec
-            self.accounts_layout.insertWidget(idx, sec)
+        if not accounts:
+            empty_hint = QLabel(_("Henüz hesap eklenmedi"), self.accounts_container)
+            empty_hint.setAlignment(Qt.AlignCenter)
+            empty_hint.setStyleSheet("color: #64748b; font-size: 11.5px; padding: 12px 4px; border: none; background: transparent;")
+            self.accounts_layout.insertWidget(0, empty_hint)
+            self.selected_account = None
+        else:
+            for idx, acc in enumerate(accounts):
+                is_first = (idx == 0)
+                sec = AccountTreeSection(acc, self.storage, is_expanded=is_first, parent=self.accounts_container)
+                sec.folder_selected.connect(self._on_section_folder_selected)
+                sec.account_header_clicked.connect(self._on_section_header_clicked)
+                sec.remove_account_requested.connect(self._confirm_and_remove_account)
+                sec.manage_accounts_requested.connect(self.manage_accounts_requested.emit)
+                self.account_sections[acc.id] = sec
+                self.accounts_layout.insertWidget(idx, sec)
+
+            if not self.selected_account and accounts:
+                self.selected_account = accounts[0]
+                if accounts[0].id in self.account_sections:
+                    sec = self.account_sections[accounts[0].id]
+                    sec.header_btn.set_active(True)
+                    if FolderType.INBOX in sec.folder_buttons:
+                        sec.folder_buttons[FolderType.INBOX].set_active(True)
 
         self.update_badges()
+
+    def _confirm_and_remove_account(self, account: Account):
+        return self.confirm_and_remove_account(account)
+
+    def confirm_and_remove_account(self, account: Account):
+        """Prompts confirmation alert and removes the account if accepted."""
+        from src.vitre_shell.qvitre.alert import QVitreAlert
+        alert = QVitreAlert.question(
+            parent=self.window() or self,
+            title=_("Hesabı Kaldır"),
+            message=_("'{email}' hesabını kaldırmak istediğinize emin misiniz?\nBu hesaba ait tüm yerel e-postalar kalıcı olarak silinecektir.").format(email=account.email),
+            ok_text=_("Kaldır"),
+            danger=True,
+        )
+        def _do_remove():
+            self.storage.remove_account(account.id)
+            if self.selected_account and self.selected_account.id == account.id:
+                remaining = self.storage.get_accounts()
+                self.selected_account = remaining[0] if remaining else None
+            self.refresh_accounts_combo()
+            self.account_removed.emit(account.id)
+            if self.selected_account:
+                self._on_section_header_clicked(self.selected_account)
+            else:
+                self._select_unified()
+
+        alert.accepted.connect(_do_remove)
+        return alert

@@ -47,7 +47,7 @@ class TestSettingsSidebar(unittest.TestCase):
         self.assertEqual(cat_labels.get("account"), "Hesap")
         self.assertEqual(cat_labels.get("localization"), "Yerelleştirme")
 
-        # 3. Verify exact menu order of all 17 tabs
+        # 3. Verify exact menu order of all 20 tabs
         expected_order = [
             "home",
             "network",
@@ -56,11 +56,14 @@ class TestSettingsSidebar(unittest.TestCase):
             "sound",
             "mouse",
             "power",
+            "storage",
             "appearance",
             "desktop",
             "panels",
             "icons",
             "apps",
+            "app_notifications",
+            "app_permissions",
             "shortcuts",
             "users",
             "language",
@@ -70,12 +73,12 @@ class TestSettingsSidebar(unittest.TestCase):
         actual_order = [tid for tid, _icon, _msg in widget._nav_items_data]
         self.assertEqual(actual_order, expected_order)
 
-        # 4. Verify _TAB_INDEX maps 1-to-1 to 0..16
+        # 4. Verify _TAB_INDEX maps 1-to-1 to 0..19
         for idx, tid in enumerate(expected_order):
             self.assertEqual(widget._TAB_INDEX[tid], idx)
 
         # 5. Verify tab selection works for each tab
-        for tid in ("network", "display", "appearance", "apps", "users", "language", "about"):
+        for tid in ("network", "display", "storage", "appearance", "apps", "app_notifications", "app_permissions", "users", "language", "about"):
             widget._select_tab(tid)
             self.assertEqual(widget.current_tab, tid)
             self.assertEqual(widget.stack.currentIndex(), widget._TAB_INDEX[tid])

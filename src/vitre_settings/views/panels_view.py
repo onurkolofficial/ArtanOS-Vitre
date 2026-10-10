@@ -104,18 +104,6 @@ class PanelsView(QWidget):
             theme=self.theme
         )
         self.card_notif.add_widget(self.row_nf)
-        self.card_notif.add_separator()
-
-        all_events = bool(config.get("notifications.allEvents", False))
-        self.sw_all_events = ToggleSwitch(all_events, theme=self.theme)
-        self.sw_all_events.toggled.connect(self._on_toggle_all_events)
-        self.row_ae = SettingRow(
-            _("Enable all event notifications"),
-            _("Shows notifications on desktop, file operations, theme, panel, wallpaper, network and system setting changes"),
-            self.sw_all_events,
-            theme=self.theme
-        )
-        self.card_notif.add_widget(self.row_ae)
         layout.addWidget(self.card_notif)
 
         # 2. Quick Settings Section
@@ -162,11 +150,6 @@ class PanelsView(QWidget):
             self.row_nf.retranslate_ui(
                 _("Fullscreen Panel"),
                 _("Makes notification center height fullscreen, fits content when off")
-            )
-        if hasattr(self, "row_ae"):
-            self.row_ae.retranslate_ui(
-                _("Enable all event notifications"),
-                _("Shows notifications on desktop, file operations, theme, panel, wallpaper, network and system setting changes")
             )
 
         # 2. Quick Settings Section
@@ -219,8 +202,6 @@ class PanelsView(QWidget):
             self.card_qs.update_theme(self.theme)
         if hasattr(self, "sw_notif_full"):
             self.sw_notif_full.update_theme(self.theme)
-        if hasattr(self, "sw_all_events"):
-            self.sw_all_events.update_theme(self.theme)
         if hasattr(self, "sw_qs_full"):
             self.sw_qs_full.update_theme(self.theme)
         if hasattr(self, "btn_cols"):

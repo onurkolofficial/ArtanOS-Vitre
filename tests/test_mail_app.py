@@ -18,7 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # Run Qt offscreen for headless testing
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from src.vitre_mail.models import Account, AccountType, MailMessage, Attachment, FolderType
 from src.vitre_mail.storage import MailStorage
@@ -76,19 +76,11 @@ class TestMailStorage(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_default_seed_data(self):
+        """Verifies clean initialization starts with 0 demo accounts and 0 mock messages."""
         accounts = self.storage.get_accounts()
-        # Seed has 5 accounts (Outlook, Gmail, Hotmail, Work, School)
-        self.assertEqual(len(accounts), 5)
-        acc_types = [a.type for a in accounts]
-        self.assertIn(AccountType.OUTLOOK, acc_types)
-        self.assertIn(AccountType.GMAIL, acc_types)
-        self.assertIn(AccountType.HOTMAIL, acc_types)
-        self.assertIn(AccountType.WORK, acc_types)
-        self.assertIn(AccountType.SCHOOL, acc_types)
-
-        # Messages count
+        self.assertEqual(len(accounts), 0)
         inbox_msgs = self.storage.get_messages(folder=FolderType.INBOX)
-        self.assertGreaterEqual(len(inbox_msgs), 5)
+        self.assertEqual(len(inbox_msgs), 0)
 
     def test_add_and_remove_account(self):
         new_acc = Account(
@@ -106,6 +98,28 @@ class TestMailStorage(unittest.TestCase):
         self.assertIsNone(self.storage.get_account("acc_custom"))
 
     def test_message_filtering_and_search(self):
+        acc = Account(id="acc_test", name="Test User", email="test@vitre.local", type=AccountType.OUTLOOK)
+        self.storage.add_account(acc)
+
+        m1 = MailMessage(
+            id="msg_1", account_id="acc_test", folder=FolderType.INBOX,
+            sender_name="Qt Project", sender_email="qt@example.com",
+            recipient_email="test@vitre.local",
+            subject="Qt 6 GUI Framework", body_text="Test with Qt",
+            is_read=False, is_starred=True,
+            attachments=[Attachment(id="a1", name="doc.pdf", size_bytes=1024)]
+        )
+        m2 = MailMessage(
+            id="msg_2", account_id="acc_test", folder=FolderType.INBOX,
+            sender_name="Python Core", sender_email="python@example.com",
+            recipient_email="test@vitre.local",
+            subject="Python Release", body_text="Release notes",
+            is_read=True, is_starred=False,
+            attachments=[]
+        )
+        self.storage.save_message(m1)
+        self.storage.save_message(m2)
+
         # Search query
         results = self.storage.get_messages(search_query="Qt")
         self.assertTrue(any("Qt" in m.subject or "Qt" in m.body_text for m in results))
@@ -114,18 +128,33 @@ class TestMailStorage(unittest.TestCase):
         unread = self.storage.get_messages(filter_type="unread")
         for m in unread:
             self.assertFalse(m.is_read)
+        self.assertTrue(any(m.id == "msg_1" for m in unread))
 
         # Starred filter
         starred = self.storage.get_messages(filter_type="starred")
         for m in starred:
             self.assertTrue(m.is_starred)
+        self.assertTrue(any(m.id == "msg_1" for m in starred))
 
         # Attachment filter
         with_att = self.storage.get_messages(filter_type="attachment")
         for m in with_att:
             self.assertGreater(len(m.attachments), 0)
+        self.assertTrue(any(m.id == "msg_1" for m in with_att))
 
     def test_message_crud_and_status(self):
+        acc = Account(id="acc_outlook", name="Onur Kol", email="onur.kol@outlook.com", type=AccountType.OUTLOOK)
+        self.storage.add_account(acc)
+
+        msg = MailMessage(
+            id="msg_crud", account_id="acc_outlook", folder=FolderType.INBOX,
+            sender_name="Friend", sender_email="friend@example.com",
+            recipient_email="onur.kol@outlook.com",
+            subject="Hello", body_text="How are you?",
+            is_read=False, is_starred=False
+        )
+        self.storage.save_message(msg)
+
         msgs = self.storage.get_messages(folder=FolderType.INBOX)
         self.assertTrue(len(msgs) > 0)
         target_msg = msgs[0]
@@ -172,17 +201,22 @@ class TestMailUIWidgets(unittest.TestCase):
         self.assertIsNotNone(widget.middle_pane)
         self.assertIsNotNone(widget.right_pane)
 
+        # In clean install without accounts:
+        # Adding an account dynamically tests tree section building and folder switching
+        test_acc = Account(id="acc_dyn", name="Test User", email="user@vitre.local", type=AccountType.OUTLOOK)
+        widget.storage.add_account(test_acc)
+        widget.left_pane.refresh_accounts_combo()
+
         # Check accounts tree sections
         accounts = widget.storage.get_accounts()
         self.assertGreater(len(accounts), 0)
-        self.assertIn(accounts[0].id, widget.left_pane.account_sections)
+        self.assertIn(test_acc.id, widget.left_pane.account_sections)
 
         # Switch folder via account tree
-        first_acc = accounts[0]
-        sec = widget.left_pane.account_sections[first_acc.id]
+        sec = widget.left_pane.account_sections[test_acc.id]
         sec._on_folder_clicked(FolderType.STARRED)
         self.assertEqual(widget.middle_pane.current_folder, FolderType.STARRED)
-        self.assertEqual(widget.middle_pane.current_account.id, first_acc.id)
+        self.assertEqual(widget.middle_pane.current_account.id, test_acc.id)
 
         # Select unified inbox
         widget.left_pane._select_unified()
@@ -205,12 +239,48 @@ class TestMailUIWidgets(unittest.TestCase):
         dlg.deleteLater()
 
     def test_account_dialog_init(self):
-        from src.vitre_mail.account_dialog import AddAccountDialog
+        from src.vitre_mail.account_dialog import AddAccountDialog, ManageAccountsDialog
         storage = MailStorage()
         dlg = AddAccountDialog(storage)
         self.assertIsNotNone(dlg.email_input)
         self.assertIn(AccountType.OUTLOOK, dlg.provider_cards)
         dlg.deleteLater()
+
+        dlg_m = ManageAccountsDialog(storage)
+        self.assertIsNotNone(dlg_m.cards_container)
+        dlg_m.deleteLater()
+
+    def test_content_widget_account_removal_flow(self):
+        """Verifies that removing an account updates MailContentWidget across all panes."""
+        from src.vitre_mail.window import MailContentWidget
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            data_file = Path(tmp_dir) / "test_mail.json"
+            storage = MailStorage(data_file=data_file)
+            acc = Account(id="acc_del_flow", name="Silinecek", email="delete@vitre.local", type=AccountType.OUTLOOK)
+            storage.add_account(acc)
+
+            widget = MailContentWidget()
+            widget.storage = storage
+            widget.left_pane.storage = storage
+            widget.middle_pane.storage = storage
+            widget.right_pane.storage = storage
+            widget.left_pane.refresh_accounts_combo()
+
+            widget.show()
+            self.app.processEvents()
+
+            # Remove the account
+            storage.remove_account("acc_del_flow")
+            widget._on_account_removed("acc_del_flow")
+            self.app.processEvents()
+
+            # Check left pane and right pane state
+            self.assertEqual(len(widget.left_pane.account_sections), 0)
+            self.assertTrue(widget.right_pane.empty_widget.isVisible())
+            self.assertIn("Vitre Mail'e Hoş Geldiniz", widget.right_pane.empty_title.text())
+
+            widget.deleteLater()
 
     def test_elided_label_and_card_layout(self):
         from src.vitre_mail.middle_pane import ElidedLabel, MailCardWidget
@@ -450,6 +520,100 @@ class TestMailTrayServiceAndShell(unittest.TestCase):
         self.assertEqual(len(windows_after), 0, "vitre-mail window must not open during autostart")
 
         desk.close()
+
+    def test_account_removal_from_left_pane(self):
+        """Verifies account removal via left pane confirm_and_remove_account and QVitreAlert."""
+        from src.vitre_mail.left_pane import AccountsFoldersPane
+        from src.vitre_shell.qvitre.alert import QVitreAlert
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            data_file = Path(tmp_dir) / "test_mail.json"
+            storage = MailStorage(data_file=data_file)
+
+            acc1 = Account(id="acc_rem1", name="Hesap 1", email="hesap1@vitre.local", type=AccountType.OUTLOOK)
+            acc2 = Account(id="acc_rem2", name="Hesap 2", email="hesap2@vitre.local", type=AccountType.GMAIL)
+            storage.add_account(acc1)
+            storage.add_account(acc2)
+
+            pane = AccountsFoldersPane(storage)
+            self.assertEqual(len(pane.account_sections), 2)
+            self.assertEqual(pane.selected_account.id, "acc_rem1")
+
+            # Track removal signal
+            removed_ids = []
+            pane.account_removed.connect(lambda aid: removed_ids.append(aid))
+
+            # Confirm and remove acc1
+            alert = pane.confirm_and_remove_account(acc1)
+            self.assertIsInstance(alert, QVitreAlert)
+            self.assertIn("hesap1@vitre.local", alert.lbl_msg.text())
+
+            # Accept alert
+            alert.accepted.emit()
+
+            # Check storage and UI updates
+            self.assertIsNone(storage.get_account("acc_rem1"))
+            self.assertEqual(removed_ids, ["acc_rem1"])
+            self.assertNotIn("acc_rem1", pane.account_sections)
+            self.assertEqual(pane.selected_account.id, "acc_rem2")
+
+            alert.deleteLater()
+            pane.deleteLater()
+
+    def test_manage_accounts_dialog_flow(self):
+        """Verifies ManageAccountsDialog displays accounts and allows removal."""
+        from src.vitre_mail.account_dialog import ManageAccountsDialog
+        from src.vitre_shell.qvitre.alert import QVitreAlert
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            data_file = Path(tmp_dir) / "test_mail.json"
+            storage = MailStorage(data_file=data_file)
+
+            acc = Account(id="acc_manage1", name="Yönetici", email="admin@vitre.local", type=AccountType.WORK)
+            storage.add_account(acc)
+
+            dlg = ManageAccountsDialog(storage)
+            self.assertEqual(len(storage.get_accounts()), 1)
+
+            # Trigger removal
+            alert = dlg._confirm_and_remove(acc)
+            self.assertIsInstance(alert, QVitreAlert)
+            alert.accepted.emit()
+
+            # Account should be removed and empty state shown
+            self.assertEqual(len(storage.get_accounts()), 0)
+            self.assertIsNone(storage.get_account("acc_manage1"))
+
+            alert.deleteLater()
+            dlg.deleteLater()
+
+    def test_left_pane_options_and_manage_button(self):
+        """Verifies header button options and bottom manage button in left pane."""
+        from src.vitre_mail.left_pane import AccountsFoldersPane, AccountHeaderButton
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            data_file = Path(tmp_dir) / "test_mail.json"
+            storage = MailStorage(data_file=data_file)
+
+            acc = Account(id="acc_btn_test", name="Test User", email="user@vitre.local", type=AccountType.OUTLOOK)
+            storage.add_account(acc)
+
+            pane = AccountsFoldersPane(storage)
+            self.assertIn("acc_btn_test", pane.account_sections)
+            sec = pane.account_sections["acc_btn_test"]
+
+            # Header button has options button
+            self.assertIsInstance(sec.header_btn.options_btn, QPushButton)
+            self.assertEqual(sec.header_btn.options_btn.text(), "···")
+
+            # Bottom manage accounts button exists
+            self.assertIsNotNone(pane.manage_acc_btn)
+            manage_called = []
+            pane.manage_accounts_requested.connect(lambda: manage_called.append(True))
+            pane.manage_acc_btn.click()
+            self.assertTrue(manage_called)
+
+            pane.deleteLater()
 
 
 if __name__ == "__main__":

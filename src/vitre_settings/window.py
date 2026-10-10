@@ -30,7 +30,8 @@ from PySide6.QtGui import (
 from src.vitre_settings.views import (
     HomeView, NetworkView, BluetoothView, AppearanceView, AppsView, IconsView,
     DesktopView, PanelsView, DisplayView, MouseView, ShortcutsView,
-    PowerView, SoundView, LanguageView, DatetimeView, UsersView, AboutView
+    PowerView, SoundView, LanguageView, DatetimeView, UsersView, AboutView,
+    AppNotificationsView, AppPermissionsView, StorageView
 )
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
@@ -769,16 +770,19 @@ class SettingsContentWidget(QWidget):
         "sound": 4,
         "mouse": 5,
         "power": 6,
-        "appearance": 7,
-        "desktop": 8,
-        "panels": 9,
-        "icons": 10,
-        "apps": 11,
-        "shortcuts": 12,
-        "users": 13,
-        "language": 14,
-        "datetime": 15,
-        "about": 16,
+        "storage": 7,
+        "appearance": 8,
+        "desktop": 9,
+        "panels": 10,
+        "icons": 11,
+        "apps": 12,
+        "app_notifications": 13,
+        "app_permissions": 14,
+        "shortcuts": 15,
+        "users": 16,
+        "language": 17,
+        "datetime": 18,
+        "about": 19,
     }
 
     def __init__(self, start_tab: str = "home", app_id: Optional[str] = None, parent=None, theme=None):
@@ -803,10 +807,14 @@ class SettingsContentWidget(QWidget):
             self._select_tab(self.current_tab)
         bus.subscribe("theme_changed", self.update_theme)
         bus.subscribe("open_settings_app", self.open_app_detail)
+        bus.subscribe("open_settings_permissions", self.open_app_permissions)
+        bus.subscribe("open_settings_notifications", self.open_app_notifications)
         subscribe(self.retranslate_ui)
         try:
             self.destroyed.connect(lambda: unsubscribe(self.retranslate_ui))
             self.destroyed.connect(lambda: bus.unsubscribe("open_settings_app", self.open_app_detail))
+            self.destroyed.connect(lambda: bus.unsubscribe("open_settings_permissions", self.open_app_permissions))
+            self.destroyed.connect(lambda: bus.unsubscribe("open_settings_notifications", self.open_app_notifications))
         except Exception:
             pass
         cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
@@ -818,6 +826,22 @@ class SettingsContentWidget(QWidget):
         if hasattr(apps_view, "open_app_by_id"):
             return apps_view.open_app_by_id(target_id)
         return False
+
+    def open_app_notifications(self, target_id: str = "") -> bool:
+        """Switches to the Notifications tab and highlights or filters the target application."""
+        self._select_tab("app_notifications")
+        notif_view = self._get_or_create_view("app_notifications")
+        if target_id and hasattr(notif_view, "highlight_or_filter_app"):
+            notif_view.highlight_or_filter_app(target_id)
+        return True
+
+    def open_app_permissions(self, target_id: str = "") -> bool:
+        """Switches to the Permissions tab and opens the specific application's permission management."""
+        self._select_tab("app_permissions")
+        perm_view = self._get_or_create_view("app_permissions")
+        if target_id and hasattr(perm_view, "open_app_by_id"):
+            return perm_view.open_app_by_id(target_id)
+        return True
 
     def contextMenuEvent(self, event):
         """Prevent unhandled context menu events from bubbling up to desktop."""
@@ -840,6 +864,12 @@ class SettingsContentWidget(QWidget):
             view.theme_changed.connect(self.update_theme)
         elif tab_id == "apps":
             view = AppsView(theme=self.theme)
+            view.navigate_to_notifications.connect(self.open_app_notifications)
+            view.navigate_to_permissions.connect(self.open_app_permissions)
+        elif tab_id == "app_notifications":
+            view = AppNotificationsView(theme=self.theme)
+        elif tab_id == "app_permissions":
+            view = AppPermissionsView(theme=self.theme)
         elif tab_id == "icons":
             view = IconsView(theme=self.theme)
         elif tab_id == "desktop":
@@ -854,6 +884,10 @@ class SettingsContentWidget(QWidget):
             view = ShortcutsView(theme=self.theme)
         elif tab_id == "power":
             view = PowerView(theme=self.theme)
+        elif tab_id == "storage":
+            view = StorageView(theme=self.theme)
+            view.navigate_to_apps.connect(lambda: self._select_tab("apps"))
+            view.navigate_to_app.connect(self.open_app_detail)
         elif tab_id == "sound":
             view = SoundView(theme=self.theme)
         elif tab_id == "language":
@@ -901,6 +935,14 @@ class SettingsContentWidget(QWidget):
         return self._get_or_create_view("apps")
 
     @property
+    def view_app_notifications(self):
+        return self._get_or_create_view("app_notifications")
+
+    @property
+    def view_app_permissions(self):
+        return self._get_or_create_view("app_permissions")
+
+    @property
     def view_icons(self):
         return self._get_or_create_view("icons")
 
@@ -927,6 +969,10 @@ class SettingsContentWidget(QWidget):
     @property
     def view_power(self):
         return self._get_or_create_view("power")
+
+    @property
+    def view_storage(self):
+        return self._get_or_create_view("storage")
 
     @property
     def view_sound(self):
@@ -1016,6 +1062,7 @@ class SettingsContentWidget(QWidget):
             ("item", "sound", "volume_high", "Sound & PipeWire"),
             ("item", "mouse", "mouse", "Mouse & Touchpad"),
             ("item", "power", "battery", "Power Settings"),
+            ("item", "storage", "harddrive", "Storage"),
 
             # Kategori: Kişiselleştirme
             ("category", "personalization", "Personalization"),
@@ -1027,6 +1074,8 @@ class SettingsContentWidget(QWidget):
             # Kategori: Uygulamalar
             ("category", "applications", "Applications"),
             ("item", "apps", "grid", "Applications"),
+            ("item", "app_notifications", "bell", "Notifications"),
+            ("item", "app_permissions", "shield", "Permissions"),
             ("item", "shortcuts", "keyboard", "Shortcuts"),
 
             # Kategori: Hesap
@@ -1485,11 +1534,14 @@ class SettingsContentWidget(QWidget):
             ("sound", _("Sound & PipeWire"), "Volume, Speakers, Microphone, VU-Meter, PipeWire, Ses, Cihazlar", "volume_high"),
             ("mouse", _("Mouse & Touchpad"), "Fare, Dokunmatik Alan, Touchpad, Mouse, Trackpad, Hassasiyet, Sensitivity, Pointer, USB Fare, Sol El, Sağ El, Çift Tıklama, Tap to Click, Natural Scrolling, Cihazlar", "mouse"),
             ("power", _("Power Settings"), "Battery, Power Saver, Balanced, Performance, Güç, Pil, Cihazlar", "battery"),
+            ("storage", _("Storage"), "Depolama, Disk, Sabit Disk, Alan, Dosya Boyutları, Hafıza, Storage, Hard Drive, Free Space, Cache, Temizle, Cihazlar, SSD, HDD", "harddrive"),
             ("appearance", _("Appearance & Theme"), "Dark Theme, Light Theme, Wallpaper, Blur, Görünüm, Tema, Kişiselleştirme", "palette"),
             ("desktop", _("Desktop & Panel"), "Single Panel, Dual Panel, Dock, Taskbar, Masaüstü, Panel, Kişiselleştirme", "layout"),
             ("panels", _("Quick Settings & Notifications"), "Fullscreen, Columns, Quick Settings, Notifications, Hızlı Ayarlar, Bildirimler, Denetim Merkezi, Buton Sütun Sayısı, Tam Ekran Panel, Kişiselleştirme", "sliders"),
             ("icons", _("Icons"), "Simgeler, Simge Teması, Icon Themes, Vitre Modern, Vitre Neon, Vitre Pastel, Klasör Simgeleri, Folder Icons, Desktop Icons, Kişiselleştirme", "app"),
             ("apps", _("Applications"), "Applications, Apps, Uygulamalar, Installed Apps, Clear Data, Force Stop, Cache", "grid"),
+            ("app_notifications", _("Notifications"), "Bildirimler, Uygulama Bildirimleri, Notifications, App Notifications, Masaüstü Bildirimleri, Uyarılar, Popups, Desktop Alerts", "bell"),
+            ("app_permissions", _("Permissions"), "İzinler, Uygulama İzinleri, Permissions, Privacy, App Permissions, Kamera, Mikrofon, Konum, Dosyalar, Depolama, Ağ, Ses, Camera, Microphone, Location, Files, Storage, Gizlilik", "shield"),
             ("shortcuts", _("Shortcuts"), "Kısayollar, Klavye Kısayolları, Tuşlar, Shortcuts, Hotkeys, Keybindings, Super, Alt+Tab, Alt+F4, Ctrl+Alt+T, Workspaces, Pencereler, Tuş Kombinasyonları, Uygulamalar", "keyboard"),
             ("users", _("User Accounts"), "Kullanıcılar, Şifre Değiştirme, Yeni Kullanıcı, Parola, Yetkiler, Users, Password, Accounts, Hesap", "user"),
             ("language", _("Language & Input"), "Language, Keyboard, Locale, TR-Q, TR-F, Dil, Giriş, Klavye, Yerelleştirme", "language"),
@@ -1630,6 +1682,18 @@ class SettingsWindow(QMainWindow):
         """Navigates to the app detail page in Settings."""
         if hasattr(self, "content_widget") and hasattr(self.content_widget, "open_app_detail"):
             return self.content_widget.open_app_detail(app_id)
+        return False
+
+    def open_app_notifications(self, app_id: str = "") -> bool:
+        """Navigates to the app notifications page in Settings."""
+        if hasattr(self, "content_widget") and hasattr(self.content_widget, "open_app_notifications"):
+            return self.content_widget.open_app_notifications(app_id)
+        return False
+
+    def open_app_permissions(self, app_id: str = "") -> bool:
+        """Navigates to the app permissions page in Settings."""
+        if hasattr(self, "content_widget") and hasattr(self.content_widget, "open_app_permissions"):
+            return self.content_widget.open_app_permissions(app_id)
         return False
 
     def contextMenuEvent(self, event):

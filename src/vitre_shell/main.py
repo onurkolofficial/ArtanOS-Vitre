@@ -1525,6 +1525,20 @@ class Desktop(QWidget):
             )
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
+            return True
+        elif "diskman" in clean_id or "disks" in clean_id or "disk-manager" in clean_id or "gparted" in clean_id:
+            from src.vitre_diskman.window import create_diskman_widget
+            self.window_manager.open_app(
+                app_id="vitre-diskman",
+                title=_("Disk Manager"),
+                content_factory=lambda: create_diskman_widget(),
+                icon_name="harddrive",
+                initial_size=QSize(1220, 700),
+                force_new=force_new
+            )
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
         # Check Photos / Image files BEFORE Screen Recorder to ensure screenshots and pictures
         # open directly in Photos rather than launching the recorder HUD.
         _IMAGE_EXTS = {
@@ -1823,6 +1837,16 @@ class Desktop(QWidget):
                 content_factory=lambda: create_sysman_widget(),
                 icon_name="sysman",
                 initial_size=QSize(1000, 640)
+            )
+            return True
+        elif "diskman" in clean_id or "disks" in clean_id or "disk-manager" in clean_id:
+            from src.vitre_diskman.window import create_diskman_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-diskman",
+                title=_("Disk Manager"),
+                content_factory=lambda: create_diskman_widget(),
+                icon_name="harddrive",
+                initial_size=QSize(1220, 700)
             )
             return True
         elif "drivers" in clean_id or "driver" in clean_id:

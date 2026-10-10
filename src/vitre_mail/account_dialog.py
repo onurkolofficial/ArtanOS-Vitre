@@ -523,3 +523,307 @@ class AddAccountDialog(QVitreDialog):
         )
         alert.accepted.connect(self.accept)
         alert.rejected.connect(self.accept)
+
+
+class ManageAccountsDialog(QVitreDialog):
+    """
+    Frosted-glass acrylic dialog for viewing and managing (removing) email accounts.
+    Conforms to ArtanOS Vitre system window and dialog styling.
+    """
+    account_removed = Signal(str)
+    add_account_requested = Signal()
+
+    def __init__(self, storage: MailStorage, parent=None):
+        super().__init__(
+            title=_("Hesapları Yönet"),
+            icon_name="settings",
+            parent=parent,
+            modal=True
+        )
+        self.storage = storage
+        self.resize(540, 480)
+        self.setMinimumSize(460, 380)
+
+        self._init_ui()
+        self._populate_accounts()
+
+    def _init_ui(self):
+        self.content_layout.setContentsMargins(18, 12, 18, 16)
+        self.content_layout.setSpacing(12)
+
+        # Subtitle
+        sub_lbl = QLabel(_("Yapılandırılmış e-posta hesaplarınızı görüntüleyin ve yönetin."), self.content_widget)
+        sub_lbl.setStyleSheet("color: #94a3b8; font-size: 12px; background: transparent; border: none;")
+        self.content_layout.addWidget(sub_lbl)
+
+        # Scroll Area for accounts list
+        scroll_area = QScrollArea(self.content_widget)
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.NoFrame)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll_area.setStyleSheet("""
+            QScrollArea { background: transparent; border: none; }
+            QScrollBar:vertical {
+                width: 4px;
+                background: transparent;
+                margin: 0px;
+            }
+            QScrollBar::handle:vertical {
+                background: rgba(255, 255, 255, 0.15);
+                border-radius: 2px;
+                min-height: 20px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0px;
+            }
+        """)
+
+        self.cards_container = QWidget()
+        self.cards_container.setStyleSheet("background: transparent;")
+        self.cards_layout = QVBoxLayout(self.cards_container)
+        self.cards_layout.setContentsMargins(0, 4, 0, 4)
+        self.cards_layout.setSpacing(8)
+
+        scroll_area.setWidget(self.cards_container)
+        self.content_layout.addWidget(scroll_area, 1)
+
+        # Footer Buttons
+        footer = QHBoxLayout()
+        footer.setSpacing(10)
+        footer.setContentsMargins(0, 4, 0, 0)
+
+        # "+ Yeni Hesap Ekle" button
+        self.add_btn = QPushButton(self.content_widget)
+        self.add_btn.setFixedHeight(36)
+        self.add_btn.setCursor(Qt.PointingHandCursor)
+        self.add_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(56, 189, 248, 0.12);
+                color: #38bdf8;
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                border-radius: 8px;
+                padding: 0 16px;
+                font-size: 12.5px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background: rgba(56, 189, 248, 0.22);
+                border-color: #38bdf8;
+                color: #ffffff;
+            }
+        """)
+        add_b_lay = QHBoxLayout(self.add_btn)
+        add_b_lay.setContentsMargins(10, 0, 10, 0)
+        add_b_lay.setSpacing(6)
+        add_ic = QLabel(self.add_btn)
+        add_ic.setPixmap(SvgIconHelper.pixmap("plus", color="#38bdf8", size=13))
+        add_ic.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        add_ic.setStyleSheet("border: none; background: transparent;")
+        add_b_lay.addWidget(add_ic)
+        add_lbl = QLabel(_("Yeni Hesap Ekle"), self.add_btn)
+        add_lbl.setStyleSheet("color: inherit; font-size: 12.5px; font-weight: 600; border: none; background: transparent;")
+        add_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        add_b_lay.addWidget(add_lbl)
+
+        self.add_btn.clicked.connect(self._on_add_account_clicked)
+        footer.addWidget(self.add_btn)
+
+        footer.addStretch(1)
+
+        # "Kapat" button
+        close_btn = QPushButton(_("Kapat"), self.content_widget)
+        close_btn.setFixedHeight(36)
+        close_btn.setCursor(Qt.PointingHandCursor)
+        close_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(255, 255, 255, 0.08);
+                color: rgba(255, 255, 255, 0.85);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 8px;
+                padding: 0 20px;
+                font-size: 12.5px;
+                font-weight: 500;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.14);
+                color: #ffffff;
+            }
+        """)
+        close_btn.clicked.connect(self.accept)
+        footer.addWidget(close_btn)
+
+        self.content_layout.addLayout(footer)
+
+    def _populate_accounts(self):
+        # Clear existing cards
+        while self.cards_layout.count() > 0:
+            it = self.cards_layout.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+
+        accounts = self.storage.get_accounts()
+        if not accounts:
+            empty_box = QFrame(self.cards_container)
+            empty_box.setStyleSheet("background: transparent; border: none;")
+            eb_lay = QVBoxLayout(empty_box)
+            eb_lay.setAlignment(Qt.AlignCenter)
+            eb_lay.setSpacing(10)
+            eb_lay.setContentsMargins(0, 30, 0, 30)
+
+            ic = QLabel(empty_box)
+            ic.setPixmap(SvgIconHelper.pixmap("mail", color="#64748b", size=36))
+            ic.setAlignment(Qt.AlignCenter)
+            ic.setStyleSheet("border: none; background: transparent;")
+            eb_lay.addWidget(ic)
+
+            lbl = QLabel(_("Kayıtlı hesap bulunamadı"), empty_box)
+            lbl.setAlignment(Qt.AlignCenter)
+            lbl.setStyleSheet("color: #94a3b8; font-size: 13px; font-weight: 600; border: none; background: transparent;")
+            eb_lay.addWidget(lbl)
+
+            self.cards_layout.addWidget(empty_box)
+            self.cards_layout.addStretch(1)
+            return
+
+        for acc in accounts:
+            card = self._create_account_card(acc)
+            self.cards_layout.addWidget(card)
+
+        self.cards_layout.addStretch(1)
+
+    def _create_account_card(self, acc: Account) -> QFrame:
+        card = QFrame(self.cards_container)
+        card.setFixedHeight(68)
+        card.setStyleSheet("""
+            QFrame {
+                background: rgba(255, 255, 255, 0.04);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 10px;
+            }
+            QFrame:hover {
+                background: rgba(255, 255, 255, 0.07);
+                border-color: rgba(255, 255, 255, 0.14);
+            }
+        """)
+        lay = QHBoxLayout(card)
+        lay.setContentsMargins(14, 10, 14, 10)
+        lay.setSpacing(12)
+
+        # Avatar circle with initial or color
+        avatar = QFrame(card)
+        avatar.setFixedSize(38, 38)
+        avatar.setStyleSheet(f"background: {acc.avatar_color}; border-radius: 19px; border: none;")
+        av_lay = QVBoxLayout(avatar)
+        av_lay.setContentsMargins(0, 0, 0, 0)
+        av_lbl = QLabel(avatar)
+        av_lbl.setAlignment(Qt.AlignCenter)
+        av_lbl.setPixmap(SvgIconHelper.pixmap("mail", color="#ffffff", size=18))
+        av_lbl.setStyleSheet("background: transparent; border: none;")
+        av_lay.addWidget(av_lbl)
+        lay.addWidget(avatar)
+
+        # Text Info
+        txt_box = QVBoxLayout()
+        txt_box.setSpacing(2)
+        txt_box.setContentsMargins(0, 0, 0, 0)
+
+        # Top row: Name & Provider badge
+        top_row = QHBoxLayout()
+        top_row.setSpacing(8)
+        top_row.setContentsMargins(0, 0, 0, 0)
+
+        name_lbl = QLabel(acc.name, card)
+        name_lbl.setStyleSheet("color: #ffffff; font-size: 13px; font-weight: 700; background: transparent; border: none;")
+        top_row.addWidget(name_lbl)
+
+        type_lbl = QLabel(acc.type.upper(), card)
+        type_lbl.setStyleSheet("""
+            color: #38bdf8;
+            font-size: 9.5px;
+            font-weight: 700;
+            background: rgba(56, 189, 248, 0.15);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 4px;
+            padding: 1px 5px;
+        """)
+        top_row.addWidget(type_lbl)
+        top_row.addStretch(1)
+        txt_box.addLayout(top_row)
+
+        # Email and message count
+        msg_count = len(self.storage.get_messages(account_id=acc.id))
+        sub_text = f"{acc.email}  •  {msg_count} {_('ileti')}"
+        sub_lbl = QLabel(sub_text, card)
+        sub_lbl.setStyleSheet("color: #94a3b8; font-size: 11.5px; background: transparent; border: none;")
+        txt_box.addWidget(sub_lbl)
+
+        lay.addLayout(txt_box, 1)
+
+        # Destructive "Kaldır" (Remove) Button
+        remove_btn = QPushButton(card)
+        remove_btn.setCursor(Qt.PointingHandCursor)
+        remove_btn.setFixedHeight(32)
+        remove_btn.setToolTip(_("Hesabı Kaldır"))
+        remove_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(239, 68, 68, 0.1);
+                color: #f87171;
+                border: 1px solid rgba(239, 68, 68, 0.25);
+                border-radius: 6px;
+                padding: 0 12px;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background: #dc2626;
+                color: #ffffff;
+                border-color: #b91c1c;
+            }
+            QPushButton:pressed {
+                background: #b91c1c;
+            }
+        """)
+        r_lay = QHBoxLayout(remove_btn)
+        r_lay.setContentsMargins(8, 0, 8, 0)
+        r_lay.setSpacing(6)
+
+        r_icon = QLabel(remove_btn)
+        r_icon.setPixmap(SvgIconHelper.pixmap("trash", color="#ef4444", size=12))
+        r_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        r_icon.setStyleSheet("border: none; background: transparent;")
+        r_lay.addWidget(r_icon)
+
+        r_text = QLabel(_("Kaldır"), remove_btn)
+        r_text.setStyleSheet("color: inherit; font-size: 12px; font-weight: 600; border: none; background: transparent;")
+        r_text.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        r_lay.addWidget(r_text)
+
+        remove_btn.clicked.connect(lambda checked=False, a=acc: self._confirm_and_remove(a))
+        lay.addWidget(remove_btn)
+
+        return card
+
+    def _confirm_and_remove(self, account: Account):
+        alert = QVitreAlert.question(
+            parent=self,
+            title=_("Hesabı Kaldır"),
+            message=_("'{email}' hesabını kaldırmak istediğinize emin misiniz?\nBu hesaba ait tüm yerel e-postalar kalıcı olarak silinecektir.").format(email=account.email),
+            ok_text=_("Kaldır"),
+            danger=True,
+        )
+        def _do_remove():
+            self.storage.remove_account(account.id)
+            self.account_removed.emit(account.id)
+            self._populate_accounts()
+
+        alert.accepted.connect(_do_remove)
+        return alert
+
+    def _on_add_account_clicked(self):
+        add_dlg = AddAccountDialog(self.storage, parent=self)
+        def _on_added(acc: Account):
+            self._populate_accounts()
+            self.add_account_requested.emit()
+        add_dlg.account_added.connect(_on_added)
+        add_dlg.exec()
+

@@ -19,6 +19,9 @@ from .datetime_view import DatetimeView
 from .users_view import UsersView
 from .about_view import AboutView
 from .shortcuts_view import ShortcutsView
+from .app_notifications_view import AppNotificationsView
+from .app_permissions_view import AppPermissionsView
+from .storage_view import StorageView
 
 __all__ = [
     "HomeView",
@@ -26,6 +29,8 @@ __all__ = [
     "BluetoothView",
     "AppearanceView",
     "AppsView",
+    "AppNotificationsView",
+    "AppPermissionsView",
     "IconsView",
     "DesktopView",
     "PanelsView",
@@ -33,6 +38,7 @@ __all__ = [
     "MouseView",
     "PowerView",
     "SoundView",
+    "StorageView",
     "LanguageView",
     "DatetimeView",
     "UsersView",

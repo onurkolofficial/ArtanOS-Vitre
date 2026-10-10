@@ -241,10 +241,10 @@ class MailCardWidget(QFrame):
         elif "hotmail" in aid:
             return "Hotmail"
         elif "work" in aid:
-            return "İş"
+            return _("İş")
         elif "school" in aid:
-            return "Okul"
-        return "Mail"
+            return _("Okul")
+        return _("E-posta")
 
     def _update_star_icon(self):
         if self.message.is_starred:
@@ -603,7 +603,7 @@ class MailListPane(QFrame):
             )
 
         unread_count = sum(1 for m in messages if not m.is_read)
-        self.count_label.setText(f"{len(messages)} iletiden {unread_count} okunmamış")
+        self.count_label.setText(_("{total} iletiden {unread} okunmamış", total=len(messages), unread=unread_count))
 
         if not messages:
             empty_lbl = QLabel(_("Bu klasörde ileti yok"), self.list_container)

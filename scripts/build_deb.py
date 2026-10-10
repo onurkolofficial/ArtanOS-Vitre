@@ -105,6 +105,7 @@ PACKAGES = [
             ("config/xdg/vitre-files.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-store.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-diskman.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-screcorder.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-drivers.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-photos.desktop", "usr/share/applications", False),
@@ -118,6 +119,7 @@ PACKAGES = [
             ("config/bin/vitre-files", "usr/bin", True),
             ("config/bin/vitre-store", "usr/bin", True),
             ("config/bin/vitre-sysman", "usr/bin", True),
+            ("config/bin/vitre-diskman", "usr/bin", True),
             ("config/bin/vitre-screcorder", "usr/bin", True),
             ("config/bin/vitre-drivers", "usr/bin", True),
             ("config/bin/vitre-photos", "usr/bin", True),
@@ -205,6 +207,20 @@ PACKAGES = [
             ("src/vitre_sysman", "usr/lib/artan/src", False),
             ("config/xdg/vitre-sysman.desktop", "usr/share/applications", False),
             ("config/bin/vitre-sysman", "usr/bin", True),
+        ],
+    },
+    {
+        "name": "vitre-diskman",
+        "section": "utils",
+        "summary": "Vitre Disk Manager - Advanced Partition & Storage Manager",
+        "body": "Modern, fast, and feature-rich PySide6 disk management utility for Artan Linux. "
+                "Provides partition creation, deletion, formatting (ext4, NTFS, FAT32, Btrfs), "
+                "resizing, mount/unmount controls, and bootable USB flashing.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
+        "files": [
+            ("src/vitre_diskman", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-diskman.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-diskman", "usr/bin", True),
         ],
     },
     {
@@ -348,7 +364,7 @@ CRLF_EXTENSIONS = {".py", ".sh", ".desktop", ".json", ".css", ".js", ".md", ".tx
 CRLF_NAMES = {
     "control", "postinst", "vitre-settings", "vitre-terminal",
     "vitre-session", "autostart", "artanfetch", "neofetch",
-    "vitre-files", "vitre-store", "vitre-sysman", "vitre-drivers", "vitre-screcorder", "vitre-photos", "vitre-videos"
+    "vitre-files", "vitre-store", "vitre-sysman", "vitre-diskman", "vitre-drivers", "vitre-screcorder", "vitre-photos", "vitre-videos"
 }
 
 

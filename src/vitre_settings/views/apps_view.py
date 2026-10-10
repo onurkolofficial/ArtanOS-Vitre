@@ -190,6 +190,9 @@ class AppsView(QWidget):
     - Page 0: Master Application List with Search & Filtering
     - Page 1: Application Details with Storage Info, Data Clear, and Process Controls
     """
+    navigate_to_notifications = Signal(str)
+    navigate_to_permissions = Signal(str)
+
     def __init__(self, parent=None, theme=None):
         super().__init__(parent)
         self.theme = theme
@@ -233,7 +236,7 @@ class AppsView(QWidget):
             or app.get("is_system", False)
             or clean_id in {
                 "vitre-settings", "vitre-files", "vitre-terminal", "vitre-store",
-                "vitre-sysman", "vitre-photos", "vitre-notepad", "vitre-videos",
+                "vitre-sysman", "vitre-diskman", "vitre-photos", "vitre-notepad", "vitre-videos",
                 "vitre-calc", "vitre-calculator", "vitre-screcorder", "vitre-scsaver",
                 "vitre-drivers", "vitre-welcome"
             }
@@ -613,6 +616,32 @@ class AppsView(QWidget):
         self.btn_uninstall = self.btn_toggle_disabled  # Alias
         actions_row.addWidget(self.btn_toggle_disabled)
 
+        # 4. Notifications Button
+        self.btn_notif = QPushButton(_("Notifications"))
+        self.btn_notif.setObjectName("appDetailActionBtn")
+        self.btn_notif.setIcon(SvgIconHelper.fixed_icon("bell", "#38bdf8", 13))
+        self.btn_notif.setCursor(Qt.PointingHandCursor)
+        self.btn_notif.setFixedHeight(34)
+        self.btn_notif.setStyleSheet(
+            "QPushButton { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 0 14px; font-weight: 600; font-size: 12.5px; }"
+            "QPushButton:hover { background: rgba(56, 189, 248, 0.22); color: #ffffff; }"
+        )
+        self.btn_notif.clicked.connect(self._action_open_notifications)
+        actions_row.addWidget(self.btn_notif)
+
+        # 5. Permissions Button
+        self.btn_perm = QPushButton(_("Permissions"))
+        self.btn_perm.setObjectName("appDetailActionBtn")
+        self.btn_perm.setIcon(SvgIconHelper.fixed_icon("shield", "#38bdf8", 13))
+        self.btn_perm.setCursor(Qt.PointingHandCursor)
+        self.btn_perm.setFixedHeight(34)
+        self.btn_perm.setStyleSheet(
+            "QPushButton { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px; padding: 0 14px; font-weight: 600; font-size: 12.5px; }"
+            "QPushButton:hover { background: rgba(56, 189, 248, 0.22); color: #ffffff; }"
+        )
+        self.btn_perm.clicked.connect(self._action_open_permissions)
+        actions_row.addWidget(self.btn_perm)
+
         actions_row.addStretch(1)
         b_layout.addLayout(actions_row)
 
@@ -680,6 +709,48 @@ class AppsView(QWidget):
         storage_btn_row.addStretch(1)
         self.storage_card.layout().addLayout(storage_btn_row)
         layout.addWidget(self.storage_card)
+
+        # 5. Permissions & Notifications Section
+        self.sec_perm_notif = QLabel(_("Permissions & Notifications"))
+        self.sec_perm_notif.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 6px; background: transparent; border: none;")
+        layout.addWidget(self.sec_perm_notif)
+
+        self.perm_notif_card = SettingCard(theme=self.theme)
+
+        self.btn_go_notif = QPushButton(_("Configure"))
+        self.btn_go_notif.setCursor(Qt.PointingHandCursor)
+        self.btn_go_notif.setFixedHeight(28)
+        self.btn_go_notif.setStyleSheet(
+            "QPushButton { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 0 12px; font-size: 11.5px; font-weight: 600; }"
+            "QPushButton:hover { background: rgba(56, 189, 248, 0.22); color: #ffffff; }"
+        )
+        self.btn_go_notif.clicked.connect(self._action_open_notifications)
+
+        self.row_perm_notif = SettingRow(
+            _("Notifications"),
+            _("Configure desktop notification settings for this application"),
+            widget=self.btn_go_notif
+        )
+
+        self.btn_go_perm = QPushButton(_("Manage"))
+        self.btn_go_perm.setCursor(Qt.PointingHandCursor)
+        self.btn_go_perm.setFixedHeight(28)
+        self.btn_go_perm.setStyleSheet(
+            "QPushButton { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px; padding: 0 12px; font-size: 11.5px; font-weight: 600; }"
+            "QPushButton:hover { background: rgba(56, 189, 248, 0.22); color: #ffffff; }"
+        )
+        self.btn_go_perm.clicked.connect(self._action_open_permissions)
+
+        self.row_perm_mgmt = SettingRow(
+            _("Permissions"),
+            _("Manage hardware, storage, and privacy access permissions"),
+            widget=self.btn_go_perm
+        )
+
+        self.perm_notif_card.add_widget(self.row_perm_notif)
+        self.perm_notif_card.add_separator()
+        self.perm_notif_card.add_widget(self.row_perm_mgmt)
+        layout.addWidget(self.perm_notif_card)
 
         # 5. Process & System Controls Section
         self.sec_proc = QLabel(_("Process Control"))
@@ -877,6 +948,8 @@ class AppsView(QWidget):
 
         # Buttons
         self.btn_open.setText(_("Open"))
+        self.btn_notif.setText(_("Notifications"))
+        self.btn_perm.setText(_("Permissions"))
         self.btn_clear_cache.setText(_("Clear Cache"))
         self.btn_clear_data.setText(_("Clear Data & Cache"))
 
@@ -1053,6 +1126,14 @@ class AppsView(QWidget):
         )
         alert.accepted.connect(_do_clear)
 
+    def _action_open_notifications(self):
+        if self.current_app:
+            self.navigate_to_notifications.emit(self.current_app.get("id", ""))
+
+    def _action_open_permissions(self):
+        if self.current_app:
+            self.navigate_to_permissions.emit(self.current_app.get("id", ""))
+
     def update_theme(self, theme=None):
         if theme:
             self.theme = theme
@@ -1143,7 +1224,7 @@ class AppsView(QWidget):
             self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
             self.sub_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['banner_subtext']}; background: transparent; border: none;")
 
-        for sec in ("sec_title", "sec_info", "sec_storage", "sec_proc"):
+        for sec in ("sec_title", "sec_info", "sec_storage", "sec_perm_notif", "sec_proc"):
             if hasattr(self, sec):
                 getattr(self, sec).setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 6px; background: transparent; border: none;")
 
@@ -1151,6 +1232,8 @@ class AppsView(QWidget):
         self.detail_banner.update_theme(self.theme)
         self.info_card.update_theme(self.theme)
         self.storage_card.update_theme(self.theme)
+        if hasattr(self, "perm_notif_card"):
+            self.perm_notif_card.update_theme(self.theme)
         self.process_card.update_theme(self.theme)
 
         for row in self._app_rows:
@@ -1172,11 +1255,27 @@ class AppsView(QWidget):
             self.sec_info.setText(_("Application Information"))
         if hasattr(self, "sec_storage"):
             self.sec_storage.setText(_("Storage & Cache"))
+        if hasattr(self, "sec_perm_notif"):
+            self.sec_perm_notif.setText(_("Permissions & Notifications"))
         if hasattr(self, "sec_proc"):
             self.sec_proc.setText(_("Process Control"))
         self.search_input.setPlaceholderText(_("Search applications…"))
         self.btn_back.setText(f"← {_('Applications')}")
         self.btn_open.setText(_("Open"))
+        if hasattr(self, "btn_notif"):
+            self.btn_notif.setText(_("Notifications"))
+        if hasattr(self, "btn_perm"):
+            self.btn_perm.setText(_("Permissions"))
+        if hasattr(self, "btn_go_notif"):
+            self.btn_go_notif.setText(_("Configure"))
+        if hasattr(self, "btn_go_perm"):
+            self.btn_go_perm.setText(_("Manage"))
+        if hasattr(self, "row_perm_notif"):
+            self.row_perm_notif.set_title(_("Notifications"))
+            self.row_perm_notif.set_description(_("Configure desktop notification settings for this application"))
+        if hasattr(self, "row_perm_mgmt"):
+            self.row_perm_mgmt.set_title(_("Permissions"))
+            self.row_perm_mgmt.set_description(_("Manage hardware, storage, and privacy access permissions"))
         self.btn_force_stop.setText(_("Force Stop"))
         self.btn_clear_cache.setText(_("Clear Cache"))
         self.btn_clear_data.setText(_("Clear Data & Cache"))

@@ -55,6 +55,10 @@ class SettingCard(QFrame):
                 except Exception:
                     pass
 
+    @property
+    def widget_count(self) -> int:
+        return self._layout.count()
+
     def add_widget(self, widget: QWidget):
         self._layout.addWidget(widget)
 
@@ -75,9 +79,9 @@ class SettingRow(QWidget):
     """
     clicked = Signal()
 
-    def __init__(self, title: str, description: str = "", control: QWidget = None, parent=None, theme=None):
+    def __init__(self, title: str, description: str = "", control: QWidget = None, parent=None, theme=None, widget: QWidget = None):
         super().__init__(parent)
-        self._control = control
+        self._control = control if control is not None else widget
         self.theme = theme
         self.raw_title = title
         self.raw_desc = description
@@ -102,8 +106,8 @@ class SettingRow(QWidget):
 
         layout.addLayout(text_layout, 1)
 
-        if control:
-            layout.addWidget(control, 0, Qt.AlignRight | Qt.AlignVCenter)
+        if self._control:
+            layout.addWidget(self._control, 0, Qt.AlignRight | Qt.AlignVCenter)
 
         self.update_theme(theme)
 

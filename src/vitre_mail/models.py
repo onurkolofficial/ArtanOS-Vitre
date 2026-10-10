@@ -9,6 +9,8 @@ from typing import List, Optional, Dict, Any
 import time
 from datetime import datetime, timezone
 
+from src.vitre_shell.i18n import _
+
 
 class AccountType:
     OUTLOOK = "outlook"
@@ -24,11 +26,11 @@ class AccountType:
             cls.OUTLOOK: "Outlook",
             cls.GMAIL: "Gmail",
             cls.HOTMAIL: "Hotmail",
-            cls.WORK: "İş (Kurumsal)",
-            cls.SCHOOL: "Okul (Üniversite)",
-            cls.OTHER: "Diğer (IMAP/SMTP)",
+            cls.WORK: _("İş (Kurumsal)"),
+            cls.SCHOOL: _("Okul (Üniversite)"),
+            cls.OTHER: _("Diğer (IMAP/SMTP)"),
         }
-        return names.get(acc_type, "E-posta")
+        return names.get(acc_type, _("E-posta"))
 
     @classmethod
     def get_color(cls, acc_type: str) -> str:
@@ -69,13 +71,13 @@ class FolderType:
     @classmethod
     def get_display_name(cls, folder: str) -> str:
         names = {
-            cls.INBOX: "Gelen Kutusu",
-            cls.STARRED: "Yıldızlı",
-            cls.SENT: "Gönderilenler",
-            cls.DRAFTS: "Taslaklar",
-            cls.ARCHIVE: "Arşiv",
-            cls.SPAM: "İstenmeyen",
-            cls.TRASH: "Çöp Kutusu",
+            cls.INBOX: _("Gelen Kutusu"),
+            cls.STARRED: _("Yıldızlı"),
+            cls.SENT: _("Gönderilenler"),
+            cls.DRAFTS: _("Taslaklar"),
+            cls.ARCHIVE: _("Arşiv"),
+            cls.SPAM: _("İstenmeyen"),
+            cls.TRASH: _("Çöp Kutusu"),
         }
         return names.get(folder, folder.capitalize())
 
@@ -198,18 +200,28 @@ class MailMessage:
             # Yesterday
             delta = now.date() - msg_dt.date()
             if delta.days == 1:
-                return f"Dün {msg_dt.strftime('%H:%M')}"
+                return f"{_('Dün')} {msg_dt.strftime('%H:%M')}"
 
-            # Same year
+            # Try Qt locale for accurate multilingual formatting
+            try:
+                from PySide6.QtCore import QDateTime, QLocale
+                from src.vitre_locales import get_language
+                loc = QLocale(get_language())
+                qdt = QDateTime.fromSecsSinceEpoch(int(self.timestamp))
+                if msg_dt.year == now.year:
+                    return loc.toString(qdt, "d MMM")
+                return loc.toString(qdt, "d MMM yyyy")
+            except Exception:
+                pass
+
+            # Fallback
             months_tr = [
                 "", "Oca", "Şub", "Mar", "Nis", "May", "Haz",
                 "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"
             ]
             m_str = months_tr[msg_dt.month] if 1 <= msg_dt.month <= 12 else str(msg_dt.month)
-
             if msg_dt.year == now.year:
                 return f"{msg_dt.day} {m_str}"
-
             return f"{msg_dt.day} {m_str} {msg_dt.year}"
         except Exception:
             return ""
@@ -217,6 +229,17 @@ class MailMessage:
     def formatted_full_date(self) -> str:
         """Returns detailed full timestamp for header."""
         try:
+            # Try Qt locale for accurate multilingual formatting
+            try:
+                from PySide6.QtCore import QDateTime, QLocale
+                from src.vitre_locales import get_language
+                loc = QLocale(get_language())
+                qdt = QDateTime.fromSecsSinceEpoch(int(self.timestamp))
+                return loc.toString(qdt, "d MMMM yyyy, dddd HH:mm")
+            except Exception:
+                pass
+
+            # Fallback
             msg_dt = datetime.fromtimestamp(self.timestamp)
             months_tr = [
                 "", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",

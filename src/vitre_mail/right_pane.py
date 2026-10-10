@@ -581,8 +581,14 @@ class MailComposeView(QWidget):
 
     def refresh_accounts(self):
         self.acc_combo.clear()
-        for acc in self.storage.get_accounts():
-            self.acc_combo.addItem(f"{acc.name} <{acc.email}>", userData=acc.id)
+        accounts = self.storage.get_accounts()
+        if not accounts:
+            self.acc_combo.addItem(_("Henüz hesap eklenmedi"), userData="")
+            self.acc_combo.setEnabled(False)
+        else:
+            self.acc_combo.setEnabled(True)
+            for acc in accounts:
+                self.acc_combo.addItem(f"{acc.name} <{acc.email}>", userData=acc.id)
 
     def reset_composer(self, account: Optional[Account] = None, reply_to_msg: Optional[MailMessage] = None, is_forward: bool = False):
         """Prepares composer fields for fresh compose or reply/forward."""
@@ -645,8 +651,17 @@ class MailComposeView(QWidget):
 
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
-        sender_name = acc.name if acc else "Ben"
-        sender_email = acc.email if acc else "me@vitre.local"
+        if not acc:
+            QVitreAlert.warning(
+                parent=self,
+                title=_("Hesap Bulunamadı"),
+                message=_("E-posta göndermek için lütfen önce bir e-posta hesabı ekleyin."),
+                theme=getattr(self, "theme", None)
+            )
+            return
+
+        sender_name = acc.name
+        sender_email = acc.email
 
         msg = MailMessage(
             id="",
@@ -670,12 +685,21 @@ class MailComposeView(QWidget):
     def _save_draft(self):
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
+        if not acc:
+            QVitreAlert.warning(
+                parent=self,
+                title=_("Hesap Bulunamadı"),
+                message=_("Taslak kaydetmek için lütfen önce bir e-posta hesabı ekleyin."),
+                theme=getattr(self, "theme", None)
+            )
+            return
+
         msg = MailMessage(
             id="",
             account_id=acc_id,
             folder=FolderType.DRAFTS,
-            sender_name=acc.name if acc else "Ben",
-            sender_email=acc.email if acc else "",
+            sender_name=acc.name,
+            sender_email=acc.email,
             recipient_email=self.to_input.text().strip(),
             subject=self.subject_input.text().strip() or _("(Taslak)"),
             body_text=self.editor.toPlainText(),
@@ -699,6 +723,7 @@ class MailContentPane(QFrame):
     archive_requested = Signal(str)         # msg_id
     star_toggled = Signal(str)              # msg_id
     compose_requested = Signal()
+    add_account_requested = Signal()
     mail_sent = Signal(MailMessage)
 
     def __init__(self, storage: MailStorage, parent=None):
@@ -755,20 +780,20 @@ class MailContentPane(QFrame):
         ib_layout.addWidget(big_mail_icon)
         empty_layout.addWidget(icon_box, 0, Qt.AlignCenter)
 
-        empty_title = QLabel(_("Bir E-posta Seçin"), self.empty_widget)
-        empty_title.setAlignment(Qt.AlignCenter)
-        empty_title.setStyleSheet("color: #f8fafc; font-size: 18px; font-weight: 700; border: none; background: transparent;")
-        empty_layout.addWidget(empty_title)
+        self.empty_title = QLabel(_("Bir E-posta Seçin"), self.empty_widget)
+        self.empty_title.setAlignment(Qt.AlignCenter)
+        self.empty_title.setStyleSheet("color: #f8fafc; font-size: 18px; font-weight: 700; border: none; background: transparent;")
+        empty_layout.addWidget(self.empty_title)
 
-        empty_desc = QLabel(_("İçeriği, ekleri ve yanıt seçeneklerini görüntülemek için\nsoldaki listeden bir iletiye tıklayın."), self.empty_widget)
-        empty_desc.setAlignment(Qt.AlignCenter)
-        empty_desc.setStyleSheet("color: #94a3b8; font-size: 13px; line-height: 1.5; border: none; background: transparent;")
-        empty_layout.addWidget(empty_desc)
+        self.empty_desc = QLabel(_("İçeriği, ekleri ve yanıt seçeneklerini görüntülemek için\nsoldaki listeden bir iletiye tıklayın."), self.empty_widget)
+        self.empty_desc.setAlignment(Qt.AlignCenter)
+        self.empty_desc.setStyleSheet("color: #94a3b8; font-size: 13px; line-height: 1.5; border: none; background: transparent;")
+        empty_layout.addWidget(self.empty_desc)
 
-        empty_compose_btn = QPushButton(_("Yeni E-posta Yaz"), self.empty_widget)
-        empty_compose_btn.setCursor(Qt.PointingHandCursor)
-        empty_compose_btn.setFixedHeight(36)
-        empty_compose_btn.setStyleSheet("""
+        self.empty_action_btn = QPushButton(_("Yeni E-posta Yaz"), self.empty_widget)
+        self.empty_action_btn.setCursor(Qt.PointingHandCursor)
+        self.empty_action_btn.setFixedHeight(36)
+        self.empty_action_btn.setStyleSheet("""
             QPushButton {
                 background: rgba(56, 189, 248, 0.15);
                 color: #38bdf8;
@@ -783,8 +808,8 @@ class MailContentPane(QFrame):
                 color: #ffffff;
             }
         """)
-        empty_compose_btn.clicked.connect(self.compose_requested.emit)
-        empty_layout.addWidget(empty_compose_btn, 0, Qt.AlignCenter)
+        self.empty_action_btn.clicked.connect(self._on_empty_action_clicked)
+        empty_layout.addWidget(self.empty_action_btn, 0, Qt.AlignCenter)
 
         reader_page_layout.addWidget(self.empty_widget, 1)
 
@@ -1081,11 +1106,25 @@ class MailContentPane(QFrame):
         """)
         return btn
 
+    def _on_empty_action_clicked(self):
+        if not self.storage.get_accounts():
+            self.add_account_requested.emit()
+        else:
+            self.compose_requested.emit()
+
     def show_empty_state(self):
         self.current_message = None
         self.stack.setCurrentWidget(self.reader_page)
         self.empty_widget.setVisible(True)
         self.reader_widget.setVisible(False)
+        if not self.storage.get_accounts():
+            self.empty_title.setText(_("Vitre Mail'e Hoş Geldiniz"))
+            self.empty_desc.setText(_("Başlamak için lütfen bir e-posta hesabı ekleyin."))
+            self.empty_action_btn.setText(_("Hesap Ekle"))
+        else:
+            self.empty_title.setText(_("Bir E-posta Seçin"))
+            self.empty_desc.setText(_("İçeriği, ekleri ve yanıt seçeneklerini görüntülemek için\nsoldaki listeden bir iletiye tıklayın."))
+            self.empty_action_btn.setText(_("Yeni E-posta Yaz"))
 
     def set_message(self, message: Optional[MailMessage]):
         self.current_message = message

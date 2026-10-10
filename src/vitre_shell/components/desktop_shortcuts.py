@@ -1252,6 +1252,7 @@ class DesktopShortcutsLayer(QWidget):
         "vitre-terminal": "Vitre Terminal",
         "vitre-settings": "Settings",
         "vitre-sysman": "System Manager",
+        "vitre-diskman": "Disk Manager",
     }
 
     def ensure_default_shortcuts(self):
@@ -1330,6 +1331,7 @@ class DesktopShortcutsLayer(QWidget):
             "vitre-settings": _("Settings"),
             "vitre-store": _("Vitre Store"),
             "vitre-sysman": _("System Manager"),
+            "vitre-diskman": _("Disk Manager"),
         }
         if norm_stem in system_app_names:
             name = system_app_names[norm_stem]

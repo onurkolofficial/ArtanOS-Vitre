@@ -111,7 +111,6 @@ class TestPanelsAndQuickSettingsI18n(unittest.TestCase):
         self.assertEqual(view.sec_notif.text(), "Bildirim Merkezi")
         self.assertEqual(view.row_nf.title_lbl.text(), "Tam Ekran Panel")
         self.assertEqual(view.row_nf.desc_lbl.text(), "Bildirim merkezi yüksekliğini tam ekran yapar, kapalıyken içerik kadar olur")
-        self.assertEqual(view.row_ae.title_lbl.text(), "Bütün olay bildirimlerini etkinleştir")
         self.assertEqual(view.sec_qs.text(), "Hızlı Ayarlar Paneli")
         self.assertEqual(view.row_qf.title_lbl.text(), "Tam Ekran Panel")
         self.assertEqual(view.row_qf.desc_lbl.text(), "Hızlı ayarlar panel yüksekliğini tam ekran yapar, kapalıyken içerik kadar olur")
@@ -127,7 +126,6 @@ class TestPanelsAndQuickSettingsI18n(unittest.TestCase):
         self.assertEqual(view.sec_notif.text(), "Notification Center")
         self.assertEqual(view.row_nf.title_lbl.text(), "Fullscreen Panel")
         self.assertEqual(view.row_nf.desc_lbl.text(), "Makes notification center height fullscreen, fits content when off")
-        self.assertEqual(view.row_ae.title_lbl.text(), "Enable all event notifications")
         self.assertEqual(view.sec_qs.text(), "Quick Settings Panel")
         self.assertEqual(view.row_qf.title_lbl.text(), "Fullscreen Panel")
         self.assertEqual(view.row_qf.desc_lbl.text(), "Makes quick settings panel height fullscreen, fits content when off")
@@ -153,12 +151,6 @@ class TestPanelsAndQuickSettingsI18n(unittest.TestCase):
         self.assertTrue(config.get("notifications.fullscreen"))
         view.sw_notif_full.setChecked(False)
         self.assertFalse(config.get("notifications.fullscreen"))
-
-        # Toggle all events
-        view.sw_all_events.setChecked(True)
-        self.assertTrue(config.get("notifications.allEvents"))
-        view.sw_all_events.setChecked(False)
-        self.assertFalse(config.get("notifications.allEvents"))
 
         # Toggle quick settings fullscreen
         view.sw_qs_full.setChecked(True)

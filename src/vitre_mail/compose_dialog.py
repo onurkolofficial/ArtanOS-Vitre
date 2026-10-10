@@ -108,12 +108,16 @@ class ComposeMailDialog(QDialog):
             }
         """)
         accounts = self.storage.get_accounts()
-        default_idx = 0
-        for idx, acc in enumerate(accounts):
-            self.acc_combo.addItem(f"{acc.name} <{acc.email}>", userData=acc.id)
-            if self.default_account and acc.id == self.default_account.id:
-                default_idx = idx
-        self.acc_combo.setCurrentIndex(default_idx)
+        if not accounts:
+            self.acc_combo.addItem(_("Henüz hesap eklenmedi"), userData="")
+            self.acc_combo.setEnabled(False)
+        else:
+            default_idx = 0
+            for idx, acc in enumerate(accounts):
+                self.acc_combo.addItem(f"{acc.name} <{acc.email}>", userData=acc.id)
+                if self.default_account and acc.id == self.default_account.id:
+                    default_idx = idx
+            self.acc_combo.setCurrentIndex(default_idx)
         from_row.addWidget(self.acc_combo, 1)
         form_layout.addLayout(from_row)
 
@@ -532,8 +536,17 @@ class ComposeMailDialog(QDialog):
 
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
-        sender_name = acc.name if acc else "Ben"
-        sender_email = acc.email if acc else "me@vitre.local"
+        if not acc:
+            QVitreAlert.warning(
+                parent=self,
+                title=_("Hesap Bulunamadı"),
+                message=_("E-posta göndermek için lütfen önce bir e-posta hesabı ekleyin."),
+                theme=getattr(self, "theme", None)
+            )
+            return
+
+        sender_name = acc.name
+        sender_email = acc.email
 
         msg = MailMessage(
             id="",
@@ -565,12 +578,21 @@ class ComposeMailDialog(QDialog):
     def _save_draft(self):
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
+        if not acc:
+            QVitreAlert.warning(
+                parent=self,
+                title=_("Hesap Bulunamadı"),
+                message=_("Taslak kaydetmek için lütfen önce bir e-posta hesabı ekleyin."),
+                theme=getattr(self, "theme", None)
+            )
+            return
+
         msg = MailMessage(
             id="",
             account_id=acc_id,
             folder=FolderType.DRAFTS,
-            sender_name=acc.name if acc else "Ben",
-            sender_email=acc.email if acc else "",
+            sender_name=acc.name,
+            sender_email=acc.email,
             recipient_email=self.to_input.text().strip(),
             subject=self.subject_input.text().strip() or _("(Taslak)"),
             body_text=self.editor.toPlainText(),

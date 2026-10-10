@@ -112,6 +112,7 @@ class AppsManager:
             # Enforce deduplication: ensure only one Settings and System Manager entry exists
             settings_found = False
             sysman_found = False
+            diskman_found = False
             deduped = {}
             for app_id, app in apps_dict.items():
                 if app_id == "vitre-settings" or app.get("exec") == "vitre-settings" or app.get("name") == _("Settings"):
@@ -125,6 +126,12 @@ class AppsManager:
                     sysman_found = True
                     app["id"] = "vitre-sysman"
                     deduped["vitre-sysman"] = app
+                elif app_id in ("vitre-diskman",) or app.get("exec") in ("vitre-diskman",) or app.get("name") in (_("Disk Manager"), "Disk Manager", "Disk Yöneticisi"):
+                    if diskman_found:
+                        continue
+                    diskman_found = True
+                    app["id"] = "vitre-diskman"
+                    deduped["vitre-diskman"] = app
                 else:
                     deduped[app_id] = app
             self._all_apps = sorted(list(deduped.values()), key=lambda x: x["name"].lower())
@@ -659,6 +666,15 @@ class AppsManager:
                 "exec": "vitre-sysman",
                 "icon": "cpu",
                 "comment": _("System Manager"),
+                "category_key": "System",
+                "category_display": _("System")
+            },
+            {
+                "id": "vitre-diskman",
+                "name": _("Disk Manager"),
+                "exec": "vitre-diskman",
+                "icon": "harddrive",
+                "comment": _("Manage disks, partitions, file systems and create bootable USB drives"),
                 "category_key": "System",
                 "category_display": _("System")
             }
