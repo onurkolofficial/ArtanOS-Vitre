@@ -44,7 +44,7 @@ class TestAuthAndLockScreen(unittest.TestCase):
         """Tests password authentication against PAM or test environments."""
         curr = auth_service.get_current_username()
         # Non-Linux mock / test credentials
-        ok = auth_service.authenticate(curr, "linos")
+        ok = auth_service.authenticate(curr, "artan")
         self.assertIsInstance(ok, bool)
 
         # Empty username should fail
@@ -58,7 +58,7 @@ class TestAuthAndLockScreen(unittest.TestCase):
         self.assertTrue(session_service.is_locked)
 
         # Unlock with valid credential (or test fallback)
-        unlocked = session_service.unlock_screen("linos", username=curr)
+        unlocked = session_service.unlock_screen("artan", username=curr)
         self.assertTrue(unlocked)
         self.assertFalse(session_service.is_locked)
 
@@ -79,8 +79,8 @@ class TestAuthAndLockScreen(unittest.TestCase):
         self.assertTrue(card.lbl_user.text())
 
         # Test password input
-        card.txt_password.setText("linos")
-        self.assertEqual(card.txt_password.text(), "linos")
+        card.txt_password.setText("artan")
+        self.assertEqual(card.txt_password.text(), "artan")
 
         # Test user switcher cycling if multiple users
         initial_idx = card.current_user_idx
@@ -100,7 +100,7 @@ class TestAuthAndLockScreen(unittest.TestCase):
         self.assertTrue(overlay.isVisible())
 
         # Simulate authentication signal
-        overlay._on_authenticated("linos")
+        overlay._on_authenticated("artan")
         self.assertFalse(overlay.isVisible())
         overlay.close()
 
@@ -117,7 +117,7 @@ class TestAuthAndLockScreen(unittest.TestCase):
         self.assertTrue(auth_service.is_admin_user(curr))
 
         # Test change password
-        ok, msg = auth_service.change_password(curr, "linos", "newpass123", bypass_current=True)
+        ok, msg = auth_service.change_password(curr, "artan", "newpass123", bypass_current=True)
         self.assertTrue(ok)
 
         # Test create user

@@ -52,8 +52,24 @@ void server_new_layer_surface(struct wl_listener *listener, void *data) {
 		return;
 	}
 	layer->server = server;
-	layer->layer_surface = layer_surface;
-	layer->tree = wlr_scene_tree_create(&server->scene->tree);
+	struct wlr_scene_tree *parent = server->layer_top ? server->layer_top : &server->scene->tree;
+	if (server->layer_background && server->layer_top) {
+		switch (layer_surface->current.layer) {
+		case ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND:
+			parent = server->layer_background;
+			break;
+		case ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM:
+			parent = server->layer_bottom;
+			break;
+		case ZWLR_LAYER_SHELL_V1_LAYER_TOP:
+			parent = server->layer_top;
+			break;
+		case ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY:
+			parent = server->layer_overlay;
+			break;
+		}
+	}
+	layer->tree = wlr_scene_tree_create(parent);
 	wlr_scene_layer_surface_v1_create(layer->tree, layer_surface);
 
 	layer->map.notify = layer_handle_map;

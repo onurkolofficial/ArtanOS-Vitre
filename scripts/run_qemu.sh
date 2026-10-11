@@ -58,7 +58,7 @@ if [ -z "$VGA" ]; then
   fi
 fi
 
-DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/Artan-Linux-1.0.0.202609-amd64.iso"
+DEFAULT_ISO="$PROJECT_ROOT/build-iso/output/Artan-Linux-1.0.0.202610-amd64.iso"
 DISK_IMAGE="$PROJECT_ROOT/build-iso/output/artan-test-disk.qcow2"
 DISK_SIZE="20G"
 

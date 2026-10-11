@@ -18,7 +18,7 @@ class TestDesktopShortcutFocus(unittest.TestCase):
 
     def test_unfocused_vs_focused_expansion(self):
         """Tests that shortcut name is shortened when unfocused and full when focused."""
-        long_name = "LinOS_Sistem_Raporu_1787932112.txt"
+        long_name = "Artan_Sistem_Raporu_1787932112.txt"
         item = DesktopShortcutItem(long_name, "file-text", "", theme=self.theme, layer=self.layer)
         self.layer.buttons.append(item)
 

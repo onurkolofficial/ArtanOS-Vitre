@@ -104,6 +104,9 @@ int animation_tick(void *data) {
 }
 
 void animation_start_open(struct arvit_view *view) {
+	if (view_is_desktop(view)) {
+		return;
+	}
 	struct arvit_anim *anim = &view->anim;
 	if (!view->server->animations_enabled) {
 		return;
@@ -124,6 +127,9 @@ void animation_start_open(struct arvit_view *view) {
 
 __attribute__((unused))
 void animation_start_close(struct arvit_view *view) {
+	if (view_is_desktop(view)) {
+		return;
+	}
 	struct arvit_anim *anim = &view->anim;
 	if (!view->server->animations_enabled) {
 		return;

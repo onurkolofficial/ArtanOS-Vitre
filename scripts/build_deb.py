@@ -26,7 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
 BUILD_ROOT = PROJECT_ROOT / "build" / "deb"
 DIST_DIR = PROJECT_ROOT / "dist"
 
-VERSION = "1.0.0.202609"
+VERSION = "1.0.0.202610"
 DEB_VERSION = f"{VERSION}-1"
 
 DESKTOP_DEPENDS = ", ".join(
@@ -95,6 +95,8 @@ PACKAGES = [
         "body": "A modern, modular, and lightweight Wayland-based desktop environment "
                 "with a native PySide6 shell for the Debian-based Artan Linux distribution.",
         "depends": DESKTOP_DEPENDS,
+        "replaces": "linos-desktop, linos-shell, linos-settings",
+        "conflicts": "linos-desktop, linos-shell, linos-settings",
         "files": [
             ("src", "usr/lib/artan", False),
             ("config", "usr/lib/artan", False),
@@ -113,9 +115,11 @@ PACKAGES = [
             ("config/xdg/vitre-notepad.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-mail.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-calculator.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-archive.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-clock.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-camera.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-debinstaller.desktop", "usr/share/applications", False),
+            ("config/xdg/vitre-quickstart.desktop", "usr/share/applications", False),
             ("config/xdg/autostart/vitre-mail.desktop", "etc/xdg/autostart", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),
@@ -131,9 +135,11 @@ PACKAGES = [
             ("config/bin/vitre-notepad", "usr/bin", True),
             ("config/bin/vitre-mail", "usr/bin", True),
             ("config/bin/vitre-calculator", "usr/bin", True),
+            ("config/bin/vitre-archive", "usr/bin", True),
             ("config/bin/vitre-clock", "usr/bin", True),
             ("config/bin/vitre-camera", "usr/bin", True),
             ("config/bin/vitre-debinstaller", "usr/bin", True),
+            ("config/bin/vitre-quickstart", "usr/bin", True),
             ("config/bin/artanfetch", "usr/bin", True),
             ("config/bin/neofetch", "usr/bin", True),
             ("config/grub/themes/artan", "usr/share/grub/themes/artan", False),
@@ -155,6 +161,8 @@ PACKAGES = [
                 "Provides hardware configuration, network, audio, multi-monitor display, "
                 "theming, keyboard layouts, power profiles, and system preferences.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, python3-psutil, vitre-desktop",
+        "replaces": "linos-settings",
+        "conflicts": "linos-settings",
         "files": [
             ("src/vitre_settings", "usr/lib/artan/src", False),
             ("config/xdg/vitre-settings.desktop", "usr/share/applications", False),
@@ -336,6 +344,21 @@ PACKAGES = [
         ],
     },
     {
+        "name": "vitre-archive",
+        "section": "utils",
+        "summary": "Vitre Archive Manager - Native ZIP, RAR, TAR, 7Z & ISO Manager",
+        "body": "Modern, fast, and feature-rich PySide6 archive manager for Artan Linux. "
+                "Opens, creates and extracts ZIP, TAR, TAR.GZ, 7Z, RAR (extract) and ISO images "
+                "with 7Zip/WinRAR-compatible output, file-manager and desktop context-menu "
+                "integration, password support, and frosted acrylic glass styling.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_archive", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-archive.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-archive", "usr/bin", True),
+        ],
+    },
+    {
         "name": "vitre-clock",
         "section": "utils",
         "summary": "Vitre Clock - Native World Clock, Alarm, Stopwatch & Timer Suite",
@@ -379,6 +402,20 @@ PACKAGES = [
             ("config/bin/vitre-debinstaller", "usr/bin", True),
         ],
     },
+    {
+        "name": "vitre-quickstart",
+        "section": "utils",
+        "summary": "Vitre Quickstart - Artan Linux System Guide, Interactive Tour & Help Center",
+        "body": "Modern, fast, and feature-rich system guide and interactive help center for Artan Linux. "
+                "Provides desktop onboarding tour, 16 native apps showcase with direct launcher, "
+                "keyboard shortcuts cheat sheet, customization tips, FAQs, and live system diagnostics.",
+        "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
+        "files": [
+            ("src/vitre_quickstart", "usr/lib/artan/src", False),
+            ("config/xdg/vitre-quickstart.desktop", "usr/share/applications", False),
+            ("config/bin/vitre-quickstart", "usr/bin", True),
+        ],
+    },
 ]
 
 
@@ -417,7 +454,7 @@ CRLF_NAMES = {
     "control", "postinst", "vitre-settings", "vitre-terminal",
     "vitre-session", "autostart", "artanfetch", "neofetch",
     "vitre-files", "vitre-store", "vitre-sysman", "vitre-diskman", "vitre-drivers", "vitre-screcorder", "vitre-photos", "vitre-videos",
-    "vitre-notepad", "vitre-mail", "vitre-calculator", "vitre-clock", "vitre-camera", "vitre-debinstaller"
+    "vitre-notepad", "vitre-mail", "vitre-calculator", "vitre-archive", "vitre-clock", "vitre-camera", "vitre-debinstaller", "vitre-quickstart"
 }
 
 
@@ -543,6 +580,8 @@ Description: {pkg['summary']}
     postinst_content = f"""#!/bin/sh
 set -e
 if [ "$1" = "configure" ]; then
+    rm -f /usr/share/applications/linos-*.desktop /usr/local/share/applications/linos-*.desktop /etc/xdg/autostart/linos-*.desktop 2>/dev/null || true
+    rm -f /usr/bin/linos-* /usr/local/bin/linos-* 2>/dev/null || true
     echo "[Artan Linux] {pkg_name} successfully configured."
 fi
 exit 0

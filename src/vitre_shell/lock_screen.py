@@ -278,7 +278,7 @@ class LoginCard(QFrame):
         layout.addWidget(self.lbl_name)
 
         # 3. Username / Role pill
-        self.lbl_user = QLabel("@linos", self)
+        self.lbl_user = QLabel("@artan", self)
         self.lbl_user.setStyleSheet("color: #94a3b8; font-size: 13px; font-weight: 500; background: transparent;")
         self.lbl_user.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_user)
@@ -426,7 +426,7 @@ class LoginCard(QFrame):
         """Loads system users into card."""
         self.users = auth_service.get_system_users()
         if not self.users:
-            self.users = [{"username": "linos", "display_name": _("Artan Linux User"), "avatar": None}]
+            self.users = [{"username": "artan", "display_name": _("Artan Linux User"), "avatar": None}]
         self.current_user_idx = 0
         self._update_user_view()
 
@@ -434,7 +434,7 @@ class LoginCard(QFrame):
     def current_user(self) -> Dict[str, Any]:
         if self.users and 0 <= self.current_user_idx < len(self.users):
             return self.users[self.current_user_idx]
-        return {"username": "linos", "display_name": _("Artan Linux User"), "avatar": None}
+        return {"username": "artan", "display_name": _("Artan Linux User"), "avatar": None}
 
     def select_user(self, idx: int):
         """Selects user by index and refreshes card."""

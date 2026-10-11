@@ -6,7 +6,7 @@ This document provides legal disclosures, license declarations, third-party attr
 
 ## 1. Primary License
 
-The core components of the Vitre Desktop Environment (`vitre-shell`, `vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`, `vitre-sysman`, `vitre-locales`) and Artan Linux configuration assets are licensed under the **GNU General Public License version 3 or later (GPL-3.0-or-later)**.
+The core components of the Vitre Desktop Environment and its native application ecosystem (including `vitre-desktop`, `vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`, `vitre-sysman`, `vitre-locales`, `vitre-archive`, `vitre-quickstart`, `vitre-debinstaller`, `vitre-calculator`, `vitre-camera`, `vitre-clock`, `vitre-mail`, `vitre-notepad`, `vitre-photos`, `vitre-videos`, `vitre-drivers`, `vitre-screcorder`, `vitre-diskman`) and Artan Linux configuration assets are licensed under the **GNU General Public License version 3 or later (GPL-3.0-or-later)**.
 
 The Arvit Wayland display server/compositor (`arvit`) is licensed under the **GNU General Public License version 3 only (GPL-3.0-only)**.
 
@@ -25,6 +25,11 @@ The full license text is available in the root [LICENSE](file:///c:/Onur/_ArtanO
 | **Inter Font (`fonts-inter`)** | SIL Open Font License 1.1 | Rasmus Andersson. Packaged via official Debian repositories. |
 | **psutil** | BSD-3-Clause | Jay Loden, Dave Daeschler, Giampaolo Rodola. |
 | **libpam** | GNU LGPL-2.1 / BSD | Linux-PAM Project. |
+| **libarchive / bsdtar** | BSD-2-Clause / Public Domain | Tim Kientzle and the libarchive project contributors. |
+| **py7zr** | LGPL-2.1-or-later | Hiroshi Miura and py7zr contributors. |
+| **rarfile** | ISC | Marko Kreen. |
+| **pycdlib** | LGPL-2.1-or-later | Chris Lalancette and pycdlib contributors. |
+| **pyzipper** | MIT | Daniel Hillier and pyzipper contributors. |
 
 ---
 

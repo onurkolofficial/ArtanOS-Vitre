@@ -15,7 +15,6 @@ WALLPAPER_DIRS = [
     Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",
     Path(__file__).resolve().parents[2] / "wallpapers" if len(Path(__file__).resolve().parents) > 2 else Path("/usr/share/backgrounds/artan"),
     Path("/usr/share/backgrounds/artan"),
-    Path("/usr/share/backgrounds/linos"),
     Path("/usr/share/artan/wallpapers"),
     Path("/usr/lib/artan/wallpapers"),
     Path("/usr/lib/vitre/wallpapers"),

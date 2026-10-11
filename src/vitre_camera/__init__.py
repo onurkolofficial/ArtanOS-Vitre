@@ -7,8 +7,11 @@ timer countdown, grid overlays, and full system integration.
 
 from .window import VitreCameraWindow, VitreCameraContentWidget, create_camera_widget
 
+__version__ = "1.0.0.202610"
+
 __all__ = [
     "VitreCameraWindow",
     "VitreCameraContentWidget",
     "create_camera_widget",
 ]
+

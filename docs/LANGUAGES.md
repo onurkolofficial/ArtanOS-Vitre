@@ -311,6 +311,16 @@ for _idx, item in enumerate(items):
 
 ---
 
+### ⚠️ Qt Mnemonic Accelerator (`&`) Rendering
+
+Qt widgets (`QPushButton`, `QLabel`, `QAction`, `QCheckBox`, etc.) treat an unescaped single ampersand (`&`) as a keyboard accelerator mnemonic, which renders the next character as an underlined letter and intercepts keyboard shortcuts:
+
+- **Problem**: Translating `"Devices & Printers"` into `"Aygıtlar & Yazıcılar"` in Turkish causes Qt to display `"Aygıtlar _Yazıcılar"` or hide the `&` entirely.
+- **Rule for Translations**: Always translate the ampersand into the target language's natural conjunction word (e.g., use `"ve"` in Turkish, `"und"` in German, `"et"` in French).
+- **Rule for Literal Ampersands**: If a literal `&` must be displayed in a Qt UI element, escape it as a double ampersand (`&&`).
+
+---
+
 ### Dynamic In-Place Retranslation (`retranslate_ui`)
 
 When a user switches languages in Vitre Settings, views should update their text immediately without requiring an application restart.

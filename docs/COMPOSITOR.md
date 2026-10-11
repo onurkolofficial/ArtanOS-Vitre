@@ -6,7 +6,7 @@ animations, and tighter session integration.
 
 [🇹🇷 Türkçe sürüm](COMPOSITOR.tr.md)
 
-> **Status: F3 fully implemented.** `arvit/` (v0.4.0) adds compositor-driven
+> **Status: F3 fully implemented.** `arvit/` (v1.0.0.202610) adds compositor-driven
 > open/close opacity animations (ease-out cubic), GLES2 GPU blur pipeline
 > (multi-pass Gaussian frosted glass behind layer surfaces), and per-app
 > frame budget tracking (commit-interval EMA, dirty-flag render scheduling).

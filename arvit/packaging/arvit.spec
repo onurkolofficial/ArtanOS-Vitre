@@ -1,5 +1,5 @@
 Name:           arvit
-Version:        0.4.0
+Version:        1.0.0.202610
 Release:        1%{?dist}
 Summary:        Minimal, high-performance wlroots-based Wayland compositor
 

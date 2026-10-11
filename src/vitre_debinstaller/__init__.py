@@ -12,7 +12,10 @@ from src.vitre_debinstaller.window import (
     create_debinstaller_widget,
 )
 
+__version__ = "1.0.0.202610"
+
 __all__ = [
+
     "DebPackage",
     "DebStatus",
     "DebExtractor",

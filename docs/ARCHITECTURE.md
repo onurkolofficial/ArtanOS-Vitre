@@ -47,11 +47,10 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 │                           Vitre Desktop (PySide6)                           │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
 │  │ VitreWindowManager (In-Shell Window Manager & Host)                    │  │
-│  │  ├── Vitre Settings (src/vitre_settings/)                             │  │
-│  │  ├── Vitre Terminal (src/vitre_terminal/)                             │  │
-│  │  ├── Vitre Files    (src/vitre_files/)                                │  │
-│  │  ├── Vitre Store    (src/vitre_store/)                                │  │
-│  │  ├── Vitre Sysman   (src/vitre_sysman/)                               │  │
+│  │  ├── Core Suite: Settings, Terminal, Files, Store, Sysman             │  │
+│  │  ├── Utilities: Archive, Quickstart, Debinstaller, Clock, Calculator  │  │
+│  │  ├── Media & Productivity: Camera, Photos, Videos, Mail, Notepad      │  │
+│  │  ├── System Control: Drivers Manager, Screen Recorder, Disk Manager    │  │
 │  │  └── Vitre Shell Native Widgets (Panel, Dock, Flyouts, QuickTiles)     │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
@@ -90,7 +89,7 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 
 | Layer | Primary Technologies | Responsibility |
 | :--- | :--- | :--- |
-| **Layer 5: Applications** | PySide6, Qt6, Python 3 | End-user applications (`vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`, `vitre-sysman`) |
+| **Layer 5: Applications** | PySide6, Qt6, Python 3 | 20 modular native applications (Settings, Terminal, Files, Store, Sysman, Archive, Quickstart, Debinstaller, Camera, Clock, Calculator, Mail, Notepad, Photos, Videos, Drivers, Screcorder, Diskman, Locales) |
 | **Layer 4: Desktop Shell** | PySide6, `VitreWindowManager`, `qvitre` | Panels, Dock, App Launcher, Workspace Bar, Notification Center, OSD, Lock Screen |
 | **Layer 3: Core & Services** | Python `ctypes`, `dbus`, `asyncio`, PAM | Service singleton managers, configuration store, event bus, hardware communication |
 | **Layer 2: Compositor & Session** | `Arvit`, `wlroots`, `xwayland` | Wayland compositing, seat management, input event dispatching, server decoration bypass |
@@ -200,33 +199,29 @@ System services are implemented as singletons in `src/vitre_shell/services/` and
 
 ## 8. Modular Native Applications
 
-Artan Linux ships with 5 core native applications that can run embedded inside `VitreWindowManager` or standalone:
+Artan Linux ships with a comprehensive ecosystem of **20 native PySide6/Qt6 applications** that can run either embedded inside `VitreWindowManager` or standalone via independent CLI wrappers:
 
 ```
 src/
-├── vitre_settings/   # Vitre Settings Control Center
-│   ├── main.py       # Standalone launcher
-│   ├── window.py     # SettingsWindow container & navigation sidebar
-│   └── views/        # 11 Modular views (Display, Sound, Network, Appearance, Users…)
-├── vitre_terminal/   # Vitre Terminal Emulator
-│   ├── main.py       # Standalone launcher
-│   ├── window.py     # TerminalWindow with tab bar & pane splitter
-│   ├── vt_parser.py  # ANSI VT100 / xterm escape code parser
-│   ├── buffer.py     # Screen buffer, history lines, cursor state
-│   └── themes.py     # 8 Built-in color schemes (Vitre Dark, Cyberpunk, Matrix…)
-├── vitre_files/      # Vitre Files File Manager
-│   ├── main.py       # Standalone launcher
-│   ├── window.py     # FilesWindow container & toolbar
-│   ├── sidebar.py    # Places navigation (Home, Desktop, Documents, Root…)
-│   └── view.py       # Grid & List icon views with MIME icons
-└── vitre_store/      # Vitre Software Store
-    ├── main.py       # Standalone launcher
-    ├── window.py     # StoreWindow with category sidebar & search
-    ├── catalog.py    # 7 Application categories & package definitions
-    └── package_mgr.py # Asynchronous background package manager
-└── vitre_sysman/     # Vitre System Manager
-    ├── main.py       # Standalone launcher
-    └── window.py     # Live CPU/RAM dashboards, process & service control
+├── vitre_settings/      # System Control Center (11 category views, audio, display, users, theming)
+├── vitre_terminal/      # Terminal Emulator (tabbed, split panes, ANSI VT100/xterm, 8 color schemes)
+├── vitre_files/         # Native File Manager (Places sidebar, breadcrumbs, grid/list view, MIME actions)
+├── vitre_store/         # Software Center (7 categories, search index, async APT package management)
+├── vitre_sysman/        # System Manager (live CPU/RAM graphs, process tables, services, autostart)
+├── vitre_archive/       # Archive Manager (ZIP, TAR, 7Z, RAR extract, ISO, AES encryption, passwords)
+├── vitre_quickstart/    # Quick Start & Onboarding Tour (welcome wizard, 16 apps launcher, help)
+├── vitre_debinstaller/  # Debian Package (.deb) Installer (drag & drop, metadata, dependencies, pkexec)
+├── vitre_camera/        # Camera Suite (live viewfinder, photo capture, video recording, composition grid)
+├── vitre_clock/         # Clock Suite (World Clock with timezone search, multiple alarms, stopwatch, timer)
+├── vitre_calculator/    # Calculator (Standard & Scientific modes, history tape, memory, trigonometry)
+├── vitre_mail/          # Email Client (Outlook, Gmail, Exchange/IMAP, .edu academic accounts, SMTP)
+├── vitre_notepad/       # Rich Text & Markdown Editor (live Markdown preview, word statistics, typography)
+├── vitre_photos/        # Photo Viewer & Editor (sub-pixel zoom, filmstrip, slideshow, EXIF, crop, filters)
+├── vitre_videos/        # Media Player (hardware-accelerated playback, subtitles, audio tracks, speed)
+├── vitre_drivers/       # Driver Manager (GPU/Network/Audio drivers, live GPU telemetry, vendor settings)
+├── vitre_screcorder/    # Screen Recorder (top HUD bar, area selection, video capture & screenshots)
+├── vitre_diskman/       # Disk Manager (partitioning, ext4/NTFS/FAT32/Btrfs format, USB image flasher)
+└── vitre_locales/       # 36-Language Localization Catalogs (GNU gettext binary + runtime translator)
 ```
 
 ---
@@ -267,17 +262,31 @@ src/
 
 ## 11. Packaging Architecture
 
-Artan Linux uses a 7-package modular Debian layout built via `scripts/build_deb.py`:
+Artan Linux uses a **21-package modular Debian layout** built via `scripts/build_deb.py`:
 
 ```
 dist/
-├── vitre-locales_1.0.0.202609-1_all.deb   # Localization & translation catalogs
-├── vitre-desktop_1.0.0.202609-1_all.deb   # Core shell, window manager, services, wallpapers
-├── vitre-settings_1.0.0.202609-1_all.deb  # Vitre Settings Control Center
-├── vitre-terminal_1.0.0.202609-1_all.deb  # Vitre Terminal emulator
-├── vitre-files_1.0.0.202609-1_all.deb     # Vitre Files file manager
-├── vitre-store_1.0.0.202609-1_all.deb     # Vitre Store package center
-└── vitre-sysman_1.0.0.202609-1_all.deb    # Vitre System Manager & resource monitor
+├── arvit_1.0.0.202610-1_amd64.deb         # Arvit Wayland Compositor & display server
+├── vitre-locales_1.0.0.202610-1_all.deb   # 36-language localization & translation catalogs
+├── vitre-desktop_1.0.0.202610-1_all.deb   # Core shell, window manager, services, wallpapers
+├── vitre-settings_1.0.0.202610-1_all.deb  # Vitre Settings Control Center
+├── vitre-terminal_1.0.0.202610-1_all.deb  # Vitre Terminal emulator
+├── vitre-files_1.0.0.202610-1_all.deb     # Vitre Files file manager
+├── vitre-store_1.0.0.202610-1_all.deb     # Vitre Store package center
+├── vitre-sysman_1.0.0.202610-1_all.deb    # Vitre System Manager & resource monitor
+├── vitre-archive_1.0.0.202610-1_all.deb   # Vitre Archive Manager (ZIP, TAR, 7Z, RAR, ISO)
+├── vitre-quickstart_1.0.0.202610-1_all.deb # Vitre Quick Start & System Guide
+├── vitre-debinstaller_1.0.0.202610-1_all.deb # Vitre Package Installer (.deb)
+├── vitre-camera_1.0.0.202610-1_all.deb    # Vitre Camera & video recording suite
+├── vitre-clock_1.0.0.202610-1_all.deb     # Vitre Clock Suite (World, Alarm, Stopwatch, Timer)
+├── vitre-calculator_1.0.0.202610-1_all.deb # Vitre Calculator (Standard & Scientific)
+├── vitre-mail_1.0.0.202610-1_all.deb      # Vitre Mail Client (Outlook, Gmail, IMAP/SMTP)
+├── vitre-notepad_1.0.0.202610-1_all.deb   # Vitre Notepad & Markdown viewer
+├── vitre-photos_1.0.0.202610-1_all.deb    # Vitre Photos viewer & image editor
+├── vitre-videos_1.0.0.202610-1_all.deb    # Vitre Videos media player
+├── vitre-drivers_1.0.0.202610-1_all.deb   # Vitre Drivers manager & GPU control center
+├── vitre-screcorder_1.0.0.202610-1_all.deb # Vitre Screen Recorder & screenshot HUD
+└── vitre-diskman_1.0.0.202610-1_all.deb   # Vitre Disk Manager & partition tool
 ```
 
 All packages adhere to standard Debian directory hierarchies (`/usr/lib/artan/`, `/usr/bin/`, `/usr/share/applications/`, `/usr/share/backgrounds/artan/`).

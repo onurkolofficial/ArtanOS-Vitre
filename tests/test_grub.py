@@ -88,8 +88,8 @@ class TestArtanGrubTheme(unittest.TestCase):
             self.assertTrue(g_dir.exists(), f"Missing bootloader directory: {target}")
 
             grub_cfg = (g_dir / "grub.cfg").read_text(encoding="utf-8")
-            self.assertIn("Artan Linux 1.0.0.202609 Live", grub_cfg)
-            self.assertIn("Artan Linux 1.0.0.202609 Live (amd64)", grub_cfg)
+            self.assertIn("Artan Linux 1.0.0.202610 Live", grub_cfg)
+            self.assertIn("Artan Linux 1.0.0.202610 Live (amd64)", grub_cfg)
             self.assertIn("/boot/grub/themes/artan/theme.txt", grub_cfg)
             self.assertIn("live_kernel", grub_cfg)
             self.assertIn("grub_platform", grub_cfg)
@@ -101,12 +101,12 @@ class TestArtanGrubTheme(unittest.TestCase):
 
         os_rel = (sys_dir / "os-release").read_text(encoding="utf-8")
         self.assertIn('NAME="Artan Linux"', os_rel)
-        self.assertTrue('PRETTY_NAME="Artan Linux 1.0.0 (Vitre DE)"' in os_rel or 'PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"' in os_rel or 'PRETTY_NAME="Artan Linux 1.0.0.202609 (Vitre DE)"' in os_rel)
+        self.assertTrue('PRETTY_NAME="Artan Linux 1.0.0 (Vitre DE)"' in os_rel or 'PRETTY_NAME="Artan Linux 1.0 (Vitre DE)"' in os_rel or 'PRETTY_NAME="Artan Linux 1.0.0.202610 (Vitre DE)"' in os_rel)
         self.assertIn('ID=artan', os_rel)
 
         lsb_rel = (sys_dir / "lsb-release").read_text(encoding="utf-8")
         self.assertIn('DISTRIB_ID=Artan', lsb_rel)
-        self.assertIn('DISTRIB_RELEASE=1.0.0.202609', lsb_rel)
+        self.assertIn('DISTRIB_RELEASE=1.0.0.202610', lsb_rel)
 
         hostname = (sys_dir / "hostname").read_text(encoding="utf-8")
         self.assertIn("artan", hostname)

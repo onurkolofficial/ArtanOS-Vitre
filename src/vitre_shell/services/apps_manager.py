@@ -34,17 +34,6 @@ APP_DIRS = [
     PROJECT_ROOT / "config" / "xdg",
 ]
 
-# Eski LinOS döneminden kalma paketlerin .desktop gövdeleri. Bu dosyalar
-# sistemde mevcutsa başlatıcıdan gizlenir; paketlerin kendisiyse dpkg
-# `Conflicts`/`Replaces` ile kaldırılır (bkz. scripts/build_deb.py).
-LEGACY_DESKTOP_STEMS = frozenset({
-    "linos-settings",
-    "linos-files",
-    "linos-terminal",
-    "linos-store",
-    "linos-sysman",
-})
-
 CATEGORY_KEY_MAP = {
     "Development": "Development",
     "Office": "Office",
@@ -407,12 +396,6 @@ class AppsManager:
             return None
 
         stem_lower = path.stem.lower()
-        # Eski LinOS dönemi paket artıkları (örn. linos-settings.desktop):
-        # sistemde kalmış olsalar bile başlatıcıda asla gösterilmezler.
-        # Kaldırma işlemi dpkg tarafında `vitre-*` paketlerinin
-        # Conflicts/Replaces bildirimiyle yapılır.
-        if stem_lower in LEGACY_DESKTOP_STEMS:
-            return None
         nodisplay = entry.getboolean("NoDisplay", fallback=False)
         categories_raw = [c.strip() for c in entry.get("Categories", "").split(";") if c.strip()]
         raw_name = entry.get("Name", "")
@@ -473,8 +456,10 @@ class AppsManager:
             "vitre-clock": _("Clock"),
             "vitre-camera": _("Camera"),
             "vitre-mail": _("Mail"),
+            "vitre-quickstart": _("Quick Start"),
             "vitre-videos": _("Videos"),
             "vitre-calculator": _("Calculator"),
+            "vitre-archive": _("Archive Manager"),
             "vitre-diskman": _("Disk Manager"),
             "vitre-debinstaller": _("Package Installer"),
         }
@@ -513,8 +498,10 @@ class AppsManager:
             "vitre-clock": _("World clock, alarms, stopwatch, and timer"),
             "vitre-camera": _("Take photos and record videos with your cameras"),
             "vitre-mail": _("Send, receive, and organize emails (Outlook, Gmail, Hotmail, Work, School)"),
+            "vitre-quickstart": _("Artan system guide, help, tips, keyboard shortcuts and diagnostics"),
             "vitre-videos": _("Watch and manage videos and movies"),
             "vitre-calculator": _("Perform standard and scientific calculations with frosted acrylic glass interface"),
+            "vitre-archive": _("Open, create and extract ZIP, RAR, TAR, 7Z and ISO archives"),
             "vitre-diskman": _("Manage disks, partitions, file systems and create bootable USB drives"),
         }
         if sys_key:
@@ -729,6 +716,15 @@ class AppsManager:
                 "category_display": _("Utilities")
             },
             {
+                "id": "vitre-archive",
+                "name": _("Archive Manager"),
+                "exec": "vitre-archive",
+                "icon": "package",
+                "comment": _("Open, create and extract ZIP, RAR, TAR, 7Z and ISO archives"),
+                "category_key": "Utilities",
+                "category_display": _("Utilities")
+            },
+            {
                 "id": "vitre-drivers",
                 "name": _("Driver Manager"),
                 "exec": "vitre-drivers",
@@ -745,6 +741,15 @@ class AppsManager:
                 "comment": _("Capture screen videos and high-quality screenshots"),
                 "category_key": "Utilities",
                 "category_display": _("Utilities")
+            },
+            {
+                "id": "vitre-quickstart",
+                "name": _("Quick Start"),
+                "exec": "vitre-quickstart",
+                "icon": "quickstart",
+                "comment": _("Artan system guide, help, tips, keyboard shortcuts and diagnostics"),
+                "category_key": "Help",
+                "category_display": _("Help & Support")
             }
         ]
 
@@ -850,6 +855,23 @@ class AppsManager:
                 else:
                     extra = []
             if _launch_python_script("src/vitre_mail/main.py", extra, elevated=as_admin):
+                return True
+            if as_admin:
+                return self._launch_elevated(target_exec)
+
+        if target_stripped.startswith("vitre-quickstart") or app_stripped.startswith("vitre-quickstart"):
+            import shlex
+
+            try:
+                parts = shlex.split(target_exec, posix=(sys.platform != "win32"))
+                extra = parts[1:] if len(parts) > 1 and parts[0].startswith("vitre-quickstart") else []
+            except Exception:
+                if " " in target_exec:
+                    raw_arg = target_exec.strip().split(" ", 1)[1].strip().strip("'").strip('"')
+                    extra = [raw_arg] if raw_arg else []
+                else:
+                    extra = []
+            if _launch_python_script("src/vitre_quickstart/main.py", extra, elevated=as_admin):
                 return True
             if as_admin:
                 return self._launch_elevated(target_exec)

@@ -7,4 +7,7 @@ Provides World Clock, Alarms, Stopwatch, and Timer.
 
 from .window import VitreClockWindow, ClockContentWidget, create_clock_widget
 
+__version__ = "1.0.0.202610"
+
 __all__ = ["VitreClockWindow", "ClockContentWidget", "create_clock_widget"]
+

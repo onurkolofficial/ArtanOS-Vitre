@@ -144,8 +144,8 @@ class TestNativeWidgets(unittest.TestCase):
         top_panel = Panel(self.bridge, self.theme, variant="top")
         top_panel.update_theme()
 
-        qlinos_top = QVitrePanel(self.bridge, self.theme, variant="top")
-        qlinos_top.update_theme()
+        qvitre_top = QVitrePanel(self.bridge, self.theme, variant="top")
+        qvitre_top.update_theme()
 
     def test_notif_badge_button(self):
         notif = NotifBadgeButton(self.theme)
@@ -164,9 +164,9 @@ class TestNativeWidgets(unittest.TestCase):
         self.assertEqual(top_panel.height_hint, self.theme.panel_height)
         self.assertEqual(top_panel.brand_btn.height(), max(26, self.theme.panel_height - 20))
 
-        qlinos_top = QVitrePanel(self.bridge, self.theme, variant="top")
-        self.assertEqual(qlinos_top.height_hint, self.theme.panel_height)
-        self.assertEqual(qlinos_top.brand_btn.height(), max(26, self.theme.panel_height - 20))
+        qvitre_top = QVitrePanel(self.bridge, self.theme, variant="top")
+        self.assertEqual(qvitre_top.height_hint, self.theme.panel_height)
+        self.assertEqual(qvitre_top.brand_btn.height(), max(26, self.theme.panel_height - 20))
 
         single_bottom = Panel(self.bridge, self.theme, variant="single_bottom")
         self.assertEqual(single_bottom.height_hint, self.theme.dock_height)
@@ -328,7 +328,7 @@ class TestNativeWidgets(unittest.TestCase):
         osd.show_osd({"type": "volume", "value": 70, "muted": False})
         self.assertTrue(osd.isVisible())
 
-    def test_qlinos_alert_and_popup_animations(self):
+    def test_qvitre_alert_and_popup_animations(self):
         from src.vitre_shell.qvitre import QVitreAlert, QVitrePopup, QVitreMenu
         popup = QVitrePopup(self.theme, 200, 200)
         self.assertIsNotNone(popup.animator)

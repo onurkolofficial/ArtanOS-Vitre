@@ -2,12 +2,15 @@
 Desktop Shortcuts Layer and Items for Vitre Desktop Environment.
 """
 import json
+import logging
 import os
 import shutil
 import subprocess
 import time
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
+
+logger = logging.getLogger("Artan Linux.Desktop")
 
 from PySide6.QtWidgets import (
     QWidget, QLabel, QToolButton, QLineEdit, QMenu, QApplication,
@@ -699,13 +702,60 @@ class DesktopShortcutItem(QToolButton):
         except Exception:
             pass
 
-    def contextMenuEvent(self, event):
+    def create_context_menu(self):
         from src.vitre_shell.qvitre import QVitreMenu
         menu = QVitreMenu(theme=self.theme, parent=self)
 
         menu.add_action(_("Open"), self._launch_item, icon_name="play")
         if self.file_path and self.file_path.is_file() and self.file_path.suffix.lower() != ".desktop":
             menu.add_action(_("Open With..."), self._action_open_with, icon_name="grid")
+        # Vitre Archive Manager: archives + compress actions for desktop shortcuts, files, and folders
+        try:
+            from src.vitre_archive.integration import is_archive_file as _is_arch
+            _fp = self.file_path
+            if _fp is not None and _fp.exists() and not getattr(self, "is_special", False):
+                targets = self._archive_targets()
+                # 1) If single archive or all selected are archives -> Extract / Open actions
+                if _is_arch(_fp) and len(targets) <= 1:
+                    menu.add_action(_("Open with Archive Manager"),
+                                    lambda: self._archive_open(), icon_name="package")
+                    menu.add_action(_("Extract Here"),
+                                    lambda: self._archive_extract_here(), icon_name="paste")
+                    menu.add_action(_("Extract to Folder..."),
+                                    lambda: self._archive_extract_to_folder(), icon_name="copy")
+                    menu.addSeparator()
+                elif targets and all(_is_arch(t) for t in targets):
+                    menu.add_action(_("Extract Here"),
+                                    lambda: self._archive_extract_here(), icon_name="paste")
+                    menu.add_action(_("Extract to Folder..."),
+                                    lambda: self._archive_extract_to_folder(), icon_name="copy")
+                    menu.addSeparator()
+
+                # 2) Compress submenu: integrated for desktop shortcuts (.desktop), files, and folders
+                if not _is_arch(_fp) or len(targets) > 1:
+                    try:
+                        sub = menu.addMenu(_("Compress"))
+                        sub.add_action(_("Compress to ZIP"),
+                                       lambda: self._archive_compress("zip"), icon_name="package")
+                        sub.add_action(_("Compress to TAR.GZ"),
+                                       lambda: self._archive_compress("tar.gz"), icon_name="package")
+                        sub.add_action(_("Compress to RAR"),
+                                       lambda: self._archive_compress("rar"), icon_name="package")
+                        sub.addSeparator()
+                        sub.add_action(_("Compress..."),
+                                       lambda: self._archive_compress_custom(), icon_name="plus")
+                    except Exception:
+                        menu.add_action(_("Compress to ZIP"),
+                                        lambda: self._archive_compress("zip"), icon_name="package")
+                        menu.add_action(_("Compress to TAR.GZ"),
+                                        lambda: self._archive_compress("tar.gz"), icon_name="package")
+                        menu.add_action(_("Compress to RAR"),
+                                        lambda: self._archive_compress("rar"), icon_name="package")
+                        menu.add_action(_("Compress..."),
+                                        lambda: self._archive_compress_custom(), icon_name="plus")
+                    menu.addSeparator()
+        except Exception:
+            pass
         if getattr(self, "is_special", False):
             if getattr(self, "special_id", None) == "trash":
                 menu.add_action(_("Empty Trash"), self._empty_trash, icon_name="trash")
@@ -734,7 +784,10 @@ class DesktopShortcutItem(QToolButton):
 
         menu.addSeparator()
         menu.add_action(_("Properties"), self._show_properties, icon_name="info")
+        return menu
 
+    def contextMenuEvent(self, event):
+        menu = self.create_context_menu()
         gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
         menu.exec(gpos)
 
@@ -752,6 +805,251 @@ class DesktopShortcutItem(QToolButton):
                 self.layer.load_desktop_items()
         except Exception:
             pass
+
+    # ------------------------------------------------------------------
+    # Vitre Archive Manager quick actions (desktop icons)
+    # ------------------------------------------------------------------
+    def _archive_targets(self):
+        try:
+            if self.layer and hasattr(self.layer, "selected_buttons"):
+                btns = self.layer.selected_buttons()
+                if btns and self in btns:
+                    return [b.file_path for b in btns
+                            if getattr(b, "file_path", None) and b.file_path.exists()]
+        except Exception:
+            pass
+        if self.file_path and self.file_path.exists():
+            return [self.file_path]
+        return []
+
+    def _archive_refresh(self):
+        try:
+            if self.layer and hasattr(self.layer, "load_desktop_items"):
+                self.layer.load_desktop_items()
+        except Exception:
+            pass
+
+    def _archive_open(self):
+        try:
+            from src.vitre_archive.integration import open_archive
+            targets = self._archive_targets()
+            if targets:
+                open_archive(targets[0])
+        except Exception:
+            pass
+
+    def _archive_extract_here(self, password: Optional[str] = None):
+        try:
+            from src.vitre_archive.integration import quick_extract_here, is_archive_password_protected
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.engine import is_password_error
+            targets = self._archive_targets()
+            if not targets:
+                return
+
+            if password is None and is_archive_password_protected(targets[0]):
+                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                                                           _("Archive password:"))
+                if not ok or not pwd:
+                    return
+                password = pwd
+
+            def task(prog):
+                return quick_extract_here(targets[0], password=password, progress=prog)
+
+            def on_done(dest):
+                self._archive_refresh()
+                if dest is not None:
+                    try:
+                        from src.vitre_shell.services.notifications import notification_service
+                        notification_service.notify(
+                            app_name=_("Archive Manager"),
+                            summary=_("Extracted to: {p}").format(p=dest.name if dest else ""),
+                            body=str(dest) if dest else "",
+                            icon="package",
+                        )
+                    except Exception:
+                        pass
+
+            def on_fail(err_msg: str):
+                if is_password_error(err_msg):
+                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                                                               _("Archive password:"))
+                    if ok and pwd:
+                        self._archive_extract_here(password=pwd)
+                        return
+                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), err_msg)
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or None,
+                title=_("Extracting..."),
+                action_text=_("Extracting archive..."),
+                icon_name="archive",
+                task_fn=task,
+                on_done=on_done,
+                on_fail=on_fail,
+            )
+        except Exception as e:
+            logger.debug(f"Archive extract-here failed: {e}")
+            try:
+                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+            except Exception:
+                pass
+
+    def _archive_extract_to_folder(self, password: Optional[str] = None):
+        try:
+            from src.vitre_archive.integration import quick_extract_to_folder, is_archive_password_protected
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.engine import is_password_error
+            targets = self._archive_targets()
+            if not targets:
+                return
+
+            if password is None and is_archive_password_protected(targets[0]):
+                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                                                           _("Archive password:"))
+                if not ok or not pwd:
+                    return
+                password = pwd
+
+            def task(prog):
+                return quick_extract_to_folder(targets[0], password=password, progress=prog)
+
+            def on_done(dest):
+                self._archive_refresh()
+                if dest is not None:
+                    try:
+                        from src.vitre_shell.services.notifications import notification_service
+                        notification_service.notify(
+                            app_name=_("Archive Manager"),
+                            summary=_("Extracted to: {p}").format(p=dest.name if dest else ""),
+                            body=str(dest) if dest else "",
+                            icon="package",
+                        )
+                    except Exception:
+                        pass
+
+            def on_fail(err_msg: str):
+                if is_password_error(err_msg):
+                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                                                               _("Archive password:"))
+                    if ok and pwd:
+                        self._archive_extract_to_folder(password=pwd)
+                        return
+                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), err_msg)
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or None,
+                title=_("Extracting..."),
+                action_text=_("Extracting archive..."),
+                icon_name="archive",
+                task_fn=task,
+                on_done=on_done,
+                on_fail=on_fail,
+            )
+        except Exception as e:
+            logger.debug(f"Archive extract-to-folder failed: {e}")
+            try:
+                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+            except Exception:
+                pass
+
+    def _archive_compress(self, fmt: str):
+        try:
+            from src.vitre_archive.integration import is_archive_file, quick_compress
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog
+            targets = [p for p in self._archive_targets() if not is_archive_file(p)]
+            if not targets:
+                targets = [p for p in self._archive_targets()]
+            if not targets:
+                return
+
+            def task(prog):
+                return quick_compress(targets, fmt=fmt, progress=prog)
+
+            def on_done(dest):
+                self._archive_refresh()
+                if dest is not None:
+                    try:
+                        from src.vitre_shell.services.notifications import notification_service
+                        notification_service.notify(
+                            app_name=_("Archive Manager"),
+                            summary=_("Archive created: {p}").format(p=dest.name),
+                            body=str(dest),
+                            icon="package",
+                        )
+                    except Exception:
+                        pass
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or None,
+                title=_("Creating archive..."),
+                action_text=_("Compressing files..."),
+                icon_name="package",
+                task_fn=task,
+                on_done=on_done,
+            )
+        except Exception as e:
+            logger.debug(f"Archive compress failed: {e}")
+            try:
+                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+            except Exception:
+                pass
+
+    def _archive_compress_custom(self):
+        try:
+            from src.vitre_archive.integration import is_archive_file, launch_manager
+            targets = [Path(p) for p in self._archive_targets() if not is_archive_file(p)]
+            if not targets:
+                targets = [Path(p) for p in self._archive_targets()]
+            if not targets:
+                launch_manager()
+                return
+            from src.vitre_archive.dialogs import NewArchiveDialog, QVitreArchiveMessageBox, ArchiveProgressDialog
+            from src.vitre_archive.engine import create_archive
+            from PySide6.QtWidgets import QDialog
+            dlg = NewArchiveDialog(targets, self.window() or None)
+            if dlg.exec() != QDialog.Accepted:
+                return
+            name, fmt, level, pwd = dlg.values()
+            if not name:
+                return
+            parent_dir = targets[0].parent
+            dest = parent_dir / name
+
+            def task(prog):
+                return create_archive(dest, targets, fmt=fmt, password=pwd, level=level, progress=prog)
+
+            def on_done(res):
+                self._archive_refresh()
+                try:
+                    from src.vitre_shell.services.notifications import notification_service
+                    notification_service.notify(
+                        app_name=_("Archive Manager"),
+                        summary=_("Archive created: {p}").format(p=dest.name),
+                        body=str(dest),
+                        icon="package",
+                    )
+                except Exception:
+                    pass
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or None,
+                title=_("Creating archive..."),
+                action_text=_("Compressing files..."),
+                icon_name="package",
+                task_fn=task,
+                on_done=on_done,
+            )
+        except Exception as e:
+            try:
+                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+            except Exception:
+                pass
 
     def _show_properties(self):
         try:
@@ -1014,10 +1312,12 @@ class DesktopShortcutsLayer(QWidget):
             "vitre-photos": _("Photos"),
             "vitre-drivers": _("Driver Manager"),
             "vitre-mail": _("Mail"),
+            "vitre-quickstart": _("Quick Start"),
             "vitre-screcorder": _("Screen Recorder"),
             "vitre-scsaver": _("Screen Recorder"),
             "vitre-notepad": _("Notepad"),
             "vitre-calculator": _("Calculator"),
+            "vitre-archive": _("Archive Manager"),
             "vitre-clock": _("Clock"),
             "vitre-camera": _("Camera"),
         }
@@ -1295,10 +1595,12 @@ class DesktopShortcutsLayer(QWidget):
         "vitre-photos": "Photos",
         "vitre-drivers": "Driver Manager",
         "vitre-mail": "Mail",
+        "vitre-quickstart": "Quick Start",
         "vitre-screcorder": "Screen Recorder",
         "vitre-scsaver": "Screen Recorder",
         "vitre-notepad": "Notepad",
         "vitre-calculator": "Calculator",
+        "vitre-archive": "Archive Manager",
         "vitre-clock": "Clock",
         "vitre-camera": "Camera",
     }
@@ -1384,10 +1686,12 @@ class DesktopShortcutsLayer(QWidget):
             "vitre-photos": _("Photos"),
             "vitre-drivers": _("Driver Manager"),
             "vitre-mail": _("Mail"),
+            "vitre-quickstart": _("Quick Start"),
             "vitre-screcorder": _("Screen Recorder"),
             "vitre-scsaver": _("Screen Recorder"),
             "vitre-notepad": _("Notepad"),
             "vitre-calculator": _("Calculator"),
+            "vitre-archive": _("Archive Manager"),
             "vitre-clock": _("Clock"),
             "vitre-camera": _("Camera"),
             "vitre-debinstaller": _("Package Installer"),
@@ -1406,6 +1710,13 @@ class DesktopShortcutsLayer(QWidget):
             "calculator": "vitre-calculator",
             "hesap makinesi": "vitre-calculator",
             "hesap-makinesi": "vitre-calculator",
+            "archive": "vitre-archive",
+            "archive manager": "vitre-archive",
+            "archive-manager": "vitre-archive",
+            "arşiv": "vitre-archive",
+            "arsiv": "vitre-archive",
+            "arşiv yöneticisi": "vitre-archive",
+            "arsiv yoneticisi": "vitre-archive",
             "notepad": "vitre-notepad",
             "not defteri": "vitre-notepad",
             "not-defteri": "vitre-notepad",
@@ -1420,6 +1731,14 @@ class DesktopShortcutsLayer(QWidget):
             "mail": "vitre-mail",
             "e-posta": "vitre-mail",
             "eposta": "vitre-mail",
+            "quickstart": "vitre-quickstart",
+            "quick start": "vitre-quickstart",
+            "hızlı başlangıç": "vitre-quickstart",
+            "hizli baslangic": "vitre-quickstart",
+            "kılavuz": "vitre-quickstart",
+            "kilavuz": "vitre-quickstart",
+            "guide": "vitre-quickstart",
+            "help": "vitre-quickstart",
             "screen recorder": "vitre-screcorder",
             "ekran kaydedici": "vitre-screcorder",
             "disk manager": "vitre-diskman",

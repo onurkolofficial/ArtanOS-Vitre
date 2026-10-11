@@ -165,8 +165,8 @@ class TestVitreTerminal(unittest.TestCase):
         self.assertEqual(terminal_config.font_size, 16)
 
         # Verify Theme cards
-        self.assertTrue("vitre-dark" in dlg.theme_cards or "linos-dark" in dlg.theme_cards)
-        self.assertTrue("vitre-cyberpunk" in dlg.theme_cards or "linos-cyberpunk" in dlg.theme_cards)
+        self.assertTrue("vitre-dark" in dlg.theme_cards)
+        self.assertTrue("vitre-cyberpunk" in dlg.theme_cards)
 
         # Verify Opacity slider
         dlg.opacity_slider.setValue(90)

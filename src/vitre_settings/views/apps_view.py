@@ -237,7 +237,7 @@ class AppsView(QWidget):
             or clean_id in {
                 "vitre-settings", "vitre-files", "vitre-terminal", "vitre-store",
                 "vitre-sysman", "vitre-diskman", "vitre-photos", "vitre-notepad", "vitre-videos",
-                "vitre-calc", "vitre-calculator", "vitre-clock", "vitre-camera", "vitre-screcorder", "vitre-scsaver",
+                "vitre-calc", "vitre-calculator", "vitre-archive", "vitre-clock", "vitre-camera", "vitre-screcorder", "vitre-scsaver",
                 "vitre-drivers", "vitre-welcome"
             }
         ):

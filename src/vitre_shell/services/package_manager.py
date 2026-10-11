@@ -50,7 +50,7 @@ class PackageManagerService:
     def check_updates(self) -> List[Dict[str, str]]:
         """Check for pending system and app updates"""
         return [
-            {"id": "linos-kernel", "name": "Linux Kernel 6.18.35-linos", "current": "6.18.33", "new": "6.18.35", "size": "42 MB", "type": "Güvenlik Güncellemesi"},
+            {"id": "artan-kernel", "name": "Linux Kernel 6.18.35-artan", "current": "6.18.33", "new": "6.18.35", "size": "42 MB", "type": "Güvenlik Güncellemesi"},
             {"id": "mesa-drivers", "name": "Mesa 3D Vulkan Drivers", "current": "24.0.2", "new": "24.1.0", "size": "28 MB", "type": "Grafik Sürücüsü"},
             {"id": "firefox-esr", "name": "Mozilla Firefox ESR", "current": "128.0", "new": "128.1", "size": "65 MB", "type": "Uygulama Güncellemesi"}
         ]

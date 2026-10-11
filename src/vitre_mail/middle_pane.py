@@ -603,7 +603,7 @@ class MailListPane(QFrame):
             )
 
         unread_count = sum(1 for m in messages if not m.is_read)
-        self.count_label.setText(_("{total} iletiden {unread} okunmamış", total=len(messages), unread=unread_count))
+        self.count_label.setText(_("{unread} unread of {total} messages", total=len(messages), unread=unread_count))
 
         if not messages:
             empty_lbl = QLabel(_("No messages in this folder"), self.list_container)

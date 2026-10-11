@@ -65,35 +65,49 @@ python3 src/vitre_shell/main.py
 Each modular application includes its own independent entrypoint:
 
 ```bash
-# 1. Vitre Settings (System Control Center)
-python3 src/vitre_settings/main.py
+# Core Applications:
+python3 src/vitre_settings/main.py     # Vitre Settings Control Center
+python3 src/vitre_terminal/main.py     # Vitre Terminal
+python3 src/vitre_files/main.py        # Vitre Files File Manager
+python3 src/vitre_store/main.py        # Vitre Software Store
+python3 src/vitre_sysman/main.py       # Vitre System Manager
 
-# 2. Vitre Terminal (Tabbed & Split-Pane Terminal)
-python3 src/vitre_terminal/main.py
+# Utilities & Tools:
+python3 src/vitre_archive/main.py      # Vitre Archive Manager (ZIP, TAR, 7Z, RAR, ISO)
+python3 src/vitre_quickstart/main.py   # Vitre Quick Start & System Guide
+python3 src/vitre_debinstaller/main.py # Vitre Package Installer (.deb)
+python3 src/vitre_calculator/main.py   # Vitre Calculator (Standard & Scientific)
+python3 src/vitre_clock/main.py        # Vitre Clock Suite (World, Alarm, Stopwatch, Timer)
 
-# 3. Vitre Files (Native File Manager)
-python3 src/vitre_files/main.py
+# Media & Productivity:
+python3 src/vitre_camera/main.py       # Vitre Camera & Video Recording
+python3 src/vitre_mail/main.py         # Vitre Mail Client (Outlook, Gmail, IMAP/SMTP)
+python3 src/vitre_notepad/main.py      # Vitre Notepad & Markdown Editor
+python3 src/vitre_photos/main.py       # Vitre Photos Viewer & Editor
+python3 src/vitre_videos/main.py       # Vitre Videos Media Player
 
-# 4. Vitre Store (Software Store & Package Manager)
-python3 src/vitre_store/main.py
+# Hardware & System Administration:
+python3 src/vitre_drivers/main.py      # Vitre Drivers Manager & GPU Control Center
+python3 src/vitre_screcorder/main.py   # Vitre Screen Recorder & Screenshot HUD
+python3 src/vitre_diskman/main.py      # Vitre Disk Manager & Partition Tool
 ```
 
 ---
 
 ## 3. Building Debian (.deb) Packages
 
-Artan Linux uses a multi-package architecture configured in `debian/control` and managed by `scripts/build_deb.py`.
+Artan Linux uses a 21-package modular architecture managed by `scripts/build_deb.py`.
 
 ### Build Commands
 
 ```bash
-# Build all 7 modular packages into dist/:
+# Build all 21 modular packages into dist/:
 make deb
 # or:
 python3 scripts/build_deb.py
 
 # Build specific packages only:
-python3 scripts/build_deb.py --only vitre-terminal vitre-files
+python3 scripts/build_deb.py --only vitre-terminal vitre-files vitre-archive
 ```
 
 ### Output Package Artifacts
@@ -102,13 +116,27 @@ All built `.deb` packages are placed in the `dist/` directory:
 
 | Package | Filename | Contents |
 | :--- | :--- | :--- |
-| **`vitre-locales`** | `dist/vitre-locales_1.0.0.202609-1_all.deb` | Localization & translation catalogs (gettext `.mo`, system locales) |
-| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202609-1_all.deb` | Shell, window manager, greeter, lock screen, services, icons, wallpapers |
-| **`vitre-settings`** | `dist/vitre-settings_1.0.0.202609-1_all.deb` | System Settings Control Center, 11 category views, desktop launcher |
-| **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202609-1_all.deb` | Tabbed terminal emulator, VT100 parser, themes |
-| **`vitre-files`** | `dist/vitre-files_1.0.0.202609-1_all.deb` | Native file manager, Places sidebar, breadcrumb bar |
-| **`vitre-store`** | `dist/vitre-store_1.0.0.202609-1_all.deb` | Software Store, category catalogs, APT background manager |
-| **`vitre-sysman`** | `dist/vitre-sysman_1.0.0.202609-1_all.deb` | System Manager, live CPU/RAM dashboards, process & service control |
+| **`arvit`** | `dist/arvit_1.0.0.202610-1_amd64.deb` | Arvit Wayland Compositor & display server binary |
+| **`vitre-locales`** | `dist/vitre-locales_1.0.0.202610-1_all.deb` | 36-language localization catalogs (gettext `.mo`, system locales) |
+| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202610-1_all.deb` | Shell, window manager, greeter, lock screen, services, icons, wallpapers |
+| **`vitre-settings`** | `dist/vitre-settings_1.0.0.202610-1_all.deb` | System Settings Control Center, 11 category views, desktop launcher |
+| **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202610-1_all.deb` | Tabbed terminal emulator, VT100 parser, themes |
+| **`vitre-files`** | `dist/vitre-files_1.0.0.202610-1_all.deb` | Native file manager, Places sidebar, breadcrumb bar |
+| **`vitre-store`** | `dist/vitre-store_1.0.0.202610-1_all.deb` | Software Store, category catalogs, APT background manager |
+| **`vitre-sysman`** | `dist/vitre-sysman_1.0.0.202610-1_all.deb` | System Manager, live CPU/RAM dashboards, process & service control |
+| **`vitre-archive`** | `dist/vitre-archive_1.0.0.202610-1_all.deb` | Archive Manager (ZIP, TAR, 7Z, RAR extract, ISO), AES encryption |
+| **`vitre-quickstart`** | `dist/vitre-quickstart_1.0.0.202610-1_all.deb` | System Guide, onboarding tour, 16 native apps launcher, help center |
+| **`vitre-debinstaller`** | `dist/vitre-debinstaller_1.0.0.202610-1_all.deb` | Debian package (.deb) installer, metadata inspect, dependency check |
+| **`vitre-camera`** | `dist/vitre-camera_1.0.0.202610-1_all.deb` | Camera suite, live viewfinder, photo capture, video recording |
+| **`vitre-clock`** | `dist/vitre-clock_1.0.0.202610-1_all.deb` | World Clock, multiple alarms, precision stopwatch, countdown timer |
+| **`vitre-calculator`** | `dist/vitre-calculator_1.0.0.202610-1_all.deb` | Standard & Scientific calculation modes, history tape, memory registers |
+| **`vitre-mail`** | `dist/vitre-mail_1.0.0.202610-1_all.deb` | Email client (Outlook, Gmail, Exchange/IMAP, .edu, custom SMTP) |
+| **`vitre-notepad`** | `dist/vitre-notepad_1.0.0.202610-1_all.deb` | Rich text editor, real-time Markdown live preview, word statistics |
+| **`vitre-photos`** | `dist/vitre-photos_1.0.0.202610-1_all.deb` | Photo viewer, sub-pixel zoom, filmstrip, slideshow, EXIF, filters |
+| **`vitre-videos`** | `dist/vitre-videos_1.0.0.202610-1_all.deb` | Video player, hardware-accelerated playback, subtitles, playlists |
+| **`vitre-drivers`** | `dist/vitre-drivers_1.0.0.202610-1_all.deb` | Driver manager, live GPU telemetry, NVIDIA/AMD/Intel settings |
+| **`vitre-screcorder`** | `dist/vitre-screcorder_1.0.0.202610-1_all.deb` | Screen video recording & screenshot HUD tool, area capture |
+| **`vitre-diskman`** | `dist/vitre-diskman_1.0.0.202610-1_all.deb` | Disk partition & storage manager, formatting, bootable USB flasher |
 
 ### Installing Built Packages on Debian
 
@@ -149,7 +177,7 @@ This script:
 
 ## 5. Building Bootable Live ISO Images
 
-The `build-iso/` directory provides a `live-build` environment that creates a bootable hybrid ISO (`Artan-Linux-1.0.0.202609-amd64.iso`).
+The `build-iso/` directory provides a `live-build` environment that creates a bootable hybrid ISO (`Artan-Linux-1.0.0.202610-amd64.iso`).
 
 ### Build Steps (Root Required)
 

@@ -49,34 +49,53 @@ Vitre Masaüstü Ortamı, **çalışan bir görüntü sunucusuna veya fiziksel L
 
 ---
 
-## 2. Otomatik Birim Test Paketi (108 Test)
+## 2. Otomatik Birim Test Paketi
 
-Test paketi, sistemin tüm alt birimlerini yaklaşık 2 dakika içinde doğrulayan **108 adet otomatik birim testi** içerir:
+Test paketi; 20 yerel uygulamanın tamamını, kabuk mimarisini, Arvit bileştiricisini, sistem servislerini, önyükleyicileri ve Debian paketlemesini yaklaşık 2 dakika içinde doğrular:
 
 ```bash
+# Bellek optimizasyonlu yürütücü ile testleri çalıştırın:
+make test
+# veya:
+python3 scripts/run_tests.py
+# veya doğrudan unittest ile:
 python3 -m unittest discover -s tests -v
-# Ran 108 tests in ~110s -> OK
 ```
 
 ---
 
 ## 3. Test Modüllerinin Dağılımı
 
-| Test Dosyası | Test Sayısı | Hedef Alt Sistem | Temel Doğrulamalar |
-| :--- | :---: | :--- | :--- |
-| **`test_window_manager.py`** | 10 | `VitreWindowManager` | Z-sıralaması, aktif odak, çift/tek panel kaplama geometrisi, 2D sürükleyerek kaydırma, kenar boyutlandırma, dock küçültme/geri yükleme |
-| **`test_widgets.py`** | 20 | `vitre_shell/widgets.py` | Üst/Alt paneller, BrandButton (`artan`), Dock yakınlaştırma, Hızlı Karolar, Durum Hapı, Uçuş menüleri, OSD, `SvgIconHelper` |
-| **`test_settings.py`** | 16 | `vitre_settings/` | 11 Kategori görünümü, Ekran tuvali, canlı tema değişimi, bulanıklık kaydırıcısı, ses kontrolleri, kullanıcı ayarları |
-| **`test_terminal.py`** | 7 | `vitre_terminal/` | ANSI VT100 ayrıştırıcısı, imleç konumu, SGR biçimleri, ekran tamponu, sekme çubuğu, panel bölücü, 8 tema |
-| **`test_files.py`** | 7 | `vitre_files/` | Konumlar kenar çubuğu, kırıntı gezinme çubuğu, ızgara/liste görünüm değişimi, MIME ikonları, yol çözümleme |
-| **`test_store.py`** | 4 | `vitre_store/` | 7 Kategori kataloğu, arama dizini, eşzamansız APT paket yöneticisi, mağaza kartları |
-| **`test_auth_and_lock.py`** | 10 | `auth_service.py` & Kilit | PAM `libpam.so.0` kimlik doğrulama, kullanıcı listeleme, parola değiştirme, `LockScreenOverlay`, `UsersView` |
-| **`test_services.py`** | 3 | Çekirdek Servisler | ServiceBridge yaşam döngüsü, olay veri yolu yayın/abone, servis içe aktarımları |
-| **`test_services_and_settings.py`** | 7 | Donanım Katmanı | Ses, Ağ, Pil, Bluetooth, Parlaklık, Duvar Kağıdı ve Sistem Bilgisi tekilleri |
-| **`test_boot_splash.py`** | 4 | Plymouth Animasyonu | `artan.plymouth`, `artan.script` sözdizimi, 36 döner yükleyici karesi, `BootSplashScreen` çizimi |
-| **`test_grub.py`** | 7 | GRUB2 Teması ve Kimlikler | 9-dilim cam kart dilimleri, dairesel boot ikonları, `artan-theme.cfg`, birleşik BIOS/UEFI `grub.cfg`, `/etc/os-release` |
-| **`test_build.py`** | 13 | Debian Paketleme | `scripts/build_deb.py`, 7 adet `.deb` paket çıktısı, tar/ar arşiv geçerliliği, `debian/control` alanları |
-| **`test_arvit.py`** | 18 | Arvit Bileştirici (statik) | wlroots 0.18 API yüzeyi, bileştiricide Alt+Tab yakalama yok, dayatılan mod yok, oturum sırası, ölümcül olmayan ISO kancası, Xwayland, ölçek/tak-çıkar, kilit/boşta, çökme muhasebesi, protokol başlığı üretimi |
+| Test Dosyası | Hedef Alt Sistem | Temel Doğrulamalar |
+| :--- | :--- | :--- |
+| **`test_window_manager.py`** | `VitreWindowManager` | Z-sıralaması, aktif odak, çift/tek panel kaplama geometrisi, 2D sürükleyerek kaydırma, kenar boyutlandırma, dock küçültme/geri yükleme |
+| **`test_widgets.py`** | `vitre_shell/widgets.py` | Üst/Alt paneller, BrandButton (`artan`), Dock yakınlaştırma, Hızlı Karolar, Durum Hapı, Uçuş menüleri, OSD, `SvgIconHelper` |
+| **`test_settings.py`** | `vitre_settings/` | 11 Kategori görünümü, Ekran tuvali, canlı tema değişimi, bulanıklık kaydırıcısı, ses kontrolleri, kullanıcı ayarları, Türkçe çeviri uyumu |
+| **`test_terminal.py`** | `vitre_terminal/` | ANSI VT100 ayrıştırıcısı, imleç konumu, SGR biçimleri, ekran tamponu, sekme çubuğu, panel bölücü, 8 tema |
+| **`test_files.py`** | `vitre_files/` | Konumlar kenar çubuğu, kırıntı gezinme çubuğu, ızgara/liste görünüm değişimi, MIME ikonları, yol çözümleme |
+| **`test_store.py`** | `vitre_store/` | 7 Kategori kataloğu, arama dizini, eşzamansız APT paket yöneticisi, mağaza kartları |
+| **`test_sysman.py`** | `vitre_sysman/` | Canlı CPU/RAM izleme, süreç listeleme, servis yönetimi, otomatik başlangıç denetimi |
+| **`test_archive.py`** | `vitre_archive/` | ZIP, TAR, 7Z, RAR çıkarma, ISO kalıpları, AES parola diyalogları, QProgressDialog, masaüstü sağ tık menü entegrasyonu |
+| **`test_debinstaller.py`** | `vitre_debinstaller/` | Debian (.deb) paket ayrıştırma, kontrol metaverileri, bağımlılık ağacı, durum çözümleme, sürüm karşılaştırması |
+| **`test_quickstart_app.py`**| `vitre_quickstart/` | Masaüstü turu, karşılama sihirbazı, 16 yerel uygulama başlatıcısı, yardım merkezi |
+| **`test_calculator_app.py`**| `vitre_calculator/` | Standart ve Bilimsel hesaplama motorları, işlem geçmişi, trigonometri, üslü sayılar |
+| **`test_clock.py`** | `vitre_clock/` | Zaman dilimi aramalı Dünya Saati, erteleme özellikli alarmlar, hassas kronometre, geri sayım sayacı |
+| **`test_camera.py`** | `vitre_camera/` | Kamera vizörü, fotoğraf çekimi, video kaydı, kompozisyon ızgarası, kamera aygıtı seçimi |
+| **`test_mail_app.py`** | `vitre_mail/` | Outlook, Gmail, IMAP/SMTP, 3 panelli yerleşim, ileti yazma penceresi, ekler |
+| **`test_notepad_app.py`** | `vitre_notepad/` | Zengin metin biçimlendirmesi, anlık Markdown önizlemesi, sözcük istatistikleri, tipografi |
+| **`test_photos_app.py`** | `vitre_photos/` | Alt-piksel yakınlaştırma, film şeridi, slayt gösterisi, EXIF denetimi, kırpma, filtreler |
+| **`test_videos_app.py`** | `vitre_videos/` | Donanım hızlandırmalı video oynatımı, çoklu ses ve altyazı desteği, çalma listeleri |
+| **`test_diskman.py`** | `vitre_diskman/` | Bölümleme, formatlama (ext4, NTFS, FAT32, Btrfs), bağlama yönetimi, USB kalıp yazıcı |
+| **`test_drivers_i18n.py`** | `vitre_drivers/` | Sürücü kurulumu, kategorize GPU görünümleri, canlı GPU telemetrisi |
+| **`test_screcorder_launch.py`**| `vitre_screcorder/` | Ekran kaydedici üst HUD çubuğu, alan seçimi, ekran görüntüsü yakalama |
+| **`test_vitre_locales.py`** | `vitre_locales/` | 36 dilli GNU gettext katalogları, geri dönüş hiyerarşisi, dinamik çalışma zamanı yeniden çevirisi |
+| **`test_auth_and_lock.py`** | `auth_service.py` & Kilit | PAM `libpam.so.0` kimlik doğrulama, kullanıcı listeleme, parola değiştirme, `LockScreenOverlay`, `UsersView` |
+| **`test_services.py`** | Çekirdek Servisler | ServiceBridge yaşam döngüsü, olay veri yolu yayın/abone, servis içe aktarımları |
+| **`test_services_and_settings.py`** | Donanım Katmanı | Ses, Ağ, Pil, Bluetooth, Parlaklık, Duvar Kağıdı ve Sistem Bilgisi tekilleri |
+| **`test_boot_splash.py`** | Plymouth Animasyonu | `artan.plymouth`, `artan.script` sözdizimi, 36 döner yükleyici karesi, `BootSplashScreen` çizimi |
+| **`test_grub.py`** | GRUB2 Teması ve Kimlikler | 9-dilim cam kart dilimleri, dairesel boot ikonları, `artan-theme.cfg`, birleşik BIOS/UEFI `grub.cfg`, `/etc/os-release` |
+| **`test_build.py`** | Debian Paketleme | `scripts/build_deb.py`, 21 adet `.deb` paket çıktısı, tar/ar arşiv geçerliliği, `debian/control` alanları |
+| **`test_arvit.py`** | Arvit Bileştirici (statik) | 54 statik kontrol: wlroots 0.18 C API, bulanıklık hattı, animasyonlar, kare bütçeleri, güvenlik sertleştirmesi, çoklu GPU |
 
 ---
 
@@ -85,8 +104,11 @@ python3 -m unittest discover -s tests -v
 ### Tüm Test Paketini Çalıştırma
 
 ```bash
-# Makefile ile
+# Makefile ile (bellek optimizasyonlu yürütücü)
 make test
+
+# Veya hızlı test yürütücü betiği ile:
+python3 scripts/run_tests.py
 
 # Veya unittest doğrudan:
 python3 -m unittest discover -s tests -v
@@ -95,14 +117,17 @@ python3 -m unittest discover -s tests -v
 ### Belirli Test Modüllerini Çalıştırma
 
 ```bash
+# Yerel Uygulamaları Test Etme:
+python3 -m unittest tests/test_archive.py tests/test_debinstaller.py tests/test_quickstart_app.py -v
+
 # Pencere Yöneticisi ve Kabuk Bileşenleri:
 python3 -m unittest tests/test_window_manager.py tests/test_widgets.py -v
 
-# Modüler Uygulamalar:
-python3 -m unittest tests/test_settings.py tests/test_terminal.py tests/test_files.py tests/test_store.py -v
+# Arvit Bileştiricisi:
+python3 -m unittest tests/test_arvit.py -v
 
-# Kimlik Doğrulama, Servisler ve Donanım:
-python3 -m unittest tests/test_auth_and_lock.py tests/test_services_and_settings.py -v
+# Ayarlar ve Yerelleştirme:
+python3 -m unittest tests/test_settings.py tests/test_vitre_locales.py -v
 
 # GRUB, Plymouth ve Debian Paketleme:
 python3 -m unittest tests/test_grub.py tests/test_boot_splash.py tests/test_build.py -v

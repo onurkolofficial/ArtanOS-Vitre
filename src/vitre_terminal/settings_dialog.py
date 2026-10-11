@@ -730,7 +730,7 @@ class TerminalSettingsDialog(QMainWindow):
         ok_txt = _("OK")
         pkg_txt = _("Package lists read...")
         self.preview_box.setText(
-            f"user@linos:~$ sudo apt update && sudo apt upgrade\n"
+            f"user@artan:~$ sudo apt update && sudo apt upgrade\n"
             f"[{ok_txt}] {pkg_txt} ({family} {size}pt)\n"
             f"const Artan Linux = {{ version: '1.0.0', status: 'Active' }};"
         )

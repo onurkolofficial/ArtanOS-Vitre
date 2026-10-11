@@ -161,7 +161,6 @@ class SharedBlurProvider:
             Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",
             Path(__file__).resolve().parents[2] / "wallpapers" if len(Path(__file__).resolve().parents) > 2 else Path("/usr/share/backgrounds/artan"),
             Path("/usr/share/backgrounds/artan"),
-            Path("/usr/share/backgrounds/linos"),
             Path("/usr/share/wallpapers"),
             Path.home() / ".config" / "vitre" / "wallpapers",
             Path.home() / "Pictures" / "Wallpapers",

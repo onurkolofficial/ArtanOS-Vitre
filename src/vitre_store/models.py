@@ -84,7 +84,7 @@ class AppItem:
     is_editors_choice: bool = False
     screenshots: List[str] = field(default_factory=list)
     license: str = "GPL-3.0"
-    website: str = "https://linos.org"
+    website: str = "https://artanlinux.org"
 
 
 class StoreCatalog:

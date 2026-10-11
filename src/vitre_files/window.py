@@ -1057,6 +1057,205 @@ class FilesContentWidget(QWidget):
             return
         FileOperations.open_with(file_info.path, parent=self.window() or self)
 
+    # ------------------------------------------------------------------
+    # Vitre Archive Manager integration (context menu quick actions)
+    # ------------------------------------------------------------------
+    def _archive_selection(self):
+        sel = self._get_current_selection()
+        return [s.path for s in sel if s and s.path] if sel else []
+
+    def _action_open_archive(self):
+        paths = self._archive_selection()
+        if not paths:
+            return
+        try:
+            from src.vitre_archive.integration import open_archive
+            open_archive(paths[0])
+        except Exception:
+            pass
+
+    def _action_extract_here(self, password: Optional[str] = None):
+        paths = self._archive_selection()
+        if not paths:
+            return
+        try:
+            from src.vitre_archive.integration import quick_extract_here, is_archive_password_protected
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.engine import is_password_error
+
+            if password is None and is_archive_password_protected(paths[0]):
+                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                                                           _("Archive password:"))
+                if not ok or not pwd:
+                    return
+                password = pwd
+
+            def task(prog):
+                return quick_extract_here(paths[0], password=password, progress=prog)
+
+            def on_done(dest):
+                if self.service:
+                    self.service.refresh()
+                if dest is not None:
+                    QVitreArchiveMessageBox.information(
+                        self.window() or self, _("Archive Manager"),
+                        _("Extracted to: {p}").format(p=dest)
+                    )
+
+            def on_fail(err_msg: str):
+                if is_password_error(err_msg):
+                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                                                               _("Archive password:"))
+                    if ok and pwd:
+                        self._action_extract_here(password=pwd)
+                        return
+                QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), err_msg)
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or self,
+                title=_("Extracting..."),
+                action_text=_("Extracting archive..."),
+                icon_name="archive",
+                task_fn=task,
+                on_done=on_done,
+                on_fail=on_fail,
+            )
+        except Exception as e:
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+
+    def _action_extract_to_folder(self, password: Optional[str] = None):
+        paths = self._archive_selection()
+        if not paths:
+            return
+        try:
+            from src.vitre_archive.integration import quick_extract_to_folder, is_archive_password_protected
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.engine import is_password_error
+
+            if password is None and is_archive_password_protected(paths[0]):
+                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                                                           _("Archive password:"))
+                if not ok or not pwd:
+                    return
+                password = pwd
+
+            def task(prog):
+                return quick_extract_to_folder(paths[0], password=password, progress=prog)
+
+            def on_done(dest):
+                if self.service:
+                    self.service.refresh()
+                if dest is not None:
+                    QVitreArchiveMessageBox.information(
+                        self.window() or self, _("Archive Manager"),
+                        _("Extracted to: {p}").format(p=dest)
+                    )
+
+            def on_fail(err_msg: str):
+                if is_password_error(err_msg):
+                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                                                               _("Archive password:"))
+                    if ok and pwd:
+                        self._action_extract_to_folder(password=pwd)
+                        return
+                QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), err_msg)
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or self,
+                title=_("Extracting..."),
+                action_text=_("Extracting archive..."),
+                icon_name="archive",
+                task_fn=task,
+                on_done=on_done,
+                on_fail=on_fail,
+            )
+        except Exception as e:
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+
+    def _action_compress(self, fmt: str):
+        from src.vitre_archive.integration import is_archive_file, quick_compress
+        from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog
+        paths = [p for p in self._archive_selection() if not is_archive_file(p)]
+        if not paths:
+            return
+        try:
+            def task(prog):
+                return quick_compress(paths, fmt=fmt, progress=prog)
+
+            def on_done(dest):
+                if self.service:
+                    self.service.refresh()
+                if dest is not None:
+                    QVitreArchiveMessageBox.information(
+                        self.window() or self, _("Archive Manager"),
+                        _("Archive created: {p}").format(p=dest)
+                    )
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or self,
+                title=_("Creating archive..."),
+                action_text=_("Compressing files..."),
+                icon_name="package",
+                task_fn=task,
+                on_done=on_done,
+            )
+        except Exception as e:
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+
+    def _action_compress_zip(self):
+        self._action_compress("zip")
+
+    def _action_compress_targz(self):
+        self._action_compress("tar.gz")
+
+    def _action_compress_rar(self):
+        self._action_compress("rar")
+
+    def _action_compress_custom(self):
+        try:
+            from src.vitre_archive.integration import is_archive_file, launch_manager
+            paths = [Path(p) for p in self._archive_selection() if not is_archive_file(p)]
+            if not paths:
+                launch_manager()
+                return
+            from src.vitre_archive.dialogs import NewArchiveDialog, QVitreArchiveMessageBox, ArchiveProgressDialog
+            from src.vitre_archive.engine import create_archive
+            from PySide6.QtWidgets import QDialog
+            dlg = NewArchiveDialog(paths, self.window() or self)
+            if dlg.exec() != QDialog.Accepted:
+                return
+            name, fmt, level, pwd = dlg.values()
+            if not name:
+                return
+            parent_dir = paths[0].parent
+            dest = parent_dir / name
+
+            def task(prog):
+                return create_archive(dest, paths, fmt=fmt, password=pwd, level=level, progress=prog)
+
+            def on_done(res):
+                if self.service:
+                    self.service.refresh()
+                QVitreArchiveMessageBox.information(
+                    self.window() or self, _("Archive Manager"),
+                    _("Archive created: {p}").format(p=dest)
+                )
+
+            ArchiveProgressDialog.run_task(
+                parent=self.window() or self,
+                title=_("Creating archive..."),
+                action_text=_("Compressing files..."),
+                icon_name="package",
+                task_fn=task,
+                on_done=on_done,
+            )
+        except Exception as e:
+            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
+            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+
     def contextMenuEvent(self, event):
         gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
         self.show_context_menu(gp)
@@ -1109,7 +1308,36 @@ class FilesContentWidget(QWidget):
                         lambda: self._action_open_terminal(as_admin=True),
                         icon_name="shield",
                     )
+                # Archive Manager: supported archives open / extract directly
+                try:
+                    from src.vitre_archive.integration import is_archive_file
+                    if len(sel) == 1 and not sel[0].is_dir and is_archive_file(sel[0].path):
+                        menu.add_action(_("Open with Archive Manager"), self._action_open_archive, icon_name="package")
+                        menu.add_action(_("Extract Here"), self._action_extract_here, icon_name="paste")
+                        menu.add_action(_("Extract to Folder..."), self._action_extract_to_folder, icon_name="copy")
+                except Exception:
+                    pass
                 menu.addSeparator()
+
+            # Compress submenu (ZIP / TAR.GZ quick actions + full manager)
+            try:
+                from src.vitre_archive.integration import is_archive_file as _is_arch
+                _compress_targets = [s for s in sel if not _is_arch(s.path)]
+                if _compress_targets:
+                    sub = menu.addMenu(_("Compress"))
+                    try:
+                        sub.add_action(_("Compress to ZIP"), self._action_compress_zip, icon_name="package")
+                        sub.add_action(_("Compress to TAR.GZ"), self._action_compress_targz, icon_name="package")
+                        sub.add_action(_("Compress to RAR"), self._action_compress_rar, icon_name="package")
+                        sub.addSeparator()
+                        sub.add_action(_("Compress..."), self._action_compress_custom, icon_name="plus")
+                    except Exception:
+                        menu.add_action(_("Compress to ZIP"), self._action_compress_zip, icon_name="package")
+                        menu.add_action(_("Compress to TAR.GZ"), self._action_compress_targz, icon_name="package")
+                        menu.add_action(_("Compress to RAR"), self._action_compress_rar, icon_name="package")
+                        menu.add_action(_("Compress..."), self._action_compress_custom, icon_name="plus")
+            except Exception:
+                pass
 
             menu.add_action(_("Copy (Ctrl+C)"), self._action_copy, icon_name="copy")
             menu.add_action(_("Cut (Ctrl+X)"), self._action_cut, icon_name="split_horizontal")

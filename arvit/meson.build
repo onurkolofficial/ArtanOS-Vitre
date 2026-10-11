@@ -1,7 +1,8 @@
 project(
   'arvit',
   'c',
-  version : '0.4.0',
+  version : '1.0.0.202610',
+
   license : 'GPL-3.0-only',
   meson_version : '>= 0.60.0',
   default_options : ['c_std=c11', 'warning_level=2'],
@@ -11,7 +12,14 @@ cc = meson.get_compiler('c')
 fs = import('fs')
 
 # wlroots headers require this opt-in for the (always nominally "unstable") API.
-add_project_arguments('-DWLR_USE_UNSTABLE', language : 'c')
+# POSIX.1-2008 and GNU extensions enable strcasecmp/strncasecmp in <strings.h>.
+add_project_arguments(
+  '-DWLR_USE_UNSTABLE',
+  '-D_POSIX_C_SOURCE=200809L',
+  '-D_DEFAULT_SOURCE',
+  '-D_GNU_SOURCE',
+  language : 'c',
+)
 
 # Debian 13 (Trixie) ships wlroots 0.18.x as a versioned pkg-config entry.
 wlroots = dependency('wlroots-0.18', required : false)

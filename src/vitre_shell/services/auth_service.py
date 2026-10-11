@@ -153,8 +153,8 @@ class AuthService:
             try:
                 import pwd
                 for p in pwd.getpwall():
-                    # Keep normal human users (UID >= 1000) or special live user 'artan' / 'linos' or 'root'
-                    if (p.pw_uid >= 1000 or p.pw_name in ("artan", "linos", "root")) and p.pw_name != "nobody":
+                    # Keep normal human users (UID >= 1000) or special live user 'artan' or 'root'
+                    if (p.pw_uid >= 1000 or p.pw_name in ("artan", "root")) and p.pw_name != "nobody":
                         # Exclude system accounts with invalid login shells
                         if p.pw_shell not in ("/bin/false", "/usr/sbin/nologin", "/bin/nologin", "/bin/sync"):
                             if p.pw_name in seen:
@@ -162,7 +162,7 @@ class AuthService:
                             seen.add(p.pw_name)
 
                             gecos = p.pw_gecos.split(",")[0].strip() if p.pw_gecos else ""
-                            display_name = gecos if gecos else (p.pw_name.capitalize() if p.pw_name not in ("artan", "linos") else "Artan Linux User")
+                            display_name = gecos if gecos else (p.pw_name.capitalize() if p.pw_name != "artan" else "Artan Linux User")
                             
                             users.append({
                                 "username": p.pw_name,
@@ -182,7 +182,7 @@ class AuthService:
             curr = self._current_user
             users.append({
                 "username": curr,
-                "display_name": "Artan Linux User" if curr in ("artan", "linos") else curr.capitalize(),
+                "display_name": "Artan Linux User" if curr == "artan" else curr.capitalize(),
                 "uid": 1000,
                 "gid": 1000,
                 "home": str(Path.home()),
@@ -221,7 +221,7 @@ class AuthService:
         
         candidates.extend([
             Path(f"/var/lib/AccountsService/icons/{username}"),
-            Path(f"/usr/share/linos/avatars/{username}.png"),
+            Path(f"/usr/share/artan/avatars/{username}.png"),
             Path(f"/usr/share/pixmaps/faces/{username}.png"),
         ])
 
@@ -241,8 +241,8 @@ class AuthService:
         if not username:
             return False
 
-        # Live ISO special case: 'artan' / 'linos' user with empty password or 'artan' / 'linos' / 'live'
-        if username in ("artan", "linos") and password in ("", "artan", "linos", "live"):
+        # Live ISO special case: 'artan' user with empty password or 'artan' / 'live'
+        if username == "artan" and password in ("", "artan", "live"):
             # Check if running in live mode or shadow has no password
             if self._is_live_environment() or not _libpam_loaded:
                 self._failed_attempts[username] = 0
@@ -309,8 +309,8 @@ class AuthService:
 
         # Development environment / Non-Linux mock fallback
         if not sys.platform.startswith("linux"):
-            # In testing/Windows dev, accept empty password, username as password, or 'artan'/'linos'/'1234'
-            if password in ("", username, "artan", "linos", "1234", "password", "admin"):
+            # In testing/Windows dev, accept empty password, username as password, or 'artan'/'1234'
+            if password in ("", username, "artan", "1234", "password", "admin"):
                 self._failed_attempts[username] = 0
                 return True
 
@@ -319,7 +319,7 @@ class AuthService:
 
     def is_admin_user(self, username: str) -> bool:
         """Checks whether the given user has administrator (sudo/root) privileges."""
-        if username in ("root", "artan", "linos"):
+        if username in ("root", "artan"):
             return True
         if not sys.platform.startswith("linux"):
             # Development / mock testing environment
@@ -435,7 +435,7 @@ class AuthService:
         Deletes a user account from the system.
         Returns (success: bool, message: str).
         """
-        if username in ("root", "linos", self.get_current_username()):
+        if username in ("root", "artan", self.get_current_username()):
             return False, "Geçerli oturum kullanıcısı veya sistem yöneticisi silinemez."
 
         if sys.platform.startswith("linux"):
@@ -492,7 +492,7 @@ class AuthService:
 
     def _is_live_environment(self) -> bool:
         """Detects if running inside Debian Live ISO environment."""
-        return Path("/lib/live/mount").exists() or Path("/run/live").exists() or os.environ.get("LINOS_LIVE") == "1"
+        return Path("/lib/live/mount").exists() or Path("/run/live").exists() or os.environ.get("ARTAN_LIVE") == "1"
 
 
 auth_service = AuthService()

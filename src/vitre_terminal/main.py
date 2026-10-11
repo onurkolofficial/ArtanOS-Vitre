@@ -60,7 +60,7 @@ def main():
     parser.add_argument(
         "-v", "--version",
         action="version",
-        version="Vitre Terminal 1.0.0.202609 (Karakurt)"
+        version="Vitre Terminal 1.0.0.202610 (Karakurt)"
     )
 
     args, extra_args = parser.parse_known_args()

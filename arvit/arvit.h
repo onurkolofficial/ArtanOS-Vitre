@@ -10,10 +10,17 @@
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <wayland-server-core.h>
 #include <xkbcommon/xkbcommon.h>
@@ -22,6 +29,7 @@
 #include <wlr/backend/session.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
+#include <wlr/render/pixman.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_control_v1.h>
@@ -150,6 +158,12 @@ struct arvit_server {
 
 	struct wlr_scene *scene;
 	struct wlr_scene_output_layout *scene_layout;
+
+	struct wlr_scene_tree *layer_background;
+	struct wlr_scene_tree *layer_bottom;
+	struct wlr_scene_tree *views_tree;
+	struct wlr_scene_tree *layer_top;
+	struct wlr_scene_tree *layer_overlay;
 
 	struct wlr_xdg_shell *xdg_shell;
 	struct wl_listener new_xdg_toplevel;

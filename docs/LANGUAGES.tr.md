@@ -311,6 +311,16 @@ for _idx, item in enumerate(items):
 
 ---
 
+### ⚠️ Qt Kısayol Tuşu İşareti (`&`) ve Karakter Kaçırma
+
+Qt bileşenleri (`QPushButton`, `QLabel`, `QAction`, `QCheckBox` vb.), metin içindeki tekli ve vejetatif `&` karakterini klavye kısayolu (mnemonic accelerator) olarak yorumlar. Bu durum, `&` işaretinden sonra gelen harfin altını çizer ve `&` simgesini gizler:
+
+- **Sorun**: `"Devices & Printers"` metninin `"Aygıtlar & Yazıcılar"` olarak çevrilmesi durumunda Qt bunu `"Aygıtlar _Yazıcılar"` biçiminde gösterir veya `&` işaretini tamamen yutar.
+- **Çeviri Kuralı**: Katalog çevirilerinde `&` karakterini hedef dilin doğal bağlacına dönüştürün (örneğin Türkçe için `"ve"`, Almanca için `"und"`, Fransızca için `"et"`).
+- **Sabit Karakter Kuralı**: Bir arayüz butonunda veya menüde mutlaka gerçek `&` karakterinin görünmesi gerekiyorsa karakteri çift olarak (`&&`) kaçırın.
+
+---
+
 ### Çalışma Anında Canlı Yeniden Çeviri (`retranslate_ui`)
 
 Kullanıcı Vitre Ayarlar'dan dili değiştirdiğinde pencerelerin kapatılıp açılmasına gerek kalmadan arayüzün anında güncellenmesi gerekir.

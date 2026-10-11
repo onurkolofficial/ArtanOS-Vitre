@@ -456,7 +456,7 @@ class TestVitreSettings(unittest.TestCase):
         self.assertEqual(desktop.rubber_band.parent(), desktop.shortcuts)
         desktop.close()
 
-    def test_linos_dropdown_selectbox(self):
+    def test_dropdown_selectbox(self):
         from src.vitre_settings.widgets.dropdown import QVitreDropDown, VitreSelectBox, QVitreComboDelegate
         from PySide6.QtWidgets import QWidget, QStyleOptionViewItem
         from PySide6.QtCore import QPoint, QRect, QModelIndex
@@ -526,7 +526,7 @@ class TestVitreSettings(unittest.TestCase):
         self.assertTrue(any("Ülke:" in t for t in texts))
         self.assertTrue(any("Paketler (dpkg):" in t for t in texts))
         self.assertTrue(any("Onur KOL" in t for t in texts))
-        self.assertTrue(any("Artan Linux 1.0.0.202609" in t for t in texts))
+        self.assertTrue(any("Artan Linux 1.0.0.202610" in t for t in texts))
 
         # Test English locale translation
         set_language("en")

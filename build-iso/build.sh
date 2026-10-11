@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUTPUT_DIR="$SCRIPT_DIR/output"
 
-DISTRO_VERSION="${DISTRO_VERSION:-1.0.0.202609}"
+DISTRO_VERSION="${DISTRO_VERSION:-1.0.0.202610}"
 
 echo "============================================================"
 echo "  🚀 $DISTRO_NAME $DISTRO_VERSION Live ISO İnşa Süreci Başlatılıyor"
@@ -164,6 +164,15 @@ mkdir -p config/includes.chroot/usr/share/applications
 mkdir -p config/includes.chroot/usr/bin
 mkdir -p config/includes.chroot/etc
 mkdir -p config/includes.chroot/usr/lib
+mkdir -p config/includes.chroot/etc/systemd/system/getty@tty1.service.d
+
+# Ensure tty1 autologin drop-in is copied to chroot overlay
+cat << 'EOF_GETTY_INC' > config/includes.chroot/etc/systemd/system/getty@tty1.service.d/autologin.conf
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin artan --noclear %I $TERM
+Type=idle
+EOF_GETTY_INC
 
 echo "[+] Vitre Masaüstü Ortamı, Modüler Uygulamalar ve Duvar Kağıtları ekleniyor..."
 cp -r "$PROJECT_ROOT/src" config/includes.chroot/usr/lib/artan/
@@ -411,24 +420,43 @@ rm -f /usr/share/applications/org.kde.systemsettings.desktop \
   /usr/share/applications/org.pulseaudio.pavucontrol.desktop \
   /usr/share/applications/pavucontrol*.desktop 2>/dev/null || true
 
+# Configure systemd getty auto-login for tty1 (boot directly to desktop)
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat << 'EOF_AUTOLOGIN' > /etc/systemd/system/getty@tty1.service.d/autologin.conf
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty --autologin artan --noclear %I $TERM
+Type=idle
+EOF_AUTOLOGIN
+
+# Enable seatd service for unprivileged Wayland DRM/KMS session access
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl enable seatd.service 2>/dev/null || true
+fi
+
 # Create default live user 'artan'
 if ! id -u artan >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G sudo,audio,video,render,input,plugdev,netdev -p "" artan
 fi
+usermod -aG sudo,audio,video,render,input,plugdev,netdev,_seatd,seat artan 2>/dev/null || true
+passwd -d artan 2>/dev/null || true
 mkdir -p /etc/sudoers.d
 echo "artan ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/artan
 chmod 0440 /etc/sudoers.d/artan
 
 mkdir -p /home/artan
 cat > /home/artan/.bash_profile << 'PROFILE'
-if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-  _c=$(cat /tmp/.vitre-session-crashes 2>/dev/null || echo 0)
-  if [ "$_c" -ge 3 ]; then
-    echo "[Artan Linux] Oturum baslatilamadi. Hata kaydi: cat /tmp/vitre-session.log"
-    echo "Elle baslatmak icin: /usr/bin/vitre-session"
-  else
-    echo $((_c+1)) > /tmp/.vitre-session-crashes
-    /usr/bin/vitre-session
+# Artan Linux - Vitre Desktop Autostart
+if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ]; then
+  if [ "$(tty)" = "/dev/tty1" ]; then
+    _c=$(cat /tmp/.vitre-session-crashes 2>/dev/null || echo 0)
+    if [ "$_c" -ge 3 ]; then
+      echo "[Artan Linux] Oturum baslatilamadi. Hata kaydi: cat /tmp/vitre-session.log"
+      echo "Elle baslatmak icin: /usr/bin/vitre-session"
+    else
+      echo $((_c+1)) > /tmp/.vitre-session-crashes
+      /usr/bin/vitre-session
+    fi
   fi
 fi
 PROFILE
@@ -456,6 +484,11 @@ EOF_USER_CURSOR
   done
   chown -R artan:artan /home/artan/.icons /home/artan/.local 2>/dev/null || true
 fi
+
+# Ensure archive helper libraries are ready
+python3 -c "import rarfile, py7zr, pycdlib, pyzipper" 2>/dev/null || {
+  python3 -m pip install --break-system-packages rarfile py7zr pycdlib pyzipper 2>/dev/null || true
+}
 EOF
 chmod +x config/hooks/live/99-artan-setup.chroot
 

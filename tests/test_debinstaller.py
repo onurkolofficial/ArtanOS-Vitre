@@ -63,7 +63,7 @@ class TestDebModels(unittest.TestCase):
 
 class TestDebExtractor(unittest.TestCase):
     def setUp(self):
-        self.real_deb = PROJECT_ROOT / "dist" / "vitre-calculator_1.0.0.202609-1_all.deb"
+        self.real_deb = PROJECT_ROOT / "dist" / "vitre-calculator_1.0.0.202610-1_all.deb"
 
     def test_parse_real_deb(self):
         if not self.real_deb.exists():
@@ -71,7 +71,7 @@ class TestDebExtractor(unittest.TestCase):
 
         pkg = DebExtractor.parse_deb(self.real_deb)
         self.assertEqual(pkg.package_name, "vitre-calculator")
-        self.assertEqual(pkg.version, "1.0.0.202609-1")
+        self.assertEqual(pkg.version, "1.0.0.202610-1")
         self.assertEqual(pkg.architecture, "all")
         self.assertIn("Artan", pkg.maintainer)
         self.assertIn("calculator", pkg.description.lower())
@@ -195,7 +195,7 @@ class TestDebInstallerUI(unittest.TestCase):
         self.assertEqual(widget.primary_btn.text(), "Install Package")
 
     def test_window_loading_flow(self):
-        real_deb = PROJECT_ROOT / "dist" / "vitre-calculator_1.0.0.202609-1_all.deb"
+        real_deb = PROJECT_ROOT / "dist" / "vitre-calculator_1.0.0.202610-1_all.deb"
         if not real_deb.exists():
             self.skipTest("Calculator deb missing in dist/")
 
@@ -217,7 +217,7 @@ class TestDebInstallerUI(unittest.TestCase):
         widget.attach_to_container(mock_container)
         mock_container.set_title.assert_called_with("Package Installer")
 
-        real_deb = PROJECT_ROOT / "dist" / "vitre-calculator_1.0.0.202609-1_all.deb"
+        real_deb = PROJECT_ROOT / "dist" / "vitre-calculator_1.0.0.202610-1_all.deb"
         if real_deb.exists():
             widget.load_package(real_deb)
             self.assertEqual(widget.stack.currentIndex(), 1)

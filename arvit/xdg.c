@@ -17,6 +17,7 @@ static void view_handle_commit(struct wl_listener *listener, void *data) {
 	if (xdg_surface->initial_commit) {
 		wlr_log(WLR_DEBUG, "Arvit: scheduling initial configure");
 		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+		wlr_xdg_surface_schedule_configure(xdg_surface);
 	}
 	view_resolve_scene_buffer(view);
 
@@ -170,6 +171,9 @@ static void xdg_toplevel_request_maximize(struct wl_listener *listener,
 	(void)data;
 	if (view->xdg_toplevel->requested.maximized) {
 		size_view_to_output(view);
+	} else {
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
 	}
 }
 
@@ -182,6 +186,9 @@ static void xdg_toplevel_request_fullscreen(struct wl_listener *listener,
 		view->xdg_toplevel->requested.fullscreen);
 	if (view->xdg_toplevel->requested.fullscreen) {
 		size_view_to_output(view);
+	} else {
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
 	}
 }
 
@@ -211,7 +218,8 @@ void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	view->server = server;
 	view->type = ARVIT_VIEW_XDG;
 	view->xdg_toplevel = xdg_toplevel;
-	view->tree = wlr_scene_xdg_surface_create(&server->scene->tree,
+	view->tree = wlr_scene_xdg_surface_create(
+		server->views_tree ? server->views_tree : &server->scene->tree,
 		xdg_surface);
 	xdg_surface->data = view->tree;
 
@@ -306,7 +314,7 @@ void xwayland_poll_views(struct arvit_server *server) {
 			view->mapped = true;
 			if (!view->tree) {
 				view->tree = wlr_scene_tree_create(
-					&server->scene->tree);
+					server->views_tree ? server->views_tree : &server->scene->tree);
 				wlr_scene_node_set_position(&view->tree->node,
 					s->x, s->y);
 			}

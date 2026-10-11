@@ -68,32 +68,49 @@ Her modüler uygulama kendi bağımsız giriş noktasına sahiptir:
 # 1. Vitre Ayarlar (Sistem Kontrol Merkezi)
 python3 src/vitre_settings/main.py
 
-# 2. Vitre Terminal (Sekmeli ve Bölünmüş Panelli Terminal)
-python3 src/vitre_terminal/main.py
+# Çekirdek Uygulamalar:
+python3 src/vitre_settings/main.py     # Vitre Ayarlar Kontrol Merkezi
+python3 src/vitre_terminal/main.py     # Vitre Terminal
+python3 src/vitre_files/main.py        # Vitre Dosyalar (Dosya Yöneticisi)
+python3 src/vitre_store/main.py        # Vitre Mağaza (Yazılım Merkezi)
+python3 src/vitre_sysman/main.py       # Vitre Sistem Yöneticisi
 
-# 3. Vitre Dosyalar (Yerel Dosya Yöneticisi)
-python3 src/vitre_files/main.py
+# Yardımcı Araçlar:
+python3 src/vitre_archive/main.py      # Vitre Arşiv Yöneticisi (ZIP, TAR, 7Z, RAR, ISO)
+python3 src/vitre_quickstart/main.py   # Vitre Hızlı Başlangıç & Sistem Rehberi
+python3 src/vitre_debinstaller/main.py # Vitre Paket Yükleyici (.deb)
+python3 src/vitre_calculator/main.py   # Vitre Hesap Makinesi (Standart ve Bilimsel)
+python3 src/vitre_clock/main.py        # Vitre Saat Paketi (Dünya, Alarm, Kronometre, Sayaç)
 
-# 4. Vitre Mağaza (Yazılım Merkezi ve Paket Yöneticisi)
-python3 src/vitre_store/main.py
+# Medya ve Üretkenlik:
+python3 src/vitre_camera/main.py       # Vitre Kamera ve Video Kaydı
+python3 src/vitre_mail/main.py         # Vitre E-Posta İstemcisi (Outlook, Gmail, IMAP/SMTP)
+python3 src/vitre_notepad/main.py      # Vitre Not Defteri ve Markdown Düzenleyici
+python3 src/vitre_photos/main.py       # Vitre Fotoğraflar Görüntüleyici ve Düzenleyici
+python3 src/vitre_videos/main.py       # Vitre Videolar Medya Oynatıcısı
+
+# Sistem ve Donanım Denetimi:
+python3 src/vitre_drivers/main.py      # Vitre Sürücü Yöneticisi ve GPU Denetim Merkezi
+python3 src/vitre_screcorder/main.py   # Vitre Ekran Kaydedici ve Yakalama Aracı
+python3 src/vitre_diskman/main.py      # Vitre Disk Yöneticisi ve Bölümleme Aracı
 ```
 
 ---
 
 ## 3. Debian (.deb) Paketlerini Derleme
 
-Artan Linux, `debian/control` dosyasında tanımlanan ve `scripts/build_deb.py` aracıyla derlenen 7 modüler paket kullanır.
+Artan Linux, `scripts/build_deb.py` aracıyla derlenen 21 modüler paket kullanır.
 
 ### Derleme Komutları
 
 ```bash
-# 7 paketin tamamını dist/ dizinine derleyin:
+# 21 paketin tamamını dist/ dizinine derleyin:
 make deb
 # veya:
 python3 scripts/build_deb.py
 
 # Sadece belirli paketleri derleyin:
-python3 scripts/build_deb.py --only vitre-terminal vitre-files
+python3 scripts/build_deb.py --only vitre-terminal vitre-files vitre-archive
 ```
 
 ### Üretilen Paket Dosyaları
@@ -102,13 +119,27 @@ Derlenen tüm `.deb` paketleri `dist/` dizinine kaydedilir:
 
 | Paket | Dosya Adı | İçerik |
 | :--- | :--- | :--- |
-| **`vitre-locales`** | `dist/vitre-locales_1.0.0.202609-1_all.deb` | Yerelleştirme ve çeviri katalogları (gettext `.mo`, sistem yerelleri) |
-| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202609-1_all.deb` | Masaüstü kabuğu, pencere yöneticisi, kilit ekranı, servisler, ikonlar, duvar kağıtları |
-| **`vitre-settings`** | `dist/vitre-settings_1.0.0.202609-1_all.deb` | Ayarlar Kontrol Merkezi, 11 kategori görünümü, masaüstü başlatıcısı |
-| **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202609-1_all.deb` | Sekmeli terminal emülatörü, VT100 ayrıştırıcısı, temalar |
-| **`vitre-files`** | `dist/vitre-files_1.0.0.202609-1_all.deb` | Yerel dosya yöneticisi, Konumlar kenar çubuğu, kırıntı çubuğu |
-| **`vitre-store`** | `dist/vitre-store_1.0.0.202609-1_all.deb` | Yazılım Mağazası, kategori katalogları, APT arka plan yöneticisi |
-| **`vitre-sysman`** | `dist/vitre-sysman_1.0.0.202609-1_all.deb` | Sistem Yöneticisi, canlı CPU/RAM panoları, süreç ve servis denetimi |
+| **`arvit`** | `dist/arvit_1.0.0.202610-1_amd64.deb` | Arvit Wayland Bileştiricisi ve görüntü sunucusu çalıştırılabilir dosyası |
+| **`vitre-locales`** | `dist/vitre-locales_1.0.0.202610-1_all.deb` | 36 dilli yerelleştirme ve çeviri katalogları (gettext `.mo`, sistem yerelleri) |
+| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202610-1_all.deb` | Masaüstü kabuğu, pencere yöneticisi, kilit ekranı, servisler, ikonlar, duvar kağıtları |
+| **`vitre-settings`** | `dist/vitre-settings_1.0.0.202610-1_all.deb` | Ayarlar Kontrol Merkezi, 11 kategori görünümü, masaüstü başlatıcısı |
+| **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202610-1_all.deb` | Sekmeli terminal emülatörü, VT100 ayrıştırıcısı, temalar |
+| **`vitre-files`** | `dist/vitre-files_1.0.0.202610-1_all.deb` | Yerel dosya yöneticisi, Konumlar kenar çubuğu, kırıntı çubuğu |
+| **`vitre-store`** | `dist/vitre-store_1.0.0.202610-1_all.deb` | Yazılım Mağazası, kategori katalogları, APT arka plan yöneticisi |
+| **`vitre-sysman`** | `dist/vitre-sysman_1.0.0.202610-1_all.deb` | Sistem Yöneticisi, canlı CPU/RAM panoları, süreç ve servis denetimi |
+| **`vitre-archive`** | `dist/vitre-archive_1.0.0.202610-1_all.deb` | Arşiv Yöneticisi (ZIP, TAR, 7Z, RAR çıkarma, ISO), AES parola şifreleme |
+| **`vitre-quickstart`** | `dist/vitre-quickstart_1.0.0.202610-1_all.deb` | Sistem Rehberi, başlangıç turu, 16 uygulama başlatıcı, yardım merkezi |
+| **`vitre-debinstaller`** | `dist/vitre-debinstaller_1.0.0.202610-1_all.deb` | Debian paket (.deb) yükleyici, metaveri ve bağımlılık denetimi |
+| **`vitre-camera`** | `dist/vitre-camera_1.0.0.202610-1_all.deb` | Kamera paketi, canlı vizör, fotoğraf çekimi, video kaydı |
+| **`vitre-clock`** | `dist/vitre-clock_1.0.0.202610-1_all.deb` | Dünya Saati, alarmlar, hassas kronometre, geri sayım sayacı |
+| **`vitre-calculator`** | `dist/vitre-calculator_1.0.0.202610-1_all.deb` | Standart ve Bilimsel hesaplama modları, işlem geçmişi |
+| **`vitre-mail`** | `dist/vitre-mail_1.0.0.202610-1_all.deb` | E-posta istemcisi (Outlook, Gmail, Exchange/IMAP, .edu, özel SMTP) |
+| **`vitre-notepad`** | `dist/vitre-notepad_1.0.0.202610-1_all.deb` | Zengin metin düzenleyici, canlı Markdown önizleme, sözcük istatistiği |
+| **`vitre-photos`** | `dist/vitre-photos_1.0.0.202610-1_all.deb` | Fotoğraf görüntüleyici, alt-piksel yakınlaştırma, slayt, EXIF, filtreler |
+| **`vitre-videos`** | `dist/vitre-videos_1.0.0.202610-1_all.deb` | Video oynatıcı, donanım hızlandırma, altyazı ve ses seçimi |
+| **`vitre-drivers`** | `dist/vitre-drivers_1.0.0.202610-1_all.deb` | Sürücü yöneticisi, canlı GPU telemetrisi, NVIDIA/AMD/Intel ayarları |
+| **`vitre-screcorder`** | `dist/vitre-screcorder_1.0.0.202610-1_all.deb` | Ekran video kaydı ve ekran görüntüsü HUD aracı, alan seçimi |
+| **`vitre-diskman`** | `dist/vitre-diskman_1.0.0.202610-1_all.deb` | Disk bölümleme ve depolama yöneticisi, formatlama, USB kalıp yazıcı |
 
 ### Paketleri Debian Üzerine Kurma
 
@@ -149,7 +180,7 @@ Bu betik:
 
 ## 5. Önyüklenebilir Canlı ISO İmajı Oluşturma
 
-`build-iso/` dizinindeki `live-build` altyapısı ile melez (hybrid) Canlı ISO (`Artan-Linux-1.0.0.202609-amd64.iso`) üretilir.
+`build-iso/` dizinindeki `live-build` altyapısı ile melez (hybrid) Canlı ISO (`Artan-Linux-1.0.0.202610-amd64.iso`) üretilir.
 
 ### Derleme Adımları (Root Gereklidir)
 

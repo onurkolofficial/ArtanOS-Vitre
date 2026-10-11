@@ -132,7 +132,7 @@ class TestSessionI18n(unittest.TestCase):
         set_language("tr")
         drawer = UserListDrawer()
         users = [
-            {"username": "linos", "display_name": "Onur", "avatar": None},
+            {"username": "artan", "display_name": "Onur", "avatar": None},
             {"username": "guest", "display_name": "Misafir", "avatar": None},
         ]
         drawer.set_users(users, current_idx=0)

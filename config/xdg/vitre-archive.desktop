@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Archive Manager
+Name[en]=Archive Manager
+Name[tr]=Arşiv Yöneticisi
+Comment=Open, create and extract ZIP, RAR, TAR, 7Z and ISO archives
+Comment[en]=Open, create and extract ZIP, RAR, TAR, 7Z and ISO archives
+Comment[tr]=ZIP, RAR, TAR, 7Z ve ISO arşivlerini açın, oluşturun ve çıkarın
+Exec=vitre-archive %f
+Icon=vitre-archive
+Categories=Utility;Archiving;Compression;Core;
+Keywords=Archive;Archiver;Zip;Rar;Tar;7z;ISO;Compress;Extract;Arşiv;Sıkıştır;Çıkar;Vitre;Artan;
+StartupNotify=true
+Terminal=false
+MimeType=application/zip;application/x-zip-compressed;application/vnd.rar;application/x-rar-compressed;application/x-tar;application/gzip;application/x-gzip;application/x-bzip2;application/x-xz;application/x-7z-compressed;application/x-iso9660-image;application/x-cd-image;

@@ -300,6 +300,7 @@ class Desktop(QWidget):
         bus.on("blur_intensity_changed", self._on_blur_intensity_changed)
         bus.on("blur_enabled_changed", self._on_blur_enabled_changed)
         bus.on("mail_notification_open", lambda d=None: self.bridge.launch_app("vitre-mail"))
+        bus.on("open_app_requested", lambda aid: self.bridge.launch_app(aid) if (hasattr(self, "bridge") and self.bridge) else None)
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
@@ -307,6 +308,7 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Meta+L"), self, self.lock_screen)
         QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: self.bridge.launch_app("vitre-terminal"))
         QShortcut(QKeySequence("Meta+I"), self, lambda: self.open_embedded_app("vitre-settings"))
+        QShortcut(QKeySequence("F1"), self, lambda: self.bridge.launch_app("vitre-quickstart"))
 
         # 6a. Workspace switching & moving shortcuts (Meta+1..4, Meta+Shift+1..4, Ctrl+Alt(+Shift)+Left/Right)
         for ws_i in range(4):
@@ -1555,12 +1557,18 @@ class Desktop(QWidget):
         _DEB_EXTS = {
             ".deb"
         }
+        _ARCHIVE_EXTS = {
+            ".zip", ".rar", ".tar", ".tar.gz", ".tgz",
+            ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz",
+            ".7z", ".gz", ".bz2", ".xz", ".iso",
+        }
         cmd_tokens = app_id_or_exec.strip().split() if app_id_or_exec else []
         cmd_first = cmd_tokens[0].strip().strip("'").strip('"').lower() if cmd_tokens else ""
         is_direct_img = False
         is_direct_video = False
         is_direct_text = False
         is_direct_deb = False
+        is_direct_archive = False
         try:
             raw_path_cand = app_id_or_exec.strip().strip("'").strip('"')
             if any(raw_path_cand.lower().endswith(ext) for ext in _IMAGE_EXTS):
@@ -1571,6 +1579,8 @@ class Desktop(QWidget):
                 is_direct_text = True
             elif any(raw_path_cand.lower().endswith(ext) for ext in _DEB_EXTS):
                 is_direct_deb = True
+            elif any(raw_path_cand.lower().endswith(ext) for ext in _ARCHIVE_EXTS):
+                is_direct_archive = True
         except Exception:
             pass
 
@@ -1727,6 +1737,64 @@ class Desktop(QWidget):
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
+        elif cmd_first in ("vitre-quickstart", "quickstart", "kilavuz", "guide", "help") or cmd_first.startswith("vitre-quickstart") or "vitre-quickstart" in clean_id or clean_id in ("quickstart", "help", "kilavuz"):
+            target_topic = "welcome"
+            if "--topic" in app_id_or_exec:
+                parts = app_id_or_exec.split()
+                try:
+                    t_idx = parts.index("--topic")
+                    if t_idx + 1 < len(parts):
+                        target_topic = parts[t_idx + 1]
+                except Exception:
+                    pass
+            elif "--shortcuts" in app_id_or_exec:
+                target_topic = "shortcuts"
+            elif "--apps" in app_id_or_exec:
+                target_topic = "apps"
+            elif "--tour" in app_id_or_exec:
+                target_topic = "tour"
+            elif "--faq" in app_id_or_exec or "--diagnostics" in app_id_or_exec:
+                target_topic = "faq"
+
+            try:
+                existing = self.window_manager.get_windows_for_app("vitre-quickstart")
+                if existing:
+                    win = existing[-1]
+                    if getattr(win, "workspace", 0) != self.window_manager.active_workspace:
+                        self.window_manager.set_workspace(getattr(win, "workspace", 0))
+                    if win.window_state == WindowState.MINIMIZED:
+                        win.show()
+                        win.restore()
+                    self.window_manager.activate_window(win)
+                    if target_topic != "welcome":
+                        cw = getattr(win, "content_widget", None) or getattr(win, "_content_widget", None)
+                        if cw and hasattr(cw, "open_topic"):
+                            cw.open_topic(target_topic)
+                    if not already_animating:
+                        cursor_service.stop_app_launch_animation()
+                    return True
+
+                from src.vitre_quickstart.window import create_quickstart_widget
+                cont = self.window_manager.open_app(
+                    app_id="vitre-quickstart",
+                    title=_("Artan System Guide & Help"),
+                    content_factory=lambda: create_quickstart_widget(start_topic=target_topic),
+                    icon_name="quickstart",
+                    initial_size=QSize(1180, 740),
+                    force_new=force_new
+                )
+                if target_topic != "welcome" and cont:
+                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
+                    if cw and hasattr(cw, "open_topic"):
+                        cw.open_topic(target_topic)
+            except Exception as e:
+                logger.error(f"Failed to open vitre-quickstart: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
         elif cmd_first in ("vitre-photos", "photos", "image-viewer") or cmd_first.startswith("vitre-photos") or "vitre-photos" in clean_id or is_direct_img:
             target_path = None
             if is_direct_img and cmd_first not in ("vitre-photos", "photos", "image-viewer") and "vitre-photos" not in clean_id:
@@ -1837,6 +1905,43 @@ class Desktop(QWidget):
                     hud = ScsaverHudBar(mode=target_mode)
                     hud.show_hud()
 
+            if not already_animating:
+                cursor_service.stop_app_launch_animation()
+            return True
+        elif cmd_first in ("vitre-archive", "archive", "archive-manager", "file-roller") or cmd_first.startswith("vitre-archive") or "vitre-archive" in clean_id or is_direct_archive:
+            target_path = None
+            if is_direct_archive and cmd_first not in ("vitre-archive", "archive", "archive-manager", "file-roller") and "vitre-archive" not in clean_id:
+                cand_p = Path(raw_path_cand)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _ARCHIVE_EXTS):
+                    target_path = cand_p
+            elif len(cmd_tokens) > 1:
+                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
+                cand_p = Path(cand_str)
+                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _ARCHIVE_EXTS):
+                    target_path = cand_p
+            elif Path(app_id_or_exec).exists():
+                target_path = Path(app_id_or_exec)
+
+            title_str = f"{target_path.name} - {_('Archive Manager')}" if target_path else _("Archive Manager")
+            try:
+                from src.vitre_archive.window import create_archive_widget
+                cont = self.window_manager.open_app(
+                    app_id="vitre-archive",
+                    title=title_str,
+                    content_factory=lambda: create_archive_widget(initial_archive=target_path),
+                    icon_name="package",
+                    initial_size=QSize(920, 620),
+                    force_new=bool(target_path) or force_new
+                )
+                if target_path and cont:
+                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
+                    if cw and hasattr(cw, "open_archive") and not getattr(cw, "_info", None):
+                        cw.open_archive(target_path)
+            except Exception as e:
+                logger.error(f"Failed to open vitre-archive: {e}")
+                if not already_animating:
+                    cursor_service.stop_app_launch_animation()
+                return False
             if not already_animating:
                 cursor_service.stop_app_launch_animation()
             return True
@@ -2004,6 +2109,16 @@ class Desktop(QWidget):
                 initial_size=QSize(1140, 720)
             )
             return True
+        elif "quickstart" in clean_id or "kilavuz" in clean_id or clean_id in ("help", "vitre-quickstart"):
+            from src.vitre_quickstart.window import create_quickstart_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-quickstart",
+                title=_("Artan System Guide & Help"),
+                content_factory=lambda: create_quickstart_widget(),
+                icon_name="quickstart",
+                initial_size=QSize(1180, 740)
+            )
+            return True
         elif "videos" in clean_id or "video-player" in clean_id:
             from src.vitre_videos.window import create_videos_widget
             self.window_manager.toggle_app(
@@ -2034,6 +2149,16 @@ class Desktop(QWidget):
                 else:
                     hud = ScsaverHudBar(mode=target_mode)
                     hud.show_hud()
+            return True
+        elif "archive" in clean_id or "file-roller" in clean_id:
+            from src.vitre_archive.window import create_archive_widget
+            self.window_manager.toggle_app(
+                app_id="vitre-archive",
+                title=_("Archive Manager"),
+                content_factory=lambda: create_archive_widget(),
+                icon_name="package",
+                initial_size=QSize(920, 620)
+            )
             return True
         elif "debinstaller" in clean_id or "package-installer" in clean_id or "deb-installer" in clean_id:
             from src.vitre_debinstaller.window import create_debinstaller_widget
@@ -2868,6 +2993,13 @@ def main():
         desktop.show()
     else:
         desktop.showFullScreen()
+
+    # Gracefully terminate temporary background fallback once native Desktop is shown
+    try:
+        import subprocess
+        subprocess.run(["pkill", "-x", "swaybg"], capture_output=True, timeout=2)
+    except Exception:
+        pass
 
     # Play system startup greeting chime
     try:

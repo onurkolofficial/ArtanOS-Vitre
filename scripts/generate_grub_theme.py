@@ -513,12 +513,12 @@ if [ -z "$live_initrd" ]; then
 fi
 
 # 6. Boot Menu Entries
-menuentry "Artan Linux 1.0.0.202609 Live (amd64)" --class artan --class gnu-linux --class os {
+menuentry "Artan Linux 1.0.0.202610 Live (amd64)" --class artan --class gnu-linux --class os {
     linux $live_kernel boot=live components quiet splash username=artan hostname=artan
     initrd $live_initrd
 }
 
-menuentry "Artan Linux 1.0.0.202609 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
+menuentry "Artan Linux 1.0.0.202610 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
     linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=artan hostname=artan
     initrd $live_initrd
 }
@@ -559,11 +559,11 @@ fi
     system_dir.mkdir(parents=True, exist_ok=True)
 
     os_release = """NAME="Artan Linux"
-PRETTY_NAME="Artan Linux 1.0.0.202609 (Vitre DE)"
+PRETTY_NAME="Artan Linux 1.0.0.202610 (Vitre DE)"
 ID=artan
 ID_LIKE=debian
-VERSION_ID="1.0.0.202609"
-VERSION="1.0.0.202609"
+VERSION_ID="1.0.0.202610"
+VERSION="1.0.0.202610"
 VERSION_CODENAME="rolling"
 HOME_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
 SUPPORT_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
@@ -573,13 +573,13 @@ LOGO="artan"
     (system_dir / "os-release").write_text(os_release, encoding="utf-8")
 
     lsb_release = """DISTRIB_ID=Artan
-DISTRIB_RELEASE=1.0.0.202609
+DISTRIB_RELEASE=1.0.0.202610
 DISTRIB_CODENAME=rolling
 DISTRIB_DESCRIPTION="Artan Linux 1.0 (Vitre Edition)"
 """
     (system_dir / "lsb-release").write_text(lsb_release, encoding="utf-8")
 
-    issue = "Artan Linux 1.0.0.202609 (Vitre DE) \\n \\l\n\n"
+    issue = "Artan Linux 1.0.0.202610 (Vitre DE) \\n \\l\n\n"
     (system_dir / "issue").write_text(issue, encoding="utf-8")
     (system_dir / "issue.net").write_text(issue, encoding="utf-8")
     (system_dir / "hostname").write_text("artan\n", encoding="utf-8")

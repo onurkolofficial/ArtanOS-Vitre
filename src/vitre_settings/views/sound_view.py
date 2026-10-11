@@ -276,7 +276,7 @@ class SoundView(QWidget):
         sound_theme_box.addStretch(1)
 
         self.combo_st = QVitreDropDown(theme=self.theme)
-        self.combo_st.addItem(_("Artan Modern Synthesizer (Built-in)"), "linos-synth")
+        self.combo_st.addItem(_("Artan Modern Synthesizer (Built-in)"), "artan-synth")
         self.combo_st.addItem(_("Freedesktop Standard (.oga)"), "freedesktop")
         self.combo_st.addItem(_("Silent / Minimal"), "minimal")
         sound_theme_box.addWidget(self.combo_st)

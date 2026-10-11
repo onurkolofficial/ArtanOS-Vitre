@@ -40,6 +40,10 @@ fi
 mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
 
+if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && [ -e "$XDG_RUNTIME_DIR/bus" ]; then
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+
 if [ -d "/usr/lib/artan/config/wayland" ]; then
   CONFIG_DIR=/usr/lib/artan/config/wayland
   export PYTHONPATH="/usr/lib/artan:$PYTHONPATH"
@@ -52,8 +56,19 @@ else
   export PYTHONPATH="$PROJECT_ROOT:$PYTHONPATH"
 fi
 
+# Ensure all binary directories are in PATH
+for _p in /usr/local/bin /usr/lib/artan/bin /usr/lib/artan "$PROJECT_ROOT/arvit/build"; do
+  [ -d "$_p" ] && export PATH="$_p:$PATH"
+done
+
 LOG=/tmp/vitre-session.log
-echo "[$(date)] vitre-session (native) başladı" > "$LOG"
+log_msg() {
+  echo "[$(date)] $*" >> "$LOG"
+  if [ -t 1 ]; then
+    echo "[vitre-session] $*"
+  fi
+}
+log_msg "vitre-session (native) başladı"
 
 # PipeWire (best-effort)
 systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
@@ -141,14 +156,13 @@ if systemd-detect-virt -q 2>/dev/null || \
    grep -qiE 'vmwgfx|vboxvideo|bochs|virtio_gpu' /proc/modules 2>/dev/null || \
    (command -v lspci >/dev/null 2>&1 && lspci 2>/dev/null | grep -qiE 'virtualbox|qemu|vmware|bochs|virtio'); then
   IS_VM=1
-  export LIBGL_ALWAYS_SOFTWARE=1
-  export MESA_GLSL_CACHE_DISABLE=1
-  # CRITICAL FIX: Do NOT set MESA_LOADER_DRIVER_OVERRIDE=zink in VMs as it crashes without Vulkan
-  export WLR_RENDERER=pixman
+  # Software rendering / Pixman fallback support:
+  # Note: Arvit automatically falls back to wlr_pixman_renderer_create if GLES2
+  # fails. Users can also manually force: WLR_RENDERER=pixman or LIBGL_ALWAYS_SOFTWARE=1
   export WLR_NO_HARDWARE_CURSORS=1
   export WLR_RENDERER_ALLOW_SOFTWARE=1
   export QT_QUICK_BACKEND=software
-  echo "[$(date)] Sanal makine (VM) algılandı: pixman/software render aktif (Zink devre dışı)" >> "$LOG"
+  log_msg "Sanal makine (VM) algılandı: VM uyumluluk optimizasyonları aktif"
 fi
 
 # ------------------------------------------------------------------------------
@@ -159,7 +173,7 @@ CANDIDATES="arvit"
 
 for cand in $CANDIDATES; do
   command -v "$cand" >/dev/null 2>&1 || continue
-  echo "[$(date)] Compositor deneniyor: $cand" >> "$LOG"
+  log_msg "Compositor deneniyor: $cand"
   rm -f "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null || true
 
   case "$cand" in
@@ -173,7 +187,7 @@ for cand in $CANDIDATES; do
   for i in $(seq 1 12); do
     sleep 1
     if ! kill -0 "$PID" 2>/dev/null; then
-      echo "[$(date)] $cand beklenmedik şekilde sonlandı (PID $PID)" >> "$LOG"
+      log_msg "$cand beklenmedik şekilde sonlandı (PID $PID)"
       break
     fi
     if ls "$XDG_RUNTIME_DIR"/wayland-* >/dev/null 2>&1; then
@@ -186,7 +200,7 @@ for cand in $CANDIDATES; do
     for f in "$XDG_RUNTIME_DIR"/wayland-*; do
       [ -S "$f" ] && export WAYLAND_DISPLAY=$(basename "$f") && break
     done
-    echo "[$(date)] Başarılı! WAYLAND_DISPLAY=$WAYLAND_DISPLAY (Compositor: $cand)" >> "$LOG"
+    log_msg "Başarılı! WAYLAND_DISPLAY=$WAYLAND_DISPLAY (Compositor: $cand)"
     # Launch autostart if not already running (Arvit handles it via -s, other compositors via this fallback)
     if ! pgrep -f "vitre_shell/main.py" >/dev/null 2>&1; then
       "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
@@ -199,9 +213,9 @@ for cand in $CANDIDATES; do
     # and fall through to the next compositor candidate (never a black freeze).
     if [ $((_SESS_END - _SESS_START)) -ge 90 ]; then
       rm -f /tmp/.vitre-session-crashes 2>/dev/null || true
-      echo "[$(date)] Oturum sağlıklı kapandı ($((_SESS_END - _SESS_START))sn), sayaç temizlendi" >> "$LOG"
+      log_msg "Oturum sağlıklı kapandı ($((_SESS_END - _SESS_START))sn), sayaç temizlendi"
     else
-      echo "[$(date)] Oturum erken sonlandı ($((_SESS_END - _SESS_START))sn), sıradaki aday deneniyor" >> "$LOG"
+      log_msg "Oturum erken sonlandı ($((_SESS_END - _SESS_START))sn), sıradaki aday deneniyor"
     fi
     cleanup_clients
     continue
@@ -217,8 +231,9 @@ done
 # X11 / Xvfb Fallback (Runs if all Wayland compositors fail)
 # ------------------------------------------------------------------------------
 if command -v Xvfb >/dev/null 2>&1; then
-  echo "[$(date)] Wayland başlatılamadı, Xvfb X11 fallback deneniyor..." >> "$LOG"
-  rm -f /tmp/.X11-unix/X0 2>/dev/null || true
+  log_msg "Wayland başlatılamadı, Xvfb X11 fallback deneniyor..."
+  pkill -9 Xvfb 2>/dev/null || true
+  rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 2>/dev/null || true
   Xvfb :0 -screen 0 1280x800x24 -nolisten tcp >>"$LOG" 2>&1 &
   XVFB_PID=$!
   for i in $(seq 1 10); do
@@ -230,7 +245,7 @@ if command -v Xvfb >/dev/null 2>&1; then
     unset WAYLAND_DISPLAY
     export QT_QPA_PLATFORM=xcb
     export MOZ_ENABLE_WAYLAND=0
-    echo "[$(date)] Xvfb aktif DISPLAY=$DISPLAY" >> "$LOG"
+    log_msg "Xvfb aktif DISPLAY=$DISPLAY"
     "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
     wait "$XVFB_PID"
     cleanup_clients
@@ -238,6 +253,11 @@ if command -v Xvfb >/dev/null 2>&1; then
   fi
 fi
 
-echo "[$(date)] Hata: Hiçbir oturum (Wayland/X11) başlatılamadı" >> "$LOG"
+log_msg "Hata: Hiçbir oturum (Wayland/X11) başlatılamadı"
+if [ -t 1 ]; then
+  echo "--- /tmp/vitre-session.log içeriği ---"
+  cat "$LOG" 2>/dev/null
+  echo "--------------------------------------"
+fi
 cleanup_clients
 exit 1

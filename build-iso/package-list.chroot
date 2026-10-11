@@ -72,6 +72,7 @@ libpixman-1-0
 libxcb1
 libxcb-icccm4
 libseat1
+seatd
 libgles2
 libegl1
 
@@ -105,14 +106,18 @@ python3
 python3-pip
 python3-psutil
 
-# Graphical Installer
-# NOT: Calamares bilerek yok — ileride kendi yükleyicimiz gelecek.
-# (calamares / calamares-settings-debian ayrıca KDE System Settings'i
-# bağımlılık olarak çekiyordu; kaldırılınca systemsettings de gelmez.)
-
 # GRUB2 Bootloader & Fonts
 grub-common
 grub2-common
 grub-pc-bin
 grub-efi-amd64-bin
 grub-theme-starfield
+
+# Archive
+p7zip-full
+unrar-free
+libarchive-tools
+python3-rarfile
+python3-py7zr
+python3-pycdlib
+python3-pyzipper

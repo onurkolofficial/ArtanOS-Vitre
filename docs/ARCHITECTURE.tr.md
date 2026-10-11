@@ -47,11 +47,10 @@ Bu doküman, **Artan Linux** işletim sistemi ve **Vitre DE** (*Vitre Masaüstü
 │                          Vitre Masaüstü (PySide6)                           │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
 │  │ VitreWindowManager (Masaüstü İçi Pencere Yöneticisi ve Taşıyıcı)      │  │
-│  │  ├── Vitre Ayarlar (src/vitre_settings/)                              │  │
-│  │  ├── Vitre Terminal (src/vitre_terminal/)                             │  │
-│  │  ├── Vitre Dosyalar (src/vitre_files/)                                │  │
-│  │  ├── Vitre Mağaza   (src/vitre_store/)                                │  │
-│  │  ├── Vitre Sysman   (src/vitre_sysman/)                               │  │
+│  │  ├── Temel Paket: Ayarlar, Terminal, Dosyalar, Mağaza, Sistem Yönetimi│  │
+│  │  ├── Araçlar: Arşiv, Hızlı Başlangıç, Paket Yükleyici, Saat, Hesap    │  │
+│  │  ├── Medya ve Üretkenlik: Kamera, Fotoğraflar, Videolar, Posta, Notlar│  │
+│  │  ├── Sistem Denetimi: Sürücüler, Ekran Kaydedici, Disk Yöneticisi     │  │
 │  │  └── Vitre Kabuk Bileşenleri (Paneller, Dock, Uçuş Menüleri, Karolar) │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
@@ -90,7 +89,7 @@ Bu doküman, **Artan Linux** işletim sistemi ve **Vitre DE** (*Vitre Masaüstü
 
 | Katman | Temel Teknolojiler | Sorumluluk |
 | :--- | :--- | :--- |
-| **Katman 5: Uygulamalar** | PySide6, Qt6, Python 3 | Son kullanıcı uygulamaları (`vitre-settings`, `vitre-terminal`, `vitre-files`, `vitre-store`, `vitre-sysman`) |
+| **Katman 5: Uygulamalar** | PySide6, Qt6, Python 3 | 20 modüler yerel uygulama (Ayarlar, Terminal, Dosyalar, Mağaza, Sistem Yöneticisi, Arşiv, Hızlı Başlangıç, Paket Yükleyici, Kamera, Saat, Hesap Makinesi, Posta, Not Defteri, Fotoğraflar, Videolar, Sürücüler, Ekran Kaydedici, Disk Yöneticisi, Yereller) |
 | **Katman 4: Masaüstü Kabuğu** | PySide6, `VitreWindowManager`, `qvitre` | Paneller, Dock, Uygulama Menüsü, Çalışma Alanı Çubuğu, Bildirim Merkezi, OSD, Kilit Ekranı |
 | **Katman 3: Çekirdek & Servisler** | Python `ctypes`, `dbus`, `asyncio`, PAM | Servis tekilleri, yapılandırma deposu, olay veri yolu ve donanım iletişimi |
 | **Katman 2: Bileştirici ve Oturum** | `Arvit`, `wlroots`, `xwayland` | Wayland pencere yönetimi, giriş olayları dağıtımı, sunucu kenarlık baypası |
@@ -185,15 +184,29 @@ Sistem servisleri `src/vitre_shell/services/` altında tekil (singleton) olarak 
 
 ## 8. Modüler Yerel Uygulamalar
 
-Artan Linux, hem `VitreWindowManager` içinde gömülü hem de bağımsız çalışabilen 5 yerel masaüstü uygulaması içerir:
+Artan Linux, `VitreWindowManager` içerisinde gömülü veya bağımsız komut satırı sarmalayıcılarıyla çalışabilen **20 yerel PySide6/Qt6 uygulamasından** oluşan zengin bir ekosistem sunar:
 
 ```
 src/
-├── vitre_settings/   # Vitre Ayarlar Kontrol Merkezi (11 Kategori)
-├── vitre_terminal/   # Vitre Terminal (Sekmeli ve bölünmüş panelli emülatör)
-├── vitre_files/      # Vitre Dosyalar (Yerel dosya yöneticisi)
-├── vitre_store/      # Vitre Mağaza (Yazılım merkezi ve paket yöneticisi)
-└── vitre_sysman/     # Vitre Sistem Yöneticisi (canlı CPU/RAM, süreç ve servis denetimi)
+├── vitre_settings/      # Sistem Ayarlar Kontrol Merkezi (11 kategori, ses, ekran, kullanıcılar, tema)
+├── vitre_terminal/      # Terminal Emülatörü (sekmeli, bölünmüş paneller, ANSI VT100/xterm, 8 tema)
+├── vitre_files/         # Yerel Dosya Yöneticisi (Konumlar kenar çubuğu, kırıntı gezinme, ızgara/liste)
+├── vitre_store/         # Yazılım Merkezi (7 kategori kataloğu, arama dizini, arka plan APT yöneticisi)
+├── vitre_sysman/        # Sistem Yöneticisi (canlı CPU/RAM grafikleri, süreç tabloları, servisler)
+├── vitre_archive/       # Arşiv Yöneticisi (ZIP, TAR, 7Z, RAR çıkarma, ISO, AES parola şifreleme)
+├── vitre_quickstart/    # Hızlı Başlangıç & Sistem Rehberi (hoş geldiniz sihirbazı, 16 uygulama başlatıcı)
+├── vitre_debinstaller/  # Debian Paket (.deb) Yükleyici (sürükle-bırak, metaveri, bağımlılık denetimi)
+├── vitre_camera/        # Kamera Paketi (canlı vizör, foto yakalama, video kaydı, kompozisyon ızgarası)
+├── vitre_clock/         # Saat Paketi (Dünya Saati, zaman dilimi araması, alarmlar, kronometre, sayaç)
+├── vitre_calculator/    # Hesap Makinesi (Standart ve Bilimsel modlar, işlem geçmişi, trigonometri)
+├── vitre_mail/          # E-Posta İstemcisi (Outlook, Gmail, Exchange/IMAP, .edu öğrenci hesapları, SMTP)
+├── vitre_notepad/       # Zengin Metin & Markdown Düzenleyici (canlı Markdown önizleme, istatistikler)
+├── vitre_photos/        # Fotoğraf Görüntüleyici ve Düzenleyici (alt-piksel yakınlaştırma, EXIF, kırpma)
+├── vitre_videos/        # Medya Oynatıcısı (donanım hızlandırmalı oynatım, altyazı, ses kanalları)
+├── vitre_drivers/       # Sürücü Yöneticisi (GPU/Ağ/Ses sürücüleri, canlı GPU telemetrisi, üretici paneli)
+├── vitre_screcorder/    # Ekran Kaydedici (üst HUD çubuğu, alan seçimi, video kaydı ve ekran görüntüsü)
+├── vitre_diskman/       # Disk Yöneticisi (bölümleme, ext4/NTFS/FAT32/Btrfs formatlama, USB kalıp yazıcı)
+└── vitre_locales/       # 36 Dilli Yerelleştirme Katalogları (GNU gettext binary + anlık çevirici)
 ```
 
 ---
@@ -227,17 +240,31 @@ src/
 
 ## 11. Paketleme Mimarisi
 
-Artan Linux, `scripts/build_deb.py` aracıyla 7 modüler Debian paketine derlenir:
+Artan Linux, `scripts/build_deb.py` aracıyla **21 modüler Debian paketine** derlenir:
 
 ```
 dist/
-├── vitre-locales_1.0.0.202609-1_all.deb   # Yerelleştirme ve çeviri katalogları
-├── vitre-desktop_1.0.0.202609-1_all.deb   # Masaüstü kabuğu, pencere yöneticisi, kilit ekranı, servisler
-├── vitre-settings_1.0.0.202609-1_all.deb  # Vitre Ayarlar Kontrol Merkezi
-├── vitre-terminal_1.0.0.202609-1_all.deb  # Vitre Terminal emülatörü
-├── vitre-files_1.0.0.202609-1_all.deb     # Vitre Dosyalar dosya yöneticisi
-├── vitre-store_1.0.0.202609-1_all.deb     # Vitre Mağaza yazılım merkezi
-└── vitre-sysman_1.0.0.202609-1_all.deb    # Vitre Sistem Yöneticisi ve kaynak izleyici
+├── arvit_1.0.0.202610-1_amd64.deb         # Arvit Wayland Bileştiricisi ve görüntü sunucusu
+├── vitre-locales_1.0.0.202610-1_all.deb   # 36 dilli yerelleştirme ve çeviri katalogları
+├── vitre-desktop_1.0.0.202610-1_all.deb   # Çekirdek masaüstü kabuğu, pencere yöneticisi, servisler
+├── vitre-settings_1.0.0.202610-1_all.deb  # Vitre Ayarlar Kontrol Merkezi
+├── vitre-terminal_1.0.0.202610-1_all.deb  # Vitre Terminal emülatörü
+├── vitre-files_1.0.0.202610-1_all.deb     # Vitre Dosyalar dosya yöneticisi
+├── vitre-store_1.0.0.202610-1_all.deb     # Vitre Mağaza yazılım merkezi
+├── vitre-sysman_1.0.0.202610-1_all.deb    # Vitre Sistem Yöneticisi ve kaynak izleyici
+├── vitre-archive_1.0.0.202610-1_all.deb   # Vitre Arşiv Yöneticisi (ZIP, TAR, 7Z, RAR, ISO)
+├── vitre-quickstart_1.0.0.202610-1_all.deb # Vitre Hızlı Başlangıç ve Sistem Rehberi
+├── vitre-debinstaller_1.0.0.202610-1_all.deb # Vitre Paket Yükleyici (.deb)
+├── vitre-camera_1.0.0.202610-1_all.deb    # Vitre Kamera ve video kayıt paketi
+├── vitre-clock_1.0.0.202610-1_all.deb     # Vitre Saat Paketi (Dünya, Alarm, Kronometre, Sayaç)
+├── vitre-calculator_1.0.0.202610-1_all.deb # Vitre Hesap Makinesi (Standart ve Bilimsel)
+├── vitre-mail_1.0.0.202610-1_all.deb      # Vitre E-Posta İstemcisi (Outlook, Gmail, IMAP/SMTP)
+├── vitre-notepad_1.0.0.202610-1_all.deb   # Vitre Not Defteri ve Markdown önizleyici
+├── vitre-photos_1.0.0.202610-1_all.deb    # Vitre Fotoğraflar görüntüleyici ve düzenleyici
+├── vitre-videos_1.0.0.202610-1_all.deb    # Vitre Videolar medya oynatıcısı
+├── vitre-drivers_1.0.0.202610-1_all.deb   # Vitre Sürücü Yöneticisi ve GPU kontrol merkezi
+├── vitre-screcorder_1.0.0.202610-1_all.deb # Vitre Ekran Kaydedici ve yakalama aracı
+└── vitre-diskman_1.0.0.202610-1_all.deb   # Vitre Disk Yöneticisi ve bölümleme aracı
 ```
 
 ---

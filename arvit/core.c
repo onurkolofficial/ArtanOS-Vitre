@@ -1,12 +1,23 @@
 /*
  * core.c — Main compositor entry, helpers, focus, output management.
  */
-#define _POSIX_C_SOURCE 200112L
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 #include <getopt.h>
 #include <stdio.h>
 #include <math.h>
 #include <errno.h>
 #include <unistd.h>
+#include <string.h>
+#include <strings.h>
+#include <ctype.h>
 
 #include "arvit.h"
 
@@ -37,6 +48,7 @@ void size_view_to_output(struct arvit_view *view) {
 		}
 		wlr_xdg_toplevel_set_size(view->xdg_toplevel,
 			width, height);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
 	}
 #if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
 	else {
@@ -400,10 +412,8 @@ int main(int argc, char *argv[]) {
 		}
 		if (is_vm) {
 			wlr_log(WLR_INFO, "Arvit: VM detected via DMI/sysfs -> "
-				"forcing WLR_RENDERER=pixman, WLR_NO_HARDWARE_CURSORS=1, LIBGL_ALWAYS_SOFTWARE=1");
-			setenv("WLR_RENDERER", "pixman", 1);
+				"forcing WLR_NO_HARDWARE_CURSORS=1, WLR_RENDERER_ALLOW_SOFTWARE=1");
 			setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
-			setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
 			setenv("WLR_RENDERER_ALLOW_SOFTWARE", "1", 1);
 		}
 	}
@@ -424,7 +434,12 @@ int main(int argc, char *argv[]) {
 	}
 	server.renderer = wlr_renderer_autocreate(server.backend);
 	if (!server.renderer) {
-		wlr_log(WLR_ERROR, "Unable to create renderer");
+		wlr_log(WLR_INFO, "Arvit: Hardware GLES2 renderer failed (e.g. VM without 3D acceleration). "
+			"Falling back to Pixman software renderer...");
+		server.renderer = wlr_pixman_renderer_create();
+	}
+	if (!server.renderer) {
+		wlr_log(WLR_ERROR, "Unable to create renderer (both GLES2 and Pixman failed)");
 		wlr_backend_destroy(server.backend);
 		wl_display_destroy(server.wl_display);
 		return 1;
@@ -473,6 +488,12 @@ int main(int argc, char *argv[]) {
 	server.scene_layout =
 		wlr_scene_attach_output_layout(server.scene,
 			server.output_layout);
+
+	server.layer_background = wlr_scene_tree_create(&server.scene->tree);
+	server.layer_bottom = wlr_scene_tree_create(&server.scene->tree);
+	server.views_tree = wlr_scene_tree_create(&server.scene->tree);
+	server.layer_top = wlr_scene_tree_create(&server.scene->tree);
+	server.layer_overlay = wlr_scene_tree_create(&server.scene->tree);
 
 	wl_list_init(&server.outputs);
 	wl_list_init(&server.lock_surfaces);

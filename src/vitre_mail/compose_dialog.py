@@ -136,6 +136,7 @@ class ComposeMailDialog(QDialog):
         to_row.addWidget(self.to_input, 1)
 
         self.cc_toggle_btn = QPushButton("CC", form_frame)
+        self.cc_toggle_btn.setToolTip(_("Toggle CC"))
         self.cc_toggle_btn.setFixedSize(32, 26)
         self.cc_toggle_btn.setCursor(Qt.PointingHandCursor)
         self.cc_toggle_btn.setStyleSheet(self._toggle_btn_style())
@@ -143,6 +144,7 @@ class ComposeMailDialog(QDialog):
         to_row.addWidget(self.cc_toggle_btn)
 
         self.bcc_toggle_btn = QPushButton("BCC", form_frame)
+        self.bcc_toggle_btn.setToolTip(_("Toggle BCC"))
         self.bcc_toggle_btn.setFixedSize(36, 26)
         self.bcc_toggle_btn.setCursor(Qt.PointingHandCursor)
         self.bcc_toggle_btn.setStyleSheet(self._toggle_btn_style())
@@ -228,7 +230,7 @@ class ComposeMailDialog(QDialog):
         fmt_layout.addWidget(btn_bullet)
 
         fmt_layout.addSpacing(6)
-        btn_attach = self._create_fmt_btn("paperclip", _("Dosya Ekle"), self._add_attachment)
+        btn_attach = self._create_fmt_btn("paperclip", _("Attach File"), self._add_attachment)
         fmt_layout.addWidget(btn_attach)
 
         fmt_layout.addStretch(1)
@@ -443,7 +445,7 @@ class ComposeMailDialog(QDialog):
         cur.insertText("• ")
 
     def _add_attachment(self):
-        paths, _selected_filter = QFileDialog.getOpenFileNames(self, _("Dosya Ekle"))
+        paths, _selected_filter = QFileDialog.getOpenFileNames(self, _("Attach File"))
         if paths:
             for p in paths:
                 path_obj = Path(p)
@@ -483,6 +485,7 @@ class ComposeMailDialog(QDialog):
                 c_lay.addWidget(lbl)
 
                 del_btn = QPushButton("✕", chip)
+                del_btn.setToolTip(_("Remove attachment"))
                 del_btn.setFixedSize(16, 16)
                 del_btn.setCursor(Qt.PointingHandCursor)
                 del_btn.setStyleSheet("color: #94a3b8; font-size: 10px; border: none; background: transparent;")
@@ -503,9 +506,9 @@ class ComposeMailDialog(QDialog):
         if not self.reply_to_msg:
             return
 
-        prefix = "İlt: " if self.is_forward else "Ynt: "
+        prefix = _("Fwd: ") if self.is_forward else _("Re: ")
         subj = self.reply_to_msg.subject or ""
-        if not subj.startswith(prefix):
+        if not subj.startswith(prefix) and not subj.lower().startswith(("re:", "ynt:", "fwd:", "ilt:", "fw:")):
             subj = f"{prefix}{subj}"
         self.subject_input.setText(subj)
 
@@ -603,7 +606,7 @@ class ComposeMailDialog(QDialog):
         self.storage.save_message(msg)
         alert = QVitreAlert.information(
             parent=self,
-            title=_("Kaydedildi"),
+            title=_("Saved"),
             message=_("Message saved to drafts."),
             theme=getattr(self, "theme", None)
         )

@@ -1309,7 +1309,7 @@ class UsersView(QWidget):
             btn_pw.clicked.connect(lambda chk=False, un=u["username"], is_curr=(u["username"] == curr_username): self._open_change_password(un, is_curr))
             u_lay.addWidget(btn_pw)
 
-            if u["username"] not in ("root", "linos", curr_username):
+            if u["username"] not in ("root", "artan", curr_username):
                 btn_del = QPushButton(_("Delete"))
                 btn_del.setCursor(Qt.PointingHandCursor)
                 btn_del.setStyleSheet(f"""

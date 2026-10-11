@@ -69,6 +69,7 @@ class TestNativeAppsI18n(unittest.TestCase):
             "vitre-camera",
             "vitre-diskman",
             "vitre-debinstaller",
+            "vitre-quickstart",
         ]
 
         expected_tr_names = {
@@ -83,6 +84,7 @@ class TestNativeAppsI18n(unittest.TestCase):
             "vitre-camera": "Kamera",
             "vitre-diskman": "Disk Yöneticisi",
             "vitre-debinstaller": "Paket Yükleyici",
+            "vitre-quickstart": "Hızlı Başlangıç",
         }
 
         for app_id in target_ids:
@@ -128,6 +130,7 @@ class TestNativeAppsI18n(unittest.TestCase):
             "vitre-camera": "Camera",
             "vitre-diskman": "Disk Manager",
             "vitre-debinstaller": "Package Installer",
+            "vitre-quickstart": "Quickstart",
         }
 
         for app_id in target_ids:
@@ -170,6 +173,7 @@ class TestNativeAppsI18n(unittest.TestCase):
             ("vitre-camera.desktop", "vitre-camera", "Camera"),
             ("vitre-diskman.desktop", "vitre-diskman", "Disk Manager"),
             ("vitre-debinstaller.desktop", "vitre-debinstaller", "Package Installer"),
+            ("vitre-quickstart.desktop", "vitre-quickstart", "Quickstart"),
         ]
 
         # Initially set system language to Turkish
@@ -202,6 +206,7 @@ class TestNativeAppsI18n(unittest.TestCase):
         self.assertEqual(btn_map["vitre-camera.desktop"].text(), "Kamera")
         self.assertEqual(btn_map["vitre-diskman.desktop"].text(), "Disk Yöneticisi")
         self.assertEqual(btn_map["vitre-debinstaller.desktop"].text(), "Paket Yükleyici")
+        self.assertEqual(btn_map["vitre-quickstart.desktop"].text(), "Hızlı Başlangıç")
 
         # Switch language to English live via set_language / bus
         set_language("en")
@@ -217,6 +222,7 @@ class TestNativeAppsI18n(unittest.TestCase):
         self.assertEqual(btn_map["vitre-camera.desktop"].text(), "Camera")
         self.assertEqual(btn_map["vitre-diskman.desktop"].text(), "Disk Manager")
         self.assertEqual(btn_map["vitre-debinstaller.desktop"].text(), "Package Installer")
+        self.assertEqual(btn_map["vitre-quickstart.desktop"].text(), "Quickstart")
 
         # Switch back to Turkish live
         set_language("tr")
@@ -232,6 +238,7 @@ class TestNativeAppsI18n(unittest.TestCase):
         self.assertEqual(btn_map["vitre-camera.desktop"].text(), "Kamera")
         self.assertEqual(btn_map["vitre-diskman.desktop"].text(), "Disk Yöneticisi")
         self.assertEqual(btn_map["vitre-debinstaller.desktop"].text(), "Paket Yükleyici")
+        self.assertEqual(btn_map["vitre-quickstart.desktop"].text(), "Hızlı Başlangıç")
 
     def test_dragged_shortcuts_dynamic_language_switching(self):
         """Verifies that shortcuts added via add_shortcut_at (drag-and-drop) also update dynamically on language change."""

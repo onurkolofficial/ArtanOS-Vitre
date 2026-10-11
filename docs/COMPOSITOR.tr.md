@@ -6,7 +6,7 @@ ve animasyonlar ile oturum entegrasyonunda tam sahiplenme için.
 
 [🇬🇧 English version](COMPOSITOR.md)
 
-> **Durum: F3 tam olarak uygulandı.** `arvit/` (v0.4.0) bileştirici
+> **Durum: F3 tam olarak uygulandı.** `arvit/` (v1.0.0.202610) bileştirici
 > yönetimli açılış/kapanış opaklık animasyonları (ease-out cubic), GLES2
 > GPU bulanıklık hattı (katman yüzeyleri arkasında çoklu geçişli Gaussian
 > buzlu cam) ve uygulama başına kare bütçesi takibi (commit-aralığı EMA,

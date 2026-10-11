@@ -1102,6 +1102,18 @@ class FileOperations(QObject):
             "note": "vitre-notepad",
             "rst": "vitre-notepad",
             "deb": "vitre-debinstaller",
+            "zip": "vitre-archive",
+            "rar": "vitre-archive",
+            "7z": "vitre-archive",
+            "tar": "vitre-archive",
+            "gz": "vitre-archive",
+            "tgz": "vitre-archive",
+            "bz2": "vitre-archive",
+            "tbz": "vitre-archive",
+            "tbz2": "vitre-archive",
+            "xz": "vitre-archive",
+            "txz": "vitre-archive",
+            "iso": "vitre-archive",
         }
         if ext in DEFAULT_VITRE_EXT_MAP:
             return DEFAULT_VITRE_EXT_MAP[ext]
@@ -1253,7 +1265,7 @@ class FileOperations(QObject):
                                 break
                     except Exception:
                         pass
-                if desktop and hasattr(desktop, "open_embedded_app") and custom_target in ("vitre-photos", "vitre-notepad", "vitre-debinstaller", "vitre-videos"):
+                if desktop and hasattr(desktop, "open_embedded_app") and custom_target in ("vitre-photos", "vitre-notepad", "vitre-debinstaller", "vitre-videos", "vitre-archive"):
                     if desktop.open_embedded_app(f"{custom_target} '{p_res}'"):
                         return True
 

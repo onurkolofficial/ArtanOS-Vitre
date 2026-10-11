@@ -49,34 +49,53 @@ The Vitre Desktop Environment is designed to be **100% testable without requirin
 
 ---
 
-## 2. Automated Unit Test Suite (108 Tests)
+## 2. Automated Unit Test Suite
 
-The test suite consists of **108 automated unit tests** that validate all subsystems in under 2 minutes:
+The test suite validates all 20 native applications, shell architecture, Arvit compositor, services, bootloaders, and Debian packaging in under 2 minutes:
 
 ```bash
+# Run complete test suite with memory-optimized runner:
+make test
+# or:
+python3 scripts/run_tests.py
+# or using unittest directly:
 python3 -m unittest discover -s tests -v
-# Ran 108 tests in ~110s -> OK
 ```
 
 ---
 
 ## 3. Test Module Breakdown
 
-| Test File | Tests | Target Subsystem | Key Verifications |
-| :--- | :---: | :--- | :--- |
-| **`test_window_manager.py`** | 10 | `VitreWindowManager` | Z-ordering, active focus, dual/single panel maximize geometry, 2D drag-scrolling, edge resizing, dock minimize/restore |
-| **`test_widgets.py`** | 20 | `vitre_shell/widgets.py` | Top/Bottom panels, BrandButton (`artan`), Dock zoom, QuickTiles, StatusPill, Flyouts, OSD overlays, `SvgIconHelper` |
-| **`test_settings.py`** | 16 | `vitre_settings/` | 11 Category views, Display canvas, live theme switching, blur slider, audio controls, user settings |
-| **`test_terminal.py`** | 7 | `vitre_terminal/` | ANSI VT100 parser, cursor position, SGR styles, screen buffer, tab bar, pane splitter, 8 themes |
-| **`test_files.py`** | 7 | `vitre_files/` | Places sidebar, breadcrumb bar, grid/list view switching, MIME icons, path resolution |
-| **`test_store.py`** | 4 | `vitre_store/` | 7 Category catalogs, search indexing, asynchronous APT package manager, store cards |
-| **`test_auth_and_lock.py`** | 10 | `auth_service.py` & Lock | PAM `libpam.so.0` authentication, user enumeration, password change, `LockScreenOverlay`, `UsersView` |
-| **`test_services.py`** | 3 | Core Services | ServiceBridge lifecycle, event bus pub/sub, service imports |
-| **`test_services_and_settings.py`** | 7 | Hardware Layer | Audio, Network, Battery, Bluetooth, Brightness, Wallpaper, and SystemInfo singletons |
-| **`test_boot_splash.py`** | 4 | Plymouth Animation | `artan.plymouth`, `artan.script` syntax, 36 spinner frames, `BootSplashScreen` widget rendering |
-| **`test_grub.py`** | 7 | GRUB2 Theme & IDs | 9-slice glass slices, circular vector icons, `artan-theme.cfg`, unified BIOS/UEFI `grub.cfg`, `/etc/os-release` |
-| **`test_build.py`** | 13 | Debian Packaging | `scripts/build_deb.py`, 7 `.deb` package outputs, tar/ar archive validity, `debian/control` fields |
-| **`test_arvit.py`** | 18 | Arvit Compositor (static) | wlroots 0.18 API surface, no compositor Alt+Tab grab, no forced mode, session order, non-fatal ISO hook, Xwayland, scale/hotplug, lock/idle, crash accounting, protocol header generation |
+| Test File | Target Subsystem | Key Verifications |
+| :--- | :--- | :--- |
+| **`test_window_manager.py`** | `VitreWindowManager` | Z-ordering, active focus, dual/single panel maximize geometry, 2D drag-scrolling, edge resizing, dock minimize/restore |
+| **`test_widgets.py`** | `vitre_shell/widgets.py` | Top/Bottom panels, BrandButton (`artan`), Dock zoom, QuickTiles, StatusPill, Flyouts, OSD overlays, `SvgIconHelper` |
+| **`test_settings.py`** | `vitre_settings/` | 11 Category views, Display canvas, live theme switching, blur slider, audio controls, user settings, Turkish translation parity |
+| **`test_terminal.py`** | `vitre_terminal/` | ANSI VT100 parser, cursor position, SGR styles, screen buffer, tab bar, pane splitter, 8 themes |
+| **`test_files.py`** | `vitre_files/` | Places sidebar, breadcrumb bar, grid/list view switching, MIME icons, path resolution |
+| **`test_store.py`** | `vitre_store/` | 7 Category catalogs, search indexing, asynchronous APT package manager, store cards |
+| **`test_sysman.py`** | `vitre_sysman/` | Live CPU/RAM monitoring, process enumeration, service manager, autostart control |
+| **`test_archive.py`** | `vitre_archive/` | ZIP, TAR, 7Z, RAR extract, ISO images, AES password dialogs, QProgressDialog, context menu integration |
+| **`test_debinstaller.py`** | `vitre_debinstaller/` | Debian package (.deb) parsing, control metadata, dependency trees, status resolution, version comparison |
+| **`test_quickstart_app.py`**| `vitre_quickstart/` | Desktop tour, welcome wizard, 16 native apps launcher, help center |
+| **`test_calculator_app.py`**| `vitre_calculator/` | Standard and Scientific calculation engines, history tape, trigonometry, powers |
+| **`test_clock.py`** | `vitre_clock/` | World Clock with timezone search, multiple alarms with snooze, precision stopwatch, countdown timer |
+| **`test_camera.py`** | `vitre_camera/` | Camera viewfinder, photo capture, video recording, composition grid, camera switching |
+| **`test_mail_app.py`** | `vitre_mail/` | Outlook, Gmail, IMAP/SMTP, 3-pane layout, compose dialog, attachments |
+| **`test_notepad_app.py`** | `vitre_notepad/` | Rich text formatting, Markdown live preview, word statistics, typography |
+| **`test_photos_app.py`** | `vitre_photos/` | Sub-pixel zoom viewer, filmstrip, slideshow, EXIF inspection, cropping, filters |
+| **`test_videos_app.py`** | `vitre_videos/` | Hardware-accelerated media playback, multi-track audio & subtitles, playlists |
+| **`test_diskman.py`** | `vitre_diskman/` | Partitioning, formatting (ext4, NTFS, FAT32, Btrfs), mount management, USB flasher |
+| **`test_drivers_i18n.py`** | `vitre_drivers/` | Hardware driver installation, categorized GPU views, live telemetry |
+| **`test_screcorder_launch.py`**| `vitre_screcorder/` | Screen recorder HUD bar, area selection, screenshot capture |
+| **`test_vitre_locales.py`** | `vitre_locales/` | 36-language GNU gettext catalogs, fallback hierarchy, dynamic retranslation |
+| **`test_auth_and_lock.py`** | `auth_service.py` & Lock | PAM `libpam.so.0` authentication, user enumeration, password change, `LockScreenOverlay`, `UsersView` |
+| **`test_services.py`** | Core Services | ServiceBridge lifecycle, event bus pub/sub, service imports |
+| **`test_services_and_settings.py`** | Hardware Layer | Audio, Network, Battery, Bluetooth, Brightness, Wallpaper, and SystemInfo singletons |
+| **`test_boot_splash.py`** | Plymouth Animation | `artan.plymouth`, `artan.script` syntax, 36 spinner frames, `BootSplashScreen` widget rendering |
+| **`test_grub.py`** | GRUB2 Theme & IDs | 9-slice glass slices, circular vector icons, `artan-theme.cfg`, unified BIOS/UEFI `grub.cfg`, `/etc/os-release` |
+| **`test_build.py`** | Debian Packaging | `scripts/build_deb.py`, 21 `.deb` package outputs, tar/ar archive validity, control fields |
+| **`test_arvit.py`** | Arvit Compositor (static) | 54 static checks: wlroots 0.18 C API, blur pipeline, animations, frame budgets, security hardening, multi-GPU |
 
 ---
 
@@ -85,24 +104,30 @@ python3 -m unittest discover -s tests -v
 ### Run Full Test Suite
 
 ```bash
-# Using Makefile
+# Using Makefile (memory-optimized runner)
 make test
 
-# Or using unittest runner directly:
+# Or using fast test runner script:
+python3 scripts/run_tests.py
+
+# Or using unittest directly:
 python3 -m unittest discover -s tests -v
 ```
 
 ### Run Specific Test Modules
 
 ```bash
-# Test Window Manager & Shell Widgets:
+# Test Native Applications:
+python3 -m unittest tests/test_archive.py tests/test_debinstaller.py tests/test_quickstart_app.py -v
+
+# Test Core Shell & Window Manager:
 python3 -m unittest tests/test_window_manager.py tests/test_widgets.py -v
 
-# Test Modular Apps:
-python3 -m unittest tests/test_settings.py tests/test_terminal.py tests/test_files.py tests/test_store.py -v
+# Test Arvit Compositor:
+python3 -m unittest tests/test_arvit.py -v
 
-# Test Auth, Services & Hardware:
-python3 -m unittest tests/test_auth_and_lock.py tests/test_services_and_settings.py -v
+# Test Settings & Localization:
+python3 -m unittest tests/test_settings.py tests/test_vitre_locales.py -v
 
 # Test GRUB, Plymouth & Debian Packaging:
 python3 -m unittest tests/test_grub.py tests/test_boot_splash.py tests/test_build.py -v

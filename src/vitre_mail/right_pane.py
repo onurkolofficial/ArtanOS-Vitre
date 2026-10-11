@@ -212,6 +212,7 @@ class MailComposeView(QWidget):
         to_row.addWidget(self.to_input, 1)
 
         self.cc_toggle_btn = QPushButton("CC", form_frame)
+        self.cc_toggle_btn.setToolTip(_("Toggle CC"))
         self.cc_toggle_btn.setFixedSize(32, 26)
         self.cc_toggle_btn.setCursor(Qt.PointingHandCursor)
         self.cc_toggle_btn.setStyleSheet(self._toggle_btn_style())
@@ -219,6 +220,7 @@ class MailComposeView(QWidget):
         to_row.addWidget(self.cc_toggle_btn)
 
         self.bcc_toggle_btn = QPushButton("BCC", form_frame)
+        self.bcc_toggle_btn.setToolTip(_("Toggle BCC"))
         self.bcc_toggle_btn.setFixedSize(36, 26)
         self.bcc_toggle_btn.setCursor(Qt.PointingHandCursor)
         self.bcc_toggle_btn.setStyleSheet(self._toggle_btn_style())
@@ -304,7 +306,7 @@ class MailComposeView(QWidget):
         fmt_layout.addWidget(btn_bullet)
 
         fmt_layout.addSpacing(6)
-        btn_attach = self._create_fmt_btn("paperclip", _("Dosya Ekle"), self._add_attachment)
+        btn_attach = self._create_fmt_btn("paperclip", _("Attach File"), self._add_attachment)
         fmt_layout.addWidget(btn_attach)
 
         fmt_layout.addStretch(1)
@@ -519,7 +521,7 @@ class MailComposeView(QWidget):
         cur.insertText("• ")
 
     def _add_attachment(self):
-        paths, _selected_filter = QFileDialog.getOpenFileNames(self, _("Dosya Ekle"))
+        paths, _selected_filter = QFileDialog.getOpenFileNames(self, _("Attach File"))
         if paths:
             for p in paths:
                 path_obj = Path(p)
@@ -563,6 +565,7 @@ class MailComposeView(QWidget):
                 c_lay.addWidget(lbl)
 
                 del_btn = QPushButton("✕", chip)
+                del_btn.setToolTip(_("Remove attachment"))
                 del_btn.setFixedSize(16, 16)
                 del_btn.setCursor(Qt.PointingHandCursor)
                 del_btn.setStyleSheet("color: #94a3b8; font-size: 10px; border: none; background: transparent;")
@@ -605,9 +608,9 @@ class MailComposeView(QWidget):
                     break
 
         if reply_to_msg:
-            prefix = "İlt: " if is_forward else "Ynt: "
+            prefix = _("Fwd: ") if is_forward else _("Re: ")
             subj = reply_to_msg.subject or ""
-            if not subj.startswith(prefix):
+            if not subj.startswith(prefix) and not subj.lower().startswith(("re:", "ynt:", "fwd:", "ilt:", "fw:")):
                 subj = f"{prefix}{subj}"
             self.subject_input.setText(subj)
             self.mode_title.setText(_("Forward") if is_forward else _("Reply"))
@@ -1318,14 +1321,18 @@ class MailContentPane(QFrame):
         if not text or not self.current_message:
             return
 
+        orig_subj = self.current_message.subject or ""
+        re_prefix = _("Re: ")
+        reply_subj = orig_subj if orig_subj.lower().startswith(("re:", "ynt:")) else f"{re_prefix}{orig_subj}"
+
         reply_msg = MailMessage(
             id="",
             account_id=self.current_message.account_id,
             folder=FolderType.SENT,
-            sender_name="Ben",
+            sender_name=_("Me"),
             sender_email=self.current_message.recipient_email,
             recipient_email=self.current_message.sender_email,
-            subject=f"Ynt: {self.current_message.subject}",
+            subject=reply_subj,
             body_text=text,
             body_html=f"<p>{text}</p>",
             is_read=True,
