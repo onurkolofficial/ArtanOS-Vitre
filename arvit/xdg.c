@@ -92,6 +92,7 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&view->request_resize.link);
 	wl_list_remove(&view->request_maximize.link);
 	wl_list_remove(&view->request_fullscreen.link);
+	wl_list_remove(&view->request_minimize.link);
 	if (view->tree) {
 		wlr_scene_node_destroy(&view->tree->node);
 	}
@@ -164,16 +165,25 @@ static void xdg_toplevel_request_resize(struct wl_listener *listener,
 	begin_interactive(view, ARVIT_CURSOR_RESIZE, event->edges);
 }
 
+static void xdg_toplevel_request_minimize(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view =
+		wl_container_of(listener, view, request_minimize);
+	(void)data;
+	wlr_log(WLR_INFO, "Arvit: minimize request for %s",
+		view->xdg_toplevel->app_id ? view->xdg_toplevel->app_id : "?");
+	view_set_minimized(view, true);
+}
+
 static void xdg_toplevel_request_maximize(struct wl_listener *listener,
 		void *data) {
 	struct arvit_view *view =
 		wl_container_of(listener, view, request_maximize);
 	(void)data;
 	if (view->xdg_toplevel->requested.maximized) {
-		size_view_to_output(view);
+		view_set_maximized(view, true);
 	} else {
-		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
-		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
+		view_set_maximized(view, false);
 	}
 }
 
@@ -185,9 +195,26 @@ static void xdg_toplevel_request_fullscreen(struct wl_listener *listener,
 	wlr_log(WLR_DEBUG, "Arvit: fullscreen request (want=%d)",
 		view->xdg_toplevel->requested.fullscreen);
 	if (view->xdg_toplevel->requested.fullscreen) {
+		/* Fullscreen deliberately ignores the work area: a
+		 * fullscreen surface covers panels, matching the
+		 * xdg-shell contract. */
 		size_view_to_output(view);
 	} else {
-		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+		/* Returning from fullscreen must land on the geometry the
+		 * window had before, not an arbitrary client-chosen one. */
+		if (view->has_saved_geometry) {
+			view->x = view->saved_x;
+			view->y = view->saved_y;
+			if (view->tree) {
+				wlr_scene_node_set_position(&view->tree->node,
+					view->x, view->y);
+			}
+			wlr_xdg_toplevel_set_size(view->xdg_toplevel,
+				(uint32_t)view->saved_width,
+				(uint32_t)view->saved_height);
+		} else {
+			wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+		}
 		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
 	}
 }
@@ -218,6 +245,7 @@ void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	view->server = server;
 	view->type = ARVIT_VIEW_XDG;
 	view->xdg_toplevel = xdg_toplevel;
+	view_init_workspace(view);
 	view->tree = wlr_scene_xdg_surface_create(
 		server->views_tree ? server->views_tree : &server->scene->tree,
 		xdg_surface);
@@ -239,12 +267,15 @@ void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	wl_signal_add(&xdg_toplevel->events.request_move, &view->request_move);
 	view->request_resize.notify = xdg_toplevel_request_resize;
 	wl_signal_add(&xdg_toplevel->events.request_resize, &view->request_resize);
-	view->request_maximize.notify = xdg_toplevel_request_maximize;
+view->request_maximize.notify = xdg_toplevel_request_maximize;
 	wl_signal_add(&xdg_toplevel->events.request_maximize,
 			&view->request_maximize);
 	view->request_fullscreen.notify = xdg_toplevel_request_fullscreen;
 	wl_signal_add(&xdg_toplevel->events.request_fullscreen,
 			&view->request_fullscreen);
+	view->request_minimize.notify = xdg_toplevel_request_minimize;
+	wl_signal_add(&xdg_toplevel->events.request_minimize,
+			&view->request_minimize);
 
 	wl_list_insert(&server->views, &view->link);
 }
@@ -427,6 +458,7 @@ void server_new_xwayland_surface(struct wl_listener *listener,
 	view->type = ARVIT_VIEW_XWAYLAND;
 	view->xwayland_surface = xsurface;
 	view->override_redirect = xsurface->override_redirect;
+	view_init_workspace(view);
 	view->tree = NULL;
 
 	view->destroy.notify = xwayland_handle_destroy;

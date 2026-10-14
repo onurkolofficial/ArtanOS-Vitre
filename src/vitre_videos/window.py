@@ -29,6 +29,8 @@ from .widgets.home_view import HomeView
 from .widgets.video_view import VideoView
 from .widgets.playlist_sidebar import PlaylistSidebar
 from .widgets.info_sidebar import InfoSidebar
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class VideosContentWidget(QWidget):
@@ -278,7 +280,7 @@ class VideosContentWidget(QWidget):
         self.home_view.retranslate_ui()
 
 
-class VitreVideosWindow(QMainWindow):
+class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
     """Standalone top-level window for Vitre Videos."""
 
     def __init__(self, initial_path: Optional[Path] = None, theme=None, parent=None):
@@ -308,6 +310,9 @@ class VitreVideosWindow(QMainWindow):
         layout.addWidget(self.content_widget, 1)
 
         self._setup_shortcuts()
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _init_titlebar(self, parent_layout: QVBoxLayout):
         self.titlebar = QFrame(self)

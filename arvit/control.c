@@ -1,13 +1,29 @@
-/*
- * control.c — Runtime control interface for Arvit compositor.
+﻿/*
+ * control.c â€” Runtime control interface for Arvit compositor.
  *
  * Provides a Unix domain socket at $XDG_RUNTIME_DIR/arvit.sock
  * that accepts single-line commands from the Vitre shell for
  * runtime cursor theme reload and other dynamic changes.
  *
  * Protocol (line-based, max 512 bytes):
- *   CURSOR:<theme>:<size>   — Reload cursor theme (e.g. CURSOR:vitre_dark:28)
- *   PING                    — Responds with PONG
+ *   CURSOR:<theme>:<size>   â€” Reload cursor theme (e.g. CURSOR:vitre_dark:28)
+ *   PING                    â€” Responds with PONG
+ *   WORKSPACE:<n>           â€” Switch active workspace
+ *   WORKSPACES              â€” Active workspace + per-workspace counts
+ *   TAG:<id>:<workspace>    â€” Move a window to another workspace
+ *   MINIMIZE:<id>           â Minimize a window
+ *   RESTORE:<id>            â Restore a minimized window
+ *   TOGGLE_MIN:<id>         â Toggle a window's minimized state
+ *   WORKAREA:<x>,<y>,<w>,<h> â Usable area excluding panels/docks
+ *   BIND:<token>:<id>      â Bind a launch token to a window
+ *   BEGINMOVE:<token>      â Start an interactive window move
+ *   POS:<token>            â Current window position (x,y)
+ *   UNBIND:<token>         â Release a token
+ *   MAXIMIZE:<id>           â Maximize to the work area
+ *   RESTORE_SIZE:<id>       â Restore the pre-maximize geometry
+ *   TOGGLE_MAX:<id>         â Toggle a window's maximized state
+ *   VIEWSTATE               â€” Per-view workspace/visibility diagnostics
+ *   THUMB:<view>:<w>x<h>    — PNG window preview, length-prefixed reply
  */
 
 #ifndef _GNU_SOURCE
@@ -17,6 +33,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +49,73 @@
 
 #define CTRL_BUF_SIZE 512
 #define CTRL_SOCK_NAME "arvit.sock"
+
+/* ------------------------------------------------------------------ */
+/* Bounded formatting                                                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * snprintf() returns the length it WOULD have written. When a buffer fills
+ * up, accumulating that return value walks the offset past the end of the
+ * buffer, so the next call writes out of bounds and the remaining-size
+ * argument underflows to a huge value. Every multi-part reply in this file
+ * therefore goes through ctrl_appendf(), which clamps and never advances
+ * past the last usable byte.
+ */
+static size_t
+ctrl_appendf(char *buf, size_t cap, size_t off, const char *fmt, ...)
+{
+	if (cap == 0) {
+		return 0;
+	}
+	if (off >= cap - 1) {
+		buf[cap - 1] = '\0';
+		return cap - 1;
+	}
+
+	va_list ap;
+	va_start(ap, fmt);
+	int n = vsnprintf(buf + off, cap - off, fmt, ap);
+	va_end(ap);
+
+	if (n < 0) {
+		return off;
+	}
+	if ((size_t)n >= cap - off) {
+		return cap - 1;
+	}
+	return off + (size_t)n;
+}
+
+/* Best-effort reply write. A control client that hangs up mid-reply must
+ * never take the compositor down with it, so failures are logged at debug
+ * level and otherwise ignored (SIGPIPE is ignored in main()). */
+static void
+ctrl_write(int fd, const char *data, size_t len)
+{
+	while (len > 0) {
+		ssize_t n = write(fd, data, len);
+		if (n > 0) {
+			data += n;
+			len -= (size_t)n;
+			continue;
+		}
+		if (n < 0 && (errno == EINTR)) {
+			continue;
+		}
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			/* Peer is not draining. Replies are bounded (a few
+			 * KiB) so this only happens for a stalled client;
+			 * drop the remainder rather than stall the compositor. */
+			wlr_log(WLR_DEBUG, "control: reply buffer full, "
+				"dropping %zu bytes", len);
+		} else if (n < 0) {
+			wlr_log(WLR_DEBUG, "control: write failed: %s",
+				strerror(errno));
+		}
+		return;
+	}
+}
 
 static int
 create_listening_socket(const char *path)
@@ -199,18 +283,16 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 	/* PING / PONG */
 	if (strcmp(buf, "PING") == 0) {
 		wlr_log(WLR_INFO, "control: PONG");
-		if (client_fd >= 0) {
-			write(client_fd, "PONG\n", 5);
-		}
+		ctrl_write(client_fd, "PONG\n", 5);
 		return;
 	}
 
 	/* WINDOWS: lists all active client windows in JSON */
 	if (strcmp(buf, "WINDOWS") == 0) {
 		if (client_fd >= 0) {
-			char out[4096];
+			char out[8192];
 			size_t wlen = 0;
-			wlen += snprintf(out + wlen, sizeof(out) - wlen, "[");
+			wlen = ctrl_appendf(out, sizeof(out), wlen, "[");
 			bool first = true;
 			struct arvit_view *view;
 			wl_list_for_each(view, &server->views, link) {
@@ -242,15 +324,313 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 					if (app_id[i] == '"' || app_id[i] == '\\') esc_app[j++] = '\\';
 					esc_app[j++] = app_id[i];
 				}
-				wlen += snprintf(out + wlen, sizeof(out) - wlen,
-					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\"}",
-					first ? "" : ",", (void *)view, esc_title, esc_app);
+				wlen = ctrl_appendf(out, sizeof(out), wlen,
+					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\",\"workspace\":%d,\"minimized\":%s}",
+					first ? "" : ",", (void *)view, esc_title, esc_app,
+					view->workspace,
+					view->minimized ? "true" : "false");
 				first = false;
-				if (wlen >= sizeof(out) - 150) break;
 			}
-			wlen += snprintf(out + wlen, sizeof(out) - wlen, "]\n");
-			write(client_fd, out, wlen);
+			wlen = ctrl_appendf(out, sizeof(out), wlen, "]\n");
+			ctrl_write(client_fd, out, wlen);
 		}
+		return;
+	}
+
+	/* F5: VIEWSTATE â€” per-view workspace + scene-node visibility.
+ *
+ * Diagnostics for the class of bug where a workspace switch blanks the
+ * screen: the shell's Desktop surface must stay enabled on every workspace.
+ * A desktop view is intentionally omitted from WINDOWS (it is not a user
+ * window), so VIEWSTATE is the only way to assert its visibility.
+ */
+	if (strcmp(buf, "VIEWSTATE") == 0) {
+		if (client_fd >= 0) {
+			char out[4096];
+			size_t wlen = 0;
+			wlen += snprintf(out + wlen, sizeof(out) - wlen, "[");
+			bool first = true;
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				/* wlr_scene_node_coords() returns false when the node or any ancestor is
+			 * disabled, which is exactly the visibility question here.
+			 * It dereferences its out-params, so pass real ints. */
+				int dummy_lx = 0, dummy_ly = 0;
+				bool enabled = view->tree
+					? wlr_scene_node_coords(&view->tree->node,
+						&dummy_lx, &dummy_ly)
+					: false;
+				const char *title = "";
+				const char *app_id = "";
+				if (view->type == ARVIT_VIEW_XDG
+						&& view->xdg_toplevel) {
+					title = view->xdg_toplevel->title
+						? view->xdg_toplevel->title : "";
+					app_id = view->xdg_toplevel->app_id
+						? view->xdg_toplevel->app_id : "";
+				}
+				wlen = ctrl_appendf(out, sizeof(out), wlen,
+					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\","
+					"\"workspace\":%d,\"mapped\":%s,\"desktop\":%s,"
+					"\"enabled\":%s,\"minimized\":%s}",
+					first ? "" : ",", (void *)view, title, app_id,
+					view->workspace,
+					view->mapped ? "true" : "false",
+					view_is_desktop(view) ? "true" : "false",
+					enabled ? "true" : "false",
+					view->minimized ? "true" : "false");
+				first = false;
+			}
+			wlen = ctrl_appendf(out, sizeof(out), wlen, "]\n");
+			ctrl_write(client_fd, out, wlen);
+		}
+		return;
+	}
+
+	/* F5: WORKSPACE:<n> â€” switch the active workspace. */
+	/* F6: BIND:<token>:<id> | UNBIND:<token> | BEGINMOVE:<token> | POS:<token> */
+	if (strncmp(buf, "BIND:", 5) == 0 ||
+			strncmp(buf, "UNBIND:", 7) == 0 ||
+			strncmp(buf, "BEGINMOVE:", 10) == 0 ||
+			strncmp(buf, "POS:", 4) == 0) {
+		char token[ARVIT_MOVE_TOKEN_LEN] = {0};
+		const char *rest = strchr(buf, ':') + 1;
+
+		if (strncmp(buf, "POS:", 4) == 0) {
+			snprintf(token, sizeof(token), "%s", rest);
+		} else if (strncmp(buf, "UNBIND:", 7) == 0) {
+			snprintf(token, sizeof(token), "%s", rest);
+			move_unbind_token(server, token);
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		} else if (strncmp(buf, "BIND:", 5) == 0) {
+			char *colon = strchr(rest, ':');
+			if (!colon) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			*colon = '\0';
+			snprintf(token, sizeof(token), "%s", rest);
+			void *target_ptr = NULL;
+			if (sscanf(colon + 1, "%p", &target_ptr) != 1
+					|| !target_ptr) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view == target_ptr && view->mapped) {
+					move_bind_token(server, token, view);
+					ctrl_write(client_fd, "OK\n", 3);
+					return;
+				}
+			}
+			ctrl_write(client_fd, "ERR\n", 4);
+			return;
+		} else {
+			snprintf(token, sizeof(token), "%s", rest);
+		}
+
+		struct arvit_view *view = move_lookup_token(server, token);
+		if (!view) {
+			ctrl_write(client_fd, "ERR\n", 4);
+			return;
+		}
+		if (strncmp(buf, "POS:", 4) == 0) {
+			char out[64];
+			/* The newline is part of the frame: clients read
+			 * until they see one. */
+			int n = snprintf(out, sizeof(out), "%d,%d\n",
+				view->x, view->y);
+			ctrl_write(client_fd, out, (size_t)n);
+			return;
+		}
+		/* BEGINMOVE */
+		bool ok = move_begin(server, token);
+		ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
+		return;
+	}
+
+	/* WORKAREA:<x>,<y>,<w>,<h> — usable area excluding panels/docks.
+	 * The shell's panels are child widgets of its desktop surface, so the
+	 * compositor cannot infer them on its own. */
+	if (strncmp(buf, "WORKAREA:", 9) == 0) {
+		int x = 0, y = 0, w = 0, h = 0;
+		if (sscanf(buf + 9, "%d,%d,%d,%d", &x, &y, &w, &h) == 4) {
+			workspace_set_work_area(server, x, y, w, h);
+			ctrl_write(client_fd, "OK\n", 3);
+		} else {
+			wlr_log(WLR_ERROR,
+				"control: WORKAREA format: "
+				"WORKAREA:<x>,<y>,<width>,<height>");
+			ctrl_write(client_fd, "ERR\n", 4);
+		}
+		return;
+	}
+
+	/* MAXIMIZE:<id> | RESTORE_SIZE:<id> | TOGGLE_MAX:<id> */
+	if (strncmp(buf, "MAXIMIZE:", 9) == 0 ||
+			strncmp(buf, "RESTORE_SIZE:", 13) == 0 ||
+			strncmp(buf, "TOGGLE_MAX:", 11) == 0) {
+		bool toggle = (strncmp(buf, "TOGGLE_MAX:", 11) == 0);
+		bool maximize = toggle || (strncmp(buf, "MAXIMIZE:", 9) == 0);
+		const char *rest = strchr(buf, ':') + 1;
+
+		void *target_ptr = NULL;
+		if (sscanf(rest, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view != target_ptr || !view->mapped) {
+					continue;
+				}
+				bool ok = toggle
+					? view_toggle_maximized(view)
+					: view_set_maximized(view, maximize);
+				ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
+				return;
+			}
+		}
+		ctrl_write(client_fd, "ERR\n", 4);
+		return;
+	}
+
+	/* MINIMIZE:<id> | RESTORE:<id> | TOGGLE_MIN:<id> */
+	if (strncmp(buf, "MINIMIZE:", 9) == 0 ||
+			strncmp(buf, "RESTORE:", 8) == 0 ||
+			strncmp(buf, "TOGGLE_MIN:", 11) == 0) {
+		const char *rest;
+		bool minimize_cmd;
+		bool toggle_cmd = (strncmp(buf, "TOGGLE_MIN:", 11) == 0);
+		if (strncmp(buf, "MINIMIZE:", 9) == 0) {
+			minimize_cmd = true;
+			rest = buf + 9;
+		} else if (strncmp(buf, "RESTORE:", 8) == 0) {
+			minimize_cmd = false;
+			rest = buf + 8;
+		} else {
+			minimize_cmd = true;
+			rest = buf + 11;
+		}
+
+		void *target_ptr = NULL;
+		if (sscanf(rest, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view != target_ptr || !view->mapped) {
+					continue;
+				}
+				bool ok = toggle_cmd
+					? view_toggle_minimized(view)
+					: view_set_minimized(view, minimize_cmd);
+				ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
+				return;
+			}
+		}
+		ctrl_write(client_fd, "ERR\n", 4);
+		return;
+	}
+
+	/* F5: WORKSPACE:<n> — switch the active workspace. */
+	/* THUMB:<view_ptr>:<w>x<h> — PNG preview of a window's own buffer.
+	 *
+	 * The reply is binary and much larger than a normal line reply, so the
+	 * frame is explicitly length-prefixed: one "THUMBOK:<len>\n" header
+	 * followed by exactly <len> raw bytes. Clients must read <len> rather
+	 * than scan for a newline past the header. */
+	if (strncmp(buf, "THUMB:", 6) == 0) {
+		char *dims = strchr(buf + 6, ':');
+		void *target_ptr = NULL;
+		unsigned tw = 0, th = 0;
+		if (dims == NULL ||
+				sscanf(dims + 1, "%ux%u", &tw, &th) != 2 ||
+				sscanf(buf + 6, "%p", &target_ptr) != 1 ||
+				target_ptr == NULL) {
+			ctrl_write(client_fd, "THUMBERR\n", 9);
+			return;
+		}
+		/* Clamped so a buggy or hostile client cannot request a capture
+		 * large enough to exhaust compositor memory. */
+		if (tw == 0 || th == 0 || tw > 512 || th > 512) {
+			ctrl_write(client_fd, "THUMBERR\n", 9);
+			return;
+		}
+
+		struct arvit_view *tview = NULL, *it;
+		wl_list_for_each(it, &server->views, link) {
+			if ((void *)it == target_ptr && it->mapped) {
+				tview = it;
+				break;
+			}
+		}
+		if (tview == NULL) {
+			ctrl_write(client_fd, "THUMBERR\n", 9);
+			return;
+		}
+
+		size_t len = 0;
+		uint8_t *png = thumb_capture(server, tview, tw, th, &len);
+		if (png == NULL) {
+			/* No buffer yet, or a format the renderer cannot read
+			 * back. The dock falls back to the app icon. */
+			ctrl_write(client_fd, "THUMBERR\n", 9);
+			return;
+		}
+		char hdr[32];
+		int hn = snprintf(hdr, sizeof(hdr), "THUMBOK:%zu\n", len);
+		ctrl_write(client_fd, hdr, (size_t)hn);
+		ctrl_write(client_fd, (const char *)png, len);
+		free(png);
+		return;
+	}
+
+	if (strncmp(buf, "WORKSPACE:", 10) == 0) {
+		int ws = atoi(buf + 10);
+		int target = workspace_clamp(ws);
+		workspace_set_active(server, target);
+		ctrl_write(client_fd, "OK\n", 3);
+		return;
+	}
+
+	/* F5: WORKSPACES â€” active index plus per-workspace window counts. */
+	if (strcmp(buf, "WORKSPACES") == 0) {
+		char out[256];
+		size_t n = 0;
+		n = ctrl_appendf(out, sizeof(out), n,
+			"{\"active\":%d,\"count\":%d,\"windows\":[",
+			server->active_workspace, ARVIT_MAX_WORKSPACES);
+		for (int ws = 0; ws < ARVIT_MAX_WORKSPACES; ws++) {
+			n = ctrl_appendf(out, sizeof(out), n, "%s%d",
+				ws ? "," : "", workspace_view_count(server, ws));
+		}
+		n = ctrl_appendf(out, sizeof(out), n, "]}\n");
+		ctrl_write(client_fd, out, n);
+		return;
+	}
+
+	/* F5: TAG:<id>:<workspace> â€” move a view to another workspace. */
+	if (strncmp(buf, "TAG:", 4) == 0) {
+		char *rest = buf + 4;
+		char *colon = strchr(rest, ':');
+		if (!colon) {
+			wlr_log(WLR_ERROR,
+				"control: TAG format: TAG:<id>:<workspace>");
+			ctrl_write(client_fd, "ERR\n", 4);
+			return;
+		}
+		*colon = '\0';
+		void *target_ptr = NULL;
+		int ws = atoi(colon + 1);
+		if (sscanf(rest, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view == target_ptr && view->mapped) {
+					workspace_move_view(server, view, ws);
+					ctrl_write(client_fd, "OK\n", 3);
+					return;
+				}
+			}
+		}
+		ctrl_write(client_fd, "ERR\n", 4);
 		return;
 	}
 
@@ -263,12 +643,12 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 			wl_list_for_each(view, &server->views, link) {
 				if ((void *)view == target_ptr && view->mapped) {
 					focus_view(view, view_surface(view));
-					if (client_fd >= 0) write(client_fd, "OK\n", 3);
+					ctrl_write(client_fd, "OK\n", 3);
 					return;
 				}
 			}
 		}
-		if (client_fd >= 0) write(client_fd, "ERR\n", 4);
+		ctrl_write(client_fd, "ERR\n", 4);
 		return;
 	}
 
@@ -288,12 +668,12 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 						wlr_xwayland_surface_close(view->xwayland_surface);
 					}
 #endif
-					if (client_fd >= 0) write(client_fd, "OK\n", 3);
+					ctrl_write(client_fd, "OK\n", 3);
 					return;
 				}
 			}
 		}
-		if (client_fd >= 0) write(client_fd, "ERR\n", 4);
+		ctrl_write(client_fd, "ERR\n", 4);
 		return;
 	}
 
@@ -329,29 +709,159 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 /* Event source callbacks (integrated into Wayland event loop)          */
 /* ------------------------------------------------------------------ */
 
+/*
+ * Client connections are tracked individually instead of being served by a
+ * single read-and-close. A previous implementation read once and closed:
+ *
+ *   - A command split across two TCP/Unix segments was truncated, so the
+ *     tail was parsed as garbage ("unknown command") or silently dropped.
+ *   - read() returning EAGAIN (the peer had connected but not yet written)
+ *     was indistinguishable from EOF, so the connection was dropped before
+ *     the command ever arrived.
+ *   - The reply was written to a socket the peer had already closed, which
+ *     raised SIGPIPE and took the whole compositor down.
+ *
+ * Now each connection keeps a line buffer and is closed only on EOF, error
+ * or hangup. SIGPIPE is ignored in main(), so ctrl_write() can never kill us.
+ */
+
+static void control_conn_destroy(struct arvit_control_conn *conn) {
+	if (!conn) {
+		return;
+	}
+	if (conn->source) {
+		wl_event_source_remove(conn->source);
+		conn->source = NULL;
+	}
+	if (conn->fd >= 0) {
+		close(conn->fd);
+		conn->fd = -1;
+	}
+	wl_list_remove(&conn->link);
+	free(conn);
+}
+
 static int
-control_fd_handler(int fd, uint32_t mask, void *data)
+control_conn_handler(int fd, uint32_t mask, void *data)
+{
+	struct arvit_control_conn *conn = data;
+	struct arvit_server *server = conn->server;
+
+	if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
+		control_conn_destroy(conn);
+		return 0;
+	}
+
+	if (mask & WL_EVENT_READABLE) {
+		for (;;) {
+			if (conn->len + 1 >= sizeof(conn->buf)) {
+				/* Overlong line without a newline: drop the
+				 * connection rather than desynchronise the
+				 * stream. */
+				wlr_log(WLR_DEBUG,
+					"control: oversized command, dropping client");
+				control_conn_destroy(conn);
+				return 0;
+			}
+
+			ssize_t n = read(fd, conn->buf + conn->len,
+				sizeof(conn->buf) - conn->len - 1);
+			if (n == 0) {
+				/* Peer closed. Flush any complete trailing
+				 * line, then drop the connection. */
+				if (conn->len > 0) {
+					conn->buf[conn->len] = '\0';
+					handle_command(server, conn->buf, fd);
+				}
+				control_conn_destroy(conn);
+				return 0;
+			}
+			if (n < 0) {
+				if (errno == EINTR) {
+					continue;
+				}
+				if (errno == EAGAIN || errno == EWOULDBLOCK) {
+					/* Nothing more buffered right now. */
+					break;
+				}
+				control_conn_destroy(conn);
+				return 0;
+			}
+
+			conn->len += (size_t)n;
+			conn->buf[conn->len] = '\0';
+
+			/* Dispatch every complete line that arrived. */
+			char *start = conn->buf;
+			char *nl;
+			while ((nl = strchr(start, '\n')) != NULL) {
+				*nl = '\0';
+				handle_command(server, start, fd);
+				start = nl + 1;
+			}
+			size_t remaining = strlen(start);
+			if (remaining > 0 && start != conn->buf) {
+				memmove(conn->buf, start, remaining);
+			}
+			conn->len = remaining;
+			conn->buf[conn->len] = '\0';
+
+			if ((size_t)n < sizeof(conn->buf) - conn->len - 1) {
+				/* Short read: the peer has nothing more for
+				 * now. Wait for the next readable event. */
+				break;
+			}
+		}
+	}
+
+	return 0;
+}
+
+static int
+control_accept_handler(int fd, uint32_t mask, void *data)
 {
 	struct arvit_server *server = data;
 
-	if (mask & WL_EVENT_READABLE) {
+	if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
+		return 0;
+	}
+	if (!(mask & WL_EVENT_READABLE)) {
+		return 0;
+	}
+
+	for (;;) {
 		int client_fd = accept4(fd, NULL, NULL,
 			SOCK_NONBLOCK | SOCK_CLOEXEC);
 		if (client_fd < 0) {
-			return WL_EVENT_READABLE;
+			if (errno == EINTR) {
+				continue;
+			}
+			/* EAGAIN: connection queue drained. */
+			break;
 		}
 
-		char buf[CTRL_BUF_SIZE];
-		ssize_t n = read(client_fd, buf, sizeof(buf) - 1);
-		if (n > 0) {
-			buf[n] = '\0';
-			handle_command(server, buf, client_fd);
+		struct arvit_control_conn *conn =
+			calloc(1, sizeof(*conn));
+		if (!conn) {
+			close(client_fd);
+			break;
 		}
+		conn->server = server;
+		conn->fd = client_fd;
+		conn->len = 0;
+		conn->buf[0] = '\0';
+		wl_list_insert(&server->control_conns, &conn->link);
 
-		close(client_fd);
+		conn->source = wl_event_loop_add_fd(
+			wl_display_get_event_loop(server->wl_display),
+			client_fd, WL_EVENT_READABLE, control_conn_handler, conn);
+		if (!conn->source) {
+			control_conn_destroy(conn);
+			break;
+		}
 	}
 
-	return WL_EVENT_READABLE;
+	return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -363,6 +873,13 @@ static char ctrl_path[512];
 int
 control_init(struct arvit_server *server, struct wl_event_loop *loop)
 {
+	wl_list_init(&server->control_conns);
+
+	if (!getenv("XDG_RUNTIME_DIR")) {
+		wlr_log(WLR_ERROR, "control: XDG_RUNTIME_DIR is unset, "
+			"falling back to /tmp for %s", CTRL_SOCK_NAME);
+	}
+
 	const char *runtime = getenv("XDG_RUNTIME_DIR");
 	if (!runtime) {
 		runtime = "/tmp";
@@ -378,14 +895,18 @@ control_init(struct arvit_server *server, struct wl_event_loop *loop)
 	}
 
 	server->control_source = wl_event_loop_add_fd(loop, fd,
-		WL_EVENT_READABLE, control_fd_handler, server);
+		WL_EVENT_READABLE, control_accept_handler, server);
 
-	return 0;
+	return server->control_source ? 0 : -1;
 }
 
 void
 control_finish(struct arvit_server *server)
 {
+	struct arvit_control_conn *conn, *tmp;
+	wl_list_for_each_safe(conn, tmp, &server->control_conns, link) {
+		control_conn_destroy(conn);
+	}
 	if (server->control_source) {
 		wl_event_source_remove(server->control_source);
 		server->control_source = NULL;

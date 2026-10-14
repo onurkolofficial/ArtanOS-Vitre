@@ -16,6 +16,7 @@ import sys
 import ctypes
 import time
 import random
+from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Union, List
 
@@ -144,6 +145,31 @@ class SharedBlurProvider:
     _last_mtime: float = 0.0
     _last_check_time: float = 0.0
 
+    # Bumped whenever the source blurred pixmap changes, so cached slices
+    # from a previous wallpaper/intensity are discarded.
+    _generation: int = 0
+
+    # LRU of already-sliced backdrops. Slicing the shared cache costs
+    # ~15 ms because it copies out of a multi-megapixel pixmap; a window
+    # repaints far more often than it moves.
+    _slice_cache: "OrderedDict[tuple, QPixmap]" = OrderedDict()
+    _slice_cache_max: int = 24
+
+    @classmethod
+    def _store_slice(cls, key, pixmap: QPixmap) -> None:
+        cls._slice_cache[key] = pixmap
+        cls._slice_cache.move_to_end(key)
+        while len(cls._slice_cache) > cls._slice_cache_max:
+            try:
+                cls._slice_cache.popitem(last=False)
+            except Exception:
+                break
+
+    @classmethod
+    def invalidate_slices(cls) -> None:
+        """Drops cached slices after a wallpaper/intensity change."""
+        cls._slice_cache.clear()
+
     @classmethod
     def get_cache_file(cls) -> Path:
         if sys.platform != "win32":
@@ -215,6 +241,9 @@ class SharedBlurProvider:
         cls._cached_wallpaper_path = resolved_wp
         cls._cached_intensity = intensity
         cls._last_check_time = time.time()
+        # New source pixels: every cached slice is stale.
+        cls._generation += 1
+        cls.invalidate_slices()
 
         try:
             cache_path = cls.get_cache_file()
@@ -302,6 +331,9 @@ class SharedBlurProvider:
                         cls._cached_intensity = current_intensity
                         cls._last_mtime = mtime
                         cls._last_check_time = time.time()
+                        # Another process (the shell) republished the cache.
+                        cls._generation += 1
+                        cls.invalidate_slices()
             except Exception:
                 pass
 
@@ -400,6 +432,20 @@ class SharedBlurProvider:
         if ix1 <= ix0 or iy1 <= iy0:
             return None
 
+        # Slicing a 3K-wide pixmap costs ~15 ms (copy + smooth scale), which
+        # caps a window's repaint rate at ~50 fps. Windows repaint often at an
+        # unchanged geometry (hover, focus, cursor changes), so cache the
+        # slice. The key includes the source generation so a wallpaper or
+        # intensity change invalidates it.
+        gen = cls._generation
+        key = (lx, ly, gw, gh, screen_geo.x(), screen_geo.y(), sw, sh, gen)
+        cached = cls._slice_cache.get(key)
+        if cached is not None and not cached.isNull():
+            # Refresh LRU position.
+            del cls._slice_cache[key]
+            cls._slice_cache[key] = cached
+            return cached
+
         crop = pm.copy(ix0, iy0, ix1 - ix0, iy1 - iy0)
         if crop.isNull():
             return None
@@ -409,6 +455,7 @@ class SharedBlurProvider:
         if ix0 == sx and iy0 == sy and (ix1 - ix0) == sw_pm and (iy1 - iy0) == sh_pm:
             if crop.size() != global_geo.size():
                 crop = crop.scaled(global_geo.size(), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            cls._store_slice(key, crop)
             return crop
 
         # Partial visibility (window straddles screen edge): compose an
@@ -430,6 +477,7 @@ class SharedBlurProvider:
                 p.drawPixmap(dest_rect, crop)
             finally:
                 p.end()
+            cls._store_slice(key, target)
             return target
         except Exception:
             # Last resort: return visible part scaled (better than nothing).

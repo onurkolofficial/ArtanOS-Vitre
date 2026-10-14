@@ -29,6 +29,8 @@ from src.vitre_sysman.widgets.processes_view import ProcessesView
 from src.vitre_sysman.widgets.system_view import SystemPerformanceView
 from src.vitre_sysman.widgets.services_view import ServicesView
 from src.vitre_sysman.widgets.startup_view import StartupView
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class SysmanContentWidget(QWidget):
@@ -680,7 +682,7 @@ class _SysmanStandaloneTitleBar(QFrame):
             event.accept()
 
 
-class VitreSysmanWindow(QMainWindow):
+class VitreSysmanWindow(FrostedGlassMixin, QMainWindow):
     """
     Standalone Application Window for Vitre System Manager with acrylic glass backdrop.
     """
@@ -714,6 +716,9 @@ class VitreSysmanWindow(QMainWindow):
             self.content_widget._inject_into_titlebar(self.titlebar)
         except Exception:
             pass
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _toggle_maximize(self):
         try:
@@ -729,19 +734,6 @@ class VitreSysmanWindow(QMainWindow):
         except Exception:
             pass
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        corner_r = 0 if self._is_maximized else 12
-        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=QColor(15, 23, 42, 230),
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=True
-        )
 
     def showEvent(self, event):
         super().showEvent(event)

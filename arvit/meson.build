@@ -114,7 +114,8 @@ if have_gles2
 endif
 
 arvit_sources = ['core.c', 'input.c', 'xdg.c', 'layer.c', 'lock.c',
-                 'anim.c', 'gpu.c', 'deco.c', 'control.c']
+                 'anim.c', 'gpu.c', 'deco.c', 'control.c', 'workspace.c',
+                 'move.c', 'state.c', 'thumb.c']
 if have_gles2
   arvit_sources += ['blur.c']
 endif

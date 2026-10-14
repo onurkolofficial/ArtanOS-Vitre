@@ -28,6 +28,8 @@ from .right_pane import MailContentPane
 from .compose_dialog import ComposeMailDialog
 from .account_dialog import AddAccountDialog, ManageAccountsDialog
 from .tray import VitreMailTrayIcon
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class MailContentWidget(QWidget):
@@ -302,7 +304,7 @@ class VitreMailTitleBar(QFrame):
             self.win._toggle_maximize()
 
 
-class VitreMailWindow(QMainWindow):
+class VitreMailWindow(FrostedGlassMixin, QMainWindow):
     """
     Top-level standalone application window for Vitre Mail.
     Renders with frameless frosted glass acrylic styling,
@@ -356,6 +358,9 @@ class VitreMailWindow(QMainWindow):
             self.hide()
         else:
             self.show()
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def closeEvent(self, event: QCloseEvent):
         """
@@ -400,33 +405,6 @@ class VitreMailWindow(QMainWindow):
             self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_restore", color="#cbd5e1", size=12))
         self.update()
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        try:
-            from src.vitre_shell.core.config import config
-            blur_on = bool(config.get("theme.blurEnabled", True))
-            mode = config.get("theme.mode", "dark")
-        except Exception:
-            blur_on = True
-            mode = "dark"
-
-        if mode == "light":
-            tint = QColor(245, 247, 250, 190)
-            border_col = QColor(0, 0, 0, 35) if not self._is_maximized else QColor(0, 0, 0, 0)
-        else:
-            tint = QColor(15, 20, 30, 180)
-            border_col = QColor(56, 189, 248, 60) if not self._is_maximized else QColor(0, 0, 0, 0)
-
-        corner_r = 0 if self._is_maximized else 10
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=tint,
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=blur_on
-        )
 
 
 def create_mail_widget(theme=None) -> MailContentWidget:

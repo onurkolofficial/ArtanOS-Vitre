@@ -22,6 +22,8 @@ from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.qvitre.menu import QVitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 from src.vitre_shell.services.auth_service import is_running_as_admin
 from src.vitre_files.file_model import FileSystemService, FileInfo, ViewMode, SortField, SortOrder, IconSize
 from src.vitre_files.tab_bar import FilesTabBar
@@ -154,7 +156,7 @@ class FilesContentWidget(QWidget):
             sh.setPixmap(SvgIconHelper.pixmap("shield", "#ffffff", 13))
             sh.setFixedSize(13, 13)
             b_layout.addWidget(sh)
-            lbl = QLabel(_("Administrator Mode — Running with root privileges"), admin_banner)
+            lbl = QLabel(_("Administrator Mode â€” Running with root privileges"), admin_banner)
             lbl.setStyleSheet("color: #ffffff; font-weight: 600; font-size: 11px; background: transparent; border: none;")
             b_layout.addWidget(lbl)
             b_layout.addStretch(1)
@@ -918,7 +920,7 @@ class FilesContentWidget(QWidget):
                 try:
                     cur = self.service.current_path.resolve() if self.service else None
                     desk = (Path.home() / "Desktop").resolve()
-                    desk_tr = (Path.home() / "Masaüstü").resolve()
+                    desk_tr = (Path.home() / "MasaÃ¼stÃ¼").resolve()
                     if cur and cur in (desk, desk_tr):
                         is_desktop = True
                 except Exception:
@@ -1631,7 +1633,7 @@ class FilesTitleBar(QFrame):
         self.mouseDoubleClickEvent(event)
 
 
-class VitreFilesWindow(QMainWindow):
+class VitreFilesWindow(FrostedGlassMixin, QMainWindow):
     """
     Standalone Application Window for Vitre Files with acrylic glass backdrop and unified header.
     """
@@ -1652,6 +1654,8 @@ class VitreFilesWindow(QMainWindow):
         self.central_container.setObjectName("filesCentralContainer")
         self.central_container.setStyleSheet("QWidget#filesCentralContainer { background: transparent; }")
         self.setCentralWidget(self.central_container)
+        # Shared QVitre frosted backdrop (paintEvent comes from the mixin).
+        self.init_frosted_glass()
 
         self.root_layout = QVBoxLayout(self.central_container)
         self.root_layout.setContentsMargins(0, 0, 0, 0)
@@ -1659,6 +1663,9 @@ class VitreFilesWindow(QMainWindow):
 
         # 1. Custom Frameless Titlebar with Tabs
         self.titlebar = FilesTitleBar(self, self.central_container)
+        # Title-bar drag is handed to the compositor (see window_move.py):
+        # QWidget.move() is a no-op on Wayland.
+        install_titlebar_drag(self.titlebar)
         titlebar_layout = QHBoxLayout(self.titlebar)
         titlebar_layout.setContentsMargins(8, 0, 8, 0)
         titlebar_layout.setSpacing(6)
@@ -1679,7 +1686,7 @@ class VitreFilesWindow(QMainWindow):
         self.content_widget.tab_bar.set_window_handler(self.titlebar)
         titlebar_layout.addWidget(self.content_widget.tab_bar, 1)
 
-        # Window Controls (—, □, ✕)
+        # Window Controls (â€”, â–¡, âœ•)
         btn_style = """
             QPushButton {
                 background: rgba(255, 255, 255, 0.06);
@@ -1804,20 +1811,30 @@ class VitreFilesWindow(QMainWindow):
         if hasattr(self, "content_widget") and hasattr(self.content_widget, "retranslate_ui"):
             self.content_widget.retranslate_ui(*args)
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        corner_r = 0 if self._is_maximized else 10
-        border_col = QColor(255, 255, 255, 30) if not self._is_maximized else QColor(0, 0, 0, 0)
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=QColor(15, 23, 42, 230),
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=True
-        )
-
     def showEvent(self, event):
         super().showEvent(event)
         enable_window_blur(self, "vitre-files")
+
+    def _frosted_is_maximized(self) -> bool:
+        # The app tracks maximize itself so it can animate the restore, and so
+        # a maximized window can drop its rounded corners.
+        return bool(getattr(self, "_is_maximized", False))
+
+    def _frosted_palette(self):
+        # Files keeps its own header styling, but the backdrop matches the
+        # embedded QVitre window so both look like the same desktop.
+        return super()._frosted_palette()
+
+    def _frosted_global_pos(self):
+        """Top-left corner in real screen coordinates.
+
+        Qt keeps reporting the position the window was first shown at,
+        because Wayland clients never learn where the compositor put them.
+        """
+        pos = self.mapToGlobal(QPoint(0, 0))
+        try:
+            from src.vitre_shell.core.window_move import position_offset
+            dx, dy = position_offset()
+            return QPoint(pos.x() + dx, pos.y() + dy)
+        except Exception:
+            return pos

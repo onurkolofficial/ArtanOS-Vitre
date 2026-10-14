@@ -25,6 +25,8 @@ from src.vitre_camera.widgets.viewfinder import CameraViewfinder
 from src.vitre_camera.widgets.top_bar import CameraTopBar
 from src.vitre_camera.widgets.controls_bar import CameraControlsBar
 from src.vitre_camera.widgets.settings_dialog import CameraSettingsDialog
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class VitreCameraContentWidget(QWidget):
@@ -267,7 +269,7 @@ class _CameraTitleBar(QWidget):
         e.accept()
 
 
-class VitreCameraWindow(QMainWindow):
+class VitreCameraWindow(FrostedGlassMixin, QMainWindow):
     """Standalone window hosting _CameraTitleBar and VitreCameraContentWidget."""
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -278,16 +280,15 @@ class VitreCameraWindow(QMainWindow):
         self.setMinimumSize(480, 420)
 
         self._init_ui()
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "title_bar", None))
 
     def _init_ui(self):
         central = QWidget(self)
         central.setObjectName("cameraCentralWidget")
         central.setStyleSheet("""
-            QWidget#cameraCentralWidget {
-                background: rgba(15, 23, 42, 0.94);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 12px;
-            }
+            QWidget#cameraCentralWidget { background: transparent; }
         """)
 
         layout = QVBoxLayout(central)

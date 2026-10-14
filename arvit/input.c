@@ -1,5 +1,5 @@
-/*
- * input.c — Keyboard, pointer, cursor, and seat handling.
+﻿/*
+ * input.c â€” Keyboard, pointer, cursor, and seat handling.
  */
 #include "arvit.h"
 
@@ -237,6 +237,11 @@ static struct arvit_view *desktop_view_at(struct arvit_server *server,
 		double *sx, double *sy) {
 	struct arvit_view *view;
 	wl_list_for_each(view, &server->views, link) {
+		/* Hit-testing bypasses the scene graph, so views hidden on
+		 * another workspace must be skipped explicitly. */
+		if (!view_is_visible(view)) {
+			continue;
+		}
 		if (view_at(view, lx, ly, surface, sx, sy)) {
 			return view;
 		}
@@ -580,6 +585,9 @@ void server_cursor_touch_down(struct wl_listener *listener, void *data) {
 	if (!surface) {
 		struct arvit_view *view;
 		wl_list_for_each(view, &server->views, link) {
+			if (!view_is_visible(view)) {
+				continue;
+			}
 			if (view_at_touch(view, lx, ly, &surface, &sx, &sy)) {
 				break;
 			}
@@ -615,6 +623,9 @@ void server_cursor_touch_motion(struct wl_listener *listener, void *data) {
 
 	struct arvit_view *view;
 	wl_list_for_each(view, &server->views, link) {
+		if (!view_is_visible(view)) {
+			continue;
+		}
 		if (view_at_touch(view, lx, ly, &surface, &sx, &sy)) {
 			break;
 		}

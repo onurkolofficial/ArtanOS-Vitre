@@ -22,6 +22,8 @@ from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent, QIc
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 from src.vitre_shell.services.cursor_service import cursor_service
 
 from .calc_engine import CalcEngine, CalcMode, AngleMode
@@ -484,30 +486,18 @@ class _CalculatorTitleBar(QWidget):
         """)
 
     def mousePressEvent(self, e):
+        # The drag is driven by the compositor: on Wayland QWidget.move() is a
+        # no-op, so moving the window ourselves never worked.
         if e.button() == Qt.LeftButton:
-            self._drag_pos = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
             e.accept()
         else:
             super().mousePressEvent(e)
-
-    def mouseMoveEvent(self, e):
-        if self._drag_pos is not None and (e.buttons() & Qt.LeftButton):
-            cur = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
-            self.window.move(self.window.pos() + (cur - self._drag_pos))
-            self._drag_pos = cur
-            e.accept()
-        else:
-            super().mouseMoveEvent(e)
-
-    def mouseReleaseEvent(self, e):
-        self._drag_pos = None
-        e.accept()
 
 
 # =============================================================================
 # Standalone Frameless Window
 # =============================================================================
-class VitreCalculatorWindow(QMainWindow):
+class VitreCalculatorWindow(FrostedGlassMixin, QMainWindow):
     """
     Standalone desktop window hosting _CalculatorTitleBar and CalculatorContentWidget.
     """
@@ -520,15 +510,18 @@ class VitreCalculatorWindow(QMainWindow):
         self.setMinimumSize(320, 480)
 
         self._init_ui()
+        self.init_frosted_glass()
+        # Title-bar drag is handed to the compositor (see window_move.py).
+        install_titlebar_drag(self.titlebar)
 
     def _init_ui(self):
         central = QWidget(self)
         central.setObjectName("calcCentralWidget")
+        # Must stay transparent: the frosted backdrop is painted by the
+        # window, an opaque fill here would hide it.
         central.setStyleSheet("""
             QWidget#calcCentralWidget {
-                background: rgba(15, 23, 42, 0.94);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 12px;
+                background: transparent;
             }
         """)
 

@@ -38,16 +38,25 @@ class WallpaperLayer(QLabel):
     def _rescale(self):
         if not self._path:
             return
-        pm = QPixmap(self._path)
-        if pm.isNull():
-            return
-        self._pixmap = pm
-        w = max(self.width(), 320)
-        h = max(self.height(), 240)
-        scaled = pm.scaled(
-            QSize(w, h), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
-        )
-        self.setPixmap(scaled)
+        try:
+            pm = QPixmap(self._path)
+            if pm.isNull():
+                return
+            self._pixmap = pm
+            w = max(self.width(), 320)
+            h = max(self.height(), 240)
+            scaled = pm.scaled(
+                QSize(w, h), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
+            )
+            # Center-crop to exact widget dimensions to prevent oversized
+            # pixmaps that VirtualBox's limited graphics driver may fail to render
+            if scaled.width() > w or scaled.height() > h:
+                crop_x = max(0, (scaled.width() - w) // 2)
+                crop_y = max(0, (scaled.height() - h) // 2)
+                scaled = scaled.copy(crop_x, crop_y, w, h)
+            self.setPixmap(scaled)
+        except Exception:
+            pass
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

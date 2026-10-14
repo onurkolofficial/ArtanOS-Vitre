@@ -53,17 +53,30 @@ class WorkspaceBar(QFrame):
         self.theme = theme
         self.setObjectName("workspaceBar")
         try:
-            from src.vitre_shell.core.config import config
-            self._active_ws = int(config.get("workspaces.active", 0))
+            from src.vitre_shell.services.workspace_service import workspace_service
+            active = workspace_service.active()
         except Exception:
-            self._active_ws = 0
+            active = None
+        if active is None:
+            try:
+                from src.vitre_shell.core.config import config
+                active = int(config.get("workspaces.active", 0))
+            except Exception:
+                active = 0
+        self._active_ws = active
         self.buttons = []
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(3, 3, 3, 3)
         layout.setSpacing(4)
 
-        for i in range(4):
+        try:
+            from src.vitre_shell.services.workspace_service import workspace_service
+            indices = list(workspace_service.indices())
+        except Exception:
+            indices = list(range(4))
+
+        for i in indices:
             btn = QPushButton(str(i + 1))
             btn.setCursor(QCursor(Qt.PointingHandCursor))
             btn.clicked.connect(lambda _=False, idx=i: self.set_workspace(idx))
@@ -73,6 +86,15 @@ class WorkspaceBar(QFrame):
         self._refresh()
 
     def set_workspace(self, idx: int):
+        # The compositor is authoritative: the bar only reflects the request
+        # optimistically; workspace_changed fans out to the real switch.
+        try:
+            from src.vitre_shell.services.workspace_service import workspace_service
+            idx = workspace_service.clamp(idx)
+        except Exception:
+            idx = max(0, idx)
+        if not (0 <= idx < len(self.buttons)):
+            return
         if self._active_ws != idx:
             self._active_ws = idx
             self.workspace_changed.emit(idx)

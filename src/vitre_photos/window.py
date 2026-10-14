@@ -22,6 +22,8 @@ from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 from .backend.image_engine import ImageEngine, MarkupItem
 from .backend.gallery_loader import GalleryLoader, SUPPORTED_EXTENSIONS
@@ -612,7 +614,7 @@ class _PhotosTitleBar(QFrame):
             e.accept()
 
 
-class VitrePhotosWindow(QMainWindow):
+class VitrePhotosWindow(FrostedGlassMixin, QMainWindow):
     """Standalone window housing the custom titlebar and PhotosContentWidget."""
     def __init__(self, initial_path: Optional[Path] = None, parent=None):
         super().__init__(parent)
@@ -628,16 +630,15 @@ class VitrePhotosWindow(QMainWindow):
 
         self._init_ui(initial_path)
         self._setup_shortcuts()
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _init_ui(self, initial_path: Optional[Path]):
         central = QWidget(self)
         central.setObjectName("photosCentralWidget")
         central.setStyleSheet("""
-            QWidget#photosCentralWidget {
-                background: rgba(10, 15, 26, 0.94);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 10px;
-            }
+            QWidget#photosCentralWidget { background: transparent; }
         """)
 
         layout = QVBoxLayout(central)

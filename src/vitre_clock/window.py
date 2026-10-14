@@ -17,6 +17,8 @@ from PySide6.QtGui import QCursor, QIcon, QMouseEvent
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 from .widgets.clock_view import ClockViewWidget
 from .widgets.alarm_view import AlarmViewWidget
@@ -273,7 +275,7 @@ class _ClockTitleBar(QWidget):
         e.accept()
 
 
-class VitreClockWindow(QMainWindow):
+class VitreClockWindow(FrostedGlassMixin, QMainWindow):
     """Standalone desktop window hosting _ClockTitleBar and ClockContentWidget."""
 
     def __init__(self, initial_tab: str = "clock", parent=None):
@@ -287,16 +289,15 @@ class VitreClockWindow(QMainWindow):
         self._init_ui()
         if initial_tab and initial_tab != "clock":
             self.content_widget.set_tab(initial_tab)
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "title_bar", None))
 
     def _init_ui(self):
         central = QWidget(self)
         central.setObjectName("clockCentralWidget")
         central.setStyleSheet("""
-            QWidget#clockCentralWidget {
-                background: rgba(15, 23, 42, 0.94);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 12px;
-            }
+            QWidget#clockCentralWidget { background: transparent; }
         """)
 
         layout = QVBoxLayout(central)

@@ -28,6 +28,8 @@ from src.vitre_quickstart.data import (
     get_nav_categories, get_native_apps, get_keyboard_shortcuts,
     get_desktop_tour_topics, get_faqs, get_diagnostic_commands
 )
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class QuickstartContentWidget(QWidget):
@@ -1768,7 +1770,7 @@ class VitreQuickstartTitleBar(QWidget):
             self.win._toggle_maximize()
 
 
-class VitreQuickstartWindow(QMainWindow):
+class VitreQuickstartWindow(FrostedGlassMixin, QMainWindow):
     """
     Top-level standalone application window for Vitre Quickstart.
     Renders with frameless frosted glass acrylic styling.
@@ -1797,6 +1799,9 @@ class VitreQuickstartWindow(QMainWindow):
 
         self.content_widget = QuickstartContentWidget(start_topic=start_topic, parent=self)
         central_layout.addWidget(self.content_widget, 1)
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     # Compatibility properties and helpers delegating to content_widget
     @property
@@ -1871,33 +1876,6 @@ class VitreQuickstartWindow(QMainWindow):
             self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_restore", color="#94a3b8", size=12))
         self.update()
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        try:
-            from src.vitre_shell.core.config import config
-            blur_on = bool(config.get("theme.blurEnabled", True))
-            mode = config.get("theme.mode", "dark")
-        except Exception:
-            blur_on = True
-            mode = "dark"
-
-        if mode == "light":
-            tint = QColor(245, 247, 250, 200)
-            border_col = QColor(0, 0, 0, 35) if not self._is_maximized else QColor(0, 0, 0, 0)
-        else:
-            tint = QColor(9, 14, 23, 220)
-            border_col = QColor(56, 189, 248, 60) if not self._is_maximized else QColor(0, 0, 0, 0)
-
-        corner_r = 0 if self._is_maximized else 10
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=tint,
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=blur_on
-        )
 
 
 def create_quickstart_widget(start_topic: str = "welcome", theme=None) -> QuickstartContentWidget:

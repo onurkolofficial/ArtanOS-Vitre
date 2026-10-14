@@ -27,6 +27,8 @@ from .toolbar import NotepadToolbar
 from .find_replace import FindReplaceBar
 from .status_bar import NotepadStatusBar
 from .recent_manager import RecentManager
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class NotepadContentWidget(QWidget):
@@ -640,7 +642,7 @@ class _NotepadTitleBar(QFrame):
             e.accept()
 
 
-class VitreNotepadWindow(QMainWindow):
+class VitreNotepadWindow(FrostedGlassMixin, QMainWindow):
     """
     Standalone desktop window hosting _NotepadTitleBar and NotepadContentWidget.
     """
@@ -658,6 +660,9 @@ class VitreNotepadWindow(QMainWindow):
 
         self._init_ui(initial_path)
         self._setup_shortcuts()
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _init_ui(self, initial_path: Optional[Path]):
         central = QWidget(self)
@@ -740,33 +745,6 @@ class VitreNotepadWindow(QMainWindow):
             self._normal_geometry = self.geometry()
         self.update()
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        try:
-            from src.vitre_shell.core.config import config
-            blur_on = bool(config.get("theme.blurEnabled", True))
-            mode = config.get("theme.mode", "dark")
-        except Exception:
-            blur_on = True
-            mode = "dark"
-
-        if mode == "light":
-            tint = QColor(245, 247, 250, 175)
-            border_col = QColor(0, 0, 0, 40) if not self._is_maximized else QColor(0, 0, 0, 0)
-        else:
-            tint = QColor(15, 20, 30, 160)
-            border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
-
-        corner_r = 0 if self._is_maximized else 10
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=tint,
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=blur_on
-        )
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():

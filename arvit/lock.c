@@ -3,14 +3,22 @@
  */
 #include "arvit.h"
 
+/* Detaches a lock surface from its server and frees it. */
+static void lock_surface_free(struct arvit_lock_surface *ls) {
+	if (ls->hooked) {
+		wl_list_remove(&ls->map.link);
+		wl_list_remove(&ls->unmap.link);
+		ls->hooked = false;
+	}
+	wl_list_remove(&ls->destroy.link);
+	wl_list_remove(&ls->link);
+	free(ls);
+}
+
 static void lock_clear(struct arvit_server *server) {
 	struct arvit_lock_surface *ls, *tmp;
 	wl_list_for_each_safe(ls, tmp, &server->lock_surfaces, link) {
-		wl_list_remove(&ls->map.link);
-		wl_list_remove(&ls->unmap.link);
-		wl_list_remove(&ls->destroy.link);
-		wl_list_remove(&ls->link);
-		free(ls);
+		lock_surface_free(ls);
 	}
 	server->locked = false;
 	server->lock = NULL;
@@ -41,6 +49,10 @@ static void lock_surface_handle_map(struct wl_listener *listener,
 	if (!ls->server->locked) {
 		return;
 	}
+	/* The surface can be torn down between arming the listener and mapping. */
+	if (ls->lock_surface == NULL || ls->lock_surface->surface == NULL) {
+		return;
+	}
 	ls->server->lock_focus_surface = ls->lock_surface->surface;
 	focus_layer(ls->server, ls->lock_surface->surface);
 }
@@ -50,6 +62,9 @@ static void lock_surface_handle_unmap(struct wl_listener *listener,
 	struct arvit_lock_surface *ls =
 		wl_container_of(listener, ls, unmap);
 	(void)data;
+	if (ls->lock_surface == NULL || ls->lock_surface->surface == NULL) {
+		return;
+	}
 	if (ls->server->lock_focus_surface == ls->lock_surface->surface) {
 		ls->server->lock_focus_surface = NULL;
 	}
@@ -60,14 +75,12 @@ static void lock_surface_handle_destroy(struct wl_listener *listener,
 	struct arvit_lock_surface *ls =
 		wl_container_of(listener, ls, destroy);
 	(void)data;
-	if (ls->server->lock_focus_surface == ls->lock_surface->surface) {
+	if (ls->lock_surface != NULL && ls->lock_surface->surface != NULL &&
+			ls->server->lock_focus_surface ==
+				ls->lock_surface->surface) {
 		ls->server->lock_focus_surface = NULL;
 	}
-	wl_list_remove(&ls->map.link);
-	wl_list_remove(&ls->unmap.link);
-	wl_list_remove(&ls->destroy.link);
-	wl_list_remove(&ls->link);
-	free(ls);
+	lock_surface_free(ls);
 }
 
 static void lock_handle_new_surface(struct wl_listener *listener,
@@ -87,23 +100,34 @@ static void lock_handle_new_surface(struct wl_listener *listener,
 			wlr_scene_tree_create(&server->scene->tree);
 		wlr_scene_node_raise_to_top(&server->lock_tree->node);
 	}
-	if (surface->surface) {
-		wlr_scene_subsurface_tree_create(server->lock_tree,
-			surface->surface);
-	}
+
 	struct arvit_lock_surface *ls = calloc(1, sizeof(*ls));
 	if (!ls) {
 		return;
 	}
 	ls->server = server;
 	ls->lock_surface = surface;
+	/* The destroy listener is always armed: the client may attach the real
+	 * surface after this point, and we still need to reclaim `ls` then. */
+	ls->destroy.notify = lock_surface_handle_destroy;
+	wl_signal_add(&surface->events.destroy, &ls->destroy);
+	wl_list_insert(&server->lock_surfaces, &ls->link);
+
+	/*
+	 * surface->surface is NULL when the client created the lock surface
+	 * without attaching one (create_surface(NULL)). Dereferencing it to hook
+	 * map/unmap used to be a NULL dereference here; the lock surface stays
+	 * tracked and simply renders nothing until a surface arrives.
+	 */
+	if (surface->surface == NULL) {
+		return;
+	}
+	wlr_scene_subsurface_tree_create(server->lock_tree, surface->surface);
 	ls->map.notify = lock_surface_handle_map;
 	wl_signal_add(&surface->surface->events.map, &ls->map);
 	ls->unmap.notify = lock_surface_handle_unmap;
 	wl_signal_add(&surface->surface->events.unmap, &ls->unmap);
-	ls->destroy.notify = lock_surface_handle_destroy;
-	wl_signal_add(&surface->events.destroy, &ls->destroy);
-	wl_list_insert(&server->lock_surfaces, &ls->link);
+	ls->hooked = true;
 	server->lock_focus_surface = surface->surface;
 	focus_layer(server, surface->surface);
 }

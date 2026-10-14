@@ -26,6 +26,8 @@ from src.vitre_store.views.category_view import CategoryView
 from src.vitre_store.views.installed_view import InstalledView
 from src.vitre_store.views.updates_view import UpdatesView
 from src.vitre_store.views.detail_view import AppDetailView
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class StoreContentWidget(QWidget):
@@ -434,7 +436,7 @@ class StoreTitleBar(QFrame):
 
 
 
-class VitreStoreWindow(QMainWindow):
+class VitreStoreWindow(FrostedGlassMixin, QMainWindow):
     """
     Standalone Application Window for Vitre Store with acrylic glass backdrop and unified header.
     """
@@ -534,6 +536,9 @@ class VitreStoreWindow(QMainWindow):
 
         self.root_layout.addWidget(self.titlebar)
         self.root_layout.addWidget(self.content_widget, 1)
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def start_window_drag(self, event: QMouseEvent):
         """Called by children to initiate window movement."""
@@ -555,19 +560,6 @@ class VitreStoreWindow(QMainWindow):
             self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_restore", "#e2e8f0", 12))
             self.titlebar.max_btn.setToolTip(_("Restore"))
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        corner_r = 0 if self._is_maximized else 10
-        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=QColor(15, 23, 42, 230),
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=True
-        )
 
     def showEvent(self, event):
         super().showEvent(event)

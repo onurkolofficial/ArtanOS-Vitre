@@ -268,6 +268,29 @@ class Desktop(QWidget):
         if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
             self.top_panel.workspaces.set_active_index(self.window_manager.active_workspace)
 
+        # Follow workspace switches made outside the shell (compositor
+        # keybindings, TAG requests, other clients). The compositor owns the
+        # active workspace, so the shell must not assume it is the only writer.
+        self._workspace_poll_timer = QTimer(self)
+        self._workspace_poll_timer.setInterval(1000)
+        self._workspace_poll_timer.timeout.connect(self._poll_compositor_workspace)
+        self._workspace_poll_timer.start()
+
+        # Top-level apps run outside the window manager, so their dock running
+        # indicators have to be refreshed by polling the compositor.
+        self._toplevel_poll_timer = QTimer(self)
+        self._toplevel_poll_timer.setInterval(2000)
+        self._toplevel_poll_timer.timeout.connect(self._poll_toplevel_apps)
+        self._toplevel_poll_timer.start()
+
+        # Panel/dock geometry decides how much room a maximized top-level
+        # window may use; publish it once the layout settles.
+        self._work_area_timer = QTimer(self)
+        self._work_area_timer.setInterval(1000)
+        self._work_area_timer.timeout.connect(self._publish_work_area)
+        self._work_area_timer.start()
+        QTimer.singleShot(1200, self._publish_work_area)
+
         # Override bridge.launch_app with smart in-process launcher
         if self.bridge and hasattr(self.bridge, "launch_app"):
             self._orig_bridge_launch = self.bridge.launch_app
@@ -310,10 +333,16 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Meta+I"), self, lambda: self.open_embedded_app("vitre-settings"))
         QShortcut(QKeySequence("F1"), self, lambda: self.bridge.launch_app("vitre-quickstart"))
 
-        # 6a. Workspace switching & moving shortcuts (Meta+1..4, Meta+Shift+1..4, Ctrl+Alt(+Shift)+Left/Right)
-        for ws_i in range(4):
-            QShortcut(QKeySequence(f"Meta+{ws_i + 1}"), self, lambda idx=ws_i: self.set_workspace(idx))
-            QShortcut(QKeySequence(f"Meta+Shift+{ws_i + 1}"), self, lambda _=False, idx=ws_i: self._move_active_window_to_workspace(idx))
+        # 6a. Workspace switching & moving shortcuts (Meta+1..N, Meta+Shift+1..N, Ctrl+Alt(+Shift)+Left/Right)
+        from src.vitre_shell.services.workspace_service import workspace_service as _ws_service
+        self._workspace_shortcuts = []
+        for ws_i in _ws_service.indices():
+            for seq, slot in (
+                (f"Meta+{ws_i + 1}", lambda idx=ws_i: self.set_workspace(idx)),
+                (f"Meta+Shift+{ws_i + 1}", lambda _=False, idx=ws_i: self._move_active_window_to_workspace(idx)),
+            ):
+                sc = QShortcut(QKeySequence(seq), self, slot)
+                self._workspace_shortcuts.append(sc)
         QShortcut(QKeySequence("Ctrl+Alt+Left"), self, self._prev_workspace)
         QShortcut(QKeySequence("Ctrl+Alt+Right"), self, self._next_workspace)
         QShortcut(QKeySequence("Ctrl+Alt+Shift+Left"), self, self._move_active_window_to_prev_workspace)
@@ -585,45 +614,46 @@ class Desktop(QWidget):
         self._force_repaint_all()
 
     def set_workspace(self, ws_idx: int):
-        """Switches to the requested desktop workspace index (0..3)."""
+        """Switches to the requested workspace (compositor-driven)."""
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.set_workspace(ws_idx)
 
     def _prev_workspace(self):
         if hasattr(self, "window_manager") and self.window_manager:
-            curr = self.window_manager.active_workspace
-            self.set_workspace((curr - 1) % 4)
+            from src.vitre_shell.services.workspace_service import workspace_service
+            curr = workspace_service.active()
+            if curr is None:
+                curr = self.window_manager.active_workspace
+            self.set_workspace(curr - 1)
 
     def _next_workspace(self):
         if hasattr(self, "window_manager") and self.window_manager:
-            curr = self.window_manager.active_workspace
-            self.set_workspace((curr + 1) % 4)
+            from src.vitre_shell.services.workspace_service import workspace_service
+            curr = workspace_service.active()
+            if curr is None:
+                curr = self.window_manager.active_workspace
+            self.set_workspace(curr + 1)
 
     def _move_active_window_to_workspace(self, ws_idx: int):
-        """Moves the currently active window to workspace ws_idx (0..3)."""
-        hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
-        if hide_ws:
-            return
+        """Moves the currently active window to workspace ws_idx."""
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
             self.window_manager.move_window_to_workspace(self.window_manager.active_window, ws_idx)
 
     def _move_active_window_to_prev_workspace(self):
         """Moves the currently active window to the previous workspace."""
-        hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
-        if hide_ws:
-            return
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
-            curr = self.window_manager.active_workspace
-            self.window_manager.move_window_to_workspace(self.window_manager.active_window, (curr - 1) % 4)
+            self.window_manager.move_window_to_workspace(
+                self.window_manager.active_window,
+                self.window_manager.active_workspace - 1,
+            )
 
     def _move_active_window_to_next_workspace(self):
         """Moves the currently active window to the next workspace."""
-        hide_ws = bool(config.get("panel.hideWorkspaces", not config.get("panel.showWorkspaces", True)))
-        if hide_ws:
-            return
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
-            curr = self.window_manager.active_workspace
-            self.window_manager.move_window_to_workspace(self.window_manager.active_window, (curr + 1) % 4)
+            self.window_manager.move_window_to_workspace(
+                self.window_manager.active_window,
+                self.window_manager.active_workspace + 1,
+            )
 
     def _close_active_window(self):
         """Closes the currently active window (Alt+F4). If no window is open, closes desktop."""
@@ -666,8 +696,65 @@ class Desktop(QWidget):
                     w.restore()
             self._show_desktop_minimized = []
 
+    def _publish_work_area(self):
+        """Tells arvit how much of the screen is actually usable.
+
+        Top-level windows must not be maximized underneath the panels. The
+        panels are child widgets of this Desktop surface, so the compositor
+        cannot see them and would otherwise size maximized windows to the
+        whole output.
+        """
+        try:
+            from src.vitre_shell.services.workspace_service import workspace_service
+            wm = getattr(self, "window_manager", None)
+            if not wm:
+                return
+            rect = wm.get_safe_work_area()
+            if not rect or rect.width() <= 0 or rect.height() <= 0:
+                return
+            key = (rect.x(), rect.y(), rect.width(), rect.height())
+            if key == getattr(self, "_published_work_area", None):
+                return
+            self._published_work_area = key
+            workspace_service.set_work_area(*key)
+        except Exception:
+            pass
+
+    def _poll_toplevel_apps(self):
+        """Refreshes dock indicators for apps hosted outside the window manager."""
+        if not getattr(self, "_shell_ready", False):
+            return
+        try:
+            self._update_dock_indicators()
+        except Exception:
+            pass
+
+    def _poll_compositor_workspace(self):
+        """Reconciles shell state when the compositor's workspace changed elsewhere."""
+        try:
+            from src.vitre_shell.services.workspace_service import workspace_service
+            new_idx = workspace_service.poll()
+        except Exception:
+            return
+        if new_idx is None:
+            return
+        if not getattr(self, "window_manager", None):
+            return
+        if new_idx == self.window_manager.active_workspace:
+            return
+
+        # Mirror the compositor's authoritative index into the local model and
+        # refresh the UI, without re-issuing a switch back to the compositor.
+        self.window_manager.active_workspace = new_idx
+        self._on_workspace_changed_by_wm(new_idx)
+
     def _on_workspace_changed_by_wm(self, ws_idx: int):
         """Synchronizes workspace bar buttons across panels, updates dock indicators & active app, and notifies user."""
+        try:
+            from src.vitre_shell.services.workspace_service import workspace_service
+            workspace_service.sync_to(ws_idx)
+        except Exception:
+            pass
         for p in self.panels:
             if hasattr(p, "workspaces") and p.workspaces:
                 p.workspaces.set_active_index(ws_idx)
@@ -1254,6 +1341,9 @@ class Desktop(QWidget):
         cur_mode = self.theme.config.get("panel.mode", "dual")
         new_mode = "bottom" if cur_mode == "dual" else "dual"
         self.theme.config.set("panel.mode", new_mode)
+        # Panel geometry is about to change; let the compositor resize
+        # maximized windows against the new work area afterwards.
+        self._published_work_area = None
         if self.top_panel:
             self.top_panel.deleteLater()
             self.top_panel = None
@@ -1336,15 +1426,27 @@ class Desktop(QWidget):
         menu.add_action(_("Log Out"), lambda: self.bridge.power_action("logout"), icon_name="log_out")
         menu.exec(global_pos)
 
-    def _smart_launch_app(self, app_id_or_exec: str) -> bool:
-        """Routes native Artan Linux apps into the in-process shell window host."""
+    def _smart_launch_app(self, app_id_or_exec: str, as_admin: bool = False) -> bool:
+        """Routes Artan Linux apps to their host: top-level process or embedded window."""
         from src.vitre_shell.services.cursor_service import cursor_service
         cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
         QApplication.processEvents()
+
+        # Apps running as real toplevels are not hosted by the window manager.
+        try:
+            from src.vitre_shell.services import toplevel_apps
+            if toplevel_apps.is_toplevel_app(app_id_or_exec):
+                extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
+                if toplevel_apps.launch(app_id_or_exec, extra):
+                    cursor_service.stop_app_launch_animation()
+                    return True
+        except Exception:
+            pass
+
         if self.open_embedded_app(app_id_or_exec):
             cursor_service.stop_app_launch_animation()
             return True
-        return self._orig_bridge_launch(app_id_or_exec)
+        return self._orig_bridge_launch(app_id_or_exec, as_admin)
 
     def open_settings_app_info(self, app_id: str):
         """Navigates to Settings > Applications > App Detail for the given app_id."""
@@ -1400,6 +1502,17 @@ class Desktop(QWidget):
 
     def open_embedded_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
         """Opens or focuses native in-process embedded applications."""
+        # Apps that own a real top-level window are not hosted here. This entry
+        # point is called directly by the dock, desktop shortcuts and the file
+        # manager's "Open With" handlers, so the redirect belongs at the top.
+        try:
+            from src.vitre_shell.services import toplevel_apps
+            if toplevel_apps.is_toplevel_app(app_id_or_exec):
+                extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
+                return toplevel_apps.launch(app_id_or_exec, extra)
+        except Exception:
+            pass
+
         from src.vitre_shell.services.cursor_service import cursor_service
         already_animating = cursor_service.is_animating
         if not already_animating:
@@ -1988,6 +2101,15 @@ class Desktop(QWidget):
 
     def toggle_embedded_app(self, app_id: str) -> bool:
         """Toggles minimize / restore / open for dock items."""
+        # Top-level apps are raised through the compositor instead of the
+        # in-process show/hide cycle.
+        try:
+            from src.vitre_shell.services import toplevel_apps
+            if toplevel_apps.is_toplevel_app(app_id):
+                return toplevel_apps.toggle(app_id)
+        except Exception:
+            pass
+
         clean_id = (app_id or "").strip().lower()
         if "settings" in clean_id or "preferences" in clean_id:
             from src.vitre_settings.window import create_settings_widget
@@ -2194,6 +2316,17 @@ class Desktop(QWidget):
                     ("debinstaller" in aid_clean and "debinstaller" in w_clean) or
                     ("sysman" in aid_clean and "sysman" in w_clean)):
                     c = max(c, win_count)
+
+            # Apps running as their own top-level window are invisible to the
+            # in-process window manager, so ask the compositor instead.
+            try:
+                from src.vitre_shell.services import toplevel_apps
+                for known in toplevel_apps.TOPLEVEL_APPS:
+                    if known in aid_clean:
+                        c = max(c, toplevel_apps.window_count(known))
+                        break
+            except Exception:
+                pass
             return c
 
         if self.dock and hasattr(self.dock, "app_buttons"):
@@ -2397,8 +2530,15 @@ class Desktop(QWidget):
     def _on_bus_wallpaper_changed(self, data: dict):
         new_path = data.get("path", "") if isinstance(data, dict) else ""
         if new_path:
+            # Invalidate blur cache so _update_blurred_backdrop always regenerates
+            self._blur_last_path = ""
+            self._blur_last_intensity = None
             self.wallpaper.set_wallpaper(new_path)
-            self._update_blurred_backdrop()
+            self.wallpaper.update()
+            try:
+                self._update_blurred_backdrop()
+            except Exception:
+                pass
             self._force_repaint_all()
 
     def _on_blur_intensity_changed(self, intensity=None):

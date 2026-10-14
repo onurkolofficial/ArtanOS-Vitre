@@ -28,6 +28,8 @@ from PySide6.QtWidgets import (
 from src.vitre_shell.i18n import _
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 from .models import (
     ArchiveEntry, ArchiveInfo, detect_format, is_archive_path,
@@ -879,7 +881,7 @@ class _ArchiveTitleBar(QWidget):
         e.accept()
 
 
-class VitreArchiveWindow(QMainWindow):
+class VitreArchiveWindow(FrostedGlassMixin, QMainWindow):
     """Standalone frameless pencere (saat/hesap makinesi deseniyle aynı)."""
 
     def __init__(self, initial_archive: Optional[Path] = None, parent=None):
@@ -890,16 +892,15 @@ class VitreArchiveWindow(QMainWindow):
         self.resize(ArchiveContentWidget.DEFAULT_WIDTH, ArchiveContentWidget.DEFAULT_HEIGHT)
         self.setMinimumSize(720, 460)
         self._init_ui(initial_archive)
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "title_bar", None))
 
     def _init_ui(self, initial_archive: Optional[Path]):
         central = QWidget(self)
         central.setObjectName("archiveCentralWidget")
         central.setStyleSheet("""
-            QWidget#archiveCentralWidget {
-                background: rgba(15, 23, 42, 0.94);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 12px;
-            }
+            QWidget#archiveCentralWidget { background: transparent; }
         """)
         lay = QVBoxLayout(central)
         lay.setContentsMargins(0, 0, 0, 0)

@@ -469,7 +469,16 @@ class DockAppButton(QPushButton):
             desktop = self.window()
             if desktop and hasattr(desktop, "window_manager"):
                 target_ws = getattr(container, "workspace", None)
-                if target_ws is not None and getattr(desktop.window_manager, "active_workspace", 0) != target_ws:
+                # Compare against the compositor's value: the local mirror
+                # can lag behind an externally-initiated workspace switch.
+                try:
+                    from src.vitre_shell.services.workspace_service import workspace_service
+                    current_ws = workspace_service.active()
+                except Exception:
+                    current_ws = None
+                if current_ws is None:
+                    current_ws = getattr(desktop.window_manager, "active_workspace", 0)
+                if target_ws is not None and target_ws != current_ws:
                     desktop.window_manager.set_workspace(target_ws)
                 desktop.window_manager.activate_window(container)
             elif hasattr(container, "activate"):
@@ -566,12 +575,43 @@ class DockAppButton(QPushButton):
             )
 
         if self.instance_count > 0:
+            # Top-level apps must be driven through the compositor; the
+            # in-process window manager has no record of them.
+            def _close():
+                if desktop is not None and hasattr(desktop, "window_manager"):
+                    try:
+                        from src.vitre_shell.services import toplevel_apps
+                        if toplevel_apps.is_toplevel_app(exec_name or app_id):
+                            if toplevel_apps.close_all(
+                                _normalize_pin_id(app_id) or exec_name
+                            ):
+                                return
+                    except Exception:
+                        pass
+                    desktop.window_manager.close_app(
+                        app_id,
+                        workspace=getattr(desktop.window_manager, "active_workspace", None)
+                    )
+
+            def _minimize():
+                if desktop is None:
+                    return
+                try:
+                    from src.vitre_shell.services import toplevel_apps
+                    if toplevel_apps.is_toplevel_app(exec_name or app_id):
+                        toplevel_apps.minimize(
+                            _normalize_pin_id(app_id) or exec_name
+                        )
+                        return
+                except Exception:
+                    pass
+                if hasattr(desktop, "window_manager"):
+                    desktop.window_manager.minimize_app(app_id)
+
+            menu.add_action(_('Minimize'), _minimize, icon_name="window_minimize")
             menu.add_action(
                 _('Close All') if self.instance_count > 1 else _('Close Window'),
-                lambda: desktop.window_manager.close_app(
-                    app_id,
-                    workspace=getattr(desktop.window_manager, "active_workspace", None)
-                ) if hasattr(desktop, "window_manager") else None,
+                _close,
                 icon_name="window_close",
             )
 

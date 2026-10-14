@@ -26,6 +26,8 @@ from src.vitre_terminal.tab_view import VitreTabView
 from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
 from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 from src.vitre_shell.qvitre.menu import QVitreMenu
 from src.vitre_shell.services.auth_service import is_running_as_admin
 from src.vitre_shell.i18n import _
@@ -114,7 +116,7 @@ class TerminalTitleBar(QFrame):
         self.mouseDoubleClickEvent(event)
 
 
-class TerminalWindow(QMainWindow):
+class TerminalWindow(FrostedGlassMixin, QMainWindow):
     """
     Artan Linux Native Terminal Main Window with Frosted Glass Backdrop.
     """
@@ -140,6 +142,8 @@ class TerminalWindow(QMainWindow):
         self._init_ui()
         self._setup_shortcuts()
         self._apply_theme_style()
+        # Shared QVitre frosted backdrop (paintEvent comes from the mixin).
+        self.init_frosted_glass()
 
         # Subscribe to config changes
         self.config.subscribe(self._on_config_changed)
@@ -172,6 +176,9 @@ class TerminalWindow(QMainWindow):
 
         # 1. Custom Frameless Titlebar with Tabs
         self.titlebar = TerminalTitleBar(self, self.central_widget)
+        # Title-bar drag is handed to the compositor (see window_move.py):
+        # QWidget.move() is a no-op on Wayland.
+        install_titlebar_drag(self.titlebar)
         titlebar_layout = QHBoxLayout(self.titlebar)
         titlebar_layout.setContentsMargins(8, 0, 8, 0)
         titlebar_layout.setSpacing(6)
@@ -554,29 +561,6 @@ class TerminalWindow(QMainWindow):
             geo.setHeight(max(min_h, geo.height() + dy))
 
         self.setGeometry(geo)
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        theme_def = ThemeResolver.get_theme(self.config.theme_name, self.config.get("custom_theme"))
-        bg_hex = theme_def.get("background", "#0b0f19")
-        opacity = self.config.opacity
-        
-        bg_qcol = QColor(bg_hex)
-        tint = QColor(bg_qcol.red(), bg_qcol.green(), bg_qcol.blue(), int(opacity * 255))
-        
-        corner_r = 0 if self._is_maximized else 10
-        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
-        
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=tint,
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=self.config.blur_enabled
-        )
-
 
 def create_terminal_widget(initial_dir: str = "", start_command: str = "") -> QWidget:
     """Creates an embeddable VitreTabView terminal widget for VitreWindowContainer."""

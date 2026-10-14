@@ -74,6 +74,8 @@ def main():
     if not app:
         app = QApplication(sys.argv)
         app.setApplicationName("Vitre Terminal")
+        # Stable xdg app_id for compositor-side window matching.
+        app.setDesktopFileName("vitre-terminal.desktop")
         app.setOrganizationName("Artan Linux")
 
     # Apply Vitre Shell Theme base styles if available

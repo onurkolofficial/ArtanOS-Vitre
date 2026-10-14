@@ -33,6 +33,7 @@ from src.vitre_screcorder.overlay import AreaSelectionOverlay
 from src.vitre_screcorder.recorder import (
     get_video_records_dir, list_recent_videos, recording_engine
 )
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
 
 
 def _is_light_mode() -> bool:
@@ -823,7 +824,7 @@ class ScsaverContentWidget(QWidget):
         self.retranslate_ui(*args, **kwargs)
 
 
-class ScsaverMainWindow(QMainWindow):
+class ScsaverMainWindow(FrostedGlassMixin, QMainWindow):
     """Standalone main window for vitre-scsaver."""
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -856,6 +857,10 @@ class ScsaverMainWindow(QMainWindow):
             _get_lm().subscribe(self._on_language_changed)
         except Exception:
             pass
+        # Shared QVitre frosted backdrop.
+        # No title-bar drag: this window is a frameless panel with no header,
+        # and its transient modes hide it in favour of an overlay/HUD window.
+        self.init_frosted_glass()
 
     def _on_language_changed(self, *args, **kwargs):
         try:

@@ -30,6 +30,8 @@ from src.vitre_diskman.widgets import (
     CreatePartitionDialog, FormatPartitionDialog,
     ResizePartitionDialog, FlashIsoDialog
 )
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class DiskmanContentWidget(QWidget):
@@ -583,7 +585,7 @@ class _DiskmanStandaloneTitleBar(QFrame):
             event.accept()
 
 
-class VitreDiskmanWindow(QMainWindow):
+class VitreDiskmanWindow(FrostedGlassMixin, QMainWindow):
     """Standalone Application Window for Vitre Disk Manager."""
 
     def __init__(self, parent=None):
@@ -610,6 +612,9 @@ class VitreDiskmanWindow(QMainWindow):
 
         self.content_widget = DiskmanContentWidget(parent=self)
         vbox.addWidget(self.content_widget, 1)
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _toggle_maximize(self):
         if self._is_maximized:
@@ -622,19 +627,6 @@ class VitreDiskmanWindow(QMainWindow):
             self.showMaximized()
             self._is_maximized = True
 
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        corner_r = 0 if self._is_maximized else 12
-        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=QColor(15, 23, 42, 230),
-            border_color=border_col,
-            corner_radius=corner_r,
-            blur_enabled=True
-        )
 
     def showEvent(self, event):
         super().showEvent(event)

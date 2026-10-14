@@ -52,6 +52,7 @@ void server_new_layer_surface(struct wl_listener *listener, void *data) {
 		return;
 	}
 	layer->server = server;
+	layer->layer_surface = layer_surface;
 	struct wlr_scene_tree *parent = server->layer_top ? server->layer_top : &server->scene->tree;
 	if (server->layer_background && server->layer_top) {
 		switch (layer_surface->current.layer) {

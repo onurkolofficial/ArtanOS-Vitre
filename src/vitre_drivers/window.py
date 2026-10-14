@@ -33,6 +33,8 @@ from .widgets.gpu_settings_window import GpuSettingsWindow
 from .widgets.driver_detail_view import DriverDetailView
 from .widgets.gpu_detail_view import GpuDetailView
 from .widgets.updater_view import UpdaterView
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class DriversContentWidget(QWidget):
@@ -980,7 +982,7 @@ class _DriversStandaloneTitleBar(QFrame):
             e.accept()
 
 
-class VitreDriversWindow(QMainWindow):
+class VitreDriversWindow(FrostedGlassMixin, QMainWindow):
     def __init__(self, parent=None, start_gpu_settings: bool = False):
         super().__init__(parent)
         self.setWindowTitle(_("Driver Manager") + " - Artan Linux")
@@ -1011,6 +1013,9 @@ class VitreDriversWindow(QMainWindow):
 
         if start_gpu_settings:
             QTimer.singleShot(400, self.content_widget.open_gpu_settings)
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _toggle_maximize(self):
         try:
@@ -1026,12 +1031,6 @@ class VitreDriversWindow(QMainWindow):
         except Exception:
             pass
 
-    def paintEvent(self, e):
-        p = QPainter(self)
-        corner_r = 0 if self._is_maximized else 12
-        border_col = QColor(56, 189, 248, 80) if not self._is_maximized else QColor(0, 0, 0, 0)
-        SharedBlurProvider.paint_frosted_glass(p, self.rect(), self.mapToGlobal(QPoint(0, 0)), QColor(15, 23, 42, 230), border_col, corner_r, True)
-        p.end()
 
     def showEvent(self, e):
         super().showEvent(e)

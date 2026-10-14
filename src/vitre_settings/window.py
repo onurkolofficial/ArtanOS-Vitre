@@ -43,6 +43,8 @@ from src.vitre_shell.qvitre.scroll import enable_drag_scroll, enable_window_drag
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 RESIZE_MARGIN = 8
 
@@ -1637,7 +1639,7 @@ def create_settings_widget(start_tab: str = "home", app_id: Optional[str] = None
     return SettingsContentWidget(start_tab=start_tab, app_id=app_id, theme=theme)
 
 
-class SettingsWindow(QMainWindow):
+class SettingsWindow(FrostedGlassMixin, QMainWindow):
     """
     Standalone Vitre Settings Window Wrapper with Frosted Glass Aesthetics.
     """
@@ -1677,6 +1679,9 @@ class SettingsWindow(QMainWindow):
             QTimer.singleShot(0, self._center_on_screen)
         except Exception:
             pass
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "title_bar", None))
 
     def open_app_detail(self, app_id: str) -> bool:
         """Navigates to the app detail page in Settings."""

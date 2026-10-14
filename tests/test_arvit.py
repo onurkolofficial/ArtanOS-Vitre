@@ -484,6 +484,216 @@ class TestArvitMvp(unittest.TestCase):
         ):
             self.assertIn(signal, self.src, f"missing signal: {signal}")
 
+    # --- F5 workspace (virtual desktop) markers ---
+
+    def test_f5_workspace_module_exists(self):
+        ws = ARVIT_DIR / "workspace.c"
+        self.assertTrue(ws.is_file(), "arvit/workspace.c missing")
+        self.assertIn("workspace.c", self.meson)
+
+    def test_f5_workspace_api_surface(self):
+        self.assertIn("view_init_workspace", self.src)
+        self.assertIn("view_visible_on_active_workspace", self.src)
+        self.assertIn("workspace_set_active", self.src)
+        self.assertIn("workspace_move_view", self.src)
+        self.assertIn("workspace_view_count", self.src)
+        self.assertIn("ARVIT_MAX_WORKSPACES", self.src)
+
+    def test_f5_workspace_hides_via_scene_node(self):
+        """Hidden windows are disabled in the scene graph, never unmapped:
+        unmapping would destroy the client buffer and force a re-map."""
+        self.assertIn("wlr_scene_node_set_enabled", self.src)
+
+    def test_f5_desktop_never_hidden_by_workspace(self):
+        """Regression: the shell's Desktop surface hosts the wallpaper, panel,
+        dock and every embedded window. Treating it as an ordinary view made a
+        workspace switch disable its scene node, blanking the screen to a bare
+        cursor. It must stay enabled on every workspace, stay focusable, and
+        reject TAG requests."""
+        ws_src = (ARVIT_DIR / "workspace.c").read_text(encoding="utf-8")
+
+        # view_apply_visibility must force the desktop visible.
+        apply_fn = ws_src.split("static void view_apply_visibility")[1]
+        apply_fn = apply_fn.split("\n}")[0]
+        self.assertIn("view_is_desktop", apply_fn)
+        self.assertIn("wlr_scene_node_set_enabled(&view->tree->node, true)",
+                      apply_fn)
+
+        # ...and the shared visibility predicate must agree, so focus and
+        # hit-testing keep reaching the desktop on non-zero workspaces.
+        vis_fn = ws_src.split("bool view_visible_on_active_workspace")[1]
+        vis_fn = vis_fn.split("\n}")[0]
+        self.assertIn("view_is_desktop", vis_fn)
+
+        # Tagging the desktop must be rejected.
+        move_fn = ws_src.split("bool workspace_move_view")[1]
+        move_fn = move_fn.split("\n}")[0]
+        self.assertIn("view_is_desktop", move_fn)
+
+        # Window counts must exclude the desktop so dock indicators stay sane.
+        count_fn = ws_src.split("int workspace_view_count")[1]
+        count_fn = count_fn.split("\n}")[0]
+        self.assertIn("view_is_desktop", count_fn)
+
+    def test_f5_workspace_control_socket_commands(self):
+        # The socket protocol lives in control.c, which is not part of the
+        # concatenated ARVIT_SOURCES blob.
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        self.assertIn("WORKSPACE:", control_c)
+        self.assertIn("TAG:", control_c)
+        self.assertIn("workspace_set_active", control_c)
+        self.assertIn("workspace_move_view", control_c)
+        # WINDOWS entries must carry the workspace tag so the shell can
+        # filter Alt+Tab and dock previews per workspace.
+        self.assertIn(r'\"workspace\":%d', control_c)
+
+    def test_f5_workspace_applied_to_hit_testing_and_focus(self):
+        """Hit-testing bypasses the scene graph, so it must filter explicitly."""
+        self.assertIn("view_visible_on_active_workspace", self.src)
+
+    # --- minimize support markers ---
+
+    def test_minimize_state_on_view(self):
+        self.assertIn("minimized", self.src)
+        self.assertIn("view_is_visible", self.src)
+
+    def test_minimize_never_unmaps_the_client(self):
+        """Wayland has no minimize protocol. The client must stay mapped with
+        its buffer intact; minimize hides the scene node. Unmapping would
+        destroy the buffer and force the client to re-map and redraw."""
+        ws_src = (ARVIT_DIR / "workspace.c").read_text(encoding="utf-8")
+        min_fn = ws_src.split("bool view_set_minimized")[1].split("\n\nbool view_toggle")[0]
+        self.assertIn("wlr_scene_node_set_enabled", min_fn)
+        for forbidden in ("wlr_xdg_toplevel_send_close",
+                          "wlr_surface_",
+                          "unmap"):
+            self.assertNotIn(forbidden, min_fn,
+                             f"minimize must not {forbidden}")
+
+    def test_minimize_revokes_focus(self):
+        ws_src = (ARVIT_DIR / "workspace.c").read_text(encoding="utf-8")
+        min_fn = ws_src.split("bool view_set_minimized")[1].split("\n\nbool view_toggle")[0]
+        self.assertIn("wlr_seat_keyboard_clear_focus", min_fn)
+        self.assertIn("focus_topmost", min_fn)
+
+    def test_restore_pulls_window_to_active_workspace(self):
+        """Restoring a window that lives on another workspace must bring it
+        to the current one, otherwise the user restores it into thin air."""
+        ws_src = (ARVIT_DIR / "workspace.c").read_text(encoding="utf-8")
+        min_fn = ws_src.split("bool view_set_minimized")[1].split("\n\nbool view_toggle")[0]
+        self.assertIn("view->workspace = server->active_workspace", min_fn)
+
+    def test_desktop_cannot_be_minimized(self):
+        ws_src = (ARVIT_DIR / "workspace.c").read_text(encoding="utf-8")
+        min_fn = ws_src.split("bool view_set_minimized")[1].split("\n\nbool view_toggle")[0]
+        self.assertIn("view_is_desktop", min_fn)
+
+    def test_minimize_control_socket_commands(self):
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        for cmd in ("MINIMIZE:", "RESTORE:", "TOGGLE_MIN:"):
+            self.assertIn(cmd, control_c)
+        self.assertIn("view_set_minimized", control_c)
+        self.assertIn("view_toggle_minimized", control_c)
+        # The shell needs the flag to drive dock indicators.
+        self.assertIn(r'\"minimized\":%s', control_c)
+
+    def test_minimize_handled_from_client_request(self):
+        """xdg_toplevel.request_minimize lets a client ask to be minimized."""
+        xdg_src = (ARVIT_DIR / "xdg.c").read_text(encoding="utf-8")
+        self.assertIn("events.request_minimize", xdg_src)
+        self.assertIn("xdg_toplevel_request_minimize", xdg_src)
+
+    def test_minimize_excluded_from_focus_and_hit_testing(self):
+        self.assertIn("view_is_visible", self.src)
+
+    # --- maximize / work area markers ---
+
+    def test_maximize_remembers_geometry(self):
+        """Restore-from-maximize is impossible unless the compositor keeps the
+        pre-maximize geometry; resetting to size 0 makes the client choose."""
+        core = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        save_fn = core.split("static void view_save_geometry")[1].split("\n\nbool view_set_maximized")[0]
+        self.assertIn("saved_width", save_fn)
+        self.assertIn("saved_height", save_fn)
+        self.assertIn("has_saved_geometry", save_fn)
+
+        max_fn = core.split("bool view_set_maximized")[1].split("\n\nbool view_toggle_maximized")[0]
+        self.assertIn("saved_width", max_fn)
+        self.assertIn("saved_height", max_fn)
+        self.assertIn("wlr_xdg_toplevel_set_maximized", max_fn)
+
+    def test_maximize_uses_work_area(self):
+        self.assertIn("size_view_to_work_area", self.src)
+        self.assertIn("work_area", self.src)
+
+    def test_work_area_sanitised(self):
+        """A stale or malformed report must never yield a zero-sized window."""
+        core = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        fn = core.split("void size_view_to_work_area")[1].split("\n\n/* Records")[0]
+        self.assertIn("server->work_area.valid", fn)
+        self.assertIn("<=", fn)  # clamped against the output size
+
+    def test_work_area_control_command(self):
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        self.assertIn("WORKAREA:", control_c)
+        self.assertIn("workspace_set_work_area", control_c)
+        for cmd in ("MAXIMIZE:", "RESTORE_SIZE:", "TOGGLE_MAX:"):
+            self.assertIn(cmd, control_c)
+
+    def test_desktop_cannot_be_maximized(self):
+        core = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        fn = core.split("bool view_set_maximized")[1].split("\n\nbool view_toggle_maximized")[0]
+        self.assertIn("view_is_desktop", fn)
+
+    def test_fullscreen_ignores_work_area(self):
+        """Fullscreen must cover panels; only maximize respects the work area."""
+        xdg_src = (ARVIT_DIR / "xdg.c").read_text(encoding="utf-8")
+        fs = xdg_src.split("static void xdg_toplevel_request_fullscreen")[1].split("\n\n")[0]
+        self.assertIn("size_view_to_output", fs)
+        self.assertNotIn("size_view_to_work_area", fs)
+
+    # --- F6 interactive move markers ---
+
+    def test_f6_move_module_exists(self):
+        self.assertTrue((ARVIT_DIR / "move.c").is_file(), "arvit/move.c missing")
+        self.assertIn("move.c", self.meson)
+
+    def test_f6_token_bindings(self):
+        self.assertIn("move_bind_token", self.src)
+        self.assertIn("move_lookup_token", self.src)
+        self.assertIn("move_unbind_token", self.src)
+        self.assertIn("move_begin", self.src)
+        self.assertIn("ARVIT_MOVE_TOKEN_MAX", self.src)
+
+    def test_f6_move_requires_pointer_over_window(self):
+        """Without this a replayed IPC message could yank a window across the
+        screen while the pointer is somewhere else entirely."""
+        move_src = (ARVIT_DIR / "move.c").read_text(encoding="utf-8")
+        fn = move_src.split("bool move_begin")[1]
+        self.assertIn("pointer_state.focused_surface", fn)
+        self.assertIn("wlr_surface_get_root_surface", fn)
+
+    def test_f6_desktop_is_not_movable(self):
+        move_src = (ARVIT_DIR / "move.c").read_text(encoding="utf-8")
+        fn = move_src.split("bool move_begin")[1]
+        self.assertIn("view_is_desktop", fn)
+
+    def test_f6_control_socket_commands(self):
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        for cmd in ("BIND:", "UNBIND:", "BEGINMOVE:", "POS:"):
+            self.assertIn(cmd, control_c)
+        # strncmp must compare the literal's own length, otherwise the NUL
+        # terminator is compared against the next command character and every
+        # match silently fails ("unknown command" at runtime).
+        self.assertIn('strncmp(buf, "BIND:", 5)', control_c)
+        self.assertIn('strncmp(buf, "UNBIND:", 7)', control_c)
+
+    def test_f6_socket_replies_are_newline_terminated(self):
+        """Clients read until they see a newline; an unterminated reply makes
+        every request time out."""
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        self.assertIn(r'"%d,%d\n"', control_c)
+
     # --- VM safeguards & session robustness ---
 
     def test_vm_safeguards_in_session(self):

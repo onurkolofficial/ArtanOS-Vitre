@@ -26,6 +26,8 @@ from src.vitre_debinstaller.models import DebPackage
 from src.vitre_debinstaller.extractor import DebExtractor
 from src.vitre_debinstaller.widgets.drop_zone import DebDropZone
 from src.vitre_debinstaller.widgets.package_view import PackageDetailsWidget
+from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class DebInstallerContentWidget(QWidget):
@@ -407,7 +409,7 @@ class _DebInstallerStandaloneTitleBar(QFrame):
             e.accept()
 
 
-class VitreDebInstallerWindow(QMainWindow):
+class VitreDebInstallerWindow(FrostedGlassMixin, QMainWindow):
     """
     Standalone Desktop Window for Vitre .deb Package Installer.
     Hosts _DebInstallerStandaloneTitleBar and DebInstallerContentWidget.
@@ -429,6 +431,9 @@ class VitreDebInstallerWindow(QMainWindow):
             self.destroyed.connect(lambda: vl_unsubscribe(self.retranslate_ui))
         except Exception:
             pass
+        # Shared QVitre frosted backdrop + compositor drag.
+        self.init_frosted_glass()
+        install_titlebar_drag(getattr(self, "title_bar", None))
 
     def retranslate_ui(self):
         title_str = f"{self.current_package.package_name} - {_('Package Installer')}" if self.current_package else _("Package Installer")
@@ -442,11 +447,7 @@ class VitreDebInstallerWindow(QMainWindow):
         central = QWidget(self)
         central.setObjectName("debInstallerCentral")
         central.setStyleSheet("""
-            QWidget#debInstallerCentral {
-                background: rgba(11, 15, 25, 0.94);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 12px;
-            }
+            QWidget#debInstallerCentral { background: transparent; }
         """)
 
         layout = QVBoxLayout(central)

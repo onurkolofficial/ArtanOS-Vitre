@@ -1890,19 +1890,23 @@ class TestVitreFiles(unittest.TestCase):
         self.assertFalse(clipboard.has_items())  # Cleared after cut paste
 
     def test_open_embedded_app_vitre_files(self):
-        """Tests launching vitre-files as an embedded app via Desktop.open_embedded_app."""
+        """vitre-files is a top-level app: it must spawn a process, not an
+        embedded container, so the compositor can stack it independently."""
         from src.vitre_shell.main import Desktop
         from src.vitre_shell.theme import Theme
         from src.vitre_shell.core.config import config
-        from unittest.mock import MagicMock
+        from unittest.mock import MagicMock, patch
 
         bridge_mock = MagicMock()
         theme = Theme(config)
         desktop = Desktop(bridge_mock, theme)
         try:
-            ok = desktop.open_embedded_app("vitre-files")
+            with patch("src.vitre_shell.services.toplevel_apps.launch",
+                       return_value=True) as mock_launch:
+                ok = desktop.open_embedded_app("vitre-files")
             self.assertTrue(ok)
-            self.assertIn("vitre-files", desktop.window_manager.windows)
+            mock_launch.assert_called_once()
+            self.assertNotIn("vitre-files", desktop.window_manager.windows)
         finally:
             desktop.deleteLater()
     def test_drag_hover_auto_raise(self):

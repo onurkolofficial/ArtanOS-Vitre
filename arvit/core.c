@@ -1,5 +1,5 @@
-/*
- * core.c — Main compositor entry, helpers, focus, output management.
+﻿/*
+ * core.c â€” Main compositor entry, helpers, focus, output management.
  */
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
@@ -11,6 +11,7 @@
 #define _GNU_SOURCE 1
 #endif
 #include <getopt.h>
+#include <signal.h>
 #include <stdio.h>
 #include <math.h>
 #include <errno.h>
@@ -60,6 +61,142 @@ void size_view_to_output(struct arvit_view *view) {
 		}
 	}
 #endif
+}
+
+void workspace_set_work_area(struct arvit_server *server, int x, int y,
+		int width, int height) {
+	if (!server) {
+		return;
+	}
+	if (width <= 0 || height <= 0) {
+		server->work_area.valid = false;
+		return;
+	}
+	server->work_area.x = x;
+	server->work_area.y = y;
+	server->work_area.width = width;
+	server->work_area.height = height;
+	server->work_area.valid = true;
+	wlr_log(WLR_INFO, "Arvit: work area %dx%d+%d+%d",
+		width, height, x, y);
+}
+
+void size_view_to_work_area(struct arvit_view *view) {
+	struct arvit_server *server = view ? view->server : NULL;
+	struct wlr_output *wlr_output = first_output(server);
+	if (!server || !wlr_output) {
+		return;
+	}
+
+	int out_w, out_h;
+	wlr_output_effective_resolution(wlr_output, &out_w, &out_h);
+
+	int x = 0, y = 0, width = out_w, height = out_h;
+	if (server->work_area.valid) {
+		x = server->work_area.x;
+		y = server->work_area.y;
+		/* A stale report (panel just resized, screen just changed)
+		 * must never produce a zero/negative usable area. */
+		if (server->work_area.width > 0 && server->work_area.width <= out_w) {
+			width = server->work_area.width;
+		}
+		if (server->work_area.height > 0 && server->work_area.height <= out_h) {
+			height = server->work_area.height;
+		}
+	}
+
+	if (view->type == ARVIT_VIEW_XDG) {
+		view->x = x;
+		view->y = y;
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node, x, y);
+		}
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel,
+			(uint32_t)width, (uint32_t)height);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
+		return;
+	}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	else {
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		if (!s) {
+			return;
+		}
+		wlr_xwayland_surface_configure(s, (int16_t)x, (int16_t)y,
+			(uint16_t)width, (uint16_t)height);
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node, x, y);
+		}
+	}
+#endif
+}
+
+/* Records the client's current geometry so unmaximize can put it back. */
+static void view_save_geometry(struct arvit_view *view) {
+	if (!view || view->type != ARVIT_VIEW_XDG || !view->xdg_toplevel) {
+		return;
+	}
+	struct wlr_box geo;
+	wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &geo);
+	if (geo.width <= 0 || geo.height <= 0) {
+		return;
+	}
+	view->saved_x = view->x;
+	view->saved_y = view->y;
+	view->saved_width = geo.width;
+	view->saved_height = geo.height;
+	view->has_saved_geometry = true;
+}
+
+bool view_set_maximized(struct arvit_view *view, bool maximized) {
+	if (!view || !view->server || view->type != ARVIT_VIEW_XDG
+			|| !view->xdg_toplevel) {
+		return false;
+	}
+	/* The desktop is the shell's own surface; it is never maximized. */
+	if (view_is_desktop(view)) {
+		return false;
+	}
+	if (view->maximized == maximized) {
+		return true;
+	}
+
+	if (maximized) {
+		view_save_geometry(view);
+		view->maximized = true;
+		size_view_to_work_area(view);
+		wlr_xdg_toplevel_set_maximized(view->xdg_toplevel, true);
+		wlr_log(WLR_INFO, "Arvit: maximized view %p", (void *)view);
+		return true;
+	}
+
+	view->maximized = false;
+	if (view->has_saved_geometry) {
+		view->x = view->saved_x;
+		view->y = view->saved_y;
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node,
+				view->x, view->y);
+		}
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel,
+			(uint32_t)view->saved_width,
+			(uint32_t)view->saved_height);
+	} else {
+		/* Nothing remembered (client maximized itself before the
+		 * compositor saw a size): let the client pick its own. */
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+	}
+	wlr_xdg_toplevel_set_maximized(view->xdg_toplevel, false);
+	wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
+	wlr_log(WLR_INFO, "Arvit: restored geometry of view %p", (void *)view);
+	return true;
+}
+
+bool view_toggle_maximized(struct arvit_view *view) {
+	if (!view) {
+		return false;
+	}
+	return view_set_maximized(view, !view->maximized);
 }
 
 float arvit_output_scale(void) {
@@ -221,7 +358,9 @@ void focus_topmost(struct arvit_server *server) {
 	}
 	struct arvit_view *view;
 	wl_list_for_each(view, &server->views, link) {
-		if (view->mapped) {
+		/* Skip views hidden on another workspace or minimized:
+		 * they are not on screen, so they must never take focus. */
+		if (view_is_visible(view)) {
 			focus_view(view, view_surface(view));
 			return;
 		}
@@ -353,6 +492,10 @@ static void print_usage(const char *prog) {
 }
 
 int main(int argc, char *argv[]) {
+	/* A control-socket client that hangs up mid-reply must not kill the
+	 * compositor: SIGPIPE's default action is process termination. */
+	signal(SIGPIPE, SIG_IGN);
+
 	wlr_log_init(WLR_DEBUG, NULL);
 	char *startup_cmd = NULL;
 
@@ -419,6 +562,10 @@ int main(int argc, char *argv[]) {
 	}
 
 	struct arvit_server server = {0};
+	server.active_workspace = 0;
+	/* F5: restore the previous session's layout before any client maps, so
+	 * returning apps land on the workspace they were pinned to. */
+	state_init(&server);
 	server.wl_display = wl_display_create();
 	if (!server.wl_display) {
 		wlr_log(WLR_ERROR, "Unable to create Wayland display");
@@ -818,6 +965,8 @@ int main(int argc, char *argv[]) {
 		server.anim_timer = NULL;
 	}
 	control_finish(&server);
+	/* F5: persist the final workspace layout before tearing down. */
+	state_save_atexit(&server);
 	arvit_blur_destroy(server.blur);
 	wl_display_destroy_clients(server.wl_display);
 	wl_display_destroy(server.wl_display);

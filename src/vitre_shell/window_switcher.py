@@ -565,9 +565,17 @@ class AltTabSwitcherOverlay(QWidget):
             target = self._windows[self._selected_index]
             target_ws = getattr(target, "workspace", 0)
 
-            # Switch workspace if window resides in another workspace
-            if hasattr(self.window_manager, "active_workspace") and target_ws != self.window_manager.active_workspace:
-                self.window_manager.set_workspace(target_ws)
+            # Switch workspace if window resides in another workspace.
+            # The compositor is authoritative, so compare against its value.
+            from src.vitre_shell.services.workspace_service import workspace_service
+            current_ws = workspace_service.active()
+            if current_ws is None and hasattr(self.window_manager, "active_workspace"):
+                current_ws = self.window_manager.active_workspace
+            if current_ws is not None and target_ws != current_ws:
+                if hasattr(self.window_manager, "set_workspace"):
+                    self.window_manager.set_workspace(target_ws)
+                else:
+                    workspace_service.set_active(target_ws)
 
             # Restore and activate window
             from src.vitre_shell.services.external_windows import ExternalWindowItem

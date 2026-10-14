@@ -90,6 +90,26 @@
 #define ARVIT_MAX_VIEWS 128
 #endif
 
+/* F5: workspace (virtual desktop) count. */
+#ifndef ARVIT_MAX_WORKSPACES
+#define ARVIT_MAX_WORKSPACES 4
+#endif
+
+/* F6: token -> view binding for interactive window moves.
+ *
+ * Wayland clients cannot ask to be moved: xdg-shell has no such request and
+ * Qt exposes no way to send one. The shell therefore hands each app process
+ * a launch token, binds it to the window the app opened, and the app asks the
+ * compositor to start an interactive move by quoting that token.
+ */
+#define ARVIT_MOVE_TOKEN_MAX 64
+#define ARVIT_MOVE_TOKEN_LEN 48
+
+struct arvit_move_binding {
+	char token[ARVIT_MOVE_TOKEN_LEN];
+	struct arvit_view *view;
+};
+
 /* ------------------------------------------------------------------ */
 /* Enums                                                              */
 /* ------------------------------------------------------------------ */
@@ -201,6 +221,16 @@ struct arvit_server {
 	struct wl_list outputs;
 	struct wl_listener new_output;
 
+	/* F5: workspace (virtual desktop) state. */
+	int active_workspace;
+	/* Usable area inside the output, excluding panels/docks. The shell
+	 * publishes this because panels are child widgets of its own desktop
+	 * surface and invisible to the compositor. */
+	struct {
+		int x, y, width, height;
+		bool valid;
+	} work_area;
+
 	struct wlr_session_lock_manager_v1 *lock_manager;
 	struct wl_listener new_lock;
 	struct wlr_session_lock_v1 *lock;
@@ -249,6 +279,8 @@ struct arvit_server {
 
 	/* Runtime control socket (control.c) */
 	struct wl_event_source *control_source;
+	struct wl_list control_conns;
+	struct arvit_move_binding move_bindings[ARVIT_MOVE_TOKEN_MAX];
 };
 
 struct arvit_output {
@@ -277,6 +309,7 @@ struct arvit_view {
 	struct wl_listener request_resize;
 	struct wl_listener request_maximize;
 	struct wl_listener request_fullscreen;
+	struct wl_listener request_minimize;
 #if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
 	struct wl_listener xwayland_configure;
 	struct wl_listener xwayland_minimize;
@@ -284,6 +317,17 @@ struct arvit_view {
 	bool mapped;
 	bool override_redirect;
 	int x, y;
+	/* F5: workspace index this view lives on. */
+	int workspace;
+	/* Minimized views stay mapped (buffer intact) but are hidden from the
+	 * scene graph, focus and hit-testing. */
+	bool minimized;
+	/* Maximized state plus the geometry to return to when unmaximizing.
+	 * Without this the compositor can only reset the client to "choose a
+	 * size", which makes restore-from-maximize impossible. */
+	bool maximized;
+	bool has_saved_geometry;
+	int saved_x, saved_y, saved_width, saved_height;
 	struct arvit_anim anim;
 	struct wlr_scene_buffer *scene_buffer;
 
@@ -316,6 +360,14 @@ struct arvit_lock_surface {
 	struct wl_listener map;
 	struct wl_listener unmap;
 	struct wl_listener destroy;
+	/*
+	 * False until map/unmap are hooked onto a non-NULL wlr_surface. A client
+	 * may create the lock surface with create_surface(NULL) and attach the
+	 * real surface later, so these listeners are not always registered.
+	 * wl_list_remove() on a zeroed listener is undefined, so teardown must
+	 * consult this flag rather than removing unconditionally.
+	 */
+	bool hooked;
 };
 
 struct arvit_keyboard {
@@ -339,12 +391,38 @@ struct arvit_decoration {
 	struct wl_listener request_mode;
 };
 
+/* Per-client state for the arvit.sock control channel. */
+struct arvit_control_conn {
+	struct wl_list link;
+	struct arvit_server *server;
+	int fd;
+	struct wl_event_source *source;
+	size_t len;
+	char buf[1024];
+};
+
 /* ------------------------------------------------------------------ */
 /* Cross-module function declarations (core.c)                        */
 /* ------------------------------------------------------------------ */
 
 struct wlr_output *first_output(struct arvit_server *server);
 void size_view_to_output(struct arvit_view *view);
+/* Resizes the view to the shell-reported work area (falls back to the full
+ * output when the shell has not published one). */
+void size_view_to_work_area(struct arvit_view *view);
+/* Maximizes/unmaximizes, remembering the pre-maximize geometry. */
+bool view_set_maximized(struct arvit_view *view, bool maximized);
+bool view_toggle_maximized(struct arvit_view *view);
+/* Sets the usable area reported by the shell. */
+void workspace_set_work_area(struct arvit_server *server, int x, int y,
+	int width, int height);
+/* F6: interactive move support driven by launch tokens. */
+void move_bind_token(struct arvit_server *server, const char *token,
+	struct arvit_view *view);
+struct arvit_view *move_lookup_token(struct arvit_server *server,
+	const char *token);
+void move_unbind_token(struct arvit_server *server, const char *token);
+bool move_begin(struct arvit_server *server, const char *token);
 float arvit_output_scale(void);
 struct wlr_surface *view_surface(struct arvit_view *view);
 void view_activate(struct arvit_view *view, bool active);
@@ -354,6 +432,30 @@ void focus_topmost(struct arvit_server *server);
 void view_set_position(struct arvit_view *view, int x, int y);
 bool view_is_desktop(struct arvit_view *view);
 void begin_interactive(struct arvit_view *view, enum arvit_cursor_mode mode, uint32_t edges);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (workspace.c)                    */
+/* ------------------------------------------------------------------ */
+
+/* Clamps to [0, ARVIT_MAX_WORKSPACES-1]. */
+int workspace_clamp(int ws);
+/* Assigns a freshly created view to the active workspace. */
+void view_init_workspace(struct arvit_view *view);
+/* True when the view belongs to the currently visible workspace. */
+bool view_visible_on_active_workspace(struct arvit_view *view);
+/* True when the view should currently be on screen (not minimized, on the
+ * active workspace, and never the minimizable desktop surface). */
+bool view_is_visible(struct arvit_view *view);
+/* Minimizes/restores a view. Restoring also moves it onto the active
+ * workspace so the user actually sees it. Returns false for the desktop. */
+bool view_set_minimized(struct arvit_view *view, bool minimized);
+bool view_toggle_minimized(struct arvit_view *view);
+/* Switches the active workspace and re-applies view visibility. */
+void workspace_set_active(struct arvit_server *server, int ws);
+/* Moves a view to another workspace (hides it if leaving the active one). */
+bool workspace_move_view(struct arvit_server *server, struct arvit_view *view, int ws);
+/* Number of mapped views on the given workspace (-1 for all). */
+int workspace_view_count(struct arvit_server *server, int ws);
 
 /* ------------------------------------------------------------------ */
 /* Cross-module function declarations (anim.c)                        */
@@ -387,6 +489,34 @@ void server_new_layer_surface(struct wl_listener *listener, void *data);
 /* ------------------------------------------------------------------ */
 
 void server_new_lock(struct wl_listener *listener, void *data);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (state.c)                       */
+/* ------------------------------------------------------------------ */
+
+/* Must be called before any view is mapped; restores the session layout. */
+void state_init(struct arvit_server *server);
+/* Writes the current workspace layout to disk (atomic rename). */
+bool state_save(struct arvit_server *server);
+/* Convenience wrapper used by the shutdown path. */
+void state_save_atexit(struct arvit_server *server);
+/* Saved workspace for an app id, or -1 when the app has none recorded. */
+int state_lookup_workspace(const char *app_id);
+
+/* ------------------------------------------------------------------ */
+/* Cross-module function declarations (thumb.c)                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Captures a view's own buffer as a PNG scaled to fit tw x th (never
+ * upscaled). Returns a malloc'd buffer, or NULL when the view has no
+ * readable buffer yet — callers must treat NULL as "no thumbnail".
+ */
+uint8_t *thumb_capture(struct arvit_server *server, struct arvit_view *view,
+	uint32_t tw, uint32_t th, size_t *out_len);
+/* Exposed separately so the encoder can be unit-tested without a renderer. */
+uint8_t *thumb_encode_png_rgba(const uint8_t *rgba, uint32_t w, uint32_t h,
+	size_t *out_len);
 
 /* ------------------------------------------------------------------ */
 /* Cross-module function declarations (input.c)                       */

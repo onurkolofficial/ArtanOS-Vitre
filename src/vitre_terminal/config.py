@@ -18,7 +18,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     
     # Theme & Visuals
     "theme": "vitre-dark",
-    "opacity": 0.78,
+    "opacity": 0.63,
     "blur_enabled": True,
     "cursor_shape": "beam",  # "block", "beam", "underline" — thin beam default
     "cursor_blink": True,
@@ -168,7 +168,10 @@ class TerminalConfig:
 
     @property
     def opacity(self) -> float:
-        return float(self.get("opacity", 0.92))
+        # 0.63 matches the embedded QVitre window tint (alpha 160/255). The
+        # old 0.92 default was ~92% opaque, which completely hid the blurred
+        # wallpaper and made the terminal look like a flat black rectangle.
+        return float(self.get("opacity", 0.63))
 
     @property
     def blur_enabled(self) -> bool:

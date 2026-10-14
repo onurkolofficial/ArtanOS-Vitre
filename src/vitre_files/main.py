@@ -20,6 +20,9 @@ from src.vitre_files.window import VitreFilesWindow
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("Vitre Files")
+    # Stable xdg app_id: the compositor and the shell's window matching both
+    # key off this, and applicationName alone yields an unstable value.
+    app.setDesktopFileName("vitre-files.desktop")
     app.setOrganizationName("Artan Linux")
 
     try:

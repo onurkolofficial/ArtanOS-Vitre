@@ -329,9 +329,22 @@ class VitreWindowManager(QObject):
             self.active_window_changed.emit(None)
 
     def set_workspace(self, ws_idx: int):
-        """Switches active workspace (0..3), toggles window visibility, and restores state."""
-        ws_idx = max(0, min(3, int(ws_idx)))
+        """Switches active workspace, toggles embedded-window visibility, and syncs the compositor.
+
+        Two visibility models coexist during the embedded→top-level migration:
+          * In-process `VitreWindowContainer` widgets are children of the
+            Desktop surface — arvit cannot tag or hide them, so they keep
+            using show/hide here.
+          * Real top-level windows are tagged and hidden by the compositor,
+            driven through the `arvit.sock` workspace channel.
+        """
+        from src.vitre_shell.services.workspace_service import workspace_service
+
+        ws_idx = workspace_service.clamp(ws_idx)
         if self.active_workspace == ws_idx:
+            # Even on a no-op local switch, forward it: the compositor may be
+            # out of sync (e.g. it was changed from another client).
+            workspace_service.set_active(ws_idx)
             return
 
         old_ws = self.active_workspace
@@ -356,6 +369,9 @@ class VitreWindowManager(QObject):
             self.desktop.raise_notifications()
 
         self.active_workspace = ws_idx
+
+        # Drive the compositor so top-level windows follow the same workspace.
+        workspace_service.set_active(ws_idx)
 
         # Restore focus for the target workspace
         cand = self._active_window_per_ws.get(ws_idx)
@@ -384,11 +400,23 @@ class VitreWindowManager(QObject):
                 pass
 
     def move_window_to_workspace(self, container: VitreWindowContainer, target_ws: int, animate: Optional[bool] = None):
-        """Moves a window container to target_ws (0..3), performing an exit animation if on active workspace."""
-        target_ws = max(0, min(3, int(target_ws)))
+        """Moves a window container to target_ws, performing an exit animation if on active workspace.
+
+        Embedded widgets are retagged locally; if the container is backed by a
+        real compositor surface (future top-level apps), the compositor is
+        asked to move it too.
+        """
+        from src.vitre_shell.services.workspace_service import workspace_service
+
+        target_ws = workspace_service.clamp(target_ws)
         current_ws = getattr(container, "workspace", 0)
         if current_ws == target_ws:
             return
+
+        # Keep the compositor in sync when this window maps to a real surface.
+        win_id = getattr(container, "instance_id", None) or getattr(container, "win_id", None)
+        if win_id and str(win_id).startswith("0x"):
+            workspace_service.move_window(str(win_id), target_ws)
 
         is_current_active_ws = (self.active_workspace == current_ws)
         was_active_window = (self.active_window == container)

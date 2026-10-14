@@ -1,0 +1,287 @@
+"""
+Window moving for frameless Wayland application windows.
+
+Qt cannot move its own window on Wayland: `QWidget.move()` is a silent no-op
+and xdg-shell offers no "move me" request. The compositor owns position, so
+a title-bar drag has to be handed to it.
+
+The shell gives each launched app a token in `VITRE_WINDOW_TOKEN` and binds
+that token to the window the app opened. The app then:
+
+  * calls `begin_move()` when the title bar is pressed — the compositor takes
+    over the drag with its own pointer grab, so the window follows the
+    pointer natively while the client keeps rendering its full window;
+  * calls `position()` afterwards to learn where it ended up, which keeps
+    the frosted-glass backdrop sampling the right part of the wallpaper.
+"""
+
+import os
+import socket
+from typing import Optional, Tuple
+
+from PySide6.QtCore import Qt, QObject, QEvent
+
+TOKEN_ENV_VAR = "VITRE_WINDOW_TOKEN"
+
+# While dragging, the backdrop must follow the window. The compositor keeps
+# the pointer grab to itself during an interactive move and deliberately does
+# NOT forward motion to the client (correct WM behaviour), so the app cannot
+# learn its new position from Qt events — it has to ask.
+#
+# The backdrop is expensive to repaint (~8 ms with software rendering), so
+# this trades latency for headroom: the frosted glass is heavily blurred, and
+# a 30 Hz backdrop during a drag is not perceptible, while 120 Hz would cost
+# a large slice of a core on a VM.
+DRAG_POLL_INTERVAL_MS = 33
+
+_sock_path: Optional[str] = None
+_last_position: Optional[Tuple[int, int]] = None
+
+
+def _runtime_dir() -> str:
+    return os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+
+
+def socket_path() -> str:
+    """Path to the compositor control socket, or "" when unavailable."""
+    return os.path.join(_runtime_dir(), "arvit.sock")
+
+
+def _send(command: str, timeout: float = 0.25) -> Optional[str]:
+    path = socket_path()
+    if not os.path.exists(path):
+        return None
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(timeout)
+        s.connect(path)
+        s.sendall(command.encode("utf-8"))
+        buf = b""
+        while b"\n" not in buf:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        s.close()
+        return buf.decode("utf-8", errors="ignore").strip()
+    except Exception:
+        return None
+
+
+def token() -> str:
+    return os.environ.get(TOKEN_ENV_VAR, "")
+
+
+def available() -> bool:
+    """True when this process can hand drags to the compositor."""
+    return bool(token()) and os.path.exists(socket_path())
+
+
+def begin_move() -> bool:
+    """Asks the compositor to start dragging this window.
+
+    Returns False when the token is missing (app started outside the shell),
+    the compositor is unreachable, or the pointer is not over the window —
+    in which case the caller should simply not try to move.
+    """
+    tok = token()
+    if not tok:
+        return False
+    return _send(f"BEGINMOVE:{tok}\n") == "OK"
+
+
+def position() -> Optional[Tuple[int, int]]:
+    """Current compositor-side position of this window."""
+    tok = token()
+    if not tok:
+        return None
+    raw = _send(f"POS:{tok}\n")
+    if not raw:
+        return None
+    try:
+        x, y = raw.split(",")
+        _last_position = (int(x), int(y))
+        return _last_position
+    except Exception:
+        return None
+
+
+def position_offset() -> Tuple[int, int]:
+    """Position to add to a window's global origin.
+
+    Qt believes its frameless window sits at the position it was first shown
+    at, because clients never learn where the compositor actually puts them.
+    The frosted backdrop samples the wallpaper by global coordinates, so
+    after a drag it would sample the wrong region without this offset.
+    """
+    global _last_position
+    if _last_position is None:
+        _last_position = position()
+    return _last_position or (0, 0)
+
+
+# --- title bar integration -------------------------------------
+
+class _DragController:
+    """Owns the drag state shared by both title-bar hooks.
+
+    Both entry points (Qt's event dispatch and the terminal's direct
+    ``titlebar.mousePressEvent()`` call) funnel into here so a drag started
+    either way is tracked identically.
+    """
+
+    def __init__(self, widget):
+        self.widget = widget
+        self.dragging = False
+        self._timer = None
+        self._last_seen = None
+
+    # -- lifecycle ------------------------------------------------
+
+    def start(self):
+        self.dragging = True
+        self._last_seen = position()
+        self._start_timer()
+
+    def stop(self):
+        self.dragging = False
+        self._stop_timer()
+        refresh_position()
+        try:
+            self.widget.window().update()
+        except Exception:
+            pass
+
+    # -- tracking -------------------------------------------------
+
+    def _start_timer(self):
+        from PySide6.QtCore import QTimer
+        try:
+            if self._timer is None:
+                self._timer = QTimer(self.widget)
+                self._timer.timeout.connect(self._poll)
+            self._timer.start(DRAG_POLL_INTERVAL_MS)
+        except Exception:
+            self._timer = None
+
+    def _stop_timer(self):
+        try:
+            if self._timer is not None:
+                self._timer.stop()
+        except Exception:
+            pass
+
+    def _poll(self):
+        """Re-reads the position; repaints only when it actually moved."""
+        global _last_position
+        new_pos = position()
+        if new_pos is None:
+            return
+        if new_pos == self._last_seen:
+            return
+        self._last_seen = new_pos
+        _last_position = new_pos
+        try:
+            self.widget.window().update()
+        except Exception:
+            pass
+
+    # -- event hooks ----------------------------------------------
+
+    def handle_press(self, event) -> bool:
+        """Returns True when the event was consumed by the compositor."""
+        if event.button() != Qt.LeftButton:
+            return False
+        if not begin_move():
+            return False
+        self.start()
+        return True
+
+    def handle_release(self, event) -> bool:
+        if not self.dragging:
+            return False
+        self.stop()
+        return True
+
+
+def install_titlebar_drag(widget):
+    """Makes `widget` drag its window by asking the compositor.
+
+    Two hooks are needed, because the two apps reach the title bar
+    differently:
+
+      * an event filter, which sees presses Qt dispatches to the widget
+        itself (e.g. the empty area beside the buttons);
+      * an instance-level wrapper around mousePressEvent/mouseReleaseEvent,
+        because the terminal's tab strip forwards presses by calling
+        `titlebar.mousePressEvent()` directly. That path bypasses Qt's event
+        dispatch entirely, so an event filter would never see it.
+
+    ``widget`` may be None (an app whose header is built lazily); the call is
+    then a no-op.
+
+    Safe to call when the app was started outside the shell (no token): the
+    hooks then never activate and the app behaves exactly as before.
+    """
+    if widget is None:
+        return None
+    controller = _DragController(widget)
+
+    class _Filter(QObject):
+        def eventFilter(self, obj, event):
+            etype = event.type()
+            if etype == QEvent.Type.MouseButtonPress:
+                if controller.handle_press(event):
+                    return True
+            elif etype == QEvent.Type.MouseButtonRelease:
+                if controller.handle_release(event):
+                    return True
+            elif etype == QEvent.Type.MouseMove and controller.dragging:
+                return True
+            return False
+
+    filt = _Filter(widget)
+    widget.installEventFilter(filt)
+
+    original_press = widget.mousePressEvent
+    original_release = widget.mouseReleaseEvent
+
+    def press(event, _original=original_press):
+        if controller.handle_press(event):
+            try:
+                event.accept()
+            except Exception:
+                pass
+            return
+        _original(event)
+
+    def release(event, _original=original_release):
+        if controller.handle_release(event):
+            try:
+                event.accept()
+            except Exception:
+                pass
+            return
+        _original(event)
+
+    try:
+        widget.mousePressEvent = press
+        widget.mouseReleaseEvent = release
+    except Exception:
+        # Some Qt bindings refuse method shadowing; the event filter still
+        # covers direct presses.
+        pass
+
+    try:
+        widget._vitre_drag_filter = filt
+        widget._vitre_drag_state = controller
+    except Exception:
+        pass
+    return controller
+
+
+def refresh_position() -> Optional[Tuple[int, int]]:
+    """Re-reads the compositor position and caches it as the blur offset."""
+    global _last_position
+    _last_position = position()
+    return _last_position
