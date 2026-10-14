@@ -9,8 +9,37 @@ import os
 import shutil
 import socket
 import subprocess
+import time
 from pathlib import Path
 from typing import List, Optional
+
+
+# Shell overlay modes, mirrored by arvit's OVERLAY control command. See
+# ExternalWindowsService.set_shell_overlay.
+OVERLAY_OFF = 0    # the shell's desktop surface is pinned to the bottom again
+OVERLAY_MENU = 1   # modal shell surface: the application windows are hidden
+OVERLAY_PEEK = 2   # dock preview: the applications stay, the shell draws over
+
+# Windows belonging to the shell itself. The panels, menus and dialogs are
+# separate Wayland surfaces created by the same Qt process as the desktop
+# surface, and arvit cannot tell them apart from an application's windows
+# (it only knows one desktop view). Without this filter every open menu would
+# get a dock entry of its own.
+SHELL_APP_IDS = (
+    "vitre-shell",
+    "vitre-session",
+    "vitre-desktop",
+    "vitre-overlay",
+)
+
+
+def is_shell_window(item) -> bool:
+    """True for a window that belongs to the Vitre shell, not to an app."""
+    cand = ((getattr(item, "app_id", "") or "") + " " +
+            (getattr(item, "title", "") or "")).lower()
+    if not cand.strip():
+        return False
+    return any(marker in cand for marker in SHELL_APP_IDS)
 
 
 def _get_icon_for_app(app_id: str, title: str) -> str:
@@ -58,6 +87,12 @@ class ExternalWindowItem:
         workspace: int = 0,
         backend: str = "arvit",
         minimized: bool = False,
+        focused: bool = False,
+        maximized: bool = False,
+        x: int = 0,
+        y: int = 0,
+        width: int = 0,
+        height: int = 0,
     ):
         self.win_id = str(win_id)
         self.title = title or app_id or "Window"
@@ -66,12 +101,26 @@ class ExternalWindowItem:
         self.workspace = workspace
         self.backend = backend
         self.minimized = bool(minimized)
+        # The compositor owns focus and geometry: Wayland clients never learn
+        # either, so the shell has to read them from here.
+        self.focused = bool(focused)
+        self.maximized = bool(maximized)
+        self.x = int(x or 0)
+        self.y = int(y or 0)
+        self.width = int(width or 0)
+        self.height = int(height or 0)
         self._cached_preview_pixmap = None
         self._thumb_failed = False
         self._thumb_attempts = 0
         # Lets window_switcher.py treat local top-level windows through the
         # same code path as in-process VitreWindowContainer instances.
         self.instance_id = str(win_id)
+
+    def isFocused(self) -> bool:
+        return self.focused
+
+    def isActiveWindow(self) -> bool:
+        return self.focused
 
     def windowTitle(self) -> str:
         return self.title
@@ -92,14 +141,10 @@ class ExternalWindowItem:
         """
         if self._cached_preview_pixmap is None and not self._thumb_failed:
             try:
-                from PySide6.QtGui import QPixmap
-                data = external_windows_service.thumbnail(self.win_id)
-                if data:
-                    pixmap = QPixmap()
-                    if pixmap.loadFromData(data, "PNG") and not pixmap.isNull():
-                        self._cached_preview_pixmap = pixmap
-                    else:
-                        self._thumb_failed = True
+                from src.vitre_shell.components.dock import load_window_thumbnail
+                pixmap = load_window_thumbnail(self.win_id, 168, 104)
+                if pixmap is not None:
+                    self._cached_preview_pixmap = pixmap
                 else:
                     # No buffer yet is the common case right after mapping;
                     # retry a few times before giving up for the session.
@@ -145,8 +190,16 @@ class ExternalWindowItem:
 class ExternalWindowsService:
     """Service to discover and control external application windows."""
 
+    # A single socket round-trip is cheap but not free, and one shell tick
+    # asks for the window list from the dock, the Alt+Tab switcher and the
+    # preview popup at once. Results are shared for this long.
+    SNAPSHOT_TTL = 0.2
+
     def __init__(self):
         self._arvit_sock_path: Optional[Path] = None
+        self._snapshot: Optional[List[ExternalWindowItem]] = None
+        self._snapshot_time: float = 0.0
+        self._overlay_mode: Optional[int] = None
 
     def _get_arvit_sock(self) -> Optional[Path]:
         runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
@@ -156,6 +209,34 @@ class ExternalWindowsService:
         fallback = Path("/tmp/arvit.sock")
         if fallback.exists():
             return fallback
+        return None
+
+    def snapshot(self, max_age: Optional[float] = None) -> List[ExternalWindowItem]:
+        """Window list shared between the consumers of one shell tick.
+
+        Callers that only need to know what is open (dock indicators,
+        window previews) take the cached answer; pass ``max_age=0`` to force
+        a fresh query when the result decides something user-visible, such as
+        which window has focus.
+        """
+        ttl = self.SNAPSHOT_TTL if max_age is None else float(max_age)
+        now = time.monotonic()
+        if self._snapshot is not None and (now - self._snapshot_time) < ttl:
+            return self._snapshot
+        self._snapshot = self.get_windows()
+        self._snapshot_time = now
+        return self._snapshot
+
+    def invalidate_snapshot(self):
+        """Drops the shared window list (after a state change of our own)."""
+        self._snapshot = None
+        self._snapshot_time = 0.0
+
+    def focused_window(self, max_age: float = 0.0):
+        """The window the compositor considers focused, or None."""
+        for w in self.snapshot(max_age=max_age):
+            if getattr(w, "focused", False):
+                return w
         return None
 
     def get_windows(self, workspace: Optional[int] = None) -> List[ExternalWindowItem]:
@@ -185,7 +266,7 @@ class ExternalWindowsService:
         if sock_path:
             items = self._query_arvit_windows(sock_path)
             if items is not None:
-                return items
+                return [w for w in items if not is_shell_window(w)]
 
         # Fallback to X11 wmctrl
         return self._query_x11_windows()
@@ -229,6 +310,12 @@ class ExternalWindowsService:
                         workspace=ws,
                         backend="arvit",
                         minimized=bool(entry.get("minimized", False)),
+                        focused=bool(entry.get("focused", False)),
+                        maximized=bool(entry.get("maximized", False)),
+                        x=int(entry.get("x", 0) or 0),
+                        y=int(entry.get("y", 0) or 0),
+                        width=int(entry.get("width", 0) or 0),
+                        height=int(entry.get("height", 0) or 0),
                     ))
             return results
         except Exception:
@@ -286,6 +373,7 @@ class ExternalWindowsService:
                     s.connect(str(sock_path))
                     s.sendall(f"FOCUS:{win_id}\n".encode("utf-8"))
                     s.close()
+                    self.invalidate_snapshot()
                     return
                 except Exception:
                     pass
@@ -325,6 +413,45 @@ class ExternalWindowsService:
             return buf.decode("utf-8", errors="ignore").strip() or None
         except Exception:
             return None
+
+    # --- Shell overlay ------------------------------------------------
+    #
+    # The shell's UI (panels, dock, flyouts, Alt+Tab) lives inside its own
+    # desktop surface, which arvit keeps at the bottom of the view stack.
+    # OVERLAY lifts that surface above the application windows: OVERLAY_MENU
+    # hides the applications, OVERLAY_PEEK keeps them and only draws the
+    # shell's own surfaces over them.
+
+    OVERLAY_OFF = OVERLAY_OFF
+    OVERLAY_MENU = OVERLAY_MENU
+    OVERLAY_PEEK = OVERLAY_PEEK
+
+    def set_shell_overlay(self, mode: int) -> bool:
+        """Enters the given shell overlay mode, or 0 to leave it."""
+        try:
+            mode = int(mode)
+        except (TypeError, ValueError):
+            return False
+        mode = max(self.OVERLAY_OFF, min(self.OVERLAY_PEEK, mode))
+        ok = self._send_arvit(f"OVERLAY:{mode}\n") == "OK"
+        if ok:
+            self._overlay_mode = mode
+        # Either way the visible window set or the stacking order changed.
+        self.invalidate_snapshot()
+        return ok
+
+    def shell_overlay_mode(self) -> int:
+        """The mode the compositor currently has the shell in."""
+        if self._overlay_mode is not None:
+            return self._overlay_mode
+        raw = self._send_arvit("OVERLAY:?\n")
+        if raw is None:
+            return self.OVERLAY_OFF
+        try:
+            self._overlay_mode = int(raw.strip())
+        except (TypeError, ValueError):
+            self._overlay_mode = self.OVERLAY_OFF
+        return self._overlay_mode
 
     def thumbnail(self, win_id, width: int = 168, height: int = 104,
                   timeout: float = 2.0) -> Optional[bytes]:
@@ -405,13 +532,17 @@ class ExternalWindowsService:
         accepted the request."""
         if index < 0:
             return False
-        return self._send_arvit(f"WORKSPACE:{int(index)}\n") == "OK"
+        ok = self._send_arvit(f"WORKSPACE:{int(index)}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
 
     def move_window_to_workspace(self, win_id: str, index: int) -> bool:
         """Moves a window to another workspace (tagging it there)."""
         if not win_id or index < 0:
             return False
-        return self._send_arvit(f"TAG:{win_id}:{int(index)}\n") == "OK"
+        ok = self._send_arvit(f"TAG:{win_id}:{int(index)}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
 
     # --- minimize ------------------------------------------------
     #
@@ -423,19 +554,25 @@ class ExternalWindowsService:
         """Minimizes a window. No X11 equivalent, so no-op there."""
         if backend != "arvit":
             return False
-        return self._send_arvit(f"MINIMIZE:{win_id}\n") == "OK"
+        ok = self._send_arvit(f"MINIMIZE:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
 
     def restore_window(self, win_id: str, backend: str = "arvit") -> bool:
         """Restores a minimized window, pulling it onto the active workspace."""
         if backend != "arvit":
             return False
-        return self._send_arvit(f"RESTORE:{win_id}\n") == "OK"
+        ok = self._send_arvit(f"RESTORE:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
 
     def toggle_minimize(self, win_id: str, backend: str = "arvit") -> bool:
         """Toggles a window's minimized state."""
         if backend != "arvit":
             return False
-        return self._send_arvit(f"TOGGLE_MIN:{win_id}\n") == "OK"
+        ok = self._send_arvit(f"TOGGLE_MIN:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
 
     def close_window(self, win_id: str, backend: str = "arvit"):
         """Sends close request to the target external window."""
@@ -448,6 +585,7 @@ class ExternalWindowsService:
                     s.connect(str(sock_path))
                     s.sendall(f"CLOSE:{win_id}\n".encode("utf-8"))
                     s.close()
+                    self.invalidate_snapshot()
                     return
                 except Exception:
                     pass

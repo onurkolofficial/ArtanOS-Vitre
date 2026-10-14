@@ -73,20 +73,95 @@ competing compositor keymap), output policy is ours (VM auto-follow without
 ┌────────────────────────────────────────────────────────────┐
 │ Arvit (C, wlroots) — display server + compositor           │
 │  key policy • output policy • scene-graph • blur/effects   │
+│  app windows: stacking, focus, workspaces, move, resize    │
 │  Xwayland rootful (later phases)                           │
 └───────────────┬────────────────────────────────────────────┘
-                │ Wayland protocols (xdg-shell, layer-shell, …)
-┌───────────────▼────────────────────────────────────────────┐
-│ Vitre Desktop (Python/PySide6, unchanged language)         │
-│  layer-shell client: panels, dock, launcher, Alt+Tab, OSD  │
-│  embedded apps via VitreWindowManager (as today)           │
-└────────────────────────────────────────────────────────────┘
+                │ Wayland protocols (xdg-shell, layer-shell, …
+┌───────────────↓──────────────┐  ┌──────────────────────────┐
+│ Vitre Shell (PySide6)        │  │ Vitre Apps (PySide6)     │
+│  layer-shell client:         │  │  xdg-shell clients:      │
+│  panels, dock, launcher,     │  │  terminal, files,        │
+│  Alt+Tab, OSD                │  │  settings, mail,         │
+│  (arvit.sock →               │  │  photos…                 │
+│   FOCUS/CLOSE/MINIMIZE/      │  │  one OS process each     │
+│   RESTORE/WORKSPACE)         │  │                          │
+└──────────────────────────────┘  └──────────────────────────┘
 ```
 
-Vitre stays Python/Qt. Arvit is a new C component that replaces labwc in
-`vitre-session`'s candidate list; the shell protocol between them is standard
-Wayland (+ `wlr-layer-shell`), not custom IPC — so labwc remains a working
-fallback at every phase.
+Vitre stays Python/Qt. Arvit is a C component that replaced labwc in
+`vitre-session`'s candidate list. Two channels connect the shell to it:
+
+1. **Standard Wayland** — `xdg-shell` for application windows, `wlr-layer-shell`
+   for panels and dock, `wl-seat` for input, `wlr-screencopy` for thumbnails.
+2. **The Arvit control socket** — a small line-based Unix socket at
+   `$XDG_RUNTIME_DIR/arvit.sock` (fallback `/tmp/arvit.sock`) that lets the shell
+   *drive* compositor-owned windows it cannot address over Wayland itself. This
+   exists specifically because the applications are top-level clients.
+
+### Control Socket Commands
+
+The protocol is newline-delimited ASCII with a 512-byte line limit. Window ids
+are the `%p` view pointers returned by `WINDOWS`.
+
+| Command | Purpose | Caller |
+| :--- | :--- | :--- |
+| `PING` / `WINDOWS` / `WORKSPACES` / `VIEWSTATE` | Health probe and JSON state dumps | shell, diagnostics |
+| `BIND:<token>:<id>` / `UNBIND:<token>` | Associate a launch token with a mapped view | `toplevel_apps.py` |
+| `FOCUS:<id>` / `CLOSE:<id>` | Raise or destroy a window | `external_windows.py` |
+| `MINIMIZE:<id>` / `RESTORE:<id>` / `TOGGLE_MIN:<id>` | Visibility control | `external_windows.py` |
+| `MAXIMIZE:<id>` / `RESTORE_SIZE:<id>` / `TOGGLE_MAX:<id>` | Size control | shell |
+| `BEGINMOVE:<token>` / `POS:<token>` | Interactive move (client-initiated drag) | `core/window_move.py` |
+| `WORKSPACE:<n>` / `TAG:<id>:<ws>` | Workspace switching and assignment | `workspace_service.py` |
+| `WORKAREA:x,y,w,h` | Panel-aware usable area | `workspace_service.py` |
+| `THUMB:<view>:<w>x<h>` | Live thumbnail PNG for dock previews | `external_windows.py` |
+| `OVERLAY:<0\|1\|2>` / `OVERLAY:?` | Raise/drop the shell surface above the apps | `main.py` |
+| `CURSOR:<theme>:<size>` | Hardware cursor theming | `cursor_service.py` |
+
+`WINDOWS` reports `focused`, `maximized` and the `x`/`y`/`width`/`height` of
+each view alongside its id and title: focus and geometry are properties of the
+compositor, and the shell needs both (dock highlight, window previews).
+
+### Why Shell Menus Need OVERLAY
+
+The shell draws its entire UI — panels, dock, launcher, quick settings, the
+Alt+Tab switcher — as child widgets of one desktop surface, and the compositor
+keeps that surface at the bottom of the view stack. Everything the shell shows
+is therefore drawn *under* the application windows.
+
+`OVERLAY` has two modes on top of "off":
+
+| Mode | Used by | Applications |
+| :--- | :--- | :--- |
+| `1` | launcher, panel flyouts, Alt+Tab, notification centre | hidden; the shell takes the keyboard |
+| `2` | dock window preview | stay exactly where they are, shell draws over them |
+
+Mode 1 is modal: the windows it hid are tagged `overlay_hidden` on the view
+and restored when the overlay closes — windows the user had already minimized
+stay minimized, and windows tagged to another workspace are left alone
+(restoring one would drag it onto the active workspace). A window that maps
+while the overlay is up is tagged and hidden too, so the launcher cannot punch
+a new window through the menu that is still animating out.
+
+Mode 2 is a peek. The shell makes its desktop surface see-through and hides the
+wallpaper, so the application windows show through the parts of the surface
+that are empty while the dock, the panels and the preview popup draw over them.
+It does not take the keyboard: the user is still working in that application.
+Focusing any window re-raises the shell surface afterwards, otherwise the
+application that just gained focus would cover the popup previewing it.
+
+`WINDOWS` also omits xdg popups, and the shell drops its own surfaces by app
+id, so menus and dialogs do not each get a taskbar entry.
+
+### Why Apps Cannot Move Themselves
+
+Under Wayland a client has no privileged way to reposition its own surface —
+that is the compositor's job. So the interaction is inverted: the user drags the
+app's title bar, the app sends `BEGINMOVE:<token>`, and the compositor follows
+with `POS:<token>` until the drag ends. `src/vitre_shell/core/window_move.py`
+wraps this in `install_titlebar_drag(widget)`, which each top-level app calls
+from its window constructor. The `token` is minted per launch by
+`toplevel_apps.launch()` and injected as `VITRE_WINDOW_TOKEN`, so concurrent
+instances of the same app stay distinguishable.
 
 ## 4. Protocol Scope (MVP → Full)
 
@@ -105,7 +180,8 @@ multi-GPU / hotplug robustness.
 - **F1 — Arvit MVP.** Minimal wlroots compositor (or labwc fork): single
   output, keyboard/pointer, launches `vitre-session`, Vitre owns Alt+Tab by
   construction, VM window resize tracked. Packaged as `arvit` `.deb`,
-  first candidate in `vitre-session`, labwc kept as fallback.
+  first candidate in `vitre-session` (at the time, labwc was kept as a
+  fallback — superseded by the standing rule in §8).
   *Accept: ISO boots to Vitre on Arvit in QEMU + VirtualBox; no `wlr-randr` workaround needed; Alt+Tab never escapes to a foreign switcher.*
 - **F2 — Parity.** Multi-output, per-output scale, Xwayland, session
   lock/idle, output hotplug, crash-to-fallback (compositor crash returns to
@@ -140,8 +216,8 @@ Risks and mitigations:
 3. **NVIDIA.** Mitigation: F4 gate — Nouveau/NVK first, proprietary driver
    explicitly in the matrix before claiming support.
 4. **Maintenance burden.** A compositor is a forever-component. Mitigation:
-   keep the Arvit policy layer thin; push generic fixes upstream to wlroots;
-   labwc fallback never removed.
+   keep the Arvit policy layer thin; push generic fixes upstream to wlroots.
+   (The labwc fallback assumed here was later removed — see §8.)
 5. **Security.** A display server is a trust boundary. Mitigation: F4 review;
    no custom privileged protocols in F1–F2.
 
@@ -151,14 +227,16 @@ Risks and mitigations:
   config + autostart hook), `debian/` entry or `arvit/` packaging for the
   `arvit` `.deb`.
 - Modified: `config/wayland/vitre-session` (Arvit first candidate),
-  `build-iso/package-list.chroot` (add `arvit`, keep `labwc` fallback),
+  `build-iso/package-list.chroot` (add `arvit`; the labwc fallback entry was
+   later dropped),
   `docs/TESTING.md` §7 (Arvit matrix rows), this roadmap.
-- Unchanged: Vitre shell language and architecture; layer-shell contract.
+- Unchanged: Vitre shell language; layer-shell contract. The shell additionally
+  depends on the control socket (see §3) to drive top-level app windows.
 
 ## 8. Standing Rule: Arvit Is the Sole Compositor
 
 Arvit is now the sole compositor. `labwc` has been removed from the
 fallback chain, build scripts, package dependencies, and UI strings.
-The `config/wayland/labwc/` directory is preserved in
-`backup/labwc-config-backup/` for historical reference. sway/wayfire/weston
-remain as last-resort fallbacks.
+`vitre-session` sets `CANDIDATES="arvit"` and falls back only to Xvfb + X11 if
+Wayland cannot start at all. The former labwc configuration lives in
+`backup/labwc-config-backup/` for historical reference.

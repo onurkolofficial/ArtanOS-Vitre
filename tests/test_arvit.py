@@ -694,6 +694,131 @@ class TestArvitMvp(unittest.TestCase):
         control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
         self.assertIn(r'"%d,%d\n"', control_c)
 
+    # --- shell overlay mode ---
+
+    def test_overlay_command_is_wired(self):
+        """OVERLAY:<0|1|2> reaches shell_overlay_set()."""
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        self.assertIn('strncmp(buf, "OVERLAY:", 8)', control_c)
+        self.assertIn("shell_overlay_set(server, mode)", control_c)
+        self.assertIn('strcmp(buf, "OVERLAY:?")', control_c)
+
+    def test_overlay_state_lives_on_the_server(self):
+        arvit_h = (ARVIT_DIR / "arvit.h").read_text(encoding="utf-8")
+        self.assertIn("int shell_overlay;", arvit_h)
+        self.assertIn("struct arvit_view *overlay_saved_focus;", arvit_h)
+        self.assertIn("bool overlay_hidden;", arvit_h)
+        self.assertIn("int shell_overlay_set(struct arvit_server *server, int mode)", arvit_h)
+
+    def test_overlay_hides_apps_and_raises_desktop(self):
+        """The desktop surface must reach the top of the stack while the shell
+        overlay is on, or the menu opens behind the applications."""
+        core_c = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        fn = core_c.split("int shell_overlay_set")[1].split("\n}\n")[0]
+        self.assertIn("overlay_hidden", fn)
+        self.assertIn("view_set_minimized(to_hide[i], true)", fn)
+        self.assertIn("wlr_scene_node_raise_to_top", fn)
+        self.assertIn("wlr_scene_node_lower_to_bottom", fn)
+        # focus_view must honour the mode instead of pinning the desktop down.
+        focus_fn = core_c.split("void focus_view(")[1].split("\n}\n")[0]
+        self.assertIn("server->shell_overlay", focus_fn)
+        self.assertIn("wlr_scene_node_raise_to_top", focus_fn)
+
+    def test_overlay_collects_windows_before_hiding_them(self):
+        """Hiding a window focuses another one, and focus_view re-orders the
+        view list: walking the list while mutating it would leave windows
+        unhidden or revisit the same one."""
+        core_c = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        fn = core_c.split("int shell_overlay_set")[1].split("\n}\n")[0]
+        self.assertIn("to_hide[n_hide++] = view", fn)
+        self.assertLess(fn.index("to_hide[n_hide++] = view"),
+                        fn.index("view_set_minimized(to_hide[i], true)"))
+        self.assertIn("to_restore[n_restore++] = view", fn)
+        self.assertLess(fn.index("to_restore[n_restore++] = view"),
+                        fn.index("view_set_minimized(to_restore[i], false)"))
+
+    def test_peek_mode_keeps_the_applications(self):
+        """A dock window preview draws its cards over the windows it previews;
+        hiding them (mode 1) would make the peek pointless."""
+        core_c = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        fn = core_c.split("int shell_overlay_set")[1].split("\n}\n")[0]
+        # The only place windows are hidden is the mode 1 branch.
+        self.assertEqual(fn.count("view_set_minimized(to_hide[i], true)"), 1)
+        guard = fn.split("view_set_minimized(to_hide[i], true)")[0]
+        self.assertIn("if (mode == 1) {", guard)
+        # A peek must not steal the keyboard from the app the user is in.
+        self.assertIn("if (mode == 1) {\n\t\t\tfocus_view(desktop", fn.replace("\r\n", "\n"))
+
+    def test_raising_a_window_keeps_the_shell_on_top(self):
+        """Focusing an application while the shell is raised must not push the
+        desktop surface (and the preview popup on it) back down."""
+        core_c = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        focus_fn = core_c.split("void focus_view(")[1].split("\n}\n")[0]
+        self.assertIn("view_is_desktop", focus_fn)
+        # desktop branch + app branch + the re-raise that follows it
+        self.assertEqual(focus_fn.count("wlr_scene_node_raise_to_top"), 3)
+
+    def test_overlay_skips_windows_of_other_workspaces(self):
+        """Restoring a view pulls it onto the active workspace, so a window
+        tagged elsewhere must never be hidden by the overlay."""
+        core_c = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        fn = core_c.split("int shell_overlay_set")[1].split("\n}\n")[0]
+        self.assertIn("!view_is_visible(view)", fn)
+
+    def test_overlay_ignores_windows_opened_while_it_is_up(self):
+        """The launcher can start an app before its menu finished animating
+        out; that window must not punch through the shell surface."""
+        xdg_c = (ARVIT_DIR / "xdg.c").read_text(encoding="utf-8")
+        fn = xdg_c.split("static void view_handle_map")[1].split("\n}\n")[0]
+        self.assertIn("shell_overlay", fn)
+        self.assertIn("overlay_hidden", fn)
+
+    def test_windows_report_focus_and_geometry(self):
+        """The shell drives the dock highlight and window previews from the
+        window list; both need data only the compositor has."""
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        block = control_c.split('strcmp(buf, "WINDOWS")')[1].split("\n\t}\n")[0]
+        for field in ("focused", "maximized", "width", "height", "x", "y"):
+            self.assertIn(f'\\"{field}\\"', block)
+        self.assertIn("server->focused_view == view", block)
+
+    def test_windows_omits_popup_surfaces(self):
+        """Menus and tooltips are xdg popups: a dock entry per context menu
+        would be nonsense."""
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        block = control_c.split('strcmp(buf, "WINDOWS")')[1].split("\n\t}\n")[0]
+        self.assertIn("xdg_toplevel->popup", block)
+
+    def test_thumb_downscale_is_sampled(self):
+        """Box-filtering every source pixel of a 4K window for a 168x104 card
+        is hundreds of milliseconds of work inside the control handler — long
+        enough to look like a frozen desktop."""
+        thumb_c = (ARVIT_DIR / "thumb.c").read_text(encoding="utf-8")
+        fn = thumb_c.split("static uint8_t *downscale_rgba")[1].split("\n}\n")[0]
+        self.assertIn("step_x", fn)
+        self.assertIn("step_y", fn)
+        self.assertIn("max_pixels", thumb_c)
+
+    def test_thumb_reply_is_not_truncated(self):
+        """The control socket is non-blocking and ctrl_write() drops whatever
+        does not fit, which for a ~70 kB PNG is most of the frame."""
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        self.assertIn("ctrl_write_blocking", control_c)
+        self.assertIn("POLLOUT", control_c)
+        # The old dropping writer must not be used for the frame any more.
+        thumb = control_c.split('strncmp(buf, "THUMB:', 1)[1].split("\n\t}\n")[0]
+        self.assertIn("ctrl_write_blocking(client_fd", thumb)
+        self.assertNotIn("ctrl_write(client_fd, (const char *)png", thumb)
+
+    def test_thumb_failures_are_logged(self):
+        """When a preview falls back to the app icon, the compositor log has
+        to say why: no buffer yet, or a format it cannot read back."""
+        thumb_c = (ARVIT_DIR / "thumb.c").read_text(encoding="utf-8")
+        self.assertIn("thumb: view %p has no buffer yet", thumb_c)
+        self.assertIn("read-back of view %p", thumb_c)
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        self.assertIn("no thumbnail for view", control_c)
+
     # --- VM safeguards & session robustness ---
 
     def test_vm_safeguards_in_session(self):

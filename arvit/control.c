@@ -24,6 +24,9 @@
  *   TOGGLE_MAX:<id>         â Toggle a window's maximized state
  *   VIEWSTATE               â€” Per-view workspace/visibility diagnostics
  *   THUMB:<view>:<w>x<h>    — PNG window preview, length-prefixed reply
+ *   OVERLAY:<0|1>           -- Raise the shell's desktop surface above the
+ *                             application views (1) or drop it back to the
+ *                             bottom of the stack (0)
  */
 
 #ifndef _GNU_SOURCE
@@ -33,6 +36,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,9 +121,61 @@ ctrl_write(int fd, const char *data, size_t len)
 	}
 }
 
-static int
-create_listening_socket(const char *path)
+/*
+ * Like ctrl_write(), but for the multi-kilobyte THUMB frame.
+ *
+ * ctrl_write() deliberately drops whatever does not fit in the socket buffer
+ * so a stalled client can never block the compositor. A thumbnail is ~70 kB,
+ * which is exactly the size that overflows it, and a client reading in a
+ * tight loop would then wait for bytes that were never sent. This variant
+ * waits for room, but only for a bounded time: the client is reading, so the
+ * wait is microscopic in practice, and a wedged client is abandoned instead
+ * of taking the session down with it.
+ */
+static bool
+ctrl_write_blocking(int fd, const char *data, size_t len, int timeout_ms)
 {
+	int waited = 0;
+	while (len > 0) {
+		ssize_t n = send(fd, data, len, MSG_NOSIGNAL);
+		if (n > 0) {
+			data += n;
+			len -= (size_t)n;
+			continue;
+		}
+		if (n < 0 && errno == EINTR) {
+			continue;
+		}
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+			if (waited >= timeout_ms) {
+				wlr_log(WLR_DEBUG, "control: thumbnail reply "
+					"abandoned, peer is not reading");
+				return false;
+			}
+			struct pollfd pfd = {
+				.fd = fd,
+				.events = POLLOUT,
+			};
+			int slice = 20;
+			int r = poll(&pfd, 1, slice);
+			if (r > 0) {
+				waited += slice;
+			} else if (r < 0 && errno != EINTR) {
+				return false;
+			}
+			continue;
+		}
+		if (n < 0) {
+			wlr_log(WLR_DEBUG, "control: thumbnail write failed: %s",
+				strerror(errno));
+		}
+		return false;
+	}
+	return true;
+}
+
+static int
+create_listening_socket(const char *path){
 	unlink(path);
 
 	int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
@@ -299,6 +355,13 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 				if (!view->mapped || view_is_desktop(view)) {
 					continue;
 				}
+				/* xdg popups are menus and tooltips, not windows:
+				 * listing them would give the dock a taskbar entry
+				 * for every open context menu. */
+				if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel
+						&& view->xdg_toplevel->popup) {
+					continue;
+				}
 				const char *title = "";
 				const char *app_id = "";
 				if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel) {
@@ -314,6 +377,22 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 				if (!title[0] && !app_id[0]) {
 					continue;
 				}
+				/* The shell drives the dock from this list: it needs to
+				 * know which window the compositor considers focused
+				 * (for the active-app highlight) and where each window
+				 * actually sits, because Wayland clients never learn
+				 * their own geometry. */
+				int vw = 0, vh = 0;
+				struct wlr_box vgeo;
+				memset(&vgeo, 0, sizeof(vgeo));
+				if (view->type == ARVIT_VIEW_XDG
+						&& view->xdg_toplevel) {
+					wlr_xdg_surface_get_geometry(
+						view->xdg_toplevel->base, &vgeo);
+					vw = vgeo.width;
+					vh = vgeo.height;
+				}
+				bool focused = (server->focused_view == view);
 				char esc_title[128] = {0};
 				char esc_app[64] = {0};
 				for (int i = 0, j = 0; title[i] && j < 120; i++) {
@@ -325,10 +404,13 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 					esc_app[j++] = app_id[i];
 				}
 				wlen = ctrl_appendf(out, sizeof(out), wlen,
-					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\",\"workspace\":%d,\"minimized\":%s}",
+					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\",\"workspace\":%d,\"minimized\":%s,\"focused\":%s,\"maximized\":%s,\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
 					first ? "" : ",", (void *)view, esc_title, esc_app,
 					view->workspace,
-					view->minimized ? "true" : "false");
+					view->minimized ? "true" : "false",
+					focused ? "true" : "false",
+					view->maximized ? "true" : "false",
+					view->x, view->y, vw, vh);
 				first = false;
 			}
 			wlen = ctrl_appendf(out, sizeof(out), wlen, "]\n");
@@ -571,14 +653,18 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		uint8_t *png = thumb_capture(server, tview, tw, th, &len);
 		if (png == NULL) {
 			/* No buffer yet, or a format the renderer cannot read
-			 * back. The dock falls back to the app icon. */
+			 * back. The dock falls back to the app icon. The reason
+			 * is logged by thumb_capture; keep this one too so the
+			 * failing view is identifiable in the compositor log. */
+			wlr_log(WLR_DEBUG, "control: no thumbnail for view %p",
+				(void *)tview);
 			ctrl_write(client_fd, "THUMBERR\n", 9);
 			return;
 		}
 		char hdr[32];
 		int hn = snprintf(hdr, sizeof(hdr), "THUMBOK:%zu\n", len);
 		ctrl_write(client_fd, hdr, (size_t)hn);
-		ctrl_write(client_fd, (const char *)png, len);
+		ctrl_write_blocking(client_fd, (const char *)png, len, 500);
 		free(png);
 		return;
 	}
@@ -674,6 +760,31 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 			}
 		}
 		ctrl_write(client_fd, "ERR\n", 4);
+		return;
+	}
+
+	/* OVERLAY:? — query the current shell overlay state. */
+	if (strcmp(buf, "OVERLAY:?") == 0) {
+		char out[8];
+		int n = snprintf(out, sizeof(out), "%d\n", server->shell_overlay);
+		ctrl_write(client_fd, out, (size_t)n);
+		return;
+	}
+
+	/* OVERLAY:<0|1|2> — raise/drop the shell's desktop surface.
+	 * 1 hides the application windows, 2 keeps them on screen. */
+	if (strncmp(buf, "OVERLAY:", 8) == 0) {
+		int mode = atoi(buf + 8);
+		if (mode < 0) {
+			mode = 0;
+		} else if (mode > 2) {
+			mode = 2;
+		}
+		/* ERR when the desktop surface is not mapped yet: the mode
+		 * could not be entered. */
+		int after = shell_overlay_set(server, mode);
+		bool ok = (after == mode);
+		ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
 		return;
 	}
 

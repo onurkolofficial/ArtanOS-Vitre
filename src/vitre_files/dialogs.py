@@ -973,10 +973,10 @@ class DeleteConfirmDialog(QDialog):
 
         # 2. Fallback: blur target window using the exact blur intensity from Settings
         try:
-            from src.vitre_shell.core.config import config as _cfg
-            intensity = _cfg.get("wallpaper.blurIntensity", "very_high")
+            from src.vitre_shell.core.blur import SharedBlurProvider
+            intensity = SharedBlurProvider.current_intensity()
         except Exception:
-            intensity = "very_high"
+            intensity = "high"
 
         intensity_steps = {
             "low":       [(16, 12), (8, 6)],

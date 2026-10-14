@@ -168,19 +168,69 @@ def _matches(window, app_id: str) -> bool:
     return needle in app_id_attr or needle in title or needle in win_title
 
 
-def windows(app_id: str):
-    """Top-level windows currently owned by the app (enumerated via arvit)."""
+def windows(app_id: str, candidates=None):
+    """Top-level windows currently owned by the app (enumerated via arvit).
+
+    `candidates` lets a caller that already queried the compositor hand its
+    list in, so one shell tick costs a single socket round-trip instead of one
+    per app.
+    """
     try:
-        from src.vitre_shell.services.external_windows import external_windows_service
-        candidates = external_windows_service.get_windows()
+        if candidates is None:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            candidates = external_windows_service.get_windows()
     except Exception:
         return []
     return [w for w in candidates if _matches(w, app_id)]
 
 
-def window_count(app_id: str) -> int:
+def window_count(app_id: str, candidates=None) -> int:
     """Number of visible top-level windows, for the dock running indicator."""
-    return len(windows(app_id))
+    return len(windows(app_id, candidates=candidates))
+
+
+def window_counts(candidates=None) -> Dict[str, int]:
+    """Window count per known top-level app, for the dock in one pass."""
+    found: Dict[str, int] = {}
+    if candidates is None:
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            candidates = external_windows_service.snapshot()
+        except Exception:
+            return found
+    for w in candidates:
+        for known, spec in TOPLEVEL_APPS.items():
+            if _matches(w, known):
+                found[known] = found.get(known, 0) + 1
+    return found
+
+
+def focused_window(candidates=None):
+    """The focused top-level window, or None when the shell has focus."""
+    try:
+        if candidates is None:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            candidates = external_windows_service.get_windows()
+    except Exception:
+        return None
+    for w in candidates:
+        if getattr(w, "focused", False):
+            for known, spec in TOPLEVEL_APPS.items():
+                if _matches(w, known):
+                    return w
+    return None
+
+
+def active_app_id(candidates=None) -> str:
+    """App id of the focused top-level window, or "" when none has focus."""
+    w = focused_window(candidates)
+    if w is None:
+        return ""
+    aid = (getattr(w, "app_id", "") or "").lower()
+    for known in TOPLEVEL_APPS:
+        if known in aid:
+            return known
+    return ""
 
 
 # ---------------------------------------------------------------- actions --

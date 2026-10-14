@@ -61,7 +61,7 @@ Kod içerisinde `_("Metin")` çağrıldığında çeviri çözünürlüğü şu 
 
 ### Sağdan Sola (RTL) Dil Desteği
 
-Arapça (`ar`), Farsça (`fa`), İbranice (`he`) ve Urduca (`ur`) gibi diller otomatik olarak RTL olarak işaretlenir. `set_language("ar")` fonksiyonu çağrıldığında Qt'nin yerleşim yönü otomatik olarak güncellenir:
+Arapça (`ar`), Farsça (`fa`) ve Urduca (`ur`) gibi diller otomatik olarak RTL olarak işaretlenir. `core.py` içindeki `RTL_LANGUAGES` kümesi, ileride İbranice kataloğu eklendiğinde başka bir değişiklik gerekmesin diye `he` kodunu da içerir. `set_language("ar")` fonksiyonu çağrıldığında Qt'nin yerleşim yönü otomatik olarak güncellenir:
 
 ```python
 app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -71,7 +71,7 @@ app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
 
 ## 2. Katalog Yapısı ve Desteklenen Diller
 
-Çeviriler `src/vitre_locales/languages/` altında modüler bir mimaride saklanır. Eski monolitik ve 8600+ satırlık `catalogs.py` dosyası her dil için bağımsız modüllere ayrılmış, geriye dönük tam uyumluluk sağlamak adına `catalogs.py` bir köprü (shim) olarak korunmuştur.
+Çeviriler `src/vitre_locales/languages/` altında modüler bir mimaride saklanır. Eski monolitik `catalogs.py` dosyası her dil için bağımsız modüllere ayrılmış, geriye dönük tam uyumluluk sağlamak adına `catalogs.py` bir köprü (shim) olarak korunmuştur.
 
 ```
 src/vitre_locales/
@@ -80,7 +80,7 @@ src/vitre_locales/
 ├── detector.py           # Debian sistem dili algılayıcı ve normalleştirici
 ├── catalogs.py           # Geriye dönük uyumluluk katmanı (CATALOG'u dışa aktarır)
 └── languages/
-    ├── __init__.py       # Tüm 30 dil modülünü birleştirip CATALOG sözlüğünü üretir
+    ├── __init__.py       # Tüm 36 dil modülünü birleştirip CATALOG sözlüğünü üretir
     ├── en.py             # Kanonik İngilizce temel katalog
     ├── tr.py             # Türkçe çeviriler
     ├── de.py             # Almanca çeviriler
@@ -88,10 +88,10 @@ src/vitre_locales/
     ├── es.py             # İspanyolca çeviriler
     ├── ru.py             # Rusça çeviriler
     ├── az.py             # Azerbaycan Türkçesi çevirileri
-    └── ... (toplam 30 bağımsız dil dosyası)
+    └── ... (toplam 36 bağımsız dil dosyası)
 ```
 
-### Desteklenen 30 Dil Listesi
+### Desteklenen 36 Dil Listesi
 
 | Kod | Dil | Orijinal Adı | Metin Yönü |
 | :--- | :--- | :--- | :--- |
@@ -99,17 +99,22 @@ src/vitre_locales/
 | `az` | Azerbaycan Türkçesi | Azərbaycan dili | LTR |
 | `bs` | Boşnakça | Bosanski | LTR |
 | `cs` | Çekçe | Čeština | LTR |
+| `da` | Danca | Dansk | LTR |
 | `de` | Almanca | Deutsch | LTR |
+| `el` | Yunanca | Ελληνικά | LTR |
 | `en` | İngilizce (Kaynak) | English | LTR |
 | `es` | İspanyolca | Español | LTR |
 | `fa` | Farsça | فارسی | RTL |
+| `fil` | Filipince | Filipino | LTR |
 | `fr` | Fransızca | Français | LTR |
 | `hi` | Hintçe | हिन्दी | LTR |
 | `hr` | Hırvatça | Hrvatski | LTR |
+| `hu` | Macarca | Magyar | LTR |
 | `id` | Endonezce | Bahasa Indonesia | LTR |
 | `ja` | Japonca | 日本語 | LTR |
 | `ko` | Korece | 한국어 | LTR |
 | `ky` | Kırgızca | Кыргызча | LTR |
+| `la` | Latince | Latina | LTR |
 | `nl` | Felemenkçe | Nederlands | LTR |
 | `no` | Norveççe | Norsk | LTR |
 | `pl` | Lehçe (Polonyaca) | Polski | LTR |
@@ -123,6 +128,7 @@ src/vitre_locales/
 | `sv` | İsveççe | Svenska | LTR |
 | `th` | Tayca | ไทย | LTR |
 | `tr` | Türkçe | Türkçe | LTR |
+| `ur` | Urduca | اردو | RTL |
 | `uz` | Özbekçe | Oʻzbekcha | LTR |
 | `zh` | Basitleştirilmiş Çince | 简体中文 | LTR |
 
@@ -152,7 +158,7 @@ _("Open")
 
 `src/vitre_locales/languages/<lang>.py` altındaki **her dil dosyası**, `en.py` dosyasındaki anahtarların tamamına eksiksiz olarak sahip olmak zorundadır.
 
-- Yeni bir anahtar eklendiğinde 30 dosyanın tamamına eklenmelidir.
+- Yeni bir anahtar eklendiğinde 36 dosyanın tamamına eklenmelidir.
 - O dilde yerel bir çeviri henüz hazır değilse, geçici olarak İngilizce metin verilir.
 - Bu eşitlik otomatik birim testlerinde garanti altına alınmıştır:
 
@@ -203,7 +209,7 @@ msg = ngettext("{n} item selected", "{n} items selected", count)
    ```python
    "Display Settings": "Ekran Ayarları",
    ```
-3. Anahtarı `src/vitre_locales/languages/*.py` altındaki diğer 28 dil dosyasına eşit şekilde yayın.
+3. Anahtarı `src/vitre_locales/languages/*.py` altındaki diğer 34 dil dosyasına eşit şekilde yayın.
 
 ### 3. Adım: Dilleri Derleme
 
@@ -219,15 +225,15 @@ make locales
 
 ## 5. Yeni Bir Dil Ekleme
 
-Sisteme yeni bir dil eklemek için (örneğin Yunanca `el`):
+Sisteme yeni bir dil eklemek için (örneğin İbranice `he` — `core.py` içinde RTL olarak ilan edilmiş ancak kataloğu henüz yok):
 
 1. **Katalog Modülünü Oluşturun**:
-   `src/vitre_locales/languages/el.py` dosyasını açın:
+   `src/vitre_locales/languages/he.py` dosyasını açın:
    ```python
    from typing import Dict
 
    CATALOG: Dict[str, str] = {
-       "Settings": "Ρυθμίσεις",
+       "Settings": "הגדרות",
        # ... tüm kanonik anahtarları kopyalayıp çevirilerini yazın
    }
    ```
@@ -236,12 +242,12 @@ Sisteme yeni bir dil eklemek için (örneğin Yunanca `el`):
    `src/vitre_locales/languages/__init__.py` dosyasına ekleyin:
    ```python
    from . import (
-       ar, az, bs, cs, de, el, en, es, ...
+       ar, az, bs, cs, da, de, el, en, es, ...
    )
 
    CATALOG: Dict[str, Dict[str, str]] = {
        # ...
-       "el": el.CATALOG,
+       "he": he.CATALOG,
    }
    ```
 
@@ -313,7 +319,7 @@ for _idx, item in enumerate(items):
 
 ### ⚠️ Qt Kısayol Tuşu İşareti (`&`) ve Karakter Kaçırma
 
-Qt bileşenleri (`QPushButton`, `QLabel`, `QAction`, `QCheckBox` vb.), metin içindeki tekli ve vejetatif `&` karakterini klavye kısayolu (mnemonic accelerator) olarak yorumlar. Bu durum, `&` işaretinden sonra gelen harfin altını çizer ve `&` simgesini gizler:
+Qt bileşenleri (`QPushButton`, `QLabel`, `QAction`, `QCheckBox` vb.), metin içindeki tekli ve yalın `&` karakterini klavye kısayolu (mnemonic accelerator) olarak yorumlar. Bu durum, `&` işaretinden sonra gelen harfin altını çizer ve `&` simgesini gizler:
 
 - **Sorun**: `"Devices & Printers"` metninin `"Aygıtlar & Yazıcılar"` olarak çevrilmesi durumunda Qt bunu `"Aygıtlar _Yazıcılar"` biçiminde gösterir veya `&` işaretini tamamen yutar.
 - **Çeviri Kuralı**: Katalog çevirilerinde `&` karakterini hedef dilin doğal bağlacına dönüştürün (örneğin Türkçe için `"ve"`, Almanca için `"und"`, Fransızca için `"et"`).
@@ -384,13 +390,14 @@ for p in candidates:
 Vitre DE, çeviri bütünlüğünü korumak için otomatik test paketleri içerir:
 
 - **`tests/test_vitre_locales.py`**:
-  - 30 dil arasında %100 anahtar eşitliği ve simetrik kontrol
+  - 36 dil arasında %100 anahtar eşitliği ve simetrik kontrol
   - İngilizce kaynak ve Türkçe çeviri doğrulukları
-  - Parametreli metinler (`kwargs`)
-  - Geri dönüş (fallback) hiyerarşisi
-  - `ngettext` tekil/çoğul kontrolü
-  - RTL dil algılaması ve Qt düzen yönü kontrolü
-  - Debian sistem dili algılama
+  - Almanca `kwargs` ile biçimlendirme
+  - İngilizce geri dönüş (fallback) hiyerarşisi
+  - `ngettext` tekil/çoğul biçimleri
+  - RTL dil algılaması
+  - Dinamik yerleşim yönü geçişi (`Qt.LayoutDirection`)
+  - Debian `/etc/default/locale` algılama ve normalleştirme
 - **`tests/test_file_dialog_i18n.py`**:
   - `QVitreFileDialog` çevirileri ve çift dilli dizin tespiti
 - **`tests/test_icons_view.py`**:

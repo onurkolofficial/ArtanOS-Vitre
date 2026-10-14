@@ -147,10 +147,7 @@ class _DragController:
         self.dragging = False
         self._stop_timer()
         refresh_position()
-        try:
-            self.widget.window().update()
-        except Exception:
-            pass
+        _adopt_position(self.widget, _last_position)
 
     # -- tracking -------------------------------------------------
 
@@ -181,10 +178,7 @@ class _DragController:
             return
         self._last_seen = new_pos
         _last_position = new_pos
-        try:
-            self.widget.window().update()
-        except Exception:
-            pass
+        _adopt_position(self.widget, new_pos)
 
     # -- event hooks ----------------------------------------------
 
@@ -285,3 +279,24 @@ def refresh_position() -> Optional[Tuple[int, int]]:
     global _last_position
     _last_position = position()
     return _last_position
+
+
+def _adopt_position(widget, pos) -> None:
+    """Hands a new window position to the window's frosted backdrop.
+
+    The frosted mixin samples the wallpaper by screen coordinates, so when
+    the window moves, every pixel of it has to be repainted: a partial
+    repaint would leave freshly drawn areas at the new position next to
+    stale ones drawn at the old one, which reads as the blur smearing.
+    """
+    win = getattr(widget, "window", lambda: None)()
+    if win is None:
+        return
+    hook = getattr(win, "_frosted_set_backdrop_pos", None)
+    if callable(hook):
+        hook(pos)
+        return
+    try:
+        win.update()
+    except Exception:
+        pass

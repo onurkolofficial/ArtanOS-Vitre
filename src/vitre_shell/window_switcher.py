@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.core.blur import SharedBlurProvider, _get_tiled_noise_pixmap
+from src.vitre_shell.components.dock import THUMB_RETRY_DELAYS_MS, thumbnail_loader
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 from src.vitre_shell.window_manager.container import VitreWindowContainer
@@ -37,10 +38,18 @@ class AltTabCardWidget(QFrame):
         self.theme = theme
         self.current_workspace = current_workspace
         self._is_selected = False
+        self._thumb_done = False
+        self._retries = 0
+        self._win_id = str(getattr(container, "win_id", "") or "")
         self.setObjectName("altTabCard")
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setFixedWidth(236)
         self.setFixedHeight(180)
+        if self._win_id:
+            try:
+                thumbnail_loader().loaded.connect(self._on_thumbnail)
+            except Exception:
+                pass
 
         self._build_ui(grab_live=grab_live)
         self.set_selected(False)
@@ -48,7 +57,34 @@ class AltTabCardWidget(QFrame):
     def refresh_thumbnail(self, grab_live: bool = True):
         """Re-renders the thumbnail (used for deferred live grabs)."""
         try:
+            if self._thumb_done:
+                return
+            if self._win_id:
+                # Top-level window: ask the compositor on a worker thread.
+                thumbnail_loader().request(self._win_id, 216, 126)
+                self._retry_thumbnail()
+                return
             self._load_thumbnail(grab_live=grab_live)
+            if not self._thumb_done:
+                self._retry_thumbnail()
+        except Exception:
+            pass
+
+    def _retry_thumbnail(self):
+        """Second chance for a window whose first buffer is not ready yet."""
+        if self._thumb_done or self._retries >= len(THUMB_RETRY_DELAYS_MS):
+            return
+        QTimer.singleShot(THUMB_RETRY_DELAYS_MS[self._retries], self.refresh_thumbnail)
+        self._retries += 1
+
+    def _on_thumbnail(self, win_id, pixmap):
+        try:
+            if str(win_id) != self._win_id or self._thumb_done or pixmap is None:
+                return
+            cropped = _fit_thumbnail(pixmap, 216, 126)
+            if cropped is not None:
+                self.thumb_lbl.setPixmap(cropped)
+                self._thumb_done = True
         except Exception:
             pass
 
@@ -137,39 +173,30 @@ class AltTabCardWidget(QFrame):
 
         self._load_thumbnail(grab_live=grab_live)
         lay.addWidget(self.thumb_lbl, 0, Qt.AlignCenter)
-
     def _load_thumbnail(self, grab_live: bool = True):
-        """Loads cached preview first; live grab only when needed (Faz 0).
+        """Loads an embedded window's preview.
 
         grab() tam pencereyi ana thread'de yakalar — Alt+Tab açılışında
         her karta uygulamak donma yapar. Önce önbellek, yoksa canlı.
+        Top-level pencereler bu yoldan geçmez: onlar kompozitörden
+        ThumbnailLoader ile, ayrı bir iş parçacığında istenir.
         """
+        from src.vitre_shell.components.dock import _preview_pixmap, _fit_thumbnail
+
         pixmap = getattr(self.container, "_cached_preview_pixmap", None)
         if (pixmap is None or pixmap.isNull()) and grab_live:
-            try:
-                if self.container.isVisible() and self.container.width() > 0 and self.container.height() > 0:
-                    pixmap = self.container.grab()
-            except Exception:
-                pixmap = None
+            pixmap = _preview_pixmap(self.container)
 
-        target_w = 216
-        target_h = 126
-
-        if pixmap and not pixmap.isNull() and pixmap.width() > 0 and pixmap.height() > 0:
-            scaled = pixmap.scaled(
-                target_w, target_h,
-                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                Qt.TransformationMode.SmoothTransformation
-            )
-            crop_x = max(0, (scaled.width() - target_w) // 2)
-            crop_y = max(0, (scaled.height() - target_h) // 2)
-            cropped = scaled.copy(crop_x, crop_y, target_w, target_h)
+        cropped = _fit_thumbnail(pixmap, 216, 126)
+        if cropped is not None:
             self.thumb_lbl.setPixmap(cropped)
+            self._thumb_done = True
         else:
             # Stylized placeholder fallback
             icon_name = getattr(self.container, "icon_name", "app") or "app"
             fallback_icon = SvgIconHelper.icon(icon_name, "#38bdf8", 44)
             self.thumb_lbl.setPixmap(fallback_icon.pixmap(44, 44))
+            self._thumb_done = False
 
     def set_selected(self, selected: bool):
         self._is_selected = selected
@@ -494,6 +521,22 @@ class AltTabSwitcherOverlay(QWidget):
         self.fade_in(150)
         self.setFocus()
         self.activateWindow()
+        # The switcher lives inside the shell's desktop surface, which the
+        # compositor stacks *under* the application windows: without asking
+        # for the shell to be raised, the menu opens behind them.
+        try:
+            from src.vitre_shell.services.external_windows import OVERLAY_MENU
+            self.parentWidget().push_shell_overlay("alt-tab", OVERLAY_MENU)
+        except Exception:
+            pass
+
+    def hideEvent(self, event):
+        # Leaving the overlay restores the applications the compositor hid.
+        try:
+            self.parentWidget().release_shell_overlay("alt-tab")
+        except Exception:
+            pass
+        super().hideEvent(event)
 
     def _clear_cards(self):
         for c in self._cards:

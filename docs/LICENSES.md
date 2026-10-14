@@ -10,7 +10,7 @@ The core components of the Vitre Desktop Environment and its native application 
 
 The Arvit Wayland display server/compositor (`arvit`) is licensed under the **GNU General Public License version 3 only (GPL-3.0-only)**.
 
-The full license text is available in the root [LICENSE](file:///c:/Onur/_ArtanOS_Vitre/LICENSE) file and on Debian systems at `/usr/share/common-licenses/GPL-3`.
+The full license text is available in the root [LICENSE](../LICENSE) file and on Debian systems at `/usr/share/common-licenses/GPL-3`.
 
 ---
 
@@ -46,7 +46,7 @@ All curated wallpapers included in `/wallpapers` are licensed for free commercia
 7. **`wallpaper_7.png`** — Original artwork created in Adobe Illustrator by **Onur Kol**. Dedicated under CC0-1.0 / GPL-3.0-or-later.
 8. **`wallpaper_8.png`** — Original artwork created in Adobe Illustrator by **Onur Kol**. Dedicated under CC0-1.0 / GPL-3.0-or-later.
 
-Full details and permanent links are documented in [wallpapers/CREDITS.md](file:///c:/Onur/_ArtanOS_Vitre/wallpapers/CREDITS.md).
+Full details and permanent links are documented in [wallpapers/CREDITS.md](../wallpapers/CREDITS.md).
 
 ---
 

@@ -316,12 +316,34 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 		/* Desktop view stays pinned to bottom of stack so external apps stay visible */
 		wl_list_insert(server->views.prev, &view->link);
 		if (view->tree) {
-			wlr_scene_node_lower_to_bottom(&view->tree->node);
+			/* While a shell overlay is up (Alt+Tab, panel flyouts) the
+			 * desktop surface has to sit *above* the application views,
+			 * otherwise the menu the user just opened is invisible. */
+			if (server->shell_overlay) {
+				wlr_scene_node_raise_to_top(&view->tree->node);
+			} else {
+				wlr_scene_node_lower_to_bottom(&view->tree->node);
+			}
 		}
 	} else {
 		wl_list_insert(&server->views, &view->link);
 		if (view->tree) {
 			wlr_scene_node_raise_to_top(&view->tree->node);
+			/* While the shell is raised, the desktop surface has to
+			 * stay on top of the application it just raised —
+			 * otherwise a dock preview popup would go behind the
+			 * very window it is previewing. */
+			if (server->shell_overlay) {
+				struct arvit_view *it;
+				wl_list_for_each(it, &server->views, link) {
+					if (it != view && it->mapped && it->tree
+							&& view_is_desktop(it)) {
+						wlr_scene_node_raise_to_top(
+							&it->tree->node);
+						break;
+					}
+				}
+			}
 		}
 	}
 	view_activate(view, true);
@@ -366,6 +388,136 @@ void focus_topmost(struct arvit_server *server) {
 		}
 	}
 	wlr_seat_keyboard_clear_focus(server->seat);
+}
+
+/* ------------------------------------------------------------------ */
+/* Shell overlay                                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The Vitre shell draws its own UI (panels, dock, launcher, quick settings,
+ * Alt+Tab switcher) as child widgets of a single desktop surface. That
+ * surface is pinned to the bottom of the view stack, so anything the shell
+ * shows is behind the application windows it is supposed to appear over.
+ *
+ * There is no layer-shell surface in the picture, so the only lever the
+ * compositor has is the stacking order. Two modes:
+ *
+ *   mode 1 (modal menus) also hides the application views. A launcher, a
+ *   panel flyout or the Alt+Tab switcher is a full-screen surface: the apps
+ *   go away, the blurred desktop shows through and the menu is readable.
+ *
+ *   mode 2 (dock window preview) only lifts the shell above the apps, which
+ *   stay exactly where they are — the preview popup draws its own cards
+ *   over them, like a taskbar thumbnail strip.
+ *
+ * Windows hidden by mode 1 are tagged `overlay_hidden` rather than being
+ * remembered in a side list, so a window destroyed while the overlay is up
+ * cannot leave a dangling pointer behind, and a window that was already
+ * minimized stays minimized when the overlay closes.
+ */
+int shell_overlay_set(struct arvit_server *server, int mode) {
+	if (!server) {
+		return server ? server->shell_overlay : 0;
+	}
+	if (mode < 0) {
+		mode = 0;
+	}
+	if (mode > 2) {
+		mode = 2;
+	}
+	if (server->shell_overlay == mode) {
+		return server->shell_overlay;
+	}
+
+	struct arvit_view *view;
+	struct arvit_view *desktop = NULL;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->mapped && view_is_desktop(view)) {
+			desktop = view;
+		}
+	}
+	if (!desktop || !desktop->tree) {
+		/* No desktop surface mapped: nothing to raise. */
+		return server->shell_overlay;
+	}
+
+	int previous = server->shell_overlay;
+
+	if (mode != 0) {
+		if (mode == 1) {
+			server->overlay_saved_focus = server->focused_view;
+		}
+		/* Set before touching any view: hiding or raising calls
+		 * focus_topmost()/focus_view(), which must not drop the desktop
+		 * back down. */
+		server->shell_overlay = mode;
+		if (mode == 1) {
+			/* Hiding a window can focus another one, and focus_view
+			 * re-orders the view list. The windows to hide are
+			 * therefore collected first and only then acted upon:
+			 * mutating the list while walking it would silently
+			 * leave windows unhidden, or revisit the same one. */
+			struct arvit_view *to_hide[ARVIT_MAX_VIEWS];
+			size_t n_hide = 0;
+			wl_list_for_each(view, &server->views, link) {
+				/* Only views that are actually on screen are
+				 * hidden. A window on another workspace is
+				 * left alone: restoring it would drag it
+				 * onto the active workspace. */
+				if (view == desktop || !view_is_visible(view)) {
+					continue;
+				}
+				if (n_hide < ARVIT_MAX_VIEWS) {
+					to_hide[n_hide++] = view;
+				}
+			}
+			for (size_t i = 0; i < n_hide; i++) {
+				to_hide[i]->overlay_hidden = true;
+				view_set_minimized(to_hide[i], true);
+			}
+		}
+		wlr_scene_node_raise_to_top(&desktop->tree->node);
+		/* A peek must not steal the keyboard from the application the
+		 * user is still working in; only a modal surface takes focus. */
+		if (mode == 1) {
+			focus_view(desktop, view_surface(desktop));
+		}
+		wlr_log(WLR_INFO, "Arvit: shell overlay mode %d", mode);
+		return server->shell_overlay;
+	}
+
+	server->shell_overlay = 0;
+	/* Same re-ordering hazard as above: view_set_minimized() focuses the
+	 * window it restores, which moves it in the list. */
+	{
+		struct arvit_view *to_restore[ARVIT_MAX_VIEWS];
+		size_t n_restore = 0;
+		wl_list_for_each(view, &server->views, link) {
+			if (view->overlay_hidden) {
+				view->overlay_hidden = false;
+				if (view->mapped && view->minimized &&
+						n_restore < ARVIT_MAX_VIEWS) {
+					to_restore[n_restore++] = view;
+				}
+			}
+		}
+		for (size_t i = 0; i < n_restore; i++) {
+			view_set_minimized(to_restore[i], false);
+		}
+	}
+	wlr_scene_node_lower_to_bottom(&desktop->tree->node);
+
+	if (server->overlay_saved_focus && server->overlay_saved_focus->mapped
+			&& view_is_visible(server->overlay_saved_focus)) {
+		focus_view(server->overlay_saved_focus,
+			view_surface(server->overlay_saved_focus));
+	} else {
+		focus_topmost(server);
+	}
+	server->overlay_saved_focus = NULL;
+	wlr_log(WLR_INFO, "Arvit: shell overlay disabled (was %d)", previous);
+	return server->shell_overlay;
 }
 
 /* ------------------------------------------------------------------ */

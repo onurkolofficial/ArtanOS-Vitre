@@ -54,6 +54,15 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 		size_view_to_output(view);
 	}
 	animation_start_open(view);
+	/* A window that maps while a shell overlay is up (the launcher can
+	 * start an app before its menu has finished animating out) must not
+	 * punch through the desktop surface. It is tagged so that closing the
+	 * overlay brings it back. */
+	if (view->server->shell_overlay && !view_is_desktop(view)) {
+		view->overlay_hidden = true;
+		view_set_minimized(view, true);
+		return;
+	}
 	focus_view(view, surface);
 }
 
@@ -82,6 +91,10 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 	}
 	if (view->server->focused_view == view) {
 		view->server->focused_view = NULL;
+	}
+	if (view->server->overlay_saved_focus == view) {
+		/* The overlay is about to restore focus to this view. */
+		view->server->overlay_saved_focus = NULL;
 	}
 	view->anim.armed = false;
 	wl_list_remove(&view->commit.link);

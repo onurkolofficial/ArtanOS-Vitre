@@ -1,6 +1,6 @@
 # 🏗️ Artan Linux & Vitre DE Architecture Design Document
 
-This document provides a comprehensive technical overview of **Artan Linux** (operating system) and **Vitre DE** (desktop environment), including layer design, PySide6 component hierarchy, window management, system services, and boot subsystems.
+This document provides a comprehensive technical overview of **Artan Linux** (operating system) and **Vitre DE** (desktop environment), including layer design, PySide6 component hierarchy, the top-level application model, window management, system services, and boot subsystems.
 
 [🇹🇷 Türkçe sürüm](ARCHITECTURE.tr.md)
 
@@ -12,29 +12,33 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 - [2. System Architecture Diagram](#2-system-architecture-diagram)
 - [3. Architectural Layers](#3-architectural-layers)
 - [4. Vitre Desktop Shell (`vitre-shell`)](#4-vitre-desktop-shell-vitre-shell)
-- [5. In-Shell Window Manager (`VitreWindowManager`)](#5-in-shell-window-manager-vitrewindowmanager)
-- [6. Theme Engine & Dynamic HSL Color Tokens](#6-theme-engine--dynamic-hsl-color-tokens)
-- [7. Core Services & Hardware Integration](#7-core-services--hardware-integration)
-- [8. Modular Native Applications](#8-modular-native-applications)
-- [9. Boot & Authentication Subsystems](#9-boot--authentication-subsystems)
-- [10. Wayland Session & Startup Lifecycle](#10-wayland-session--startup-lifecycle)
-- [11. Packaging Architecture](#11-packaging-architecture)
-- [12. Performance & Rendering Pipeline](#12-performance--rendering-pipeline)
+- [5. Top-Level Application Model](#5-top-level-application-model)
+- [6. In-Shell Window Manager (`VitreWindowManager`)](#6-in-shell-window-manager-vitrewindowmanager)
+- [7. Theme Engine & Dynamic HSL Color Tokens](#7-theme-engine--dynamic-hsl-color-tokens)
+- [8. Core Services & Hardware Integration](#8-core-services--hardware-integration)
+- [9. Modular Native Applications](#9-modular-native-applications)
+- [10. Boot & Authentication Subsystems](#10-boot--authentication-subsystems)
+- [11. Wayland Session & Startup Lifecycle](#11-wayland-session--startup-lifecycle)
+- [12. Packaging Architecture](#12-packaging-architecture)
+- [13. Performance & Rendering Pipeline](#13-performance--rendering-pipeline)
 
 ---
 
 ## 1. Overview
 
-**Artan Linux** is a Debian-based Linux distribution engineered with a focus on modern aesthetic design, modularity, and high-performance native desktop computing. 
+**Artan Linux** is a Debian-based Linux distribution engineered with a focus on modern aesthetic design, modularity, and high-performance native desktop computing.
 
-**Vitre DE** (*Vitre Desktop Environment*) is the default graphical user interface, built entirely with **Python 3** and **PySide6 (Qt6)**. Vitre DE replaces traditional heavy web-based desktop wrappers with hardware-accelerated, native Qt widgets, GPU-rendered blur effects, and an integrated container window manager.
+**Vitre DE** (*Vitre Desktop Environment*) is the default graphical user interface, built entirely with **Python 3** and **PySide6 (Qt6)**. Vitre DE replaces traditional heavy web-based desktop wrappers with hardware-accelerated, native Qt widgets and GPU-rendered blur effects.
+
+Its window model follows the Wayland philosophy rather than re-implementing a compositor: **every Vitre application is an independent top-level client process**, and the compositor owns stacking, focus, workspaces, and resize. The shell draws only its own chrome — panels, dock, flyouts — as `wlr-layer-shell` surfaces. A separate in-shell window manager (`VitreWindowManager`) remains for shell sub-windows such as dialogs and sheets.
 
 ### Key Architectural Principles
 
 1. **Pure Native Execution** — Zero web-view wrappers or Node.js runtime overhead. All UI components inherit from native Qt classes (`QWidget`, `QGraphicsEffect`, `QPainter`).
-2. **Dynamic Glassmorphism** — Real-time acrylic blur with fallback rendering across Linux, Windows (DWM AccentPolicy), and macOS.
-3. **Modular Distribution** — Decoupled Debian packaging allowing individual components (Terminal, Files, Settings, Store) to be updated independently.
-4. **Resilient Hardware Abstraction** — Direct D-Bus and subsystem communication (PipeWire, NetworkManager, UPower, BlueZ, PAM) with built-in development mock fallbacks.
+2. **Compositor-Owned Windows** — Applications are xdg-shell clients; the compositor owns their geometry, Z-order, focus, and workspace assignment. The shell orchestrates, it does not composite.
+3. **Dynamic Glassmorphism** — Real-time acrylic blur with fallback rendering across Linux, Windows (DWM AccentPolicy), and macOS.
+4. **Modular Distribution** — Decoupled Debian packaging allowing individual components (Terminal, Files, Settings, Store) to be updated independently.
+5. **Resilient Hardware Abstraction** — Direct D-Bus and subsystem communication (PipeWire, NetworkManager, UPower, BlueZ, PAM) with built-in development mock fallbacks.
 
 ---
 
@@ -44,22 +48,35 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                              USER INTERFACE                                 │
 ├─────────────────────────────────────────────────────────────────────────────┤
-│                           Vitre Desktop (PySide6)                           │
+│                       Vitre Apps (PySide6, Top-Level Clients)               │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ VitreWindowManager (In-Shell Window Manager & Host)                    │  │
+│  │ Separate OS Processes (xdg-shell toplevels, one window set per app)   │  │
 │  │  ├── Core Suite: Settings, Terminal, Files, Store, Sysman             │  │
 │  │  ├── Utilities: Archive, Quickstart, Debinstaller, Clock, Calculator  │  │
 │  │  ├── Media & Productivity: Camera, Photos, Videos, Mail, Notepad      │  │
-│  │  ├── System Control: Drivers Manager, Screen Recorder, Disk Manager    │  │
-│  │  └── Vitre Shell Native Widgets (Panel, Dock, Flyouts, QuickTiles)     │  │
+│  │  └── System Control: Drivers Manager, Screen Recorder, Disk Manager   │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
-│  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ Vitre Theme Engine (HSL Dynamic Token Resolver + SVG Vector Engine)   │  │
-│  └───────────────────────────────────────────────────────────────────────┘  │
+│     ↑ Popen + VITRE_WINDOW_TOKEN     │  arvit.sock (BIND/FOCUS/CLOSE)       │
+├─────────────────────────────────────────────────────────────────────────────┤
+│     ↓                                       ↓                               │
+│ ┌─────────────────────────────────────────────────────────────────────────┐ │
+│ │  Vitre Desktop Shell (PySide6)                                            │
+│ │  ┌───────────────────────────────────────────────────────────────────┐  │ │
+│ │  │ ToplevelAppService: launch / focus / minimize / close             │  │ │
+│ │  └───────────────────────────────────────────────────────────────────┘  │ │
+│ │  ┌───────────────────────────────────────────────────────────────────┐  │ │
+│ │  │ VitreWindowManager: in-shell windows for shell sub-windows        │  │ │
+│ │  │   and Vitre Shell Native Widgets (Panel, Dock, Flyouts)           │  │ │
+│ │  └───────────────────────────────────────────────────────────────────┘  │ │
+│ │  ┌───────────────────────────────────────────────────────────────────┐  │ │
+│ │  │ Vitre Theme Engine: HSL tokens + SVG vector icons                 │  │ │
+│ │  └───────────────────────────────────────────────────────────────────┘  │ │
+│ │                                                                           │
+│ └─────────────────────────────────────────────────────────────────────────┘ │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                          CORE SERVICES & HARDWARE                           │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ ServiceBridge (Central Polling & D-Bus Event Dispatcher)               │  │
+│  │ ServiceBridge (Central Polling & D-Bus Event Dispatcher)              │  │
 │  │  ├── AudioService        (PipeWire / WirePlumber / wpctl)             │  │
 │  │  ├── NetworkService      (NetworkManager / nmcli / D-Bus)             │  │
 │  │  ├── BatteryService      (UPower / sysfs)                             │  │
@@ -68,17 +85,18 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 │  │  ├── AuthService         (Linux PAM / Shadow / libpam.so.0)           │  │
 │  │  ├── SessionService      (logind / systemd / Session Lock)            │  │
 │  │  ├── AppsManager         (XDG Desktop Entry Indexer & Search)         │  │
+│  │  ├── ExternalWindows     (Arvit control socket client)                │  │
 │  │  └── PackageManager      (APT / dpkg background worker)               │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                     WAYLAND COMPOSITOR / DISPLAY SERVER                     │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ wlroots (Arvit) / Wayfire / X11 Server                                  │  │
+│  │ Arvit (wlroots 0.18) — owns stacking, focus, workspaces, resize, move │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │                         DEBIAN SYSTEM & KERNEL                              │
 │  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │ Linux Kernel 6.x + systemd + PipeWire + UPower + NetworkManager        │  │
+│  │ Linux Kernel 6.x + systemd + PipeWire + UPower + NetworkManager       │  │
 │  └───────────────────────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -89,8 +107,8 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 
 | Layer | Primary Technologies | Responsibility |
 | :--- | :--- | :--- |
-| **Layer 5: Applications** | PySide6, Qt6, Python 3 | 20 modular native applications (Settings, Terminal, Files, Store, Sysman, Archive, Quickstart, Debinstaller, Camera, Clock, Calculator, Mail, Notepad, Photos, Videos, Drivers, Screcorder, Diskman, Locales) |
-| **Layer 4: Desktop Shell** | PySide6, `VitreWindowManager`, `qvitre` | Panels, Dock, App Launcher, Workspace Bar, Notification Center, OSD, Lock Screen |
+| **Layer 5: Applications** | PySide6, Qt6, Python 3 | 18 modular native applications, each an independent top-level Wayland client process (Settings, Terminal, Files, Store, Sysman, Archive, Quickstart, Debinstaller, Camera, Clock, Calculator, Mail, Notepad, Photos, Videos, Drivers, Screcorder, Diskman) |
+| **Layer 4: Desktop Shell** | PySide6, `VitreWindowManager`, `ToplevelAppService`, `qvitre` | Panels, Dock, App Launcher, Workspace Bar, Notification Center, OSD, Lock Screen, app process lifecycle |
 | **Layer 3: Core & Services** | Python `ctypes`, `dbus`, `asyncio`, PAM | Service singleton managers, configuration store, event bus, hardware communication |
 | **Layer 2: Compositor & Session** | `Arvit`, `wlroots`, `xwayland` | Wayland compositing, seat management, input event dispatching, server decoration bypass |
 | **Layer 1: System Base** | Debian GNU/Linux 12/13, systemd, GRUB2 | Linux kernel, hardware drivers, audio routing (PipeWire), boot splash (Plymouth) |
@@ -99,7 +117,7 @@ This document provides a comprehensive technical overview of **Artan Linux** (op
 
 ## 4. Vitre Desktop Shell (`vitre-shell`)
 
-The desktop shell (`src/vitre_shell/main.py`) acts as the top-level orchestration environment:
+The desktop shell (`src/vitre_shell/main.py`) acts as the session orchestrator: it owns the panel/dock/flyout chrome and the lifecycle of every application process.
 
 ### Component Hierarchy
 
@@ -107,11 +125,11 @@ The desktop shell (`src/vitre_shell/main.py`) acts as the top-level orchestratio
 DesktopWindow (QWidget)
 ├── WallpaperWidget (QPainter background with aspect-ratio scaling)
 ├── DesktopMarqueeLayer (Multi-file selection rectangle & shortcut grid)
-├── VitreWindowManager (Container host for embedded application windows)
+├── VitreWindowManager (In-shell host for shell sub-windows & dialogs)
 ├── TopPanel / BottomPanel (PanelContainer)
 │   ├── BrandButton (Cyan diamond vector logo, triggers App Launcher)
 │   ├── WorkspaceBar (Multi-workspace switcher 1-4)
-│   ├── TaskbarGroup (Running application buttons with active window tracking)
+│   ├── TaskbarGroup (Running app buttons; indicator driven by ToplevelAppService polling)
 │   ├── StatusPill (Wi-Fi, Bluetooth, Audio, Battery icon aggregation)
 │   ├── ClockWidget (Formatted date/time trigger for Calendar flyout)
 │   └── NotificationBadgeButton (Unread badge & flyout trigger)
@@ -119,14 +137,53 @@ DesktopWindow (QWidget)
 ├── AppLauncherFlyout (Categorized XDG application grid with live fuzzy search)
 ├── QuickSettingsFlyout (Slider controls for Volume/Brightness, QuickTiles for Wi-Fi/BT)
 ├── NotificationFlyout (Dismissible notification cards with timestamping)
-└── OSDOverlay (Centered HUD indicator for volume, mute, and brightness changes)
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 5. In-Shell Window Manager (`VitreWindowManager`)
+## 5. Top-Level Application Model
 
-`src/vitre_shell/core/window_manager.py` provides an embedded window orchestration framework capable of hosting modular Qt applications inside the unified desktop space:
+Vitre applications are **not** embedded in the shell process. Each one is an independent Wayland client that maps its own `xdg-shell` toplevel surface, exactly like any third-party application. The shell's job is to start them, find them, and ask the compositor to act on them.
+
+### Ownership Split
+
+| Concern | Owner | Implementation |
+| :--- | :--- | :--- |
+| Window stacking / Z-order | Arvit | `wlr_scene` layer assignment |
+| Focus, minimize, close | Arvit | `FOCUS:` / `MINIMIZE:` / `RESTORE:` / `CLOSE:` on `arvit.sock` |
+| Window geometry, move, resize | Arvit | Compositor-side grabs (clients cannot self-move on Wayland) |
+| Workspace assignment | Arvit | `WORKSPACE:` / `TAG:<id>:<ws>` |
+| Panel, dock, flyout, OSD chrome | Vitre shell | `wlr-layer-shell` surfaces |
+| Launch, quit, running detection | Vitre shell | `services/toplevel_apps.py` |
+| App window enumeration | Vitre shell | `services/external_windows.py` |
+
+### Launch Lifecycle
+
+1. **Request** — A dock icon, launcher entry, desktop shortcut, or cross-app "Open With" action resolves an app id (e.g. `vitre-terminal`). `_smart_launch_app()` in `src/vitre_shell/main.py` asks `toplevel_apps.is_toplevel_app()` whether the id is owned by Vitre.
+2. **Spawn** — `toplevel_apps.launch()` resolves `src/<module>/main.py`, prepends the project root to `PYTHONPATH`, and starts it with `subprocess.Popen(..., start_new_session=True)` so the app outlives any shell-side dialog.
+3. **Token** — Each launch gets a fresh `VITRE_WINDOW_TOKEN` in the child environment. The app reads it via `src/vitre_shell/core/window_move.py`; it identifies *that specific launch* rather than the app as a whole.
+4. **Bind** — A daemon thread polls the window list every 300 ms for up to 12 s, spots the newly mapped `win_id`, and sends `BIND:<token>:<win_id>`. The compositor can now route move requests to the right surface.
+5. **Drive** — From then on the shell only issues commands: `FOCUS:`, `CLOSE:`, `MINIMIZE:`, `RESTORE:`, `WORKSPACE:`. Title-bar drags in the app call `window_move.begin_move()` / `position()` — Wayland forbids self-movement, so the app *asks* and the compositor moves the surface.
+
+### Running Detection
+
+`AppsManager.get_app_pids()` matches on the **binary name**, which fails for these apps because they run as `python3 .../main.py`. `toplevel_apps.running_pids()` instead scans `/proc/<pid>/cmdline` for the module path `src/<module>/`. This distinction is also what keeps an embedded app and a toplevel app from being confused for each other.
+
+### Dock and Alt+Tab
+
+Because app windows live in the compositor, the shell merges two sources when building its window lists:
+
+- `ExternalWindowsService.get_windows()` — toplevel app surfaces reported by Arvit, exposed through `ExternalWindowItem`, which deliberately mirrors the `VitreWindowContainer` API (`windowTitle`, `isVisible`, `activate`, `minimize`, `restore`, `close`, `grab`) so the dock and the Alt+Tab switcher stay host-agnostic.
+- `VitreWindowManager` — shell-owned sub-windows.
+
+`tests/test_toplevel_apps.py` asserts that every in-tree app is registered as a top-level app, so a newly added app cannot silently fall back to the embedded path.
+
+---
+
+## 6. In-Shell Window Manager (`VitreWindowManager`)
+
+`src/vitre_shell/window_manager/manager.py` and `container.py` host **shell-owned sub-windows only** — dialogs, sheets, launcher panes and other transient surfaces that must render above the desktop but below the compositor's app windows:
 
 ### Window Lifecycle & Features
 
@@ -144,9 +201,11 @@ DesktopWindow (QWidget)
 4. **Dock Minimization & Active Restoration**:
    - Minimizing animates the container towards the dock. Clicking a dock icon toggles active focus or restores the minimized container.
 
+The embedded path remains the fallback for foreign programs and app ids Vitre does not own (`open_embedded_app()` falls through to it only after `toplevel_apps.launch()` declines).
+
 ---
 
-## 6. Theme Engine & Dynamic HSL Color Tokens
+## 7. Theme Engine & Dynamic HSL Color Tokens
 
 `src/vitre_shell/theme.py` and `src/vitre_shell/qvitre/` drive the visual identity of Artan Linux.
 
@@ -169,15 +228,15 @@ DesktopWindow (QWidget)
 
 ---
 
-## 7. Core Services & Hardware Integration
+## 8. Core Services & Hardware Integration
 
 System services are implemented as singletons in `src/vitre_shell/services/` and coordinated by `ServiceBridge` in `src/vitre_shell/bridge.py`. The bridge runs two loops: a fast 1s loop for cheap work (external config check + sysfs battery) and a slow 3s loop for subprocess work (`wpctl`, `nmcli`) plus snapshot broadcast. `SystemInfoService` caches static data (`lspci`, dpkg count, cpuinfo, os-release) with a 5-minute TTL so the hot path only reads mem/disk/uptime:
 
 ```
 ┌────────────────────────────────────────────────────────┐
 │                     ServiceBridge                      │
-│        (Central Event Loop & Service Coordinator)       │
-└───────┬──────────────┬──────────────┬───────────┬──────┘
+│       (Central Event Loop & Service Coordinator)       │
+└────────────────────────────────────────────────────────┘
         │              │              │           │
    ┌────▼────┐   ┌─────▼────┐   ┌─────▼────┐ ┌────▼─────┐
    │ Audio   │   │ Network  │   │ Battery  │ │ Power/   │
@@ -194,12 +253,15 @@ System services are implemented as singletons in `src/vitre_shell/services/` and
 - **BluetoothService (`bluetooth.py`)**: Discovers nearby Bluetooth peripherals, handles pairing, and manages connected audio devices via BlueZ.
 - **AuthService (`auth_service.py`)**: Implements PAM authentication via `libpam.so.0` using pure Python `ctypes`, supporting standard user logins, password changes, and Live ISO passwordless access.
 - **PackageManager (`package_manager.py`)**: Asynchronous worker performing non-blocking APT operations (`apt-get install`, `apt-get update`, `apt-get remove`) with progress reporting.
+- **ToplevelAppService (`toplevel_apps.py`)**: Owns the app process lifecycle described in [§5](#5-top-level-application-model) — registry of Vitre-owned app ids, `Popen` launch, `/proc` running detection, and focus/minimize/close dispatch.
+- **ExternalWindows (`external_windows.py`)**: Typed client for the `arvit.sock` control socket. Enumerates toplevel surfaces and wraps them in `ExternalWindowItem`, which exposes the same interface as `VitreWindowContainer` so dock and switcher code needs no branching. Falls back to `wmctrl` on X11.
+- **WorkspaceService (`workspace_service.py`)**: Mirrors the active workspace for in-shell sub-windows while the compositor remains authoritative for app windows; pushes the work area via `WORKAREA:`.
 
 ---
 
-## 8. Modular Native Applications
+## 9. Modular Native Applications
 
-Artan Linux ships with a comprehensive ecosystem of **20 native PySide6/Qt6 applications** that can run either embedded inside `VitreWindowManager` or standalone via independent CLI wrappers:
+Artan Linux ships a comprehensive ecosystem of **18 native PySide6/Qt6 applications**. Each is an independent top-level process (see [§5](#5-top-level-application-model)), installed as its own `.deb`, and reachable from its own CLI wrapper (`/usr/bin/vitre-*`):
 
 ```
 src/
@@ -221,12 +283,22 @@ src/
 ├── vitre_drivers/       # Driver Manager (GPU/Network/Audio drivers, live GPU telemetry, vendor settings)
 ├── vitre_screcorder/    # Screen Recorder (top HUD bar, area selection, video capture & screenshots)
 ├── vitre_diskman/       # Disk Manager (partitioning, ext4/NTFS/FAT32/Btrfs format, USB image flasher)
-└── vitre_locales/       # 36-Language Localization Catalogs (GNU gettext binary + runtime translator)
+└├── vitre_locales/      # 36-Language Localization Catalogs (library, not an application)
 ```
+
+Two app ids share one binary: `vitre-screcorder` (recorder) and the legacy `vitre-scsaver` (screenshot-only entry) both launch `src/vitre_screcorder/main.py`.
+
+### Adding an App
+
+1. Create `src/vitre_<name>/main.py` exposing a `main()` entry point.
+2. Add a `.desktop` file under `config/xdg/` and a launcher wrapper under `config/bin/`.
+3. Register the id in `TOPLEVEL_APPS` in `src/vitre_shell/services/toplevel_apps.py`.
+4. If the app has a title bar, call `window_move.install_titlebar_drag(widget)` so the user can move the window.
+5. `tests/test_toplevel_apps.py` fails if step 3 is missed.
 
 ---
 
-## 9. Boot & Authentication Subsystems
+## 10. Boot & Authentication Subsystems
 
 ### Plymouth Boot Splash Theme (`config/plymouth/artan`)
 
@@ -241,26 +313,27 @@ src/
 
 ---
 
-## 10. Wayland Session & Startup Lifecycle
+## 11. Wayland Session & Startup Lifecycle
 
 1. **Display Manager / Greeter**:
    - `vitre-greeter` displays the frosted acrylic login window.
    - User authenticates via PAM against `/etc/pam.d/login`.
 2. **Session Launch**:
-   - `vitre-session` (`config/wayland/vitre-session`) tries `Arvit` → `sway` → `wayfire` → `weston`, then falls back to Xvfb+X11. In VMs it exports pixman/software-render guards (`WLR_RENDERER=pixman`, `LIBGL_ALWAYS_SOFTWARE=1`, `QT_QUICK_BACKEND=software`).
+   - `vitre-session` (`config/wayland/vitre-session`) launches **Arvit only** (`CANDIDATES="arvit"`) and falls back to Xvfb + X11 only if Wayland cannot start at all. It exports software-render guards (`WLR_NO_HARDWARE_CURSORS=1`, `WLR_RENDERER_ALLOW_SOFTWARE=1`, `QT_QUICK_BACKEND=software`); forcing `WLR_RENDERER=pixman` / `LIBGL_ALWAYS_SOFTWARE=1` is available as a manual override.
    - `config/wayland/autostart` never forces an output mode — the compositor tracks the VM window size via DRM (only scale is pinned to 1.0). `VITRE_FORCE_RESOLUTION=1920x1080` pins a mode when needed.
 3. **Key Ownership**:
-   - Arvit owns the key bindings directly; `config/wayland/wayfire.ini` drops the `switcher` / `fast-switcher` plugins. The native Vitre Alt+Tab overlay therefore always receives the keys.
+   - Arvit owns the key bindings directly. The former `config/wayland/wayfire.ini` override that disabled the `switcher` / `fast-switcher` plugins is no longer needed (wayfire is not in the session chain), and `vitre-session` only starts Arvit. The native Vitre Alt+Tab overlay therefore always receives the keys.
 4. **Shell Initialization**:
    - `vitre-shell` starts as the primary bottom layer (`layer="bottom"`), bypassing server decorations.
    - `ServiceBridge` starts split background polling (1s light / 3s heavy) and connects hardware signals to UI elements.
+   - Once the shell is up, Arvit exposes `arvit.sock`; `ExternalWindows` connects to it and the dock begins enumerating top-level app surfaces.
 
 > **Direction: Arvit.** Arvit is now the sole compositor — see
 > [COMPOSITOR.md](COMPOSITOR.md). labwc has been removed.
 
 ---
 
-## 11. Packaging Architecture
+## 12. Packaging Architecture
 
 Artan Linux uses a **21-package modular Debian layout** built via `scripts/build_deb.py`:
 
@@ -286,14 +359,14 @@ dist/
 ├── vitre-videos_1.0.0.202610-1_all.deb    # Vitre Videos media player
 ├── vitre-drivers_1.0.0.202610-1_all.deb   # Vitre Drivers manager & GPU control center
 ├── vitre-screcorder_1.0.0.202610-1_all.deb # Vitre Screen Recorder & screenshot HUD
-└── vitre-diskman_1.0.0.202610-1_all.deb   # Vitre Disk Manager & partition tool
+└├── vitre-diskman_1.0.0.202610-1_all.deb  # Disk partition & storage manager
 ```
 
 All packages adhere to standard Debian directory hierarchies (`/usr/lib/artan/`, `/usr/bin/`, `/usr/share/applications/`, `/usr/share/backgrounds/artan/`).
 
 ---
 
-## 12. Performance & Rendering Pipeline
+## 13. Performance & Rendering Pipeline
 
 The frosted-glass look is preserved while keeping the main thread free. Measured with `python3 scripts/perf_probe.py` (also `--json`):
 

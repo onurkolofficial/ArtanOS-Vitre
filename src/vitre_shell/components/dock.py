@@ -2,6 +2,7 @@
 Dock and Window Preview Popup for Vitre Desktop Environment.
 """
 import json
+import threading
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Union
 
@@ -10,7 +11,8 @@ from PySide6.QtWidgets import (
     QFrame, QApplication, QSizePolicy, QGraphicsDropShadowEffect, QToolTip
 )
 from PySide6.QtCore import (
-    Qt, QTimer, QSize, Signal, QRect, QRectF, QPoint, QEvent, QPointF, QMimeData
+    Qt, QTimer, QSize, Signal, QRect, QRectF, QPoint, QEvent, QPointF, QMimeData,
+    QObject
 )
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
@@ -22,6 +24,131 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.components.common import (
     paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id, create_app_drag_pixmap
 )
+
+# A window maps before its first buffer reaches the compositor, so the first
+# thumbnail request legitimately comes back empty. Two retries with a growing
+# delay is enough for a window that is merely still drawing its first frame,
+# without hammering the compositor for a window that never will.
+THUMB_RETRY_DELAYS_MS = (350, 700)
+
+
+def _preview_pixmap(container):
+    """Best available preview of a window: cached, live, or compositor PNG.
+
+    Embedded windows are grabbed in-process; top-level windows cannot be
+    grabbed at all under Wayland, so their ``grab()`` asks arvit for a
+    thumbnail instead. Callers must not assume the result is not None.
+    """
+    cached = getattr(container, "_cached_preview_pixmap", None)
+    if cached is not None and not cached.isNull():
+        return cached
+    try:
+        grab = getattr(container, "grab", None)
+        if grab is None:
+            return None
+        # Only a widget has a size and a visibility to check. An
+        # ExternalWindowItem carries geometry as plain attributes and asks
+        # the compositor for the pixels itself, so asking it for a size here
+        # would reject a perfectly good window.
+        if isinstance(container, QWidget):
+            if not container.isVisible() or container.width() <= 0 or container.height() <= 0:
+                return None
+        pm = grab()
+        if pm is not None and not pm.isNull():
+            return pm
+    except Exception:
+        return None
+    return None
+
+
+def _fit_thumbnail(pixmap, width: int, height: int):
+    """Aspect-fill crop of `pixmap` into exactly width x height."""
+    if pixmap is None or pixmap.isNull() or pixmap.width() <= 0:
+        return None
+    scaled = pixmap.scaled(width, height, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+    return scaled.copy(
+        max(0, (scaled.width() - width) // 2),
+        max(0, (scaled.height() - height) // 2),
+        width, height,
+    )
+
+
+def load_window_thumbnail(win_id, width: int = 168, height: int = 104):
+    """Asks arvit for a window's own pixels, as a QPixmap or None.
+
+    A window maps before its first buffer reaches the compositor, so an empty
+    answer is a normal state rather than a failure: the caller shows the app
+    icon and asks again a moment later.
+
+    This blocks on both the compositor and the socket, so it must never be
+    called from the GUI thread — use `ThumbnailLoader.request`.
+    """
+    try:
+        from src.vitre_shell.services.external_windows import external_windows_service
+        data = external_windows_service.thumbnail(win_id, width=width, height=height)
+        if not data:
+            return None
+        pm = QPixmap()
+        if pm.loadFromData(data, "PNG") and not pm.isNull():
+            return pm
+    except Exception:
+        pass
+    return None
+
+
+class ThumbnailLoader(QObject):
+    """Fetches window previews off the GUI thread.
+
+    One THUMB: round-trip waits for the compositor to capture the window and
+    for a ~70 kB frame to arrive. Doing that inline froze the whole shell
+    whenever a capture was slow — the dock preview blocked in the mouse-enter
+    handler, the Alt+Tab switcher blocked once per card — so every request
+    runs on its own short-lived thread and the result comes back through a
+    queued signal.
+    """
+
+    loaded = Signal(str, object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._lock = threading.Lock()
+        self._in_flight = set()
+
+    def request(self, win_id, width: int = 168, height: int = 104):
+        """Starts a fetch unless one is already running for this window."""
+        key = str(win_id or "")
+        if not key:
+            return
+        with self._lock:
+            if key in self._in_flight:
+                return
+            self._in_flight.add(key)
+
+        def work():
+            pixmap = None
+            try:
+                pixmap = load_window_thumbnail(key, width, height)
+            except Exception:
+                pixmap = None
+            with self._lock:
+                self._in_flight.discard(key)
+            try:
+                self.loaded.emit(key, pixmap)
+            except Exception:
+                pass
+
+        threading.Thread(target=work, name="vitre-thumb", daemon=True).start()
+
+
+_thumbnail_loader = None
+
+
+def thumbnail_loader() -> ThumbnailLoader:
+    global _thumbnail_loader
+    if _thumbnail_loader is None:
+        _thumbnail_loader = ThumbnailLoader()
+    return _thumbnail_loader
+
 
 class _PreviewCard(QFrame):
     """Clickable, hoverable card inside the window preview popup."""
@@ -37,6 +164,11 @@ class _PreviewCard(QFrame):
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setMouseTracking(True)
         self._hovered = False
+        if str(getattr(container, "win_id", "") or ""):
+            try:
+                thumbnail_loader().loaded.connect(self._on_thumbnail)
+            except Exception:
+                pass
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(8, 6, 8, 8)
@@ -91,31 +223,69 @@ class _PreviewCard(QFrame):
         self._thumb.setAlignment(Qt.AlignCenter)
         self._thumb.setStyleSheet("background: rgba(0, 0, 0, 0.25); border-radius: 6px;")
 
-        pixmap = getattr(container, "_cached_preview_pixmap", None)
-        if pixmap is None or pixmap.isNull():
-            try:
-                if container.isVisible() and container.width() > 0 and container.height() > 0:
-                    pixmap = container.grab()
-            except Exception:
-                pixmap = None
-
-        if pixmap and not pixmap.isNull() and pixmap.width() > 0:
-            scaled = pixmap.scaled(168, 104, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-            cropped = scaled.copy(
-                max(0, (scaled.width() - 168) // 2),
-                max(0, (scaled.height() - 104) // 2),
-                168, 104,
-            )
-            self._thumb.setPixmap(cropped)
+        pixmap = None
+        self._thumb_retries = 0
+        self._thumb_done = False
+        self._win_id = str(getattr(container, "win_id", "") or "")
+        if not self._win_id:
+            pixmap = _preview_pixmap(container)
+        cropped = _fit_thumbnail(pixmap, 168, 104)
+        if cropped is not None:
+            self._show_preview(cropped)
         else:
-            fallback_icon = SvgIconHelper.icon(icon_name, "#38bdf8", 36)
-            self._thumb.setPixmap(fallback_icon.pixmap(36, 36))
+            self._show_placeholder(icon_name)
+            self.refresh_thumbnail()
 
         lay.addWidget(self._thumb, 0, Qt.AlignCenter)
 
         self.setStyleSheet(
             "#previewCard { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; }"
         )
+
+    def _show_placeholder(self, icon_name):
+        fallback_icon = SvgIconHelper.icon(icon_name, "#38bdf8", 36)
+        self._thumb.setPixmap(fallback_icon.pixmap(36, 36))
+
+    def _show_preview(self, pixmap):
+        self._thumb.setPixmap(pixmap)
+        self._thumb_done = True
+        self._thumb_retries = len(THUMB_RETRY_DELAYS_MS)
+
+    def _schedule_retry(self):
+        idx = self._thumb_retries
+        if idx >= len(THUMB_RETRY_DELAYS_MS):
+            return
+        self._thumb_retries = idx + 1
+        QTimer.singleShot(THUMB_RETRY_DELAYS_MS[idx], self.refresh_thumbnail)
+
+    def refresh_thumbnail(self):
+        """Fetches a preview, retrying while the window has no buffer yet.
+
+        A top-level window is asked for through the compositor on a worker
+        thread; an embedded one is grabbed in-process, which is cheap enough
+        to do inline.
+        """
+        if self._thumb_done:
+            return
+        if self._win_id:
+            thumbnail_loader().request(self._win_id, 168, 104)
+            self._schedule_retry()
+            return
+        cropped = _fit_thumbnail(_preview_pixmap(self.container), 168, 104)
+        if cropped is not None:
+            self._show_preview(cropped)
+        else:
+            self._schedule_retry()
+
+    def _on_thumbnail(self, win_id, pixmap):
+        try:
+            if str(win_id) != self._win_id or self._thumb_done or pixmap is None:
+                return
+            cropped = _fit_thumbnail(pixmap, 168, 104)
+            if cropped is not None:
+                self._show_preview(cropped)
+        except Exception:
+            pass
 
     def _on_close_clicked(self):
         self.closed.emit(self.container)
@@ -300,6 +470,15 @@ class WindowPreviewPopup(QFrame):
     def hideEvent(self, event):
         if self._anchor_widget and hasattr(self._anchor_widget, "_preview_visible"):
             self._anchor_widget._preview_visible = False
+        # The shell was raised to draw this popup; drop it again now that the
+        # popup is gone, otherwise the applications stay hidden.
+        try:
+            desktop = self.parent()
+            release = getattr(desktop, "release_shell_overlay", None)
+            if callable(release):
+                release("dock-preview")
+        except Exception:
+            pass
         super().hideEvent(event)
 
     def paintEvent(self, event):
@@ -431,7 +610,21 @@ class DockAppButton(QPushButton):
             c for c in all_containers
             if self._matches_app(c.app_id or "") and getattr(c, "workspace", 0) == active_ws
         ]
-        if not matched_containers:
+
+        # Apps that run as their own top-level window have no container in
+        # the window manager; the compositor knows about them instead.
+        matched_external = []
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            for w in external_windows_service.snapshot():
+                if getattr(w, "workspace", 0) != active_ws:
+                    continue
+                if self._matches_app(getattr(w, "app_id", "") or ""):
+                    matched_external.append(w)
+        except Exception:
+            pass
+
+        if not matched_containers and not matched_external:
             return
 
         windows = []
@@ -440,6 +633,7 @@ class DockAppButton(QPushButton):
             for dlg in getattr(c, "child_dialogs", []):
                 if dlg and (dlg.isVisible() or not dlg.isHidden()) and dlg not in windows:
                     windows.append(dlg)
+        windows.extend(matched_external)
 
         # Shared popup per desktop instance
         popup = getattr(desktop, "_dock_preview_popup", None)
@@ -448,13 +642,22 @@ class DockAppButton(QPushButton):
             desktop._dock_preview_popup = popup
 
         self._preview_popup = popup
-        try:
-            self._preview_popup.window_clicked.disconnect()
-        except (RuntimeError, TypeError):
-            pass
-        self._preview_popup.window_clicked.connect(self._on_preview_clicked)
+        if not getattr(popup, "_click_connected", False):
+            popup.window_clicked.connect(self._on_preview_clicked)
+            popup._click_connected = True
         self._preview_popup.show_previews(windows, self)
         self._preview_visible = True
+        # The popup is a child widget of the desktop surface, which the
+        # compositor keeps under the application windows: raise the shell
+        # while the preview is up. PEEK mode, not MENU: the applications
+        # stay exactly where they are and the cards are drawn over them.
+        requester = getattr(desktop, "push_shell_overlay", None)
+        if callable(requester):
+            try:
+                from src.vitre_shell.services.external_windows import OVERLAY_PEEK
+            except Exception:
+                OVERLAY_PEEK = 2
+            requester("dock-preview", OVERLAY_PEEK)
 
     def _schedule_hide_preview(self):
         if self._preview_popup is not None:
@@ -465,27 +668,39 @@ class DockAppButton(QPushButton):
             self._preview_popup._check_hide()
 
     def _on_preview_clicked(self, container):
-        if container:
-            desktop = self.window()
-            if desktop and hasattr(desktop, "window_manager"):
-                target_ws = getattr(container, "workspace", None)
-                # Compare against the compositor's value: the local mirror
-                # can lag behind an externally-initiated workspace switch.
-                try:
-                    from src.vitre_shell.services.workspace_service import workspace_service
-                    current_ws = workspace_service.active()
-                except Exception:
-                    current_ws = None
-                if current_ws is None:
-                    current_ws = getattr(desktop.window_manager, "active_workspace", 0)
-                if target_ws is not None and target_ws != current_ws:
-                    desktop.window_manager.set_workspace(target_ws)
-                desktop.window_manager.activate_window(container)
-            elif hasattr(container, "activate"):
-                container.activate()
-            elif hasattr(container, "activateWindow"):
-                container.activateWindow()
-                container.raise_()
+        if not container:
+            return
+        # A window the compositor owns is not in the window manager, so it is
+        # raised through arvit instead.
+        if str(getattr(container, "win_id", "") or ""):
+            try:
+                if getattr(container, "minimized", False):
+                    container.restore()
+                else:
+                    container.activate()
+            except Exception:
+                pass
+            return
+        desktop = self.window()
+        if desktop and hasattr(desktop, "window_manager"):
+            target_ws = getattr(container, "workspace", None)
+            # Compare against the compositor's value: the local mirror
+            # can lag behind an externally-initiated workspace switch.
+            try:
+                from src.vitre_shell.services.workspace_service import workspace_service
+                current_ws = workspace_service.active()
+            except Exception:
+                current_ws = None
+            if current_ws is None:
+                current_ws = getattr(desktop.window_manager, "active_workspace", 0)
+            if target_ws is not None and target_ws != current_ws:
+                desktop.window_manager.set_workspace(target_ws)
+            desktop.window_manager.activate_window(container)
+        elif hasattr(container, "activate"):
+            container.activate()
+        elif hasattr(container, "activateWindow"):
+            container.activateWindow()
+            container.raise_()
 
     def _base_exec(self):
         exec_name = self.app.get("exec", "")

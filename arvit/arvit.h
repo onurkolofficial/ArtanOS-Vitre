@@ -245,6 +245,21 @@ struct arvit_server {
 
 	struct arvit_view *focused_view;
 
+	/* Shell overlay mode (control.c OVERLAY): the shell's desktop surface
+	 * is raised above the application views so its panels, flyouts and
+	 * Alt+Tab switcher are actually visible.
+	 *
+	 *   0  off, the desktop surface is pinned to the bottom as usual
+	 *   1  a modal shell surface (launcher, panel flyout, Alt+Tab): the
+	 *      applications are hidden for the duration
+	 *   2  a peek (dock window preview): the applications stay on screen,
+	 *      the shell only draws its panels and the preview popup over them
+	 *
+	 * Windows hidden by mode 1 are tagged `overlay_hidden` on the view and
+	 * restored when it is turned off. */
+	int shell_overlay;
+	struct arvit_view *overlay_saved_focus;
+
 	/* F3: animation infrastructure */
 	struct wl_event_source *anim_timer;
 	bool animations_enabled;
@@ -322,6 +337,9 @@ struct arvit_view {
 	/* Minimized views stay mapped (buffer intact) but are hidden from the
 	 * scene graph, focus and hit-testing. */
 	bool minimized;
+	/* Hidden by shell overlay mode rather than by the user, so it can be
+	 * restored without resurrecting a window the user had minimized. */
+	bool overlay_hidden;
 	/* Maximized state plus the geometry to return to when unmaximizing.
 	 * Without this the compositor can only reset the client to "choose a
 	 * size", which makes restore-from-maximize impossible. */
@@ -431,6 +449,10 @@ void focus_layer(struct arvit_server *server, struct wlr_surface *surface);
 void focus_topmost(struct arvit_server *server);
 void view_set_position(struct arvit_view *view, int x, int y);
 bool view_is_desktop(struct arvit_view *view);
+/* Raises (mode 1 or 2) or drops back (mode 0) the shell's desktop surface
+ * above the application views. Mode 1 hides the application windows for the
+ * duration, mode 2 leaves them visible. */
+int shell_overlay_set(struct arvit_server *server, int mode);
 void begin_interactive(struct arvit_view *view, enum arvit_cursor_mode mode, uint32_t edges);
 
 /* ------------------------------------------------------------------ */

@@ -1,6 +1,6 @@
 # 🧪 Artan Linux ve Vitre DE Test Stratejisi ve Doğrulama Kılavuzu
 
-Bu doküman; Artan Linux işletim sistemi ve Vitre DE masaüstü ortamının test mimarisini, 108 adet otomatik birim testini, donanım servis sahte (mock) katmanını ve kalite güvence süreçlerini kapsar.
+Bu doküman; Artan Linux işletim sistemi ve Vitre DE masaüstü ortamının test mimarisini, 86 dosyada 889 adet otomatik birim testini, donanım servis sahte (mock) katmanını ve kalite güvence süreçlerini kapsar.
 
 [🇬🇧 English version](TESTING.md)
 
@@ -9,7 +9,7 @@ Bu doküman; Artan Linux işletim sistemi ve Vitre DE masaüstü ortamının tes
 ## İçindekiler
 
 - [1. Test Felsefesi ve Mimari](#1-test-felsefesi-ve-mimari)
-- [2. Otomatik Birim Test Paketi (108 Test)](#2-otomatik-birim-test-paketi-108-test)
+- [2. Otomatik Birim Test Paketi (889 Test)](#2-otomatik-birim-test-paketi)
 - [3. Test Modüllerinin Dağılımı](#3-test-modüllerinin-dağılımı)
 - [4. Otomatik Testleri Çalıştırma](#4-otomatik-testleri-çalıştırma)
 - [5. Donanım Servis Sahteleme (Mock) ve Yedek Katmanı](#5-donanım-servis-sahteleme-mock-ve-yedek-katmanı)
@@ -33,17 +33,18 @@ Vitre Masaüstü Ortamı, **çalışan bir görüntü sunucusuna veya fiziksel L
 │  1. PySide6 Başsız (Headless Offscreen) Test Ortamı         │
 │     (Offscreen platform eklentili QApplication)             │
 ├─────────────────────────────────────────────────────────────┤
-│  2. Otomatik Python Birim Testleri (108 Test)               │
-│     ├── Pencere Yöneticisi ve Geometri Testleri             │
-│     ├── Modüler Uygulamalar (Ayarlar, Terminal, Dosyalar…)  │
+│  2. Otomatik Python Birim Testleri (889 test / 86 dosya)    │
+│     ├── Kabuk İçi Pencere Yöneticisi ve Geometri Testleri   │
+│     ├── Üst Düzey Uygulama Yaşam Döngüsü (başlat/bağla)     │
+│     ├── Modüler Uygulamalar (Ayarlar, Terminal, Dosyalar...)│
 │     ├── Donanım Servisleri ve D-Bus Soyutlama Testleri      │
 │     ├── PAM Kimlik Doğrulama ve Oturum Kilidi Testleri      │
 │     ├── GRUB2 ve Plymouth Tema Varlıkları Doğrulaması       │
-│     └── Debian Paket (.deb) Yapısı Bütünlük Testleri        │
+│     ├── Debian Paket (.deb) Yapısı Bütünlük Testleri        │
 ├─────────────────────────────────────────────────────────────┤
 │  3. Etkileşimli ve Sanal Makine Testleri                    │
 │     ├── Geliştirme Önizleme Modu (make preview)             │
-│     └── QEMU Sanal Makine Canlı ISO Testi (make qemu-uefi)  │
+│     ├── QEMU Sanal Makine Canlı ISO Testi (make qemu-uefi)  │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -51,7 +52,7 @@ Vitre Masaüstü Ortamı, **çalışan bir görüntü sunucusuna veya fiziksel L
 
 ## 2. Otomatik Birim Test Paketi
 
-Test paketi; 20 yerel uygulamanın tamamını, kabuk mimarisini, Arvit bileştiricisini, sistem servislerini, önyükleyicileri ve Debian paketlemesini yaklaşık 2 dakika içinde doğrular:
+Test paketi; 18 yerel uygulamanın tamamını, kabuk mimarisini, üst düzey uygulama yaşam döngüsünü, Arvit bileştiricisini, sistem servislerini, önyükleyicileri ve Debian paketlemesini yaklaşık 2 dakika içinde doğrular:
 
 ```bash
 # Bellek optimizasyonlu yürütücü ile testleri çalıştırın:
@@ -69,6 +70,8 @@ python3 -m unittest discover -s tests -v
 | Test Dosyası | Hedef Alt Sistem | Temel Doğrulamalar |
 | :--- | :--- | :--- |
 | **`test_window_manager.py`** | `VitreWindowManager` | Z-sıralaması, aktif odak, çift/tek panel kaplama geometrisi, 2D sürükleyerek kaydırma, kenar boyutlandırma, dock küçültme/geri yükleme |
+| **`test_toplevel_apps.py`** | `services/toplevel_apps.py` | Uygulama kaydı bütünlüğü (ağaçtaki her uygulamanın kayıtlı olması), kimlik/Exec dizesi normalleştirme, `entry_point()` çözümlemesi, `/proc` üzerinden çalışma tespiti, `is_running()`; gömülü yolun yalnızca yabancı uygulamalar için erişilebilir olduğunu doğrular |
+| **`test_window_switcher.py`** | Alt+Tab katmanı | Bileştiricinin bildirdiği `ExternalWindowItem` kayıtlarının kabuk içi `VitreWindowContainer` pencereleriyle birleştirilmesi |
 | **`test_widgets.py`** | `vitre_shell/widgets.py` | Üst/Alt paneller, BrandButton (`artan`), Dock yakınlaştırma, Hızlı Karolar, Durum Hapı, Uçuş menüleri, OSD, `SvgIconHelper` |
 | **`test_settings.py`** | `vitre_settings/` | 11 Kategori görünümü, Ekran tuvali, canlı tema değişimi, bulanıklık kaydırıcısı, ses kontrolleri, kullanıcı ayarları, Türkçe çeviri uyumu |
 | **`test_terminal.py`** | `vitre_terminal/` | ANSI VT100 ayrıştırıcısı, imleç konumu, SGR biçimleri, ekran tamponu, sekme çubuğu, panel bölücü, 8 tema |
@@ -95,7 +98,7 @@ python3 -m unittest discover -s tests -v
 | **`test_boot_splash.py`** | Plymouth Animasyonu | `artan.plymouth`, `artan.script` sözdizimi, 36 döner yükleyici karesi, `BootSplashScreen` çizimi |
 | **`test_grub.py`** | GRUB2 Teması ve Kimlikler | 9-dilim cam kart dilimleri, dairesel boot ikonları, `artan-theme.cfg`, birleşik BIOS/UEFI `grub.cfg`, `/etc/os-release` |
 | **`test_build.py`** | Debian Paketleme | `scripts/build_deb.py`, 21 adet `.deb` paket çıktısı, tar/ar arşiv geçerliliği, `debian/control` alanları |
-| **`test_arvit.py`** | Arvit Bileştirici (statik) | 54 statik kontrol: wlroots 0.18 C API, bulanıklık hattı, animasyonlar, kare bütçeleri, güvenlik sertleştirmesi, çoklu GPU |
+| **`test_arvit.py`** | Arvit Bileştirici (statik) | 80 statik kontrol: wlroots 0.18 C API, bulanıklık hattı, animasyonlar, kare bütçeleri, güvenlik sertleştirmesi, çoklu GPU |
 
 ---
 
@@ -148,7 +151,7 @@ Testler çalıştırılırken veya Linux dışı platformlarda (Windows/macOS ya
 
 ## 6. Paket Derleme ve Bütünlük Doğrulaması
 
-`tests/test_build.py` modülü, 7 Debian paketinin tamamını otomatik derleyerek doğrular:
+`tests/test_build.py` modülü, 21 Debian paketinin tamamını otomatik derleyerek doğrular:
 
 ```bash
 python3 -m unittest tests.test_build -v
@@ -167,13 +170,24 @@ Geliştirme önizleme modunda (`make preview`) arayüz değişikliklerini test e
 
 | Alan | Eylem | Beklenen Sonuç |
 | :--- | :--- | :--- |
-| **Tema Değişimi** | Hızlı Ayarlar'da Koyu/Açık butonuna tıklama | Tüm paneller, dock ve açık pencereler HSL renklerini anında günceller |
-| **Pencere Taşıyıcı** | Ayarlar, Terminal, Dosyalar ve Mağaza'yı açma | Pencereler akrilik cam kapsayıcı içinde açılır, tıklanan pencere öne geçer |
-| **Boyutlandırma** | 8 kenar tutamacından herhangi birini sürükleme | Pencere pürüzsüzce yeniden boyutlandırılır ve içeriği uyarlanır |
+| **Tema Değişimi** | Hızlı Ayarlar'da Koyu/Açık butonuna tıklama | Tüm kabuk panelleri, dock ve kabuk içi alt pencereler HSL renklerini anında günceller |
+| **Uygulama Başlatma** | Ayarlar, Terminal, Dosyalar ve Mağaza'yı dock'tan açma | Her uygulama kendi süreci olarak başlar ve bileştirici üst düzey penceresi eşler; dock'ta çalışma göstergesi görünür |
+| **Başlık Çubuğu Sürükleme** | Bir uygulama penceresini başlık çubuğundan sürükleme | Uygulama `BEGINMOVE` gönderir, bileştirici yüzeyi pürüzsüzce taşır |
+| **Pencere Odağı** | İki uygulama penceresi arasında tıklama | Bileştirici tıklanan pencereyi öne getirir; görev çubuğu odaklanan uygulamayı izler |
+| **Küçültme / Geri Yükleme** | Bir uygulamayı görev çubuğundan küçültüp dock simgesine tıklama | Pencere gizlenir, ardından öne geri döner (ikinci tıklama yeniden küçültür) |
 | **Dock Yakınlaştırma** | İmleci dock simgeleri üzerine getirme | Simgeler parabolik büyüme animasyonuyla ölçeklenir |
+| **Dock Önizleme** | Çalışan bir uygulama simgesinin üzerine gelme (canlı ISO) | `THUMB:` ile canlı küçük resim alınır ve uygulama pencereleri görünür kalırken önizleme onların üstünde açılır |
+| **Sabitlenmemiş Uygulama Simgesi** | Dock'a sabitlenmemiş bir uygulamayı açıp kapatma | Açıkken simgesi çalışma noktasıyla görünür, kapanınca kaybolur. Ağ yöneticisi gibi yabancı (X11) bir uygulama için de aynısı geçerli |
+| **Kabuk Menüleri Uygulamaların Üstünde** | Bir uygulama tam ekranken saat, hızlı ayarlar ve başlatıcıyı açma | Uygulamalar gizlenir, arkaplan bulanıklaşır, menü okunur; menü kapanınca pencereler geri gelir |
+| **Alt+Tab Uygulamaların Üstünde** | Uygulama odaktayken Alt+Tab | Değiştirici uygulamanın üstünde, küçük resimleriyle birlikte çizilir; Alt bırakılınca seçilen pencere odaklanır |
+| **Sürükleme Sırasında Buzlu Cam** | Bir uygulama penceresini başlık çubuğundan sürükleme (canlı ISO) | Bulanık arkaplan parça parça değil, tek parça olarak pencereyi izler |
+| **Buzlu Cam Odak Halkası** | İki uygulama penceresi arasında tıklama | Odaklanan pencere vurgu kenarlığını ve geniş gölgeyi alır, diğeri ince nötr kenarlığı |
+| **Canlı Arkaplan** | Bir uygulama penceresi açıkken Ayarlar'dan duvar kağıdını değiştirme | O pencerenin buzlu cam arkaplanı bir saniye içinde yeni duvar kağıdına geçer, pencereye dokunmaya gerek kalmaz |
+| **Ayarlar'dan Duvar Kağıdı** | Ayarlar uygulamasından duvar kağıdını değiştirme | Masaüstü yeniden başlatmadan duvar kağıdına geçer |
+| **Boyutlandırma** | Pencere kenarından veya köşesinden sürükleme | Bileştirici tarafında boyutlandırma, içerik pürüzsüzce uyarlanır |
 | **Uygulama Arama** | Uygulama Menüsü'nü açıp arama yapma | Uygulama listesi canlı olarak filtrelenir |
 | **Kilit Ekranı** | Super+L ile veya oturum menüsünden kilitleme | Buzlu cam kilit ekranı belirir; parola ile oturum açılır |
-| **Alt+Tab Sahipliği** | Açık pencerelerle Alt+Tab (canlı ISO) | Vitre değiştirici katmanı açılır; yabancı seçici görünmez |
+| **Alt+Tab Sahipliği** | Açık pencerelerle Alt+Tab (canlı ISO) | Vitre değiştirici katmanı açılır ve uygulama üst düzey pencerelerini listeler; yabancı seçici görünmez |
 | **VM Çözünürlüğü** | VirtualBox/QEMU penceresini boyutlandırma | Masaüstü pencereyi kayma/kesilme olmadan izler |
 | **Animasyon Akıcılığı** | Uçuş menüleri, pencere sürükleme, Alt+Tab | Kaydırmalar akıcı kalır; bulanıklık görünümü değişmez (VM'de yalnızca opaklık geçişi atlanır) |
 

@@ -275,17 +275,27 @@ class SharedBlurProvider:
             pass
 
     @classmethod
+    def current_intensity(cls) -> str:
+        """The blur strength the user picked.
+
+        One definition on purpose: the shell publishes the shared cache and
+        every app process re-checks it against this value. Two different
+        fallbacks used to make them disagree and regenerate the wallpaper
+        over each other, which is what made the intensity control look dead.
+        """
+        try:
+            from .config import config
+            return str(config.get("wallpaper.blurIntensity", "high"))
+        except Exception:
+            return "high"
+
+    @classmethod
     def get_blurred_pixmap(cls) -> Optional[QPixmap]:
         """Loads and returns the shared blurred wallpaper pixmap, validated against the active wallpaper and blur intensity."""
         active_wp = cls.get_current_wallpaper_path()
         active_wp_str = str(active_wp.resolve()) if active_wp else ""
 
-        current_intensity = "high"
-        try:
-            from .config import config
-            current_intensity = str(config.get("wallpaper.blurIntensity", "high"))
-        except Exception:
-            current_intensity = "high"
+        current_intensity = cls.current_intensity()
 
         # Fast path: in-memory cached pixmap matches the active wallpaper and intensity
         if cls._cached_pixmap and not cls._cached_pixmap.isNull():
@@ -520,11 +530,7 @@ class SharedBlurProvider:
         if blur_enabled:
             eff_intensity = intensity
             if eff_intensity == "high":
-                try:
-                    from .config import config
-                    eff_intensity = str(config.get("wallpaper.blurIntensity", "high"))
-                except Exception:
-                    eff_intensity = "high"
+                eff_intensity = cls.current_intensity()
             global_geo = QRect(global_pos, rect.size())
             slice_pm = cls.get_slice(global_geo)
             if slice_pm and not slice_pm.isNull():

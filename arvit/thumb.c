@@ -249,7 +249,18 @@ static void pixel_to_rgba(uint32_t px, uint32_t format, uint8_t *out) {
 	}
 }
 
-/* Box-filters `src` (sw x sh RGBA) down to exactly dw x dh RGBA. */
+/*
+ * Box-filters `src` (sw x sh RGBA) down to exactly dw x dh RGBA.
+ *
+ * Sampled, not exhaustive: the destination is at most a couple of hundred
+ * pixels across, while the source is a full desktop-sized window. Reading
+ * every source pixel of every destination box is O(sw*sh) work for a 168x104
+ * thumbnail — a few hundred milliseconds per window on a software renderer,
+ * which is long enough to freeze the whole session while the compositor sits
+ * in the control handler. At most 4x4 samples per destination box is
+ * indistinguishable at this size and turns the capture into a fixed few
+ * hundred microseconds.
+ */
 static uint8_t *downscale_rgba(const uint8_t *src, uint32_t sw, uint32_t sh,
 		uint32_t dw, uint32_t dh) {
 	uint8_t *dst = malloc((size_t)dw * dh * 4);
@@ -268,10 +279,18 @@ static uint8_t *downscale_rgba(const uint8_t *src, uint32_t sw, uint32_t sh,
 			if (x1 <= x0) {
 				x1 = x0 + 1;
 			}
+			uint32_t step_x = (x1 - x0) / 4;
+			uint32_t step_y = (y1 - y0) / 4;
+			if (step_x == 0) {
+				step_x = 1;
+			}
+			if (step_y == 0) {
+				step_y = 1;
+			}
 			uint64_t acc[4] = {0, 0, 0, 0};
 			uint64_t n = 0;
-			for (uint32_t sy = y0; sy < y1 && sy < sh; sy++) {
-				for (uint32_t sx = x0; sx < x1 && sx < sw; sx++) {
+			for (uint32_t sy = y0; sy < y1; sy += step_y) {
+				for (uint32_t sx = x0; sx < x1; sx += step_x) {
 					const uint8_t *p = src +
 						((size_t)sy * sw + sx) * 4;
 					acc[0] += p[0];
@@ -309,6 +328,8 @@ uint8_t *thumb_capture(struct arvit_server *server, struct arvit_view *view,
 	struct wlr_texture *tex = wlr_surface_get_texture(surface);
 	if (tex == NULL) {
 		/* The client has not attached a buffer yet. */
+		wlr_log(WLR_DEBUG, "thumb: view %p has no buffer yet",
+			(void *)view);
 		return NULL;
 	}
 
@@ -317,6 +338,18 @@ uint8_t *thumb_capture(struct arvit_server *server, struct arvit_view *view,
 	uint8_t *raw = NULL;
 	uint8_t *png = NULL;
 	uint8_t *scaled = NULL;
+
+	/* A read-back needs two full-size RGBA buffers. Beyond this the cost is
+	 * not worth a dock preview, and refusing keeps a huge (or malformed)
+	 * buffer from turning a hover into an allocation the compositor cannot
+	 * satisfy. */
+	const uint64_t max_pixels = (uint64_t)4096 * 4096;
+	if ((uint64_t)sw * (uint64_t)sh > max_pixels) {
+		wlr_log(WLR_DEBUG, "thumb: view %p is too large to read back "
+			"(%ux%u)", (void *)view, sw, sh);
+		wlr_texture_destroy(tex);
+		return NULL;
+	}
 
 	if (sw > 0 && sh > 0 &&
 			(format == WL_SHM_FORMAT_ARGB8888 ||
@@ -331,6 +364,9 @@ uint8_t *thumb_capture(struct arvit_server *server, struct arvit_view *view,
 			opts.format = format;
 			opts.stride = stride;
 			if (!wlr_texture_read_pixels(tex, &opts)) {
+				wlr_log(WLR_DEBUG, "thumb: read-back of view %p "
+					"failed (renderer may not support it for this "
+					"buffer)", (void *)view);
 				free(raw);
 				raw = NULL;
 			}

@@ -9,13 +9,13 @@
 [![Display Server](https://img.shields.io/badge/G%C3%B6r%C3%BCnt%C3%BC%20Sunucusu-Wayland%20(Arvit)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
 [![License](https://img.shields.io/badge/Lisans-GPL--3.0-blue)](LICENSE)
 [![Version](https://img.shields.io/badge/S%C3%BCr%C3%BCm-1.0.0.202610-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
-[![Tests](https://img.shields.io/badge/Testler-126%2B%20Ba%C5%9Far%C4%B1l%C4%B1-success)](tests/)
+[![Tests](https://img.shields.io/badge/Testler-889%20Ba%C5%9Far%C4%B1l%C4%B1-success)](tests/)
 
 <br>
 
-*Artan Linux; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, entegre pencere yöneticisini, modüler yerel uygulamaları, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
+*Artan Linux; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, yerel uygulamalar için bileştirici tarafından yönetilen pencere modelini, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
 
-[🇬🇧 English](README.md) • [ Lisanslar](docs/LICENSES.md) [🏗️ Mimari Dokümantasyonu](docs/ARCHITECTURE.tr.md) • [🔨 Derleme Kılavuzu](docs/BUILD.tr.md) • [🧪 Test Kılavuzu](docs/TESTING.tr.md) • [🧪 Diller](docs/LANGUAGES.tr.md)
+[🇬🇧 English](README.md) • [ Lisanslar](docs/LICENSES.md) • [🏗️ Mimari Dokümantasyonu](docs/ARCHITECTURE.tr.md) • [🔨 Derleme Kılavuzu](docs/BUILD.tr.md) • [🧪 Test Kılavuzu](docs/TESTING.tr.md) • [🌐 Diller](docs/LANGUAGES.tr.md)
 
 </div>
 
@@ -30,8 +30,9 @@
 ## ✨ Temel Özellikler
 
 - 🖥️ **Vitre DE Masaüstü Kabuğu (`vitre-shell`)** — Donanım hızlandırmalı gerçek zamanlı bulanıklık efekti (acrylic blur), buzlu cam estetiği, etkileşimli üst/alt paneller, çalışma alanı yöneticisi ve hızlı ayarlar uçuş panelleri içeren saf yerel PySide6/Qt6 masaüstü ortamı.
-- 🪟 **Entegre Pencere Yöneticisi (`VitreWindowManager`)** — Başlık çubukları, akrilik kenarlıklar, gölge katmanları, dinamik Z-sıralaması, dock önizlemeleri, 2D sürükleyerek kaydırma ve çoklu monitör geometrisini yöneten yerel pencere barındırıcısı.
-- 🚀 **Arvit Wayland Bileştiricisi (`arvit`)** — Donanım imleç tespiti, GPU bulanıklık iş hattı, kare bütçesi zamanlaması ve doğrudan Vitre DE için tasarlanmış bağımsız C / wlroots 0.18 görüntü sunucusu.
+- 🪟 **Üst Düzey Uygulama Modeli** — Her Vitre uygulaması kendi Wayland üst düzey istemci süreci olarak çalışır; yığılma (stacking), odak, çalışma alanları ve animasyon bileştiriciye aittir. Kabuk uygulamaları `subprocess.Popen` ile başlatır ve Arvit kontrol soketi üzerinden yönetir (`services/toplevel_apps.py`, `services/external_windows.py`).
+- 🧩 **Kabuk İçi Pencere Yöneticisi (`VitreWindowManager`)** — Kabuk alt pencereleri (diyaloglar, sayfalar, menü panelleri) için yerel süreç içi barındırıcı: akrilik kenarlıklar, başlık çubukları, gölge katmanları, dinamik Z-sıralaması ve çalışma alanı geometrisi. Uygulama pencereleri artık burada değildir.
+- 🚀 **Arvit Wayland Bileştiricisi (`arvit`)** — Donanım imleç tespiti, GPU bulanıklık iş hattı, kare bütçesi zamanlaması, doğrudan tuş işleme ve `arvit.sock` kontrol soketi içeren, Vitre DE için tasarlanmış bağımsız C / wlroots 0.18 görüntü sunucusu.
 - 🧭 **Vitre Hızlı Başlangıç (`vitre-quickstart`)** — Etkileşimli masaüstü turu, sistem hoş geldiniz sihirbazı, 16 yerel uygulama başlatıcısı ve sistem yardım merkezi.
 - 📦 **Vitre Arşiv Yöneticisi (`vitre-archive`)** — ZIP, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, 7Z, RAR (çıkarma) ve ISO biçimlerini destekleyen, AES parola korumalı, ilerleme durumlu ve masaüstü sağ tık menüsüne entegre arşiv yöneticisi.
 - 📥 **Vitre Paket Yükleyici (`vitre-debinstaller`)** — Sürükle-bırak destekli, paket metaveri ve bağımlılık denetimi yapan, sürüm karşılaştırmalı yerel Debian (.deb) paket kurucusu.
@@ -67,7 +68,7 @@
 ArtanOS-Vitre/
 ├── arvit/                        # Arvit Wayland Bileştiricisi (C / wlroots 0.18 / Meson)
 ├── src/                          # Yerel PySide6 (Qt6) Python kaynak kodları (20 paket)
-│   ├── vitre_shell/              # Vitre DE Masaüstü Kabuğu ve Pencere Yöneticisi
+│   ├── vitre_shell/              # Vitre DE Masaüstü Kabuğu, kabuk içi WM ve bileştirici köprüsü
 │   ├── vitre_settings/           # Vitre Ayarlar Kontrol Merkezi
 │   ├── vitre_terminal/           # Vitre Terminal (sekmeli ve çoklu bölmeli)
 │   ├── vitre_files/              # Vitre Dosyalar (yerel dosya yöneticisi)
@@ -97,11 +98,17 @@ ArtanOS-Vitre/
 │   └── xdg/                      # XDG .desktop menü girdileri ve oturum tanımları
 ├── scripts/                      # Derleme, test ve otomasyon betikleri
 │   ├── build_deb.py              # 21 modüler Debian (.deb) paket derleyicisi
+│   ├── build_arvit.py            # Arvit bileştirici derleme sarmalayıcısı
 │   ├── run_tests.py              # Bellek optimizasyonlu hızlı test yürütücüsü
 │   ├── perf_probe.py             # Performans ölçüm betiği (yoklama/bulanıklık/önbellek kontrolleri)
+│   ├── preview_switcher.py       # Bağımsız Alt+Tab geçiş anahtarı önizleme aracı
 │   ├── generate_grub_theme.py    # GRUB teması ve önyükleyici oluşturucusu
 │   ├── generate_boot_splash.py   # Plymouth açılış animasyonu üreticisi
+│   ├── generate_xcursor_themes.py# Xcursor tema paketi üreticisi
+│   ├── fix_cursor_symlinks.sh    # İmleç teması sembolik bağ onarım yardımcısı
 │   ├── compile_locales.py        # gettext .po -> .mo yerel katalog derleyicisi
+│   ├── update_files_locales.py   # vitre_files çeviri kataloğunu tazeler
+│   ├── update_progress_locales.py# İlerleme/durum metinlerini tazeler
 │   ├── run_qemu.sh               # QEMU canlı test aracı (Linux/WSL2)
 │   └── run_qemu.ps1              # QEMU canlı test aracı (Windows PowerShell)
 ├── build-iso/                    # Önyüklenebilir Debian Live ISO derleme ortamı
@@ -142,8 +149,15 @@ cd ArtanOS-Vitre
 make preview
 # veya doğrudan:
 python3 src/vitre_shell/main.py
+```
 
-# Uygulamaları tekil ve bağımsız olarak çalıştırın:
+### Uygulamaları Çalıştırma
+
+Her Vitre uygulaması bağımsız bir üst düzey Wayland istemcisidir. Kabuk
+uygulamaları ayrı süreçler olarak başlatır; ancak her birini elle de aynı
+giriş noktasıyla çalıştırabilirsiniz:
+
+```bash
 python3 src/vitre_archive/main.py      # Vitre Arşiv Yöneticisi
 python3 src/vitre_quickstart/main.py   # Vitre Hızlı Başlangıç ve Rehber
 python3 src/vitre_debinstaller/main.py # Vitre Paket Yükleyici
@@ -164,6 +178,12 @@ python3 src/vitre_screcorder/main.py   # Vitre Ekran Kaydedici
 python3 src/vitre_diskman/main.py      # Vitre Disk Yöneticisi
 ```
 
+> **Wayland notu.** Uygulama pencereleri bileştirici tarafından yönetildiği için
+> tek başına çalışan bir uygulama kendi penceresini taşıyamaz. Elle başlattığınızda
+> `VITRE_WINDOW_TOKEN` dışa aktarırsanız kabuk pencereyi bağlar; aksi halde pencereyi
+> bileştirici ile taşıyıp boyutlandırın. Ayrıntılar için
+> [docs/ARCHITECTURE.tr.md §5](docs/ARCHITECTURE.tr.md) bölümüne bakın.
+
 ### Debian (.deb) Paketlerini Derleme
 
 ```bash
@@ -176,7 +196,7 @@ python3 scripts/build_deb.py
 Derlenen paketler:
 - `dist/arvit_1.0.0.202610-1_amd64.deb` — Arvit Wayland Bileştiricisi ve görüntü sunucusu
 - `dist/vitre-locales_1.0.0.202610-1_all.deb` — 36 dilli yerelleştirme ve çeviri katalogları
-- `dist/vitre-desktop_1.0.0.202610-1_all.deb` — Masaüstü kabuğu, pencere yöneticisi, karşılama/kilit ekranı ve servisler
+- `dist/vitre-desktop_1.0.0.202610-1_all.deb` — Masaüstü kabuğu, kabuk içi pencere yöneticisi, karşılama/kilit ekranı ve servisler
 - `dist/vitre-settings_1.0.0.202610-1_all.deb` — Sistem Kontrol Merkezi
 - `dist/vitre-terminal_1.0.0.202610-1_all.deb` — Sekmeli ve çok panelli terminal
 - `dist/vitre-files_1.0.0.202610-1_all.deb` — Yerel dosya yöneticisi
@@ -221,6 +241,7 @@ make qemu-uefi   # UEFI Modu (Önerilen)
 ```
 
 Canlı oturum notları:
+- **Uygulamalar bileştirici istemcileridir** — her Vitre uygulaması kendi üst düzey Wayland penceresi olarak çalışır; kabuk onları yalnızca `arvit.sock` kontrol soketi üzerinden başlatır ve yönetir (odak, kapatma, küçültme, çalışma alanı).
 - **Alt+Tab Vitre'nindir** — Arvit bileştirici kısayolları koordine edilir; yerel katman tuşları her zaman alır.
 - **VM çözünürlüğü pencereyi izler** — zorunlu çıktı modu yok (`wlr-randr` yalnızca ölçeği 1.0'da tutar); sabitlemek için `VITRE_FORCE_RESOLUTION=1920x1080`.
 - **Sade uygulama seti** — Calamares kurulumcu, `pavucontrol` ve KDE Sistem Ayarları ISO'da yoktur (chroot kancasıyla temizlenir; ses Vitre Ayarlar / Hızlı Ayarlar içindedir).
@@ -232,7 +253,7 @@ Canlı oturum notları:
 
 | Doküman | Açıklama |
 | :--- | :--- |
-| [🏗️ Mimari Kılavuzu](docs/ARCHITECTURE.tr.md) | Katmanlı mimari, PySide6 bileşenleri, D-Bus servisleri ve pencere yaşam döngüsü |
+| [🏗️ Mimari Kılavuzu](docs/ARCHITECTURE.tr.md) | Katmanlı mimari, PySide6 bileşenleri, D-Bus servisleri, üst düzey uygulama modeli ve kabuk içi pencere yöneticisi |
 | [🔨 Derleme ve Paketleme Kılavuzu](docs/BUILD.tr.md) | 21 modüler Debian paketi (`.deb`), ISO inşası, bağımlılıklar ve dağıtım adımları |
 | [🧪 Test ve Doğrulama Kılavuzu](docs/TESTING.tr.md) | Otomatik test paketi, görsel bileşen testleri ve sahte servis doğrulama |
 | [🖥️ Arvit Bileştirici Planı](docs/COMPOSITOR.tr.md) | Kendi wlroots tabanlı görüntü sunucusu yol haritası, bulanıklık hattı ve mimari |

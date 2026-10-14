@@ -49,7 +49,7 @@ This guide describes how to run Vitre DE in development preview mode, build modu
 
 ## 2. Development & Preview Mode
 
-You can launch the complete Vitre Desktop Environment shell or run any of its constituent applications standalone directly from the repository.
+You can launch the complete Vitre Desktop Environment shell, or start any of its applications on its own directly from the repository.
 
 ### Running Vitre Desktop Shell
 
@@ -60,9 +60,9 @@ make preview
 python3 src/vitre_shell/main.py
 ```
 
-### Running Standalone Applications
+### Running Applications
 
-Each modular application includes its own independent entrypoint:
+Every Vitre application is an independent **top-level Wayland client process**. The shell launches them this way too — `toplevel_apps.launch()` spawns `src/<module>/main.py` with `subprocess.Popen` and drives the resulting windows over the Arvit control socket. Running one by hand uses the exact same entry point:
 
 ```bash
 # Core Applications:
@@ -118,7 +118,7 @@ All built `.deb` packages are placed in the `dist/` directory:
 | :--- | :--- | :--- |
 | **`arvit`** | `dist/arvit_1.0.0.202610-1_amd64.deb` | Arvit Wayland Compositor & display server binary |
 | **`vitre-locales`** | `dist/vitre-locales_1.0.0.202610-1_all.deb` | 36-language localization catalogs (gettext `.mo`, system locales) |
-| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202610-1_all.deb` | Shell, window manager, greeter, lock screen, services, icons, wallpapers |
+| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202610-1_all.deb` | Shell, in-shell window manager, greeter, lock screen, services, all `.desktop` entries, launcher wrappers, icons, wallpapers |
 | **`vitre-settings`** | `dist/vitre-settings_1.0.0.202610-1_all.deb` | System Settings Control Center, 11 category views, desktop launcher |
 | **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202610-1_all.deb` | Tabbed terminal emulator, VT100 parser, themes |
 | **`vitre-files`** | `dist/vitre-files_1.0.0.202610-1_all.deb` | Native file manager, Places sidebar, breadcrumb bar |
@@ -177,7 +177,7 @@ This script:
 
 ## 5. Building Bootable Live ISO Images
 
-The `build-iso/` directory provides a `live-build` environment that creates a bootable hybrid ISO (`Artan-Linux-1.0.0.202610-amd64.iso`).
+The `build-iso/` directory provides a `live-build` environment that creates a bootable hybrid ISO (`Artan-1.0.0.202610-multilang-amd64.iso`).
 
 ### Build Steps (Root Required)
 
@@ -196,14 +196,14 @@ make iso
 
 1. `live-build` bootstraps a Debian 13 Trixie base system (`debootstrap`).
 2. Installs core packages listed in `build-iso/package-list.chroot` (Python 3, PySide6, PipeWire, NetworkManager, Arvit). Recommended packages are disabled (`--apt-recommends false`) to keep the image lean.
-3. Compiles and installs the 7 modular Vitre DE `.deb` packages from `dist/`.
+3. Copies the `src/` tree into the chroot at `/usr/lib/artan/src`, so the session runs directly from source (`/usr/bin/vitre-*` launchers resolve to `python3 /usr/lib/artan/src/<app>/main.py`). Pre-built `.deb` packages are an alternative deployment path — see §3 — but are not installed by the ISO build itself.
 4. Copies GRUB2 theme, Plymouth animation, wallpapers, and XDG session configs into the live filesystem.
 5. Compresses the root filesystem into SquashFS and generates the hybrid ISO image.
 
 ### Live Session Defaults (`build-iso/`, `config/wayland/`)
 
 - **Lean app set** — `package-list.chroot` ships no Calamares installer and no `pavucontrol` (audio is managed via Vitre Settings / Quick Settings). A chroot hook additionally purges `systemsettings` / `kdesystemsettings` / `calamares*` / `pavucontrol` leftovers and their `.desktop` files.
-- **Alt+Tab belongs to Vitre** — Arvit owns the key bindings directly, and `config/wayland/wayfire.ini` drops the `switcher` / `fast-switcher` plugins, so the native overlay always receives the keys.
+- **Alt+Tab belongs to Vitre** — Arvit owns the key bindings directly and `vitre-session` starts only Arvit (the old `wayfire.ini` plugin override is no longer in the chain), so the native overlay always receives the keys.
 - **VM resolution follows the window** — `config/wayland/autostart` never forces an output mode (only pins scale to 1.0); Arvit/wlroots tracks the VirtualBox/QEMU window via DRM. Set `VITRE_FORCE_RESOLUTION=1920x1080` to pin a mode.
 - **Animation budget** — flyouts always slide; opacity fades are skipped only under software rendering (auto-detected in the VM). Override with `VITRE_ANIMATIONS=full|minimal`.
 
@@ -245,9 +245,9 @@ make qemu-uefi
 | :--- | :--- | :--- |
 | `make preview` | `python3 src/vitre_shell/main.py` | Launches Vitre Desktop in interactive development mode |
 | `make preview-switcher` | `python3 scripts/preview_switcher.py` | Opens the Alt+Tab switcher with test windows |
-| `make deb` | `python3 scripts/build_deb.py` | Builds all 7 modular `.deb` packages into `dist/` |
+| `make deb` | `python3 scripts/build_deb.py` | Builds all 21 modular `.deb` packages into `dist/` |
 | `make locales` | `python3 scripts/compile_locales.py` | Compiles translation catalogs (`.po` → `.mo`) |
-| `make test` | `python3 -m unittest discover -s tests -v` | Executes the full automated unit test suite |
+| `make test` | `python3 scripts/run_tests.py` | Executes the full automated unit test suite (memory-optimized runner) |
 | `make test-services` | `python3 -m unittest tests.test_services -v` | Runs shell service tests |
 | `make test-build` | `python3 -m unittest tests.test_build -v` | Runs package build & integrity tests |
 | `make iso` | `cd build-iso && sudo ./build.sh` | Builds the bootable Live ISO image |

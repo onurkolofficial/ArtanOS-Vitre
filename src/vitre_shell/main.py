@@ -51,6 +51,9 @@ from src.vitre_shell.services.session import session_service  # noqa: E402
 from src.vitre_shell.services.cursor_service import cursor_service, install_global_cursor_filter  # noqa: E402
 from src.vitre_shell.core.event_bus import bus  # noqa: E402
 from src.vitre_shell.window_switcher import AltTabSwitcherOverlay  # noqa: E402
+from src.vitre_shell.services.external_windows import (  # noqa: E402
+    OVERLAY_OFF, OVERLAY_MENU, OVERLAY_PEEK,
+)
 
 
 class AltTabEventFilter(QObject):
@@ -149,6 +152,11 @@ class Desktop(QWidget):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnBottomHint)
         self.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDesktop, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        # The surface has to be able to become see-through: when the shell is
+        # raised for a dock preview (peek), the wallpaper steps aside and the
+        # application windows behind this surface have to show through. Must
+        # be set before the window is first shown to take effect.
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setObjectName("desktop")
@@ -277,11 +285,20 @@ class Desktop(QWidget):
         self._workspace_poll_timer.start()
 
         # Top-level apps run outside the window manager, so their dock running
-        # indicators have to be refreshed by polling the compositor.
+        # indicators and the focus highlight have to be refreshed by polling
+        # the compositor.
         self._toplevel_poll_timer = QTimer(self)
-        self._toplevel_poll_timer.setInterval(2000)
+        self._toplevel_poll_timer.setInterval(800)
         self._toplevel_poll_timer.timeout.connect(self._poll_toplevel_apps)
         self._toplevel_poll_timer.start()
+
+        # Shell overlays (flyouts, launcher, Alt+Tab) have to be raised above
+        # the application windows; the compositor pushes nothing, so the
+        # shell keeps asking it to stay in step with what is on screen.
+        self._shell_overlay_timer = QTimer(self)
+        self._shell_overlay_timer.setInterval(150)
+        self._shell_overlay_timer.timeout.connect(self._reconcile_shell_overlay)
+        self._shell_overlay_timer.start()
 
         # Panel/dock geometry decides how much room a maximized top-level
         # window may use; publish it once the layout settles.
@@ -566,9 +583,22 @@ class Desktop(QWidget):
         elif key_path in ("wallpaper.current", "wallpaper.blurIntensity"):
             if key_path == "wallpaper.current":
                 from src.vitre_shell.services.wallpaper_service import wallpaper_service
-                wp = wallpaper_service.current_wallpaper or (str(value) if value else config.get("wallpaper.current", ""))
+                # The notified value is the one that just changed on disk.
+                # The in-memory service is only refreshed by a reload, so
+                # preferring it here would re-apply the previous wallpaper
+                # when another process (Settings, Photos) picked a new one.
+                reload_changed = False
+                try:
+                    reload_changed = wallpaper_service.reload_from_config()
+                except Exception:
+                    pass
+                wp = wallpaper_service.current_wallpaper
+                if not wp and value:
+                    wp = str(value)
                 if wp:
-                    self.wallpaper.set_wallpaper(wp)
+                    if reload_changed or wp != getattr(self.wallpaper, "_path", ""):
+                        self._apply_wallpaper(wp)
+                        return
             self._update_blurred_backdrop()
             self._force_repaint_all()
         elif key_path == "desktop.reset_trigger":
@@ -638,29 +668,51 @@ class Desktop(QWidget):
         """Moves the currently active window to workspace ws_idx."""
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
             self.window_manager.move_window_to_workspace(self.window_manager.active_window, ws_idx)
+            return
+        # A focused top-level window is tagged by the compositor.
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            focused = external_windows_service.focused_window(max_age=0.0)
+            if focused is not None:
+                external_windows_service.move_window_to_workspace(focused.win_id, ws_idx)
+                return
+        except Exception:
+            pass
+        # Nothing focused on this workspace: move the app that owns it.
+        try:
+            for w in self._external_windows(fresh=True):
+                if getattr(w, "workspace", 0) == self.window_manager.active_workspace:
+                    external_windows_service.move_window_to_workspace(w.win_id, ws_idx)
+                    return
+        except Exception:
+            pass
 
     def _move_active_window_to_prev_workspace(self):
         """Moves the currently active window to the previous workspace."""
-        if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
-            self.window_manager.move_window_to_workspace(
-                self.window_manager.active_window,
-                self.window_manager.active_workspace - 1,
-            )
+        curr = self.window_manager.active_workspace if self.window_manager else 0
+        self._move_active_window_to_workspace(curr - 1)
 
     def _move_active_window_to_next_workspace(self):
         """Moves the currently active window to the next workspace."""
-        if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
-            self.window_manager.move_window_to_workspace(
-                self.window_manager.active_window,
-                self.window_manager.active_workspace + 1,
-            )
+        curr = self.window_manager.active_workspace if self.window_manager else 0
+        self._move_active_window_to_workspace(curr + 1)
 
     def _close_active_window(self):
         """Closes the currently active window (Alt+F4). If no window is open, closes desktop."""
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
             self.window_manager.active_window.close_window()
-        else:
-            self.close()
+            return
+        # Apps running as their own top-level window are invisible to the
+        # window manager, so Alt+F4 has to reach them through the compositor.
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            focused = external_windows_service.focused_window(max_age=0.0)
+            if focused is not None:
+                focused.close()
+                return
+        except Exception:
+            pass
+        self.close()
 
     def _handle_alt_tab(self, reverse: bool = False):
         """Toggles or cycles windows in the Alt+Tab switcher."""
@@ -696,6 +748,26 @@ class Desktop(QWidget):
                     w.restore()
             self._show_desktop_minimized = []
 
+        # Top-level windows are minimized by the compositor, not by the
+        # window manager, so they need their own pass over the same toggle.
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            visible = [w for w in external_windows_service.snapshot()
+                       if getattr(w, "workspace", 0) == active_ws and not w.minimized]
+            if visible:
+                self._show_desktop_minimized_external = [w.win_id for w in visible]
+                for w in visible:
+                    w.minimize()
+            else:
+                for win_id in getattr(self, "_show_desktop_minimized_external", []):
+                    try:
+                        external_windows_service.restore_window(win_id)
+                    except Exception:
+                        pass
+                self._show_desktop_minimized_external = []
+        except Exception:
+            pass
+
     def _publish_work_area(self):
         """Tells arvit how much of the screen is actually usable.
 
@@ -720,12 +792,158 @@ class Desktop(QWidget):
         except Exception:
             pass
 
+    def _current_active_app_id(self) -> str:
+        """App id of whatever has focus, embedded window or compositor window.
+
+        Top-level apps are owned by the compositor, so the window manager's
+        active_window is None for them and the dock highlight would never
+        move unless we ask arvit who is focused. The answer is the window's
+        app id, which covers the shell's own apps and foreign (X11) ones alike.
+        """
+        wm = getattr(self, "window_manager", None)
+        if wm is not None and getattr(wm, "active_window", None) is not None:
+            return getattr(wm.active_window, "app_id", "") or ""
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            focused = external_windows_service.focused_window(max_age=0.0)
+            if focused is not None:
+                return (getattr(focused, "app_id", "")
+                        or getattr(focused, "title", "")) or ""
+        except Exception:
+            pass
+        return ""
+
+    def push_shell_overlay(self, owner: str, mode: int = OVERLAY_MENU):
+        """Asks the compositor to raise the shell above the applications.
+
+        Panels, dock, flyouts and the Alt+Tab switcher are child widgets of
+        the Desktop surface. arvit keeps that surface at the bottom of the
+        view stack, so while any of them is open the shell asks for overlay
+        mode: the desktop surface comes to the front, which is what makes the
+        menu readable at all.
+
+        `OVERLAY_MENU` additionally hides the application windows — the
+        launcher, a panel flyout and the switcher are full-screen surfaces.
+        `OVERLAY_PEEK` keeps the applications exactly where they are, which is
+        what a dock window preview wants: its cards are drawn over the windows
+        they preview, the way a taskbar thumbnail strip does.
+
+        Ownership is recorded per owner so overlapping overlays (a flyout
+        opening over the launcher, the dock preview under a menu) resolve to
+        the strongest mode instead of cancelling each other out.
+        """
+        owners = getattr(self, "_shell_overlay_owners", None)
+        if owners is None:
+            owners = {}
+            self._shell_overlay_owners = owners
+        owners[owner] = int(mode)
+        self._apply_shell_overlay()
+
+    def release_shell_overlay(self, owner: str):
+        owners = getattr(self, "_shell_overlay_owners", None)
+        if not owners or owner not in owners:
+            return
+        owners.pop(owner, None)
+        self._apply_shell_overlay()
+
+    def _shell_overlay_mode(self) -> int:
+        """Strongest mode currently requested by an open shell surface."""
+        owners = getattr(self, "_shell_overlay_owners", None) or {}
+        if not owners:
+            return OVERLAY_OFF
+        return min(int(m) for m in owners.values())
+
+    def _shell_overlay_needed(self) -> bool:
+        """True while any full-screen-ish shell surface is on screen."""
+        ws = getattr(self, "window_switcher", None)
+        if ws is not None and ws.isVisible():
+            return True
+        popup = getattr(self, "_dock_preview_popup", None)
+        if popup is not None and popup.isVisible():
+            return True
+        for name in ("launcher", "tray_flyout", "quick_settings",
+                     "calendar", "notif_center"):
+            w = getattr(self, name, None)
+            if w is not None and w.isVisible():
+                return True
+        return False
+
+    def _apply_shell_overlay(self):
+        wanted = self._shell_overlay_mode()
+        if wanted == getattr(self, "_shell_overlay_mode_applied", None):
+            return
+        self._shell_overlay_mode_applied = wanted
+        self._set_peek_backdrop(wanted == OVERLAY_PEEK)
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            external_windows_service.set_shell_overlay(wanted)
+        except Exception:
+            pass
+
+    def _set_peek_backdrop(self, active: bool):
+        """Clears the wallpaper while a peek is up.
+
+        The desktop surface is raised above the applications in peek mode so
+        the preview popup and the dock draw over them. Leaving the wallpaper
+        painted would simply hide the windows the user is peeking at, so the
+        backdrop steps aside and the surface's unused pixels stay
+        transparent.
+        """
+        if getattr(self, "_peek_backdrop", None) == active:
+            return
+        self._peek_backdrop = active
+        for name in ("wallpaper", "shortcuts"):
+            w = getattr(self, name, None)
+            if w is None:
+                continue
+            try:
+                w.setVisible(not active)
+            except Exception:
+                pass
+        try:
+            self.update()
+        except Exception:
+            pass
+
+    def _reconcile_shell_overlay(self):
+        """Keeps overlay mode in step with the widgets that are visible.
+
+        The explicit push/release calls cover the normal paths; this catches
+        the ones that show a flyout directly (panel buttons, tray icons) so
+        the shell is never left hidden behind an application.
+        """
+        wanted = self._shell_overlay_needed()
+        owners = getattr(self, "_shell_overlay_owners", None) or {}
+        if wanted and not owners:
+            self.push_shell_overlay("shell-ui", OVERLAY_MENU)
+            return
+        if not wanted and owners:
+            self._shell_overlay_owners = {}
+            self._apply_shell_overlay()
+
     def _poll_toplevel_apps(self):
-        """Refreshes dock indicators for apps hosted outside the window manager."""
+        """Refreshes dock indicators and the active-app highlight.
+
+        The compositor is authoritative for the apps that run outside the
+        window manager, and it pushes nothing, so this poll is what keeps the
+        dock dots and the focus highlight in step with them.
+        """
         if not getattr(self, "_shell_ready", False):
             return
         try:
-            self._update_dock_indicators()
+            self._update_dock_indicators(fresh=True)
+        except Exception:
+            pass
+        try:
+            self._update_dock_active_app(self._current_active_app_id())
+        except Exception:
+            pass
+        try:
+            self._reconcile_shell_overlay()
+        except Exception:
+            pass
+        try:
+            self._poll_external_wallpaper()
         except Exception:
             pass
 
@@ -877,7 +1095,7 @@ class Desktop(QWidget):
 
         # Faz 0: boyut pratikte değişmediyse ve duvar kağıdı aynıysa
         # pahalı yeniden üretimi atla (sürükleme sırasında kritik).
-        blur_intensity = config.get("wallpaper.blurIntensity", "very_high")
+        blur_intensity = SharedBlurProvider.current_intensity()
         try:
             cur_size = self.size()
             last_size = getattr(self, "_blur_last_size", QSize(0, 0))
@@ -2099,12 +2317,51 @@ class Desktop(QWidget):
             cursor_service.stop_app_launch_animation()
         return False
 
+    def _external_windows_for(self, app_id: str) -> list:
+        """Compositor windows belonging to an app id (its own or a class name)."""
+        wl = (app_id or "").strip().lower()
+        if not wl:
+            return []
+        out = []
+        for w in self._external_windows(fresh=True):
+            cand = " ".join(filter(None, (
+                (getattr(w, "app_id", "") or "").lower(),
+                (getattr(w, "title", "") or "").lower(),
+            )))
+            if wl in cand or cand.split(" ")[0] in wl:
+                out.append(w)
+        return out
+
+    def _toggle_external_window(self, app_id: str) -> bool:
+        """Toggles a compositor-owned window: focus, or minimize if in front.
+
+        Used by the dock for every window the compositor owns, not just the
+        shell's own apps, so an X11 application gets the same click behaviour
+        as a native one.
+        """
+        found = self._external_windows_for(app_id)
+        if not found:
+            return False
+        target = found[0]
+        try:
+            if getattr(target, "minimized", False):
+                target.restore()
+            elif getattr(target, "focused", False):
+                target.minimize()
+            else:
+                target.activate()
+        except Exception:
+            pass
+        return True
+
     def toggle_embedded_app(self, app_id: str) -> bool:
         """Toggles minimize / restore / open for dock items."""
-        # Top-level apps are raised through the compositor instead of the
-        # in-process show/hide cycle.
+        # Windows the compositor owns are raised through it instead of the
+        # in-process show/hide cycle, whichever application they belong to.
         try:
             from src.vitre_shell.services import toplevel_apps
+            if self._toggle_external_window(app_id):
+                return True
             if toplevel_apps.is_toplevel_app(app_id):
                 return toplevel_apps.toggle(app_id)
         except Exception:
@@ -2294,11 +2551,39 @@ class Desktop(QWidget):
             return True
         return False
 
-    def _update_dock_indicators(self):
+    def _external_windows(self, fresh: bool = False) -> list:
+        """Top-level application windows, from one compositor query."""
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            return list(external_windows_service.snapshot(max_age=0.0 if fresh else None))
+        except Exception:
+            return []
+
+    def _update_dock_indicators(self, fresh: bool = False):
         """Updates active running dots (with multi-window count) on Dock and Panel items."""
         if not hasattr(self, "window_manager") or not self.window_manager:
             return
-        counts = self.window_manager.get_app_window_counts(current_workspace_only=True)
+        counts = dict(self.window_manager.get_app_window_counts(current_workspace_only=True) or {})
+
+        # Apps running as their own top-level window are invisible to the
+        # in-process window manager: the compositor owns them, so their
+        # counts come from one socket query shared by every button. This
+        # covers foreign applications too (X11/XWayland clients such as the
+        # network manager), not just the shell's own.
+        try:
+            ext_windows = self._external_windows(fresh=fresh)
+            active_ws = getattr(self.window_manager, "active_workspace", 0)
+            for w in ext_windows:
+                if getattr(w, "workspace", 0) != active_ws:
+                    continue
+                key = (getattr(w, "app_id", "") or getattr(w, "title", "") or "").lower()
+                # Button lookups are substring matches, so a one- or two-letter
+                # class name would light up every dot on the dock.
+                if len(key) < 3:
+                    continue
+                counts[key] = counts.get(key, 0) + 1
+        except Exception:
+            pass
 
         def get_count_for_id(aid: str) -> int:
             if not aid:
@@ -2316,17 +2601,6 @@ class Desktop(QWidget):
                     ("debinstaller" in aid_clean and "debinstaller" in w_clean) or
                     ("sysman" in aid_clean and "sysman" in w_clean)):
                     c = max(c, win_count)
-
-            # Apps running as their own top-level window are invisible to the
-            # in-process window manager, so ask the compositor instead.
-            try:
-                from src.vitre_shell.services import toplevel_apps
-                for known in toplevel_apps.TOPLEVEL_APPS:
-                    if known in aid_clean:
-                        c = max(c, toplevel_apps.window_count(known))
-                        break
-            except Exception:
-                pass
             return c
 
         if self.dock and hasattr(self.dock, "app_buttons"):
@@ -2352,14 +2626,28 @@ class Desktop(QWidget):
         return hosts
 
     def _find_app_dict_for_window(self, win_app_id: str) -> dict:
+        """Desktop entry behind a window, so its dock button looks like the
+        rest of the dock.
+
+        A compositor window is identified by its xdg app id (or, for X11, its
+        WM_CLASS), which is the desktop file's base name for anything that has
+        one. Applications with no installed entry still get a button, using the
+        window's own title.
+        """
         from src.vitre_shell.services.apps_manager import apps_manager
-        wl = (win_app_id or "").lower()
+        wl = (win_app_id or "").strip().lower()
         if wl:
             for a in apps_manager.apps:
                 for cand in (a.get("id", ""), (a.get("exec", "") or "").split()[0] if a.get("exec") else ""):
                     c = (cand or "").replace(".desktop", "").lower()
                     if c and (c in wl or wl in c):
                         return a
+            # A window whose app id is only a class name still has a display
+            # name in the catalogue ("Network Connections").
+            for a in apps_manager.apps:
+                aname = (a.get("name") or "").strip().lower()
+                if aname and (aname == wl or wl in aname or aname in wl):
+                    return a
         icon = "app"
         try:
             for c in getattr(self.window_manager, "containers", []):
@@ -2369,7 +2657,8 @@ class Desktop(QWidget):
                     break
         except Exception:
             pass
-        return {"id": win_app_id, "name": win_app_id, "icon": icon, "exec": win_app_id}
+        label = (win_app_id or "").strip() or _("Application")
+        return {"id": win_app_id, "name": label, "icon": icon, "exec": win_app_id}
 
     def _sync_dock_running_buttons(self, counts: dict):
         """Ensures running (even unpinned) apps have dock buttons; prunes idle transient ones."""
@@ -2530,16 +2819,38 @@ class Desktop(QWidget):
     def _on_bus_wallpaper_changed(self, data: dict):
         new_path = data.get("path", "") if isinstance(data, dict) else ""
         if new_path:
-            # Invalidate blur cache so _update_blurred_backdrop always regenerates
-            self._blur_last_path = ""
-            self._blur_last_intensity = None
-            self.wallpaper.set_wallpaper(new_path)
-            self.wallpaper.update()
-            try:
-                self._update_blurred_backdrop()
-            except Exception:
-                pass
-            self._force_repaint_all()
+            self._apply_wallpaper(new_path)
+
+    def _apply_wallpaper(self, path: str):
+        """Shows a wallpaper and republishes everything derived from it.
+
+        Shared by the in-process bus event and the config file poll: since
+        Settings runs as its own process, a wallpaper picked there arrives
+        here only as a change to `wallpaper.current`.
+        """
+        # Invalidate blur cache so _update_blurred_backdrop always regenerates
+        self._blur_last_path = ""
+        self._blur_last_intensity = None
+        self.wallpaper.set_wallpaper(path)
+        self.wallpaper.update()
+        try:
+            self._update_blurred_backdrop()
+        except Exception:
+            pass
+        self._force_repaint_all()
+
+    def _poll_external_wallpaper(self):
+        """Picks up wallpaper changes made by another process."""
+        try:
+            config.check_for_external_changes()
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.services.wallpaper_service import wallpaper_service
+            if wallpaper_service.reload_from_config():
+                self._apply_wallpaper(wallpaper_service.current_wallpaper)
+        except Exception:
+            pass
 
     def _on_blur_intensity_changed(self, intensity=None):
         self._blur_last_intensity = None
@@ -3022,7 +3333,11 @@ class Desktop(QWidget):
 
     def _on_window_active_changed(self, aid: Optional[str]):
         """Called when active window changes."""
-        self._update_dock_active_app(aid)
+        # An embedded window losing focus is not the end of the story: focus
+        # may have moved to a top-level app, which the window manager cannot
+        # see, so the compositor decides who is highlighted.
+        self._update_dock_indicators(fresh=True)
+        self._update_dock_active_app(aid or self._current_active_app_id())
         if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
             self.night_light_overlay.raise_()
 

@@ -9,13 +9,13 @@
 [![Display Server](https://img.shields.io/badge/Display%20Server-Wayland%20(Arvit)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-1.0.0.202610-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
-[![Tests](https://img.shields.io/badge/Tests-126%2B%20Passing-success)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-889%20Passing-success)](tests/)
 
 <br>
 
-*Artan Linux is a modern, modular, hardware-accelerated desktop operating system built on Debian GNU/Linux featuring **Vitre DE** — a native PySide6/Qt6 desktop environment with frosted acrylic glass aesthetics, an integrated window manager, modular native applications, Plymouth boot splash, and a unified GRUB2 bootloader.*
+*Artan Linux is a modern, modular, hardware-accelerated desktop operating system built on Debian GNU/Linux featuring **Vitre DE** — a native PySide6/Qt6 desktop environment with frosted acrylic glass aesthetics, a compositor-owned window model for native applications, Plymouth boot splash, and a unified GRUB2 bootloader.*
 
-[🇹🇷 Türkçe](README.tr.md) • [ Lincenses](docs/LICENSES.md) • [🏗️ Architecture](docs/ARCHITECTURE.md) • [🔨 Build Guide](docs/BUILD.md) • [🧪 Testing](docs/TESTING.md) • [🧪 Languages](docs/LANGUAGES.md)
+[🇹🇷 Türkçe](README.tr.md) • [ Licenses](docs/LICENSES.md) • [🏗️ Architecture](docs/ARCHITECTURE.md) • [🔨 Build Guide](docs/BUILD.md) • [🧪 Testing](docs/TESTING.md) • [🌐 Languages](docs/LANGUAGES.md)
 
 </div>
 
@@ -30,8 +30,9 @@
 ## ✨ Key Features
 
 - 🖥️ **Vitre DE Desktop Shell (`vitre-shell`)** — Pure native PySide6/Qt6 desktop environment with dynamic real-time blur, frosted acrylic glass styling, interactive top/bottom panels, workspace switcher, and flyout quick settings.
-- 🪟 **Integrated Window Manager (`VitreWindowManager`)** — Native in-shell window host managing titlebars, frosted glass acrylic borders, shadow layers, dynamic Z-ordering, dock previews, drag-scrolling, and multi-monitor geometry.
-- 🚀 **Arvit Wayland Compositor (`arvit`)** — Minimal, high-performance wlroots-based display server purpose-built for Vitre DE, featuring hardware cursor detection, GPU blur pipeline, frame budget scheduling, and native key handling.
+- 🪟 **Top-Level Application Model** — Every Vitre app runs as its own Wayland toplevel client process, so the compositor owns stacking, focus, workspaces, and animation. The shell launches them with `subprocess.Popen` and drives them over the Arvit control socket (`services/toplevel_apps.py`, `services/external_windows.py`).
+- 🧩 **In-Shell Window Manager (`VitreWindowManager`)** — Native in-process host for shell sub-windows (dialogs, sheets, launcher panes): acrylic borders, titlebars, shadow layers, dynamic Z-ordering, and work-area geometry. App windows no longer live here.
+- 🚀 **Arvit Wayland Compositor (`arvit`)** — Minimal, high-performance wlroots-based display server purpose-built for Vitre DE, featuring hardware cursor detection, GPU blur pipeline, frame budget scheduling, native key handling, and the `arvit.sock` control socket.
 - 🧭 **Vitre Quick Start (`vitre-quickstart`)** — Interactive desktop onboarding tour, welcome wizard, 16 native apps launcher, and system help center.
 - 📦 **Vitre Archive Manager (`vitre-archive`)** — High-performance archive manager supporting ZIP, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, 7Z, RAR (extract), and ISO with AES encryption, password dialogs, and desktop context-menu integration.
 - 📥 **Vitre Package Installer (`vitre-debinstaller`)** — Native Debian package (.deb) installer with drag-and-drop support, package metadata inspection, dependency resolution, version comparison, and pkexec integration.
@@ -67,7 +68,7 @@
 ArtanOS-Vitre/
 ├── arvit/                        # Arvit Wayland Compositor (C / wlroots 0.18 / Meson)
 ├── src/                          # Native PySide6 (Qt6) Python source code (20 packages)
-│   ├── vitre_shell/              # Vitre DE Desktop Shell & Window Manager
+│   ├── vitre_shell/              # Vitre DE Desktop Shell, in-shell WM & compositor bridge
 │   ├── vitre_settings/           # Vitre Settings Control Center
 │   ├── vitre_terminal/           # Vitre Terminal (tabbed & split-pane)
 │   ├── vitre_files/              # Vitre Files (native file manager)
@@ -97,11 +98,17 @@ ArtanOS-Vitre/
 │   └── xdg/                      # XDG .desktop menu entries & session descriptors
 ├── scripts/                      # Build, test & automation scripts
 │   ├── build_deb.py              # 21 modular Debian (.deb) package builder
+│   ├── build_arvit.py            # Arvit compositor build wrapper
 │   ├── run_tests.py              # Memory-optimized fast unit test runner
 │   ├── perf_probe.py             # Performance probe (poll/blur/cache checks)
+│   ├── preview_switcher.py       # Standalone Alt+Tab switcher preview harness
 │   ├── generate_grub_theme.py    # Unified GRUB theme & bootloader generator
 │   ├── generate_boot_splash.py   # Plymouth boot animation generator
+│   ├── generate_xcursor_themes.py# Xcursor theme pack generator
+│   ├── fix_cursor_symlinks.sh    # Cursor theme symlink repair helper
 │   ├── compile_locales.py        # gettext .po -> .mo locale compiler
+│   ├── update_files_locales.py   # Refresh vitre_files translation catalog
+│   ├── update_progress_locales.py# Refresh vitrE progress/status strings
 │   ├── run_qemu.sh               # QEMU live test runner (Linux/WSL2)
 │   └── run_qemu.ps1              # QEMU live test runner (Windows PowerShell)
 ├── build-iso/                    # Bootable Debian Live ISO build environment
@@ -142,8 +149,15 @@ cd ArtanOS-Vitre
 make preview
 # or:
 python3 src/vitre_shell/main.py
+```
 
-# Run individual applications standalone:
+### Running Applications
+
+Each Vitre application is an independent top-level Wayland client. The shell
+launches them as separate processes, but you can also start any of them by hand
+with the same entry point:
+
+```bash
 python3 src/vitre_archive/main.py      # Vitre Archive Manager
 python3 src/vitre_quickstart/main.py   # Vitre Quick Start & System Guide
 python3 src/vitre_debinstaller/main.py # Vitre Package Installer
@@ -164,6 +178,11 @@ python3 src/vitre_screcorder/main.py   # Vitre Screen Recorder
 python3 src/vitre_diskman/main.py      # Vitre Disk Manager
 ```
 
+> **Wayland note.** App windows are managed by the compositor, so a standalone
+> app cannot move itself. When you launch one by hand, export
+> `VITRE_WINDOW_TOKEN` and the shell will bind it, or simply resize/move it with
+> the compositor. See [docs/ARCHITECTURE.md §5](docs/ARCHITECTURE.md) for details.
+
 ### Building Debian (.deb) Packages
 
 ```bash
@@ -176,7 +195,7 @@ python3 scripts/build_deb.py
 Built packages:
 - `dist/arvit_1.0.0.202610-1_amd64.deb` — Arvit Wayland Compositor & display server
 - `dist/vitre-locales_1.0.0.202610-1_all.deb` — 36-language localization & translation catalogs
-- `dist/vitre-desktop_1.0.0.202610-1_all.deb` — Desktop shell, window manager, greeter, lock screen & services
+- `dist/vitre-desktop_1.0.0.202610-1_all.deb` — Desktop shell, in-shell window manager, greeter, lock screen & services
 - `dist/vitre-settings_1.0.0.202610-1_all.deb` — System Control Center
 - `dist/vitre-terminal_1.0.0.202610-1_all.deb` — Tabbed & split-pane terminal emulator
 - `dist/vitre-files_1.0.0.202610-1_all.deb` — Native file manager
@@ -221,6 +240,7 @@ make qemu-uefi   # UEFI Mode (Recommended)
 ```
 
 Live session notes:
+- **Apps are compositor clients** — every Vitre app runs as its own top-level Wayland window; the shell only launches and drives them (focus, close, minimize, workspace) over the `arvit.sock` control socket.
 - **Alt+Tab belongs to Vitre** — Arvit compositor keybindings are coordinated so the native overlay always receives the keys.
 - **VM resolution follows the window** — no forced output mode (`wlr-randr` only pins scale to 1.0); set `VITRE_FORCE_RESOLUTION=1920x1080` to pin a mode.
 - **Lean app set** — the ISO ships no Calamares installer, no `pavucontrol`, and no KDE System Settings (purged via chroot hook; audio lives in Vitre Settings / Quick Settings).
@@ -232,7 +252,7 @@ Live session notes:
 
 | Document | Description |
 | :--- | :--- |
-| [🏗️ Architecture Guide](docs/ARCHITECTURE.md) | Layered architecture, PySide6 components, D-Bus services, and window manager lifecycle |
+| [🏗️ Architecture Guide](docs/ARCHITECTURE.md) | Layered architecture, PySide6 components, D-Bus services, top-level app model, and the in-shell window manager |
 | [🔨 Build & Packaging Guide](docs/BUILD.md) | 21 modular Debian packages (`.deb`), ISO construction, dependencies, and deployment |
 | [🧪 Testing Guide](docs/TESTING.md) | Automated test suite, widget verification, PAM testing, and mock fallbacks |
 | [🖥️ Arvit Compositor Plan](docs/COMPOSITOR.md) | Dedicated wlroots-based display server roadmap, blur pipeline, and architecture |

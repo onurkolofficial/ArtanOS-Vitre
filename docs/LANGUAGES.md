@@ -61,7 +61,7 @@ When `_("Some Text")` is invoked, the translation resolution order is:
 
 ### RTL (Right-to-Left) Support
 
-Languages such as Arabic (`ar`), Persian (`fa`), Hebrew (`he`), and Urdu (`ur`) are automatically identified as RTL. Calling `set_language("ar")` automatically configures Qt's layout direction:
+Languages such as Arabic (`ar`), Persian (`fa`), and Urdu (`ur`) are automatically identified as RTL. The `RTL_LANGUAGES` set in `core.py` also lists `he` (Hebrew) so that adding a Hebrew catalog later needs no further changes. Calling `set_language("ar")` automatically configures Qt's layout direction:
 
 ```python
 app.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
@@ -80,7 +80,7 @@ src/vitre_locales/
 ├── detector.py           # Debian locale detector & normalizer
 ├── catalogs.py           # Backward compatibility shim (re-exports CATALOG)
 └── languages/
-    ├── __init__.py       # Aggregates and exports CATALOG dict (all 30 languages)
+    ├── __init__.py       # Aggregates and exports CATALOG dict (all 36 languages)
     ├── en.py             # Canonical English base catalog
     ├── tr.py             # Turkish translations
     ├── de.py             # German translations
@@ -88,10 +88,10 @@ src/vitre_locales/
     ├── es.py             # Spanish translations
     ├── ru.py             # Russian translations
     ├── az.py             # Azerbaijani translations
-    └── ... (30 languages in total)
+    └── ... (36 languages in total)
 ```
 
-### List of 30 Supported Languages
+### List of 36 Supported Languages
 
 | Code | Language | Native Name | Direction |
 | :--- | :--- | :--- | :--- |
@@ -99,17 +99,22 @@ src/vitre_locales/
 | `az` | Azerbaijani | Azərbaycan dili | LTR |
 | `bs` | Bosnian | Bosanski | LTR |
 | `cs` | Czech | Čeština | LTR |
+| `da` | Danish | Dansk | LTR |
 | `de` | German | Deutsch | LTR |
+| `el` | Greek | Ελληνικά | LTR |
 | `en` | English (Source) | English | LTR |
 | `es` | Spanish | Español | LTR |
 | `fa` | Persian / Farsi | فارسی | RTL |
+| `fil` | Filipino | Filipino | LTR |
 | `fr` | French | Français | LTR |
 | `hi` | Hindi | हिन्दी | LTR |
 | `hr` | Croatian | Hrvatski | LTR |
+| `hu` | Hungarian | Magyar | LTR |
 | `id` | Indonesian | Bahasa Indonesia | LTR |
 | `ja` | Japanese | 日本語 | LTR |
 | `ko` | Korean | 한국어 | LTR |
 | `ky` | Kyrgyz | Кыргызча | LTR |
+| `la` | Latin | Latina | LTR |
 | `nl` | Dutch | Nederlands | LTR |
 | `no` | Norwegian | Norsk | LTR |
 | `pl` | Polish | Polski | LTR |
@@ -123,6 +128,7 @@ src/vitre_locales/
 | `sv` | Swedish | Svenska | LTR |
 | `th` | Thai | ไทย | LTR |
 | `tr` | Turkish | Türkçe | LTR |
+| `ur` | Urdu | اردو | RTL |
 | `uz` | Uzbek | Oʻzbekcha | LTR |
 | `zh` | Simplified Chinese | 简体中文 | LTR |
 
@@ -152,7 +158,7 @@ _("Open")
 
 Every single language catalog in `src/vitre_locales/languages/<lang>.py` **MUST** contain the exact same set and number of keys as `en.py`.
 
-- If a key is added, it must be added to all 30 files.
+- If a key is added, it must be added to all 36 files.
 - If a native translation is not yet available, the English text is used as an interim value until translated.
 - Parity is strictly asserted in automated test suites:
 
@@ -203,7 +209,7 @@ msg = ngettext("{n} item selected", "{n} items selected", count)
    ```python
    "Display Settings": "Ekran Ayarları",
    ```
-3. Propagate the key to the remaining 28 language files in `src/vitre_locales/languages/*.py`.
+3. Propagate the key to the remaining 34 language files in `src/vitre_locales/languages/*.py`.
 
 ### Step 3: Compile Locales
 
@@ -219,15 +225,15 @@ make locales
 
 ## 5. Adding a New Language
 
-To add support for a new language (e.g., Greek `el`):
+To add support for a new language (e.g., Hebrew `he`, which is already declared RTL in `core.py` but has no catalog yet):
 
 1. **Create the Catalog Module**:
-   Create `src/vitre_locales/languages/el.py`:
+   Create `src/vitre_locales/languages/he.py`:
    ```python
    from typing import Dict
 
    CATALOG: Dict[str, str] = {
-       "Settings": "Ρυθμίσεις",
+       "Settings": "הגדרות",
        # ... copy all canonical keys and translate
    }
    ```
@@ -236,12 +242,12 @@ To add support for a new language (e.g., Greek `el`):
    Update `src/vitre_locales/languages/__init__.py`:
    ```python
    from . import (
-       ar, az, bs, cs, de, el, en, es, ...
+       ar, az, bs, cs, da, de, el, en, es, ...
    )
 
    CATALOG: Dict[str, Dict[str, str]] = {
        # ...
-       "el": el.CATALOG,
+       "he": he.CATALOG,
    }
    ```
 
@@ -384,7 +390,7 @@ for p in candidates:
 Vitre DE includes automated test coverage for localization:
 
 - **`tests/test_vitre_locales.py`**:
-  - Key parity across all 30 languages
+  - Key parity across all 36 languages
   - English source and Turkish translations
   - German formatting with kwargs
   - English fallback hierarchy

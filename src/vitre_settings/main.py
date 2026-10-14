@@ -91,6 +91,11 @@ def main():
     app = QApplication.instance()
     if not app:
         app = QApplication(sys.argv)
+    # The compositor derives a window's app id from the desktop file name.
+    # Without this the shell sees a window called "python3", and every dock
+    # lookup, window preview and focus highlight misses it.
+    app.setApplicationName("vitre-settings")
+    app.setDesktopFileName("vitre-settings.desktop")
 
     set_language(config.get("locale", "auto"))
     if is_rtl():

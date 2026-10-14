@@ -9,7 +9,7 @@ This document outlines the testing architecture, automated unit tests, hardware 
 ## Table of Contents
 
 - [1. Testing Philosophy & Architecture](#1-testing-philosophy--architecture)
-- [2. Automated Unit Test Suite (108 Tests)](#2-automated-unit-test-suite-108-tests)
+- [2. Automated Unit Test Suite (889 Tests)](#2-automated-unit-test-suite)
 - [3. Test Module Breakdown](#3-test-module-breakdown)
 - [4. Running Automated Tests](#4-running-automated-tests)
 - [5. Hardware Service Mocking & Fallback Layer](#5-hardware-service-mocking--fallback-layer)
@@ -33,17 +33,18 @@ The Vitre Desktop Environment is designed to be **100% testable without requirin
 │  1. PySide6 Offscreen Headless Testing                      │
 │     (QApplication with offscreen platform plugin)           │
 ├─────────────────────────────────────────────────────────────┤
-│  2. Automated Python Unit Tests (108 Tests)                 │
-│     ├── Core Window Manager & Geometry Tests                │
-│     ├── Modular Applications (Settings, Terminal, Files…)   │
-│     ├── Hardware Service & D-Bus Abstraction Tests         │
-│     ├── PAM Authentication & Session Lock Tests             │
-│     ├── GRUB2 & Plymouth Theme Asset Validation             │
-│     └── Debian Packaging (.deb) Structure Verification      │
+│  2. Automated Python Unit Tests (889 Tests in 86 files)     │
+│     ├── In-shell Window Manager and Geometry Tests          │
+│     ├── Top-Level App Lifecycle (launch / bind / drive)     │
+│     ├── Modular Applications (Settings, Terminal, Files...) │
+│     ├── Hardware Service and D-Bus Abstraction Tests        │
+│     ├── PAM Authentication and Session Lock Tests           │
+│     ├── GRUB2 and Plymouth Theme Asset Validation           │
+│     ├── Debian Packaging (.deb) Structure Verification      │
 ├─────────────────────────────────────────────────────────────┤
-│  3. Interactive & Virtual Machine Testing                   │
+│  3. Interactive and Virtual Machine Testing                 │
 │     ├── Development Preview Mode (make preview)             │
-│     └── QEMU Virtual Machine ISO Testing (make qemu-uefi)   │
+│     ├── QEMU Virtual Machine ISO Testing (make qemu-uefi)   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -51,7 +52,7 @@ The Vitre Desktop Environment is designed to be **100% testable without requirin
 
 ## 2. Automated Unit Test Suite
 
-The test suite validates all 20 native applications, shell architecture, Arvit compositor, services, bootloaders, and Debian packaging in under 2 minutes:
+The test suite validates all 18 native applications, shell architecture, the top-level app lifecycle, Arvit compositor, services, bootloaders, and Debian packaging in under 2 minutes:
 
 ```bash
 # Run complete test suite with memory-optimized runner:
@@ -69,6 +70,8 @@ python3 -m unittest discover -s tests -v
 | Test File | Target Subsystem | Key Verifications |
 | :--- | :--- | :--- |
 | **`test_window_manager.py`** | `VitreWindowManager` | Z-ordering, active focus, dual/single panel maximize geometry, 2D drag-scrolling, edge resizing, dock minimize/restore |
+| **`test_toplevel_apps.py`** | `services/toplevel_apps.py` | App registry completeness (every in-tree app is registered), id/exec-string normalization, `entry_point()` resolution, `/proc` running detection, `is_running()`; asserts the embedded path is only reachable for foreign apps |
+| **`test_window_switcher.py`** | Alt+Tab overlay | Merging of compositor-reported `ExternalWindowItem` entries with in-shell `VitreWindowContainer` windows |
 | **`test_widgets.py`** | `vitre_shell/widgets.py` | Top/Bottom panels, BrandButton (`artan`), Dock zoom, QuickTiles, StatusPill, Flyouts, OSD overlays, `SvgIconHelper` |
 | **`test_settings.py`** | `vitre_settings/` | 11 Category views, Display canvas, live theme switching, blur slider, audio controls, user settings, Turkish translation parity |
 | **`test_terminal.py`** | `vitre_terminal/` | ANSI VT100 parser, cursor position, SGR styles, screen buffer, tab bar, pane splitter, 8 themes |
@@ -95,7 +98,7 @@ python3 -m unittest discover -s tests -v
 | **`test_boot_splash.py`** | Plymouth Animation | `artan.plymouth`, `artan.script` syntax, 36 spinner frames, `BootSplashScreen` widget rendering |
 | **`test_grub.py`** | GRUB2 Theme & IDs | 9-slice glass slices, circular vector icons, `artan-theme.cfg`, unified BIOS/UEFI `grub.cfg`, `/etc/os-release` |
 | **`test_build.py`** | Debian Packaging | `scripts/build_deb.py`, 21 `.deb` package outputs, tar/ar archive validity, control fields |
-| **`test_arvit.py`** | Arvit Compositor (static) | 54 static checks: wlroots 0.18 C API, blur pipeline, animations, frame budgets, security hardening, multi-GPU |
+| **`test_arvit.py`** | Arvit Compositor (static) | 80 static checks: wlroots 0.18 C API, blur pipeline, animations, frame budgets, security hardening, multi-GPU |
 
 ---
 
@@ -148,7 +151,7 @@ When running tests or developing on non-Linux platforms (Windows/macOS or CI ser
 
 ## 6. Package Build & Integrity Verification
 
-`tests/test_build.py` automatically builds and validates all 7 Debian packages:
+`tests/test_build.py` automatically builds and validates all 21 Debian packages:
 
 ```bash
 python3 -m unittest tests.test_build -v
@@ -167,13 +170,24 @@ When reviewing UI changes in development preview mode (`make preview`):
 
 | Area | Action | Expected Result |
 | :--- | :--- | :--- |
-| **Theme Toggle** | Click Dark/Light button in Quick Settings | All panels, dock, flyouts, and active windows update HSL tokens instantly |
-| **Window Host** | Open Settings, Terminal, Files, and Store | Windows open as acrylic glass containers with active focus switching |
-| **Window Resizing** | Drag any of the 8 border handles | Window resizes smoothly with real-time content reflow |
+| **Theme Toggle** | Click Dark/Light button in Quick Settings | All shell panels, dock, flyouts, and in-shell sub-windows update HSL tokens instantly |
+| **App Launch** | Open Settings, Terminal, Files, and Store from the dock | Each app starts as its own process and maps a compositor toplevel; the dock shows a running indicator |
+| **Title-Bar Drag** | Drag an app window by its title bar | The app sends `BEGINMOVE` and the compositor moves the surface smoothly |
+| **Window Focus** | Click between two app windows | Compositor raises the clicked window; the taskbar follows the focused app |
+| **Minimize / Restore** | Minimize an app from the taskbar, then click its dock icon | Window hides, then returns to the front (a second click minimizes again) |
 | **Dock Zoom** | Hover cursor over dock icons | Icons scale with smooth parabolic zoom animation |
+| **Dock Preview** | Hover a running app icon (live ISO) | Live thumbnail is fetched over `THUMB:` and the preview popup opens above the applications, which stay where they are |
+| **Unpinned App Icon** | Launch an app that is not pinned to the dock, then close it | Its icon appears with a running dot while open and disappears when it closes. The same happens for a foreign (X11) application such as the network manager |
+| **Shell Menus Above Apps** | With an app maximized, open the clock, quick settings and the launcher | The applications are hidden, the desktop blurs, and the menu is readable; closing it restores every window |
+| **Alt+Tab Above Apps** | Press Alt+Tab while an app has focus | The switcher is drawn on top of the application, thumbnails included, and releasing Alt focuses the chosen window |
+| **Frosted Backdrop While Dragging** | Drag an app window by its title bar (live ISO) | The blurred backdrop follows the window as one piece; no half-repainted or torn region |
+| **Frosted Focus Ring** | Click between two app windows | The focused window gets the accent border and the wider shadow, the other one the thin neutral border |
+| **Live Backdrop** | Change the wallpaper in Settings with an app window open | That window's frosted backdrop switches to the new wallpaper within a second, without interacting with it |
+| **Wallpaper From Settings** | Change the wallpaper in the Settings app | The desktop switches to it without a restart |
+| **Window Resizing** | Drag a window edge or corner | Compositor-side resize with real-time content reflow |
 | **App Search** | Open App Launcher and type query | App list filters instantaneously with highlighted results |
 | **Lock Screen** | Trigger lock via session menu or Super+L | Frosted glass overlay displays; authenticates user via password |
-| **Alt+Tab Ownership** | Press Alt+Tab with windows open (live ISO) | Vitre switcher overlay opens; no foreign selector appears |
+| **Alt+Tab Ownership** | Press Alt+Tab with windows open (live ISO) | Vitre switcher overlay opens and lists app toplevels; no foreign selector appears |
 | **VM Resolution** | Resize the VirtualBox/QEMU window | Desktop follows the window size with no panning or cut-off areas |
 | **Animation Smoothness** | Open flyouts, drag windows, open Alt+Tab | Slides and drags stay fluid; blur look unchanged (VM skips opacity fades only) |
 

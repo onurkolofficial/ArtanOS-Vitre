@@ -12,7 +12,7 @@ Bu kılavuz, Vitre DE masaüstü ortamını geliştirme önizleme modunda çalı
 - [2. Geliştirme ve Önizleme Modu](#2-geliştirme-ve-önizleme-modu)
 - [3. Debian (.deb) Paketlerini Derleme](#3-debian-deb-paketlerini-derleme)
 - [4. Önyükleme Temalarını ve Görselleri Üretme](#4-önyükleme-temalarını-ve-görselleri-üretme)
-- [5. Önyüklenebilir Canlı ISO İmajı Oluşturma](#5-önyüklenebilir-canlı-iso-imajı-oluşturma)
+- [5. Önyüklenebilir Canlı ISO İmajı Oluşturma](#5-önyüklenebilir-canlı-iso-i̇majı-oluşturma)
 - [6. QEMU ile Sanal Makinede Test Etme](#6-qemu-ile-sanal-makinede-test-etme)
 - [7. Makefile Komut Referansı](#7-makefile-komut-referansı)
 
@@ -49,7 +49,7 @@ Bu kılavuz, Vitre DE masaüstü ortamını geliştirme önizleme modunda çalı
 
 ## 2. Geliştirme ve Önizleme Modu
 
-Vitre DE masaüstü ortamını veya bileşen uygulamalarını kaynak koddan doğrudan çalıştırabilirsiniz.
+Vitre DE masaüstü ortamını veya uygulamalarından herhangi birini kaynak koddan doğrudan çalıştırabilirsiniz.
 
 ### Vitre Masaüstü Kabuğunu Çalıştırma
 
@@ -60,14 +60,11 @@ make preview
 python3 src/vitre_shell/main.py
 ```
 
-### Bağımsız Uygulamaları Çalıştırma
+### Uygulamaları Çalıştırma
 
-Her modüler uygulama kendi bağımsız giriş noktasına sahiptir:
+Her Vitre uygulaması bağımsız bir **üst düzey Wayland istemci sürecidir**. Kabuk da onları bu şekilde başlatır: `toplevel_apps.launch()`, `src/<modül>/main.py` dosyasını `subprocess.Popen` ile çalıştırır ve oluşan pencereleri Arvit kontrol soketi üzerinden yönetir. Bir uygulamayı elle çalıştırmak tam olarak aynı giriş noktasını kullanır:
 
 ```bash
-# 1. Vitre Ayarlar (Sistem Kontrol Merkezi)
-python3 src/vitre_settings/main.py
-
 # Çekirdek Uygulamalar:
 python3 src/vitre_settings/main.py     # Vitre Ayarlar Kontrol Merkezi
 python3 src/vitre_terminal/main.py     # Vitre Terminal
@@ -121,7 +118,7 @@ Derlenen tüm `.deb` paketleri `dist/` dizinine kaydedilir:
 | :--- | :--- | :--- |
 | **`arvit`** | `dist/arvit_1.0.0.202610-1_amd64.deb` | Arvit Wayland Bileştiricisi ve görüntü sunucusu çalıştırılabilir dosyası |
 | **`vitre-locales`** | `dist/vitre-locales_1.0.0.202610-1_all.deb` | 36 dilli yerelleştirme ve çeviri katalogları (gettext `.mo`, sistem yerelleri) |
-| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202610-1_all.deb` | Masaüstü kabuğu, pencere yöneticisi, kilit ekranı, servisler, ikonlar, duvar kağıtları |
+| **`vitre-desktop`** | `dist/vitre-desktop_1.0.0.202610-1_all.deb` | Kabuk, kabuk içi pencere yöneticisi, karşılama ve kilit ekranı, servisler, tüm `.desktop` girdileri, başlatıcı sarmalayıcıları, ikonlar, duvar kağıtları |
 | **`vitre-settings`** | `dist/vitre-settings_1.0.0.202610-1_all.deb` | Ayarlar Kontrol Merkezi, 11 kategori görünümü, masaüstü başlatıcısı |
 | **`vitre-terminal`** | `dist/vitre-terminal_1.0.0.202610-1_all.deb` | Sekmeli terminal emülatörü, VT100 ayrıştırıcısı, temalar |
 | **`vitre-files`** | `dist/vitre-files_1.0.0.202610-1_all.deb` | Yerel dosya yöneticisi, Konumlar kenar çubuğu, kırıntı çubuğu |
@@ -180,7 +177,7 @@ Bu betik:
 
 ## 5. Önyüklenebilir Canlı ISO İmajı Oluşturma
 
-`build-iso/` dizinindeki `live-build` altyapısı ile melez (hybrid) Canlı ISO (`Artan-Linux-1.0.0.202610-amd64.iso`) üretilir.
+`build-iso/` dizinindeki `live-build` altyapısı ile melez (hybrid) Canlı ISO (`Artan-1.0.0.202610-multilang-amd64.iso`) üretilir.
 
 ### Derleme Adımları (Root Gereklidir)
 
@@ -199,14 +196,14 @@ make iso
 
 1. `live-build`, Debian 13 Trixie temel sistemini kurar (`debootstrap`).
 2. `package-list.chroot` içindeki bağımlılıkları yükler (Python 3, PySide6, PipeWire, NetworkManager, Arvit). İmajı sade tutmak için önerilen paketler kapalıdır (`--apt-recommends false`).
-3. `dist/` içindeki 7 adet Vitre DE `.deb` paketini canlı sisteme kurar.
+3. `src/` ağacını chroot içinde `/usr/lib/artan/src` konumuna kopyalar; oturum doğrudan kaynaktan çalışır (`/usr/bin/vitre-*` başlatıcıları `python3 /usr/lib/artan/src/<uygulama>/main.py` adresine çözümler). Önceden derlenmiş `.deb` paketleri alternatif bir dağıtım yoludur (bkz. §3) ancak ISO derlemesi kendisi onları kurmaz.
 4. GRUB2 temasını, Plymouth açılış animasyonunu ve duvar kağıtlarını sisteme entegre eder.
 5. Kök dosya sistemini SquashFS formatında sıkıştırarak önyüklenebilir ISO üretir.
 
 ### Canlı Oturum Varsayılanları (`build-iso/`, `config/wayland/`)
 
 - **Sade uygulama seti** — `package-list.chroot` içinde Calamares kurulumcu ve `pavucontrol` yoktur (ses, Vitre Ayarlar / Hızlı Ayarlar ile yönetilir). Bir chroot kancası ayrıca `systemsettings` / `kdesystemsettings` / `calamares*` / `pavucontrol` kalıntılarını ve `.desktop` dosyalarını temizler.
-- **Alt+Tab Vitre'nindir** — Arvit tuş sahipliğini doğrudan yönetir; `config/wayland/wayfire.ini` ise `switcher` / `fast-switcher` eklentilerini çıkarır; yerel katman tuşları her zaman alır.
+- **Alt+Tab Vitre'nindir** — Arvit tuş sahipliğini doğrudan yönetir ve `vitre-session` yalnızca Arvit'i başlatır (eski `wayfire.ini` eklenti geçersiz kılması artık zincirde değil); yerel katman tuşları her zaman alır.
 - **VM çözünürlüğü pencereyi izler** — `config/wayland/autostart` çıktı modunu asla dayatmaz (yalnızca ölçeği 1.0'da tutar); Arvit/wlroots VirtualBox/QEMU penceresini DRM üzerinden izler. Sabitlemek için `VITRE_FORCE_RESOLUTION=1920x1080`.
 - **Animasyon bütçesi** — uçuş menüleri her yerde kayar; opaklık geçişleri yalnızca yazılım-render (VM) altında atlanır. `VITRE_ANIMATIONS=full|minimal` ile geçersiz kılınabilir.
 
@@ -248,9 +245,9 @@ make qemu-uefi
 | :--- | :--- | :--- |
 | `make preview` | `python3 src/vitre_shell/main.py` | Vitre Masaüstünü geliştirme modunda başlatır |
 | `make preview-switcher` | `python3 scripts/preview_switcher.py` | Alt+Tab değiştiriciyi test pencereleriyle açar |
-| `make deb` | `python3 scripts/build_deb.py` | 7 modüler paketi `dist/` dizinine derler |
+| `make deb` | `python3 scripts/build_deb.py` | 21 modüler paketi `dist/` dizinine derler |
 | `make locales` | `python3 scripts/compile_locales.py` | Çeviri kataloglarını derler (`.po` → `.mo`) |
-| `make test` | `python3 -m unittest discover -s tests -v` | Otomatik test paketinin tamamını çalıştırır |
+| `make test` | `python3 scripts/run_tests.py` | Otomatik test paketinin tamamını çalıştırır (bellek optimizasyonlu runner) |
 | `make test-services` | `python3 -m unittest tests.test_services -v` | Kabuk servis testlerini çalıştırır |
 | `make test-build` | `python3 -m unittest tests.test_build -v` | Paket derleme ve bütünlük testlerini çalıştırır |
 | `make iso` | `cd build-iso && sudo ./build.sh` | Canlı ISO imajını derler |

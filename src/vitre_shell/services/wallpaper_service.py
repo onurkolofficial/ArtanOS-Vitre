@@ -94,6 +94,42 @@ class WallpaperService:
             self._current_wallpaper = ""
         self._sync_to_file()
 
+    def reload_from_config(self) -> bool:
+        """Re-reads `wallpaper.current` and returns True when it changed.
+
+        Apps that set the wallpaper run as their own process since they moved
+        to top-level windows, so their `bus` event never reaches the shell.
+        The config file is the only thing they share, and this is what turns
+        that file write into a wallpaper change on the desktop.
+        """
+        previous = self._current_wallpaper
+        # A custom wallpaper chosen outside a known folder is stored as an
+        # absolute path and is not in the scanned list, so resolve it first
+        # and fall back to the list lookup.
+        conf_current = config.get("wallpaper.current", "")
+        resolved = ""
+        if conf_current:
+            candidate = Path(conf_current)
+            if not candidate.is_absolute():
+                for d in WALLPAPER_DIRS:
+                    if (d / conf_current).exists():
+                        candidate = d / conf_current
+                        break
+            if candidate.exists() and candidate.is_file():
+                resolved = str(candidate.resolve())
+        if not resolved:
+            for w in self._wallpapers:
+                if w["name"] == conf_current or w["path"] == conf_current:
+                    resolved = w["path"]
+                    break
+        if not resolved:
+            return False
+        self._current_wallpaper = resolved
+        if resolved != previous:
+            self._sync_to_file()
+            return True
+        return False
+
     def set_wallpaper(self, path_or_name: str) -> bool:
         target_path = None
         for w in self._wallpapers:
