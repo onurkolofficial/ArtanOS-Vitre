@@ -9,7 +9,7 @@ from PySide6.QtCore import (
     Qt, Signal, Property, QPropertyAnimation, QEasingCurve, QTimer
 )
 from PySide6.QtGui import (
-    QPainter, QColor, QCursor, QLinearGradient
+    QPainter, QColor, QCursor, QLinearGradient, QPixmap, QImage
 )
 from PySide6.QtWidgets import (
     QWidget, QFrame, QLabel, QPushButton, QHBoxLayout,
@@ -17,7 +17,9 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.core.blur import SharedBlurProvider, _get_tiled_noise_pixmap
-from src.vitre_shell.components.dock import THUMB_RETRY_DELAYS_MS, thumbnail_loader
+from src.vitre_shell.components.dock import (
+    THUMB_RETRY_DELAYS_MS, thumbnail_loader, _preview_pixmap, _fit_thumbnail
+)
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 from src.vitre_shell.window_manager.container import VitreWindowContainer
@@ -45,14 +47,26 @@ class AltTabCardWidget(QFrame):
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setFixedWidth(236)
         self.setFixedHeight(180)
+        self._connected_loader = False
         if self._win_id:
             try:
                 thumbnail_loader().loaded.connect(self._on_thumbnail)
+                self._connected_loader = True
             except Exception:
                 pass
 
         self._build_ui(grab_live=grab_live)
         self.set_selected(False)
+
+    def cleanup(self):
+        """Disconnects loader signals and cancels any pending retry timers."""
+        self._thumb_done = True
+        if getattr(self, "_connected_loader", False):
+            try:
+                thumbnail_loader().loaded.disconnect(self._on_thumbnail)
+            except Exception:
+                pass
+            self._connected_loader = False
 
     def refresh_thumbnail(self, grab_live: bool = True):
         """Re-renders the thumbnail (used for deferred live grabs)."""
@@ -67,6 +81,8 @@ class AltTabCardWidget(QFrame):
             self._load_thumbnail(grab_live=grab_live)
             if not self._thumb_done:
                 self._retry_thumbnail()
+        except RuntimeError:
+            pass
         except Exception:
             pass
 
@@ -74,17 +90,33 @@ class AltTabCardWidget(QFrame):
         """Second chance for a window whose first buffer is not ready yet."""
         if self._thumb_done or self._retries >= len(THUMB_RETRY_DELAYS_MS):
             return
-        QTimer.singleShot(THUMB_RETRY_DELAYS_MS[self._retries], self.refresh_thumbnail)
-        self._retries += 1
+        try:
+            QTimer.singleShot(THUMB_RETRY_DELAYS_MS[self._retries], self, self.refresh_thumbnail)
+            self._retries += 1
+        except Exception:
+            pass
 
     def _on_thumbnail(self, win_id, pixmap):
         try:
+            if not self.isVisible() and not self.parent():
+                return
+        except RuntimeError:
+            return
+        try:
             if str(win_id) != self._win_id or self._thumb_done or pixmap is None:
                 return
+            if isinstance(pixmap, QImage):
+                pixmap = QPixmap.fromImage(pixmap)
+            if not isinstance(pixmap, QPixmap) or pixmap.isNull():
+                return
             cropped = _fit_thumbnail(pixmap, 216, 126)
-            if cropped is not None:
+            if cropped is not None and not cropped.isNull():
                 self.thumb_lbl.setPixmap(cropped)
                 self._thumb_done = True
+                try:
+                    self.container._cached_preview_pixmap = pixmap
+                except Exception:
+                    pass
         except Exception:
             pass
 
@@ -181,22 +213,45 @@ class AltTabCardWidget(QFrame):
         Top-level pencereler bu yoldan geçmez: onlar kompozitörden
         ThumbnailLoader ile, ayrı bir iş parçacığında istenir.
         """
-        from src.vitre_shell.components.dock import _preview_pixmap, _fit_thumbnail
+        try:
+            if self._win_id:
+                # Top-level window: check if a cached preview is already available
+                cached = getattr(self.container, "_cached_preview_pixmap", None)
+                if cached is not None:
+                    if isinstance(cached, QImage):
+                        cached = QPixmap.fromImage(cached)
+                    if isinstance(cached, QPixmap) and not cached.isNull():
+                        cropped = _fit_thumbnail(cached, 216, 126)
+                        if cropped is not None and not cropped.isNull():
+                            self.thumb_lbl.setPixmap(cropped)
+                            self._thumb_done = True
+                            return
+                # Otherwise, show app icon placeholder while thumbnail_loader fetches fresh frame
+                icon_name = getattr(self.container, "icon_name", "app") or "app"
+                fallback_icon = SvgIconHelper.icon(icon_name, "#38bdf8", 44)
+                self.thumb_lbl.setPixmap(fallback_icon.pixmap(44, 44))
+                self._thumb_done = False
+                return
 
-        pixmap = getattr(self.container, "_cached_preview_pixmap", None)
-        if (pixmap is None or pixmap.isNull()) and grab_live:
-            pixmap = _preview_pixmap(self.container)
+            pixmap = getattr(self.container, "_cached_preview_pixmap", None)
+            if (pixmap is None or (hasattr(pixmap, "isNull") and pixmap.isNull())) and grab_live:
+                pixmap = _preview_pixmap(self.container)
 
-        cropped = _fit_thumbnail(pixmap, 216, 126)
-        if cropped is not None:
-            self.thumb_lbl.setPixmap(cropped)
-            self._thumb_done = True
-        else:
-            # Stylized placeholder fallback
-            icon_name = getattr(self.container, "icon_name", "app") or "app"
-            fallback_icon = SvgIconHelper.icon(icon_name, "#38bdf8", 44)
-            self.thumb_lbl.setPixmap(fallback_icon.pixmap(44, 44))
-            self._thumb_done = False
+            if isinstance(pixmap, QImage):
+                pixmap = QPixmap.fromImage(pixmap)
+
+            cropped = _fit_thumbnail(pixmap, 216, 126)
+            if cropped is not None and not cropped.isNull():
+                self.thumb_lbl.setPixmap(cropped)
+                self._thumb_done = True
+            else:
+                # Stylized placeholder fallback
+                icon_name = getattr(self.container, "icon_name", "app") or "app"
+                fallback_icon = SvgIconHelper.icon(icon_name, "#38bdf8", 44)
+                self.thumb_lbl.setPixmap(fallback_icon.pixmap(44, 44))
+                self._thumb_done = False
+        except Exception:
+            pass
 
     def set_selected(self, selected: bool):
         self._is_selected = selected
@@ -496,12 +551,13 @@ class AltTabSwitcherOverlay(QWidget):
                         try:
                             if not self.isVisible():
                                 return
-                            cards[idx].refresh_thumbnail(grab_live=True)
+                            if idx < len(cards):
+                                cards[idx].refresh_thumbnail(grab_live=True)
                         except Exception:
                             pass
                         if idx + 1 < len(cards) and self.isVisible():
-                            QTimer.singleShot(16, lambda: _fill_rest(cards, idx + 1))
-                    QTimer.singleShot(32, lambda: _fill_rest())
+                            QTimer.singleShot(16, self, lambda: _fill_rest(cards, idx + 1))
+                    QTimer.singleShot(32, self, lambda: _fill_rest())
             except Exception:
                 pass
         else:
@@ -540,6 +596,10 @@ class AltTabSwitcherOverlay(QWidget):
 
     def _clear_cards(self):
         for c in self._cards:
+            try:
+                c.cleanup()
+            except Exception:
+                pass
             c.hide()
             c.setParent(None)
             c.deleteLater()
@@ -549,6 +609,11 @@ class AltTabSwitcherOverlay(QWidget):
             item = self.cards_layout.takeAt(0)
             w = item.widget()
             if w:
+                if hasattr(w, "cleanup"):
+                    try:
+                        w.cleanup()
+                    except Exception:
+                        pass
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
@@ -677,6 +742,10 @@ class AltTabSwitcherOverlay(QWidget):
             self._windows.remove(container)
             if idx < len(self._cards):
                 card = self._cards.pop(idx)
+                try:
+                    card.cleanup()
+                except Exception:
+                    pass
                 card.hide()
                 card.setParent(None)
                 card.deleteLater()
@@ -735,7 +804,7 @@ class AltTabSwitcherOverlay(QWidget):
 
     def paintEvent(self, event):
         """Paints full-screen wallpaper blur and acrylic noise tint."""
-        if self._blur_opacity <= 0.001:
+        if self._blur_opacity <= 0.001 or self.width() <= 0 or self.height() <= 0:
             return
 
         p = QPainter(self)
@@ -752,13 +821,16 @@ class AltTabSwitcherOverlay(QWidget):
 
         # 1. Background Blur Wallpaper (aspect-cover + center-crop: duvar
         # kağıdıyla birebir hizalı; düz stretch sola kayma yapıyordu)
-        if blurred and not blurred.isNull() and blurred.width() > 0:
+        if blurred and not blurred.isNull() and blurred.width() > 0 and blurred.height() > 0:
             if blurred.size() != self.size():
                 _cover = blurred.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-                _cx = max(0, (_cover.width() - self.width()) // 2)
-                _cy = max(0, (_cover.height() - self.height()) // 2)
-                _crop = _cover.copy(_cx, _cy, self.width(), self.height())
-                p.drawPixmap(0, 0, _crop if not _crop.isNull() else _cover)
+                if not _cover.isNull() and _cover.width() >= self.width() and _cover.height() >= self.height():
+                    _cx = max(0, (_cover.width() - self.width()) // 2)
+                    _cy = max(0, (_cover.height() - self.height()) // 2)
+                    _crop = _cover.copy(_cx, _cy, self.width(), self.height())
+                    p.drawPixmap(0, 0, _crop if not _crop.isNull() else _cover)
+                else:
+                    p.drawPixmap(0, 0, _cover if not _cover.isNull() else blurred)
             else:
                 p.drawPixmap(0, 0, blurred)
         else:
@@ -770,7 +842,7 @@ class AltTabSwitcherOverlay(QWidget):
 
         # 2. Acrylic noise grain (Faz 0: önbellekli tek çizim, aynı pikseller)
         noise_pm = _get_tiled_noise_pixmap(self.width(), self.height())
-        if not noise_pm.isNull():
+        if noise_pm and not noise_pm.isNull() and noise_pm.width() > 0:
             old_op = p.compositionMode()
             p.setCompositionMode(QPainter.CompositionMode_Overlay)
             p.drawPixmap(self.rect(), noise_pm)

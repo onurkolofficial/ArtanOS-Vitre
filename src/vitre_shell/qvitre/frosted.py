@@ -122,6 +122,8 @@ class FrostedGlassMixin:
         except Exception:
             pass
 
+        self._compositor_blur_active = False
+
         self._frosted_apply_margin()
         try:
             self._frosted_timer = QTimer(self)
@@ -163,6 +165,8 @@ class FrostedGlassMixin:
         except Exception:
             return
         if not full:
+            return
+        if getattr(self, "_compositor_blur_active", False):
             return
         try:
             for child in self.findChildren(QWidget):
@@ -255,12 +259,14 @@ class FrostedGlassMixin:
 
     def _frosted_sync_position(self, force: bool = False) -> bool:
         """Repaints everything when the compositor reports a new position."""
+        pos = self._frosted_global_pos()
         if force:
-            self._frosted_set_backdrop_pos(self._frosted_global_pos())
-            if self._frosted_position is None:
-                self._frosted_position = (0, 0)
+            key = (int(pos.x()), int(pos.y()))
+            self._frosted_position = key
+            self._frosted_pos_cache = QPoint(key[0], key[1])
+            self._frosted_repaint(full=True)
             return True
-        self._frosted_set_backdrop_pos(self._frosted_global_pos())
+        self._frosted_set_backdrop_pos(pos)
         return False
 
     def _frosted_appearance(self):
@@ -293,10 +299,18 @@ class FrostedGlassMixin:
 
     def _frosted_poll(self):
         """Follows compositor-side moves and live appearance settings."""
-        self._frosted_sync_position()
+        if not getattr(self, "_compositor_blur_active", False):
+            self._frosted_sync_position()
         state = self._frosted_appearance()
         if state != self._frosted_last_blur_state:
             self._frosted_last_blur_state = state
+            blur_on = state[0] if state else True
+            if getattr(self, "_compositor_blur_active", False):
+                try:
+                    from src.vitre_shell.core.window_move import set_compositor_blur
+                    set_compositor_blur(blur_on)
+                except Exception:
+                    pass
             # The shared blur cache is republished by whichever process
             # changed the wallpaper, so drop the slices sampled from the old
             # one before anything asks for a repaint.
@@ -369,6 +383,14 @@ class FrostedGlassMixin:
                 self.set_frosted_active(self.isActiveWindow())
             elif event.type() == QEvent.Type.WindowStateChange:
                 self._frosted_apply_margin()
+                if not self.isMinimized():
+                    if SharedBlurProvider is not None:
+                        try:
+                            SharedBlurProvider.invalidate_slices()
+                        except Exception:
+                            pass
+                    self._frosted_sync_position(force=True)
+                    self._frosted_repaint(full=True)
         except Exception:
             pass
         super().changeEvent(event)
@@ -396,6 +418,8 @@ class FrostedGlassMixin:
                               shadow_color, shadow_blur, shadow_offset)
                 painter.restore()
 
+            compositor_active = getattr(self, "_compositor_blur_active", False)
+
             SharedBlurProvider.paint_frosted_glass(
                 painter=painter,
                 rect=glass_rect,
@@ -407,6 +431,7 @@ class FrostedGlassMixin:
                 corner_radius=radius,
                 blur_enabled=blur_on,
                 border_width=width,
+                compositor_blur=compositor_active,
             )
         except Exception:
             # Never let decoration break window rendering.
@@ -417,7 +442,13 @@ class FrostedGlassMixin:
     def showEvent(self, event):
         try:
             self._frosted_apply_margin()
+            if SharedBlurProvider is not None:
+                try:
+                    SharedBlurProvider.invalidate_slices()
+                except Exception:
+                    pass
             self._frosted_sync_position(force=True)
+            self._frosted_repaint(full=True)
         except Exception:
             pass
         super().showEvent(event)

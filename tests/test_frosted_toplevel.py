@@ -197,6 +197,36 @@ class TestFrostedPainting(unittest.TestCase):
         finally:
             config.set("theme.blurEnabled", old, auto_save=False)
 
+    def test_compositor_blur_bypasses_wallpaper_slice(self):
+        """When hardware compositor blur is active, the window must not sample
+        wallpaper slices on the CPU, ensuring 0 drag latency and 0 refresh jitter."""
+        from src.vitre_shell.core import blur as blur_mod
+        self.win._compositor_blur_active = True
+        try:
+            with patch.object(blur_mod.SharedBlurProvider, "get_slice") as sliced:
+                target = QPixmap(self.win.size())
+                self.win.render(target)
+            sliced.assert_not_called()
+            self.assertFalse(target.isNull())
+        finally:
+            self.win._compositor_blur_active = False
+
+    def test_compositor_blur_socket_helpers(self):
+        """Verify window_move helper commands format correct control strings."""
+        from src.vitre_shell.core import window_move
+        with patch.object(window_move, "_send", return_value="OK") as mock_send:
+            ok = window_move.set_compositor_blur(True, token_or_id="tok123")
+            self.assertTrue(ok)
+            mock_send.assert_called_with("BLUR:tok123:1\n")
+
+            ok_off = window_move.set_compositor_blur(False, token_or_id="tok123")
+            self.assertTrue(ok_off)
+            mock_send.assert_called_with("BLUR:tok123:0\n")
+
+            ok_all = window_move.set_global_blur(True)
+            self.assertTrue(ok_all)
+            mock_send.assert_called_with("BLUR_ALL:1\n")
+
 
 if __name__ == "__main__":
     unittest.main()

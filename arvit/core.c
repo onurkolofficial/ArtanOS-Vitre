@@ -1,4 +1,4 @@
-﻿/*
+/*
  * core.c â€” Main compositor entry, helpers, focus, output management.
  */
 #ifndef _POSIX_C_SOURCE
@@ -244,15 +244,26 @@ void view_activate(struct arvit_view *view, bool active) {
 #endif
 }
 
-static bool contains_ci(const char *haystack, const char *needle) {
-	if (!haystack || !needle) return false;
-	size_t nlen = strlen(needle);
-	size_t hlen = strlen(haystack);
-	if (nlen > hlen) return false;
-	for (size_t i = 0; i <= hlen - nlen; i++) {
-		if (strncasecmp(haystack + i, needle, nlen) == 0) {
-			return true;
-		}
+static bool is_desktop_identifier(const char *s) {
+	if (!s || !s[0]) {
+		return false;
+	}
+	char clean[128];
+	size_t len = strlen(s);
+	if (len >= 8 && strcasecmp(s + len - 8, ".desktop") == 0) {
+		len -= 8;
+	}
+	if (len >= sizeof(clean)) {
+		len = sizeof(clean) - 1;
+	}
+	memcpy(clean, s, len);
+	clean[len] = '\0';
+
+	if (strcasecmp(clean, "vitre-session") == 0 ||
+	    strcasecmp(clean, "vitre-shell") == 0 ||
+	    strcasecmp(clean, "vitre-desktop") == 0 ||
+	    strcasecmp(clean, "desktop") == 0) {
+		return true;
 	}
 	return false;
 }
@@ -267,23 +278,25 @@ bool view_is_desktop(struct arvit_view *view) {
 		}
 		const char *app_id = view->xdg_toplevel->app_id;
 		const char *title = view->xdg_toplevel->title;
-		if (app_id && (contains_ci(app_id, "desktop") || strcasecmp(app_id, "vitre-shell") == 0)) {
+		if (app_id && is_desktop_identifier(app_id)) {
 			return true;
 		}
-		if (title && (contains_ci(title, "desktop") || strcasecmp(title, "Vitre Desktop") == 0)) {
+		if (title && (strcasecmp(title, "Vitre Desktop") == 0 ||
+		              strcasecmp(title, "desktop") == 0)) {
 			return true;
 		}
 	}
 #if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
 	else if (view->type == ARVIT_VIEW_XWAYLAND && view->xwayland_surface) {
 		struct wlr_xwayland_surface *s = view->xwayland_surface;
-		if (s->class && contains_ci(s->class, "desktop")) {
+		if (s->class && is_desktop_identifier(s->class)) {
 			return true;
 		}
-		if (s->instance && contains_ci(s->instance, "desktop")) {
+		if (s->instance && is_desktop_identifier(s->instance)) {
 			return true;
 		}
-		if (s->title && contains_ci(s->title, "desktop")) {
+		if (s->title && (strcasecmp(s->title, "Vitre Desktop") == 0 ||
+		                 strcasecmp(s->title, "desktop") == 0)) {
 			return true;
 		}
 	}
@@ -535,6 +548,23 @@ void view_set_position(struct arvit_view *view, int x, int y) {
 	wlr_scene_node_set_position(&view->tree->node, x, y);
 }
 
+void view_set_blur(struct arvit_view *view, bool enabled) {
+	if (!view) {
+		return;
+	}
+	view->blur_enabled = enabled;
+}
+
+bool view_is_blur_enabled(struct arvit_view *view) {
+	if (!view) {
+		return false;
+	}
+	if (view->server && view->server->blur_all_views) {
+		return true;
+	}
+	return view->blur_enabled;
+}
+
 /* ------------------------------------------------------------------ */
 /* Outputs                                                            */
 /* ------------------------------------------------------------------ */
@@ -549,6 +579,7 @@ static void output_frame(struct wl_listener *listener, void *data) {
 
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
+
 	wlr_scene_output_commit(output->scene_output, NULL);
 	wlr_scene_output_send_frame_done(output->scene_output, &now);
 

@@ -507,11 +507,12 @@ class SharedBlurProvider:
         corner_radius: int = 10,
         blur_enabled: bool = True,
         intensity: str = "high",
-        border_width: Union[int, float] = 1
+        border_width: Union[int, float] = 1,
+        compositor_blur: bool = False,
     ):
         """
         Paints a multi-layer Windows 11-style frosted glass acrylic backdrop:
-          1. Strong blurred wallpaper crop slice
+          1. Strong blurred wallpaper crop slice (or hardware compositor blur pass)
           2. Monochrome noise grain overlay (obscures remaining detail)
           3. Translucent color tint
           4. Crisp specular highlight border (thickness customizable for active window focus)
@@ -526,22 +527,23 @@ class SharedBlurProvider:
         path.addRoundedRect(adj_rect, r, r)
         painter.setClipPath(path)
 
-        # 1. Paint Blurred Backdrop Slice
+        # 1. Paint Blurred Backdrop Slice (skipped when compositor hardware blur is active)
         if blur_enabled:
-            eff_intensity = intensity
-            if eff_intensity == "high":
-                eff_intensity = cls.current_intensity()
-            global_geo = QRect(global_pos, rect.size())
-            slice_pm = cls.get_slice(global_geo)
-            if slice_pm and not slice_pm.isNull():
-                painter.drawPixmap(rect, slice_pm)
-            else:
-                tint_alphas = {"low": 180, "medium": 200, "high": 220, "very_high": 235, "ultra": 245}
-                tint_alpha = tint_alphas.get(eff_intensity, 220)
-                grad = QLinearGradient(0, 0, 0, rect.height())
-                grad.setColorAt(0.0, QColor(24, 32, 47, tint_alpha))
-                grad.setColorAt(1.0, QColor(11, 15, 25, min(250, tint_alpha + 10)))
-                painter.fillRect(rect, grad)
+            if not compositor_blur:
+                eff_intensity = intensity
+                if eff_intensity == "high":
+                    eff_intensity = cls.current_intensity()
+                global_geo = QRect(global_pos, rect.size())
+                slice_pm = cls.get_slice(global_geo)
+                if slice_pm and not slice_pm.isNull():
+                    painter.drawPixmap(rect, slice_pm)
+                else:
+                    tint_alphas = {"low": 180, "medium": 200, "high": 220, "very_high": 235, "ultra": 245}
+                    tint_alpha = tint_alphas.get(eff_intensity, 220)
+                    grad = QLinearGradient(0, 0, 0, rect.height())
+                    grad.setColorAt(0.0, QColor(24, 32, 47, tint_alpha))
+                    grad.setColorAt(1.0, QColor(11, 15, 25, min(250, tint_alpha + 10)))
+                    painter.fillRect(rect, grad)
 
             # 2. Paint noise grain overlay (Windows Acrylic style)
             # Faz 0: döngüyle döşeme yerine önbellekli tek çizim (aynı pikseller).

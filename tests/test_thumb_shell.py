@@ -1,4 +1,4 @@
-﻿"""Drives the shell side of THUMB against a fake compositor socket.
+"""Drives the shell side of THUMB against a fake compositor socket.
 
 Windows Python has no AF_UNIX here, so socket.socket is replaced by a stub
 that replays exactly the bytes the C side writes. What is actually under test
@@ -21,7 +21,7 @@ print(f"sahte PNG: {len(PNG)} bayt")
 from PySide6.QtWidgets import QApplication  # noqa: E402
 from PySide6.QtGui import QPixmap  # noqa: E402
 
-app = QApplication([])
+app = QApplication.instance() or QApplication([])
 
 from src.vitre_shell.services import external_windows as ew  # noqa: E402
 

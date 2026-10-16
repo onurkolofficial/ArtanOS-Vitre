@@ -144,6 +144,12 @@ class ExternalWindowItem:
                 from src.vitre_shell.components.dock import load_window_thumbnail
                 pixmap = load_window_thumbnail(self.win_id, 168, 104)
                 if pixmap is not None:
+                    try:
+                        from PySide6.QtGui import QImage, QPixmap
+                        if isinstance(pixmap, QImage):
+                            pixmap = QPixmap.fromImage(pixmap)
+                    except Exception:
+                        pass
                     self._cached_preview_pixmap = pixmap
                 else:
                     # No buffer yet is the common case right after mapping;

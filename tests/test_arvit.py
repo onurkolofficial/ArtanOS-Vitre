@@ -787,7 +787,9 @@ class TestArvitMvp(unittest.TestCase):
         would be nonsense."""
         control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
         block = control_c.split('strcmp(buf, "WINDOWS")')[1].split("\n\t}\n")[0]
-        self.assertIn("xdg_toplevel->popup", block)
+        self.assertTrue(
+            "WLR_XDG_SURFACE_ROLE_POPUP" in block or "xdg_toplevel->popup" in block
+        )
 
     def test_thumb_downscale_is_sampled(self):
         """Box-filtering every source pixel of a 4K window for a 168x104 card
@@ -840,6 +842,26 @@ class TestArvitMvp(unittest.TestCase):
         if autostart_path.is_file():
             content = autostart_path.read_text(encoding="utf-8")
             self.assertIn('[ -n "$DISPLAY" ]', content)
+
+    def test_compositor_blur_control_protocol(self):
+        """Verify arvit control.c handles BLUR: and BLUR_ALL: commands and WINDOWS reports blur."""
+        control_c = (ARVIT_DIR / "control.c").read_text(encoding="utf-8")
+        self.assertIn('strncmp(buf, "BLUR:", 5)', control_c)
+        self.assertIn('strncmp(buf, "BLUR_ALL:", 9)', control_c)
+        self.assertIn('\\"blur\\":%s', control_c)
+        self.assertIn("view_set_blur", control_c)
+
+    def test_compositor_blur_pipeline_in_core(self):
+        """Verify arvit core.c and arvit.h declare and implement view_set_blur and blur capture."""
+        arvit_h = (ARVIT_DIR / "arvit.h").read_text(encoding="utf-8")
+        core_c = (ARVIT_DIR / "core.c").read_text(encoding="utf-8")
+        blur_c = (ARVIT_DIR / "blur.c").read_text(encoding="utf-8")
+        self.assertIn("view_set_blur", arvit_h)
+        self.assertIn("view_is_blur_enabled", arvit_h)
+        self.assertIn("view_set_blur", core_c)
+        self.assertIn("view_is_blur_enabled", core_c)
+        self.assertIn("arvit_blur_capture_begin", blur_c)
+        self.assertIn("arvit_blur_render", blur_c)
 
 
 if __name__ == "__main__":

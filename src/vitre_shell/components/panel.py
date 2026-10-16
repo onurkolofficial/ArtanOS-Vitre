@@ -19,7 +19,7 @@ from PySide6.QtGui import (
 from src.vitre_shell.i18n import _, get_language
 from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id
-from src.vitre_shell.components.dock import DockAppButton
+from src.vitre_shell.components.dock import DockAppButton, is_widget_valid
 
 class BrandButton(QPushButton):
     def __init__(self, theme, parent=None):
@@ -1208,8 +1208,38 @@ class Panel(QFrame):
         btn = DockAppButton(app, self.theme, self)
         if icon_h is not None:
             btn.setFixedSize(icon_h, icon_h)
-        btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self.bridge.launch_app(e))
+        btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self._on_app_clicked(e))
         return btn
+
+    def _on_app_clicked(self, exec_name: str):
+        # Dismiss any dock preview popup immediately on app launch or activation
+        desktop = self.window()
+        try:
+            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+            if popup and popup.isVisible():
+                popup.hide()
+        except Exception:
+            pass
+        if hasattr(self, "app_buttons") and self.app_buttons:
+            for btn in list(self.app_buttons.values()):
+                if is_widget_valid(btn):
+                    try:
+                        btn._preview_visible = False
+                        btn.setDown(False)
+                        if hasattr(btn, "_show_timer"):
+                            btn._show_timer.stop()
+                        btn.update()
+                    except Exception:
+                        pass
+
+        base_exec = exec_name.split()[0] if exec_name else exec_name
+        if desktop and hasattr(desktop, "toggle_embedded_app"):
+            if desktop.toggle_embedded_app(base_exec):
+                return
+            if desktop.toggle_embedded_app(exec_name):
+                return
+        if desktop and hasattr(desktop, "bridge"):
+            desktop.bridge.launch_app(exec_name)
 
     def _pinned_ids(self):
         try:
@@ -1269,6 +1299,7 @@ class Panel(QFrame):
         btn._transient = True
         self.dock_layout.addWidget(btn)
         self.app_buttons[aid] = btn
+        btn.show()
         return btn
 
     def _remove_button(self, app_id: str) -> bool:
@@ -1276,13 +1307,22 @@ class Panel(QFrame):
         target_key = None
         for key, btn in list(getattr(self, "app_buttons", {}).items()):
             try:
-                if btn._matches_app(app_id):
+                if is_widget_valid(btn) and btn._matches_app(app_id):
                     target, target_key = btn, key
                     break
             except Exception:
                 continue
         if target is None:
             return False
+        try:
+            desktop = self.window()
+            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+            if popup is not None:
+                if getattr(popup, "_anchor_widget", None) == target:
+                    popup._anchor_widget = None
+                    popup.hide()
+        except Exception:
+            pass
         try:
             self.dock_layout.removeWidget(target)
             target.hide()
@@ -1299,6 +1339,9 @@ class Panel(QFrame):
         """Removes transient buttons that are neither pinned nor running."""
         for key, btn in list(getattr(self, "app_buttons", {}).items()):
             try:
+                if not is_widget_valid(btn):
+                    self.app_buttons.pop(key, None)
+                    continue
                 if (getattr(btn, "_transient", False)
                         and btn.instance_count == 0
                         and not self.is_pinned(btn.app.get("id", ""))):

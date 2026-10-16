@@ -1,4 +1,4 @@
-﻿/*
+/*
  * control.c â€” Runtime control interface for Arvit compositor.
  *
  * Provides a Unix domain socket at $XDG_RUNTIME_DIR/arvit.sock
@@ -359,7 +359,8 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 				 * listing them would give the dock a taskbar entry
 				 * for every open context menu. */
 				if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel
-						&& view->xdg_toplevel->popup) {
+						&& view->xdg_toplevel->base
+						&& view->xdg_toplevel->base->role == WLR_XDG_SURFACE_ROLE_POPUP) {
 					continue;
 				}
 				const char *title = "";
@@ -404,12 +405,13 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 					esc_app[j++] = app_id[i];
 				}
 				wlen = ctrl_appendf(out, sizeof(out), wlen,
-					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\",\"workspace\":%d,\"minimized\":%s,\"focused\":%s,\"maximized\":%s,\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
+					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\",\"workspace\":%d,\"minimized\":%s,\"focused\":%s,\"maximized\":%s,\"blur\":%s,\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
 					first ? "" : ",", (void *)view, esc_title, esc_app,
 					view->workspace,
 					view->minimized ? "true" : "false",
 					focused ? "true" : "false",
 					view->maximized ? "true" : "false",
+					view->blur_enabled ? "true" : "false",
 					view->x, view->y, vw, vh);
 				first = false;
 			}
@@ -530,6 +532,58 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		/* BEGINMOVE */
 		bool ok = move_begin(server, token);
 		ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
+		return;
+	}
+
+	/* BLUR:<token|id>:<0|1> | BLUR_ALL:<0|1> — Dynamic GPU compositor blur toggle */
+	if (strncmp(buf, "BLUR:", 5) == 0 || strncmp(buf, "BLUR_ALL:", 9) == 0) {
+		bool all = (strncmp(buf, "BLUR_ALL:", 9) == 0);
+		const char *rest = all ? (buf + 9) : (buf + 5);
+		int enabled = 1;
+		char token_or_id[128] = {0};
+		const char *colon = strrchr(rest, ':');
+		if (colon && !all) {
+			enabled = atoi(colon + 1);
+			size_t len = (size_t)(colon - rest);
+			if (len < sizeof(token_or_id)) {
+				memcpy(token_or_id, rest, len);
+				token_or_id[len] = '\0';
+			}
+		} else if (all) {
+			enabled = atoi(rest);
+			server->blur_all_views = (enabled != 0);
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		} else {
+			snprintf(token_or_id, sizeof(token_or_id), "%s", rest);
+		}
+
+		if (strcmp(token_or_id, "ALL") == 0 || strcmp(token_or_id, "GLOBAL") == 0) {
+			server->blur_all_views = (enabled != 0);
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		}
+
+		struct arvit_view *view = NULL;
+		void *target_ptr = NULL;
+		if (sscanf(token_or_id, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *v;
+			wl_list_for_each(v, &server->views, link) {
+				if ((void *)v == target_ptr && v->mapped) {
+					view = v;
+					break;
+				}
+			}
+		}
+		if (!view) {
+			view = move_lookup_token(server, token_or_id);
+		}
+		if (view) {
+			view_set_blur(view, enabled != 0);
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		}
+		ctrl_write(client_fd, "ERR\n", 4);
 		return;
 	}
 

@@ -27,15 +27,8 @@ uninstall-cursors: ## Cursor theme symlink'lerini kaldır
 preview: install-cursors ## Native (PySide6) masaüstü kabuğunu önizleme olarak başlat
 	$(PYTHON) src/vitre_shell/main.py
 
-preview-arvit: install-cursors ## Arvit kompozitorü + PySide6 shell'i başlat (Linux)
-	@if [ ! -f arvit/build/arvit ]; then \
-		echo "  Building arvit..."; \
-		$(PYTHON) scripts/build_arvit.py --build-only; \
-	fi
-	XCURSOR_THEME=vitre_dark XCURSOR_SIZE=28 WAYLAND_DISPLAY=wayland-0 \
-		$(PYTHON) src/vitre_shell/main.py & \
-	arvit/build/arvit -s /dev/null & \
-	wait
+preview-arvit: install-cursors ## Arvit kompozitorü + PySide6 shell'i iç içe (nested) başlat (Linux / WSLg)
+	./scripts/run_wsl_nested.sh
 
 preview-switcher: ## Alt+Tab pencere değiştirici ekranını test pencereleriyle doğrudan başlat
 	$(PYTHON) scripts/preview_switcher.py

@@ -15,7 +15,7 @@ from PySide6.QtCore import (
     QObject
 )
 from PySide6.QtGui import (
-    QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
+    QPixmap, QImage, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
     QPen, QBrush, QAction, QDrag
 )
 
@@ -32,6 +32,25 @@ from src.vitre_shell.components.common import (
 THUMB_RETRY_DELAYS_MS = (350, 700)
 
 
+def is_widget_valid(widget: Optional[QObject]) -> bool:
+    """Safely checks if a QObject/QWidget instance still exists on the C++ side."""
+    if widget is None:
+        return False
+    try:
+        import shiboken6
+        if not shiboken6.isValid(widget):
+            return False
+    except Exception:
+        pass
+    try:
+        _ = widget.parent()
+        return True
+    except RuntimeError:
+        return False
+    except Exception:
+        return False
+
+
 def _preview_pixmap(container):
     """Best available preview of a window: cached, live, or compositor PNG.
 
@@ -39,10 +58,14 @@ def _preview_pixmap(container):
     grabbed at all under Wayland, so their ``grab()`` asks arvit for a
     thumbnail instead. Callers must not assume the result is not None.
     """
-    cached = getattr(container, "_cached_preview_pixmap", None)
-    if cached is not None and not cached.isNull():
-        return cached
     try:
+        cached = getattr(container, "_cached_preview_pixmap", None)
+        if cached is not None:
+            if isinstance(cached, QImage):
+                cached = QPixmap.fromImage(cached)
+                container._cached_preview_pixmap = cached
+            if not cached.isNull() and cached.width() > 0 and cached.height() > 0:
+                return cached
         grab = getattr(container, "grab", None)
         if grab is None:
             return None
@@ -54,8 +77,11 @@ def _preview_pixmap(container):
             if not container.isVisible() or container.width() <= 0 or container.height() <= 0:
                 return None
         pm = grab()
-        if pm is not None and not pm.isNull():
-            return pm
+        if pm is not None:
+            if isinstance(pm, QImage):
+                pm = QPixmap.fromImage(pm)
+            if not pm.isNull() and pm.width() > 0 and pm.height() > 0:
+                return pm
     except Exception:
         return None
     return None
@@ -63,34 +89,52 @@ def _preview_pixmap(container):
 
 def _fit_thumbnail(pixmap, width: int, height: int):
     """Aspect-fill crop of `pixmap` into exactly width x height."""
-    if pixmap is None or pixmap.isNull() or pixmap.width() <= 0:
+    if pixmap is None:
         return None
-    scaled = pixmap.scaled(width, height, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-    return scaled.copy(
-        max(0, (scaled.width() - width) // 2),
-        max(0, (scaled.height() - height) // 2),
-        width, height,
-    )
+    try:
+        if isinstance(pixmap, QImage):
+            if pixmap.isNull() or pixmap.width() <= 0 or pixmap.height() <= 0:
+                return None
+            pixmap = QPixmap.fromImage(pixmap)
+        if pixmap.isNull() or pixmap.width() <= 0 or pixmap.height() <= 0:
+            return None
+        scaled = pixmap.scaled(width, height, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        if scaled.isNull() or scaled.width() <= 0 or scaled.height() <= 0:
+            return None
+        crop_w = min(width, scaled.width())
+        crop_h = min(height, scaled.height())
+        return scaled.copy(
+            max(0, (scaled.width() - crop_w) // 2),
+            max(0, (scaled.height() - crop_h) // 2),
+            crop_w, crop_h,
+        )
+    except Exception:
+        return None
 
 
 def load_window_thumbnail(win_id, width: int = 168, height: int = 104):
-    """Asks arvit for a window's own pixels, as a QPixmap or None.
+    """Asks arvit for a window's own pixels.
 
+    Decodes PNG as thread-safe QImage in worker threads, or QPixmap on GUI thread.
     A window maps before its first buffer reaches the compositor, so an empty
     answer is a normal state rather than a failure: the caller shows the app
     icon and asks again a moment later.
-
-    This blocks on both the compositor and the socket, so it must never be
-    called from the GUI thread — use `ThumbnailLoader.request`.
     """
     try:
         from src.vitre_shell.services.external_windows import external_windows_service
         data = external_windows_service.thumbnail(win_id, width=width, height=height)
         if not data:
             return None
-        pm = QPixmap()
-        if pm.loadFromData(data, "PNG") and not pm.isNull():
-            return pm
+        img = QImage()
+        if img.loadFromData(data, "PNG") and not img.isNull():
+            is_main = False
+            try:
+                is_main = (threading.current_thread() is threading.main_thread())
+            except Exception:
+                is_main = False
+            if is_main and QApplication.instance():
+                return QPixmap.fromImage(img)
+            return img
     except Exception:
         pass
     return None
@@ -125,15 +169,15 @@ class ThumbnailLoader(QObject):
             self._in_flight.add(key)
 
         def work():
-            pixmap = None
+            img = None
             try:
-                pixmap = load_window_thumbnail(key, width, height)
+                img = load_window_thumbnail(key, width, height)
             except Exception:
-                pixmap = None
+                img = None
             with self._lock:
                 self._in_flight.discard(key)
             try:
-                self.loaded.emit(key, pixmap)
+                self.loaded.emit(key, img)
             except Exception:
                 pass
 
@@ -164,9 +208,11 @@ class _PreviewCard(QFrame):
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setMouseTracking(True)
         self._hovered = False
+        self._connected_loader = False
         if str(getattr(container, "win_id", "") or ""):
             try:
                 thumbnail_loader().loaded.connect(self._on_thumbnail)
+                self._connected_loader = True
             except Exception:
                 pass
 
@@ -251,12 +297,26 @@ class _PreviewCard(QFrame):
         self._thumb_done = True
         self._thumb_retries = len(THUMB_RETRY_DELAYS_MS)
 
+    def cleanup(self):
+        self._thumb_done = True
+        if getattr(self, "_connected_loader", False):
+            try:
+                thumbnail_loader().loaded.disconnect(self._on_thumbnail)
+            except Exception:
+                pass
+            self._connected_loader = False
+
     def _schedule_retry(self):
+        if self._thumb_done:
+            return
         idx = self._thumb_retries
         if idx >= len(THUMB_RETRY_DELAYS_MS):
             return
         self._thumb_retries = idx + 1
-        QTimer.singleShot(THUMB_RETRY_DELAYS_MS[idx], self.refresh_thumbnail)
+        try:
+            QTimer.singleShot(THUMB_RETRY_DELAYS_MS[idx], self, self.refresh_thumbnail)
+        except Exception:
+            pass
 
     def refresh_thumbnail(self):
         """Fetches a preview, retrying while the window has no buffer yet.
@@ -265,22 +325,29 @@ class _PreviewCard(QFrame):
         thread; an embedded one is grabbed in-process, which is cheap enough
         to do inline.
         """
-        if self._thumb_done:
-            return
-        if self._win_id:
-            thumbnail_loader().request(self._win_id, 168, 104)
-            self._schedule_retry()
-            return
-        cropped = _fit_thumbnail(_preview_pixmap(self.container), 168, 104)
-        if cropped is not None:
-            self._show_preview(cropped)
-        else:
-            self._schedule_retry()
+        try:
+            if not self or not hasattr(self, "_win_id") or self._thumb_done:
+                return
+            if self._win_id:
+                thumbnail_loader().request(self._win_id, 168, 104)
+                self._schedule_retry()
+                return
+            cropped = _fit_thumbnail(_preview_pixmap(self.container), 168, 104)
+            if cropped is not None:
+                self._show_preview(cropped)
+            else:
+                self._schedule_retry()
+        except Exception:
+            pass
 
     def _on_thumbnail(self, win_id, pixmap):
         try:
+            if not self or not hasattr(self, "_win_id"):
+                return
             if str(win_id) != self._win_id or self._thumb_done or pixmap is None:
                 return
+            if isinstance(pixmap, QImage):
+                pixmap = QPixmap.fromImage(pixmap)
             cropped = _fit_thumbnail(pixmap, 168, 104)
             if cropped is not None:
                 self._show_preview(cropped)
@@ -298,6 +365,9 @@ class _PreviewCard(QFrame):
 
     def enterEvent(self, event):
         self._hovered = True
+        parent_popup = self.parentWidget()
+        if parent_popup and hasattr(parent_popup, "_hide_timer"):
+            parent_popup._hide_timer.stop()
         self.setStyleSheet(
             "#previewCard { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px; }"
         )
@@ -308,6 +378,9 @@ class _PreviewCard(QFrame):
         self.setStyleSheet(
             "#previewCard { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; }"
         )
+        parent_popup = self.parentWidget()
+        if parent_popup and hasattr(parent_popup, "schedule_hide"):
+            parent_popup.schedule_hide(300)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -338,6 +411,22 @@ class WindowPreviewPopup(QFrame):
         self._layout.setSpacing(8)
         self.hide()
 
+    @property
+    def anchor_widget(self) -> Optional[QWidget]:
+        if self._anchor_widget is not None and is_widget_valid(self._anchor_widget):
+            return self._anchor_widget
+        self._anchor_widget = None
+        return None
+
+    def _safe_reset_anchor(self, widget: Optional[QWidget]):
+        if widget is not None and is_widget_valid(widget):
+            try:
+                if hasattr(widget, "_preview_visible"):
+                    widget._preview_visible = False
+                widget.update()
+            except Exception:
+                pass
+
     def show_previews(self, windows, anchor: Union[QWidget, QPoint]):
         self._hide_timer.stop()
 
@@ -349,18 +438,27 @@ class WindowPreviewPopup(QFrame):
             pass
         QToolTip.hideText()
 
-        if self._anchor_widget and self._anchor_widget != anchor:
-            if hasattr(self._anchor_widget, "_preview_visible"):
-                self._anchor_widget._preview_visible = False
+        prev_anchor = self.anchor_widget
+        if prev_anchor is not None and prev_anchor != anchor:
+            self._safe_reset_anchor(prev_anchor)
 
-        if isinstance(anchor, QWidget):
+        if isinstance(anchor, QWidget) and is_widget_valid(anchor):
             self._anchor_widget = anchor
-            if hasattr(self._anchor_widget, "_preview_visible"):
-                self._anchor_widget._preview_visible = True
+            try:
+                if hasattr(self._anchor_widget, "_preview_visible"):
+                    self._anchor_widget._preview_visible = True
+                self._anchor_widget.update()
+            except Exception:
+                pass
         else:
             self._anchor_widget = None
 
         for c in self._cards:
+            if hasattr(c, "cleanup"):
+                try:
+                    c.cleanup()
+                except Exception:
+                    pass
             c.hide()
             c.setParent(None)
             c.deleteLater()
@@ -369,6 +467,11 @@ class WindowPreviewPopup(QFrame):
             child = self._layout.takeAt(0)
             w = child.widget()
             if w:
+                if hasattr(w, "cleanup"):
+                    try:
+                        w.cleanup()
+                    except Exception:
+                        pass
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
@@ -390,9 +493,10 @@ class WindowPreviewPopup(QFrame):
         self.setFixedSize(pop_w, pop_h)
         self._layout.activate()
 
-        desktop = self.parent() or (self._anchor_widget.window() if self._anchor_widget else None)
+        anchor_w = self.anchor_widget
+        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
 
-        if isinstance(anchor, QWidget) and desktop:
+        if isinstance(anchor, QWidget) and is_widget_valid(anchor) and desktop:
             btn_pos = anchor.mapTo(desktop, QPoint(0, 0))
             icon_center_x = btn_pos.x() + anchor.width() // 2
             icon_top_y = btn_pos.y()
@@ -419,25 +523,43 @@ class WindowPreviewPopup(QFrame):
                 px = max(margin, min(px, desktop.width() - pop_w - margin))
                 py = max(margin, min(py, desktop.height() - pop_h - margin))
             self.move(int(px), int(py))
-        elif self._anchor_widget:
-            g_pos = self._anchor_widget.mapToGlobal(QPoint(self._anchor_widget.width() // 2, 0))
-            px = g_pos.x() - pop_w // 2
-            py = g_pos.y() - pop_h - 8
-            self.move(int(px), int(py))
+        elif anchor_w:
+            try:
+                g_pos = anchor_w.mapToGlobal(QPoint(anchor_w.width() // 2, 0))
+                px = g_pos.x() - pop_w // 2
+                py = g_pos.y() - pop_h - 8
+                self.move(int(px), int(py))
+            except Exception:
+                pass
 
         self.show()
         self.raise_()
         self.update()
 
     def _on_card_closed(self, container):
-        desktop = self.parent() or (self._anchor_widget.window() if self._anchor_widget else None)
-        if desktop and hasattr(desktop, "window_manager") and self._anchor_widget:
-            remaining = [
-                c for c in desktop.window_manager.containers
-                if c != container and hasattr(self._anchor_widget, "_matches_app") and self._anchor_widget._matches_app(c.app_id or "")
-            ]
+        anchor_w = self.anchor_widget
+        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
+        if desktop and anchor_w:
+            remaining = []
+            if hasattr(desktop, "window_manager") and hasattr(desktop.window_manager, "containers"):
+                remaining.extend([
+                    c for c in desktop.window_manager.containers
+                    if c != container and hasattr(anchor_w, "_matches_app") and anchor_w._matches_app(c.app_id or "")
+                ])
+            try:
+                from src.vitre_shell.services.external_windows import external_windows_service
+                active_ws = getattr(desktop.window_manager, "active_workspace", 0) if hasattr(desktop, "window_manager") else 0
+                for w in external_windows_service.snapshot():
+                    if getattr(w, "win_id", "") == getattr(container, "win_id", ""):
+                        continue
+                    if getattr(w, "workspace", 0) != active_ws and not getattr(w, "minimized", False):
+                        continue
+                    if hasattr(anchor_w, "_matches_app") and anchor_w._matches_app(getattr(w, "app_id", "") or ""):
+                        remaining.append(w)
+            except Exception:
+                pass
             if remaining:
-                self.show_previews(remaining, self._anchor_widget)
+                self.show_previews(remaining, anchor_w)
                 return
         self.hide()
 
@@ -450,7 +572,7 @@ class WindowPreviewPopup(QFrame):
         super().enterEvent(event)
 
     def leaveEvent(self, event):
-        self.schedule_hide(250)
+        self.schedule_hide(300)
         super().leaveEvent(event)
 
     def schedule_hide(self, delay_ms: int = 300):
@@ -459,17 +581,36 @@ class WindowPreviewPopup(QFrame):
     def _check_hide(self):
         if not self.isVisible():
             return
-        if self.underMouse():
-            return
-        if self._anchor_widget is not None and self._anchor_widget.underMouse():
-            return
+        try:
+            if self.underMouse():
+                return
+        except Exception:
+            pass
+        for c in getattr(self, "_cards", []):
+            try:
+                if c and is_widget_valid(c) and c.underMouse():
+                    return
+            except Exception:
+                pass
+        anchor_w = self.anchor_widget
+        if anchor_w is not None:
+            try:
+                if anchor_w.underMouse():
+                    return
+            except Exception:
+                pass
         self.hide()
-        if self._anchor_widget and hasattr(self._anchor_widget, "_preview_visible"):
-            self._anchor_widget._preview_visible = False
 
     def hideEvent(self, event):
-        if self._anchor_widget and hasattr(self._anchor_widget, "_preview_visible"):
-            self._anchor_widget._preview_visible = False
+        anchor_w = self._anchor_widget
+        self._anchor_widget = None
+        self._safe_reset_anchor(anchor_w)
+        for c in getattr(self, "_cards", []):
+            if hasattr(c, "cleanup"):
+                try:
+                    c.cleanup()
+                except Exception:
+                    pass
         # The shell was raised to draw this popup; drop it again now that the
         # popup is gone, otherwise the applications stay hidden.
         try:
@@ -519,6 +660,10 @@ class DockAppButton(QPushButton):
         self._drag_start_pos = None
         self._preview_popup = None
         self._preview_visible = False
+        self._show_timer = QTimer(self)
+        self._show_timer.setSingleShot(True)
+        self._show_timer.setInterval(180)
+        self._show_timer.timeout.connect(self._on_show_timer)
         self.update_icon(icon_size)
 
     def update_icon(self, size: Optional[int] = None):
@@ -551,28 +696,66 @@ class DockAppButton(QPushButton):
     def event(self, event):
         if event.type() == QEvent.ToolTip:
             # If app has running windows or preview is visible, do not show native tooltip
-            if self.instance_count > 0 or getattr(self, "_preview_visible", False):
+            if getattr(self, "instance_count", 0) > 0 or getattr(self, "_preview_visible", False):
                 event.accept()
                 return True
-            desktop = self.window()
-            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
-            if popup and popup.isVisible():
-                if getattr(popup, "_anchor_widget", None) == self:
-                    event.accept()
-                    return True
+            try:
+                desktop = self.window()
+                popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+                if popup and popup.isVisible():
+                    anchor = getattr(popup, "anchor_widget", None)
+                    if anchor is not None and is_widget_valid(anchor) and anchor == self:
+                        event.accept()
+                        return True
+            except Exception:
+                pass
         return super().event(event)
 
     def enterEvent(self, event):
-        if self.instance_count > 0:
-            self._show_window_preview()
-        else:
+        try:
             desktop = self.window()
-            popup = getattr(desktop, "_dock_preview_popup", None)
-            if popup and popup.isVisible():
-                popup.hide()
+            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+
+            if getattr(self, "instance_count", 0) > 0:
+                if popup and popup.isVisible():
+                    # Already browsing previews on dock: switch immediately with no delay
+                    if hasattr(self, "_show_timer"):
+                        self._show_timer.stop()
+                    self._show_window_preview()
+                else:
+                    # Brief hover delay prevents flickering when moving across the dock
+                    if hasattr(self, "_show_timer"):
+                        self._show_timer.start(180)
+            else:
+                if hasattr(self, "_show_timer"):
+                    self._show_timer.stop()
+                if popup and popup.isVisible():
+                    # Smooth grace period when moving across non-running icons
+                    popup.schedule_hide(180)
+        except Exception:
+            pass
         super().enterEvent(event)
 
+    def _on_show_timer(self):
+        try:
+            if not is_widget_valid(self):
+                return
+            if self.underMouse() and getattr(self, "instance_count", 0) > 0:
+                self._show_window_preview()
+        except Exception:
+            pass
+
     def leaveEvent(self, event):
+        if hasattr(self, "_show_timer"):
+            try:
+                self._show_timer.stop()
+            except Exception:
+                pass
+        try:
+            self.setDown(False)
+            self.update()
+        except Exception:
+            pass
         self._schedule_hide_preview()
         super().leaveEvent(event)
 
@@ -592,6 +775,8 @@ class DockAppButton(QPushButton):
         )
 
     def _show_window_preview(self):
+        if not is_widget_valid(self):
+            return
         # Hide any existing tooltip bubble immediately
         try:
             from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
@@ -617,7 +802,7 @@ class DockAppButton(QPushButton):
         try:
             from src.vitre_shell.services.external_windows import external_windows_service
             for w in external_windows_service.snapshot():
-                if getattr(w, "workspace", 0) != active_ws:
+                if getattr(w, "workspace", 0) != active_ws and not getattr(w, "minimized", False):
                     continue
                 if self._matches_app(getattr(w, "app_id", "") or ""):
                     matched_external.append(w)
@@ -637,7 +822,7 @@ class DockAppButton(QPushButton):
 
         # Shared popup per desktop instance
         popup = getattr(desktop, "_dock_preview_popup", None)
-        if popup is None:
+        if popup is None or not is_widget_valid(popup):
             popup = WindowPreviewPopup(self.theme, desktop)
             desktop._dock_preview_popup = popup
 
@@ -647,17 +832,6 @@ class DockAppButton(QPushButton):
             popup._click_connected = True
         self._preview_popup.show_previews(windows, self)
         self._preview_visible = True
-        # The popup is a child widget of the desktop surface, which the
-        # compositor keeps under the application windows: raise the shell
-        # while the preview is up. PEEK mode, not MENU: the applications
-        # stay exactly where they are and the cards are drawn over them.
-        requester = getattr(desktop, "push_shell_overlay", None)
-        if callable(requester):
-            try:
-                from src.vitre_shell.services.external_windows import OVERLAY_PEEK
-            except Exception:
-                OVERLAY_PEEK = 2
-            requester("dock-preview", OVERLAY_PEEK)
 
     def _schedule_hide_preview(self):
         if self._preview_popup is not None:
@@ -707,16 +881,38 @@ class DockAppButton(QPushButton):
         return exec_name.split()[0] if exec_name else exec_name
 
     def mousePressEvent(self, event):
+        # Dismiss any open preview popup immediately when clicking any dock button
+        if hasattr(self, "_show_timer"):
+            try:
+                self._show_timer.stop()
+            except Exception:
+                pass
+        try:
+            desktop = self.window()
+            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+            if popup and popup.isVisible():
+                popup.hide()
+        except Exception:
+            pass
+        if hasattr(self, "_preview_visible"):
+            self._preview_visible = False
+
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            self.update()
+            try:
+                self.update()
+            except Exception:
+                pass
         elif event.button() == Qt.MiddleButton:
-            desktop = self.window()
-            exec_name = self.app.get("exec", "")
-            if hasattr(desktop, "open_embedded_app"):
-                desktop.open_embedded_app(exec_name)
-            elif hasattr(desktop, "bridge"):
-                desktop.bridge.launch_app(exec_name)
+            try:
+                desktop = self.window()
+                exec_name = self.app.get("exec", "")
+                if hasattr(desktop, "open_embedded_app"):
+                    desktop.open_embedded_app(exec_name)
+                elif hasattr(desktop, "bridge"):
+                    desktop.bridge.launch_app(exec_name)
+            except Exception:
+                pass
             event.accept()
             return
         super().mousePressEvent(event)
@@ -739,8 +935,11 @@ class DockAppButton(QPushButton):
                 pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
                 drag.setPixmap(pix)
                 drag.setHotSpot(hotspot)
-                self.setDown(False)
-                self.update()
+                try:
+                    self.setDown(False)
+                    self.update()
+                except Exception:
+                    pass
                 drag.exec(Qt.CopyAction | Qt.MoveAction)
                 self._drag_start_pos = None
                 return
@@ -748,7 +947,11 @@ class DockAppButton(QPushButton):
 
     def mouseReleaseEvent(self, event):
         self._drag_start_pos = None
-        self.update()
+        try:
+            self.setDown(False)
+            self.update()
+        except Exception:
+            pass
         super().mouseReleaseEvent(event)
 
     def _owning_dock(self):
@@ -967,8 +1170,26 @@ class Dock(QFrame):
             self.main_layout.setStretch(2, 0)
 
     def _on_app_clicked(self, exec_name: str):
-        base_exec = exec_name.split()[0] if exec_name else exec_name
+        # Dismiss any dock preview popup immediately on app launch or activation
         desktop = self.window()
+        try:
+            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+            if popup and popup.isVisible():
+                popup.hide()
+        except Exception:
+            pass
+        for btn in list(self.app_buttons.values()):
+            if is_widget_valid(btn):
+                try:
+                    btn._preview_visible = False
+                    btn.setDown(False)
+                    if hasattr(btn, "_show_timer"):
+                        btn._show_timer.stop()
+                    btn.update()
+                except Exception:
+                    pass
+
+        base_exec = exec_name.split()[0] if exec_name else exec_name
         if desktop and hasattr(desktop, "toggle_embedded_app"):
             if desktop.toggle_embedded_app(base_exec):
                 return
@@ -979,18 +1200,26 @@ class Dock(QFrame):
 
     def update_active_app(self, app_id):
         if not app_id:
-            for btn in self.app_buttons.values():
-                btn.set_active_app(False)
+            for btn in list(self.app_buttons.values()):
+                if is_widget_valid(btn):
+                    try:
+                        btn.set_active_app(False)
+                    except Exception:
+                        pass
             return
         aid = app_id.lower()
-        for btn_id, btn in self.app_buttons.items():
-            bid = btn_id.lower()
-            match = (bid in aid or aid in bid or
-                     ("terminal" in bid and "terminal" in aid) or
-                     ("files" in bid and "files" in aid) or
-                     ("settings" in bid and "settings" in aid) or
-                     ("store" in bid and "store" in aid))
-            btn.set_active_app(match)
+        for btn_id, btn in list(self.app_buttons.items()):
+            if is_widget_valid(btn):
+                try:
+                    bid = btn_id.lower()
+                    match = (bid in aid or aid in bid or
+                             ("terminal" in bid and "terminal" in aid) or
+                             ("files" in bid and "files" in aid) or
+                             ("settings" in bid and "settings" in aid) or
+                             ("store" in bid and "store" in aid))
+                    btn.set_active_app(match)
+                except Exception:
+                    pass
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat("application/x-vitre-shortcut"):
@@ -1145,6 +1374,7 @@ class Dock(QFrame):
         btn.clicked.connect(lambda _=False, e=app_dict.get("exec", ""): self._on_app_clicked(e))
         self.dock_layout.addWidget(btn)
         self.app_buttons[aid] = btn
+        btn.show()
         self._request_parent_relayout()
         return btn
 
@@ -1153,13 +1383,22 @@ class Dock(QFrame):
         target_key = None
         for key, btn in list(self.app_buttons.items()):
             try:
-                if btn._matches_app(app_id):
+                if is_widget_valid(btn) and btn._matches_app(app_id):
                     target, target_key = btn, key
                     break
             except Exception:
                 continue
         if target is None:
             return False
+        try:
+            desktop = self.window()
+            popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+            if popup is not None:
+                if getattr(popup, "_anchor_widget", None) == target:
+                    popup._anchor_widget = None
+                    popup.hide()
+        except Exception:
+            pass
         try:
             self.dock_layout.removeWidget(target)
             target.hide()
@@ -1178,6 +1417,10 @@ class Dock(QFrame):
         removed = False
         for key, btn in list(self.app_buttons.items()):
             try:
+                if not is_widget_valid(btn):
+                    self.app_buttons.pop(key, None)
+                    removed = True
+                    continue
                 if (getattr(btn, "_transient", False)
                         and btn.instance_count == 0
                         and not self.is_pinned(btn.app.get("id", ""))):

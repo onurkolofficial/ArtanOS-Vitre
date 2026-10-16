@@ -20,6 +20,26 @@
 #include "arvit.h"
 #include <stdlib.h>
 #include <string.h>
+#if defined(__has_include)
+#if __has_include(<drm_fourcc.h>)
+#include <drm_fourcc.h>
+#elif __has_include(<libdrm/drm_fourcc.h>)
+#include <libdrm/drm_fourcc.h>
+#endif
+#endif
+
+#ifndef DRM_FORMAT_ARGB8888
+#define DRM_FORMAT_ARGB8888 0x34325241
+#endif
+#ifndef DRM_FORMAT_XRGB8888
+#define DRM_FORMAT_XRGB8888 0x34325258
+#endif
+#ifndef DRM_FORMAT_ABGR8888
+#define DRM_FORMAT_ABGR8888 0x34324241
+#endif
+#ifndef DRM_FORMAT_XBGR8888
+#define DRM_FORMAT_XBGR8888 0x34324258
+#endif
 
 /* ------------------------------------------------------------------ */
 /* PNG encoding                                                        */
@@ -226,20 +246,22 @@ uint8_t *thumb_encode_png_rgba(const uint8_t *rgba, uint32_t w, uint32_t h,
  */
 static void pixel_to_rgba(uint32_t px, uint32_t format, uint8_t *out) {
 	switch (format) {
+	case DRM_FORMAT_ARGB8888:
+	case DRM_FORMAT_XRGB8888:
 	case WL_SHM_FORMAT_ARGB8888:
 	case WL_SHM_FORMAT_XRGB8888:
 		out[0] = (uint8_t)(px >> 16);
 		out[1] = (uint8_t)(px >> 8);
 		out[2] = (uint8_t)px;
-		out[3] = (format == WL_SHM_FORMAT_ARGB8888) ?
+		out[3] = (format == DRM_FORMAT_ARGB8888 || format == WL_SHM_FORMAT_ARGB8888) ?
 			(uint8_t)(px >> 24) : 0xff;
 		return;
-	case WL_SHM_FORMAT_ABGR8888:
-	case WL_SHM_FORMAT_XBGR8888:
+	case DRM_FORMAT_ABGR8888:
+	case DRM_FORMAT_XBGR8888:
 		out[0] = (uint8_t)(px & 0xff);
 		out[1] = (uint8_t)((px >> 8) & 0xff);
 		out[2] = (uint8_t)((px >> 16) & 0xff);
-		out[3] = (format == WL_SHM_FORMAT_ABGR8888) ?
+		out[3] = (format == DRM_FORMAT_ABGR8888) ?
 			(uint8_t)(px >> 24) : 0xff;
 		return;
 	default:
@@ -347,12 +369,15 @@ uint8_t *thumb_capture(struct arvit_server *server, struct arvit_view *view,
 	if ((uint64_t)sw * (uint64_t)sh > max_pixels) {
 		wlr_log(WLR_DEBUG, "thumb: view %p is too large to read back "
 			"(%ux%u)", (void *)view, sw, sh);
-		wlr_texture_destroy(tex);
 		return NULL;
 	}
 
 	if (sw > 0 && sh > 0 &&
-			(format == WL_SHM_FORMAT_ARGB8888 ||
+			(format == DRM_FORMAT_ARGB8888 ||
+			 format == DRM_FORMAT_XRGB8888 ||
+			 format == DRM_FORMAT_ABGR8888 ||
+			 format == DRM_FORMAT_XBGR8888 ||
+			 format == WL_SHM_FORMAT_ARGB8888 ||
 			 format == WL_SHM_FORMAT_XRGB8888 ||
 			 format == WL_SHM_FORMAT_ABGR8888 ||
 			 format == WL_SHM_FORMAT_XBGR8888)) {
@@ -376,7 +401,6 @@ uint8_t *thumb_capture(struct arvit_server *server, struct arvit_view *view,
 			"(%ux%u fmt %s)", (void *)view, sw, sh,
 			format == 0 ? "none" : "unsupported");
 	}
-	wlr_texture_destroy(tex);
 
 	if (raw == NULL) {
 		return NULL;

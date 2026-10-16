@@ -1,4 +1,4 @@
-﻿/*
+/*
  * input.c â€” Keyboard, pointer, cursor, and seat handling.
  */
 #include "arvit.h"
@@ -235,7 +235,30 @@ static bool view_at(struct arvit_view *view, double lx, double ly,
 static struct arvit_view *desktop_view_at(struct arvit_server *server,
 		double lx, double ly, struct wlr_surface **surface,
 		double *sx, double *sy) {
+	/* Check if desktop has an active popup (e.g. dock context menu, preview)
+	 * at this position. Shell popups must take priority over client windows. */
+	struct arvit_view *desktop = NULL;
 	struct arvit_view *view;
+	wl_list_for_each(view, &server->views, link) {
+		if (view->mapped && view_is_desktop(view)) {
+			desktop = view;
+			break;
+		}
+	}
+	if (desktop && desktop->type == ARVIT_VIEW_XDG && desktop->xdg_toplevel && desktop->xdg_toplevel->base) {
+		double view_sx = lx - desktop->x;
+		double view_sy = ly - desktop->y;
+		double _sx, _sy;
+		struct wlr_surface *_surf = wlr_xdg_surface_surface_at(
+			desktop->xdg_toplevel->base, view_sx, view_sy, &_sx, &_sy);
+		if (_surf && _surf != view_surface(desktop)) {
+			if (sx) *sx = _sx;
+			if (sy) *sy = _sy;
+			if (surface) *surface = _surf;
+			return desktop;
+		}
+	}
+
 	wl_list_for_each(view, &server->views, link) {
 		/* Hit-testing bypasses the scene graph, so views hidden on
 		 * another workspace must be skipped explicitly. */

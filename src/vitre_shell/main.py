@@ -272,6 +272,19 @@ class Desktop(QWidget):
         except Exception as _e:
             self.mail_tray_service = None
 
+        # Align initial workspace with compositor if available
+        try:
+            from src.vitre_shell.services.workspace_service import workspace_service
+            if workspace_service.available():
+                comp_ws = workspace_service.active()
+                if comp_ws is not None:
+                    self.window_manager.active_workspace = comp_ws
+                    workspace_service.sync_to(comp_ws)
+                else:
+                    workspace_service.set_active(self.window_manager.active_workspace)
+        except Exception:
+            pass
+
         # Sync top panel workspace index
         if self.top_panel and hasattr(self.top_panel, "workspaces") and self.top_panel.workspaces:
             self.top_panel.workspaces.set_active_index(self.window_manager.active_workspace)
@@ -857,9 +870,6 @@ class Desktop(QWidget):
         """True while any full-screen-ish shell surface is on screen."""
         ws = getattr(self, "window_switcher", None)
         if ws is not None and ws.isVisible():
-            return True
-        popup = getattr(self, "_dock_preview_popup", None)
-        if popup is not None and popup.isVisible():
             return True
         for name in ("launcher", "tray_flyout", "quick_settings",
                      "calendar", "notif_center"):
@@ -2322,13 +2332,22 @@ class Desktop(QWidget):
         wl = (app_id or "").strip().lower()
         if not wl:
             return []
+        wl_clean = wl.replace(".desktop", "").replace("org.gnome.", "")
         out = []
         for w in self._external_windows(fresh=True):
             cand = " ".join(filter(None, (
                 (getattr(w, "app_id", "") or "").lower(),
                 (getattr(w, "title", "") or "").lower(),
             )))
-            if wl in cand or cand.split(" ")[0] in wl:
+            cand_clean = cand.replace(".desktop", "").replace("org.gnome.", "")
+            if (wl_clean in cand_clean or cand_clean.split(" ")[0] in wl_clean or
+                ("terminal" in wl_clean and "terminal" in cand_clean) or
+                ("files" in wl_clean and "files" in cand_clean) or
+                ("settings" in wl_clean and "settings" in cand_clean) or
+                ("store" in wl_clean and "store" in cand_clean) or
+                ("calculator" in wl_clean and "calculator" in cand_clean) or
+                ("debinstaller" in wl_clean and "debinstaller" in cand_clean) or
+                ("sysman" in wl_clean and "sysman" in cand_clean)):
                 out.append(w)
         return out
 
@@ -2574,7 +2593,7 @@ class Desktop(QWidget):
             ext_windows = self._external_windows(fresh=fresh)
             active_ws = getattr(self.window_manager, "active_workspace", 0)
             for w in ext_windows:
-                if getattr(w, "workspace", 0) != active_ws:
+                if getattr(w, "workspace", 0) != active_ws and not getattr(w, "minimized", False):
                     continue
                 key = (getattr(w, "app_id", "") or getattr(w, "title", "") or "").lower()
                 # Button lookups are substring matches, so a one- or two-letter
@@ -2870,6 +2889,24 @@ class Desktop(QWidget):
     def changeEvent(self, event):
         super().changeEvent(event)
         self.lower()
+        if event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowDeactivate):
+            try:
+                popup = getattr(self, "_dock_preview_popup", None)
+                if popup and popup.isVisible():
+                    popup.hide()
+            except Exception:
+                pass
+            for host in (getattr(self, "dock", None), getattr(self, "bottom_panel", None)):
+                if host and hasattr(host, "app_buttons") and host.app_buttons:
+                    for btn in list(host.app_buttons.values()):
+                        try:
+                            btn.setDown(False)
+                            btn._preview_visible = False
+                            if hasattr(btn, "_show_timer"):
+                                btn._show_timer.stop()
+                            btn.update()
+                        except Exception:
+                            pass
 
     def focusInEvent(self, event):
         super().focusInEvent(event)
@@ -2937,8 +2974,25 @@ class Desktop(QWidget):
                     event.accept()
                     return
 
-        # 5. Empty Desktop click: hide flyouts, close launcher and clear window focus
+        # 5. Empty Desktop click: hide flyouts, close launcher, clear preview popup and window focus
         self._hide_flyouts_and_launcher()
+        try:
+            popup = getattr(self, "_dock_preview_popup", None)
+            if popup and popup.isVisible():
+                popup.hide()
+        except Exception:
+            pass
+        for host in (getattr(self, "dock", None), getattr(self, "bottom_panel", None)):
+            if host and hasattr(host, "app_buttons") and host.app_buttons:
+                for btn in list(host.app_buttons.values()):
+                    try:
+                        btn.setDown(False)
+                        btn._preview_visible = False
+                        if hasattr(btn, "_show_timer"):
+                            btn._show_timer.stop()
+                        btn.update()
+                    except Exception:
+                        pass
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.clear_active_focus()
 

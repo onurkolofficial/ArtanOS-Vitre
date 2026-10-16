@@ -92,6 +92,7 @@ def begin_move() -> bool:
 
 def position() -> Optional[Tuple[int, int]]:
     """Current compositor-side position of this window."""
+    global _last_position
     tok = token()
     if not tok:
         return None
@@ -120,6 +121,29 @@ def position_offset() -> Tuple[int, int]:
     return _last_position or (0, 0)
 
 
+def set_compositor_blur(enabled: bool = True, token_or_id: Optional[str] = None) -> bool:
+    """Asks the compositor to enable or disable GPU hardware background blur for this window."""
+    tok = token_or_id or token()
+    if not tok:
+        return False
+    val = "1" if enabled else "0"
+    return _send(f"BLUR:{tok}:{val}\n") == "OK"
+
+
+def set_global_blur(enabled: bool = True) -> bool:
+    """Asks the compositor to enable or disable GPU blur for all application windows."""
+    val = "1" if enabled else "0"
+    return _send(f"BLUR_ALL:{val}\n") == "OK"
+
+
+def is_compositor_blur_supported() -> bool:
+    """Checks whether the compositor socket is reachable."""
+    path = socket_path()
+    if not os.path.exists(path):
+        return False
+    return _send("PING\n") == "PONG"
+
+
 # --- title bar integration -------------------------------------
 
 class _DragController:
@@ -144,6 +168,8 @@ class _DragController:
         self._start_timer()
 
     def stop(self):
+        if not self.dragging:
+            return
         self.dragging = False
         self._stop_timer()
         refresh_position()
@@ -198,6 +224,25 @@ class _DragController:
         return True
 
 
+def _find_window(widget):
+    if widget is None:
+        return None
+    try:
+        from PySide6.QtWidgets import QWidget
+        w = QWidget.window(widget)
+        if w is not None:
+            return w
+    except Exception:
+        pass
+    attr = getattr(widget, "window", None)
+    if callable(attr):
+        try:
+            return attr()
+        except Exception:
+            return None
+    return attr
+
+
 def install_titlebar_drag(widget):
     """Makes `widget` drag its window by asking the compositor.
 
@@ -225,17 +270,27 @@ def install_titlebar_drag(widget):
         def eventFilter(self, obj, event):
             etype = event.type()
             if etype == QEvent.Type.MouseButtonPress:
-                if controller.handle_press(event):
+                if obj == widget and controller.handle_press(event):
                     return True
             elif etype == QEvent.Type.MouseButtonRelease:
-                if controller.handle_release(event):
+                if controller.dragging:
+                    controller.stop()
                     return True
+            elif etype in (QEvent.Type.WindowDeactivate, QEvent.Type.FocusOut, QEvent.Type.Leave):
+                if controller.dragging:
+                    controller.stop()
             elif etype == QEvent.Type.MouseMove and controller.dragging:
                 return True
             return False
 
     filt = _Filter(widget)
     widget.installEventFilter(filt)
+    win = _find_window(widget)
+    if win is not None and win is not widget:
+        try:
+            win.installEventFilter(filt)
+        except Exception:
+            pass
 
     original_press = widget.mousePressEvent
     original_release = widget.mouseReleaseEvent
@@ -289,7 +344,7 @@ def _adopt_position(widget, pos) -> None:
     repaint would leave freshly drawn areas at the new position next to
     stale ones drawn at the old one, which reads as the blur smearing.
     """
-    win = getattr(widget, "window", lambda: None)()
+    win = _find_window(widget)
     if win is None:
         return
     hook = getattr(win, "_frosted_set_backdrop_pos", None)

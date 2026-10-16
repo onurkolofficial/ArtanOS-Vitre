@@ -497,6 +497,8 @@ class TestVitreSettings(unittest.TestCase):
 
     def test_about_view_ai_notice(self):
         """Tests that AboutView renders the AI Notice card properly."""
+        from src.vitre_shell.i18n import set_language
+        set_language("tr")
         about = AboutView(theme=self.window.theme)
         self.assertIsNotNone(about)
         self.assertEqual(about.sec_ai.text(), "Yapay Zeka")

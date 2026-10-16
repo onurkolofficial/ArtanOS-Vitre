@@ -120,7 +120,7 @@ class WorkspaceService:
             idx = int(external_windows_service.get_workspace_state().get("active", 0))
         except Exception:
             return None
-        changed = self._active is not None and idx != self._active
+        changed = (self._active is None) or (idx != self._active)
         self._active = idx
         return idx if changed else None
 

@@ -50,161 +50,10 @@ RESIZE_MARGIN = 8
 
 
 # --------------------------------------------------------------------------- #
-# Wallpaper Frosted Glass Blur Cache & Provider
+# Frosted Glass Blur & Styling Notes:
+# Background blur is handled natively by FrostedGlassMixin on SettingsWindow,
+# which samples SharedBlurProvider using compositor-reported coordinates.
 # --------------------------------------------------------------------------- #
-class WallpaperBlurCache:
-    """
-    Caches and generates Gaussian-blurred frosted glass backdrop pixmaps
-    matching the active desktop wallpaper and display dimensions.
-    """
-    _instance = None
-
-    def __init__(self):
-        self._cached_path = None
-        self._cached_screen_size = None
-        self._cached_pixmap = None
-
-    @classmethod
-    def get_instance(cls):
-        if cls._instance is None:
-            cls._instance = WallpaperBlurCache()
-        return cls._instance
-
-    def invalidate(self):
-        self._cached_path = None
-        self._cached_screen_size = None
-        self._cached_pixmap = None
-
-    def _resolve_wsl_wallpaper_path(self, path: str) -> str:
-        """WSL'de C:\\ yolunu /mnt/c/ yoluna çevir — yoksa orijinali döndür."""
-        if not path:
-            return path
-        p = Path(path)
-        if p.exists():
-            return str(p)
-        try:
-            import re
-            m = re.match(r"^([A-Za-z]):[\\/](.*)", path)
-            if m:
-                drive = m.group(1).lower()
-                rest = m.group(2).replace("\\", "/")
-                wsl_path = f"/mnt/{drive}/{rest}"
-                if Path(wsl_path).exists():
-                    return wsl_path
-            alt = path.replace("\\", "/")
-            if Path(alt).exists():
-                return alt
-            # wallpaper_service listesinden isimle eşleştir
-            for w in wallpaper_service.wallpapers:
-                if w["name"] == Path(path).name and Path(w["path"]).exists():
-                    return w["path"]
-        except Exception:
-            pass
-        return path
-
-    def get_blurred_wallpaper(self, screen_size: QSize, blur_radius: int = 64) -> QPixmap:
-        """
-        Deepin tarzı güçlü Gaussian bulanıklık — canlı, doygun ve pürüzsüz.
-        Önceki 32px radius yerine 64px ve 8x downscale ile daha yumuşak ve net
-        frosted-glass efekti üretir; tüm altyapı (panel/menü/pencere) buna geçebilir.
-        WSL'de yol dönüşümü de yapılır.
-        """
-        # Fast path: Use pre-rendered SharedBlurProvider blurred wallpaper if available
-        try:
-            shared_pm = SharedBlurProvider.get_blurred_pixmap()
-            if shared_pm and not shared_pm.isNull():
-                if (
-                    self._cached_pixmap is not None
-                    and not self._cached_pixmap.isNull()
-                    and self._cached_screen_size == screen_size
-                ):
-                    return self._cached_pixmap
-                w = max(screen_size.width(), 320)
-                h = max(screen_size.height(), 240)
-                scaled = shared_pm.scaled(QSize(w, h), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-                crop_x = max(0, (scaled.width() - w) // 2)
-                crop_y = max(0, (scaled.height() - h) // 2)
-                self._cached_pixmap = scaled.copy(crop_x, crop_y, w, h)
-                self._cached_path = "shared_blur_cache"
-                self._cached_screen_size = screen_size
-                return self._cached_pixmap
-        except Exception:
-            pass
-
-        current_path = self._resolve_wsl_wallpaper_path(wallpaper_service.current_wallpaper)
-        if not current_path or not Path(current_path).exists():
-            # Son çare: wallpaper_service listesinden ilk geçerli dosya
-            for w in wallpaper_service.wallpapers:
-                if Path(w["path"]).exists():
-                    current_path = w["path"]
-                    break
-            else:
-                return None
-        if not Path(current_path).exists():
-            return None
-
-        if (
-            self._cached_pixmap is not None
-            and not self._cached_pixmap.isNull()
-            and self._cached_path == current_path
-            and self._cached_screen_size == screen_size
-        ):
-            return self._cached_pixmap
-
-        pm = QPixmap(current_path)
-        if pm.isNull():
-            return None
-
-        w = max(screen_size.width(), 320)
-        h = max(screen_size.height(), 240)
-
-        scaled = pm.scaled(QSize(w, h), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-        crop_x = max(0, (scaled.width() - w) // 2)
-        crop_y = max(0, (scaled.height() - h) // 2)
-        cropped = scaled.copy(crop_x, crop_y, w, h)
-
-        # Deepin tarzı: 8x downscale + güçlü blur + doygunluk artışı
-        sw = max(1, w // 8)
-        sh = max(1, h // 8)
-        small = cropped.scaled(QSize(sw, sh), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-
-        try:
-            scene = QGraphicsScene()
-            item = QGraphicsPixmapItem(small)
-            blur = QGraphicsBlurEffect()
-            blur.setBlurRadius(blur_radius)
-            blur.setBlurHints(QGraphicsBlurEffect.PerformanceHint)
-            item.setGraphicsEffect(blur)
-            scene.addItem(item)
-
-            small_blurred = QPixmap(sw, sh)
-            small_blurred.fill(Qt.transparent)
-            painter = QPainter(small_blurred)
-            scene.render(painter, QRectF(0, 0, sw, sh), QRectF(0, 0, sw, sh))
-            painter.end()
-            blurred_small = small_blurred
-        except Exception:
-            s1 = small.scaled(QSize(max(1, sw // 4), max(1, sh // 4)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-            s2 = s1.scaled(QSize(max(1, sw // 2), max(1, sh // 2)), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-            blurred_small = s2.scaled(QSize(sw, sh), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-
-        # Upscale ve doygunluk/kontrast için hafif overlay (Deepin vibrancy)
-        upscaled = blurred_small.scaled(QSize(w, h), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-        # Hafif doygunluk artışı için yarı saydam vibrancy katmanı
-        try:
-            overlay = QPixmap(w, h)
-            overlay.fill(QColor(255, 255, 255, 6))
-            painter2 = QPainter(upscaled)
-            painter2.setCompositionMode(QPainter.CompositionMode_Overlay)
-            painter2.drawPixmap(0, 0, overlay)
-            painter2.end()
-        except Exception:
-            pass
-
-        self._cached_pixmap = upscaled
-        self._cached_path = current_path
-        self._cached_screen_size = screen_size
-        return self._cached_pixmap
 
 
 # --------------------------------------------------------------------------- #
@@ -731,28 +580,9 @@ class GlassCentralWidget(QWidget):
         self.update()
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        tokens = get_theme_tokens(self.theme)
-        is_light = tokens["is_light"]
-
-        radius = 0 if self._is_maximized else 14
-
-        if is_light:
-            border_col = QColor(0, 0, 0, 0) if self._is_maximized else (QColor(56, 189, 248, 120) if self._is_active else QColor(0, 0, 0, 30))
-            tint = QColor(248, 250, 252, 220) if self._blur_enabled else QColor(241, 245, 249, 250)
-        else:
-            border_col = QColor(0, 0, 0, 0) if self._is_maximized else (QColor(56, 189, 248, 90) if self._is_active else QColor(255, 255, 255, 25))
-            tint = QColor(16, 20, 32, 215) if self._blur_enabled else QColor(16, 18, 24, 252)
-
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=self.mapToGlobal(QPoint(0, 0)),
-            tint_color=tint,
-            border_color=border_col,
-            corner_radius=radius,
-            blur_enabled=self._blur_enabled
-        )
+        # Frosted glass backdrop is rendered by SettingsWindow's FrostedGlassMixin.
+        # GlassCentralWidget stays transparent so the dynamic blur and drop shadow shine through.
+        super().paintEvent(event)
 
     def contextMenuEvent(self, event):
         """Prevent context menu from bubbling up to parent desktop."""
@@ -1680,7 +1510,7 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
         except Exception:
             pass
         # Shared QVitre frosted backdrop + compositor drag.
-        self.init_frosted_glass()
+        self.init_frosted_glass(self.theme)
         install_titlebar_drag(getattr(self, "title_bar", None))
 
     def open_app_detail(self, app_id: str) -> bool:
@@ -1757,6 +1587,9 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
         self.title_bar.update_theme(self.theme)
         self.central_widget.update_theme(self.theme)
         self.content_widget.update_theme(self.theme)
+        self._frosted_theme = self.theme
+        if hasattr(self, "_frosted_repaint"):
+            self._frosted_repaint(full=True)
 
     def retranslate_ui(self, lang_code: str = None):
         self.setWindowTitle(f"{_('Settings')} - {_('Control Center')}")
@@ -1835,6 +1668,15 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
                 self.title_bar.btn_max.setToolTip(_("Maximize"))
                 self.title_bar._apply_style(maximized=False)
                 self.central_widget._apply_style(active=self._is_active, maximized=False, blur_enabled=self._blur_enabled)
+            if not self.isMinimized():
+                if hasattr(self, "_frosted_sync_position"):
+                    self._frosted_sync_position(force=True)
+                if hasattr(self, "_frosted_repaint"):
+                    self._frosted_repaint(full=True)
+            self.update()
+        elif event.type() == QEvent.Type.ActivationChange:
+            self._is_active = self.isActiveWindow()
+            self.central_widget._apply_style(active=self._is_active, maximized=self._is_custom_maximized, blur_enabled=self._blur_enabled)
             self.update()
 
     def apply_blur_setting(self, enabled: bool):
@@ -1845,6 +1687,9 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
             disable_window_blur(self)
         if hasattr(self, "central_widget"):
             self.central_widget.set_blur_enabled(enabled)
+        if hasattr(self, "_frosted_repaint"):
+            self._frosted_repaint(full=True)
+        self.update()
 
     def _center_on_screen(self):
         """Centers window on primary screen's available geometry — deterministic placement."""
@@ -1876,16 +1721,22 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
             pass
         if self._blur_enabled:
             enable_window_blur(self, "vitre-settings")
+        if hasattr(self, "_frosted_sync_position"):
+            self._frosted_sync_position(force=True)
+        if hasattr(self, "_frosted_repaint"):
+            self._frosted_repaint(full=True)
 
     def moveEvent(self, event):
         super().moveEvent(event)
-        if hasattr(self, "central_widget") and self._blur_enabled:
-            self.central_widget.update()
+        if hasattr(self, "_frosted_sync_position"):
+            self._frosted_sync_position()
+        self.update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if hasattr(self, "central_widget") and self._blur_enabled:
-            self.central_widget.update()
+        if hasattr(self, "_frosted_sync_position"):
+            self._frosted_sync_position()
+        self.update()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:

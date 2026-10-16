@@ -268,6 +268,7 @@ struct arvit_server {
 	struct arvit_blur_pipeline *blur;
 	int blur_passes;
 	float blur_radius;
+	bool blur_all_views;
 
 	/* F3: per-app frame budget tracking */
 	bool frame_budget_enabled;
@@ -348,6 +349,7 @@ struct arvit_view {
 	int saved_x, saved_y, saved_width, saved_height;
 	struct arvit_anim anim;
 	struct wlr_scene_buffer *scene_buffer;
+	bool blur_enabled;
 
 	struct {
 		uint64_t last_commit_ns;
@@ -454,6 +456,8 @@ bool view_is_desktop(struct arvit_view *view);
  * duration, mode 2 leaves them visible. */
 int shell_overlay_set(struct arvit_server *server, int mode);
 void begin_interactive(struct arvit_view *view, enum arvit_cursor_mode mode, uint32_t edges);
+void view_set_blur(struct arvit_view *view, bool enabled);
+bool view_is_blur_enabled(struct arvit_view *view);
 
 /* ------------------------------------------------------------------ */
 /* Cross-module function declarations (workspace.c)                    */

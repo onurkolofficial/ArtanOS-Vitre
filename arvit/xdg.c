@@ -53,6 +53,11 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 			view->xdg_toplevel->requested.maximized) {
 		size_view_to_output(view);
 	}
+	/* F3: auto-enable GPU blur for Vitre apps and blur-enabled toplevels */
+	const char *aid = view->xdg_toplevel->app_id;
+	if (aid && (strncmp(aid, "vitre-", 6) == 0 || strstr(aid, "vitre") != NULL)) {
+		view->blur_enabled = true;
+	}
 	animation_start_open(view);
 	/* A window that maps while a shell overlay is up (the launcher can
 	 * start an app before its menu has finished animating out) must not
@@ -314,7 +319,8 @@ static void xdg_popup_destroy(struct wl_listener *listener, void *data) {
 }
 
 void server_new_xdg_popup(struct wl_listener *listener, void *data) {
-	(void)listener;
+	struct arvit_server *server =
+		wl_container_of(listener, server, new_xdg_popup);
 	struct wlr_xdg_popup *xdg_popup = data;
 
 	struct arvit_popup *popup = calloc(1, sizeof(*popup));
@@ -328,8 +334,21 @@ void server_new_xdg_popup(struct wl_listener *listener, void *data) {
 	if (parent) {
 		struct wlr_scene_tree *parent_tree = parent->data;
 		if (parent_tree) {
+			bool parent_is_desktop = false;
+			struct arvit_view *v;
+			wl_list_for_each(v, &server->views, link) {
+				if (v->type == ARVIT_VIEW_XDG && v->xdg_toplevel &&
+				    v->xdg_toplevel->base == parent) {
+					if (view_is_desktop(v)) {
+						parent_is_desktop = true;
+					}
+					break;
+				}
+			}
+			struct wlr_scene_tree *target_tree = (parent_is_desktop && server->layer_top)
+				? server->layer_top : parent_tree;
 			xdg_popup->base->data =
-				wlr_scene_xdg_surface_create(parent_tree,
+				wlr_scene_xdg_surface_create(target_tree,
 					xdg_popup->base);
 		}
 	}
