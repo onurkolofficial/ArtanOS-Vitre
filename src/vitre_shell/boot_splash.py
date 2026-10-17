@@ -16,7 +16,7 @@ from PySide6.QtGui import (
     QConicalGradient, QRadialGradient, QPen, QBrush
 )
 
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 
 
 class BootSplashScreen(QWidget):

@@ -17,8 +17,8 @@ from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import QMouseEvent, QPainter, QColor, QFont
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.alert import QVitreAlert
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.alert import QVitreAlert
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -30,7 +30,7 @@ from src.vitre_diskman.widgets import (
     CreatePartitionDialog, FormatPartitionDialog,
     ResizePartitionDialog, FlashIsoDialog
 )
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -503,7 +503,7 @@ class _DiskmanStandaloneTitleBar(QFrame):
     def __init__(self, window: 'VitreDiskmanWindow', parent=None):
         super().__init__(parent)
         self.window = window
-        self.setFixedHeight(36)
+        self.setFixedHeight(48)
         self.setObjectName("diskmanTitleBar")
         self.setStyleSheet("""
             QFrame#diskmanTitleBar {
@@ -514,18 +514,19 @@ class _DiskmanStandaloneTitleBar(QFrame):
                 background: transparent;
                 border: none;
                 border-radius: 6px;
+                padding: 0px;
             }
             QPushButton:hover {
-                background: rgba(255, 255, 255, 0.1);
+                background: rgba(255, 255, 255, 0.18);
             }
             QPushButton#btnClose:hover {
-                background: #ef4444;
+                background: rgba(239, 68, 68, 0.88);
             }
         """)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 0, 8, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         # Icon + Title
         self.icon_lbl = QLabel(self)
@@ -541,22 +542,31 @@ class _DiskmanStandaloneTitleBar(QFrame):
         # Window controls
         self.btn_min = QPushButton(self)
         self.btn_min.setFixedSize(28, 28)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#cbd5e1", 11))
+        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#ffffff", 12))
+        self.btn_min.setIconSize(QSize(12, 12))
+        self.btn_min.setToolTip(_("Minimize"))
+        self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_min.clicked.connect(self.window.showMinimized)
-        layout.addWidget(self.btn_min)
+        layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
         self.btn_max = QPushButton(self)
         self.btn_max.setFixedSize(28, 28)
-        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#cbd5e1", 11))
+        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#ffffff", 12))
+        self.btn_max.setIconSize(QSize(12, 12))
+        self.btn_max.setToolTip(_("Maximize"))
+        self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_max.clicked.connect(self.window._toggle_maximize)
-        layout.addWidget(self.btn_max)
+        layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         self.btn_close = QPushButton(self)
         self.btn_close.setObjectName("btnClose")
         self.btn_close.setFixedSize(28, 28)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#cbd5e1", 11))
+        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#ffffff", 12))
+        self.btn_close.setIconSize(QSize(12, 12))
+        self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
+        self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_close.clicked.connect(self.window.close)
-        layout.addWidget(self.btn_close)
+        layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         self._drag_pos = None
 

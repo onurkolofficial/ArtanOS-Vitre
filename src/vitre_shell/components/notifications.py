@@ -18,7 +18,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _, get_language
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.components.common import _rgba_to_qcolor
 
 

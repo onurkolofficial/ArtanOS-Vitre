@@ -289,6 +289,11 @@ def install_titlebar_drag(widget):
     controller = _DragController(widget)
 
     def _trigger_context_menu(gp: QPoint):
+        import time
+        now = time.monotonic()
+        if now - getattr(_trigger_context_menu, "_last_call", 0.0) < 0.35:
+            return
+        _trigger_context_menu._last_call = now
         win = _find_window(widget)
         if win and hasattr(win, "show_window_context_menu"):
             win.show_window_context_menu(gp)
@@ -301,8 +306,9 @@ def install_titlebar_drag(widget):
             if etype == QEvent.Type.MouseButtonPress:
                 if obj == widget:
                     if event.button() == Qt.MouseButton.RightButton:
-                        gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-                        _trigger_context_menu(gp)
+                        # Consume right press so window dragging does not start,
+                        # but defer context menu display to QEvent.Type.ContextMenu
+                        # to avoid duplicate triggers and event conflicts.
                         return True
                     if controller.handle_press(event):
                         return True
@@ -346,8 +352,6 @@ def install_titlebar_drag(widget):
 
     def press(event, _original=original_press):
         if event.button() == Qt.MouseButton.RightButton:
-            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            _trigger_context_menu(gp)
             try:
                 event.accept()
             except Exception:

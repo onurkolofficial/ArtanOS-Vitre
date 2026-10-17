@@ -358,7 +358,7 @@ class FileInfo:
         else:
             mime, _enc = mimetypes.guess_type(self.name)
             self.mime_type = mime or "application/octet-stream"
-            from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+            from src.vitre_ui.svgicons import get_icon_for_file
             self.icon_name = get_icon_for_file(self.path)
             self.file_type = _("File")
 

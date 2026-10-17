@@ -20,7 +20,7 @@ from src.vitre_shell.core.blur import SharedBlurProvider, _get_tiled_noise_pixma
 from src.vitre_shell.components.dock import (
     THUMB_RETRY_DELAYS_MS, thumbnail_loader, _preview_pixmap, _fit_thumbnail
 )
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 from src.vitre_shell.window_manager.container import VitreWindowContainer
 

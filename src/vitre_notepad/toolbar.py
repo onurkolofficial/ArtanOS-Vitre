@@ -17,9 +17,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QFont, QColor, QFontDatabase, QAction
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
-from src.vitre_shell.qvitre.dialog import QVitreColorDialog
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.menu import QVitreMenu
+from src.vitre_ui.dialog import QVitreColorDialog
 from src.vitre_shell.services.cursor_service import cursor_service
 
 
@@ -437,7 +437,7 @@ class NotepadToolbar(QFrame):
     # -------------------------------------------------------------------------
     def _prompt_font_dialog(self):
         """Opens modern acrylic frosted-glass typography picker window."""
-        from src.vitre_shell.qvitre.dialog import QVitreFontDialog
+        from src.vitre_ui.dialog import QVitreFontDialog
 
         curr_family = self.combo_font.currentFont().family() if hasattr(self, "combo_font") else "Inter"
         try:

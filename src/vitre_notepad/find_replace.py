@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QKeySequence, QShortcut
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 

@@ -20,13 +20,13 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
 from src.vitre_debinstaller.models import DebPackage
 from src.vitre_debinstaller.extractor import DebExtractor
 from src.vitre_debinstaller.widgets.drop_zone import DebDropZone
 from src.vitre_debinstaller.widgets.package_view import PackageDetailsWidget
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -259,7 +259,7 @@ class DebInstallerContentWidget(QWidget):
         filter_str = _("Debian Packages (*.deb);;All Files (*)")
         file_path = ""
         try:
-            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            from src.vitre_ui.dialog import QVitreFileDialog
             file_path, _filter = QVitreFileDialog.getOpenFileName(
                 self,
                 title,
@@ -313,7 +313,7 @@ class _DebInstallerStandaloneTitleBar(QFrame):
         super().__init__(parent)
         self.window = window
         self._drag_pos = None
-        self.setFixedHeight(38)
+        self.setFixedHeight(48)
         self.setObjectName("debInstallerTitleBar")
 
         layout = QHBoxLayout(self)
@@ -334,39 +334,42 @@ class _DebInstallerStandaloneTitleBar(QFrame):
 
         # Minimize Button
         self.btn_min = QPushButton(self)
-        self.btn_min.setFixedSize(26, 26)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#94a3b8", 10))
+        self.btn_min.setFixedSize(28, 28)
+        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#ffffff", 12))
+        self.btn_min.setIconSize(QSize(12, 12))
         self.btn_min.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_min.setStyleSheet("""
-            QPushButton { background: transparent; border: none; border-radius: 6px; }
-            QPushButton:hover { background: rgba(255, 255, 255, 0.10); }
+            QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0px; }
+            QPushButton:hover { background: rgba(255, 255, 255, 0.18); }
         """)
         self.btn_min.clicked.connect(self.window.showMinimized)
-        layout.addWidget(self.btn_min)
+        layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
         # Maximize Button
         self.btn_max = QPushButton(self)
-        self.btn_max.setFixedSize(26, 26)
-        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#94a3b8", 10))
+        self.btn_max.setFixedSize(28, 28)
+        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#ffffff", 12))
+        self.btn_max.setIconSize(QSize(12, 12))
         self.btn_max.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_max.setStyleSheet("""
-            QPushButton { background: transparent; border: none; border-radius: 6px; }
-            QPushButton:hover { background: rgba(255, 255, 255, 0.10); }
+            QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0px; }
+            QPushButton:hover { background: rgba(255, 255, 255, 0.18); }
         """)
         self.btn_max.clicked.connect(self._toggle_maximize)
-        layout.addWidget(self.btn_max)
+        layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         # Close Button
         self.btn_close = QPushButton(self)
-        self.btn_close.setFixedSize(26, 26)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 11))
+        self.btn_close.setFixedSize(28, 28)
+        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#ffffff", 12))
+        self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_close.setStyleSheet("""
-            QPushButton { background: transparent; border: none; border-radius: 6px; }
-            QPushButton:hover { background: #ef4444; }
+            QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0px; }
+            QPushButton:hover { background: rgba(239, 68, 68, 0.88); }
         """)
         self.btn_close.clicked.connect(self.window.close)
-        layout.addWidget(self.btn_close)
+        layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         self.setStyleSheet("""
             QFrame#debInstallerTitleBar {

@@ -19,10 +19,10 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QPainter, QColor, QKeySequence, QShortcut, QIcon
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 from .backend.image_engine import ImageEngine, MarkupItem
@@ -395,7 +395,7 @@ class PhotosContentWidget(QWidget):
         title = _("Save Image As")
         path = ""
         try:
-            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            from src.vitre_ui.dialog import QVitreFileDialog
             path, _filter = QVitreFileDialog.getSaveFileName(
                 self,
                 title,
@@ -525,7 +525,7 @@ class _PhotosTitleBar(QFrame):
     def __init__(self, window: "VitrePhotosWindow", parent=None):
         super().__init__(parent)
         self.window = window
-        self.setFixedHeight(38)
+        self.setFixedHeight(48)
         self.setObjectName("photosTitleBar")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("""
@@ -542,10 +542,11 @@ class _PhotosTitleBar(QFrame):
             QPushButton {
                 background: transparent;
                 border: none;
-                border-radius: 4px;
+                border-radius: 6px;
+                padding: 0px;
             }
             QPushButton:hover {
-                background: rgba(255, 255, 255, 0.1);
+                background: rgba(255, 255, 255, 0.18);
             }
         """)
 
@@ -579,7 +580,7 @@ class _PhotosTitleBar(QFrame):
         ]:
             btn = QPushButton(self)
             btn.setFixedSize(28, 28)
-            btn.setIcon(SvgIconHelper.icon(name, "#e2e8f0", 12))
+            btn.setIcon(SvgIconHelper.icon(name, "#ffffff", 12))
             btn.setIconSize(QSize(12, 12))
             btn.setToolTip(tip)
             btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
@@ -588,7 +589,17 @@ class _PhotosTitleBar(QFrame):
             if name == "window_maximize":
                 self.btn_max = btn
             elif name == "window_close":
-                btn.setStyleSheet("QPushButton:hover { background: #ef4444; }")
+                btn.setStyleSheet("""
+                    QPushButton {
+                        background: transparent;
+                        border: none;
+                        border-radius: 6px;
+                        padding: 0px;
+                    }
+                    QPushButton:hover {
+                        background: rgba(239, 68, 68, 0.88);
+                    }
+                """)
 
         self._drag_pos = None
 

@@ -45,7 +45,7 @@ from src.vitre_shell.widgets import (  # noqa: E402
 )
 from src.vitre_shell.core.blur import SharedBlurProvider  # noqa: E402
 from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContainer, WindowState  # noqa: E402
-from src.vitre_shell.qvitre import QVitrePanel, QVitreMenu  # noqa: E402
+from src.vitre_ui import QVitrePanel, QVitreMenu  # noqa: E402
 from src.vitre_shell.lock_screen import LockScreenOverlay  # noqa: E402
 from src.vitre_shell.services.session import session_service  # noqa: E402
 from src.vitre_shell.services.cursor_service import cursor_service, install_global_cursor_filter  # noqa: E402
@@ -165,7 +165,7 @@ class Desktop(QWidget):
         self.setCursor(cursor_service.cursor("arrow"))
         cursor_service.cursor_changed.connect(lambda *args: self.setCursor(cursor_service.cursor("arrow")))
         try:
-            from src.vitre_shell.qvitre.tooltip import install_vitre_tooltip_filter
+            from src.vitre_ui.tooltip import install_vitre_tooltip_filter
             install_vitre_tooltip_filter(QApplication.instance())
         except Exception:
             pass
@@ -360,7 +360,7 @@ class Desktop(QWidget):
         QShortcut(QKeySequence("Meta+Space"), self, self.toggle_launcher)
         QShortcut(QKeySequence("Meta+L"), self, self.lock_screen)
         QShortcut(QKeySequence("Ctrl+Alt+T"), self, lambda: self.bridge.launch_app("vitre-terminal"))
-        QShortcut(QKeySequence("Meta+I"), self, lambda: self.open_embedded_app("vitre-settings"))
+        QShortcut(QKeySequence("Meta+I"), self, lambda: self.launch_app("vitre-settings"))
         QShortcut(QKeySequence("F1"), self, lambda: self.bridge.launch_app("vitre-quickstart"))
 
         # 6a. Workspace switching & moving shortcuts (Meta+1..N, Meta+Shift+1..N, Ctrl+Alt(+Shift)+Left/Right)
@@ -1684,7 +1684,7 @@ class Desktop(QWidget):
             except Exception:
                 pass
 
-        if self.open_embedded_app(app_id_or_exec):
+        if self.launch_app(app_id_or_exec):
             return True
         return self._orig_bridge_launch(app_id_or_exec, as_admin)
 
@@ -1740,518 +1740,26 @@ class Desktop(QWidget):
         bus.emit("open_settings_app", clean_id)
         return container
 
-    def open_embedded_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
-        """Opens or focuses native in-process embedded applications."""
+    def launch_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
+        """Launches or focuses desktop applications via Wayland toplevel processes."""
         from src.vitre_shell.services.cursor_service import cursor_service
         already_animating = cursor_service.is_animating
         if not already_animating:
             cursor_service.start_app_launch_animation(duration_ms=6000, app_name=app_id_or_exec)
             QApplication.processEvents()
 
-        # Apps that own a real top-level window are not hosted here. This entry
-        # point is called directly by the dock, desktop shortcuts and the file
-        # manager's "Open With" handlers, so the redirect belongs at the top.
-        try:
-            from src.vitre_shell.services import toplevel_apps
-            clean_app_id = (app_id_or_exec or "").strip().lower()
-            is_recorder = any(r in clean_app_id for r in ("vitre-screcorder", "vitre-scsaver", "screcorder", "scsaver"))
-            if not is_recorder and toplevel_apps.is_toplevel_app(app_id_or_exec):
-                extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
-                return toplevel_apps.launch(app_id_or_exec, extra)
-        except Exception:
-            pass
-
         clean_id = (app_id_or_exec or "").strip().lower()
-        # NOTE: drivers (--gpu-settings) must be checked BEFORE settings,
-        # because "gpu-settings" contains substring "settings".
-        if "drivers" in clean_id or "driver" in clean_id:
-            from src.vitre_drivers.window import create_drivers_widget
-            is_gpu = ("--gpu" in app_id_or_exec or "gpusettings" in clean_id or "gpu-settings" in app_id_or_exec)
-            if is_gpu:
-                cont = self.window_manager.open_app(
-                    app_id="vitre-drivers",
-                    title=_("Driver Manager"),
-                    content_factory=lambda: create_drivers_widget(),
-                    icon_name="driver",
-                    initial_size=QSize(1120, 680),
-                    force_new=force_new
-                )
-                try:
-                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
-                    if cw and hasattr(cw, "open_gpu_settings"):
-                        from PySide6.QtCore import QTimer as _QT
-                        _QT.singleShot(350, cw.open_gpu_settings)
-                except Exception:
-                    pass
-                return True
-            self.window_manager.open_app(
-                app_id="vitre-drivers",
-                title=_("Driver Manager"),
-                content_factory=lambda: create_drivers_widget(),
-                icon_name="driver",
-                initial_size=QSize(1120, 680),
-                force_new=force_new
-            )
-            return True
-        elif "settings" in clean_id or "preferences" in clean_id:
-            import shlex
-            target_tab = "home"
-            target_app = None
+
+        # Special Desktop Shell Overlay: Screen Recorder HUD
+        if any(r in clean_id for r in ("vitre-screcorder", "vitre-scsaver", "screcorder", "scsaver")):
             try:
-                parts = shlex.split(app_id_or_exec)
-                for i, p in enumerate(parts):
-                    if p in ("-t", "--tab") and i + 1 < len(parts):
-                        target_tab = parts[i + 1]
-                    elif p == "--app" and i + 1 < len(parts):
-                        target_app = parts[i + 1]
-                        target_tab = "apps"
-            except Exception:
-                pass
-
-            if target_app:
-                return bool(self.open_settings_app_info(target_app))
-
-            from src.vitre_settings.window import create_settings_widget
-            container = self.window_manager.open_app(
-                app_id="vitre-settings",
-                title=f"{_('Settings')} - {_('Control Center')}",
-                content_factory=lambda: create_settings_widget(start_tab=target_tab),
-                icon_name="settings",
-                initial_size=QSize(1240, 720),
-                force_new=force_new
-            )
-            if target_tab != "home" and container:
-                content = getattr(container, "content_widget", None)
-                if content and hasattr(content, "_select_tab"):
-                    content._select_tab(target_tab)
-            return True
-        elif "terminal" in clean_id:
-            from src.vitre_terminal.window import create_terminal_widget
-            self.window_manager.open_app(
-                app_id="vitre-terminal",
-                title=_("Terminal"),
-                content_factory=lambda: create_terminal_widget(),
-                icon_name="terminal",
-                initial_size=QSize(860, 540),
-                force_new=force_new
-            )
-            return True
-        elif "files" in clean_id or "nautilus" in clean_id or "thunar" in clean_id or "file-manager" in clean_id:
-            target_path = None
-            if " " in app_id_or_exec:
-                parts = app_id_or_exec.split(maxsplit=1)
-                if len(parts) > 1:
-                    cand_str = parts[1].strip().strip("'").strip('"')
-                    cand_p = Path(cand_str)
-                    if cand_p.exists() and cand_p.is_dir():
-                        target_path = cand_p
-            elif Path(app_id_or_exec).exists() and Path(app_id_or_exec).is_dir():
-                target_path = Path(app_id_or_exec)
-
-            title_str = f"{target_path.name} - {_('Files')}" if target_path else _("Files")
-            from src.vitre_files.window import create_files_widget
-            self.window_manager.open_app(
-                app_id="vitre-files",
-                title=title_str,
-                content_factory=lambda: create_files_widget(initial_path=target_path),
-                icon_name="folder",
-                initial_size=QSize(960, 600),
-                force_new=force_new
-            )
-            return True
-        elif "store" in clean_id or "software" in clean_id:
-            from src.vitre_store.window import create_store_widget
-            self.window_manager.open_app(
-                app_id="vitre-store",
-                title=_("Vitre Store"),
-                content_factory=lambda: create_store_widget(),
-                icon_name="store",
-                initial_size=QSize(1040, 680),
-                force_new=force_new
-            )
-            return True
-        elif "sysman" in clean_id or "taskmgr" in clean_id or "system-monitor" in clean_id:
-            from src.vitre_sysman.window import create_sysman_widget
-            self.window_manager.open_app(
-                app_id="vitre-sysman",
-                title=_("System Manager"),
-                content_factory=lambda: create_sysman_widget(),
-                icon_name="sysman",
-                initial_size=QSize(1000, 640),
-                force_new=force_new
-            )
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif "diskman" in clean_id or "disks" in clean_id or "disk-manager" in clean_id or "gparted" in clean_id:
-            from src.vitre_diskman.window import create_diskman_widget
-            self.window_manager.open_app(
-                app_id="vitre-diskman",
-                title=_("Disk Manager"),
-                content_factory=lambda: create_diskman_widget(),
-                icon_name="harddrive",
-                initial_size=QSize(1220, 700),
-                force_new=force_new
-            )
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        # Check Photos / Image files BEFORE Screen Recorder to ensure screenshots and pictures
-        # open directly in Photos rather than launching the recorder HUD.
-        _IMAGE_EXTS = {
-            ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif",
-            ".svg", ".ico", ".tiff", ".tif", ".jfif", ".tga"
-        }
-        _VIDEO_EXTS = {
-            ".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv",
-            ".wmv", ".m4v", ".ts", ".ogv", ".3gp", ".mpg", ".mpeg"
-        }
-        _TEXT_EXTS = {
-            ".txt", ".md", ".markdown", ".log", ".note", ".rst"
-        }
-        _DEB_EXTS = {
-            ".deb"
-        }
-        _ARCHIVE_EXTS = {
-            ".zip", ".rar", ".tar", ".tar.gz", ".tgz",
-            ".tar.bz2", ".tbz2", ".tbz", ".tar.xz", ".txz",
-            ".7z", ".gz", ".bz2", ".xz", ".iso",
-        }
-        cmd_tokens = app_id_or_exec.strip().split() if app_id_or_exec else []
-        cmd_first = cmd_tokens[0].strip().strip("'").strip('"').lower() if cmd_tokens else ""
-        is_direct_img = False
-        is_direct_video = False
-        is_direct_text = False
-        is_direct_deb = False
-        is_direct_archive = False
-        try:
-            raw_path_cand = app_id_or_exec.strip().strip("'").strip('"')
-            if any(raw_path_cand.lower().endswith(ext) for ext in _IMAGE_EXTS):
-                is_direct_img = True
-            elif any(raw_path_cand.lower().endswith(ext) for ext in _VIDEO_EXTS):
-                is_direct_video = True
-            elif any(raw_path_cand.lower().endswith(ext) for ext in _TEXT_EXTS):
-                is_direct_text = True
-            elif any(raw_path_cand.lower().endswith(ext) for ext in _DEB_EXTS):
-                is_direct_deb = True
-            elif any(raw_path_cand.lower().endswith(ext) for ext in _ARCHIVE_EXTS):
-                is_direct_archive = True
-        except Exception:
-            pass
-
-        if cmd_first in ("vitre-notepad", "notepad", "text-editor") or cmd_first.startswith("vitre-notepad") or "vitre-notepad" in clean_id or is_direct_text:
-            target_path = None
-            if is_direct_text and cmd_first not in ("vitre-notepad", "notepad", "text-editor") and "vitre-notepad" not in clean_id:
-                cand_p = Path(raw_path_cand)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _TEXT_EXTS):
-                    target_path = cand_p
-            elif len(cmd_tokens) > 1:
-                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
-                cand_p = Path(cand_str)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _TEXT_EXTS):
-                    target_path = cand_p
-            elif Path(app_id_or_exec).exists():
-                target_path = Path(app_id_or_exec)
-
-            title_str = f"{target_path.name} - {_('Notepad')}" if target_path else _("Notepad")
-            try:
-                from src.vitre_notepad.window import create_notepad_widget
-                self.window_manager.open_app(
-                    app_id="vitre-notepad",
-                    title=title_str,
-                    content_factory=lambda: create_notepad_widget(initial_path=target_path),
-                    icon_name="notepad",
-                    initial_size=QSize(960, 640),
-                    force_new=force_new
-                )
-            except Exception as e:
-                logger.error(f"Failed to open vitre-notepad: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-calculator", "calculator", "calc") or cmd_first.startswith("vitre-calculator") or "vitre-calculator" in clean_id or "calculator" in clean_id:
-            try:
-                from src.vitre_calculator.window import create_calculator_widget
-                self.window_manager.open_app(
-                    app_id="vitre-calculator",
-                    title=_("Calculator"),
-                    content_factory=lambda: create_calculator_widget(),
-                    icon_name="calculator",
-                    initial_size=QSize(380, 580),
-                    force_new=force_new
-                )
-            except Exception as e:
-                logger.error(f"Failed to open vitre-calculator: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-clock", "clock", "saat", "alarm", "timer", "stopwatch") or cmd_first.startswith("vitre-clock") or "vitre-clock" in clean_id or "clock" in clean_id:
-            try:
-                from src.vitre_clock.window import create_clock_widget
-                initial_tab = "clock"
-                if "alarm" in clean_id:
-                    initial_tab = "alarm"
-                elif "stopwatch" in clean_id or "kronometre" in clean_id:
-                    initial_tab = "stopwatch"
-                elif "timer" in clean_id or "zamanlayici" in clean_id:
-                    initial_tab = "timer"
-
-                def _clock_factory():
-                    w = create_clock_widget()
-                    if initial_tab != "clock":
-                        w.set_tab(initial_tab)
-                    return w
-
-                self.window_manager.open_app(
-                    app_id="vitre-clock",
-                    title=_("Clock"),
-                    content_factory=_clock_factory,
-                    icon_name="clock",
-                    initial_size=QSize(400, 580),
-                    force_new=force_new
-                )
-            except Exception as e:
-                logger.error(f"Failed to open vitre-clock: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-camera", "camera", "kamera") or cmd_first.startswith("vitre-camera") or "vitre-camera" in clean_id or clean_id == "camera":
-            try:
-                from src.vitre_camera.window import create_camera_widget
-                self.window_manager.open_app(
-                    app_id="vitre-camera",
-                    title=_("Camera"),
-                    content_factory=create_camera_widget,
-                    icon_name="camera",
-                    initial_size=QSize(860, 620),
-                    force_new=force_new
-                )
-            except Exception as e:
-                logger.error(f"Failed to open vitre-camera: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-mail", "mail", "email") or cmd_first.startswith("vitre-mail") or "vitre-mail" in clean_id or clean_id == "mail":
-            # If launched with --background or --tray, start background service without opening window
-            if any(fl in clean_id for fl in ("--background", "-b", "--tray")):
-                if hasattr(self, "mail_tray_service") and self.mail_tray_service:
-                    self.mail_tray_service.start()
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return True
-
-            try:
-                # If window is already open, restore/focus it
-                existing = self.window_manager.get_windows_for_app("vitre-mail")
-                if existing:
-                    win = existing[-1]
-                    if getattr(win, "workspace", 0) != self.window_manager.active_workspace:
-                        self.window_manager.set_workspace(getattr(win, "workspace", 0))
-                    if win.window_state == WindowState.MINIMIZED:
-                        win.show()
-                        win.restore()
-                    self.window_manager.activate_window(win)
-                    if "--compose" in clean_id:
-                        cw = getattr(win, "content_widget", None) or getattr(win, "_content_widget", None)
-                        if cw and hasattr(cw, "open_compose"):
-                            cw.open_compose()
-                    if not already_animating:
-                        cursor_service.stop_app_launch_animation()
-                    return True
-
-                from src.vitre_mail.window import create_mail_widget
-                cont = self.window_manager.open_app(
-                    app_id="vitre-mail",
-                    title=_("Mail"),
-                    content_factory=lambda: create_mail_widget(),
-                    icon_name="mail",
-                    initial_size=QSize(1140, 720),
-                    force_new=force_new
-                )
-                if "--compose" in clean_id and cont:
-                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
-                    if cw and hasattr(cw, "open_compose"):
-                        cw.open_compose()
-            except Exception as e:
-                logger.error(f"Failed to open vitre-mail: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-quickstart", "quickstart", "kilavuz", "guide", "help") or cmd_first.startswith("vitre-quickstart") or "vitre-quickstart" in clean_id or clean_id in ("quickstart", "help", "kilavuz"):
-            target_topic = "welcome"
-            if "--topic" in app_id_or_exec:
-                parts = app_id_or_exec.split()
-                try:
-                    t_idx = parts.index("--topic")
-                    if t_idx + 1 < len(parts):
-                        target_topic = parts[t_idx + 1]
-                except Exception:
-                    pass
-            elif "--shortcuts" in app_id_or_exec:
-                target_topic = "shortcuts"
-            elif "--apps" in app_id_or_exec:
-                target_topic = "apps"
-            elif "--tour" in app_id_or_exec:
-                target_topic = "tour"
-            elif "--faq" in app_id_or_exec or "--diagnostics" in app_id_or_exec:
-                target_topic = "faq"
-
-            try:
-                existing = self.window_manager.get_windows_for_app("vitre-quickstart")
-                if existing:
-                    win = existing[-1]
-                    if getattr(win, "workspace", 0) != self.window_manager.active_workspace:
-                        self.window_manager.set_workspace(getattr(win, "workspace", 0))
-                    if win.window_state == WindowState.MINIMIZED:
-                        win.show()
-                        win.restore()
-                    self.window_manager.activate_window(win)
-                    if target_topic != "welcome":
-                        cw = getattr(win, "content_widget", None) or getattr(win, "_content_widget", None)
-                        if cw and hasattr(cw, "open_topic"):
-                            cw.open_topic(target_topic)
-                    if not already_animating:
-                        cursor_service.stop_app_launch_animation()
-                    return True
-
-                from src.vitre_quickstart.window import create_quickstart_widget
-                cont = self.window_manager.open_app(
-                    app_id="vitre-quickstart",
-                    title=_("Artan System Guide & Help"),
-                    content_factory=lambda: create_quickstart_widget(start_topic=target_topic),
-                    icon_name="quickstart",
-                    initial_size=QSize(1180, 740),
-                    force_new=force_new
-                )
-                if target_topic != "welcome" and cont:
-                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
-                    if cw and hasattr(cw, "open_topic"):
-                        cw.open_topic(target_topic)
-            except Exception as e:
-                logger.error(f"Failed to open vitre-quickstart: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-photos", "photos", "image-viewer") or cmd_first.startswith("vitre-photos") or "vitre-photos" in clean_id or is_direct_img:
-            target_path = None
-            if is_direct_img and cmd_first not in ("vitre-photos", "photos", "image-viewer") and "vitre-photos" not in clean_id:
-                cand_p = Path(raw_path_cand)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _IMAGE_EXTS):
-                    target_path = cand_p
-            elif len(cmd_tokens) > 1:
-                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
-                cand_p = Path(cand_str)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _IMAGE_EXTS):
-                    target_path = cand_p
-            elif Path(app_id_or_exec).exists():
-                target_path = Path(app_id_or_exec)
-
-            title_str = f"{target_path.name} - {_('Photos')}" if target_path else _("Photos")
-            try:
-                from src.vitre_photos.window import create_photos_widget
-                self.window_manager.open_app(
-                    app_id="vitre-photos",
-                    title=title_str,
-                    content_factory=lambda: create_photos_widget(initial_path=target_path),
-                    icon_name="image",
-                    initial_size=QSize(1120, 720),
-                    force_new=force_new
-                )
-            except Exception as e:
-                logger.error(f"Failed to open vitre-photos: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-videos", "videos", "video-player") or cmd_first.startswith("vitre-videos") or "vitre-videos" in clean_id or is_direct_video:
-            target_path = None
-            if is_direct_video and cmd_first not in ("vitre-videos", "videos", "video-player") and "vitre-videos" not in clean_id:
-                cand_p = Path(raw_path_cand)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _VIDEO_EXTS):
-                    target_path = cand_p
-            elif len(cmd_tokens) > 1:
-                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
-                cand_p = Path(cand_str)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _VIDEO_EXTS):
-                    target_path = cand_p
-            elif Path(app_id_or_exec).exists():
-                target_path = Path(app_id_or_exec)
-
-            title_str = f"{target_path.name} - {_('Videos')}" if target_path else _("Videos")
-            try:
-                from src.vitre_videos.window import create_videos_widget
-                self.window_manager.open_app(
-                    app_id="vitre-videos",
-                    title=title_str,
-                    content_factory=lambda: create_videos_widget(initial_path=target_path),
-                    icon_name="video",
-                    initial_size=QSize(1120, 700),
-                    force_new=force_new
-                )
-            except Exception as e:
-                logger.error(f"Failed to open vitre-videos: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-screcorder", "vitre-scsaver", "screcorder", "scsaver") or cmd_first.startswith(("vitre-screcorder", "vitre-scsaver")) or (cmd_first == "screenshot" and not is_direct_img and not is_direct_video):
-            if "--area" in app_id_or_exec:
-                from src.vitre_screcorder.overlay import AreaSelectionOverlay
-                from src.vitre_screcorder.capturer import screenshot_engine
-
-                overlay = AreaSelectionOverlay()
-                overlay.area_selected.connect(lambda rect: screenshot_engine.capture_area(rect))
-                overlay.show()
-                overlay.raise_()
-                overlay.activateWindow()
-            elif "--fullscreen" in app_id_or_exec:
-                from src.vitre_screcorder.capturer import screenshot_engine
-
-                QTimer.singleShot(150, lambda: screenshot_engine.capture_full_screen())
-            elif "--mode window" in app_id_or_exec:
-                from src.vitre_screcorder.window import create_scsaver_widget
-
-                self.window_manager.open_app(
-                    app_id="vitre-screcorder",
-                    title=_("Screen Recorder"),
-                    content_factory=lambda: create_scsaver_widget(),
-                    icon_name="camera-video",
-                    initial_size=QSize(780, 560),
-                    force_new=force_new
-                )
-            else:
                 from src.vitre_screcorder.hud_bar import ScsaverHudBar
-
                 existing_hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, ScsaverHudBar)), None)
-                # Also search for embedded HUD child of Desktop (Wayland deterministic top-center)
                 if not existing_hud:
                     for w in self.findChildren(ScsaverHudBar):
                         existing_hud = w
                         break
-                is_rec = ("--mode record" in app_id_or_exec or
-                          any(p in ("record", "video") for p in app_id_or_exec.split()))
+                is_rec = ("--mode record" in app_id_or_exec or any(p in ("record", "video") for p in app_id_or_exec.split()))
                 target_mode = ScsaverHudBar.MODE_RECORD if is_rec else ScsaverHudBar.MODE_SCREENSHOT
                 if existing_hud:
                     existing_hud.switch_mode(target_mode)
@@ -2259,84 +1767,28 @@ class Desktop(QWidget):
                 else:
                     hud = ScsaverHudBar(mode=target_mode, parent=(self if self.isVisible() else None))
                     hud.show_hud()
-
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-archive", "archive", "archive-manager", "file-roller") or cmd_first.startswith("vitre-archive") or "vitre-archive" in clean_id or is_direct_archive:
-            target_path = None
-            if is_direct_archive and cmd_first not in ("vitre-archive", "archive", "archive-manager", "file-roller") and "vitre-archive" not in clean_id:
-                cand_p = Path(raw_path_cand)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _ARCHIVE_EXTS):
-                    target_path = cand_p
-            elif len(cmd_tokens) > 1:
-                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
-                cand_p = Path(cand_str)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _ARCHIVE_EXTS):
-                    target_path = cand_p
-            elif Path(app_id_or_exec).exists():
-                target_path = Path(app_id_or_exec)
-
-            title_str = f"{target_path.name} - {_('Archive Manager')}" if target_path else _("Archive Manager")
-            try:
-                from src.vitre_archive.window import create_archive_widget
-                cont = self.window_manager.open_app(
-                    app_id="vitre-archive",
-                    title=title_str,
-                    content_factory=lambda: create_archive_widget(initial_archive=target_path),
-                    icon_name="package",
-                    initial_size=QSize(920, 620),
-                    force_new=bool(target_path) or force_new
-                )
-                if target_path and cont:
-                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
-                    if cw and hasattr(cw, "open_archive") and not getattr(cw, "_info", None):
-                        cw.open_archive(target_path)
-            except Exception as e:
-                logger.error(f"Failed to open vitre-archive: {e}")
                 if not already_animating:
                     cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
-        elif cmd_first in ("vitre-debinstaller", "debinstaller", "gdebi", "package-installer") or cmd_first.startswith("vitre-debinstaller") or "vitre-debinstaller" in clean_id or is_direct_deb:
-            target_path = None
-            if is_direct_deb and cmd_first not in ("vitre-debinstaller", "debinstaller", "gdebi", "package-installer") and "vitre-debinstaller" not in clean_id:
-                cand_p = Path(raw_path_cand)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _DEB_EXTS):
-                    target_path = cand_p
-            elif len(cmd_tokens) > 1:
-                cand_str = app_id_or_exec.split(maxsplit=1)[1].strip().strip("'").strip('"')
-                cand_p = Path(cand_str)
-                if cand_p.exists() or any(cand_p.name.lower().endswith(ext) for ext in _DEB_EXTS):
-                    target_path = cand_p
-            elif Path(app_id_or_exec).exists():
-                target_path = Path(app_id_or_exec)
+                return True
+            except Exception as exc:
+                logger.error(f"Failed to show screcorder HUD: {exc}")
 
-            title_str = f"{target_path.name} - {_('Package Installer')}" if target_path else _("Package Installer")
-            try:
-                from src.vitre_debinstaller.window import create_debinstaller_widget
-                cont = self.window_manager.open_app(
-                    app_id="vitre-debinstaller",
-                    title=title_str,
-                    content_factory=lambda: create_debinstaller_widget(initial_deb_path=target_path),
-                    icon_name="package",
-                    initial_size=QSize(760, 580),
-                    force_new=force_new
-                )
-                if target_path and cont:
-                    cw = getattr(cont, "content_widget", None) or getattr(cont, "_content_widget", None)
-                    if cw and hasattr(cw, "load_package"):
-                        cw.load_package(target_path)
-            except Exception as e:
-                logger.error(f"Failed to open vitre-debinstaller: {e}")
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return False
-            if not already_animating:
-                cursor_service.stop_app_launch_animation()
-            return True
+        # Standard Top-Level Native Applications (Wayland Toplevel Process)
+        try:
+            from src.vitre_shell.services import toplevel_apps
+            if toplevel_apps.is_toplevel_app(app_id_or_exec):
+                extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
+                return toplevel_apps.launch(app_id_or_exec, extra)
+        except Exception as exc:
+            logger.error(f"Failed to launch toplevel app {app_id_or_exec}: {exc}")
+
+        # External applications launched via desktop bridge
+        try:
+            if hasattr(self, "bridge") and self.bridge:
+                return bool(self.bridge.launch_app(app_id_or_exec))
+        except Exception:
+            pass
+
         if not already_animating:
             cursor_service.stop_app_launch_animation()
         return False
@@ -2400,8 +1852,8 @@ class Desktop(QWidget):
         if curr and (clean in curr.lower() or curr.lower() in clean):
             return True
 
-        if self.dock and hasattr(self.dock, "app_buttons"):
-            for btn_id, btn in self.dock.app_buttons.items():
+        for host in self._dock_hosts():
+            for btn_id, btn in getattr(host, "app_buttons", {}).items():
                 if is_widget_valid(btn) and hasattr(btn, "_matches_app") and btn._matches_app(clean):
                     if getattr(btn, "_is_active", False):
                         return True
@@ -2415,8 +1867,8 @@ class Desktop(QWidget):
         elif getattr(self, "_last_active_app_id", None) == app_id:
             self._last_active_app_id = None
 
-        if self.dock and hasattr(self.dock, "app_buttons"):
-            for btn_id, btn in self.dock.app_buttons.items():
+        for host in self._dock_hosts():
+            for btn_id, btn in getattr(host, "app_buttons", {}).items():
                 if is_widget_valid(btn) and hasattr(btn, "_matches_app") and btn._matches_app(clean):
                     try:
                         btn.set_active_app(active)
@@ -2771,7 +2223,9 @@ class Desktop(QWidget):
                     ("settings" in aid_clean and "settings" in w_clean) or
                     ("store" in aid_clean and "store" in w_clean) or
                     ("debinstaller" in aid_clean and "debinstaller" in w_clean) or
-                    ("sysman" in aid_clean and "sysman" in w_clean)):
+                    ("sysman" in aid_clean and "sysman" in w_clean) or
+                    ("calculator" in aid_clean and "calculator" in w_clean) or
+                    ("calc" in aid_clean and "calc" in w_clean)):
                     c = max(c, win_count)
             return c
 
@@ -2885,9 +2339,13 @@ class Desktop(QWidget):
             pass
 
     def _update_dock_active_app(self, app_id):
-        """Highlights the active app in the dock."""
-        if self.dock and hasattr(self.dock, "update_active_app"):
-            self.dock.update_active_app(app_id)
+        """Highlights the active app in the dock and panels."""
+        for host in self._dock_hosts():
+            if hasattr(host, "update_active_app"):
+                try:
+                    host.update_active_app(app_id)
+                except Exception:
+                    pass
 
     def _create_desktop_folder(self):
         from src.vitre_files.operations import FileOperations
@@ -3432,7 +2890,15 @@ class Desktop(QWidget):
             side_m = 8 if dock_floating else 0
 
             if dock_width == "fit":
-                panel_w = min(self.width() - (2 * side_m), 760)
+                # Dynamic panel expansion: compute preferred width based on content
+                max_fit_limit = int(self.theme.config.get("panel.maxFitWidth", 1360)) if hasattr(self.theme, "config") else 1360
+                max_allowed = min(self.width() - (2 * side_m), max_fit_limit)
+                if hasattr(self.bottom_panel, "preferred_fit_width"):
+                    pref_w = self.bottom_panel.preferred_fit_width()
+                    panel_w = max(480, min(pref_w, max_allowed))
+                else:
+                    panel_w = min(self.width() - (2 * side_m), 760)
+
                 if panel_pos == "left":
                     panel_x = side_m + 8
                 elif panel_pos == "right":

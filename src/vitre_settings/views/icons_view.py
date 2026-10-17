@@ -18,7 +18,7 @@ from src.vitre_settings.widgets import QVitreSelectBox
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper, get_installed_system_icon_themes, hex_to_rgba
+from src.vitre_ui.svgicons import SvgIconHelper, get_installed_system_icon_themes, hex_to_rgba
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 

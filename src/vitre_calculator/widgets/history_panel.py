@@ -2,51 +2,59 @@
 """
 Vitre Calculator - History Panel Widget
 Frosted acrylic panel displaying recent calculation tape, with click-to-recall,
-clear history, and responsive theme support.
+clear history, and responsive theme support built on Vitre UI components.
 """
 
 from typing import List, Dict, Any
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QFrame
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QScrollArea, QFrame, QSizePolicy
 )
 from PySide6.QtGui import QCursor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui import (
+    QVitreCard, QVitreButton, QVitreBadge, QVitreList, SvgIconHelper, enable_drag_scroll,
+    theme, VitreTheme
+)
 
 
-class HistoryItemWidget(QFrame):
-    """Single interactive card in the history tape."""
-    clicked = Signal(dict)
+class HistoryItemWidget(QVitreCard):
+    """Single interactive frosted card in the history tape."""
+    item_recalled = Signal(dict)
 
     def __init__(self, item: Dict[str, Any], is_dark: bool = True, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent, hoverable=True, radius=8.0)
         self.item = item
         self._is_dark = is_dark
         self.setObjectName("historyItemCard")
-        self.setCursor(Qt.PointingHandCursor)
         self.setToolTip(_("Click to use this result"))
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setFixedHeight(76)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(3)
+        layout.setSpacing(2)
 
         # Header: Timestamp & Mode
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
-        
+
         self.time_lbl = QLabel(item.get("timestamp", ""), self)
         self.time_lbl.setObjectName("historyItemTime")
         top_row.addWidget(self.time_lbl)
-        
+
         top_row.addStretch(1)
-        
+
         mode_str = _("Scientific") if item.get("mode") == "advanced" else _("Standard")
-        self.mode_lbl = QLabel(mode_str, self)
-        self.mode_lbl.setObjectName("historyItemMode")
-        top_row.addWidget(self.mode_lbl)
+        mode_var = "primary" if item.get("mode") == "advanced" else "secondary"
+        self.mode_badge = QVitreBadge(mode_str, variant=mode_var, parent=self)
+        self.mode_badge.setFixedHeight(18)
+        font = self.mode_badge.font()
+        font.setPointSize(9)
+        self.mode_badge.setFont(font)
+        top_row.addWidget(self.mode_badge)
         layout.addLayout(top_row)
 
         # Expression
@@ -61,102 +69,45 @@ class HistoryItemWidget(QFrame):
         self.res_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         layout.addWidget(self.res_lbl)
 
+        self.clicked.connect(lambda: self.item_recalled.emit(self.item))
         self.apply_theme(self._is_dark)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self.clicked.emit(self.item)
-            event.accept()
-        else:
-            super().mousePressEvent(event)
 
     def apply_theme(self, is_dark: bool):
         self._is_dark = is_dark
-        if is_dark:
-            self.setStyleSheet("""
-                QFrame#historyItemCard {
-                    background: rgba(255, 255, 255, 0.04);
-                    border: 1px solid rgba(255, 255, 255, 0.07);
-                    border-radius: 8px;
-                }
-                QFrame#historyItemCard:hover {
-                    background: rgba(56, 189, 248, 0.12);
-                    border-color: rgba(56, 189, 248, 0.35);
-                }
-                QLabel#historyItemTime {
-                    color: #64748b;
-                    font-size: 10px;
-                    font-weight: 500;
-                }
-                QLabel#historyItemMode {
-                    color: #38bdf8;
-                    font-size: 9px;
-                    font-weight: 700;
-                    letter-spacing: 0.5px;
-                }
-                QLabel#historyItemExpr {
-                    color: #94a3b8;
-                    font-size: 12px;
-                    font-weight: 500;
-                    font-family: 'Segoe UI', 'Inter', monospace;
-                }
-                QLabel#historyItemResult {
-                    color: #f1f5f9;
-                    font-size: 16px;
-                    font-weight: 700;
-                    font-family: 'Segoe UI', 'Inter', sans-serif;
-                }
-            """)
-        else:
-            self.setStyleSheet("""
-                QFrame#historyItemCard {
-                    background: rgba(0, 0, 0, 0.03);
-                    border: 1px solid rgba(0, 0, 0, 0.06);
-                    border-radius: 8px;
-                }
-                QFrame#historyItemCard:hover {
-                    background: rgba(14, 165, 233, 0.10);
-                    border-color: rgba(14, 165, 233, 0.30);
-                }
-                QLabel#historyItemTime {
-                    color: #94a3b8;
-                    font-size: 10px;
-                    font-weight: 500;
-                }
-                QLabel#historyItemMode {
-                    color: #0284c7;
-                    font-size: 9px;
-                    font-weight: 700;
-                    letter-spacing: 0.5px;
-                }
-                QLabel#historyItemExpr {
-                    color: #64748b;
-                    font-size: 12px;
-                    font-weight: 500;
-                    font-family: 'Segoe UI', 'Inter', monospace;
-                }
-                QLabel#historyItemResult {
-                    color: #0f172a;
-                    font-size: 16px;
-                    font-weight: 700;
-                    font-family: 'Segoe UI', 'Inter', sans-serif;
-                }
-            """)
+        pal = VitreTheme.palette(is_dark=is_dark)
+        self.setStyleSheet(f"""
+            QLabel#historyItemTime {{
+                color: {pal.text_muted};
+                font-size: 10px;
+                font-weight: 500;
+            }}
+            QLabel#historyItemExpr {{
+                color: {pal.text_secondary};
+                font-size: 12px;
+                font-weight: 500;
+                font-family: 'Segoe UI', 'Inter', monospace;
+            }}
+            QLabel#historyItemResult {{
+                color: {pal.text_primary};
+                font-size: 16px;
+                font-weight: 700;
+                font-family: 'Segoe UI', 'Inter', sans-serif;
+            }}
+        """)
 
 
-class CalculatorHistoryPanel(QFrame):
+class CalculatorHistoryPanel(QVitreCard):
     """
-    Collapsible side drawer or panel showing past calculations.
+    Collapsible side drawer or panel showing past calculations built on QVitreCard.
     """
     item_recalled = Signal(dict)
     close_requested = Signal()
     clear_requested = Signal()
 
     def __init__(self, is_dark: bool = True, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent, hoverable=False, radius=10.0)
         self._is_dark = is_dark
         self.setObjectName("calculatorHistoryPanel")
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setFixedWidth(260)
 
         self._init_ui()
@@ -177,152 +128,77 @@ class CalculatorHistoryPanel(QFrame):
 
         header_row.addStretch(1)
 
-        # Clear history button
-        self.clear_btn = QPushButton(self)
+        # Clear history button (QVitreButton)
+        self.clear_btn = QVitreButton(self, variant="ghost", size="icon")
         self.clear_btn.setObjectName("historyClearBtn")
         self.clear_btn.setFixedSize(26, 26)
-        self.clear_btn.setCursor(Qt.PointingHandCursor)
         self.clear_btn.setToolTip(_("Clear History"))
+        self.clear_btn.set_icon_name("trash", 14)
         self.clear_btn.clicked.connect(self.clear_requested.emit)
         header_row.addWidget(self.clear_btn)
 
-        # Close panel button
-        self.close_btn = QPushButton(self)
+        # Close panel button (QVitreButton)
+        self.close_btn = QVitreButton(self, variant="ghost", size="icon")
         self.close_btn.setObjectName("historyCloseBtn")
         self.close_btn.setFixedSize(26, 26)
-        self.close_btn.setCursor(Qt.PointingHandCursor)
         self.close_btn.setToolTip(_("Close"))
+        self.close_btn.set_icon_name("window_close", 14)
         self.close_btn.clicked.connect(self.close_requested.emit)
         header_row.addWidget(self.close_btn)
 
         layout.addLayout(header_row)
 
-        # Scroll area for history list
-        self.scroll_area = QScrollArea(self)
-        self.scroll_area.setObjectName("historyScrollArea")
-        self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.scroll_area.setFrameShape(QFrame.NoFrame)
+        # Universal QVitreList with custom HistoryItemWidget builder
+        self.list_view = QVitreList(
+            parent=self,
+            item_builder=self._build_history_card,
+            empty_text=_("No calculation history yet"),
+            empty_icon="history",
+            spacing=6,
+            margins=(2, 4, 2, 4)
+        )
+        self.list_view.item_clicked.connect(lambda item, idx: self.item_recalled.emit(item))
+        layout.addWidget(self.list_view, 1)
 
-        self.list_container = QWidget(self.scroll_area)
-        self.list_container.setObjectName("historyListContainer")
-        self.list_layout = QVBoxLayout(self.list_container)
-        self.list_layout.setContentsMargins(2, 4, 2, 4)
-        self.list_layout.setSpacing(6)
-        self.list_layout.setAlignment(Qt.AlignTop)
+    def _build_history_card(self, item: Dict[str, Any], index: int, parent: QWidget) -> QWidget:
+        """Custom item view builder (Android Adapter style)."""
+        card = HistoryItemWidget(item, is_dark=self._is_dark, parent=parent)
+        return card
 
-        # Empty state widget
-        self.empty_widget = QWidget(self.list_container)
-        empty_layout = QVBoxLayout(self.empty_widget)
-        empty_layout.setContentsMargins(16, 40, 16, 40)
-        empty_layout.setAlignment(Qt.AlignCenter)
+    # Compatibility properties for tests and external callers
+    @property
+    def empty_widget(self):
+        return self.list_view.empty_widget
 
-        empty_lbl = QLabel(_("No calculation history yet"), self.empty_widget)
-        empty_lbl.setObjectName("historyEmptyLabel")
-        empty_lbl.setAlignment(Qt.AlignCenter)
-        empty_lbl.setWordWrap(True)
-        empty_layout.addWidget(empty_lbl)
+    @property
+    def empty_lbl(self):
+        return self.list_view._empty_text_lbl
 
-        self.list_layout.addWidget(self.empty_widget)
-        self.scroll_area.setWidget(self.list_container)
-        layout.addWidget(self.scroll_area, 1)
+    @property
+    def empty_icon(self):
+        return self.list_view._empty_icon_lbl
 
-        self._update_icons()
-
-    def _update_icons(self):
-        stroke = "#94a3b8" if self._is_dark else "#64748b"
-        self.clear_btn.setIcon(SvgIconHelper.icon("trash", stroke, 14))
-        self.close_btn.setIcon(SvgIconHelper.icon("window_close", stroke, 14))
+    @property
+    def list_layout(self):
+        return self.list_view._list_layout
 
     def update_history(self, items: List[Dict[str, Any]]):
-        """Rebuilds the history card list."""
-        # Clear existing cards except empty_widget
-        for i in reversed(range(self.list_layout.count())):
-            w = self.list_layout.itemAt(i).widget()
-            if w and w != self.empty_widget:
-                w.deleteLater()
-
-        if not items:
-            self.empty_widget.setVisible(True)
-            self.clear_btn.setEnabled(False)
-            return
-
-        self.empty_widget.setVisible(False)
-        self.clear_btn.setEnabled(True)
-
-        for item in items:
-            card = HistoryItemWidget(item, is_dark=self._is_dark, parent=self.list_container)
-            card.clicked.connect(self.item_recalled.emit)
-            self.list_layout.addWidget(card)
+        """Rebuilds the history card list via QVitreList."""
+        self.list_view.set_items(items)
+        self.clear_btn.setEnabled(bool(items))
 
     def set_theme(self, is_dark: bool):
         self._is_dark = is_dark
-        self._update_icons()
+        self.clear_btn.set_icon_name("trash", 14)
+        self.close_btn.set_icon_name("window_close", 14)
 
-        # Update existing cards
-        for i in range(self.list_layout.count()):
-            w = self.list_layout.itemAt(i).widget()
-            if isinstance(w, HistoryItemWidget):
-                w.apply_theme(is_dark)
+        self.list_view.set_theme(is_dark)
 
-        if is_dark:
-            self.setStyleSheet("""
-                QFrame#calculatorHistoryPanel {
-                    background: rgba(12, 18, 32, 0.92);
-                    border-left: 1px solid rgba(255, 255, 255, 0.08);
-                    border-radius: 0px 10px 10px 0px;
-                }
-                QLabel#historyTitleLabel {
-                    color: #f1f5f9;
-                    font-size: 14px;
-                    font-weight: 700;
-                }
-                QPushButton#historyClearBtn, QPushButton#historyCloseBtn {
-                    background: transparent;
-                    border: 1px solid transparent;
-                    border-radius: 6px;
-                }
-                QPushButton#historyClearBtn:hover, QPushButton#historyCloseBtn:hover {
-                    background: rgba(255, 255, 255, 0.08);
-                    border-color: rgba(255, 255, 255, 0.12);
-                }
-                QScrollArea#historyScrollArea, QWidget#historyListContainer {
-                    background: transparent;
-                }
-                QLabel#historyEmptyLabel {
-                    color: #64748b;
-                    font-size: 13px;
-                    font-weight: 500;
-                }
-            """)
-        else:
-            self.setStyleSheet("""
-                QFrame#calculatorHistoryPanel {
-                    background: rgba(248, 250, 252, 0.94);
-                    border-left: 1px solid rgba(0, 0, 0, 0.08);
-                    border-radius: 0px 10px 10px 0px;
-                }
-                QLabel#historyTitleLabel {
-                    color: #0f172a;
-                    font-size: 14px;
-                    font-weight: 700;
-                }
-                QPushButton#historyClearBtn, QPushButton#historyCloseBtn {
-                    background: transparent;
-                    border: 1px solid transparent;
-                    border-radius: 6px;
-                }
-                QPushButton#historyClearBtn:hover, QPushButton#historyCloseBtn:hover {
-                    background: rgba(0, 0, 0, 0.05);
-                    border-color: rgba(0, 0, 0, 0.10);
-                }
-                QScrollArea#historyScrollArea, QWidget#historyListContainer {
-                    background: transparent;
-                }
-                QLabel#historyEmptyLabel {
-                    color: #94a3b8;
-                    font-size: 13px;
-                    font-weight: 500;
-                }
-            """)
+        pal = VitreTheme.palette(is_dark=is_dark)
+        self.setStyleSheet(f"""
+            QLabel#historyTitleLabel {{
+                color: {pal.text_primary};
+                font-size: 14px;
+                font-weight: 700;
+            }}
+        """)

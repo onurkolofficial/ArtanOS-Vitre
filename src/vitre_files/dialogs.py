@@ -20,7 +20,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QFont, QPen, QBrush, QCursor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_files.file_model import FileInfo
 
 
@@ -694,7 +694,7 @@ class NewItemDialog(QDialog):
 def _icon_name_for_path(path: Path) -> str:
     """Maps a file path to an accurate Vitre icon name."""
     try:
-        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+        from src.vitre_ui.svgicons import get_icon_for_file
         return get_icon_for_file(path)
     except Exception:
         if path.is_dir():

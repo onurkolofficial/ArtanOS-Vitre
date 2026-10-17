@@ -14,7 +14,7 @@ from PySide6.QtGui import (
     QMouseEvent, QPaintEvent, QCursor, QFont
 )
 
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from ..backend.image_engine import MarkupItem
 
 

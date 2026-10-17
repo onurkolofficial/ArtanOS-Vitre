@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_store.models import AppItem, StoreCatalog
 from src.vitre_store.views.cards import AppGridCard, HeroBannerCard, FixedSearchHeader
 

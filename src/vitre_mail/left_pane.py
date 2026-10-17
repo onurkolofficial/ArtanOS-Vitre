@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QColor, QFont, QCursor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from .models import Account, AccountType, FolderType
 from .storage import MailStorage
 
@@ -217,7 +217,7 @@ class AccountHeaderButton(QPushButton):
         self._show_options_menu(pos)
 
     def _show_options_menu(self, global_pos: QPoint):
-        from src.vitre_shell.qvitre.menu import QVitreMenu
+        from src.vitre_ui.menu import QVitreMenu
         menu = QVitreMenu(parent=self)
 
         act_remove = menu.addAction(
@@ -820,7 +820,7 @@ class AccountsFoldersPane(QFrame):
 
     def confirm_and_remove_account(self, account: Account):
         """Prompts confirmation alert and removes the account if accepted."""
-        from src.vitre_shell.qvitre.alert import QVitreAlert
+        from src.vitre_ui.alert import QVitreAlert
         alert = QVitreAlert.question(
             parent=self.window() or self,
             title=_("Remove Account"),

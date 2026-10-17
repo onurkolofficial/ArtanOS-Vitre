@@ -28,7 +28,7 @@ from .services.session import session_service
 from .services.wallpaper_service import wallpaper_service
 from .services.battery import battery_service
 from .services.network import network_service
-from .qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 
 
 class ArtanSystemLogo(QWidget):

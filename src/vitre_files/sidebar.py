@@ -17,7 +17,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QMimeData, QUrl
 from PySide6.QtGui import QColor, QCursor, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_files.operations import ensure_default_user_folders
 
 
@@ -253,7 +253,7 @@ class PlacesSidebar(QFrame):
         win = self.window()
         theme = getattr(win, "theme", self.theme)
 
-        from src.vitre_shell.qvitre.menu import QVitreMenu
+        from src.vitre_ui.menu import QVitreMenu
         try:
             from src.vitre_shell.services.apps_manager import apps_manager
         except Exception:

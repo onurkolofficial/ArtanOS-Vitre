@@ -1250,7 +1250,7 @@ class FileOperations(QObject):
             # 3. Custom Vitre Association
             custom_target = cls.get_file_association(p_res)
             if custom_target:
-                # If launching inside Vitre Desktop Shell, use open_embedded_app
+                # If launching inside Vitre Desktop Shell, use launch_app
                 desktop = None
                 if parent:
                     desktop = parent.window() if hasattr(parent, "window") else parent
@@ -1260,13 +1260,13 @@ class FileOperations(QObject):
                     try:
                         from PySide6.QtWidgets import QApplication
                         for top_w in QApplication.topLevelWidgets():
-                            if hasattr(top_w, "open_embedded_app"):
+                            if hasattr(top_w, "launch_app"):
                                 desktop = top_w
                                 break
                     except Exception:
                         pass
-                if desktop and hasattr(desktop, "open_embedded_app") and custom_target in ("vitre-photos", "vitre-notepad", "vitre-debinstaller", "vitre-videos", "vitre-archive"):
-                    if desktop.open_embedded_app(f"{custom_target} '{p_res}'"):
+                if desktop and hasattr(desktop, "launch_app") and custom_target in ("vitre-photos", "vitre-notepad", "vitre-debinstaller", "vitre-videos", "vitre-archive"):
+                    if desktop.launch_app(f"{custom_target} '{p_res}'"):
                         return True
 
                 file_arg = f'"{p_res}"' if sys.platform == "win32" else f"'{p_res}'"

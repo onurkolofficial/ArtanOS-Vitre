@@ -29,8 +29,8 @@ from PySide6.QtGui import (
     QPainterPath, QLinearGradient, QPixmap
 )
 
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.scroll import enable_drag_scroll, enable_window_drag_scroll
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_shell.i18n import _
@@ -187,14 +187,14 @@ class VitreTitleBar(QFrame):
         self._container_start_pos = QPoint()
 
         self.setObjectName("vitreTitleBar")
-        self.setFixedHeight(40)
+        self.setFixedHeight(48)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
 
         layout = QHBoxLayout(self)
         self.main_layout = layout
         layout.setContentsMargins(12, 0, 8, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         # App Icon
         self.icon_lbl = QLabel()
@@ -236,7 +236,7 @@ class VitreTitleBar(QFrame):
         self.btn_max.setIconSize(QSize(12, 12))
         self.btn_max.setToolTip(_("Maximize"))
         self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_max.clicked.connect(lambda _=False: self.container.toggle_maximize())
+        self.btn_max.clicked.connect(lambda _=False: self.container.toggle_maximize() if getattr(self.container, "_maximizable", True) else None)
         layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         self.btn_close = QPushButton()
@@ -314,37 +314,41 @@ class VitreTitleBar(QFrame):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
 
-        btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
-        btn_border = "rgba(0, 0, 0, 0.09)" if is_light else "rgba(255, 255, 255, 0.12)"
-        btn_hover_bg = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.20)"
-        btn_hover_border = "rgba(0, 0, 0, 0.20)" if is_light else "rgba(255, 255, 255, 0.35)"
+        icon_col = "#0f172a" if is_light else "#ffffff"
+        btn_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.06)"
+        btn_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.12)"
+        btn_hover_bg = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.16)"
+        btn_hover_border = "rgba(0, 0, 0, 0.15)" if is_light else "rgba(255, 255, 255, 0.25)"
         btn_disabled_bg = "rgba(0, 0, 0, 0.02)" if is_light else "rgba(255, 255, 255, 0.02)"
         btn_disabled_border = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.05)"
 
         store_btn_style = f"""
-            QPushButton#storeToolbarBtn, QPushButton {{
+            QPushButton#storeToolbarBtn, QPushButton#storeRefreshBtn {{
                 background: {btn_bg};
                 border: 1px solid {btn_border};
                 border-radius: 6px;
                 padding: 0px;
             }}
-            QPushButton#storeToolbarBtn:hover, QPushButton:hover {{
+            QPushButton#storeToolbarBtn:hover, QPushButton#storeRefreshBtn:hover {{
                 background: {btn_hover_bg};
                 border-color: {btn_hover_border};
             }}
-            QPushButton#storeToolbarBtn:pressed, QPushButton:pressed {{
+            QPushButton#storeToolbarBtn:pressed, QPushButton#storeRefreshBtn:pressed {{
                 background: rgba(56, 189, 248, 0.35);
                 border-color: #38bdf8;
             }}
-            QPushButton#storeToolbarBtn:disabled, QPushButton:disabled {{
+            QPushButton#storeToolbarBtn:disabled, QPushButton#storeRefreshBtn:disabled {{
                 background: {btn_disabled_bg};
                 border: 1px solid {btn_disabled_border};
             }}
         """
+        self.store_refresh_btn.setObjectName("storeRefreshBtn")
         self.store_refresh_btn.setStyleSheet(store_btn_style)
+        self.store_refresh_btn.setIcon(SvgIconHelper.icon("refresh", icon_col, 13))
 
         if hasattr(self, "store_nav_widget") and self.store_nav_widget:
             for btn in self.store_nav_widget.findChildren(QPushButton):
+                btn.setObjectName("storeToolbarBtn")
                 btn.setStyleSheet(store_btn_style)
 
         if hasattr(self, "store_title_widget") and self.store_title_widget:
@@ -451,52 +455,62 @@ class VitreTitleBar(QFrame):
                 color: #cbd5e1;
             """)
 
-        icon_col = "#334155" if is_light else "#e2e8f0"
-        btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
-        btn_border = "rgba(0, 0, 0, 0.09)" if is_light else "rgba(255, 255, 255, 0.12)"
-        btn_hover_bg = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.20)"
-        btn_hover_border = "rgba(0, 0, 0, 0.20)" if is_light else "rgba(255, 255, 255, 0.35)"
+        icon_col = "#0f172a" if is_light else "#ffffff"
+        btn_hover_bg = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.12)"
+        btn_pressed_bg = "rgba(0, 0, 0, 0.15)" if is_light else "rgba(255, 255, 255, 0.22)"
 
         btn_style = f"""
             QPushButton {{
-                background: {btn_bg};
-                border: 1px solid {btn_border};
+                background: transparent;
+                border: none;
                 border-radius: 6px;
                 padding: 0px;
             }}
-            QPushButton:hover {{
-                background: {btn_hover_bg};
-                border-color: {btn_hover_border};
+            QPushButton:disabled {{
+                background: transparent;
+                opacity: 0.35;
             }}
-            QPushButton:pressed {{
-                background: rgba(56, 189, 248, 0.35);
-                border-color: #38bdf8;
+            QPushButton:hover:enabled {{
+                background: {btn_hover_bg};
+            }}
+            QPushButton:pressed:enabled {{
+                background: {btn_pressed_bg};
             }}
         """
         self.btn_min.setStyleSheet(btn_style)
         self.btn_max.setStyleSheet(btn_style)
 
         is_max = (self.container.window_state == WindowState.MAXIMIZED)
+        is_maximizable = getattr(self.container, "_maximizable", True)
         self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", icon_col, 12))
         max_icon_name = "window_restore" if is_max else "window_maximize"
-        self.btn_max.setIcon(SvgIconHelper.icon(max_icon_name, icon_col, 12))
-        self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
+
+        if not is_maximizable:
+            dimmed_col = "rgba(0, 0, 0, 0.28)" if is_light else "rgba(255, 255, 255, 0.28)"
+            self.btn_max.setIcon(SvgIconHelper.icon(max_icon_name, dimmed_col, 12))
+            self.btn_max.setToolTip("")
+            self.btn_max.setEnabled(False)
+            self.btn_max.setCursor(cursor_service.cursor(Qt.ArrowCursor))
+        else:
+            self.btn_max.setIcon(SvgIconHelper.icon(max_icon_name, icon_col, 12))
+            self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
+            self.btn_max.setEnabled(True)
+            self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+
         self.btn_close.setIcon(SvgIconHelper.icon("window_close", icon_col, 12))
 
         self.btn_close.setStyleSheet(f"""
             QPushButton#windowCloseBtn, QPushButton {{
-                background: {btn_bg};
-                border: 1px solid {btn_border};
+                background: transparent;
+                border: none;
                 border-radius: 6px;
                 padding: 0px;
             }}
             QPushButton#windowCloseBtn:hover, QPushButton:hover {{
                 background: rgba(239, 68, 68, 0.88);
-                border-color: #ef4444;
             }}
             QPushButton#windowCloseBtn:pressed, QPushButton:pressed {{
                 background: #dc2626;
-                border-color: #b91c1c;
             }}
         """)
 
@@ -565,40 +579,57 @@ class VitreTitleBar(QFrame):
         else:
             super().mousePressEvent(event)
 
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self._show_titlebar_context_menu(gp)
+        event.accept()
+
     def _show_titlebar_context_menu(self, global_pos: QPoint):
         """Right-click titlebar context menu for window & workspace controls."""
         try:
-            from src.vitre_shell.qvitre import QVitreMenu
-            from src.vitre_shell.i18n import _
-            menu = QVitreMenu(theme=self.theme, parent=self)
+            import time
+            now = time.monotonic()
+            if getattr(self, "_titlebar_context_menu_active", False):
+                return
+            if now - getattr(self, "_titlebar_context_menu_closed_at", 0.0) < 0.35:
+                return
 
-            is_max = (self.container.window_state == WindowState.MAXIMIZED)
-            if is_max:
-                menu.add_action(_("Restore"), lambda: self.container.restore(), icon_name="window_restore")
-            else:
-                menu.add_action(_("Maximize"), lambda: self.container.maximize(), icon_name="window_maximize")
-
-            menu.add_action(_("Minimize"), lambda: self.container.minimize(), icon_name="window_minimize")
-
+            self._titlebar_context_menu_active = True
             try:
-                from src.vitre_shell.core.config import config as _cfg
-                hide_ws = bool(_cfg.get("panel.hideWorkspaces", not _cfg.get("panel.showWorkspaces", True)))
-            except Exception:
-                hide_ws = False
+                from src.vitre_ui import QVitreMenu
+                from src.vitre_shell.i18n import _
+                menu = QVitreMenu(theme=self.theme, parent=self)
 
-            if not hide_ws:
+                is_max = (self.container.window_state == WindowState.MAXIMIZED)
+                if is_max:
+                    menu.add_action(_("Restore"), lambda: self.container.restore(), icon_name="window_restore")
+                else:
+                    menu.add_action(_("Maximize"), lambda: self.container.maximize(), icon_name="window_maximize")
+
+                menu.add_action(_("Minimize"), lambda: self.container.minimize(), icon_name="window_minimize")
+
+                try:
+                    from src.vitre_shell.core.config import config as _cfg
+                    hide_ws = bool(_cfg.get("panel.hideWorkspaces", not _cfg.get("panel.showWorkspaces", True)))
+                except Exception:
+                    hide_ws = False
+
+                if not hide_ws:
+                    menu.add_separator()
+                    ws_submenu = menu.add_submenu(_("Move to Workspace"), icon_name="layers")
+                    current_ws = getattr(self.container, "workspace", 0)
+                    for i in range(4):
+                        ws_name = f"{_('Workspace')} {i + 1}"
+                        if i == current_ws:
+                            ws_name = f"✓  {ws_name}"
+                        ws_submenu.add_action(ws_name, lambda _=False, idx=i: self.container.set_workspace(idx))
+
                 menu.add_separator()
-                ws_submenu = menu.add_submenu(_("Move to Workspace"), icon_name="layers")
-                current_ws = getattr(self.container, "workspace", 0)
-                for i in range(4):
-                    ws_name = f"{_('Workspace')} {i + 1}"
-                    if i == current_ws:
-                        ws_name = f"✓  {ws_name}"
-                    ws_submenu.add_action(ws_name, lambda _=False, idx=i: self.container.set_workspace(idx))
-
-            menu.add_separator()
-            menu.add_action(_("Close"), lambda: self.container.close_window(), icon_name="x")
-            menu.exec(global_pos)
+                menu.add_action(_("Close"), lambda: self.container.close_window(), icon_name="x")
+                menu.exec(global_pos)
+            finally:
+                self._titlebar_context_menu_active = False
+                self._titlebar_context_menu_closed_at = time.monotonic()
         except Exception as e:
             print(f"[TitleBar] context menu error: {e}")
 
@@ -679,8 +710,15 @@ class VitreTitleBar(QFrame):
             wm.save_workspaces_state()
         event.accept()
 
+    def set_maximizable(self, maximizable: bool):
+        self._maximizable = bool(maximizable)
+        self.update_theme(self.theme)
+
     def mouseDoubleClickEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
+            if not getattr(self.container, "_maximizable", True):
+                event.accept()
+                return
             self.container.toggle_maximize()
             event.accept()
 
@@ -752,6 +790,7 @@ class VitreWindowContainer(QWidget):
         self.window_state = WindowState.NORMAL
         self._normal_geometry = QRect(120, 80, initial_size.width(), initial_size.height())
         self._is_active = True
+        self._maximizable: bool = True
         self._content_widget: Optional[QWidget] = None
         self.child_dialogs: list = []
         self._minimized_child_dialogs: list = []
@@ -760,6 +799,16 @@ class VitreWindowContainer(QWidget):
         # Resizing state
         self._resizing = False
         self._resize_edge = 0
+
+    def is_maximizable(self) -> bool:
+        """Returns True if the container supports maximization."""
+        return getattr(self, "_maximizable", True)
+
+    def set_maximizable(self, maximizable: bool):
+        """Enables or disables maximization for the container."""
+        self._maximizable = bool(maximizable)
+        if hasattr(self, "header") and self.header:
+            self.header.set_maximizable(self._maximizable)
         self._drag_pos: Optional[QPoint] = None
         self._edge_cursor_widget: Optional[QWidget] = None
 
@@ -1088,6 +1137,13 @@ class VitreWindowContainer(QWidget):
         enable_window_drag_scroll(widget)
         if not has_internal_scroll:
             enable_drag_scroll(self.scroll_area)
+
+        # Check if content widget explicitly declares maximizable flag
+        if hasattr(widget, "maximizable") or hasattr(widget, "is_maximizable"):
+            cw_max = getattr(widget, "maximizable", True)
+            if callable(getattr(widget, "is_maximizable", None)):
+                cw_max = widget.is_maximizable()
+            self.set_maximizable(cw_max)
 
         # Check if content widget requests custom titlebar header integration (Terminal, Files, Store)
         if hasattr(widget, "attach_to_titlebar"):
@@ -1423,12 +1479,16 @@ class VitreWindowContainer(QWidget):
         self._focus_content()
 
     def toggle_maximize(self, *args, animate: Optional[bool] = None):
+        if not self.is_maximizable():
+            return
         if self.window_state == WindowState.MAXIMIZED:
             self.restore(animate=animate)
         else:
             self.maximize(animate=animate)
 
     def maximize(self, *args, animate: Optional[bool] = None):
+        if not self.is_maximizable():
+            return
         if self.window_state == WindowState.MAXIMIZED and not getattr(self, "_is_animating_geometry", False):
             return
 
@@ -1898,7 +1958,27 @@ class VitreWindowContainer(QWidget):
         self._drag_pos = global_pos
 
         geo = self.geometry()
-        min_w, min_h = 420, 280
+        min_w = self.minimumWidth() if self.minimumWidth() > 0 else 0
+        min_h = self.minimumHeight() if self.minimumHeight() > 0 else 0
+
+        if self._content_widget:
+            cw_min_w = getattr(self._content_widget, "min_width", None)
+            if cw_min_w is None:
+                cw_min_w = self._content_widget.minimumWidth()
+            if cw_min_w > 0:
+                min_w = max(min_w, cw_min_w)
+
+            cw_min_h = getattr(self._content_widget, "min_height", None)
+            if cw_min_h is None:
+                cw_min_h = self._content_widget.minimumHeight()
+            if cw_min_h > 0:
+                header_h = self.titlebar.height() if hasattr(self, "titlebar") and self.titlebar else 38
+                min_h = max(min_h, cw_min_h + header_h)
+
+        if min_w <= 0:
+            min_w = 320
+        if min_h <= 0:
+            min_h = 240
 
         if self._resize_edge & 1:  # Left
             new_w = max(min_w, geo.width() - dx)

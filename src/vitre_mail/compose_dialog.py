@@ -16,8 +16,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QFont, QTextCursor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.alert import QVitreAlert
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.alert import QVitreAlert
 from .models import Account, MailMessage, Attachment, FolderType
 from .storage import MailStorage
 

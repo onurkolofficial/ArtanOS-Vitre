@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent, QPainter, QColor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui import VitreWindow, SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur, SharedBlurProvider
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -27,8 +27,6 @@ from .toolbar import NotepadToolbar
 from .find_replace import FindReplaceBar
 from .status_bar import NotepadStatusBar
 from .recent_manager import RecentManager
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
-from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
 class NotepadContentWidget(QWidget):
@@ -112,7 +110,7 @@ class NotepadContentWidget(QWidget):
 
         # 7. Frosted glass context menu integration for inputs
         try:
-            from src.vitre_shell.qvitre.menu import install_vitre_context_menu_filter
+            from src.vitre_ui.menu import install_vitre_context_menu_filter
             install_vitre_context_menu_filter()
         except Exception:
             pass
@@ -482,253 +480,35 @@ class NotepadContentWidget(QWidget):
 
 
 # =============================================================================
-# Standalone Title Bar & Window
+# Standalone Notepad Window (Powered by Vitre UI)
 # =============================================================================
-class _NotepadTitleBar(QFrame):
-    """Draggable acrylic titlebar for standalone Vitre Notepad window."""
-    def __init__(self, window: "VitreNotepadWindow", parent=None):
-        super().__init__(parent)
-        self.window = window
-        self.setFixedHeight(38)
-        self.setObjectName("notepadTitleBar")
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setStyleSheet("""
-            QFrame#notepadTitleBar {
-                background: rgba(11, 15, 25, 0.75);
-                border-bottom: 1px solid rgba(56, 189, 248, 0.20);
-                border-top-left-radius: 12px;
-                border-top-right-radius: 12px;
-            }
-            QLabel {
-                color: #e2e8f0;
-                font-size: 12px;
-            }
-            QPushButton {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 6px;
-                padding: 0px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 0.20);
-                border-color: rgba(255, 255, 255, 0.35);
-            }
-            QPushButton:pressed {
-                background: rgba(56, 189, 248, 0.35);
-                border-color: #38bdf8;
-            }
-        """)
-
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(10, 0, 8, 0)
-        lay.setSpacing(8)
-
-        # Icon
-        self.icon_lbl = QLabel(self)
-        self.icon_lbl.setFixedSize(18, 18)
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("notepad", "#38bdf8", 16))
-        lay.addWidget(self.icon_lbl)
-
-        # Title
-        self.title_lbl = QLabel(_("Notepad"), self)
-        self.title_lbl.setStyleSheet("font-weight: 700; color: #f8fafc;")
-        lay.addWidget(self.title_lbl)
-
-        self.file_lbl = QLabel("", self)
-        self.file_lbl.setStyleSheet("color: #94a3b8; font-size: 11px;")
-        lay.addWidget(self.file_lbl)
-
-        self.lay = lay
-
-        # Window controls
-        self.btn_min = QPushButton(self)
-        self.btn_min.setFixedSize(28, 28)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#e2e8f0", 12))
-        self.btn_min.setIconSize(QSize(12, 12))
-        self.btn_min.setToolTip(_("Minimize"))
-        self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_min.clicked.connect(self.window.showMinimized)
-        lay.addWidget(self.btn_min, 0, Qt.AlignVCenter)
-
-        self.btn_max = QPushButton(self)
-        self.btn_max.setFixedSize(28, 28)
-        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
-        self.btn_max.setIconSize(QSize(12, 12))
-        self.btn_max.setToolTip(_("Maximize"))
-        self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_max.clicked.connect(self.window._toggle_maximize)
-        lay.addWidget(self.btn_max, 0, Qt.AlignVCenter)
-
-        self.btn_close = QPushButton(self)
-        self.btn_close.setFixedSize(28, 28)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 12))
-        self.btn_close.setIconSize(QSize(12, 12))
-        self.btn_close.setToolTip(_("Close"))
-        self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_close.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 6px;
-                padding: 0px;
-            }
-            QPushButton:hover {
-                background: rgba(239, 68, 68, 0.88);
-                border-color: #ef4444;
-            }
-            QPushButton:pressed {
-                background: #dc2626;
-                border-color: #b91c1c;
-            }
-        """)
-        self.btn_close.clicked.connect(self.window.close)
-        lay.addWidget(self.btn_close, 0, Qt.AlignVCenter)
-
-        self._drag_pos = None
-
-    def setup_tabbed_header(self, tab_bar_widget: QWidget):
-        """
-        Reconfigures titlebar for tabbed applications (matching Vitre Files/Terminal):
-        [Icon] [TabBar (stretch)] [Min] [Max] [Close]
-        """
-        self.lay.removeWidget(self.title_lbl)
-        self.lay.removeWidget(self.file_lbl)
-        self.title_lbl.hide()
-        self.file_lbl.hide()
-        tab_bar_widget.setParent(self)
-        if hasattr(tab_bar_widget, "set_window_handler"):
-            tab_bar_widget.set_window_handler(self)
-
-        idx = self.lay.indexOf(self.btn_min)
-        if idx >= 0:
-            self.lay.insertWidget(idx, tab_bar_widget, 1)
-        else:
-            self.lay.addWidget(tab_bar_widget, 1)
-
-    # Event delegation helpers for tab bar embedded in titlebar
-    def handle_titlebar_mouse_press(self, event: QMouseEvent):
-        self.mousePressEvent(event)
-
-    def handle_titlebar_mouse_move(self, event: QMouseEvent):
-        self.mouseMoveEvent(event)
-
-    def handle_titlebar_mouse_release(self, event: QMouseEvent):
-        self.mouseReleaseEvent(event)
-
-    def handle_titlebar_double_click(self, event: QMouseEvent):
-        self.mouseDoubleClickEvent(event)
-
-    def handle_titlebar_context_menu(self, global_pos: QPoint):
-        if self.window and hasattr(self.window, "show_window_context_menu"):
-            self.window.show_window_context_menu(global_pos)
-
-    def contextMenuEvent(self, event):
-        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
-        self.handle_titlebar_context_menu(gp)
-        event.accept()
-
-    def set_maximized(self, is_max: bool):
-        rad = "0px" if is_max else "12px"
-        self.setStyleSheet(f"""
-            QFrame#notepadTitleBar {{
-                background: rgba(11, 15, 25, 0.75);
-                border-bottom: 1px solid rgba(56, 189, 248, 0.20);
-                border-top-left-radius: {rad};
-                border-top-right-radius: {rad};
-            }}
-            QLabel {{
-                color: #e2e8f0;
-                font-size: 12px;
-            }}
-            QPushButton {{
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 6px;
-                padding: 0px;
-            }}
-            QPushButton:hover {{
-                background: rgba(255, 255, 255, 0.20);
-                border-color: rgba(255, 255, 255, 0.35);
-            }}
-            QPushButton:pressed {{
-                background: rgba(56, 189, 248, 0.35);
-                border-color: #38bdf8;
-            }}
-        """)
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton:
-            self._drag_pos = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
-            e.accept()
-        elif e.button() == Qt.RightButton:
-            gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
-            self.handle_titlebar_context_menu(gp)
-            e.accept()
-        else:
-            super().mousePressEvent(e)
-
-    def mouseMoveEvent(self, e):
-        if self._drag_pos is not None and (e.buttons() & Qt.LeftButton):
-            cur = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
-            self.window.move(self.window.pos() + (cur - self._drag_pos))
-            self._drag_pos = cur
-            e.accept()
-        else:
-            super().mouseMoveEvent(e)
-
-    def mouseReleaseEvent(self, e):
-        self._drag_pos = None
-        e.accept()
-
-    def mouseDoubleClickEvent(self, e):
-        if e.button() == Qt.LeftButton:
-            self.window._toggle_maximize()
-            e.accept()
-
-
-class VitreNotepadWindow(FrostedGlassMixin, QMainWindow):
+class VitreNotepadWindow(VitreWindow):
     """
-    Standalone desktop window hosting _NotepadTitleBar and NotepadContentWidget.
+    Standalone desktop window for Vitre Notepad powered by standard Vitre UI.
     """
     def __init__(self, initial_path: Optional[Path] = None, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(_("Notepad") + " - Artan Linux")
-        self.setMinimumSize(820, 560)
-        self.resize(1000, 680)
-        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        super().__init__(
+            title=_("Notepad"),
+            app_id="vitre-notepad",
+            icon="notepad",
+            width=1000,
+            height=680,
+            min_width=820,
+            min_height=560,
+            parent=parent
+        )
         self.setAcceptDrops(True)
-
-        self._is_maximized = False
-        self._normal_geometry = QRect()
 
         self._init_ui(initial_path)
         self._setup_shortcuts()
-        # Shared QVitre frosted backdrop + compositor drag.
-        self.init_frosted_glass()
-        install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _init_ui(self, initial_path: Optional[Path]):
-        central = QWidget(self)
-        central.setObjectName("notepadCentralWidget")
-        central.setStyleSheet("QWidget#notepadCentralWidget { background: transparent; }")
-
-        layout = QVBoxLayout(central)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        self.setCentralWidget(central)
-
-        # Titlebar
-        self.titlebar = _NotepadTitleBar(self, central)
-        layout.addWidget(self.titlebar)
-
-        # Tabbed Content Widget
-        self.content_widget = NotepadContentWidget(initial_path=initial_path, parent=central)
+        self.content_widget = NotepadContentWidget(initial_path=initial_path, parent=self)
         self.content_widget.title_changed.connect(self._on_title_changed)
-        layout.addWidget(self.content_widget, 1)
+        self.set_content_widget(self.content_widget)
 
-        # Attach tab bar directly to titlebar (Vitre Files style)
-        self.content_widget.attach_to_titlebar(self.titlebar)
+        # Attach tab bar directly to header bar (center slot)
+        self.content_widget.attach_to_titlebar(self.header_bar)
 
     def _setup_shortcuts(self):
         cw = self.content_widget
@@ -763,50 +543,25 @@ class VitreNotepadWindow(FrostedGlassMixin, QMainWindow):
 
     def _on_title_changed(self, app_title: str, file_name: str, is_modified: bool):
         mod_prefix = "* " if is_modified else ""
-        self.titlebar.title_lbl.setText(app_title)
+        self.set_title(app_title)
         if file_name:
-            self.titlebar.file_lbl.setText(f"—  {mod_prefix}{file_name}")
+            self.set_subtitle(f"{mod_prefix}{file_name}")
             self.setWindowTitle(f"{mod_prefix}{file_name} - {app_title} - Artan Linux")
         else:
-            self.titlebar.file_lbl.setText("")
+            self.set_subtitle("")
             self.setWindowTitle(f"{app_title} - Artan Linux")
-
-    def showEvent(self, event):
-        super().showEvent(event)
-        try:
-            enable_window_blur(self, "vitre-notepad")
-        except Exception:
-            pass
-        self.update()
-
-    def moveEvent(self, event):
-        super().moveEvent(event)
-        self.update()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if not self._is_maximized:
-            self._normal_geometry = self.geometry()
-        self.update()
-
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
             self.showNormal()
-            self.titlebar.setVisible(True)
+            self.header_bar.setVisible(True)
         else:
             self.showFullScreen()
-            self.titlebar.setVisible(False)
-
-    def _toggle_maximize(self):
-        FrostedGlassMixin._toggle_maximize(self)
-        if hasattr(self, "titlebar") and hasattr(self.titlebar, "set_maximized"):
-            self.titlebar.set_maximized(self._frosted_is_maximized())
-        self.update()
+            self.header_bar.setVisible(False)
 
     def closeEvent(self, event: QCloseEvent):
-        if self.content_widget._confirm_save_if_modified():
-            event.accept()
+        if hasattr(self, "content_widget") and self.content_widget._confirm_save_if_modified():
+            super().closeEvent(event)
         else:
             event.ignore()
 

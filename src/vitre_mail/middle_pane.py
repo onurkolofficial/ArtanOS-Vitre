@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QColor, QFont, QCursor, QAction
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from .models import Account, AccountType, MailMessage, FolderType
 from .storage import MailStorage
 
@@ -305,7 +305,7 @@ class MailCardWidget(QFrame):
         super().mousePressEvent(event)
 
     def _show_context_menu(self, pos: QPoint):
-        from src.vitre_shell.qvitre.menu import QVitreMenu
+        from src.vitre_ui.menu import QVitreMenu
         menu = QVitreMenu(parent=self)
 
         if self.message.is_read:

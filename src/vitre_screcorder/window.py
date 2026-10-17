@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_screcorder.capturer import (
     get_screenshot_dir, list_recent_screenshots, screenshot_engine
 )
@@ -33,7 +33,7 @@ from src.vitre_screcorder.overlay import AreaSelectionOverlay
 from src.vitre_screcorder.recorder import (
     get_video_records_dir, list_recent_videos, recording_engine
 )
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 
 
 def _is_light_mode() -> bool:

@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 from ..backend.recent_manager import RecentManager
@@ -449,7 +449,7 @@ class HomeView(QWidget):
         title = _("Open Video")
         path = ""
         try:
-            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            from src.vitre_ui.dialog import QVitreFileDialog
             path, _filter = QVitreFileDialog.getOpenFileName(
                 self,
                 title,
@@ -470,7 +470,7 @@ class HomeView(QWidget):
         title = _("Open Folder")
         folder = ""
         try:
-            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            from src.vitre_ui.dialog import QVitreFileDialog
             folder = QVitreFileDialog.getExistingDirectory(
                 self,
                 title,

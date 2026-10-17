@@ -16,19 +16,45 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QFont, QColor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from .calc_engine import CalcEngine, CalcMode
+from src.vitre_ui import QVitreButton, SvgIconHelper
+from ..core.calc_engine import CalcEngine, CalcMode
 
 
-class CalcButton(QPushButton):
-    """Frosted acrylic calculator key with tactile hover & press feedback."""
+class CalcButton(QVitreButton):
+    """Frosted acrylic calculator key built on QVitreButton."""
     def __init__(self, text: str, btn_type: str = "digit", parent=None):
-        super().__init__(text, parent)
-        self.btn_type = btn_type  # 'digit', 'operator', 'equals', 'action', 'sci', 'mem'
+        variant_map = {
+            "digit": "secondary",
+            "operator": "accent",
+            "equals": "primary",
+            "action": "danger",
+            "sci": "ghost",
+            "mem": "ghost",
+        }
+        variant = variant_map.get(btn_type, "secondary")
+        super().__init__(text, parent=parent, variant=variant, size="expand", radius=8.0)
+        self.btn_type = btn_type
         self.setObjectName(f"calcBtn_{btn_type}")
         self.setCursor(Qt.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.setFocusPolicy(Qt.NoFocus)  # Prevent stealing keyboard focus from main window
+        self.setFocusPolicy(Qt.NoFocus)
+
+        font = self.font()
+        if btn_type in ("digit", "operator"):
+            font.setPointSize(16)
+            font.setBold(True)
+        elif btn_type == "equals":
+            font.setPointSize(18)
+            font.setBold(True)
+        elif btn_type == "action":
+            font.setPointSize(13)
+            font.setBold(True)
+        elif btn_type == "sci":
+            font.setPointSize(11)
+            font.setBold(False)
+        self.setFont(font)
+        min_w = 42 if btn_type != "sci" else 38
+        self.setMinimumSize(min_w, 36)
 
 
 class MemoryToolbar(QFrame):
@@ -49,30 +75,29 @@ class MemoryToolbar(QFrame):
         layout.setContentsMargins(4, 0, 4, 0)
         layout.setSpacing(6)
 
-        self.btn_mc = QPushButton("MC", self)
+        self.btn_mc = QVitreButton("MC", self, variant="ghost", size="sm")
         self.btn_mc.setToolTip(_("Clear Memory (MC)"))
         self.btn_mc.clicked.connect(self.mc_clicked.emit)
 
-        self.btn_mr = QPushButton("MR", self)
+        self.btn_mr = QVitreButton("MR", self, variant="ghost", size="sm")
         self.btn_mr.setToolTip(_("Recall Memory (MR)"))
         self.btn_mr.clicked.connect(self.mr_clicked.emit)
 
-        self.btn_m_plus = QPushButton("M+", self)
+        self.btn_m_plus = QVitreButton("M+", self, variant="ghost", size="sm")
         self.btn_m_plus.setToolTip(_("Memory Add (M+)"))
         self.btn_m_plus.clicked.connect(self.m_plus_clicked.emit)
 
-        self.btn_m_minus = QPushButton("M−", self)
+        self.btn_m_minus = QVitreButton("M−", self, variant="ghost", size="sm")
         self.btn_m_minus.setToolTip(_("Memory Subtract (M-)"))
         self.btn_m_minus.clicked.connect(self.m_minus_clicked.emit)
 
-        self.btn_ms = QPushButton("MS", self)
+        self.btn_ms = QVitreButton("MS", self, variant="ghost", size="sm")
         self.btn_ms.setToolTip(_("Store in Memory (MS)"))
         self.btn_ms.clicked.connect(self.ms_clicked.emit)
 
         self._buttons = [self.btn_mc, self.btn_mr, self.btn_m_plus, self.btn_m_minus, self.btn_ms]
         for btn in self._buttons:
             btn.setObjectName("calcMemBtn")
-            btn.setCursor(Qt.PointingHandCursor)
             btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             btn.setFocusPolicy(Qt.NoFocus)
             layout.addWidget(btn)
@@ -165,6 +190,7 @@ class CalculatorKeypad(QWidget):
         self.mem_bar.m_plus_clicked.connect(self.engine.memory_add)
         self.mem_bar.m_minus_clicked.connect(self.engine.memory_subtract)
         self.mem_bar.ms_clicked.connect(self.engine.memory_store)
+        self.mem_toolbar = self.mem_bar
         root_layout.addWidget(self.mem_bar)
 
         # 2. Keypad container (holds Scientific pane on left, Standard pane on right)
@@ -181,7 +207,7 @@ class CalculatorKeypad(QWidget):
         self.sci_layout.setContentsMargins(0, 0, 0, 0)
         self.sci_layout.setSpacing(6)
         self._build_scientific_grid()
-        self.panes_layout.addWidget(self.sci_pane, 1)
+        self.panes_layout.addWidget(self.sci_pane, 5)
 
         # Standard Numpad Pane (always visible)
         self.standard_pane = QWidget(self.panes_container)
@@ -190,7 +216,7 @@ class CalculatorKeypad(QWidget):
         self.std_layout.setContentsMargins(0, 0, 0, 0)
         self.std_layout.setSpacing(6)
         self._build_standard_grid()
-        self.panes_layout.addWidget(self.standard_pane, 1)
+        self.panes_layout.addWidget(self.standard_pane, 4)
 
         root_layout.addWidget(self.panes_container, 1)
 
@@ -283,10 +309,13 @@ class CalculatorKeypad(QWidget):
         self._add_button(self.sci_layout, "EXP", "sci", 5, 3, lambda: self._input_scientific_exp())
         self._add_button(self.sci_layout, "00", "digit", 5, 4, lambda: self._input_double_zero())
 
-    def _add_button(self, layout: QGridLayout, text: str, btn_type: str, row: int, col: int, callback: Callable):
+    def _add_button(self, layout: QGridLayout, text: str, btn_type: str, row: int, col: int, callback: Callable) -> CalcButton:
         btn = CalcButton(text, btn_type=btn_type, parent=self)
         btn.clicked.connect(callback)
         layout.addWidget(btn, row, col)
+        if text == "=":
+            self.btn_equals = btn
+        return btn
 
     def _input_scientific_exp(self):
         """Inject scientific E exponent notation (e.g. 1e+)."""
@@ -305,8 +334,10 @@ class CalculatorKeypad(QWidget):
     def set_mode(self, mode: str):
         if mode == CalcMode.ADVANCED:
             self.sci_pane.setVisible(True)
+            self.setMinimumWidth(560)
         else:
             self.sci_pane.setVisible(False)
+            self.setMinimumWidth(300)
 
     def set_theme(self, is_dark: bool):
         self._is_dark = is_dark

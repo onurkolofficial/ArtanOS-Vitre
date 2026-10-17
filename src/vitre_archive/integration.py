@@ -53,7 +53,7 @@ def _top_desktop():
         from PySide6.QtWidgets import QApplication
 
         for w in QApplication.topLevelWidgets():
-            if hasattr(w, "open_embedded_app"):
+            if hasattr(w, "launch_app"):
                 return w
     except Exception:
         pass
@@ -61,13 +61,13 @@ def _top_desktop():
 
 
 def launch_manager(archive: Optional[Path | str] = None) -> bool:
-    """Arşiv Yöneticisi penceresini açar (önce gömülü, sonra harici)."""
+    """Arşiv Yöneticisi penceresini açar (önce gömülü/toplevel, sonra harici)."""
     arg = f" '{Path(archive)}'" if archive else ""
-    # 1) Gömülü QVitre penceresi
+    # 1) Toplevel Vitre penceresi
     try:
         desk = _top_desktop()
-        if desk is not None and hasattr(desk, "open_embedded_app"):
-            if desk.open_embedded_app(f"vitre-archive{arg}"):
+        if desk is not None and hasattr(desk, "launch_app"):
+            if desk.launch_app(f"vitre-archive{arg}"):
                 return True
     except Exception:
         pass

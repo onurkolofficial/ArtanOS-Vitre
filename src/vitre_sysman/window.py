@@ -17,9 +17,9 @@ from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import QMouseEvent, QPainter, QColor, QActionGroup, QAction
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.alert import QVitreAlert
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui.alert import QVitreAlert
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.menu import QVitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_sysman.collector import SystemMetricsCollector
@@ -29,7 +29,7 @@ from src.vitre_sysman.widgets.processes_view import ProcessesView
 from src.vitre_sysman.widgets.system_view import SystemPerformanceView
 from src.vitre_sysman.widgets.services_view import ServicesView
 from src.vitre_sysman.widgets.startup_view import StartupView
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -183,15 +183,23 @@ class SysmanContentWidget(QWidget):
             btn = QPushButton(titlebar)
             btn.setObjectName("storeToolbarBtn")
             btn.setFixedSize(28, 28)
-            btn.setIcon(SvgIconHelper.icon("menu", "#38bdf8", 14))
+            btn.setIcon(SvgIconHelper.icon("menu", "#ffffff", 14))
             btn.setIconSize(QSize(14, 14))
             btn.setToolTip(_("Update Interval") + " / " + _("Menu"))
             btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
             btn.clicked.connect(self._show_window_menu)
-            try:
-                btn.setStyleSheet(btn_min.styleSheet())
-            except Exception:
-                pass
+            btn.setStyleSheet("""
+                QPushButton {
+                    background: rgba(255, 255, 255, 0.06);
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    border-radius: 6px;
+                    padding: 0px;
+                }
+                QPushButton:hover {
+                    background: rgba(255, 255, 255, 0.18);
+                    border-color: rgba(255, 255, 255, 0.30);
+                }
+            """)
             self._tb_menu_btn = btn
             # Geriye dönük uyumluluk: eski adla da erişilebilsin
             self.btn_window_menu = btn
@@ -593,12 +601,13 @@ class _SysmanStandaloneTitleBar(QFrame):
     def __init__(self, window: "VitreSysmanWindow", parent=None):
         super().__init__(parent)
         self.window = window
-        self.setFixedHeight(40)
+        self.setFixedHeight(48)
         self.setObjectName("sysmanStandaloneTitleBar")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
         self.main_layout = QHBoxLayout(self)
         self.main_layout.setContentsMargins(12, 0, 8, 0)
-        self.main_layout.setSpacing(8)
+        self.main_layout.setSpacing(6)
 
         self.icon_lbl = QLabel(self)
         self.icon_lbl.setFixedSize(18, 18)
@@ -617,27 +626,53 @@ class _SysmanStandaloneTitleBar(QFrame):
         # Sağ taraftaki pill + menü + pencere butonları için esneme
         self.main_layout.addStretch(1)
 
+        btn_ctrl_style = """
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.18);
+            }
+        """
+        btn_close_style = """
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(239, 68, 68, 0.88);
+            }
+        """
+
         self.btn_min = QPushButton(self)
         self.btn_min.setFixedSize(28, 28)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#e2e8f0", 12))
+        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#ffffff", 12))
         self.btn_min.setIconSize(QSize(12, 12))
         self.btn_min.setToolTip(_("Minimize"))
+        self.btn_min.setStyleSheet(btn_ctrl_style)
         self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_min.clicked.connect(self.window.showMinimized)
         self.main_layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
         self.btn_max = QPushButton(self)
         self.btn_max.setFixedSize(28, 28)
-        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
+        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#ffffff", 12))
         self.btn_max.setIconSize(QSize(12, 12))
+        self.btn_max.setStyleSheet(btn_ctrl_style)
         self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_max.clicked.connect(self.window._toggle_maximize)
         self.main_layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         self.btn_close = QPushButton(self)
         self.btn_close.setFixedSize(28, 28)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 11))
-        self.btn_close.setIconSize(QSize(11, 11))
+        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#ffffff", 12))
+        self.btn_close.setIconSize(QSize(12, 12))
+        self.btn_close.setStyleSheet(btn_close_style)
         self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_close.clicked.connect(self.window.close)
         self.main_layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)

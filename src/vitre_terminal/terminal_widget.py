@@ -23,7 +23,7 @@ from src.vitre_terminal.themes import ThemeResolver
 from src.vitre_terminal.pty_session import PtySession
 from src.vitre_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
 from src.vitre_terminal.icon_helper import IconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui.menu import QVitreMenu
 from src.vitre_locales import _
 
 
@@ -192,6 +192,8 @@ class TerminalWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent;")
         self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.IBeamCursor)
+        self.setProperty("_vitre_cursor_name", "ibeam")
 
         # Core Components
         self.config = terminal_config
@@ -856,6 +858,12 @@ class TerminalWidget(QWidget):
             self.setFocus()
             self.update()
 
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        if self.property("_vitre_cursor_name") != "ibeam":
+            self.setProperty("_vitre_cursor_name", "ibeam")
+            self.setCursor(Qt.CursorShape.IBeamCursor)
+
     def mouseMoveEvent(self, event: QMouseEvent):
         if self.is_selecting:
             self.selection_end = self._pos_to_cell(event.pos())
@@ -864,10 +872,14 @@ class TerminalWidget(QWidget):
             # Update cursor shape on URL hover
             url = self._get_url_at_pos(event.pos())
             if url:
-                self.setCursor(Qt.CursorShape.PointingHandCursor)
-                QToolTip.showText(event.globalPosition().toPoint(), f"Bağlantıyı Aç: {url} (Ctrl+Tık)")
+                if self.property("_vitre_cursor_name") != "pointer":
+                    self.setProperty("_vitre_cursor_name", "pointer")
+                    self.setCursor(Qt.CursorShape.PointingHandCursor)
+                    QToolTip.showText(event.globalPosition().toPoint(), f"Bağlantıyı Aç: {url} (Ctrl+Tık)")
             else:
-                self.setCursor(Qt.CursorShape.IBeamCursor)
+                if self.property("_vitre_cursor_name") != "ibeam":
+                    self.setProperty("_vitre_cursor_name", "ibeam")
+                    self.setCursor(Qt.CursorShape.IBeamCursor)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:

@@ -18,7 +18,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _, get_language
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id
 from src.vitre_shell.components.dock import DockAppButton, is_widget_valid
 
@@ -653,7 +653,7 @@ class GpuPill(QFrame):
 
     def _show_context_menu(self, pos):
         try:
-            from src.vitre_shell.qvitre.menu import QVitreMenu
+            from src.vitre_ui.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
             menu.add_action(_("Open Graphics Settings"), lambda: self.clicked.emit(), icon_name="wrench")
@@ -855,7 +855,7 @@ class MailPill(QFrame):
 
     def _show_context_menu(self, pos):
         try:
-            from src.vitre_shell.qvitre.menu import QVitreMenu
+            from src.vitre_ui.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
             menu.add_action(_("Open Vitre Mail"), lambda: self.clicked.emit(), icon_name="mail")
@@ -1249,8 +1249,8 @@ class Panel(QFrame):
         target_launch = exec_name or app_id
         if desktop and hasattr(desktop, "bridge") and desktop.bridge and hasattr(desktop.bridge, "launch_app"):
             desktop.bridge.launch_app(target_launch)
-        elif desktop and hasattr(desktop, "open_embedded_app"):
-            desktop.open_embedded_app(target_launch)
+        elif desktop and hasattr(desktop, "launch_app"):
+            desktop.launch_app(target_launch)
 
     def _pinned_ids(self):
         try:

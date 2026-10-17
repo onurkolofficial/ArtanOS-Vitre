@@ -20,7 +20,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _, get_language
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.components.common import (
     paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id, create_app_drag_pixmap
 )
@@ -500,7 +500,7 @@ class WindowPreviewPopup(QFrame):
         except Exception:
             pass
         try:
-            from src.vitre_shell.qvitre.animation import low_end_mode
+            from src.vitre_ui.animation import low_end_mode
             if low_end_mode():
                 return False
         except Exception:
@@ -553,7 +553,7 @@ class WindowPreviewPopup(QFrame):
 
         # Hide any tooltip immediately when preview is opened
         try:
-            from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+            from src.vitre_ui.tooltip import VitreToolTipManager
             VitreToolTipManager.hide_tooltip(immediate=True)
         except Exception:
             pass
@@ -1302,7 +1302,7 @@ class DockAppButton(QPushButton):
             return
         # Hide any existing tooltip bubble immediately
         try:
-            from src.vitre_shell.qvitre.tooltip import VitreToolTipManager
+            from src.vitre_ui.tooltip import VitreToolTipManager
             VitreToolTipManager.hide_tooltip(immediate=True)
         except Exception:
             pass
@@ -1491,8 +1491,8 @@ class DockAppButton(QPushButton):
             try:
                 desktop = self.window()
                 exec_name = self.app.get("exec", "")
-                if hasattr(desktop, "open_embedded_app"):
-                    desktop.open_embedded_app(exec_name)
+                if hasattr(desktop, "launch_app"):
+                    desktop.launch_app(exec_name)
                 elif hasattr(desktop, "bridge"):
                     desktop.bridge.launch_app(exec_name)
             except Exception:
@@ -1602,7 +1602,7 @@ class DockAppButton(QPushButton):
     def _owning_dock(self):
         obj = self.parent()
         while obj is not None:
-            if (isinstance(obj, Dock) or obj.__class__.__name__ in ("Dock", "Panel")) and hasattr(obj, "app_buttons"):
+            if (isinstance(obj, Dock) or obj.__class__.__name__ in ("Dock", "Panel", "QVitrePanel", "VitrePanel")) and hasattr(obj, "app_buttons"):
                 return obj
             obj = obj.parent() if hasattr(obj, "parent") else None
         return None
@@ -1613,7 +1613,7 @@ class DockAppButton(QPushButton):
             owner.set_pinned(self.app.get("id", ""), pin)
 
     def contextMenuEvent(self, event):
-        from src.vitre_shell.qvitre.menu import QVitreMenu
+        from src.vitre_ui.menu import QVitreMenu
         from src.vitre_shell.i18n import _
         menu = QVitreMenu(theme=getattr(self, "theme", None), parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
@@ -1633,7 +1633,7 @@ class DockAppButton(QPushButton):
         if not is_single_instance:
             menu.add_action(
                 _('Open in New Window'),
-                lambda: desktop.open_embedded_app(exec_name, force_new=True) if hasattr(desktop, "open_embedded_app") else desktop.bridge.launch_app(exec_name),
+                lambda: desktop.launch_app(exec_name, force_new=True) if hasattr(desktop, "launch_app") else desktop.bridge.launch_app(exec_name),
                 icon_name="plus",
             )
 
@@ -1886,8 +1886,8 @@ class Dock(QFrame):
         target_launch = exec_name or app_id
         if desktop and hasattr(desktop, "bridge") and desktop.bridge and hasattr(desktop.bridge, "launch_app"):
             desktop.bridge.launch_app(target_launch)
-        elif desktop and hasattr(desktop, "open_embedded_app"):
-            desktop.open_embedded_app(target_launch)
+        elif desktop and hasattr(desktop, "launch_app"):
+            desktop.launch_app(target_launch)
 
     def update_active_app(self, app_id):
         if not app_id:

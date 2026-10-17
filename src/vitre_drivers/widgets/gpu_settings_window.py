@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect
 from PySide6.QtGui import QPainter, QColor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 from ..backend.gpu_info import GpuVendor
@@ -270,8 +270,8 @@ class GpuSettingsWindow(QFrame):
 
         # Simple titlebar
         self.titlebar = QFrame(self)
-        self.titlebar.setFixedHeight(40)
-        self.titlebar.setStyleSheet("background: transparent;")
+        self.titlebar.setFixedHeight(48)
+        self.titlebar.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
         tl = QHBoxLayout(self.titlebar)
         tl.setContentsMargins(12, 0, 8, 0)
         tl.setSpacing(8)
@@ -291,6 +291,30 @@ class GpuSettingsWindow(QFrame):
         self.title_lbl.setStyleSheet("font-weight: 700; font-size: 13px;")
         tl.addWidget(self.title_lbl)
         tl.addStretch(1)
+
+        btn_ctrl_style = """
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.18);
+            }
+        """
+        btn_close_style = """
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(239, 68, 68, 0.88);
+            }
+        """
+
         for icon_name, tip, cb in [
             ("window_minimize", _("Minimize"), self.showMinimized),
             ("window_maximize", _("Maximize"), self._toggle_max),
@@ -298,12 +322,13 @@ class GpuSettingsWindow(QFrame):
         ]:
             btn = QPushButton(self.titlebar)
             btn.setFixedSize(28, 28)
-            btn.setIcon(SvgIconHelper.icon(icon_name, "#e2e8f0", 12))
+            btn.setIcon(SvgIconHelper.icon(icon_name, "#ffffff", 12))
+            btn.setIconSize(QSize(12, 12))
             btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
             btn.setToolTip(tip)
-            btn.setStyleSheet("QPushButton { background: transparent; border: 1px solid transparent; border-radius: 6px; } QPushButton:hover { background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.12); }")
+            btn.setStyleSheet(btn_close_style if icon_name == "window_close" else btn_ctrl_style)
             btn.clicked.connect(cb)
-            tl.addWidget(btn)
+            tl.addWidget(btn, 0, Qt.AlignVCenter)
             if icon_name == "window_maximize":
                 self.btn_max = btn
         outer.addWidget(self.titlebar)

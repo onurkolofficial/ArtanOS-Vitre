@@ -26,9 +26,9 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.dialog import QVitreDialog
-from src.vitre_shell.qvitre.selectbox import QVitreSelectBox
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.dialog import QVitreDialog
+from src.vitre_ui.selectbox import QVitreSelectBox
+from src.vitre_ui.svgicons import SvgIconHelper
 from .models import format_label, suggest_archive_name, default_extension, PRIMARY_CREATE_FORMATS
 from .engine import ArchiveError
 

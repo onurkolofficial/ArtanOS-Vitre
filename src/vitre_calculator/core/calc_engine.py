@@ -14,20 +14,12 @@ import ast
 import math
 import random
 import time
-from typing import List, Dict, Optional, Tuple, Any
+from typing import List, Dict, Optional, Tuple, Any, Union
 from PySide6.QtCore import QObject, Signal
 
 from src.vitre_shell.i18n import _
-
-
-class CalcMode:
-    NORMAL = "normal"
-    ADVANCED = "advanced"
-
-
-class AngleMode:
-    DEG = "DEG"
-    RAD = "RAD"
+from .constants import CalcMode, AngleMode, MAX_INPUT_LENGTH
+from ..data.models.history_item import HistoryItem
 
 
 class CalcEngine(QObject):
@@ -39,10 +31,11 @@ class CalcEngine(QObject):
     display_changed = Signal(str, str)     # (display_text, expression_text)
     memory_changed = Signal(bool, float)   # (has_memory, memory_value)
     history_changed = Signal(list)         # (history_items)
+    history_added = Signal(object)         # (history_item: HistoryItem)
     mode_changed = Signal(str)             # (mode: normal/advanced)
     angle_mode_changed = Signal(str)       # (angle_mode: DEG/RAD)
 
-    MAX_INPUT_LENGTH = 32
+    MAX_INPUT_LENGTH = MAX_INPUT_LENGTH
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -496,18 +489,20 @@ class CalcEngine(QObject):
             result_val = self._safe_eval(expr_str)
             result_formatted = self._format_number(result_val)
 
-            # Store history
-            history_item = {
-                "expression": display_expr_str,
-                "result": result_formatted,
-                "timestamp": time.strftime("%H:%M:%S"),
-                "mode": self._calc_mode,
-            }
-            self._history.insert(0, history_item)
+            # Store history item
+            hist_model = HistoryItem(
+                expression=display_expr_str,
+                result=result_formatted,
+                timestamp=time.strftime("%H:%M:%S"),
+                mode=self._calc_mode,
+                angle_mode=self._angle_mode
+            )
+            self._history.insert(0, hist_model.to_dict())
             # Limit history to 100 items
             if len(self._history) > 100:
                 self._history.pop()
             self.history_changed.emit(self._history)
+            self.history_added.emit(hist_model)
 
             self._last_expression_str = f"{display_expr_str} ="
             self._current_input = result_formatted
@@ -587,6 +582,13 @@ class CalcEngine(QObject):
     # -------------------------------------------------------------------------
     def get_history(self) -> List[Dict[str, Any]]:
         return list(self._history)
+
+    def set_history(self, items: List[Any]):
+        """Populates the history tape from stored items."""
+        self._history = [
+            it.to_dict() if hasattr(it, "to_dict") else dict(it) for it in items
+        ]
+        self.history_changed.emit(self._history)
 
     def clear_history(self):
         self._history.clear()
@@ -725,3 +727,31 @@ class CalcEngine(QObject):
                 raise ValueError(f"Unsupported syntax in expression: {type(node).__name__}")
 
         return float(_eval_node(tree))
+
+
+def evaluate_expression(expr_str: str) -> str:
+    """
+    Directly evaluates a mathematical expression string and returns the formatted result.
+    Supports symbols like 'x', 'X', '×', '÷', '^', and auto-formats integers and floats.
+    """
+    if not expr_str or not expr_str.strip():
+        raise ValueError(_("Empty expression"))
+
+    import re
+    s = expr_str.strip()
+
+    # Normalize unicode multiplication and division symbols
+    s = s.replace("×", "*").replace("÷", "/")
+    s = s.replace("^", "**")
+
+    # Replace 'x' or 'X' when acting as multiplication operator
+    # E.g. '2x10' -> '2*10', '(2x10)' -> '(2*10)', '2 x 10' -> '2 * 10'
+    s = re.sub(r'(?<=[0-9\)])\s*[xX]\s*(?=[0-9\(])', '*', s)
+    s = re.sub(r'\s+[xX]\s+', ' * ', s)
+
+    # Clean up whitespace
+    s = re.sub(r'\s+', ' ', s)
+
+    engine = CalcEngine()
+    val = engine._safe_eval(s)
+    return engine._format_number(val)

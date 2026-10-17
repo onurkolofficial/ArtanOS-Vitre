@@ -15,7 +15,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QPoint, QRect, QEvent
 from PySide6.QtGui import QKeyEvent, QIcon
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_files.file_model import get_standard_folder_display_name
 
 

@@ -21,9 +21,9 @@ from PySide6.QtGui import QCursor, QFont
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.apps_manager import apps_manager
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.alert import QVitreAlert
-from src.vitre_shell.qvitre.scroll import enable_drag_scroll
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.alert import QVitreAlert
+from src.vitre_ui.scroll import enable_drag_scroll
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
@@ -1060,7 +1060,7 @@ class AppsView(QWidget):
 
         # Show confirmation dialog
         try:
-            from src.vitre_shell.qvitre.confirm_auth import AppActionConfirmDialog
+            from src.vitre_ui.confirm_auth import AppActionConfirmDialog
             from PySide6.QtWidgets import QDialog
             confirm_dlg = AppActionConfirmDialog(
                 app=app,

@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_screcorder.capturer import screenshot_engine, get_screenshot_dir
 from src.vitre_screcorder.recorder import recording_engine, get_video_records_dir
 from src.vitre_screcorder.overlay import DimmingScrimOverlay, AreaSelectionOverlay

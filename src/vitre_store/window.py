@@ -15,7 +15,7 @@ from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QMouseEvent, QPainter, QColor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_store.models import StoreCatalog, StoreCategory, AppItem
 from src.vitre_store.backend import PackageManagerService
@@ -26,7 +26,7 @@ from src.vitre_store.views.category_view import CategoryView
 from src.vitre_store.views.installed_view import InstalledView
 from src.vitre_store.views.updates_view import UpdatesView
 from src.vitre_store.views.detail_view import AppDetailView
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -344,7 +344,7 @@ class StoreTitleBar(QFrame):
         self._is_dragging = False
         self._drag_start_pos: Optional[QPoint] = None
         self._window_start_pos: Optional[QPoint] = None
-        self.setFixedHeight(40)
+        self.setFixedHeight(48)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
 
@@ -495,53 +495,51 @@ class VitreStoreWindow(FrostedGlassMixin, QMainWindow):
         # Window Controls (—, □, ✕)
         btn_style = """
             QPushButton {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.10);
+                background: transparent;
+                border: none;
                 border-radius: 6px;
                 padding: 0px;
             }
             QPushButton:hover {
                 background: rgba(255, 255, 255, 0.18);
-                border-color: rgba(255, 255, 255, 0.30);
             }
         """
         self.titlebar.min_btn = QPushButton(self.titlebar)
-        self.titlebar.min_btn.setFixedSize(26, 26)
-        self.titlebar.min_btn.setIcon(SvgIconHelper.icon("window_minimize", "#e2e8f0", 12))
+        self.titlebar.min_btn.setFixedSize(28, 28)
+        self.titlebar.min_btn.setIcon(SvgIconHelper.icon("window_minimize", "#ffffff", 12))
         self.titlebar.min_btn.setIconSize(QSize(12, 12))
         self.titlebar.min_btn.setToolTip(_("Minimize"))
         self.titlebar.min_btn.setStyleSheet(btn_style)
         self.titlebar.min_btn.clicked.connect(self.showMinimized)
-        self.titlebar.main_layout.addWidget(self.titlebar.min_btn)
+        self.titlebar.main_layout.addWidget(self.titlebar.min_btn, 0, Qt.AlignVCenter)
 
         self.titlebar.max_btn = QPushButton(self.titlebar)
-        self.titlebar.max_btn.setFixedSize(26, 26)
-        self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
+        self.titlebar.max_btn.setFixedSize(28, 28)
+        self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_maximize", "#ffffff", 12))
         self.titlebar.max_btn.setIconSize(QSize(12, 12))
         self.titlebar.max_btn.setToolTip(_("Maximize"))
         self.titlebar.max_btn.setStyleSheet(btn_style)
         self.titlebar.max_btn.clicked.connect(self._toggle_maximize)
-        self.titlebar.main_layout.addWidget(self.titlebar.max_btn)
+        self.titlebar.main_layout.addWidget(self.titlebar.max_btn, 0, Qt.AlignVCenter)
 
         self.titlebar.close_btn = QPushButton(self.titlebar)
-        self.titlebar.close_btn.setFixedSize(26, 26)
-        self.titlebar.close_btn.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 11))
-        self.titlebar.close_btn.setIconSize(QSize(11, 11))
+        self.titlebar.close_btn.setFixedSize(28, 28)
+        self.titlebar.close_btn.setIcon(SvgIconHelper.icon("window_close", "#ffffff", 12))
+        self.titlebar.close_btn.setIconSize(QSize(12, 12))
         self.titlebar.close_btn.setToolTip(f"{_('Close')} (Alt+F4)")
         self.titlebar.close_btn.setStyleSheet("""
             QPushButton {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.10);
+                background: transparent;
+                border: none;
                 border-radius: 6px;
                 padding: 0px;
             }
             QPushButton:hover {
                 background: rgba(239, 68, 68, 0.88);
-                border-color: #ef4444;
             }
         """)
         self.titlebar.close_btn.clicked.connect(self.close)
-        self.titlebar.main_layout.addWidget(self.titlebar.close_btn)
+        self.titlebar.main_layout.addWidget(self.titlebar.close_btn, 0, Qt.AlignVCenter)
 
         # Content Widget
         self.content_widget = StoreContentWidget(start_app_id=start_app_id, parent=self)

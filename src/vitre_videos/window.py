@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -29,7 +29,7 @@ from .widgets.home_view import HomeView
 from .widgets.video_view import VideoView
 from .widgets.playlist_sidebar import PlaylistSidebar
 from .widgets.info_sidebar import InfoSidebar
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -258,7 +258,7 @@ class VideosContentWidget(QWidget):
         title = _("Save Snapshot As")
         path = ""
         try:
-            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            from src.vitre_ui.dialog import QVitreFileDialog
             path, _filter = QVitreFileDialog.getSaveFileName(
                 self,
                 title,
@@ -316,7 +316,7 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
 
     def _init_titlebar(self, parent_layout: QVBoxLayout):
         self.titlebar = QFrame(self)
-        self.titlebar.setFixedHeight(38)
+        self.titlebar.setFixedHeight(48)
         self.titlebar.setObjectName("videosTitleBar")
         self.titlebar.setStyleSheet("""
             QFrame#videosTitleBar {
@@ -334,15 +334,16 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
                 background: transparent;
                 border: none;
                 border-radius: 6px;
+                padding: 0px;
             }
             QPushButton:hover {
-                background: rgba(255, 255, 255, 0.10);
+                background: rgba(255, 255, 255, 0.18);
             }
         """)
 
         tb_lay = QHBoxLayout(self.titlebar)
         tb_lay.setContentsMargins(12, 0, 8, 0)
-        tb_lay.setSpacing(8)
+        tb_lay.setSpacing(6)
 
         # App Icon & Title
         self.icon_lbl = QLabel(self.titlebar)
@@ -361,26 +362,41 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
         # Window Controls: Min, Max, Close
         self.btn_min = QPushButton(self.titlebar)
         self.btn_min.setFixedSize(28, 28)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#94a3b8", 12))
+        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", "#ffffff", 12))
+        self.btn_min.setIconSize(QSize(12, 12))
+        self.btn_min.setToolTip(_("Minimize"))
+        self.btn_min.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_min.clicked.connect(self.showMinimized)
-        tb_lay.addWidget(self.btn_min)
+        tb_lay.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
         self.btn_max = QPushButton(self.titlebar)
         self.btn_max.setFixedSize(28, 28)
-        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#94a3b8", 12))
+        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#ffffff", 12))
+        self.btn_max.setIconSize(QSize(12, 12))
+        self.btn_max.setToolTip(_("Maximize"))
+        self.btn_max.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_max.clicked.connect(self._toggle_maximize)
-        tb_lay.addWidget(self.btn_max)
+        tb_lay.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         self.btn_close = QPushButton(self.titlebar)
         self.btn_close.setFixedSize(28, 28)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 12))
+        self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#ffffff", 12))
+        self.btn_close.setIconSize(QSize(12, 12))
+        self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
+        self.btn_close.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_close.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
             QPushButton:hover {
-                background: rgba(239, 68, 68, 0.85);
+                background: rgba(239, 68, 68, 0.88);
             }
         """)
         self.btn_close.clicked.connect(self.close)
-        tb_lay.addWidget(self.btn_close)
+        tb_lay.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         parent_layout.addWidget(self.titlebar)
 

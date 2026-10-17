@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent, QPainter, QColor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider
 
 from .models import Account, MailMessage, FolderType
@@ -28,7 +28,7 @@ from .right_pane import MailContentPane
 from .compose_dialog import ComposeMailDialog
 from .account_dialog import AddAccountDialog, ManageAccountsDialog
 from .tray import VitreMailTrayIcon
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -236,7 +236,7 @@ class VitreMailTitleBar(QFrame):
     def __init__(self, window: 'VitreMailWindow'):
         super().__init__(window)
         self.win = window
-        self.setFixedHeight(38)
+        self.setFixedHeight(48)
         self.setStyleSheet("""
             QFrame {
                 background: rgba(15, 23, 42, 0.70);
@@ -248,7 +248,7 @@ class VitreMailTitleBar(QFrame):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 0, 8, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         # App Icon & Title
         icon_lbl = QLabel(self)
@@ -264,9 +264,9 @@ class VitreMailTitleBar(QFrame):
         self.btn_max = self._make_ctrl_btn("window_maximize", self.win._toggle_maximize, tooltip=_("Maximize"))
         btn_close = self._make_ctrl_btn("window_close", self.win.close, is_close=True, tooltip=_("Close"))
 
-        layout.addWidget(btn_min)
-        layout.addWidget(self.btn_max)
-        layout.addWidget(btn_close)
+        layout.addWidget(btn_min, 0, Qt.AlignVCenter)
+        layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
+        layout.addWidget(btn_close, 0, Qt.AlignVCenter)
 
         self._drag_pos = None
 
@@ -292,21 +292,21 @@ class VitreMailTitleBar(QFrame):
 
     def _make_ctrl_btn(self, icon_name: str, slot, is_close: bool = False, tooltip: str = "") -> QPushButton:
         btn = QPushButton(self)
-        btn.setFixedSize(30, 24)
+        btn.setFixedSize(28, 28)
         btn.setCursor(Qt.PointingHandCursor)
         if tooltip:
             btn.setToolTip(tooltip)
-        btn.setIcon(SvgIconHelper.icon(icon_name, color="#cbd5e1", size=12))
+        btn.setIcon(SvgIconHelper.icon(icon_name, color="#ffffff", size=12))
         btn.setIconSize(QSize(12, 12))
         if is_close:
             btn.setStyleSheet("""
-                QPushButton { background: transparent; border: none; border-radius: 4px; }
-                QPushButton:hover { background: #ef4444; }
+                QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0px; }
+                QPushButton:hover { background: rgba(239, 68, 68, 0.88); }
             """)
         else:
             btn.setStyleSheet("""
-                QPushButton { background: transparent; border: none; border-radius: 4px; }
-                QPushButton:hover { background: rgba(255, 255, 255, 0.1); }
+                QPushButton { background: transparent; border: none; border-radius: 6px; padding: 0px; }
+                QPushButton:hover { background: rgba(255, 255, 255, 0.18); }
             """)
         btn.clicked.connect(slot)
         return btn

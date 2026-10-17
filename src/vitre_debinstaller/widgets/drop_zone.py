@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent, QPainter, QColor, QPen
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 
 
 class DebDropZone(QFrame):
@@ -128,7 +128,7 @@ class DebDropZone(QFrame):
         filter_str = _("Debian Packages (*.deb);;All Files (*)")
         file_path = ""
         try:
-            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            from src.vitre_ui.dialog import QVitreFileDialog
             file_path, _filter = QVitreFileDialog.getOpenFileName(
                 self,
                 title,

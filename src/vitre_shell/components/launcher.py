@@ -21,10 +21,10 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _, get_language
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.dialog import QVitreDialog
-from src.vitre_shell.qvitre.animation import WidgetAnimator
-from src.vitre_shell.qvitre.scroll import enable_drag_scroll
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.dialog import QVitreDialog
+from src.vitre_ui.animation import WidgetAnimator
+from src.vitre_ui.scroll import enable_drag_scroll
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 from src.vitre_shell.components.common import (
     paint_frosted_glass, _rgba_to_qcolor, create_app_drag_pixmap, _show_app_launcher_menu
@@ -1115,7 +1115,7 @@ class Launcher(QWidget):
         self._blur_anim.start()
 
     def _power_menu(self):
-        from src.vitre_shell.qvitre.menu import QVitreMenu
+        from src.vitre_ui.menu import QVitreMenu
         from src.vitre_shell.services.session import session_service
         menu = QVitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)

@@ -27,7 +27,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _, get_language
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper, get_icon_for_file
+from src.vitre_ui.svgicons import SvgIconHelper, get_icon_for_file
 from src.vitre_shell.components.common import (
     _extract_drag_paths, _get_icon_for_desktop_file, ClickableIconLabel, _rgba_to_qcolor
 )
@@ -487,8 +487,8 @@ class DesktopShortcutItem(QToolButton):
     def _launch_item(self):
         desktop = self.window()
         if self.file_path and self.file_path.is_dir():
-            if desktop and hasattr(desktop, "open_embedded_app"):
-                desktop.open_embedded_app(f"vitre-files '{self.file_path}'")
+            if desktop and hasattr(desktop, "launch_app"):
+                desktop.launch_app(f"vitre-files '{self.file_path}'")
             elif self.bridge:
                 self.bridge.launch_app(f"vitre-files '{self.file_path}'")
         elif self.file_path and self.file_path.suffix.lower() == ".desktop":
@@ -703,7 +703,7 @@ class DesktopShortcutItem(QToolButton):
             pass
 
     def create_context_menu(self):
-        from src.vitre_shell.qvitre import QVitreMenu
+        from src.vitre_ui import QVitreMenu
         menu = QVitreMenu(theme=self.theme, parent=self)
 
         menu.add_action(_("Open"), self._launch_item, icon_name="play")
@@ -1670,7 +1670,7 @@ class DesktopShortcutsLayer(QWidget):
 
     def _parse_desktop_file(self, path: Path) -> Tuple[str, str, str]:
         import re
-        from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+        from src.vitre_ui.svgicons import get_icon_for_file
         from src.vitre_shell.i18n import get_current_language
         stem = path.stem.lower()
         # Yinelenen kısayolların `_1`, `_2` ekini yoksay (örn. `vitre-terminal_1`).

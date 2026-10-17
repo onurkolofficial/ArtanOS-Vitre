@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
 from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEvent
 
 from src.vitre_terminal.icon_helper import IconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui.menu import QVitreMenu
 from src.vitre_locales import _
 
 
@@ -32,7 +32,7 @@ class TabItemWidget(QFrame):
         self._drag_start_pos: Optional[QPoint] = None
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(34)
-        self.setMinimumWidth(100)
+        self.setMinimumWidth(140)
         self.setMaximumWidth(220)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
@@ -136,18 +136,24 @@ class TabItemWidget(QFrame):
         while curr:
             if hasattr(curr, "_window_handler") and curr._window_handler:
                 return curr._window_handler
+            if hasattr(curr, "header_bar") and curr.header_bar:
+                return curr.header_bar
             if hasattr(curr, "titlebar") and curr.titlebar:
                 return curr.titlebar
             curr = curr.parentWidget()
-        return None
+        top_win = self.window()
+        return getattr(top_win, "header_bar", None) or getattr(top_win, "titlebar", None)
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self.clicked.emit()
             wh = self._get_window_handler()
-            if wh and hasattr(wh, "handle_titlebar_mouse_press"):
-                wh.handle_titlebar_mouse_press(event)
+            if wh:
+                if hasattr(wh, "handle_titlebar_mouse_press"):
+                    wh.handle_titlebar_mouse_press(event)
+                elif hasattr(wh, "mousePressEvent"):
+                    wh.mousePressEvent(event)
             elif hasattr(self.window(), "start_window_drag"):
                 self.window().start_window_drag(event)
             event.accept()
@@ -250,7 +256,7 @@ class VitreTabBar(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedHeight(38)
+        self.setFixedHeight(48)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent;")
         self.tabs: List[TabItemWidget] = []
@@ -267,14 +273,14 @@ class VitreTabBar(QWidget):
     def _style_btn(self, btn: QPushButton):
         btn.setStyleSheet("""
             QPushButton {
-                background: rgba(30, 41, 59, 0.55);
-                border: 1px solid rgba(255, 255, 255, 0.08);
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.12);
                 border-radius: 6px;
                 padding: 0px;
             }
             QPushButton:hover {
-                background: rgba(56, 189, 248, 0.20);
-                border-color: rgba(56, 189, 248, 0.45);
+                background: rgba(255, 255, 255, 0.16);
+                border-color: rgba(255, 255, 255, 0.25);
             }
             QPushButton:pressed {
                 background: rgba(56, 189, 248, 0.35);
@@ -284,7 +290,7 @@ class VitreTabBar(QWidget):
 
     def _init_ui(self):
         self.main_layout = QHBoxLayout(self)
-        self.main_layout.setContentsMargins(4, 2, 4, 0)
+        self.main_layout.setContentsMargins(4, 0, 4, 0)
         self.main_layout.setSpacing(4)
 
         # 1. Scroll Area for horizontal scrolling when many tabs are open
@@ -294,7 +300,7 @@ class VitreTabBar(QWidget):
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll_area.setStyleSheet("background: transparent; border: none;")
-        self.scroll_area.setFixedHeight(36)
+        self.scroll_area.setFixedHeight(38)
         self.scroll_area.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.scroll_area.wheelEvent = self.wheelEvent
         self.scroll_area.setProperty("no_drag_scroll", True)
@@ -311,51 +317,64 @@ class VitreTabBar(QWidget):
         # '+' New Tab Button
         self.new_tab_btn = QPushButton(self.tabs_container)
         self.new_tab_btn.setFixedSize(28, 28)
-        self.new_tab_btn.setIcon(IconHelper.icon("plus", "#e2e8f0", 12))
+        self.new_tab_btn.setIcon(IconHelper.icon("plus", "#ffffff", 12))
         self.new_tab_btn.setIconSize(QSize(12, 12))
         self.new_tab_btn.setToolTip(_("Open New Tab (Ctrl+Shift+T)"))
-        self._style_btn(self.new_tab_btn)
+        self.new_tab_btn.setStyleSheet("""
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.12);
+            }
+            QPushButton:pressed {
+                background: rgba(255, 255, 255, 0.22);
+            }
+        """)
         self.new_tab_btn.clicked.connect(self.new_tab_requested.emit)
-        self.tabs_layout.addWidget(self.new_tab_btn)
+        self.tabs_layout.addWidget(self.new_tab_btn, 0, Qt.AlignVCenter)
 
         self.tabs_layout.addStretch(1)
         self.scroll_area.setWidget(self.tabs_container)
 
-        self.main_layout.addWidget(self.scroll_area, 1)
+        self.main_layout.addWidget(self.scroll_area, 1, Qt.AlignVCenter)
 
         # Kept for compatibility
         self.split_h_btn = None
         self.split_v_btn = None
 
-        # Search Button
+        # Search Button (Helper)
         self.search_btn = QPushButton(self)
         self.search_btn.setFixedSize(28, 28)
-        self.search_btn.setIcon(IconHelper.icon("search", "#e2e8f0", 13))
+        self.search_btn.setIcon(IconHelper.icon("search", "#ffffff", 13))
         self.search_btn.setIconSize(QSize(13, 13))
         self.search_btn.setToolTip(_("Search in Terminal (Ctrl+Shift+F)"))
         self._style_btn(self.search_btn)
         self.search_btn.clicked.connect(self.search_requested.emit)
-        self.main_layout.addWidget(self.search_btn)
+        self.main_layout.addWidget(self.search_btn, 0, Qt.AlignVCenter)
 
-        # Quick Commands Button
+        # Quick Commands Button (Helper)
         self.quick_cmd_btn = QPushButton(self)
         self.quick_cmd_btn.setFixedSize(28, 28)
-        self.quick_cmd_btn.setIcon(IconHelper.icon("zap", "#e2e8f0", 13))
+        self.quick_cmd_btn.setIcon(IconHelper.icon("zap", "#ffffff", 13))
         self.quick_cmd_btn.setIconSize(QSize(13, 13))
         self.quick_cmd_btn.setToolTip(_("Quick Commands Menu"))
         self._style_btn(self.quick_cmd_btn)
         self.quick_cmd_btn.clicked.connect(self.quick_commands_requested.emit)
-        self.main_layout.addWidget(self.quick_cmd_btn)
+        self.main_layout.addWidget(self.quick_cmd_btn, 0, Qt.AlignVCenter)
 
-        # Settings Button (⚙️)
+        # Settings Button (Helper ⚙️)
         self.settings_btn = QPushButton(self)
         self.settings_btn.setFixedSize(28, 28)
-        self.settings_btn.setIcon(IconHelper.icon("settings", "#e2e8f0", 14))
+        self.settings_btn.setIcon(IconHelper.icon("settings", "#ffffff", 14))
         self.settings_btn.setIconSize(QSize(14, 14))
         self.settings_btn.setToolTip(_("Terminal Settings (Ctrl+,)"))
         self._style_btn(self.settings_btn)
         self.settings_btn.clicked.connect(self.settings_requested.emit)
-        self.main_layout.addWidget(self.settings_btn)
+        self.main_layout.addWidget(self.settings_btn, 0, Qt.AlignVCenter)
 
     def retranslate_ui(self):
         """Updates tooltips across tab bar buttons and all tab pills on language change."""
@@ -470,21 +489,48 @@ class VitreTabBar(QWidget):
         sb.setValue(sb.value() - delta)
         event.accept()
 
+    def _get_window_handler(self):
+        if self._window_handler:
+            return self._window_handler
+        curr = self
+        while curr:
+            if hasattr(curr, "header_bar") and curr.header_bar:
+                return curr.header_bar
+            if hasattr(curr, "titlebar") and curr.titlebar:
+                return curr.titlebar
+            curr = curr.parentWidget()
+        top_win = self.window()
+        return getattr(top_win, "header_bar", None) or getattr(top_win, "titlebar", None)
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
-            if self._window_handler and hasattr(self._window_handler, "handle_titlebar_mouse_press"):
-                self._window_handler.handle_titlebar_mouse_press(event)
-                event.accept()
-                return
+            wh = self._get_window_handler()
+            if wh:
+                if hasattr(wh, "handle_titlebar_mouse_press"):
+                    wh.handle_titlebar_mouse_press(event)
+                    event.accept()
+                    return
+                elif hasattr(wh, "mousePressEvent"):
+                    wh.mousePressEvent(event)
+                    event.accept()
+                    return
             top_win = self.window()
             if hasattr(top_win, "start_window_drag"):
                 top_win.start_window_drag(event)
                 event.accept()
                 return
+            try:
+                from src.vitre_shell.core.window_move import begin_move
+                if begin_move():
+                    event.accept()
+                    return
+            except Exception:
+                pass
         elif event.button() == Qt.MouseButton.RightButton:
             gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            if self._window_handler and hasattr(self._window_handler, "handle_titlebar_context_menu"):
-                self._window_handler.handle_titlebar_context_menu(gp)
+            wh = self._get_window_handler()
+            if wh and hasattr(wh, "handle_titlebar_context_menu"):
+                wh.handle_titlebar_context_menu(gp)
                 event.accept()
                 return
             top_win = self.window()
@@ -494,10 +540,16 @@ class VitreTabBar(QWidget):
                 return
 
     def mouseMoveEvent(self, event: QMouseEvent):
-        if self._window_handler and hasattr(self._window_handler, "handle_titlebar_mouse_move"):
-            self._window_handler.handle_titlebar_mouse_move(event)
-            event.accept()
-            return
+        wh = self._get_window_handler()
+        if wh:
+            if hasattr(wh, "handle_titlebar_mouse_move"):
+                wh.handle_titlebar_mouse_move(event)
+                event.accept()
+                return
+            elif hasattr(wh, "mouseMoveEvent"):
+                wh.mouseMoveEvent(event)
+                event.accept()
+                return
         top_win = self.window()
         if hasattr(top_win, "titlebar") and hasattr(top_win.titlebar, "mouseMoveEvent"):
             top_win.titlebar.mouseMoveEvent(event)
@@ -505,10 +557,16 @@ class VitreTabBar(QWidget):
             return
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        if self._window_handler and hasattr(self._window_handler, "handle_titlebar_mouse_release"):
-            self._window_handler.handle_titlebar_mouse_release(event)
-            event.accept()
-            return
+        wh = self._get_window_handler()
+        if wh:
+            if hasattr(wh, "handle_titlebar_mouse_release"):
+                wh.handle_titlebar_mouse_release(event)
+                event.accept()
+                return
+            elif hasattr(wh, "mouseReleaseEvent"):
+                wh.mouseReleaseEvent(event)
+                event.accept()
+                return
         top_win = self.window()
         if hasattr(top_win, "titlebar") and hasattr(top_win.titlebar, "mouseReleaseEvent"):
             top_win.titlebar.mouseReleaseEvent(event)
@@ -518,10 +576,16 @@ class VitreTabBar(QWidget):
     def mouseDoubleClickEvent(self, event: QMouseEvent):
         """Double clicking empty space maximizes/restores the window."""
         if event.button() == Qt.MouseButton.LeftButton:
-            if self._window_handler and hasattr(self._window_handler, "handle_titlebar_double_click"):
-                self._window_handler.handle_titlebar_double_click(event)
-                event.accept()
-                return
+            wh = self._get_window_handler()
+            if wh:
+                if hasattr(wh, "handle_titlebar_double_click"):
+                    wh.handle_titlebar_double_click(event)
+                    event.accept()
+                    return
+                elif hasattr(wh, "mouseDoubleClickEvent"):
+                    wh.mouseDoubleClickEvent(event)
+                    event.accept()
+                    return
             top_win = self.window()
             if hasattr(top_win, "_toggle_maximize"):
                 top_win._toggle_maximize()

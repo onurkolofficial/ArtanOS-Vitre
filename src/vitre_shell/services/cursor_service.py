@@ -984,12 +984,21 @@ class CursorService(QObject):
     def is_resize_cursor(self, cur: Optional[QCursor]) -> bool:
         if cur is None:
             return False
-        return cur.shape() in (
+        if cur.shape() in (
             Qt.CursorShape.SizeHorCursor, Qt.CursorShape.SizeVerCursor,
             Qt.CursorShape.SizeFDiagCursor, Qt.CursorShape.SizeBDiagCursor,
             Qt.CursorShape.SizeAllCursor, Qt.CursorShape.SplitVCursor,
             Qt.CursorShape.SplitHCursor,
-        )
+        ):
+            return True
+        pix = cur.pixmap()
+        if not pix.isNull():
+            key = pix.cacheKey()
+            for rname in ("size_hor", "size_ver", "size_fdiag", "size_bdiag", "size_all"):
+                rc = self._cursors_cache.get(rname)
+                if rc is not None and not rc.pixmap().isNull() and rc.pixmap().cacheKey() == key:
+                    return True
+        return False
 
 
 cursor_service = CursorService()
@@ -1019,6 +1028,11 @@ _SHAPE_TO_NAME = {
 }
 
 
+_RESIZE_CURSOR_NAMES = {
+    "size_hor", "size_ver", "size_fdiag", "size_bdiag", "size_all", "split_h", "split_v"
+}
+
+
 class VitreCursorFilter(QObject):
     """
     Global event filter that replaces standard Qt cursors with
@@ -1043,7 +1057,7 @@ class VitreCursorFilter(QObject):
         wid = id(watched)
         et = event.type()
 
-        if isinstance(watched, QMenu) or (watched.windowFlags() & Qt.WindowType.Popup):
+        if isinstance(watched, QMenu) or (watched.windowType() == Qt.WindowType.Popup):
             if et in (QEvent.Type.Show, QEvent.Type.Enter, QEvent.Type.HoverEnter,
                       QEvent.Type.CursorChange, QEvent.Type.Paint):
                 if wid not in self._fixing:
@@ -1057,19 +1071,31 @@ class VitreCursorFilter(QObject):
 
         if et in (QEvent.Type.Enter, QEvent.Type.HoverEnter, QEvent.Type.Show):
             role = watched.property("_vitre_cursor_name")
+            if role in _RESIZE_CURSOR_NAMES:
+                watched.setProperty("_vitre_cursor_name", None)
+                role = None
+
             if role:
                 self._fix(watched, role, wid)
                 return super().eventFilter(watched, event)
 
-            shape = watched.cursor().shape()
+            cur = watched.cursor()
+            if self._service.is_resize_cursor(cur):
+                # An active resize cursor is present on edge or corner hover; preserve it!
+                return super().eventFilter(watched, event)
+
+            shape = cur.shape()
             name = _SHAPE_TO_NAME.get(shape)
-            if name and name != "arrow":
+            if name and name not in _RESIZE_CURSOR_NAMES and name != "arrow":
                 watched.setProperty("_vitre_cursor_name", name)
                 self._fix(watched, name, wid)
-            elif isinstance(watched, (QAbstractButton, QComboBox, QToolButton)):
+                return super().eventFilter(watched, event)
+
+            wtype = type(watched).__name__.lower()
+            if isinstance(watched, (QAbstractButton, QComboBox, QToolButton)):
                 watched.setProperty("_vitre_cursor_name", "pointer")
                 self._fix(watched, "pointer", wid)
-            elif isinstance(watched, (QLineEdit, QTextEdit, QPlainTextEdit)):
+            elif isinstance(watched, (QLineEdit, QTextEdit, QPlainTextEdit)) or "terminal" in wtype:
                 watched.setProperty("_vitre_cursor_name", "ibeam")
                 self._fix(watched, "ibeam", wid)
             else:
@@ -1089,13 +1115,27 @@ class VitreCursorFilter(QObject):
 
     def _fix_cursor(self, widget, wid):
         name = widget.property("_vitre_cursor_name")
+        if name in _RESIZE_CURSOR_NAMES:
+            widget.setProperty("_vitre_cursor_name", None)
+            name = None
         if name:
             self._fix(widget, name, wid)
             return
+
+        cur = widget.cursor()
+        shape = cur.shape()
+        shape_name = _SHAPE_TO_NAME.get(shape)
+        if shape_name in _RESIZE_CURSOR_NAMES or self._service.is_resize_cursor(cur):
+            # Temporary resize feedback, never permanently stored in property
+            if shape_name in _RESIZE_CURSOR_NAMES:
+                self._fix(widget, shape_name, wid)
+            return
+
+        wtype = type(widget).__name__.lower()
         if isinstance(widget, (QAbstractButton, QComboBox, QToolButton)):
             widget.setProperty("_vitre_cursor_name", "pointer")
             self._fix(widget, "pointer", wid)
-        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)):
+        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)) or "terminal" in wtype:
             widget.setProperty("_vitre_cursor_name", "ibeam")
             self._fix(widget, "ibeam", wid)
         else:
@@ -1138,18 +1178,30 @@ def _scan_widget_tree(widget):
         return
 
     name = widget.property("_vitre_cursor_name")
+    if name in _RESIZE_CURSOR_NAMES:
+        widget.setProperty("_vitre_cursor_name", None)
+        name = None
+
+    current = widget.cursor()
+    # Do NOT overwrite an active resize cursor (e.g. edge or corner hover)!
+    if cursor_service.is_resize_cursor(current):
+        for child in widget.children():
+            if isinstance(child, QWidget):
+                _scan_widget_tree(child)
+        return
+
     if not name:
+        wtype = type(widget).__name__.lower()
         if isinstance(widget, (QAbstractButton, QComboBox, QToolButton)):
             name = "pointer"
             widget.setProperty("_vitre_cursor_name", name)
-        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)):
+        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)) or "terminal" in wtype:
             name = "ibeam"
             widget.setProperty("_vitre_cursor_name", name)
         else:
             name = "arrow"
             widget.setProperty("_vitre_cursor_name", name)
 
-    current = widget.cursor()
     if current.pixmap().isNull():
         try:
             widget.setCursor(cursor_service.cursor(name))

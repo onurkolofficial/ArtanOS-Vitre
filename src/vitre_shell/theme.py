@@ -367,13 +367,13 @@ class Theme:
         app.setFont(font)
 
         try:
-            from src.vitre_shell.qvitre.menu import install_vitre_context_menu_filter
+            from src.vitre_ui.menu import install_vitre_context_menu_filter
             install_vitre_context_menu_filter(app)
         except Exception:
             pass
 
         try:
-            from src.vitre_shell.qvitre.tooltip import install_vitre_tooltip_filter
+            from src.vitre_ui.tooltip import install_vitre_tooltip_filter
             install_vitre_tooltip_filter(app)
         except Exception:
             pass

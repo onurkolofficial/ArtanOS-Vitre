@@ -13,7 +13,7 @@ from src.vitre_terminal.config import terminal_config
 from src.vitre_terminal.tab_bar import VitreTabBar
 from src.vitre_terminal.terminal_widget import TerminalWidget
 from src.vitre_terminal.icon_helper import IconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui.menu import QVitreMenu
 from src.vitre_locales import _
 
 

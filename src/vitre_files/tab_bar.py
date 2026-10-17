@@ -13,8 +13,8 @@ from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
 from PySide6.QtGui import QMouseEvent
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.menu import QVitreMenu
 
 
 class FilesTabItem(QFrame):
@@ -35,8 +35,8 @@ class FilesTabItem(QFrame):
         self.setObjectName("filesTabItem")
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(34)
-        self.setMinimumWidth(100)
-        self.setMaximumWidth(180)
+        self.setMinimumWidth(140)
+        self.setMaximumWidth(220)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.setAttribute(Qt.WA_StyledBackground, True)
 
@@ -280,7 +280,7 @@ class FilesTabBar(QFrame):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("filesTabBar")
-        self.setFixedHeight(38)
+        self.setFixedHeight(48)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent;")
 
@@ -300,7 +300,7 @@ class FilesTabBar(QFrame):
 
     def _init_ui(self):
         self.main_layout = QHBoxLayout(self)
-        self.main_layout.setContentsMargins(4, 2, 4, 0)
+        self.main_layout.setContentsMargins(4, 0, 4, 0)
         self.main_layout.setSpacing(4)
 
         # 1. Scroll Area for horizontal scrolling when many tabs are open
@@ -310,7 +310,7 @@ class FilesTabBar(QFrame):
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.scroll_area.setStyleSheet("background: transparent; border: none;")
-        self.scroll_area.setFixedHeight(36)
+        self.scroll_area.setFixedHeight(38)
         self.scroll_area.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.scroll_area.wheelEvent = self.wheelEvent
         self.scroll_area.setProperty("no_drag_scroll", True)
@@ -510,9 +510,7 @@ class FilesTabBar(QFrame):
             tb_bg = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(0, 0, 0, 0.20)"
             tb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.07)"
 
-        btn_bg = "rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
-        btn_hover = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.15)"
-        icon_col = "#334155" if is_light else "#e2e8f0"
+        icon_col = "#0f172a" if is_light else "#ffffff"
 
         self.setStyleSheet(f"""
             QFrame#filesTabBar {{
@@ -520,14 +518,13 @@ class FilesTabBar(QFrame):
                 border-bottom: 1px solid {tb_border};
             }}
             QPushButton#newTabBtn {{
-                background: {btn_bg};
-                border: 1px solid {"rgba(0,0,0,0.08)" if is_light else "rgba(255,255,255,0.08)"};
+                background: transparent;
+                border: none;
                 border-radius: 6px;
                 padding: 0px;
             }}
             QPushButton#newTabBtn:hover {{
-                background: {btn_hover};
-                border-color: {"rgba(0,0,0,0.18)" if is_light else "rgba(255,255,255,0.20)"};
+                background: {"rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.12)"};
             }}
         """)
 

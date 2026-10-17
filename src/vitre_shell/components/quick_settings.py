@@ -19,9 +19,9 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _, get_language
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.slider import QVitreSlider
-from src.vitre_shell.qvitre.animation import WidgetAnimator
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.slider import QVitreSlider
+from src.vitre_ui.animation import WidgetAnimator
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, ClickableIconLabel
 
 class SystemTrayFlyout(QFrame):
@@ -146,7 +146,7 @@ class SystemTrayFlyout(QFrame):
 
     def _show_gpu_tile_menu(self, global_pos):
         try:
-            from src.vitre_shell.qvitre.menu import QVitreMenu
+            from src.vitre_ui.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
             menu.add_action(_("Open Graphics Settings"), lambda: self._open_gpu_settings(), icon_name="wrench")
@@ -309,7 +309,7 @@ class SystemTrayFlyout(QFrame):
 
     def _show_mail_tile_menu(self, global_pos):
         try:
-            from src.vitre_shell.qvitre.menu import QVitreMenu
+            from src.vitre_ui.menu import QVitreMenu
             menu = QVitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
             menu.add_action(_("Open Vitre Mail"), lambda: self._open_mail_app(), icon_name="mail")

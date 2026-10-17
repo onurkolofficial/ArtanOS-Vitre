@@ -16,7 +16,7 @@ from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.battery import battery_service
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 from src.vitre_shell.i18n import _
 
 
@@ -701,7 +701,7 @@ class AppearanceView(QWidget):
             t.set_active(t.path == path)
 
     def _on_browse_wallpaper(self):
-        from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+        from src.vitre_ui.dialog import QVitreFileDialog
         file_path, _filter = QVitreFileDialog.getOpenFileName(
             self, _("Select Wallpaper"), "", f"{_('Image Files')} (*.jpg *.jpeg *.png *.webp)"
         )

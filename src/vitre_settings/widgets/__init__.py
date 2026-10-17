@@ -9,7 +9,7 @@ from .battery_graph import BatteryHistoryGraph
 from .vu_meter import LiveVuMeter
 from .visual_keyboard import VisualKeyboardWidget
 from .dropdown import QVitreSelectBox, QVitreDropDown, VitreSelectBox, VitreComboBox
-from src.vitre_shell.qvitre.slider import QVitreSlider, VitreSlider
+from src.vitre_ui.slider import QVitreSlider, VitreSlider
 
 __all__ = [
     "ToggleSwitch",

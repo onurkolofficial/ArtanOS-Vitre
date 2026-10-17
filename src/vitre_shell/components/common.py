@@ -23,7 +23,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.i18n import _, get_language
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper, HAS_SVG, get_icon_for_file
+from src.vitre_ui.svgicons import SvgIconHelper, HAS_SVG, get_icon_for_file
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 
 def _extract_drag_paths(mime: QMimeData) -> List[Path]:
@@ -187,7 +187,7 @@ def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0)
 
 
 def _get_icon_for_desktop_file(path: Path) -> str:
-    from src.vitre_shell.qvitre.svgicons import get_icon_for_file
+    from src.vitre_ui.svgicons import get_icon_for_file
     return get_icon_for_file(path)
 
 
@@ -246,7 +246,7 @@ def _normalize_pin_id(pid: str) -> str:
 
 
 def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
-    from src.vitre_shell.qvitre import QVitreMenu
+    from src.vitre_ui import QVitreMenu
     from src.vitre_shell.services.apps_manager import apps_manager
 
     menu = QVitreMenu(theme=theme, parent=widget)
@@ -321,7 +321,7 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
                 if launcher and hasattr(launcher, "animate_close"):
                     launcher.animate_close()
 
-                from src.vitre_shell.qvitre.confirm_auth import AppActionConfirmDialog
+                from src.vitre_ui.confirm_auth import AppActionConfirmDialog
                 from PySide6.QtWidgets import QDialog
 
                 confirm_dlg = AppActionConfirmDialog(
@@ -343,7 +343,7 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
             def _action_uninstall():
                 is_system = app.get("is_system", False)
                 if is_system:
-                    from src.vitre_shell.qvitre import QVitreAlert
+                    from src.vitre_ui import QVitreAlert
                     QVitreAlert.warning(
                         parent=widget,
                         title=_("System Application"),
@@ -356,7 +356,7 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
                 if launcher and hasattr(launcher, "animate_close"):
                     launcher.animate_close()
 
-                from src.vitre_shell.qvitre.confirm_auth import AppActionConfirmDialog
+                from src.vitre_ui.confirm_auth import AppActionConfirmDialog
                 from PySide6.QtWidgets import QDialog
                 import subprocess
 
@@ -413,8 +413,8 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
         from src.vitre_shell.core.event_bus import bus
         if desktop and hasattr(desktop, "open_settings_app_info"):
             desktop.open_settings_app_info(target_id)
-        elif desktop and hasattr(desktop, "open_embedded_app"):
-            desktop.open_embedded_app(f"vitre-settings -t apps --app {target_id}")
+        elif desktop and hasattr(desktop, "launch_app"):
+            desktop.launch_app(f"vitre-settings -t apps --app {target_id}")
         else:
             bus.emit("open_settings_app", target_id)
             apps_manager.launch(f"vitre-settings -t apps --app {target_id}")

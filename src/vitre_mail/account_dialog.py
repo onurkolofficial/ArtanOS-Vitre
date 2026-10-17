@@ -16,9 +16,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QColor, QPainter
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.dialog import QVitreDialog
-from src.vitre_shell.qvitre.alert import QVitreAlert
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.dialog import QVitreDialog
+from src.vitre_ui.alert import QVitreAlert
 from src.vitre_shell.core.blur import SharedBlurProvider
 from .models import Account, AccountType
 from .storage import MailStorage

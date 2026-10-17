@@ -17,8 +17,8 @@ from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal, QTimer
 from PySide6.QtGui import QPainter, QColor
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.menu import QVitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -33,7 +33,7 @@ from .widgets.gpu_settings_window import GpuSettingsWindow
 from .widgets.driver_detail_view import DriverDetailView
 from .widgets.gpu_detail_view import GpuDetailView
 from .widgets.updater_view import UpdaterView
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -373,7 +373,7 @@ class DriversContentWidget(QWidget):
             return
         # Confirm — simplified: direct run (QVitreAlert question kept for compat)
         try:
-            from src.vitre_shell.qvitre.alert import QVitreAlert
+            from src.vitre_ui.alert import QVitreAlert
             QVitreAlert.question(self, _("Remove driver?"), _("{pkg} will be removed. Do you want to continue?").format(pkg=pkg), theme=self.theme, movable=True)
         except Exception:
             pass
@@ -632,7 +632,7 @@ class DriversContentWidget(QWidget):
 
     def _show_info(self, title: str, msg: str):
         try:
-            from src.vitre_shell.qvitre.alert import QVitreAlert
+            from src.vitre_ui.alert import QVitreAlert
             QVitreAlert.information(self, title, msg, theme=self.theme, movable=True)
         except Exception:
             pass
@@ -708,7 +708,7 @@ class DriversContentWidget(QWidget):
         menu.add_action(_("Open Graphics Settings"), self.open_gpu_settings, icon_name="gpu")
         menu.addSeparator()
         def show_about():
-            from src.vitre_shell.qvitre.alert import QVitreAlert
+            from src.vitre_ui.alert import QVitreAlert
             a = QVitreAlert.information(self, _("About"), f"Artan Linux / Vitre {_('Driver Manager')}\n{_('Tool to install, remove and update system drivers.')}\n{ _('Version:')} 1.0.0", theme=self.theme, movable=True)
             a.setFixedSize(430, 210)
         menu.add_action(_("About"), show_about, icon_name="info")
@@ -894,9 +894,10 @@ class _DriversStandaloneTitleBar(QFrame):
     def __init__(self, window: "VitreDriversWindow", parent=None):
         super().__init__(parent)
         self.window = window
-        self.setFixedHeight(40)
+        self.setFixedHeight(48)
         self.setObjectName("driversStandaloneTitleBar")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
         self.main_layout = QHBoxLayout(self)
         self.main_layout.setContentsMargins(12, 0, 8, 0)
         self.main_layout.setSpacing(8)
@@ -913,6 +914,30 @@ class _DriversStandaloneTitleBar(QFrame):
         self.title_lbl.setStyleSheet("font-weight: 700; font-size: 13px;")
         self.main_layout.addWidget(self.title_lbl)
         self.main_layout.addStretch(1)
+
+        btn_ctrl_style = """
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 255, 255, 0.18);
+            }
+        """
+        btn_close_style = """
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(239, 68, 68, 0.88);
+            }
+        """
+
         for name, tip, cb in [
             ("window_minimize", _("Minimize"), self.window.showMinimized),
             ("window_maximize", _("Maximize"), self.window._toggle_maximize),
@@ -920,9 +945,10 @@ class _DriversStandaloneTitleBar(QFrame):
         ]:
             btn = QPushButton(self)
             btn.setFixedSize(28, 28)
-            btn.setIcon(SvgIconHelper.icon(name, "#e2e8f0", 12))
+            btn.setIcon(SvgIconHelper.icon(name, "#ffffff", 12))
             btn.setIconSize(QSize(12, 12))
             btn.setToolTip(tip)
+            btn.setStyleSheet(btn_close_style if name == "window_close" else btn_ctrl_style)
             btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
             btn.clicked.connect(cb)
             self.main_layout.addWidget(btn, 0, Qt.AlignVCenter)

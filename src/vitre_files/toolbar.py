@@ -13,8 +13,8 @@ from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QCursor, QActionGroup, QAction
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.menu import QVitreMenu
 from src.vitre_files.breadcrumb import BreadcrumbBar
 from src.vitre_files.file_model import ViewMode, SortField, SortOrder, IconSize
 from src.vitre_settings.theme_helper import get_theme_tokens

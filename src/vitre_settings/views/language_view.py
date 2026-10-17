@@ -17,7 +17,7 @@ from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.i18n import _, set_language, get_current_language
 from src.vitre_shell.services.apps_manager import apps_manager
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.svgicons import SvgIconHelper
 
 
 REGIONAL_FORMATS = {

@@ -427,8 +427,8 @@ class NotepadEditor(QTextEdit):
     # Context Menu (Vitre Frosted Glass & Acrylic)
     # -------------------------------------------------------------------------
     def contextMenuEvent(self, event):
-        from src.vitre_shell.qvitre.menu import QVitreMenu
-        from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+        from src.vitre_ui.menu import QVitreMenu
+        from src.vitre_ui.svgicons import SvgIconHelper
 
         theme = getattr(self, "theme", None)
         if not theme:

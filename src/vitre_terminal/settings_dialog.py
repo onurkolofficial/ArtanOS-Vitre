@@ -21,8 +21,8 @@ from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config as shell_config
-from src.vitre_shell.qvitre.dropdown import QVitreDropDown
-from src.vitre_shell.qvitre.slider import QVitreSlider
+from src.vitre_ui.dropdown import QVitreDropDown
+from src.vitre_ui.slider import QVitreSlider
 from src.vitre_locales import _, subscribe, unsubscribe
 
 RESIZE_MARGIN = 8
@@ -254,12 +254,12 @@ class TerminalSettingsDialog(QMainWindow):
         # Window controls (only close for dialog, but keep minimize style)
         self.btn_close = QPushButton()
         self.btn_close.setFixedSize(28, 28)
-        self.btn_close.setIcon(IconHelper.icon("window_close", "#e2e8f0", 11))
-        self.btn_close.setIconSize(QSize(11, 11))
+        self.btn_close.setIcon(IconHelper.icon("window_close", "#e2e8f0", 12))
+        self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setToolTip(_("Close"))
         self.btn_close.clicked.connect(self.accept)
         self._style_title_btn(self.btn_close, is_close=True)
-        tb_layout.addWidget(self.btn_close)
+        tb_layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         root_layout.addWidget(self.titlebar)
 
@@ -854,7 +854,7 @@ class TerminalSettingsDialog(QMainWindow):
     def _browse_custom_dir(self):
         initial_dir = self.custom_dir_edit.text().strip()
         try:
-            from src.vitre_shell.qvitre.dialog import QVitreFileDialog
+            from src.vitre_ui.dialog import QVitreFileDialog
             d = QVitreFileDialog.getExistingDirectory(
                 self,
                 _("Select Initial Directory"),

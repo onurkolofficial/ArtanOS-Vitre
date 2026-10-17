@@ -26,183 +26,42 @@ from src.vitre_terminal.tab_view import VitreTabView
 from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
 from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
-from src.vitre_shell.core.window_move import install_titlebar_drag
-from src.vitre_shell.qvitre.menu import QVitreMenu
+from src.vitre_ui import VitreWindow, VitreTheme
+from src.vitre_ui.menu import QVitreMenu
 from src.vitre_shell.services.auth_service import is_running_as_admin
 from src.vitre_shell.i18n import _
 
 RESIZE_MARGIN = 8
 
 
-class TerminalTitleBar(QFrame):
+class TerminalWindow(VitreWindow):
     """
-    Artan Linux Drag-Enabled Header Bar with tab integration and window actions.
-    Supports native Wayland/X11/Windows dragging via startSystemMove,
-    smooth proportional un-maximize on drag, and double-click to maximize.
-    """
-    def __init__(self, window: 'TerminalWindow', parent=None):
-        super().__init__(parent)
-        self.window = window
-        self._is_dragging = False
-        self._drag_start_pos: Optional[QPoint] = None
-        self._window_start_pos: Optional[QPoint] = None
-        self.setFixedHeight(38)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
-
-    def handle_titlebar_context_menu(self, global_pos: QPoint):
-        if self.window and hasattr(self.window, "show_window_context_menu"):
-            self.window.show_window_context_menu(global_pos)
-
-    def contextMenuEvent(self, event):
-        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
-        self.handle_titlebar_context_menu(gp)
-        event.accept()
-
-    def mousePressEvent(self, event: QMouseEvent):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._is_dragging = True
-            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            self._window_start_pos = self.window.pos()
-            event.accept()
-        elif event.button() == Qt.MouseButton.RightButton:
-            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            self.handle_titlebar_context_menu(gp)
-            event.accept()
-        else:
-            super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event: QMouseEvent):
-        curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-        if not self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
-            self._is_dragging = True
-            self._drag_start_pos = curr_pos
-            self._window_start_pos = self.window.pos()
-
-        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
-            curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            
-            if self.window._is_maximized:
-                # Proportional smooth un-maximize under cursor
-                max_w = max(1, self.window.width())
-                ratio_x = max(0.1, min(0.9, (curr_pos.x() - self.window.x()) / max_w))
-                
-                self.window._toggle_maximize()
-                
-                restored_w = self.window.width()
-                new_x = int(curr_pos.x() - (restored_w * ratio_x))
-                new_y = max(0, curr_pos.y() - 15)
-                self.window.move(new_x, new_y)
-                self._window_start_pos = QPoint(new_x, new_y)
-                self._drag_start_pos = curr_pos
-
-            delta = curr_pos - self._drag_start_pos
-            new_pos = self._window_start_pos + delta
-            self.window.move(new_pos)
-            wh = self.window.windowHandle()
-            if wh:
-                wh.setPosition(new_pos)
-            event.accept()
-        else:
-            super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event: QMouseEvent):
-        self._is_dragging = False
-        event.accept()
-
-    def mouseDoubleClickEvent(self, event: QMouseEvent):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.window._toggle_maximize()
-            event.accept()
-
-    def handle_titlebar_mouse_press(self, event: QMouseEvent):
-        self.mousePressEvent(event)
-
-    def handle_titlebar_mouse_move(self, event: QMouseEvent):
-        self.mouseMoveEvent(event)
-
-    def handle_titlebar_mouse_release(self, event: QMouseEvent):
-        self.mouseReleaseEvent(event)
-
-    def handle_titlebar_double_click(self, event: QMouseEvent):
-        self.mouseDoubleClickEvent(event)
-
-
-class TerminalWindow(FrostedGlassMixin, QMainWindow):
-    """
-    Artan Linux Native Terminal Main Window with Frosted Glass Backdrop.
+    Artan Linux Native Terminal Main Window powered by Vitre UI.
     """
     def __init__(self, initial_dir: str = "", start_command: str = "", parent=None):
-        super().__init__(parent)
+        super().__init__(
+            title=_("Terminal"),
+            app_id="vitre-terminal",
+            icon="terminal",
+            width=840,
+            height=520,
+            min_width=480,
+            min_height=320,
+            show_title=False,
+            parent=parent
+        )
         self.config = terminal_config
         self.initial_dir = initial_dir
         self.start_command = start_command
-        
-        self.setMinimumSize(480, 320)
-        self.resize(840, 520)
-
-        # Window state
-        self._is_maximized = False
-        self._normal_geometry = self.geometry()
-        self._drag_pos: Optional[QPoint] = None
-        self._resizing = False
-        self._resize_edge = 0  # Bitmask: 1=Left, 2=Right, 4=Top, 8=Bottom
-
-        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
         self._init_ui()
         self._setup_shortcuts()
         self._apply_theme_style()
-        # Shared QVitre frosted backdrop (paintEvent comes from the mixin).
-        self.init_frosted_glass()
 
         # Subscribe to config changes
         self.config.subscribe(self._on_config_changed)
 
-        # Subscribe to language changes
-        try:
-            from src.vitre_shell.i18n import subscribe
-            subscribe(self.retranslate_ui)
-        except Exception:
-            pass
-
-    def closeEvent(self, event):
-        try:
-            from src.vitre_shell.i18n import unsubscribe
-            unsubscribe(self.retranslate_ui)
-        except Exception:
-            pass
-        super().closeEvent(event)
-
     def _init_ui(self):
-        # Central Container
-        self.central_widget = QWidget(self)
-        self.central_widget.setObjectName("terminalCentralWidget")
-        self.central_widget.setStyleSheet("QWidget#terminalCentralWidget { background: transparent; }")
-        self.setCentralWidget(self.central_widget)
-
-        self.root_layout = QVBoxLayout(self.central_widget)
-        self.root_layout.setContentsMargins(0, 0, 0, 0)
-        self.root_layout.setSpacing(0)
-
-        # 1. Custom Frameless Titlebar with Tabs
-        self.titlebar = TerminalTitleBar(self, self.central_widget)
-        # Title-bar drag is handed to the compositor (see window_move.py):
-        # QWidget.move() is a no-op on Wayland.
-        install_titlebar_drag(self.titlebar)
-        titlebar_layout = QHBoxLayout(self.titlebar)
-        titlebar_layout.setContentsMargins(8, 0, 8, 0)
-        titlebar_layout.setSpacing(6)
-
-        # App Logo (Vector/Emoji/Image Terminal Icon)
-        self.app_icon_lbl = QLabel()
-        self.app_icon_lbl.setPixmap(IconHelper.pixmap("terminal", "#38bdf8", 16))
-        self.app_icon_lbl.setFixedSize(18, 18)
-        self.app_icon_lbl.setScaledContents(True)
-        titlebar_layout.addWidget(self.app_icon_lbl)
-
         # VitreTabView holds TabBar + Terminals
         self.tab_view = VitreTabView(self)
         self.tab_view.tab_count_changed.connect(self._on_tab_count_changed)
@@ -210,10 +69,10 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
         self.tab_view.active_title_changed.connect(self._on_active_title_changed)
         self.tab_view.request_settings.connect(self.open_settings)
 
-        # Attach tab_bar directly into titlebar
+        # Attach tab_bar directly into header bar center slot
         self.tab_view.main_layout.removeWidget(self.tab_view.tab_bar)
-        self.tab_view.tab_bar.set_window_handler(self.titlebar)
-        titlebar_layout.addWidget(self.tab_view.tab_bar, 1)
+        self.tab_view.tab_bar.set_window_handler(self.header_bar)
+        self.header_bar.set_center_widget(self.tab_view.tab_bar)
 
         # Map action button references to tab_bar buttons (split removed)
         self.split_h_btn = None
@@ -222,40 +81,22 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
         self.quick_cmd_btn = self.tab_view.tab_bar.quick_cmd_btn
         self.settings_btn = self.tab_view.tab_bar.settings_btn
 
-        # Window Controls (—, □, ✕)
-        self.min_btn = QPushButton()
-        self.min_btn.setFixedSize(26, 26)
-        self.min_btn.setIcon(IconHelper.icon("window_minimize", "#e2e8f0", 12))
-        self.min_btn.setIconSize(QSize(12, 12))
-        self.min_btn.setToolTip(_("Minimize"))
-        self.min_btn.clicked.connect(self.showMinimized)
-        self._style_header_btn(self.min_btn)
-        titlebar_layout.addWidget(self.min_btn)
+        # Compatibility aliases for header bar and window controls
+        self.titlebar = self.header_bar
+        self.min_btn = self.header_bar.controls.btn_min
+        self.max_btn = self.header_bar.controls.btn_max
+        self.close_btn = self.header_bar.controls.btn_close
 
-        self.max_btn = QPushButton()
-        self.max_btn.setFixedSize(26, 26)
-        self.max_btn.setIcon(IconHelper.icon("window_maximize", "#e2e8f0", 12))
-        self.max_btn.setIconSize(QSize(12, 12))
-        self.max_btn.setToolTip(_("Maximize (Alt+F10)"))
-        self.max_btn.clicked.connect(self._toggle_maximize)
-        self._style_header_btn(self.max_btn)
-        titlebar_layout.addWidget(self.max_btn)
-
-        self.close_btn = QPushButton()
-        self.close_btn.setFixedSize(26, 26)
-        self.close_btn.setIcon(IconHelper.icon("window_close", "#e2e8f0", 11))
-        self.close_btn.setIconSize(QSize(11, 11))
-        self.close_btn.setToolTip(_("Close (Alt+F4)"))
-        self.close_btn.clicked.connect(self.close)
-        self._style_close_btn(self.close_btn)
-        titlebar_layout.addWidget(self.close_btn)
-
-        self.root_layout.addWidget(self.titlebar)
+        # Content container
+        content_container = QWidget(self)
+        content_lay = QVBoxLayout(content_container)
+        content_lay.setContentsMargins(0, 0, 0, 0)
+        content_lay.setSpacing(0)
 
         # Admin banner (only when running as root / elevated)
         self._is_admin = is_running_as_admin()
         if self._is_admin:
-            self.admin_banner = QFrame(self.central_widget)
+            self.admin_banner = QFrame(content_container)
             self.admin_banner.setObjectName("terminalAdminBanner")
             self.admin_banner.setFixedHeight(24)
             self.admin_banner.setStyleSheet(
@@ -276,49 +117,13 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
             hint_lbl = QLabel(_("Warning: All commands will execute as administrator"), self.admin_banner)
             hint_lbl.setStyleSheet("color: rgba(255,255,255,0.90); font-size: 10px; background: transparent; border: none;")
             banner_layout.addWidget(hint_lbl)
-            self.root_layout.addWidget(self.admin_banner)
+            content_lay.addWidget(self.admin_banner)
 
-        # 2. Main Content Area (Tab View Stack)
-        self.root_layout.addWidget(self.tab_view, 1)
+        content_lay.addWidget(self.tab_view, 1)
+        self.set_content_widget(content_container)
 
         # Create initial tab
         self.tab_view.create_tab(command=self.start_command, working_dir=self.initial_dir, title="Terminal")
-
-    def _style_header_btn(self, btn: QPushButton):
-        btn.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 6px;
-                padding: 0px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 0.20);
-                border-color: rgba(255, 255, 255, 0.35);
-            }
-            QPushButton:pressed {
-                background: rgba(56, 189, 248, 0.35);
-                border-color: #38bdf8;
-            }
-        """)
-
-    def _style_close_btn(self, btn: QPushButton):
-        btn.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.06);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 6px;
-                padding: 0px;
-            }
-            QPushButton:hover {
-                background: rgba(239, 68, 68, 0.88);
-                border-color: #ef4444;
-            }
-            QPushButton:pressed {
-                background: #dc2626;
-                border-color: #b91c1c;
-            }
-        """)
 
     def _setup_shortcuts(self):
         """Registers window-level accelerators."""
@@ -350,17 +155,8 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
             self.update()
 
     def _apply_theme_style(self):
-        theme_def = ThemeResolver.get_theme(self.config.theme_name, self.config.get("custom_theme"))
-        bg = theme_def.get("background", "#0b0f19")
-        top_rad = "0px" if self._is_maximized else "8px"
-        self.titlebar.setStyleSheet(f"""
-            TerminalTitleBar {{
-                background: rgba(11, 15, 25, 0.75);
-                border-top-left-radius: {top_rad};
-                border-top-right-radius: {top_rad};
-                border-bottom: 1px solid rgba(56, 189, 248, 0.2);
-            }}
-        """)
+        if hasattr(self, "header_bar") and self.header_bar:
+            self.header_bar.apply_palette(VitreTheme.current())
         if self.config.blur_enabled:
             enable_window_blur(self, "vitre-terminal")
         else:
@@ -413,14 +209,9 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
         if term:
             term.open_search()
 
-    def retranslate_ui(self):
+    def retranslate_ui(self, *args):
         """Refreshes localized tooltips and propagates to tab view."""
-        self.min_btn.setToolTip(_("Minimize"))
-        if self.isMaximized() or getattr(self, "_is_maximized", False):
-            self.max_btn.setToolTip(_("Restore (Alt+F10)"))
-        else:
-            self.max_btn.setToolTip(_("Maximize (Alt+F10)"))
-        self.close_btn.setToolTip(_("Close (Alt+F4)"))
+        super().retranslate_ui(*args)
         if hasattr(self, "tab_view") and self.tab_view:
             self.tab_view.retranslate_ui()
 
@@ -455,21 +246,20 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
     def _on_active_title_changed(self, title: str):
         base = f"Vitre Terminal — {title}" if title else "Vitre Terminal"
         if getattr(self, "_is_admin", False):
-            base += f"  [{_("Administrator")}]"
+            base += f"  [{_('Administrator')}]"
         self.setWindowTitle(base)
 
     def start_window_drag(self, event: QMouseEvent):
         """Called by children to initiate window movement."""
-        self.titlebar._is_dragging = True
-        self.titlebar._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-        self.titlebar._window_start_pos = self.pos()
+        if hasattr(self, "header_bar") and self.header_bar:
+            self.header_bar.mousePressEvent(event)
 
     # --------------------------------------------------------------------------- #
     # Window Resizing, Dragging & Maximize
     # --------------------------------------------------------------------------- #
     def _toggle_maximize(self):
         """Toggles window maximized / restored state using native window manager states."""
-        FrostedGlassMixin._toggle_maximize(self)
+        super()._toggle_maximize()
         self._apply_theme_style()
 
     def changeEvent(self, event):
@@ -477,12 +267,7 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
         if event.type() == QEvent.Type.WindowStateChange:
             is_max = self._frosted_is_maximized()
             self._is_maximized = is_max
-            if is_max:
-                self.max_btn.setIcon(IconHelper.icon("window_restore", "#e2e8f0", 12))
-                self.max_btn.setToolTip(_("Restore (Alt+F10)"))
-            else:
-                self.max_btn.setIcon(IconHelper.icon("window_maximize", "#e2e8f0", 12))
-                self.max_btn.setToolTip(_("Maximize (Alt+F10)"))
+            self.header_bar.set_maximized(is_max)
             self._apply_theme_style()
         elif event.type() == QEvent.Type.ActivationChange:
             # Propagate activation to active terminal so cursor hides when window inactive
@@ -504,4 +289,6 @@ def create_terminal_widget(initial_dir: str = "", start_command: str = "") -> QW
     return tab_view
 
 
-__all__ = ["TerminalWindow", "TerminalTitleBar", "create_terminal_widget"]
+VitreTerminalWindow = TerminalWindow
+
+__all__ = ["TerminalWindow", "VitreTerminalWindow", "TerminalTitleBar", "create_terminal_widget"]

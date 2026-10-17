@@ -38,12 +38,12 @@ from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
 from src.vitre_shell.theme import Theme
 from src.vitre_shell.i18n import _, set_language, get_current_language, subscribe, unsubscribe
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.scroll import enable_drag_scroll, enable_window_drag_scroll
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 RESIZE_MARGIN = 8
@@ -305,34 +305,32 @@ class GlassTitleBar(QFrame):
         self.title_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.title_lbl)
 
-        # Badge pill
-        self.badge_lbl = QLabel(_("Control Center"))
-        self.badge_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        layout.addWidget(self.badge_lbl)
-
         layout.addStretch(1)
 
         # 2. Right: Window Control Buttons (Minimize, Maximize, Close)
         self.btn_min = QPushButton()
-        self.btn_min.setFixedSize(30, 30)
+        self.btn_min.setFixedSize(28, 28)
+        self.btn_min.setIconSize(QSize(12, 12))
         self.btn_min.setToolTip(_("Minimize"))
         self.btn_min.setCursor(Qt.PointingHandCursor)
         self.btn_min.clicked.connect(self.window.showMinimized)
-        layout.addWidget(self.btn_min)
+        layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
         self.btn_max = QPushButton()
-        self.btn_max.setFixedSize(30, 30)
+        self.btn_max.setFixedSize(28, 28)
+        self.btn_max.setIconSize(QSize(12, 12))
         self.btn_max.setToolTip(_("Maximize"))
         self.btn_max.setCursor(Qt.PointingHandCursor)
         self.btn_max.clicked.connect(self.window.toggle_maximize)
-        layout.addWidget(self.btn_max)
+        layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         self.btn_close = QPushButton()
-        self.btn_close.setFixedSize(30, 30)
+        self.btn_close.setFixedSize(28, 28)
+        self.btn_close.setIconSize(QSize(12, 12))
         self.btn_close.setToolTip(_("Close"))
         self.btn_close.setCursor(Qt.PointingHandCursor)
         self.btn_close.clicked.connect(self.window.close)
-        layout.addWidget(self.btn_close)
+        layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
         self.update_theme(self.theme)
 
@@ -345,48 +343,38 @@ class GlassTitleBar(QFrame):
 
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("settings", tokens['banner_icon_fg'] if tokens['is_light'] else "#ffffff", 18))
         self.title_lbl.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; letter-spacing: 0.3px; background: transparent; border: none;")
-        self.badge_lbl.setStyleSheet(f"""
-            background: {tokens['row_bg']};
-            border: 1px solid {tokens['row_border']};
-            border-radius: 4px;
-            padding: 2px 8px;
-            font-size: 11.5px;
-            font-weight: 600;
-            color: {tokens['text_secondary']};
-        """)
 
         btn_style = f"""
             QPushButton {{
                 background: transparent;
                 border: none;
                 border-radius: 6px;
-                min-height: 28px;
-                padding: 4px;
+                padding: 0px;
             }}
             QPushButton:hover {{
                 background: {tokens['btn_hover_bg']};
             }}
         """
+        icon_col = "#0f172a" if tokens['is_light'] else "#ffffff"
         self.btn_min.setStyleSheet(btn_style)
-        self.btn_min.setIcon(SvgIconHelper.fixed_icon("window_minimize", tokens['text_secondary'], 12))
+        self.btn_min.setIcon(SvgIconHelper.fixed_icon("window_minimize", icon_col, 12))
 
         self.btn_max.setStyleSheet(btn_style)
         max_icon = "window_restore" if is_max else "window_maximize"
-        self.btn_max.setIcon(SvgIconHelper.fixed_icon(max_icon, tokens['text_secondary'], 12))
+        self.btn_max.setIcon(SvgIconHelper.fixed_icon(max_icon, icon_col, 12))
 
         self.btn_close.setStyleSheet("""
             QPushButton {
                 background: transparent;
                 border: none;
                 border-radius: 6px;
-                min-height: 28px;
-                padding: 4px;
+                padding: 0px;
             }
             QPushButton:hover {
                 background: rgba(239, 68, 68, 0.90);
             }
         """)
-        self.btn_close.setIcon(SvgIconHelper.fixed_icon("window_close", tokens['text_secondary'], 12))
+        self.btn_close.setIcon(SvgIconHelper.fixed_icon("window_close", icon_col, 12))
 
     def _apply_style(self, maximized: bool = False, blur_enabled: bool = True):
         tokens = get_theme_tokens(self.theme)
@@ -403,7 +391,6 @@ class GlassTitleBar(QFrame):
 
     def retranslate_ui(self):
         self.title_lbl.setText(_("Vitre Settings"))
-        self.badge_lbl.setText(_("Control Center"))
         self.btn_min.setToolTip(_("Minimize"))
         is_max = getattr(self.window, "_is_custom_maximized", False)
         self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))

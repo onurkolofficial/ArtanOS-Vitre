@@ -21,14 +21,14 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_shell.i18n import _
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.qvitre.scroll import DragScrollFilter
+from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.scroll import DragScrollFilter
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_quickstart.data import (
     get_nav_categories, get_native_apps, get_keyboard_shortcuts,
     get_desktop_tour_topics, get_faqs, get_diagnostic_commands
 )
-from src.vitre_shell.qvitre.frosted import FrostedGlassMixin
+from src.vitre_ui.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -1687,7 +1687,7 @@ class VitreQuickstartTitleBar(QWidget):
     def __init__(self, win: 'VitreQuickstartWindow'):
         super().__init__(win)
         self.win = win
-        self.setFixedHeight(38)
+        self.setFixedHeight(48)
         self._drag_pos = None
 
         self.setStyleSheet("""
@@ -1701,7 +1701,7 @@ class VitreQuickstartTitleBar(QWidget):
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 0, 10, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(6)
 
         # App Icon & Title
         self.icon_lbl = QLabel(self)
@@ -1718,46 +1718,52 @@ class VitreQuickstartTitleBar(QWidget):
             QPushButton {
                 background: transparent;
                 border: none;
-                border-radius: 4px;
-                padding: 0;
+                border-radius: 6px;
+                padding: 0px;
             }
             QPushButton:hover {
-                background: rgba(255, 255, 255, 0.1);
+                background: rgba(255, 255, 255, 0.18);
             }
         """
         self.btn_min = QPushButton(self)
         self.btn_min.setFixedSize(28, 28)
-        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", color="#94a3b8", size=12))
+        self.btn_min.setIcon(SvgIconHelper.icon("window_minimize", color="#ffffff", size=12))
         self.btn_min.setIconSize(QSize(12, 12))
+        self.btn_min.setToolTip(_("Minimize"))
+        self.btn_min.setCursor(Qt.PointingHandCursor)
         self.btn_min.setStyleSheet(btn_style)
         self.btn_min.clicked.connect(self.win.showMinimized)
-        layout.addWidget(self.btn_min)
+        layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
         self.btn_max = QPushButton(self)
         self.btn_max.setFixedSize(28, 28)
-        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", color="#94a3b8", size=12))
+        self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", color="#ffffff", size=12))
         self.btn_max.setIconSize(QSize(12, 12))
+        self.btn_max.setToolTip(_("Maximize"))
+        self.btn_max.setCursor(Qt.PointingHandCursor)
         self.btn_max.setStyleSheet(btn_style)
         self.btn_max.clicked.connect(self.win._toggle_maximize)
-        layout.addWidget(self.btn_max)
+        layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
         self.btn_close = QPushButton(self)
         self.btn_close.setFixedSize(28, 28)
-        self.btn_close.setIcon(SvgIconHelper.icon("window_close", color="#94a3b8", size=12))
+        self.btn_close.setIcon(SvgIconHelper.icon("window_close", color="#ffffff", size=12))
         self.btn_close.setIconSize(QSize(12, 12))
+        self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
+        self.btn_close.setCursor(Qt.PointingHandCursor)
         self.btn_close.setStyleSheet("""
             QPushButton {
                 background: transparent;
                 border: none;
-                border-radius: 4px;
-                padding: 0;
+                border-radius: 6px;
+                padding: 0px;
             }
             QPushButton:hover {
-                background: #e11d48;
+                background: rgba(239, 68, 68, 0.88);
             }
         """)
         self.btn_close.clicked.connect(self.win.close)
-        layout.addWidget(self.btn_close)
+        layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
     def handle_titlebar_context_menu(self, global_pos: QPoint):
         if self.win and hasattr(self.win, "show_window_context_menu"):

@@ -36,7 +36,7 @@ def main():
         from src.vitre_shell.theme import Theme
         theme = Theme(config)
         theme.apply(app)
-        from src.vitre_shell.qvitre.tooltip import install_vitre_tooltip_filter
+        from src.vitre_ui.tooltip import install_vitre_tooltip_filter
         install_vitre_tooltip_filter(app)
         from src.vitre_shell.services.cursor_service import install_global_cursor_filter
         install_global_cursor_filter(app)
