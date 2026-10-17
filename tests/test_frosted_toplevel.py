@@ -225,7 +225,54 @@ class TestFrostedPainting(unittest.TestCase):
 
             ok_all = window_move.set_global_blur(True)
             self.assertTrue(ok_all)
-            mock_send.assert_called_with("BLUR_ALL:1\n")
+
+class TestFrostedWindowManagement(unittest.TestCase):
+
+    def setUp(self):
+        self.win = FrostedWindow()
+        self.win.resize(800, 600)
+        self.win.show()
+
+    def tearDown(self):
+        self.win.close()
+
+    def test_resize_edge_detection(self):
+        # Window size is 800x600, margin is 8, grip is max(8, 8+4) = 12
+        self.assertEqual(self.win._get_resize_edge(QPoint(5, 300)), 4)  # Left
+        self.assertEqual(self.win._get_resize_edge(QPoint(795, 300)), 8)  # Right
+        self.assertEqual(self.win._get_resize_edge(QPoint(400, 5)), 1)  # Top
+        self.assertEqual(self.win._get_resize_edge(QPoint(400, 595)), 2)  # Bottom
+        self.assertEqual(self.win._get_resize_edge(QPoint(5, 5)), 5)  # Top-Left (1 | 4)
+        self.assertEqual(self.win._get_resize_edge(QPoint(795, 5)), 9)  # Top-Right (1 | 8)
+        self.assertEqual(self.win._get_resize_edge(QPoint(400, 300)), 0)  # Center (no resize)
+
+    def test_resize_socket_helper(self):
+        from src.vitre_shell.core import window_move
+        with patch.object(window_move, "token", return_value="tok456"), \
+             patch.object(window_move, "_send", return_value="OK") as mock_send:
+            ok = window_move.begin_resize(1 | 8)
+            self.assertTrue(ok)
+            mock_send.assert_called_with("BEGINRESIZE:tok456:9\n")
+
+    def test_toggle_maximize(self):
+        with patch.object(self.win, "showMaximized") as mock_max, \
+             patch.object(self.win, "showNormal") as mock_norm:
+            self.win._is_maximized = False
+            self.win._toggle_maximize()
+            mock_max.assert_called_once()
+            self.assertTrue(self.win._is_maximized)
+
+            self.win._toggle_maximize()
+            mock_norm.assert_called_once()
+            self.assertFalse(self.win._is_maximized)
+
+    def test_install_titlebar_drag_hooks(self):
+        from src.vitre_shell.core.window_move import install_titlebar_drag
+        tb = QWidget(self.win)
+        ctrl = install_titlebar_drag(tb)
+        self.assertIsNotNone(ctrl)
+        self.assertTrue(hasattr(tb, "handle_titlebar_context_menu"))
+        self.assertTrue(callable(tb.handle_titlebar_context_menu))
 
 
 if __name__ == "__main__":

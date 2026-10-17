@@ -157,6 +157,52 @@ class TestScrecorderDesktopLaunch(unittest.TestCase):
         photos_windows = self.desktop.window_manager.get_windows_for_app("vitre-photos")
         self.assertGreater(len(photos_windows), 0, "vitre-photos window container must be created")
 
+    def test_hud_area_selection_and_crop_video_recording(self):
+        """Verifies cropping and recording a selected area in video mode."""
+        from PySide6.QtCore import QRect
+        from src.vitre_screcorder.recorder import recording_engine
+
+        self.desktop.open_embedded_app("vitre-screcorder --mode record")
+        hud = self._find_hud()
+        self.assertIsNotNone(hud)
+        self.assertTrue(hasattr(hud, "btn_rec_area"))
+
+        # Test video area recording trigger
+        test_rect = QRect(100, 100, 640, 480)
+        hud._on_video_area_selected(test_rect)
+
+        self.assertTrue(recording_engine.is_recording)
+        self.assertTrue(hud.lbl_area_badge.isVisible())
+        self.assertIn("640", hud.lbl_area_badge.text())
+
+        # Test pause & resume
+        hud._toggle_pause()
+        self.assertTrue(recording_engine.is_paused)
+
+        hud._toggle_pause()
+        self.assertFalse(recording_engine.is_paused)
+
+        # Stop recording
+        hud._stop_recording()
+        self.assertFalse(recording_engine.is_recording)
+
+    def test_settings_popover_area_mode_and_delay(self):
+        """Verifies settings popover controls area crop mode and delay."""
+        from src.vitre_screcorder.hud_bar import ScRecorderSettingsPopover
+
+        popover = ScRecorderSettingsPopover()
+        self.assertFalse(popover.is_area_mode())
+        self.assertEqual(popover.get_delay(), 0)
+
+        # Switch to area crop mode
+        popover.cmb_area.setCurrentIndex(1)
+        self.assertTrue(popover.is_area_mode())
+
+        # Set 3 second delay
+        popover.cmb_delay.setCurrentIndex(1)
+        self.assertEqual(popover.get_delay(), 3)
+        popover.close()
+
 
 if __name__ == "__main__":
     unittest.main()

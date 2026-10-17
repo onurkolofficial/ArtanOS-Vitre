@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QRect, QRectF, QPoint, QEvent, QPointF, QMimeData,
-    QObject
+    QObject, QPropertyAnimation, QParallelAnimationGroup, QEasingCurve, QThread
 )
 from PySide6.QtGui import (
     QPixmap, QImage, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
@@ -240,7 +240,7 @@ class _PreviewCard(QFrame):
         header.addWidget(title_lbl, 1)
 
         self.close_btn = QPushButton("✕", self)
-        self.close_btn.setFixedSize(16, 16)
+        self.close_btn.setFixedSize(18, 18)
         self.close_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.close_btn.setToolTip(_("Close Window") if "_" in globals() else "Close Window")
         self.close_btn.setStyleSheet("""
@@ -248,8 +248,8 @@ class _PreviewCard(QFrame):
                 background: rgba(255, 255, 255, 0.08);
                 color: #94a3b8;
                 border: none;
-                border-radius: 8px;
-                font-size: 9px;
+                border-radius: 9px;
+                font-size: 10px;
                 font-weight: bold;
                 padding: 0px;
             }
@@ -283,6 +283,9 @@ class _PreviewCard(QFrame):
             self.refresh_thumbnail()
 
         lay.addWidget(self._thumb, 0, Qt.AlignCenter)
+
+        for w in (mini_icon, title_lbl, self._thumb):
+            w.installEventFilter(self)
 
         self.setStyleSheet(
             "#previewCard { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; }"
@@ -355,19 +358,63 @@ class _PreviewCard(QFrame):
             pass
 
     def _on_close_clicked(self):
-        self.closed.emit(self.container)
-        if hasattr(self.container, "close_window"):
-            self.container.close_window()
-        elif hasattr(self.container, "reject"):
-            self.container.reject()
-        elif hasattr(self.container, "close"):
-            self.container.close()
+        container = self.container
+        if hasattr(container, "close_window"):
+            try:
+                container.close_window()
+            except Exception:
+                pass
+        elif hasattr(container, "reject"):
+            try:
+                container.reject()
+            except Exception:
+                pass
+        elif hasattr(container, "close"):
+            try:
+                container.close()
+            except Exception:
+                pass
+        parent_popup = self.parentWidget()
+        if parent_popup and hasattr(parent_popup, "_revert_peek"):
+            if getattr(parent_popup, "_peek_target", None) == container:
+                parent_popup._revert_peek()
+        self.closed.emit(container)
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Enter, QEvent.MouseMove):
+            parent_popup = self.parentWidget()
+            if parent_popup:
+                parent_popup._hovered = True
+                if hasattr(parent_popup, "_hide_timer"):
+                    parent_popup._hide_timer.stop()
+                if hasattr(parent_popup, "_revert_peek_timer"):
+                    parent_popup._revert_peek_timer.stop()
+                if event.type() == QEvent.Enter and hasattr(parent_popup, "start_peek"):
+                    parent_popup.start_peek(self.container)
+        elif event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            if watched != self.close_btn:
+                self._pressed = True
+                return True
+        elif event.type() == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
+            if watched != self.close_btn:
+                was_pressed = getattr(self, "_pressed", False)
+                self._pressed = False
+                if was_pressed:
+                    self.clicked.emit(self.container)
+                    return True
+        return super().eventFilter(watched, event)
 
     def enterEvent(self, event):
         self._hovered = True
         parent_popup = self.parentWidget()
-        if parent_popup and hasattr(parent_popup, "_hide_timer"):
-            parent_popup._hide_timer.stop()
+        if parent_popup:
+            parent_popup._hovered = True
+            if hasattr(parent_popup, "_hide_timer"):
+                parent_popup._hide_timer.stop()
+            if hasattr(parent_popup, "_revert_peek_timer"):
+                parent_popup._revert_peek_timer.stop()
+            if hasattr(parent_popup, "start_peek"):
+                parent_popup.start_peek(self.container)
         self.setStyleSheet(
             "#previewCard { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 8px; }"
         )
@@ -375,18 +422,35 @@ class _PreviewCard(QFrame):
 
     def leaveEvent(self, event):
         self._hovered = False
+        self._pressed = False
         self.setStyleSheet(
             "#previewCard { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; }"
         )
         parent_popup = self.parentWidget()
-        if parent_popup and hasattr(parent_popup, "schedule_hide"):
-            parent_popup.schedule_hide(300)
+        if parent_popup and hasattr(parent_popup, "end_peek"):
+            parent_popup.end_peek(self.container)
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self.clicked.emit(self.container)
+            self._pressed = True
+            event.accept()
+            return
         super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            was_pressed = getattr(self, "_pressed", False)
+            self._pressed = False
+            if was_pressed:
+                if hasattr(self, "close_btn") and is_widget_valid(self.close_btn):
+                    if self.close_btn.geometry().contains(event.pos()):
+                        event.accept()
+                        return
+                self.clicked.emit(self.container)
+                event.accept()
+                return
+        super().mouseReleaseEvent(event)
 
 
 class WindowPreviewPopup(QFrame):
@@ -396,12 +460,29 @@ class WindowPreviewPopup(QFrame):
     def __init__(self, theme, parent=None):
         super().__init__(parent)
         self.theme = theme
-        self.setObjectName("windowPreviewPopup")
+        self.setObjectName("dock-preview")
+        self.setWindowTitle("dock-preview")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
-        self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
+        self.setWindowFlags(
+            Qt.WindowType.ToolTip |
+            Qt.WindowType.FramelessWindowHint |
+            Qt.WindowType.NoDropShadowWindowHint |
+            Qt.WindowType.WindowStaysOnTopHint |
+            Qt.WindowType.WindowDoesNotAcceptFocus
+        )
         self._cards = []
         self._anchor_widget = None
+        self._hovered = False
+        self._peek_target = None
+        self._peek_original_active = None
+        self._peek_was_minimized = False
+        self._peek_committed = False
+        self._anim_group = None
+        self._is_closing = False
+        self._revert_peek_timer = QTimer(self)
+        self._revert_peek_timer.setSingleShot(True)
+        self._revert_peek_timer.timeout.connect(self._revert_peek)
         self._hide_timer = QTimer(self)
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self._check_hide)
@@ -410,6 +491,46 @@ class WindowPreviewPopup(QFrame):
         self._layout.setContentsMargins(10, 10, 10, 10)
         self._layout.setSpacing(8)
         self.hide()
+
+    def _should_animate(self) -> bool:
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            if not bool(_cfg.get("theme.animationsEnabled", True)):
+                return False
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.qvitre.animation import low_end_mode
+            if low_end_mode():
+                return False
+        except Exception:
+            pass
+        try:
+            if QThread.currentThread().loopLevel() == 0:
+                return False
+        except Exception:
+            pass
+        return True
+
+    def stop_animations(self):
+        if getattr(self, "_anim_group", None) is not None:
+            try:
+                self._anim_group.stop()
+            except Exception:
+                pass
+            self._anim_group = None
+        self._is_closing = False
+
+    def hide_immediate(self):
+        self.stop_animations()
+        try:
+            self.setWindowOpacity(1.0)
+        except Exception:
+            pass
+        super().hide()
+
+    def hide(self):
+        self.hide_immediate()
 
     @property
     def anchor_widget(self) -> Optional[QWidget]:
@@ -480,6 +601,18 @@ class WindowPreviewPopup(QFrame):
             self.hide()
             return
 
+        def _get_sort_key(win):
+            if hasattr(win, "order_id"):
+                return getattr(win, "order_id", 0)
+            try:
+                from src.vitre_shell.services.external_windows import external_windows_service
+                wid = str(getattr(win, "win_id", "") or getattr(win, "instance_id", "") or id(win))
+                return external_windows_service.get_window_order(wid)
+            except Exception:
+                return id(win)
+
+        windows = sorted(windows, key=_get_sort_key)
+
         for win in windows:
             card = _PreviewCard(win, self.theme, self)
             card.clicked.connect(self._on_card_clicked)
@@ -496,130 +629,503 @@ class WindowPreviewPopup(QFrame):
         anchor_w = self.anchor_widget
         desktop = self.parent() or (anchor_w.window() if anchor_w else None)
 
-        if isinstance(anchor, QWidget) and is_widget_valid(anchor) and desktop:
-            btn_pos = anchor.mapTo(desktop, QPoint(0, 0))
-            icon_center_x = btn_pos.x() + anchor.width() // 2
-            icon_top_y = btn_pos.y()
+        if isinstance(anchor, QWidget) and is_widget_valid(anchor):
+            if desktop:
+                d_pos = anchor.mapTo(desktop, QPoint(anchor.width() // 2, 0))
+                icon_center_x = d_pos.x()
+                icon_top_y = d_pos.y()
+            else:
+                icon_center_x = anchor.x() + anchor.width() // 2
+                icon_top_y = anchor.y()
 
             # Center horizontally on the dock app icon
             px = icon_center_x - pop_w // 2
             margin = 8
-            max_x = max(margin, desktop.width() - pop_w - margin)
+            max_w = (desktop.width() if desktop else 1920)
+            max_x = max(margin, max_w - pop_w - margin)
             px = max(margin, min(px, max_x))
 
             # Position directly above the dockbar
-            spacing = 8
+            spacing = 4
             py = icon_top_y - pop_h - spacing
             if py < margin:
                 # Dock is at top or not enough space above: position below icon
                 py = icon_top_y + anchor.height() + spacing
 
-            self.move(int(px), int(py))
+            target_pos = QPoint(int(px), int(py))
         elif isinstance(anchor, QPoint):
             px = anchor.x() - pop_w // 2
-            py = anchor.y() - pop_h - 8
+            py = anchor.y() - pop_h - 4
             if desktop:
                 margin = 8
                 px = max(margin, min(px, desktop.width() - pop_w - margin))
                 py = max(margin, min(py, desktop.height() - pop_h - margin))
-            self.move(int(px), int(py))
+            target_pos = QPoint(int(px), int(py))
         elif anchor_w:
             try:
-                g_pos = anchor_w.mapToGlobal(QPoint(anchor_w.width() // 2, 0))
-                px = g_pos.x() - pop_w // 2
-                py = g_pos.y() - pop_h - 8
-                self.move(int(px), int(py))
+                d_pos = anchor_w.mapTo(desktop, QPoint(anchor_w.width() // 2, 0)) if desktop else QPoint(anchor_w.x(), anchor_w.y())
+                px = d_pos.x() - pop_w // 2
+                py = d_pos.y() - pop_h - 4
+                target_pos = QPoint(int(px), int(py))
+            except Exception:
+                target_pos = self.pos()
+        else:
+            target_pos = self.pos()
+
+        should_anim = self._should_animate()
+
+        if not should_anim:
+            self.stop_animations()
+            try:
+                self.setWindowOpacity(1.0)
             except Exception:
                 pass
+            self.move(target_pos)
+            self.show()
+            self.raise_()
+            self.update()
+            return
 
-        self.show()
-        self.raise_()
-        self.update()
+        was_visible = self.isVisible() and (self.windowOpacity() > 0.05) and not self._is_closing
+
+        if was_visible:
+            # Smooth glide across icons
+            self.stop_animations()
+            curr_pos = self.pos()
+            try:
+                self.setWindowOpacity(1.0)
+            except Exception:
+                pass
+            self.show()
+            self.raise_()
+            if curr_pos != target_pos:
+                self._anim_group = QParallelAnimationGroup(self)
+                pos_anim = QPropertyAnimation(self, b"pos", self._anim_group)
+                pos_anim.setDuration(130)
+                pos_anim.setStartValue(curr_pos)
+                pos_anim.setEndValue(target_pos)
+                pos_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+                self._anim_group.addAnimation(pos_anim)
+
+                def _on_glide_done():
+                    self._anim_group = None
+                    self.move(target_pos)
+                    self.update()
+
+                self._anim_group.finished.connect(_on_glide_done)
+                self._anim_group.start()
+            else:
+                self.move(target_pos)
+                self.update()
+        else:
+            # Reveal smoothly: float up from dockbar + fade in
+            self.stop_animations()
+            start_pos = QPoint(target_pos.x(), target_pos.y() + 10)
+            self.move(start_pos)
+            try:
+                self.setWindowOpacity(0.0)
+            except Exception:
+                pass
+            self.show()
+            self.raise_()
+
+            self._anim_group = QParallelAnimationGroup(self)
+
+            pos_anim = QPropertyAnimation(self, b"pos", self._anim_group)
+            pos_anim.setDuration(160)
+            pos_anim.setStartValue(start_pos)
+            pos_anim.setEndValue(target_pos)
+            pos_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._anim_group.addAnimation(pos_anim)
+
+            op_anim = QPropertyAnimation(self, b"windowOpacity", self._anim_group)
+            op_anim.setDuration(160)
+            op_anim.setStartValue(0.0)
+            op_anim.setEndValue(1.0)
+            op_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._anim_group.addAnimation(op_anim)
+
+            def _on_show_done():
+                self._anim_group = None
+                try:
+                    self.setWindowOpacity(1.0)
+                except Exception:
+                    pass
+                self.move(target_pos)
+                self.update()
+
+            self._anim_group.finished.connect(_on_show_done)
+            self._anim_group.start()
 
     def _on_card_closed(self, container):
-        anchor_w = self.anchor_widget
-        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
-        if desktop and anchor_w:
-            remaining = []
-            if hasattr(desktop, "window_manager") and hasattr(desktop.window_manager, "containers"):
-                remaining.extend([
-                    c for c in desktop.window_manager.containers
-                    if c != container and hasattr(anchor_w, "_matches_app") and anchor_w._matches_app(c.app_id or "")
-                ])
+        if getattr(self, "_peek_target", None) == container:
+            self._revert_peek()
+
+        card_to_remove = None
+        for card in list(self._cards):
+            c_win = getattr(card, "container", None)
+            if c_win == container:
+                card_to_remove = card
+                break
+            if c_win is not None and getattr(c_win, "win_id", None) and getattr(c_win, "win_id", None) == getattr(container, "win_id", None):
+                card_to_remove = card
+                break
+
+        if card_to_remove:
+            if card_to_remove in self._cards:
+                self._cards.remove(card_to_remove)
+            self._layout.removeWidget(card_to_remove)
             try:
-                from src.vitre_shell.services.external_windows import external_windows_service
-                active_ws = getattr(desktop.window_manager, "active_workspace", 0) if hasattr(desktop, "window_manager") else 0
-                for w in external_windows_service.snapshot():
-                    if getattr(w, "win_id", "") == getattr(container, "win_id", ""):
-                        continue
-                    if getattr(w, "workspace", 0) != active_ws and not getattr(w, "minimized", False):
-                        continue
-                    if hasattr(anchor_w, "_matches_app") and anchor_w._matches_app(getattr(w, "app_id", "") or ""):
-                        remaining.append(w)
+                card_to_remove.cleanup()
             except Exception:
                 pass
-            if remaining:
-                self.show_previews(remaining, anchor_w)
-                return
-        self.hide()
+            card_to_remove.hide()
+            card_to_remove.setParent(None)
+            card_to_remove.deleteLater()
+
+        if not self._cards:
+            self.hide()
+            return
+
+        num_cards = len(self._cards)
+        pop_w = 20 + num_cards * 184 + max(0, num_cards - 1) * 8
+        pop_h = 162
+        self.setFixedSize(pop_w, pop_h)
+        self._layout.activate()
+
+        anchor_w = self.anchor_widget
+        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
+        if anchor_w and is_widget_valid(anchor_w):
+            if desktop:
+                d_pos = anchor_w.mapTo(desktop, QPoint(anchor_w.width() // 2, 0))
+                px = d_pos.x() - pop_w // 2
+                py = d_pos.y() - pop_h - 4
+                margin = 8
+                max_w = (desktop.width() if desktop else 1920)
+                max_x = max(margin, max_w - pop_w - margin)
+                px = max(margin, min(px, max_x))
+                if py < margin:
+                    py = d_pos.y() + anchor_w.height() + 4
+                self.move(int(px), int(py))
+
+    def _activate_container(self, container):
+        if not container:
+            return
+
+        anchor_w = self.anchor_widget
+        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
+
+        # 1. External / Compositor-owned window
+        if str(getattr(container, "win_id", "") or ""):
+            try:
+                if hasattr(container, "restore"):
+                    container.restore()
+                if hasattr(container, "activate"):
+                    container.activate()
+                aid = getattr(container, "app_id", "") or getattr(container, "title", "")
+                if desktop and hasattr(desktop, "_set_app_active") and aid:
+                    desktop._set_app_active(aid, True)
+            except Exception:
+                pass
+            return
+
+        # 2. In-process VitreWindowContainer
+        if desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
+            wm = desktop.window_manager
+            target_ws = getattr(container, "workspace", None)
+            try:
+                from src.vitre_shell.services.workspace_service import workspace_service
+                current_ws = workspace_service.active()
+            except Exception:
+                current_ws = None
+            if current_ws is None:
+                current_ws = getattr(wm, "active_workspace", 0)
+            if target_ws is not None and target_ws != current_ws:
+                wm.set_workspace(target_ws)
+
+            if hasattr(container, "window_state"):
+                from src.vitre_shell.window_manager.container import WindowState
+                if container.window_state == WindowState.MINIMIZED:
+                    if hasattr(container, "restore_from_minimized"):
+                        container.restore_from_minimized()
+                    elif hasattr(container, "restore"):
+                        container.restore()
+                else:
+                    if hasattr(container, "show"):
+                        container.show()
+                    wm.activate_window(container)
+                    if hasattr(container, "raise_"):
+                        container.raise_()
+                    if hasattr(container, "setFocus"):
+                        container.setFocus()
+            else:
+                if hasattr(container, "show"):
+                    container.show()
+                wm.activate_window(container)
+                if hasattr(container, "raise_"):
+                    container.raise_()
+                if hasattr(container, "setFocus"):
+                    container.setFocus()
+
+            aid = getattr(container, "app_id", "")
+            if hasattr(desktop, "_set_app_active") and aid:
+                desktop._set_app_active(aid, True)
+        elif hasattr(container, "restore") and hasattr(container, "window_state"):
+            from src.vitre_shell.window_manager.container import WindowState
+            if container.window_state == WindowState.MINIMIZED:
+                container.restore()
+            if hasattr(container, "activate"):
+                container.activate()
+        elif hasattr(container, "activate"):
+            container.activate()
+        elif hasattr(container, "activateWindow"):
+            container.activateWindow()
+            container.raise_()
 
     def _on_card_clicked(self, container):
-        self.hide()
+        self.commit_peek()
+        self.hide_immediate()
+        if QWidget.mouseGrabber():
+            try:
+                QWidget.mouseGrabber().releaseMouse()
+            except Exception:
+                pass
+        self._activate_container(container)
         self.window_clicked.emit(container)
 
+    def start_peek(self, container):
+        if not container:
+            return
+        if hasattr(self, "_revert_peek_timer"):
+            self._revert_peek_timer.stop()
+        if getattr(self, "_peek_target", None) == container:
+            return
+        if getattr(self, "_peek_target", None) is not None:
+            self._revert_peek()
+
+        # Minimized windows must stay minimized during hover peek.
+        # The thumbnail is already displayed inside the preview card;
+        # do NOT pop or unminimize onto the desktop on hover.
+        is_min = False
+        if isinstance(container, QWidget) and is_widget_valid(container):
+            from src.vitre_shell.window_manager.container import WindowState
+            is_min = (getattr(container, "window_state", None) == WindowState.MINIMIZED) or container.isHidden()
+        elif str(getattr(container, "win_id", "") or ""):
+            is_min = bool(getattr(container, "minimized", False))
+
+        if is_min:
+            return
+
+        self._peek_committed = False
+        self._peek_target = container
+
+        anchor_w = self.anchor_widget
+        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
+        wm = getattr(desktop, "window_manager", None) if desktop else None
+
+        if self._peek_original_active is None:
+            self._peek_original_active = getattr(wm, "active_window", None) if wm else None
+            if self._peek_original_active is None:
+                try:
+                    from src.vitre_shell.services.external_windows import external_windows_service
+                    self._peek_original_active = external_windows_service.focused_window(max_age=0.0)
+                except Exception:
+                    pass
+
+        if isinstance(container, QWidget) and is_widget_valid(container):
+            try:
+                self._peek_was_minimized = False
+                container.raise_()
+                for dlg in getattr(container, "child_dialogs", []):
+                    if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                        dlg.raise_()
+                self.raise_()
+            except Exception:
+                pass
+        elif str(getattr(container, "win_id", "") or ""):
+            try:
+                self._peek_was_minimized = False
+                self.raise_()
+            except Exception:
+                pass
+
+    def end_peek(self, container):
+        if getattr(self, "_peek_target", None) == container:
+            if hasattr(self, "_revert_peek_timer"):
+                self._revert_peek_timer.start(120)
+
+    def _revert_peek(self):
+        if getattr(self, "_peek_committed", False) or getattr(self, "_peek_target", None) is None:
+            self._peek_target = None
+            return
+
+        target = self._peek_target
+        was_min = getattr(self, "_peek_was_minimized", False)
+        orig_active = self._peek_original_active
+        self._peek_target = None
+        self._peek_was_minimized = False
+
+        anchor_w = self.anchor_widget
+        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
+        wm = getattr(desktop, "window_manager", None) if desktop else None
+
+        if isinstance(target, QWidget) and is_widget_valid(target):
+            try:
+                if was_min:
+                    if hasattr(target, "minimize"):
+                        target.minimize(animate=False)
+                    else:
+                        target.hide()
+                elif orig_active is not None and is_widget_valid(orig_active):
+                    if hasattr(wm, "activate_window"):
+                        wm.activate_window(orig_active, animate=False)
+                    else:
+                        orig_active.raise_()
+            except Exception:
+                pass
+        elif str(getattr(target, "win_id", "") or ""):
+            try:
+                if was_min and hasattr(target, "minimize"):
+                    target.minimize()
+                elif orig_active and hasattr(orig_active, "activate"):
+                    orig_active.activate()
+            except Exception:
+                pass
+
+        if self.isVisible():
+            self.raise_()
+
+    def commit_peek(self):
+        self._peek_committed = True
+        if hasattr(self, "_revert_peek_timer"):
+            self._revert_peek_timer.stop()
+        self._peek_target = None
+        self._peek_original_active = None
+        self._peek_was_minimized = False
+
+    def _is_cursor_in_corridor(self) -> bool:
+        if not self.isVisible():
+            return False
+        try:
+            cursor_pos = QCursor.pos()
+            pop_rect = QRect(self.mapToGlobal(QPoint(0, 0)), self.size())
+            anchor_w = self.anchor_widget
+            if anchor_w and is_widget_valid(anchor_w):
+                anc_rect = QRect(anchor_w.mapToGlobal(QPoint(0, 0)), anchor_w.size())
+                corridor = pop_rect.united(anc_rect).adjusted(-12, -12, 12, 12)
+            else:
+                corridor = pop_rect.adjusted(-12, -12, 12, 12)
+            return corridor.contains(cursor_pos)
+        except Exception:
+            return False
+
     def enterEvent(self, event):
+        self._hovered = True
         self._hide_timer.stop()
+        anchor_w = self.anchor_widget
+        if anchor_w and hasattr(anchor_w, "_show_timer"):
+            anchor_w._show_timer.stop()
         super().enterEvent(event)
 
     def leaveEvent(self, event):
-        self.schedule_hide(300)
+        self._hovered = False
+        self.schedule_hide(400)
         super().leaveEvent(event)
 
-    def schedule_hide(self, delay_ms: int = 300):
+    def schedule_hide(self, delay_ms: int = 400):
+        if getattr(self, "_hovered", False):
+            return
+        anchor_w = self.anchor_widget
+        if anchor_w and getattr(anchor_w, "_hovered", False):
+            return
+        if self._is_cursor_in_corridor():
+            return
         self._hide_timer.start(delay_ms)
 
     def _check_hide(self):
-        if not self.isVisible():
+        if not self.isVisible() or getattr(self, "_is_closing", False):
             return
-        try:
-            if self.underMouse():
-                return
-        except Exception:
-            pass
-        for c in getattr(self, "_cards", []):
-            try:
-                if c and is_widget_valid(c) and c.underMouse():
-                    return
-            except Exception:
-                pass
+        if getattr(self, "_hovered", False):
+            return
         anchor_w = self.anchor_widget
-        if anchor_w is not None:
+        if anchor_w and getattr(anchor_w, "_hovered", False):
+            return
+        if self._is_cursor_in_corridor():
+            self._hide_timer.start(500)
+            return
+
+        if not self._should_animate():
+            self.hide_immediate()
+            return
+
+        # Smooth slide down + fade out
+        self.stop_animations()
+        self._is_closing = True
+        curr_pos = self.pos()
+        curr_op = self.windowOpacity()
+        end_pos = QPoint(curr_pos.x(), curr_pos.y() + 8)
+
+        self._anim_group = QParallelAnimationGroup(self)
+
+        pos_anim = QPropertyAnimation(self, b"pos", self._anim_group)
+        pos_anim.setDuration(130)
+        pos_anim.setStartValue(curr_pos)
+        pos_anim.setEndValue(end_pos)
+        pos_anim.setEasingCurve(QEasingCurve.Type.InCubic)
+        self._anim_group.addAnimation(pos_anim)
+
+        op_anim = QPropertyAnimation(self, b"windowOpacity", self._anim_group)
+        op_anim.setDuration(130)
+        op_anim.setStartValue(curr_op)
+        op_anim.setEndValue(0.0)
+        op_anim.setEasingCurve(QEasingCurve.Type.InCubic)
+        self._anim_group.addAnimation(op_anim)
+
+        def _on_hide_done():
+            self._anim_group = None
+            self._is_closing = False
             try:
-                if anchor_w.underMouse():
-                    return
+                self.setWindowOpacity(1.0)
             except Exception:
                 pass
-        self.hide()
+            super(WindowPreviewPopup, self).hide()
+
+        self._anim_group.finished.connect(_on_hide_done)
+        self._anim_group.start()
 
     def hideEvent(self, event):
+        self.stop_animations()
+        try:
+            self.setWindowOpacity(1.0)
+        except Exception:
+            pass
+        if hasattr(self, "_revert_peek_timer"):
+            self._revert_peek_timer.stop()
+        if not getattr(self, "_peek_committed", False):
+            self._revert_peek()
+        self.commit_peek()
         anchor_w = self._anchor_widget
         self._anchor_widget = None
         self._safe_reset_anchor(anchor_w)
+        desktop = self.parent() or (anchor_w.window() if anchor_w else None)
+        if desktop:
+            for host in (getattr(desktop, "dock", None), getattr(desktop, "bottom_panel", None)):
+                if host and hasattr(host, "app_buttons") and host.app_buttons:
+                    for btn in list(host.app_buttons.values()):
+                        try:
+                            btn.setDown(False)
+                            btn._preview_visible = False
+                            if hasattr(btn, "_show_timer"):
+                                btn._show_timer.stop()
+                            btn.update()
+                        except Exception:
+                            pass
         for c in getattr(self, "_cards", []):
             if hasattr(c, "cleanup"):
                 try:
                     c.cleanup()
                 except Exception:
                     pass
-        # The shell was raised to draw this popup; drop it again now that the
-        # popup is gone, otherwise the applications stay hidden.
-        try:
-            desktop = self.parent()
-            release = getattr(desktop, "release_shell_overlay", None)
-            if callable(release):
-                release("dock-preview")
-        except Exception:
-            pass
         super().hideEvent(event)
 
     def paintEvent(self, event):
@@ -637,6 +1143,8 @@ class WindowPreviewPopup(QFrame):
 
 
 class DockAppButton(QPushButton):
+    _active_drag = False
+
     def __init__(self, app: dict, theme=None, parent=None, icon_size: int = 28):
         super().__init__(parent)
         self.app = app
@@ -654,10 +1162,14 @@ class DockAppButton(QPushButton):
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setToolTip(app.get("name", ""))
         self.setMouseTracking(True)
+        self.setAcceptDrops(True)
 
         # True when auto-added for a running app that is NOT pinned.
         self._transient = False
+        self._hovered = False
         self._drag_start_pos = None
+        self._is_dragging = False
+        self._is_sliding = False
         self._preview_popup = None
         self._preview_visible = False
         self._show_timer = QTimer(self)
@@ -712,26 +1224,30 @@ class DockAppButton(QPushButton):
         return super().event(event)
 
     def enterEvent(self, event):
+        self._hovered = True
+        if (QApplication.mouseButtons() & Qt.LeftButton) or getattr(DockAppButton, "_active_drag", False) or getattr(self, "_is_dragging", False):
+            super().enterEvent(event)
+            return
+
         try:
             desktop = self.window()
             popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
 
+            if popup and popup.isVisible():
+                popup._hide_timer.stop()
+                if popup.anchor_widget != self:
+                    if getattr(self, "instance_count", 0) > 0:
+                        if hasattr(self, "_show_timer"):
+                            self._show_timer.stop()
+                        self._show_window_preview()
+                    else:
+                        popup.schedule_hide(250)
+                super().enterEvent(event)
+                return
+
             if getattr(self, "instance_count", 0) > 0:
-                if popup and popup.isVisible():
-                    # Already browsing previews on dock: switch immediately with no delay
-                    if hasattr(self, "_show_timer"):
-                        self._show_timer.stop()
-                    self._show_window_preview()
-                else:
-                    # Brief hover delay prevents flickering when moving across the dock
-                    if hasattr(self, "_show_timer"):
-                        self._show_timer.start(180)
-            else:
                 if hasattr(self, "_show_timer"):
-                    self._show_timer.stop()
-                if popup and popup.isVisible():
-                    # Smooth grace period when moving across non-running icons
-                    popup.schedule_hide(180)
+                    self._show_timer.start(180)
         except Exception:
             pass
         super().enterEvent(event)
@@ -746,6 +1262,7 @@ class DockAppButton(QPushButton):
             pass
 
     def leaveEvent(self, event):
+        self._hovered = False
         if hasattr(self, "_show_timer"):
             try:
                 self._show_timer.stop()
@@ -756,7 +1273,10 @@ class DockAppButton(QPushButton):
             self.update()
         except Exception:
             pass
-        self._schedule_hide_preview()
+        desktop = self.window()
+        popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+        if popup and popup.isVisible() and popup.anchor_widget == self:
+            popup.schedule_hide(350)
         super().leaveEvent(event)
 
     def _matches_app(self, check_id: str) -> bool:
@@ -771,7 +1291,10 @@ class DockAppButton(QPushButton):
             ("files" in aid_clean and "files" in w_clean) or
             ("nautilus" in aid_clean and "files" in w_clean) or
             ("settings" in aid_clean and "settings" in w_clean) or
-            ("store" in aid_clean and "store" in w_clean)
+            ("store" in aid_clean and "store" in w_clean) or
+            ("notepad" in aid_clean and "notepad" in w_clean) or
+            ("editor" in aid_clean and "editor" in w_clean) or
+            ("calculator" in aid_clean and "calculator" in w_clean)
         )
 
     def _show_window_preview(self):
@@ -820,6 +1343,18 @@ class DockAppButton(QPushButton):
                     windows.append(dlg)
         windows.extend(matched_external)
 
+        def _get_sort_key(win):
+            if hasattr(win, "order_id"):
+                return getattr(win, "order_id", 0)
+            try:
+                from src.vitre_shell.services.external_windows import external_windows_service
+                wid = str(getattr(win, "win_id", "") or getattr(win, "instance_id", "") or id(win))
+                return external_windows_service.get_window_order(wid)
+            except Exception:
+                return id(win)
+
+        windows.sort(key=_get_sort_key)
+
         # Shared popup per desktop instance
         popup = getattr(desktop, "_dock_preview_popup", None)
         if popup is None or not is_widget_valid(popup):
@@ -848,15 +1383,19 @@ class DockAppButton(QPushButton):
         # raised through arvit instead.
         if str(getattr(container, "win_id", "") or ""):
             try:
-                if getattr(container, "minimized", False):
+                if hasattr(container, "restore"):
                     container.restore()
-                else:
+                if hasattr(container, "activate"):
                     container.activate()
+                desktop = self.window()
+                aid = getattr(container, "app_id", "") or getattr(container, "title", "")
+                if desktop and hasattr(desktop, "_set_app_active") and aid:
+                    desktop._set_app_active(aid, True)
             except Exception:
                 pass
             return
         desktop = self.window()
-        if desktop and hasattr(desktop, "window_manager"):
+        if desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
             target_ws = getattr(container, "workspace", None)
             # Compare against the compositor's value: the local mirror
             # can lag behind an externally-initiated workspace switch.
@@ -869,7 +1408,38 @@ class DockAppButton(QPushButton):
                 current_ws = getattr(desktop.window_manager, "active_workspace", 0)
             if target_ws is not None and target_ws != current_ws:
                 desktop.window_manager.set_workspace(target_ws)
-            desktop.window_manager.activate_window(container)
+            if hasattr(container, "window_state"):
+                from src.vitre_shell.window_manager.container import WindowState
+                if container.window_state == WindowState.MINIMIZED:
+                    if hasattr(container, "restore_from_minimized"):
+                        container.restore_from_minimized()
+                    elif hasattr(container, "restore"):
+                        container.restore()
+                else:
+                    if hasattr(container, "show"):
+                        container.show()
+                    desktop.window_manager.activate_window(container)
+                    if hasattr(container, "raise_"):
+                        container.raise_()
+                    if hasattr(container, "setFocus"):
+                        container.setFocus()
+            else:
+                if hasattr(container, "show"):
+                    container.show()
+                desktop.window_manager.activate_window(container)
+                if hasattr(container, "raise_"):
+                    container.raise_()
+                if hasattr(container, "setFocus"):
+                    container.setFocus()
+            aid = getattr(container, "app_id", "")
+            if hasattr(desktop, "_set_app_active") and aid:
+                desktop._set_app_active(aid, True)
+        elif hasattr(container, "restore") and hasattr(container, "window_state"):
+            from src.vitre_shell.window_manager.container import WindowState
+            if container.window_state == WindowState.MINIMIZED:
+                container.restore()
+            if hasattr(container, "activate"):
+                container.activate()
         elif hasattr(container, "activate"):
             container.activate()
         elif hasattr(container, "activateWindow"):
@@ -881,6 +1451,9 @@ class DockAppButton(QPushButton):
         return exec_name.split()[0] if exec_name else exec_name
 
     def mousePressEvent(self, event):
+        self._is_dragging = False
+        self._is_sliding = False
+        self._drag_start_pos = None
         # Dismiss any open preview popup immediately when clicking any dock button
         if hasattr(self, "_show_timer"):
             try:
@@ -891,6 +1464,7 @@ class DockAppButton(QPushButton):
             desktop = self.window()
             popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
             if popup and popup.isVisible():
+                popup.commit_peek()
                 popup.hide()
         except Exception:
             pass
@@ -898,6 +1472,16 @@ class DockAppButton(QPushButton):
             self._preview_visible = False
 
         if event.button() == Qt.LeftButton:
+            aid = self.app.get("id", "")
+            desktop = self.window()
+            self._is_active_at_press = bool(getattr(self, "_is_active", False))
+            if not self._is_active_at_press and desktop and hasattr(desktop, "_last_active_app_id") and desktop._last_active_app_id:
+                clean_aid = aid.replace(".desktop", "").lower()
+                clean_last = str(desktop._last_active_app_id).replace(".desktop", "").lower()
+                if clean_aid in clean_last or clean_last in clean_aid:
+                    self._is_active_at_press = True
+            if not self._is_active_at_press and desktop and hasattr(desktop, "_is_app_active"):
+                self._is_active_at_press = bool(desktop._is_app_active(aid))
             self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
             try:
                 self.update()
@@ -920,39 +1504,100 @@ class DockAppButton(QPushButton):
     def mouseMoveEvent(self, event):
         if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_pos", None) is not None:
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            if (pos - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
-                drag = QDrag(self)
-                mime = QMimeData()
-                data = json.dumps({
-                    "id": self.app.get("id", ""),
-                    "name": self.app.get("name", ""),
-                    "icon": self.app.get("icon", ""),
-                    "exec": self.app.get("exec", ""),
-                })
-                mime.setData("application/x-vitre-shortcut", data.encode("utf-8"))
-                mime.setText(self.app.get("name", ""))
-                drag.setMimeData(mime)
-                pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
-                drag.setPixmap(pix)
-                drag.setHotSpot(hotspot)
+            delta = (pos - self._drag_start_pos).manhattanLength()
+            if delta >= 6 or getattr(self, "_is_sliding", False):
+                self._is_sliding = True
+                self._is_dragging = True
+                DockAppButton._active_drag = True
+                if hasattr(self, "_show_timer"):
+                    try:
+                        self._show_timer.stop()
+                    except Exception:
+                        pass
                 try:
-                    self.setDown(False)
+                    desktop = self.window()
+                    popup = getattr(desktop, "_dock_preview_popup", None) if desktop else None
+                    if popup and popup.isVisible():
+                        popup.hide()
+                except Exception:
+                    pass
+
+                owner = self._owning_dock()
+                if owner is not None:
+                    container = getattr(owner, "container", None) or getattr(owner, "dock_container", None)
+                    if container is not None:
+                        if hasattr(event, "globalPosition"):
+                            g_pos = event.globalPosition().toPoint()
+                        elif hasattr(event, "globalPos"):
+                            g_pos = event.globalPos()
+                        else:
+                            g_pos = self.mapToGlobal(pos)
+                        pos_in_c = container.mapFromGlobal(g_pos)
+                        if hasattr(owner, "reorder_app_button"):
+                            owner.reorder_app_button(self.app.get("id", ""), pos_in_c.x())
+
+                try:
+                    self.setDown(True)
                     self.update()
                 except Exception:
                     pass
-                drag.exec(Qt.CopyAction | Qt.MoveAction)
-                self._drag_start_pos = None
+                event.accept()
                 return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        was_sliding = getattr(self, "_is_sliding", False) or getattr(self, "_is_dragging", False)
+        self._is_sliding = False
+        self._is_dragging = False
         self._drag_start_pos = None
+        DockAppButton._active_drag = False
+
+        if was_sliding:
+            owner = self._owning_dock()
+            if owner is not None and hasattr(owner, "_save_dock_order"):
+                try:
+                    owner._save_dock_order()
+                except Exception:
+                    pass
+            try:
+                self.setDown(False)
+                self.update()
+            except Exception:
+                pass
+            event.accept()
+            return
+
+        super().mouseReleaseEvent(event)
         try:
-            self.setDown(False)
             self.update()
         except Exception:
             pass
-        super().mouseReleaseEvent(event)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
+            owner = self._owning_dock()
+            if owner is not None and hasattr(owner, "dragMoveEvent"):
+                owner.dragMoveEvent(event)
+            else:
+                event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-vitre-shortcut"):
+            owner = self._owning_dock()
+            if owner is not None and hasattr(owner, "dropEvent"):
+                owner.dropEvent(event)
+            else:
+                event.acceptProposedAction()
+        else:
+            super().dropEvent(event)
 
     def _owning_dock(self):
         obj = self.parent()
@@ -993,36 +1638,62 @@ class DockAppButton(QPushButton):
             )
 
         if self.instance_count > 0:
-            # Top-level apps must be driven through the compositor; the
-            # in-process window manager has no record of them.
             def _close():
-                if desktop is not None and hasattr(desktop, "window_manager"):
-                    try:
-                        from src.vitre_shell.services import toplevel_apps
-                        if toplevel_apps.is_toplevel_app(exec_name or app_id):
-                            if toplevel_apps.close_all(
-                                _normalize_pin_id(app_id) or exec_name
-                            ):
-                                return
-                    except Exception:
-                        pass
+                # 1. Close external/Wayland windows matching this dock button
+                try:
+                    from src.vitre_shell.services.external_windows import external_windows_service
+                    for w in external_windows_service.snapshot():
+                        aid = getattr(w, "app_id", "") or ""
+                        tit = getattr(w, "title", "") or ""
+                        if self._matches_app(aid) or self._matches_app(tit):
+                            try:
+                                w.close()
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
+                # 2. Top-level registered apps
+                try:
+                    from src.vitre_shell.services import toplevel_apps
+                    clean_norm = _normalize_pin_id(app_id) or exec_name
+                    if toplevel_apps.is_toplevel_app(exec_name or app_id):
+                        toplevel_apps.close_all(clean_norm)
+                except Exception:
+                    pass
+
+                # 3. In-process window manager containers
+                if desktop is not None and hasattr(desktop, "window_manager") and desktop.window_manager:
                     desktop.window_manager.close_app(
                         app_id,
                         workspace=getattr(desktop.window_manager, "active_workspace", None)
                     )
 
             def _minimize():
-                if desktop is None:
-                    return
+                # 1. Minimize external/Wayland windows matching this dock button
                 try:
-                    from src.vitre_shell.services import toplevel_apps
-                    if toplevel_apps.is_toplevel_app(exec_name or app_id):
-                        toplevel_apps.minimize(
-                            _normalize_pin_id(app_id) or exec_name
-                        )
-                        return
+                    from src.vitre_shell.services.external_windows import external_windows_service
+                    for w in external_windows_service.snapshot():
+                        aid = getattr(w, "app_id", "") or ""
+                        tit = getattr(w, "title", "") or ""
+                        if self._matches_app(aid) or self._matches_app(tit):
+                            try:
+                                w.minimize()
+                            except Exception:
+                                pass
                 except Exception:
                     pass
+
+                # 2. Top-level registered apps
+                try:
+                    from src.vitre_shell.services import toplevel_apps
+                    clean_norm = _normalize_pin_id(app_id) or exec_name
+                    if toplevel_apps.is_toplevel_app(exec_name or app_id):
+                        toplevel_apps.minimize(clean_norm)
+                except Exception:
+                    pass
+
+                # 3. In-process window manager containers
                 if hasattr(desktop, "window_manager"):
                     desktop.window_manager.minimize_app(app_id)
 
@@ -1060,9 +1731,13 @@ class DockAppButton(QPushButton):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
-        is_pressed = self.isDown()
+        is_pressed = self.isDown() or getattr(self, "_is_sliding", False)
 
-        if self._is_active:
+        if getattr(self, "_is_sliding", False):
+            painter.setPen(QPen(QColor(self.theme.accent), 1.5))
+            painter.setBrush(QColor(255, 255, 255, 30))
+            painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), 8, 8)
+        elif self._is_active:
             painter.setPen(Qt.NoPen)
             accent = QColor(self.theme.accent)
             accent.setAlpha(50 if is_pressed else 40)
@@ -1129,6 +1804,8 @@ class Dock(QFrame):
         self.main_layout.setSpacing(0)
 
         self.container = QWidget(self)
+        self.container.setAcceptDrops(True)
+        self.container.installEventFilter(self)
         self.dock_layout = QHBoxLayout(self.container)
         self.dock_layout.setContentsMargins(0, 0, 0, 0)
         self.dock_layout.setSpacing(6)
@@ -1136,7 +1813,7 @@ class Dock(QFrame):
         self.app_buttons = {}
         for app in self._all_apps():
             btn = DockAppButton(app, theme, self)
-            btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self._on_app_clicked(e))
+            btn.clicked.connect(lambda _=False, b=btn, a=app: self._on_app_clicked(a.get("exec", ""), a.get("id", ""), button=b))
             self.dock_layout.addWidget(btn)
             self.app_buttons[app.get("id", "")] = btn
 
@@ -1169,7 +1846,7 @@ class Dock(QFrame):
             self.main_layout.setStretch(0, 0)
             self.main_layout.setStretch(2, 0)
 
-    def _on_app_clicked(self, exec_name: str):
+    def _on_app_clicked(self, exec_name: str, app_id: str = "", button=None):
         # Dismiss any dock preview popup immediately on app launch or activation
         desktop = self.window()
         try:
@@ -1178,6 +1855,11 @@ class Dock(QFrame):
                 popup.hide()
         except Exception:
             pass
+        if QWidget.mouseGrabber():
+            try:
+                QWidget.mouseGrabber().releaseMouse()
+            except Exception:
+                pass
         for btn in list(self.app_buttons.values()):
             if is_widget_valid(btn):
                 try:
@@ -1190,13 +1872,22 @@ class Dock(QFrame):
                     pass
 
         base_exec = exec_name.split()[0] if exec_name else exec_name
+        lookup_candidates = [c for c in (base_exec, exec_name, app_id) if c]
+
+        was_active = getattr(button, "_is_active_at_press", None) if button else None
+        if button is not None:
+            button._is_active_at_press = None
+
         if desktop and hasattr(desktop, "toggle_embedded_app"):
-            if desktop.toggle_embedded_app(base_exec):
-                return
-            if desktop.toggle_embedded_app(exec_name):
-                return
-        if desktop and hasattr(desktop, "bridge"):
-            desktop.bridge.launch_app(exec_name)
+            for cand in lookup_candidates:
+                if desktop.toggle_embedded_app(cand, was_active=was_active):
+                    return
+
+        target_launch = exec_name or app_id
+        if desktop and hasattr(desktop, "bridge") and desktop.bridge and hasattr(desktop.bridge, "launch_app"):
+            desktop.bridge.launch_app(target_launch)
+        elif desktop and hasattr(desktop, "open_embedded_app"):
+            desktop.open_embedded_app(target_launch)
 
     def update_active_app(self, app_id):
         if not app_id:
@@ -1216,10 +1907,36 @@ class Dock(QFrame):
                              ("terminal" in bid and "terminal" in aid) or
                              ("files" in bid and "files" in aid) or
                              ("settings" in bid and "settings" in aid) or
-                             ("store" in bid and "store" in aid))
+                             ("store" in bid and "store" in aid) or
+                             ("notepad" in bid and "notepad" in aid) or
+                             ("editor" in bid and "editor" in aid) or
+                             ("calculator" in bid and "calculator" in aid))
                     btn.set_active_app(match)
                 except Exception:
                     pass
+
+    def eventFilter(self, watched, event):
+        if watched is getattr(self, "container", None):
+            t = event.type()
+            if t == QEvent.DragEnter:
+                self.dragEnterEvent(event)
+                return True
+            elif t == QEvent.DragMove:
+                self.dragMoveEvent(event)
+                return True
+            elif t == QEvent.Drop:
+                self.dropEvent(event)
+                return True
+        return super().eventFilter(watched, event)
+
+    def _pos_in_container(self, event) -> QPoint:
+        if hasattr(event, "globalPosition"):
+            g_pos = event.globalPosition().toPoint()
+        elif hasattr(event, "globalPos"):
+            g_pos = event.globalPos()
+        else:
+            g_pos = self.mapToGlobal(event.pos())
+        return self.container.mapFromGlobal(g_pos)
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat("application/x-vitre-shortcut"):
@@ -1229,7 +1946,6 @@ class Dock(QFrame):
 
     def dragMoveEvent(self, event):
         if event.mimeData().hasFormat("application/x-vitre-shortcut"):
-            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
             raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
@@ -1237,7 +1953,7 @@ class Dock(QFrame):
                 app_info = {}
             app_id = app_info.get("id", "")
             if app_id:
-                pos_in_c = self.container.mapFrom(self, pos)
+                pos_in_c = self._pos_in_container(event)
                 self.reorder_app_button(app_id, pos_in_c.x())
             event.acceptProposedAction()
         else:
@@ -1245,7 +1961,6 @@ class Dock(QFrame):
 
     def dropEvent(self, event):
         if event.mimeData().hasFormat("application/x-vitre-shortcut"):
-            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
             raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
                 app_info = json.loads(raw)
@@ -1253,7 +1968,7 @@ class Dock(QFrame):
                 app_info = {}
             app_id = app_info.get("id", "")
             if app_id:
-                pos_in_c = self.container.mapFrom(self, pos)
+                pos_in_c = self._pos_in_container(event)
                 self.reorder_app_button(app_id, pos_in_c.x())
                 self._save_dock_order()
             event.acceptProposedAction()
@@ -1263,6 +1978,8 @@ class Dock(QFrame):
     def reorder_app_button(self, app_id: str, drop_x: int):
         dragged_btn = self.app_buttons.get(app_id)
         if not dragged_btn:
+            dragged_btn = self._find_button(app_id)
+        if not dragged_btn:
             return
 
         lay = self.dock_layout
@@ -1270,21 +1987,19 @@ class Dock(QFrame):
         if count <= 1:
             return
 
-        target_idx = 0
-        for i in range(count):
-            item = lay.itemAt(i)
-            w = item.widget() if item else None
-            if w and w is not dragged_btn:
-                btn_center = w.x() + w.width() // 2
-                if drop_x > btn_center:
-                    target_idx = i + 1
-                else:
-                    target_idx = i
-                    break
-
-        target_idx = max(0, min(count - 1, target_idx))
         current_idx = lay.indexOf(dragged_btn)
-        if current_idx != -1 and current_idx != target_idx:
+        if current_idx == -1:
+            return
+
+        btn_w = dragged_btn.width() if dragged_btn.width() > 0 else 42
+        spacing = lay.spacing() if lay.spacing() >= 0 else 6
+        slot_w = max(1, btn_w + spacing)
+
+        # Deterministic slot calculation with half-spacing boundary offset to prevent oscillation
+        target_idx = int((drop_x + (spacing / 2.0)) // slot_w)
+        target_idx = max(0, min(count - 1, target_idx))
+
+        if current_idx != target_idx:
             lay.removeWidget(dragged_btn)
             lay.insertWidget(target_idx, dragged_btn)
 
@@ -1302,6 +2017,10 @@ class Dock(QFrame):
                     new_pinned.append(app_id)
         if hasattr(self.theme, "config"):
             self.theme.config.set("dock.pinnedApps", new_pinned)
+            try:
+                self.theme.config.save()
+            except Exception:
+                pass
 
     def _pinned_ids(self):
         try:
@@ -1371,7 +2090,7 @@ class Dock(QFrame):
             return existing
         btn = DockAppButton(dict(app_dict), self.theme, self)
         btn._transient = True
-        btn.clicked.connect(lambda _=False, e=app_dict.get("exec", ""): self._on_app_clicked(e))
+        btn.clicked.connect(lambda _=False, b=btn, a=app_dict: self._on_app_clicked(a.get("exec", ""), a.get("id", ""), button=b))
         self.dock_layout.addWidget(btn)
         self.app_buttons[aid] = btn
         btn.show()

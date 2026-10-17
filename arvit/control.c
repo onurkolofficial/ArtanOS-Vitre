@@ -352,7 +352,7 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 			bool first = true;
 			struct arvit_view *view;
 			wl_list_for_each(view, &server->views, link) {
-				if (!view->mapped || view_is_desktop(view)) {
+				if (!view->mapped || view_is_desktop(view) || view->is_preview) {
 					continue;
 				}
 				/* xdg popups are menus and tooltips, not windows:
@@ -471,16 +471,63 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		return;
 	}
 
-	/* F5: WORKSPACE:<n> â€” switch the active workspace. */
-	/* F6: BIND:<token>:<id> | UNBIND:<token> | BEGINMOVE:<token> | POS:<token> */
+	/* F5: WORKSPACE:<n> — switch the active workspace. */
+	/* F6: BIND:<token>:<id> | UNBIND:<token> | BEGINMOVE:<token> | BEGINRESIZE:<token>:<edges> | POS:<token> | SETPOS:<token>:<x>:<y> */
 	if (strncmp(buf, "BIND:", 5) == 0 ||
 			strncmp(buf, "UNBIND:", 7) == 0 ||
 			strncmp(buf, "BEGINMOVE:", 10) == 0 ||
+			strncmp(buf, "BEGINRESIZE:", 12) == 0 ||
+			strncmp(buf, "SETPOS:", 7) == 0 ||
 			strncmp(buf, "POS:", 4) == 0) {
 		char token[ARVIT_MOVE_TOKEN_LEN] = {0};
 		const char *rest = strchr(buf, ':') + 1;
 
-		if (strncmp(buf, "POS:", 4) == 0) {
+		if (strncmp(buf, "SETPOS:", 7) == 0) {
+			const char *c1 = strchr(rest, ':');
+			if (!c1) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			const char *c2 = strchr(c1 + 1, ':');
+			if (!c2) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			size_t tlen = (size_t)(c1 - rest);
+			if (tlen >= sizeof(token)) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			memcpy(token, rest, tlen);
+			token[tlen] = '\0';
+			int px = atoi(c1 + 1);
+			int py = atoi(c2 + 1);
+			struct arvit_view *view = move_lookup_token(server, token);
+			if (!view) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			view_set_position(view, px, py);
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		} else if (strncmp(buf, "BEGINRESIZE:", 12) == 0) {
+			const char *colon = strchr(rest, ':');
+			if (!colon) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			size_t tlen = (size_t)(colon - rest);
+			if (tlen >= sizeof(token)) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			memcpy(token, rest, tlen);
+			token[tlen] = '\0';
+			uint32_t edges = (uint32_t)atoi(colon + 1);
+			bool ok = resize_begin(server, token, edges);
+			ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
+			return;
+		} else if (strncmp(buf, "POS:", 4) == 0) {
 			snprintf(token, sizeof(token), "%s", rest);
 		} else if (strncmp(buf, "UNBIND:", 7) == 0) {
 			snprintf(token, sizeof(token), "%s", rest);
@@ -747,19 +794,27 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		return;
 	}
 
-	/* F5: TAG:<id>:<workspace> â€” move a view to another workspace. */
+	/* F5: TAG:<id_or_token>:<workspace> — move a view to another workspace. */
 	if (strncmp(buf, "TAG:", 4) == 0) {
 		char *rest = buf + 4;
 		char *colon = strchr(rest, ':');
 		if (!colon) {
 			wlr_log(WLR_ERROR,
-				"control: TAG format: TAG:<id>:<workspace>");
+				"control: TAG format: TAG:<id_or_token>:<workspace>");
 			ctrl_write(client_fd, "ERR\n", 4);
 			return;
 		}
 		*colon = '\0';
-		void *target_ptr = NULL;
 		int ws = atoi(colon + 1);
+
+		struct arvit_view *tok_view = move_lookup_token(server, rest);
+		if (tok_view && tok_view->mapped) {
+			workspace_move_view(server, tok_view, ws);
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		}
+
+		void *target_ptr = NULL;
 		if (sscanf(rest, "%p", &target_ptr) == 1 && target_ptr) {
 			struct arvit_view *view;
 			wl_list_for_each(view, &server->views, link) {
@@ -912,11 +967,6 @@ control_conn_handler(int fd, uint32_t mask, void *data)
 	struct arvit_control_conn *conn = data;
 	struct arvit_server *server = conn->server;
 
-	if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
-		control_conn_destroy(conn);
-		return 0;
-	}
-
 	if (mask & WL_EVENT_READABLE) {
 		for (;;) {
 			if (conn->len + 1 >= sizeof(conn->buf)) {
@@ -977,6 +1027,11 @@ control_conn_handler(int fd, uint32_t mask, void *data)
 				break;
 			}
 		}
+	}
+
+	if (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) {
+		control_conn_destroy(conn);
+		return 0;
 	}
 
 	return 0;

@@ -1690,6 +1690,15 @@ class VitreQuickstartTitleBar(QWidget):
         self.setFixedHeight(38)
         self._drag_pos = None
 
+        self.setStyleSheet("""
+            QWidget {
+                background: rgba(15, 23, 42, 0.70);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: 12px;
+                border-top-right-radius: 12px;
+            }
+        """)
+
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 0, 10, 0)
         layout.setSpacing(8)
@@ -1700,7 +1709,7 @@ class VitreQuickstartTitleBar(QWidget):
         layout.addWidget(self.icon_lbl)
 
         self.title_lbl = QLabel(_("Artan System Guide & Help"), self)
-        self.title_lbl.setStyleSheet("color: #e2e8f0; font-size: 12.5px; font-weight: 600;")
+        self.title_lbl.setStyleSheet("color: #e2e8f0; font-size: 12.5px; font-weight: 600; background: transparent; border: none;")
         layout.addWidget(self.title_lbl)
 
         layout.addStretch(1)
@@ -1750,9 +1759,33 @@ class VitreQuickstartTitleBar(QWidget):
         self.btn_close.clicked.connect(self.win.close)
         layout.addWidget(self.btn_close)
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.win and hasattr(self.win, "show_window_context_menu"):
+            self.win.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
+    def set_maximized(self, is_max: bool):
+        rad = "0px" if is_max else "12px"
+        self.setStyleSheet(f"""
+            QWidget {{
+                background: rgba(15, 23, 42, 0.70);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: {rad};
+                border-top-right-radius: {rad};
+            }}
+        """)
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
             self._drag_pos = event.globalPosition().toPoint() - self.win.frameGeometry().topLeft()
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.handle_titlebar_context_menu(gp)
             event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent):
@@ -1864,16 +1897,9 @@ class VitreQuickstartWindow(FrostedGlassMixin, QMainWindow):
         return self.content_widget._run_diagnostics()
 
     def _toggle_maximize(self):
-        if self._is_maximized:
-            self.setGeometry(self._normal_geometry)
-            self._is_maximized = False
-            self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_maximize", color="#94a3b8", size=12))
-        else:
-            self._normal_geometry = self.geometry()
-            avail = self.screen().availableGeometry() if hasattr(self, "screen") else self.geometry()
-            self.setGeometry(avail)
-            self._is_maximized = True
-            self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_restore", color="#94a3b8", size=12))
+        FrostedGlassMixin._toggle_maximize(self)
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "set_maximized"):
+            self.titlebar.set_maximized(self._frosted_is_maximized())
         self.update()
 
 

@@ -239,8 +239,10 @@ class VitreMailTitleBar(QFrame):
         self.setFixedHeight(38)
         self.setStyleSheet("""
             QFrame {
-                background: rgba(15, 23, 42, 0.85);
+                background: rgba(15, 23, 42, 0.70);
                 border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: 12px;
+                border-top-right-radius: 12px;
             }
         """)
 
@@ -268,6 +270,26 @@ class VitreMailTitleBar(QFrame):
 
         self._drag_pos = None
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.win and hasattr(self.win, "show_window_context_menu"):
+            self.win.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
+    def set_maximized(self, is_max: bool):
+        rad = "0px" if is_max else "12px"
+        self.setStyleSheet(f"""
+            QFrame {{
+                background: rgba(15, 23, 42, 0.70);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: {rad};
+                border-top-right-radius: {rad};
+            }}
+        """)
+
     def _make_ctrl_btn(self, icon_name: str, slot, is_close: bool = False, tooltip: str = "") -> QPushButton:
         btn = QPushButton(self)
         btn.setFixedSize(30, 24)
@@ -292,6 +314,10 @@ class VitreMailTitleBar(QFrame):
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
             self._drag_pos = event.globalPosition().toPoint() - self.win.frameGeometry().topLeft()
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.handle_titlebar_context_menu(gp)
             event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent):
@@ -393,16 +419,9 @@ class VitreMailWindow(FrostedGlassMixin, QMainWindow):
             self.content_widget.refresh_all()
 
     def _toggle_maximize(self):
-        if self._is_maximized:
-            self.setGeometry(self._normal_geometry)
-            self._is_maximized = False
-            self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_maximize", color="#cbd5e1", size=12))
-        else:
-            self._normal_geometry = self.geometry()
-            avail = self.screen().availableGeometry() if hasattr(self, "screen") else self.geometry()
-            self.setGeometry(avail)
-            self._is_maximized = True
-            self.titlebar.btn_max.setIcon(SvgIconHelper.icon("window_restore", color="#cbd5e1", size=12))
+        FrostedGlassMixin._toggle_maximize(self)
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "set_maximized"):
+            self.titlebar.set_maximized(self._frosted_is_maximized())
         self.update()
 
 

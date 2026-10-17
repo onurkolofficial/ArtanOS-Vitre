@@ -320,8 +320,10 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
         self.titlebar.setObjectName("videosTitleBar")
         self.titlebar.setStyleSheet("""
             QFrame#videosTitleBar {
-                background: rgba(15, 23, 42, 0.95);
+                background: rgba(15, 23, 42, 0.70);
                 border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: 12px;
+                border-top-right-radius: 12px;
             }
             QLabel {
                 color: #ffffff;
@@ -414,15 +416,34 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
             self.showFullScreen()
             self.titlebar.setVisible(False)
 
+    def _update_titlebar_corners(self, is_max: bool):
+        rad = "0px" if is_max else "12px"
+        self.titlebar.setStyleSheet(f"""
+            QFrame#videosTitleBar {{
+                background: rgba(15, 23, 42, 0.70);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: {rad};
+                border-top-right-radius: {rad};
+            }}
+            QLabel {{
+                color: #ffffff;
+                font-size: 13px;
+                font-weight: 600;
+            }}
+            QPushButton {{
+                background: transparent;
+                border: none;
+                border-radius: 6px;
+            }}
+            QPushButton:hover {{
+                background: rgba(255, 255, 255, 0.10);
+            }}
+        """)
+
     def _toggle_maximize(self):
-        if self._is_maximized:
-            self.setGeometry(self._normal_geometry)
-            self._is_maximized = False
-        else:
-            self._normal_geometry = self.geometry()
-            avail = self.screen().availableGeometry() if hasattr(self, "screen") else self.geometry()
-            self.setGeometry(avail)
-            self._is_maximized = True
+        FrostedGlassMixin._toggle_maximize(self)
+        self._update_titlebar_corners(self._frosted_is_maximized())
+        self.update()
 
     def _on_escape_pressed(self):
         if self.isFullScreen():

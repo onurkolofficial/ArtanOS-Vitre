@@ -80,6 +80,8 @@ class CursorService(QObject):
     cursor_changed = Signal(str)
     launch_animation_started = Signal(str)
     launch_animation_stopped = Signal()
+    _req_start_anim = Signal(int, str)
+    _req_stop_anim = Signal()
 
     NUM_FRAMES = 36
 
@@ -103,12 +105,18 @@ class CursorService(QObject):
         self._timeout_timer.setSingleShot(True)
         self._timeout_timer.timeout.connect(self.stop_app_launch_animation)
 
+        self._req_start_anim.connect(self._do_start_animation)
+        self._req_stop_anim.connect(self._do_stop_animation)
+
         if QApplication.instance() is not None:
             self._generate_cursors()
 
         bus.subscribe("theme_changed", self._on_theme_changed)
         bus.subscribe("window_opened", lambda *args: self.stop_app_launch_animation())
         bus.subscribe("app_launched", lambda *args: self.stop_app_launch_animation())
+        bus.subscribe("toplevel_window_mapped", lambda *args: self.stop_app_launch_animation())
+        bus.subscribe("app_launch_failed", lambda *args: self.stop_app_launch_animation())
+        bus.subscribe("app_launch_timeout", lambda *args: self.stop_app_launch_animation())
 
         self._start_socket_listener()
 
@@ -587,7 +595,7 @@ class CursorService(QObject):
             painter.drawPath(pa)
             painter.restore()
         painter.end()
-        return QCursor(pix, int(3 * scale), int(canvas_size - 3 * scale))
+        return QCursor(pix, int(cx), int(cy))
 
     def _render_size_bdiag_cursor(self) -> QCursor:
         s = self._size
@@ -627,7 +635,7 @@ class CursorService(QObject):
             painter.drawPath(pa)
             painter.restore()
         painter.end()
-        return QCursor(pix, int(canvas_size - 3 * scale), int(canvas_size - 3 * scale))
+        return QCursor(pix, int(cx), int(cy))
 
     def _render_size_all_cursor(self) -> QCursor:
         s = self._size
@@ -840,7 +848,29 @@ class CursorService(QObject):
     # ------------------------------------------------------------------ #
     # Animated App Launching Controller                                    #
     # ------------------------------------------------------------------ #
-    def start_app_launch_animation(self, duration_ms: int = 2800, app_name: str = ""):
+    def start_app_launch_animation(self, duration_ms: int = 6000, app_name: str = ""):
+        try:
+            from PySide6.QtCore import QThread
+            app = QApplication.instance()
+            if app is not None and QThread.currentThread() == app.thread():
+                self._do_start_animation(duration_ms, app_name)
+            else:
+                self._req_start_anim.emit(duration_ms, app_name)
+        except (RuntimeError, Exception):
+            pass
+
+    def stop_app_launch_animation(self):
+        try:
+            from PySide6.QtCore import QThread
+            app = QApplication.instance()
+            if app is not None and QThread.currentThread() == app.thread():
+                self._do_stop_animation()
+            else:
+                self._req_stop_anim.emit()
+        except (RuntimeError, Exception):
+            pass
+
+    def _do_start_animation(self, duration_ms: int = 6000, app_name: str = ""):
         if not self._app_launch_feedback:
             return
 
@@ -850,39 +880,42 @@ class CursorService(QObject):
         if not self._frames_cache:
             self._generate_cursors()
 
-        if self._frames_cache:
+        if self._frames_cache and QApplication.instance() is not None:
             if not self._is_animating:
                 self._is_animating = True
                 QApplication.setOverrideCursor(self._frames_cache[0])
                 self._anim_timer.start(30)
             else:
                 QApplication.changeOverrideCursor(self._frames_cache[0])
+        else:
+            self._is_animating = True
 
         self._timeout_timer.start(duration_ms)
         self.launch_animation_started.emit(self._app_name)
 
-    def stop_app_launch_animation(self):
+    def _do_stop_animation(self):
         was_animating = self._is_animating
         self._is_animating = False
         self._anim_timer.stop()
         self._timeout_timer.stop()
 
-        try:
-            while QApplication.overrideCursor() is not None:
-                QApplication.restoreOverrideCursor()
-        except Exception:
-            pass
+        if QApplication.instance() is not None:
+            try:
+                while QApplication.overrideCursor() is not None:
+                    QApplication.restoreOverrideCursor()
+            except Exception:
+                pass
 
-        # Force Windows/Qt to refresh the cursor immediately under mouse position
-        try:
-            active_w = QApplication.activeWindow() or QApplication.widgetAt(QCursor.pos())
-            if active_w:
-                active_w.setCursor(active_w.cursor())
-            else:
-                QApplication.setOverrideCursor(self.cursor("arrow"))
-                QApplication.restoreOverrideCursor()
-        except Exception:
-            pass
+            # Force Windows/Qt to refresh the cursor immediately under mouse position
+            try:
+                active_w = QApplication.activeWindow() or QApplication.widgetAt(QCursor.pos())
+                if active_w:
+                    active_w.setCursor(active_w.cursor())
+                else:
+                    QApplication.setOverrideCursor(self.cursor("arrow"))
+                    QApplication.restoreOverrideCursor()
+            except Exception:
+                pass
 
         if was_animating:
             self.launch_animation_stopped.emit()
@@ -895,7 +928,10 @@ class CursorService(QObject):
         frame_cursor = self._frames_cache[self._current_frame_idx]
 
         try:
-            QApplication.changeOverrideCursor(frame_cursor)
+            if QApplication.overrideCursor() is None:
+                QApplication.setOverrideCursor(frame_cursor)
+            else:
+                QApplication.changeOverrideCursor(frame_cursor)
         except Exception:
             pass
 

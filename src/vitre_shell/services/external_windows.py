@@ -115,6 +115,10 @@ class ExternalWindowItem:
         # Lets window_switcher.py treat local top-level windows through the
         # same code path as in-process VitreWindowContainer instances.
         self.instance_id = str(win_id)
+        try:
+            self.order_id = external_windows_service.get_window_order(self.win_id)
+        except Exception:
+            self.order_id = 999999
 
     def isFocused(self) -> bool:
         return self.focused
@@ -168,6 +172,8 @@ class ExternalWindowItem:
         self._thumb_attempts = 0
 
     def activate(self):
+        self.minimized = False
+        self.focused = True
         external_windows_service.focus_window(self.win_id, backend=self.backend)
 
     def _focus_content(self):
@@ -178,9 +184,13 @@ class ExternalWindowItem:
 
     def minimize(self) -> bool:
         """Minimizes the window (Wayland has no protocol; compositor-side)."""
+        self.minimized = True
+        self.focused = False
         return external_windows_service.minimize_window(self.win_id, backend=self.backend)
 
     def restore(self) -> bool:
+        self.minimized = False
+        self.focused = True
         return external_windows_service.restore_window(self.win_id, backend=self.backend)
 
     def toggle_minimize(self) -> bool:
@@ -206,6 +216,18 @@ class ExternalWindowsService:
         self._snapshot: Optional[List[ExternalWindowItem]] = None
         self._snapshot_time: float = 0.0
         self._overlay_mode: Optional[int] = None
+        self._window_birth_order: dict = {}
+        self._next_birth_order: int = 1
+
+    def get_window_order(self, win_id: str) -> int:
+        """Returns a stable monotonic sequence number for a window by id."""
+        if not win_id:
+            return 999999
+        sid = str(win_id)
+        if sid not in self._window_birth_order:
+            self._window_birth_order[sid] = self._next_birth_order
+            self._next_birth_order += 1
+        return self._window_birth_order[sid]
 
     def _get_arvit_sock(self) -> Optional[Path]:
         runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
@@ -368,28 +390,22 @@ class ExternalWindowsService:
         except Exception:
             return []
 
-    def focus_window(self, win_id: str, backend: str = "arvit"):
+    def focus_window(self, win_id: str, backend: str = "arvit") -> bool:
         """Activates and gives focus to the target external window."""
         if backend == "arvit":
-            sock_path = self._get_arvit_sock()
-            if sock_path:
-                try:
-                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    s.settimeout(0.2)
-                    s.connect(str(sock_path))
-                    s.sendall(f"FOCUS:{win_id}\n".encode("utf-8"))
-                    s.close()
-                    self.invalidate_snapshot()
-                    return
-                except Exception:
-                    pass
+            ok = self._send_arvit(f"FOCUS:{win_id}\n") == "OK"
+            self.invalidate_snapshot()
+            if ok:
+                return True
 
         # Fallback to X11 wmctrl
         if shutil.which("wmctrl"):
             try:
                 subprocess.run(["wmctrl", "-i", "-a", win_id], timeout=0.3)
+                return True
             except Exception:
                 pass
+        return False
 
     # --- Workspace control (arvit F5) -------------------------------
     #
@@ -580,28 +596,21 @@ class ExternalWindowsService:
         self.invalidate_snapshot()
         return ok
 
-    def close_window(self, win_id: str, backend: str = "arvit"):
+    def close_window(self, win_id: str, backend: str = "arvit") -> bool:
         """Sends close request to the target external window."""
         if backend == "arvit":
-            sock_path = self._get_arvit_sock()
-            if sock_path:
-                try:
-                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    s.settimeout(0.2)
-                    s.connect(str(sock_path))
-                    s.sendall(f"CLOSE:{win_id}\n".encode("utf-8"))
-                    s.close()
-                    self.invalidate_snapshot()
-                    return
-                except Exception:
-                    pass
+            ok = self._send_arvit(f"CLOSE:{win_id}\n") == "OK"
+            self.invalidate_snapshot()
+            return ok
 
         # Fallback to X11 wmctrl
         if shutil.which("wmctrl"):
             try:
                 subprocess.run(["wmctrl", "-i", "-c", win_id], timeout=0.3)
+                return True
             except Exception:
                 pass
+        return False
 
 
 external_windows_service = ExternalWindowsService()

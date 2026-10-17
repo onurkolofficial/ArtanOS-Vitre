@@ -55,10 +55,21 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	}
 	/* F3: auto-enable GPU blur for Vitre apps and blur-enabled toplevels */
 	const char *aid = view->xdg_toplevel->app_id;
+	const char *title = view->xdg_toplevel->title;
+	if (!view->is_preview && (is_preview_identifier(aid) || is_preview_identifier(title))) {
+		view->is_preview = true;
+		if (view->server->layer_top && view->tree) {
+			wlr_scene_node_reparent(&view->tree->node, view->server->layer_top);
+		}
+	}
 	if (aid && (strncmp(aid, "vitre-", 6) == 0 || strstr(aid, "vitre") != NULL)) {
 		view->blur_enabled = true;
 	}
 	animation_start_open(view);
+	if (view->is_preview) {
+		wlr_log(WLR_DEBUG, "Arvit: preview view mapped to layer_top");
+		return;
+	}
 	/* A window that maps while a shell overlay is up (the launcher can
 	 * start an app before its menu has finished animating out) must not
 	 * punch through the desktop surface. It is tagged so that closing the
@@ -264,9 +275,16 @@ void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	view->type = ARVIT_VIEW_XDG;
 	view->xdg_toplevel = xdg_toplevel;
 	view_init_workspace(view);
-	view->tree = wlr_scene_xdg_surface_create(
-		server->views_tree ? server->views_tree : &server->scene->tree,
-		xdg_surface);
+
+	const char *aid = xdg_toplevel->app_id;
+	const char *title = xdg_toplevel->title;
+	bool is_preview = is_preview_identifier(aid) || is_preview_identifier(title);
+	view->is_preview = is_preview;
+
+	struct wlr_scene_tree *target_parent = (is_preview && server->layer_top)
+		? server->layer_top
+		: (server->views_tree ? server->views_tree : &server->scene->tree);
+	view->tree = wlr_scene_xdg_surface_create(target_parent, xdg_surface);
 	xdg_surface->data = view->tree;
 
 	wlr_fractional_scale_v1_notify_scale(xdg_surface->surface,

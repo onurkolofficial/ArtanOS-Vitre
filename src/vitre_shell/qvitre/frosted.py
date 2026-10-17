@@ -32,6 +32,7 @@ Usage:
             self.init_frosted_glass()
 """
 
+from typing import Optional
 from PySide6.QtCore import Qt, QPoint, QRect, QEvent, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
@@ -124,6 +125,9 @@ class FrostedGlassMixin:
 
         self._compositor_blur_active = False
 
+        self._normal_geometry = QRect()
+        self._is_maximized = self._frosted_is_maximized()
+
         self._frosted_apply_margin()
         try:
             self._frosted_timer = QTimer(self)
@@ -134,6 +138,8 @@ class FrostedGlassMixin:
             self._frosted_timer = None
         self._frosted_last_blur_state = self._frosted_appearance()
         self._frosted_sync_position(force=True)
+
+        self._frosted_init_resize_filter()
 
     # --- subscriptions -------------------------------------------
 
@@ -181,15 +187,62 @@ class FrostedGlassMixin:
             self._frosted_active = active
             self._frosted_repaint(full=True)
 
-    # --- geometry / position --------------------------------------
+    # --- geometry / position / maximize ---------------------------
 
     def _frosted_is_maximized(self) -> bool:
         try:
-            if bool(self.windowState() & Qt.WindowState.WindowMaximized):
+            ws = self.windowState()
+            if bool(ws & Qt.WindowState.WindowMaximized):
                 return True
-            return bool(self.isMaximized())
+            if bool(self.isMaximized()):
+                return True
+            return bool(getattr(self, "_is_maximized", False))
         except Exception:
             return False
+
+    def toggle_maximize(self):
+        self._toggle_maximize()
+
+    def _sync_titlebar_state(self, is_max: bool):
+        for host in (getattr(self, "titlebar", None), getattr(self, "title_bar", None), self):
+            if not host:
+                continue
+            btn = getattr(host, "max_btn", None) or getattr(host, "btn_max", None)
+            if btn and hasattr(btn, "setIcon"):
+                try:
+                    from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+                    from src.vitre_shell.i18n import _
+                    icon_name = "window_restore" if is_max else "window_maximize"
+                    btn.setIcon(SvgIconHelper.icon(icon_name, "#e2e8f0", 12))
+                    btn.setToolTip(_("Restore (Alt+F10)") if is_max else _("Maximize (Alt+F10)"))
+                except Exception:
+                    pass
+            if hasattr(host, "set_maximized"):
+                try:
+                    host.set_maximized(is_max)
+                except Exception:
+                    pass
+            if hasattr(host, "_update_titlebar_corners"):
+                try:
+                    host._update_titlebar_corners(is_max)
+                except Exception:
+                    pass
+
+    def _toggle_maximize(self):
+        """Unified native maximize/restore for top-level windows."""
+        if self._frosted_is_maximized():
+            self._is_maximized = False
+            self.showNormal()
+            self._frosted_apply_margin()
+            self._sync_titlebar_state(False)
+        else:
+            self._is_maximized = True
+            self.showMaximized()
+            self._frosted_apply_margin()
+            self._sync_titlebar_state(True)
+
+    def _sync_titlebar_max_button(self, is_max: bool):
+        self._sync_titlebar_state(is_max)
 
     def _frosted_margin(self) -> int:
         """Transparent frame width; zero when maximized or shadows are off."""
@@ -202,9 +255,283 @@ class FrostedGlassMixin:
         try:
             m = self._frosted_margin()
             self.setContentsMargins(m, m, m, m)
+            cw = self.centralWidget()
+            if cw and hasattr(cw, "setContentsMargins"):
+                inner_m = 1 if (m > 0 and not self._frosted_is_maximized()) else 0
+                cw.setContentsMargins(inner_m, inner_m, inner_m, inner_m)
+            self.updateGeometry()
+            if cw and hasattr(cw, "updateGeometry"):
+                cw.updateGeometry()
             self._frosted_repaint(full=True)
         except Exception:
             pass
+
+    # --- window context menu --------------------------------------
+
+    def show_window_context_menu(self, global_pos: QPoint):
+        """Right-click context menu for top-level windows with window & workspace controls."""
+        try:
+            from src.vitre_shell.qvitre.menu import QVitreMenu
+            from src.vitre_shell.i18n import _
+            theme = getattr(self, "_frosted_theme", None)
+            menu = QVitreMenu(theme=theme, parent=self)
+            menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+
+            is_max = self._frosted_is_maximized()
+            if is_max:
+                menu.add_action(_("Restore"), self._toggle_maximize, icon_name="window_restore")
+            else:
+                menu.add_action(_("Maximize"), self._toggle_maximize, icon_name="window_maximize")
+
+            menu.add_action(_("Minimize"), self.showMinimized, icon_name="window_minimize")
+
+            try:
+                from src.vitre_shell.core.config import config as _cfg
+                hide_ws = bool(_cfg.get("panel.hideWorkspaces", not _cfg.get("panel.showWorkspaces", True)))
+            except Exception:
+                hide_ws = False
+
+            if not hide_ws:
+                menu.add_separator()
+                ws_submenu = menu.add_submenu(_("Move to Workspace"), icon_name="layers")
+                for i in range(4):
+                    ws_name = f"{_('Workspace')} {i + 1}"
+                    ws_submenu.add_action(ws_name, lambda _=False, idx=i: self._move_to_workspace(idx))
+
+            menu.add_separator()
+            menu.add_action(f"{_('Close')} (Alt+F4)", self.close, icon_name="window_close")
+            menu.exec(global_pos)
+        except Exception:
+            pass
+
+    def _move_to_workspace(self, ws_idx: int):
+        """Moves this top-level window to the target workspace via arvit control socket."""
+        try:
+            from src.vitre_shell.core.window_move import token, _send
+            tok = token()
+            if tok:
+                _send(f"TAG:{tok}:{ws_idx}\n")
+        except Exception:
+            pass
+
+    # --- window edge resize handling ------------------------------
+
+    def _frosted_init_resize_filter(self):
+        self._frosted_resizing = False
+        self._frosted_resize_edge = 0
+        self._frosted_drag_pos = None
+        self._frosted_edge_cursor_widget = None
+        try:
+            self.installEventFilter(self)
+            self.setMouseTracking(True)
+            cw = self.centralWidget()
+            if cw:
+                self._frosted_install_filter_recursive(cw)
+        except Exception:
+            pass
+
+    def setCentralWidget(self, widget: Optional[QWidget]):
+        try:
+            super().setCentralWidget(widget)
+        except Exception:
+            pass
+        if widget:
+            self._frosted_install_filter_recursive(widget)
+            self._frosted_apply_margin()
+
+    def _frosted_install_filter_recursive(self, widget: Optional[QWidget]):
+        if not widget:
+            return
+        try:
+            widget.installEventFilter(self)
+            widget.setMouseTracking(True)
+            for child in widget.findChildren(QWidget):
+                child.installEventFilter(self)
+                child.setMouseTracking(True)
+        except Exception:
+            pass
+
+    def childEvent(self, event):
+        super().childEvent(event)
+        try:
+            if event.type() == QEvent.Type.ChildAdded and event.child().isWidgetType():
+                self._frosted_install_filter_recursive(event.child())
+        except Exception:
+            pass
+
+    def _get_resize_edge(self, pos: QPoint) -> int:
+        if self._frosted_is_maximized():
+            return 0
+        edge = 0
+        w, h = self.width(), self.height()
+        m = self._frosted_margin()
+        grip = max(8, m + 4)
+        if pos.x() <= grip:
+            edge |= 4  # Left (Qt.Edge.LeftEdge)
+        elif pos.x() >= w - grip:
+            edge |= 8  # Right (Qt.Edge.RightEdge)
+        if pos.y() <= grip:
+            edge |= 1  # Top (Qt.Edge.TopEdge)
+        elif pos.y() >= h - grip:
+            edge |= 2  # Bottom (Qt.Edge.BottomEdge)
+        return edge
+
+    def _update_resize_cursor(self, edge: int, target_widget: Optional[QWidget] = None):
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            is_serv = True
+        except Exception:
+            is_serv = False
+
+        if edge in (4, 8):
+            cur = cursor_service.cursor(Qt.CursorShape.SizeHorCursor) if is_serv else Qt.CursorShape.SizeHorCursor
+        elif edge in (1, 2):
+            cur = cursor_service.cursor(Qt.CursorShape.SizeVerCursor) if is_serv else Qt.CursorShape.SizeVerCursor
+        elif edge in (1 | 4, 2 | 8):
+            cur = cursor_service.cursor(Qt.CursorShape.SizeBDiagCursor) if is_serv else Qt.CursorShape.SizeBDiagCursor
+        elif edge in (1 | 8, 2 | 4):
+            cur = cursor_service.cursor(Qt.CursorShape.SizeFDiagCursor) if is_serv else Qt.CursorShape.SizeFDiagCursor
+        else:
+            cur = cursor_service.cursor(Qt.CursorShape.ArrowCursor) if is_serv else Qt.CursorShape.ArrowCursor
+
+        self.setCursor(cur)
+        if target_widget and target_widget is not self:
+            try:
+                target_widget.setCursor(cur)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _to_qt_edges(edge: int) -> Qt.Edges:
+        q = Qt.Edge(0)
+        if edge & 1:  # Top
+            q |= Qt.Edge.TopEdge
+        if edge & 2:  # Bottom
+            q |= Qt.Edge.BottomEdge
+        if edge & 4:  # Left
+            q |= Qt.Edge.LeftEdge
+        if edge & 8:  # Right
+            q |= Qt.Edge.RightEdge
+        return Qt.Edges(q)
+
+    def _frosted_perform_local_resize(self, gp: QPoint):
+        if not self._frosted_drag_pos:
+            return
+        dx = gp.x() - self._frosted_drag_pos.x()
+        dy = gp.y() - self._frosted_drag_pos.y()
+        self._frosted_drag_pos = gp
+        geo = self.geometry()
+        min_w = max(self.minimumWidth(), 360)
+        min_h = max(self.minimumHeight(), 240)
+        edge = self._frosted_resize_edge
+
+        if edge & 4:  # Left
+            new_w = max(min_w, geo.width() - dx)
+            geo.setLeft(geo.right() - new_w)
+        elif edge & 8:  # Right
+            geo.setWidth(max(min_w, geo.width() + dx))
+
+        if edge & 1:  # Top
+            new_h = max(min_h, geo.height() - dy)
+            geo.setTop(geo.bottom() - new_h)
+        elif edge & 2:  # Bottom
+            geo.setHeight(max(min_h, geo.height() + dy))
+
+        self.setGeometry(geo)
+
+    def eventFilter(self, watched, event):
+        et = event.type()
+
+        # 1. Active resize dragging
+        if getattr(self, "_frosted_resizing", False):
+            if et == QEvent.Type.MouseMove:
+                gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                self._frosted_perform_local_resize(gp)
+                return True
+            elif et == QEvent.Type.MouseButtonRelease:
+                self._frosted_resizing = False
+                self._frosted_drag_pos = None
+                if getattr(self, "_frosted_edge_cursor_widget", None):
+                    try:
+                        self._frosted_edge_cursor_widget.unsetCursor()
+                    except Exception:
+                        pass
+                    self._frosted_edge_cursor_widget = None
+                self.unsetCursor()
+                return True
+
+        # 2. Border edge hover & press detection across window and children
+        if not self._frosted_is_maximized() and isinstance(watched, QWidget):
+            gp = None
+            if et in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress):
+                gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+
+            if gp is not None:
+                local_pos = self.mapFromGlobal(gp)
+                edge = self._get_resize_edge(local_pos)
+
+                # Check if cursor is over titlebar buttons or header content
+                tb = getattr(self, "titlebar", None) or getattr(self, "title_bar", None)
+                if tb and (edge & 1) and (watched is tb or tb.isAncestorOf(watched)):
+                    # Inside titlebar: top 4 pixels are resize, lower is titlebar drag
+                    if local_pos.y() > self._frosted_margin() + 4:
+                        edge &= ~1
+
+                if edge != 0:
+                    if et == QEvent.Type.MouseMove:
+                        if not (event.buttons() & Qt.MouseButton.LeftButton):
+                            self._update_resize_cursor(edge, watched)
+                            self._frosted_edge_cursor_widget = watched
+                            return False
+                    elif et == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                        # Initiate resize
+                        try:
+                            self.activateWindow()
+                        except Exception:
+                            pass
+                        self._frosted_resizing = True
+                        self._frosted_resize_edge = edge
+                        self._frosted_drag_pos = gp
+                        self._update_resize_cursor(edge, watched)
+                        self._frosted_edge_cursor_widget = watched
+
+                        started = False
+                        wh = self.windowHandle()
+                        if wh and hasattr(wh, "startSystemResize"):
+                            try:
+                                started = wh.startSystemResize(self._to_qt_edges(edge))
+                            except Exception:
+                                started = False
+
+                        if not started:
+                            try:
+                                from src.vitre_shell.core.window_move import begin_resize
+                                started = begin_resize(edge)
+                            except Exception:
+                                started = False
+
+                        if started:
+                            self._frosted_resizing = False
+                        return True
+                else:
+                    if et == QEvent.Type.MouseMove and not getattr(self, "_frosted_resizing", False):
+                        if getattr(self, "_frosted_edge_cursor_widget", None):
+                            try:
+                                self._frosted_edge_cursor_widget.unsetCursor()
+                            except Exception:
+                                pass
+                            self._frosted_edge_cursor_widget = None
+
+            if et in (QEvent.Type.Leave, QEvent.Type.FocusOut) and not getattr(self, "_frosted_resizing", False):
+                if getattr(self, "_frosted_edge_cursor_widget", None):
+                    try:
+                        self._frosted_edge_cursor_widget.unsetCursor()
+                    except Exception:
+                        pass
+                    self._frosted_edge_cursor_widget = None
+
+        return super().eventFilter(watched, event)
+
     def _frosted_global_pos(self) -> QPoint:
         """Top-left corner in real screen coordinates.
 
@@ -355,7 +682,7 @@ class FrostedGlassMixin:
                 border = QColor(56, 189, 248, 220)
                 width = 2.0
             else:
-                border = QColor(255, 255, 255, 60 if not shadows else 30)
+                border = QColor(255, 255, 255, 60 if not shadows else 65)
                 width = 1.0
 
         return tint, border, width, radius
@@ -382,6 +709,9 @@ class FrostedGlassMixin:
                 # nothing else in the process knows which app is in front.
                 self.set_frosted_active(self.isActiveWindow())
             elif event.type() == QEvent.Type.WindowStateChange:
+                is_max = bool(self.windowState() & Qt.WindowState.WindowMaximized) or bool(self.isMaximized())
+                self._is_maximized = is_max
+                self._sync_titlebar_state(is_max)
                 self._frosted_apply_margin()
                 if not self.isMinimized():
                     if SharedBlurProvider is not None:
@@ -441,6 +771,9 @@ class FrostedGlassMixin:
 
     def showEvent(self, event):
         try:
+            cw = self.centralWidget()
+            if cw:
+                self._frosted_install_filter_recursive(cw)
             self._frosted_apply_margin()
             if SharedBlurProvider is not None:
                 try:

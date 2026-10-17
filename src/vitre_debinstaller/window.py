@@ -376,16 +376,24 @@ class _DebInstallerStandaloneTitleBar(QFrame):
         """)
 
     def _toggle_maximize(self):
-        if self.window.isMaximized():
-            self.window.showNormal()
-            self.btn_max.setIcon(SvgIconHelper.icon("window_maximize", "#94a3b8", 10))
-        else:
-            self.window.showMaximized()
-            self.btn_max.setIcon(SvgIconHelper.icon("window_restore", "#94a3b8", 10))
+        FrostedGlassMixin._toggle_maximize(self.window)
+
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.window and hasattr(self.window, "show_window_context_menu"):
+            self.window.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
 
     def mousePressEvent(self, e: QMouseEvent):
         if e.button() == Qt.LeftButton:
             self._drag_pos = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
+            e.accept()
+        elif e.button() == Qt.RightButton:
+            gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
+            self.handle_titlebar_context_menu(gp)
             e.accept()
         else:
             super().mousePressEvent(e)

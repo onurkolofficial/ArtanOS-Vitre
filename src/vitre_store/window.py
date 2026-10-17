@@ -348,11 +348,24 @@ class StoreTitleBar(QFrame):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.window and hasattr(self.window, "show_window_context_menu"):
+            self.window.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
             self._is_dragging = True
             self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self._window_start_pos = self.window.pos()
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.handle_titlebar_context_menu(gp)
             event.accept()
         else:
             super().mousePressEvent(event)
@@ -548,17 +561,9 @@ class VitreStoreWindow(FrostedGlassMixin, QMainWindow):
             self.titlebar._window_start_pos = self.pos()
 
     def _toggle_maximize(self):
-        if self._is_maximized:
-            self.showNormal()
-            self._is_maximized = False
-            self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_maximize", "#e2e8f0", 12))
-            self.titlebar.max_btn.setToolTip(_("Maximize"))
-        else:
-            self._normal_geometry = self.geometry()
-            self.showMaximized()
-            self._is_maximized = True
-            self.titlebar.max_btn.setIcon(SvgIconHelper.icon("window_restore", "#e2e8f0", 12))
-            self.titlebar.max_btn.setToolTip(_("Restore"))
+        FrostedGlassMixin._toggle_maximize(self)
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "set_maximized"):
+            self.titlebar.set_maximized(self._frosted_is_maximized())
 
 
     def showEvent(self, event):

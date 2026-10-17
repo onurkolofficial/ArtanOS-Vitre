@@ -530,8 +530,10 @@ class _PhotosTitleBar(QFrame):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("""
             QFrame#photosTitleBar {
-                background: rgba(10, 15, 26, 0.95);
+                background: rgba(10, 15, 26, 0.70);
                 border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: 12px;
+                border-top-right-radius: 12px;
             }
             QLabel {
                 color: #e2e8f0;
@@ -583,14 +585,52 @@ class _PhotosTitleBar(QFrame):
             btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
             btn.clicked.connect(cb)
             lay.addWidget(btn, 0, Qt.AlignVCenter)
-            if name == "window_close":
+            if name == "window_maximize":
+                self.btn_max = btn
+            elif name == "window_close":
                 btn.setStyleSheet("QPushButton:hover { background: #ef4444; }")
 
         self._drag_pos = None
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.window and hasattr(self.window, "show_window_context_menu"):
+            self.window.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
+    def set_maximized(self, is_max: bool):
+        rad = "0px" if is_max else "12px"
+        self.setStyleSheet(f"""
+            QFrame#photosTitleBar {{
+                background: rgba(10, 15, 26, 0.70);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                border-top-left-radius: {rad};
+                border-top-right-radius: {rad};
+            }}
+            QLabel {{
+                color: #e2e8f0;
+                font-size: 12px;
+            }}
+            QPushButton {{
+                background: transparent;
+                border: none;
+                border-radius: 4px;
+            }}
+            QPushButton:hover {{
+                background: rgba(255, 255, 255, 0.1);
+            }}
+        """)
+
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
             self._drag_pos = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
+            e.accept()
+        elif e.button() == Qt.RightButton:
+            gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
+            self.handle_titlebar_context_menu(gp)
             e.accept()
         else:
             super().mousePressEvent(e)
@@ -780,14 +820,10 @@ class VitrePhotosWindow(FrostedGlassMixin, QMainWindow):
             self.titlebar.setVisible(False)
 
     def _toggle_maximize(self):
-        if self._is_maximized:
-            self.setGeometry(self._normal_geometry)
-            self._is_maximized = False
-        else:
-            self._normal_geometry = self.geometry()
-            avail = self.screen().availableGeometry() if hasattr(self, "screen") else self.geometry()
-            self.setGeometry(avail)
-            self._is_maximized = True
+        FrostedGlassMixin._toggle_maximize(self)
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "set_maximized"):
+            self.titlebar.set_maximized(self._frosted_is_maximized())
+        self.update()
 
     def _on_escape_pressed(self):
         if self.content_widget._is_slideshow:

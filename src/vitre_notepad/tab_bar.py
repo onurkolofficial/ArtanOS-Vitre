@@ -447,10 +447,15 @@ class NotepadTabBar(QFrame):
                 e.accept()
                 return
         elif e.button() == Qt.RightButton:
+            gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
             wh = self._get_window_handler()
             if wh and hasattr(wh, "handle_titlebar_context_menu"):
-                gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
                 wh.handle_titlebar_context_menu(gp)
+                e.accept()
+                return
+            top_win = self.window()
+            if hasattr(top_win, "show_window_context_menu"):
+                top_win.show_window_context_menu(gp)
                 e.accept()
                 return
         super().mousePressEvent(e)

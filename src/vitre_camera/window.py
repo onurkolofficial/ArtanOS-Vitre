@@ -248,9 +248,22 @@ class _CameraTitleBar(QWidget):
         self.btn_close.clicked.connect(self.window.close)
         layout.addWidget(self.btn_close)
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.window and hasattr(self.window, "show_window_context_menu"):
+            self.window.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
     def mousePressEvent(self, e: QMouseEvent):
         if e.button() == Qt.LeftButton:
             self._drag_pos = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
+            e.accept()
+        elif e.button() == Qt.RightButton:
+            gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
+            self.handle_titlebar_context_menu(gp)
             e.accept()
         else:
             super().mousePressEvent(e)

@@ -269,6 +269,17 @@ class ScRecorderSettingsPopover(QWidget):
         self.chk_audio.setCursor(Qt.PointingHandCursor)
         lay.addWidget(self.chk_audio)
 
+        # Capture Area selector
+        area_row = QHBoxLayout()
+        self.lbl_area = QLabel(_("Capture Area:"), self)
+        area_row.addWidget(self.lbl_area)
+
+        self.cmb_area = QComboBox(self)
+        self.cmb_area.addItem(_("Full Screen"), "full")
+        self.cmb_area.addItem(_("Selected Area (Crop)"), "area")
+        area_row.addWidget(self.cmb_area)
+        lay.addLayout(area_row)
+
         # FPS selector
         fps_row = QHBoxLayout()
         self.lbl_fps = QLabel(_("Video Speed (FPS):"), self)
@@ -278,6 +289,18 @@ class ScRecorderSettingsPopover(QWidget):
         self.cmb_fps.addItems(["30 FPS", "60 FPS"])
         fps_row.addWidget(self.cmb_fps)
         lay.addLayout(fps_row)
+
+        # Delay selector
+        delay_row = QHBoxLayout()
+        self.lbl_delay = QLabel(_("Delay:"), self)
+        delay_row.addWidget(self.lbl_delay)
+
+        self.cmb_delay = QComboBox(self)
+        self.cmb_delay.addItem(_("None (Instant)"), 0)
+        self.cmb_delay.addItem(_("3 seconds"), 3)
+        self.cmb_delay.addItem(_("5 seconds"), 5)
+        delay_row.addWidget(self.cmb_delay)
+        lay.addLayout(delay_row)
         # Apply initial theme (light/dark)
         self._apply_theme()
 
@@ -343,6 +366,18 @@ class ScRecorderSettingsPopover(QWidget):
         except Exception:
             pass
 
+    def is_area_mode(self) -> bool:
+        try:
+            return self.cmb_area.currentData() == "area"
+        except Exception:
+            return False
+
+    def get_delay(self) -> int:
+        try:
+            return int(self.cmb_delay.currentData() or 0)
+        except Exception:
+            return 0
+
     def _on_config_changed(self, key_path: str, value):
         if key_path.startswith("theme."):
             try:
@@ -366,6 +401,21 @@ class ScRecorderSettingsPopover(QWidget):
                 self.chk_audio.setText(_("Add Microphone / Audio Recording"))
             if hasattr(self, 'lbl_fps'):
                 self.lbl_fps.setText(_("Video Speed (FPS):"))
+            if hasattr(self, 'lbl_area'):
+                self.lbl_area.setText(_("Capture Area:"))
+            if hasattr(self, 'cmb_area'):
+                cur_area = self.cmb_area.currentIndex()
+                self.cmb_area.setItemText(0, _("Full Screen"))
+                self.cmb_area.setItemText(1, _("Selected Area (Crop)"))
+                self.cmb_area.setCurrentIndex(cur_area)
+            if hasattr(self, 'lbl_delay'):
+                self.lbl_delay.setText(_("Delay:"))
+            if hasattr(self, 'cmb_delay'):
+                cur_delay = self.cmb_delay.currentIndex()
+                self.cmb_delay.setItemText(0, _("None (Instant)"))
+                self.cmb_delay.setItemText(1, _("3 seconds"))
+                self.cmb_delay.setItemText(2, _("5 seconds"))
+                self.cmb_delay.setCurrentIndex(cur_delay)
             if hasattr(self, 'btn_open_pics'):
                 self.btn_open_pics.setText(_("Photos"))
             if hasattr(self, 'btn_open_vids'):
@@ -377,12 +427,24 @@ class ScRecorderSettingsPopover(QWidget):
     def _open_pictures(self):
         d = get_screenshot_dir()
         d.mkdir(parents=True, exist_ok=True)
-        subprocess.Popen(["xdg-open", str(d)])
+        try:
+            subprocess.Popen(["vitre-files", str(d)])
+        except Exception:
+            try:
+                subprocess.Popen(["xdg-open", str(d)])
+            except Exception:
+                pass
 
     def _open_videos(self):
         d = get_video_records_dir()
         d.mkdir(parents=True, exist_ok=True)
-        subprocess.Popen(["xdg-open", str(d)])
+        try:
+            subprocess.Popen(["vitre-files", str(d)])
+        except Exception:
+            try:
+                subprocess.Popen(["xdg-open", str(d)])
+            except Exception:
+                pass
 
     def _apply_theme(self):
         is_light = _is_light_mode()
@@ -392,10 +454,12 @@ class ScRecorderSettingsPopover(QWidget):
                 self.lbl_title.setStyleSheet(f"color: {'#0f172a' if is_light else '#ffffff'}; font-size: 13px; font-weight: 700;")
         except Exception:
             pass
-        # FPS label
+        # Labels
         try:
-            if hasattr(self, 'lbl_fps'):
-                self.lbl_fps.setStyleSheet(f"color: {'#475569' if is_light else '#94a3b8'}; font-size: 12px;")
+            lbl_col = '#475569' if is_light else '#94a3b8'
+            for attr in ('lbl_fps', 'lbl_area', 'lbl_delay'):
+                if hasattr(self, attr):
+                    getattr(self, attr).setStyleSheet(f"color: {lbl_col}; font-size: 12px; font-weight: 500;")
         except Exception:
             pass
         # Checkbox
@@ -440,30 +504,30 @@ class ScRecorderSettingsPopover(QWidget):
                 """)
         except Exception:
             pass
-        # Combobox
+        # Comboboxes
         try:
-            if is_light:
-                self.cmb_fps.setStyleSheet("""
-                    QComboBox {
-                        background: rgba(0, 0, 0, 0.04);
-                        color: #0f172a;
-                        border: 1px solid rgba(0, 0, 0, 0.12);
-                        border-radius: 6px;
-                        padding: 3px 8px;
-                        font-size: 11.5px;
-                    }
-                """)
-            else:
-                self.cmb_fps.setStyleSheet("""
-                    QComboBox {
-                        background: rgba(255, 255, 255, 0.08);
-                        color: #ffffff;
-                        border: 1px solid rgba(255, 255, 255, 0.18);
-                        border-radius: 6px;
-                        padding: 3px 8px;
-                        font-size: 11.5px;
-                    }
-                """)
+            cmb_style = """
+                QComboBox {
+                    background: rgba(0, 0, 0, 0.04);
+                    color: #0f172a;
+                    border: 1px solid rgba(0, 0, 0, 0.12);
+                    border-radius: 6px;
+                    padding: 3px 8px;
+                    font-size: 11.5px;
+                }
+            """ if is_light else """
+                QComboBox {
+                    background: rgba(255, 255, 255, 0.08);
+                    color: #ffffff;
+                    border: 1px solid rgba(255, 255, 255, 0.18);
+                    border-radius: 6px;
+                    padding: 3px 8px;
+                    font-size: 11.5px;
+                }
+            """
+            for attr in ('cmb_fps', 'cmb_area', 'cmb_delay'):
+                if hasattr(self, attr):
+                    getattr(self, attr).setStyleSheet(cmb_style)
         except Exception:
             pass
         # Folder buttons
@@ -545,6 +609,10 @@ class ScsaverHudBar(QWidget):
     MODE_SCREENSHOT = "screenshot"
 
     def __init__(self, mode: str = "screenshot", parent=None):
+        if parent is None:
+            desktop = _find_desktop()
+            if desktop is not None and desktop.isVisible():
+                parent = desktop
         super().__init__(parent)
         self.mode = mode
         self.scrim: Optional[DimmingScrimOverlay] = None
@@ -558,12 +626,7 @@ class ScsaverHudBar(QWidget):
 
         # Fixed, frameless, non-draggable window properties
         # If parent is Desktop (embedded mode), become child widget (no separate Wayland surface)
-        is_embedded = False
-        try:
-            if parent is not None and hasattr(parent, "window_manager"):
-                is_embedded = True
-        except Exception:
-            pass
+        is_embedded = (self.parent() is not None)
         if is_embedded:
             self.setWindowFlags(Qt.Widget | Qt.FramelessWindowHint)
         else:
@@ -641,7 +704,7 @@ class ScsaverHudBar(QWidget):
             self.btn_full.clicked.connect(self._trigger_full_screen)
             self.group1_layout.addWidget(self.btn_full)
         else:
-            # [[Kayıt Başlat] [Duraklat] [Durdur & Kaydet]]
+            # [[Kayıt Başlat] [Bölge Seçimi] [Duraklat] [Durdur & Kaydet]]
             self.lbl_timer = QLabel("00:00", self)
             self.lbl_timer.setStyleSheet("""
                 QLabel {
@@ -656,9 +719,29 @@ class ScsaverHudBar(QWidget):
             self.lbl_timer.hide()
             self.group1_layout.addWidget(self.lbl_timer)
 
+            self.lbl_area_badge = QLabel("", self)
+            self.lbl_area_badge.setStyleSheet("""
+                QLabel {
+                    background: rgba(56, 189, 248, 0.15);
+                    color: #38bdf8;
+                    border: 1px solid rgba(56, 189, 248, 0.40);
+                    border-radius: 6px;
+                    padding: 2px 8px;
+                    font-family: 'Inter', monospace;
+                    font-size: 11.5px;
+                    font-weight: 600;
+                }
+            """)
+            self.lbl_area_badge.hide()
+            self.group1_layout.addWidget(self.lbl_area_badge)
+
             self.btn_rec = HudButton(_("Start Recording"), "record", self, is_danger=True)
-            self.btn_rec.clicked.connect(self._start_recording)
+            self.btn_rec.clicked.connect(lambda: self._start_recording(area=None))
             self.group1_layout.addWidget(self.btn_rec)
+
+            self.btn_rec_area = HudButton(_("Select Area"), "crop", self, is_primary=True)
+            self.btn_rec_area.clicked.connect(self._trigger_video_area_selection)
+            self.group1_layout.addWidget(self.btn_rec_area)
 
             self.btn_pause = HudButton(_("Pause"), "pause", self)
             self.btn_pause.clicked.connect(self._toggle_pause)
@@ -717,11 +800,11 @@ class ScsaverHudBar(QWidget):
         self.group3_layout = QHBoxLayout()
         self.group3_layout.setSpacing(8)
 
-        self.btn_settings = HudButton(_("Ayarlar"), "settings", self)
+        self.btn_settings = HudButton(_("Settings"), "settings", self)
         self.btn_settings.clicked.connect(self._toggle_settings_popover)
         self.group3_layout.addWidget(self.btn_settings)
 
-        self.btn_close = HudButton(_("Kapat"), "close", self)
+        self.btn_close = HudButton(_("Close"), "close", self)
         self.btn_close.clicked.connect(self._close_hud)
         self.group3_layout.addWidget(self.btn_close)
 
@@ -733,8 +816,6 @@ class ScsaverHudBar(QWidget):
     def _compute_natural_width(self) -> int:
         """Computes ideal HUD width from content sizeHint (allows both grow and shrink)."""
         try:
-            # Robust compute: layout may be transiently empty right after _build_ui clear;
-            # retry once after processing events if hint is suspiciously small.
             for _attempt in range(2):
                 self.ensurePolished()
                 if self.layout():
@@ -742,20 +823,10 @@ class ScsaverHudBar(QWidget):
                         self.layout().activate()
                     except Exception:
                         pass
-                # Ensure layout's sizeHint is up-to-date without forcing shrink via adjustSize
-                # adjustSize can be influenced by transient animation geometry; use layout hint directly
                 hint_w = 0
                 try:
-                    # Prefer layout's hint (more stable during animation)
                     if self.layout():
                         hint_w = self.layout().sizeHint().width()
-                        # Add layout contentsMargins
-                        try:
-                            m = self.layout().contentsMargins()
-                            hint_w += m.left() + m.right()
-                        except Exception:
-                            pass
-                    # Fallback to widget sizeHint if larger
                     wh = self.sizeHint().width()
                     mh = self.minimumSizeHint().width()
                     hint_w = max(hint_w, wh, mh)
@@ -766,7 +837,6 @@ class ScsaverHudBar(QWidget):
                         hint_w = 400
                 if hint_w > 100:
                     break
-                # Suspiciously small -> layout not ready, process events and retry
                 try:
                     QApplication.processEvents()
                 except Exception:
@@ -779,7 +849,6 @@ class ScsaverHudBar(QWidget):
                     max_w = screen.geometry().width() - 32
                     if natural_w > max_w:
                         natural_w = max_w
-                # Also clamp to Desktop parent if embedded
                 desktop = _find_desktop()
                 if desktop is not None and self.parent() is desktop:
                     max_w2 = desktop.width() - 16
@@ -794,95 +863,111 @@ class ScsaverHudBar(QWidget):
             except Exception:
                 return 600
 
+    def _get_target_geometry(self) -> QRect:
+        """Computes ideal top-center geometry with clean top spacing and natural width."""
+        natural_w = self._compute_natural_width()
+        natural_h = 50
+
+        # Spacing beneath the top panel / top edge:
+        # User requested clean top breathing space (16px).
+        TOP_SPACING = 16
+
+        desktop = _find_desktop()
+        if desktop is not None and self.parent() is desktop:
+            try:
+                top_panel = getattr(desktop, "top_panel", None)
+                if top_panel and top_panel.isVisible():
+                    target_y = top_panel.geometry().bottom() + TOP_SPACING
+                elif hasattr(desktop, "top_panel_height") and getattr(desktop, "top_panel_height", 0) > 0:
+                    target_y = getattr(desktop, "top_panel_height") + TOP_SPACING
+                else:
+                    target_y = TOP_SPACING
+
+                dw = desktop.width() if desktop.width() > 100 else 1920
+                dh = desktop.height() if desktop.height() > 100 else 1080
+                target_x = max(0, (dw - natural_w) // 2)
+                target_y = max(0, min(target_y, max(0, dh - natural_h - 12)))
+                return QRect(target_x, target_y, natural_w, natural_h)
+            except Exception:
+                pass
+
+        # Standalone / separate window fallback
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            screens = QApplication.screens()
+            screen = screens[0] if screens else None
+        if screen:
+            screen_geo = screen.geometry()
+        else:
+            screen_geo = QRect(0, 0, 1920, 1080)
+
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            pmode = str(_cfg.get("panel.mode", "dual")).lower()
+            if pmode == "dual":
+                panel_h = int(_cfg.get("panel.height", 44))
+                target_y = screen_geo.y() + panel_h + TOP_SPACING
+            else:
+                target_y = screen_geo.y() + TOP_SPACING
+        except Exception:
+            target_y = screen_geo.y() + _get_panel_offset() + TOP_SPACING
+
+        target_x = screen_geo.x() + max(0, (screen_geo.width() - natural_w) // 2)
+        return QRect(target_x, target_y, natural_w, natural_h)
+
     def _apply_natural_width(self, animate: bool = False) -> int:
         """Applies natural width (expand/shrink) and keeps HUD centered.
         If animate=True and HUD is visible, animates geometry for smooth transition.
         Returns applied width."""
         try:
-            natural_w = self._compute_natural_width()
+            target_geo = self._get_target_geometry()
+            natural_w = target_geo.width()
             self.setFixedHeight(50)
 
             if animate and self.isVisible():
-                # Capture start geometry BEFORE changing minimum (which would force instant resize)
                 try:
                     start_geo = self.geometry()
                 except Exception:
                     start_geo = QRect(self.x(), self.y(), self.width(), 50)
-                # Animated transition: geometry (x,y,w,h) simultaneously
-                try:
-                    # Compute target x centered
-                    desktop = _find_desktop()
-                    if desktop is not None and self.parent() is desktop:
-                        try:
-                            if hasattr(desktop, "top_panel") and desktop.top_panel and desktop.top_panel.isVisible():
-                                target_y = desktop.top_panel.geometry().bottom() + 8
-                            else:
-                                target_y = _get_panel_offset() + 8
-                            target_x = (desktop.width() - natural_w) // 2
-                            target_x = max(0, min(target_x, max(0, desktop.width() - natural_w)))
-                            target_y = max(0, min(target_y, max(0, desktop.height() - self.height() - 12)))
-                            target_geo = QRect(target_x, target_y, natural_w, 50)
-                        except Exception:
-                            target_geo = QRect(self.x(), self.y(), natural_w, 50)
-                    else:
-                        screen = QApplication.primaryScreen()
-                        if screen is None:
-                            screens = QApplication.screens()
-                            screen = screens[0] if screens else None
-                        if screen:
-                            geo = screen.geometry()
-                            target_x = geo.x() + (geo.width() - natural_w) // 2
-                            target_y = geo.y() + _get_panel_offset() + 8
-                            target_geo = QRect(target_x, target_y, natural_w, 50)
-                        else:
-                            target_geo = QRect(self.x(), self.y(), natural_w, 50)
 
-                    # Stop previous animation if running
-                    prev = getattr(self, "_width_anim", None)
-                    if prev is not None:
-                        try:
-                            prev.stop()
-                        except Exception:
-                            pass
-
-                    # If start width equals target, just move
-                    if start_geo.width() == natural_w and start_geo.x() == target_geo.x():
-                        self.resize(natural_w, 50)
-                        self._position_top_center()
-                        return natural_w
-
-                    self._width_anim = QPropertyAnimation(self, b"geometry", self)
-                    self._width_anim.setDuration(180)
-                    self._width_anim.setEasingCurve(QEasingCurve.InOutCubic)
-                    self._width_anim.setStartValue(start_geo)
-                    self._width_anim.setEndValue(target_geo)
-                    self._width_anim.start()
-                    # Ensure final geometry is applied even if animation interrupted
-                    def _finalize():
-                        try:
-                            self.resize(natural_w, 50)
-                            self.setMinimumWidth(natural_w)
-                            self._position_top_center()
-                        except Exception:
-                            pass
+                # Stop previous animation if running
+                prev = getattr(self, "_width_anim", None)
+                if prev is not None:
                     try:
-                        self._width_anim.finished.connect(_finalize)
+                        prev.stop()
                     except Exception:
                         pass
-                    return natural_w
-                except Exception:
-                    # Fallback to instant
-                    pass
 
-            # Instant path — allow shrink by updating minimum before resize
+                # If start geometry equals target, just apply
+                if start_geo == target_geo:
+                    self.setGeometry(target_geo)
+                    return natural_w
+
+                self._width_anim = QPropertyAnimation(self, b"geometry", self)
+                self._width_anim.setDuration(180)
+                self._width_anim.setEasingCurve(QEasingCurve.InOutCubic)
+                self._width_anim.setStartValue(start_geo)
+                self._width_anim.setEndValue(target_geo)
+                self._width_anim.start()
+
+                def _finalize():
+                    try:
+                        self.setGeometry(target_geo)
+                        self.setMinimumWidth(natural_w)
+                        self._position_top_center()
+                    except Exception:
+                        pass
+                try:
+                    self._width_anim.finished.connect(_finalize)
+                except Exception:
+                    pass
+                return natural_w
+
+            # Instant path
             self.setMinimumWidth(natural_w)
             self.setMaximumWidth(16777215)
-            cur_geo = self.geometry()
-            if cur_geo.width() != natural_w:
-                self.resize(natural_w, 50)
-            self.setFixedHeight(50)
+            self.setGeometry(target_geo)
             self._position_top_center()
-            return natural_w
         except Exception:
             return self.width()
 
@@ -907,56 +992,27 @@ class ScsaverHudBar(QWidget):
 
     def _position_top_center(self):
         """Centers the HUD at top-center, just below the top panel — deterministic placement."""
-        # Ensure size is correct (use natural width) but do not prevent shrinking
         try:
-            natural_w = self._compute_natural_width()
-            if abs(self.width() - natural_w) > 2:
-                # Keep minimum in sync before repositioning (allow shrink)
-                self.setMinimumWidth(natural_w)
-                self.setMaximumWidth(16777215)
-                if self.width() != natural_w:
-                    # Avoid recursion via resizeEvent scheduling
-                    self.resize(natural_w, self.height())
-        except Exception:
-            pass
-        # Embedded mode (inside Vitre Desktop) — position as child widget, fully client-controlled
-        desktop = _find_desktop()
-        if desktop is not None and self.parent() is desktop:
-            try:
-                # Use Desktop's top_panel bottom as anchor if available
-                if hasattr(desktop, "top_panel") and desktop.top_panel and desktop.top_panel.isVisible():
-                    y = desktop.top_panel.geometry().bottom() + 8
-                else:
-                    y = _get_panel_offset() + 8
-                x = (desktop.width() - self.width()) // 2
-                # Clamp to parent rect
-                x = max(0, min(x, max(0, desktop.width() - self.width())))
-                y = max(0, min(y, max(0, desktop.height() - self.height() - 12)))
-                self.move(x, y)
-                return
-            except Exception:
-                pass
-        screen = QApplication.primaryScreen()
-        if screen is None:
-            # Fallback: any available screen
-            screens = QApplication.screens()
-            screen = screens[0] if screens else None
-        if screen:
-            screen_geo = screen.geometry()
-            w = self.width()
-            # If width not yet calculated (offscreen), sizeHint fallback
-            if w <= 10:
-                w = self.sizeHint().width() or 600
-                self.resize(w, self.height())
-            x = screen_geo.x() + (screen_geo.width() - w) // 2
-            y = screen_geo.y() + _get_panel_offset() + 8
-            self.move(x, y)
-            # On Wayland, QWidget.move may be ignored — also try QWindow positioning
+            target_geo = self._get_target_geometry()
+            self.setMinimumWidth(target_geo.width())
+            self.setMaximumWidth(16777215)
+            self.setFixedHeight(target_geo.height())
+            self.setGeometry(target_geo)
+
+            # On Wayland top-level standalone window:
             try:
                 if self.windowHandle():
-                    self.windowHandle().setPosition(QPoint(x, y))
+                    self.windowHandle().setPosition(target_geo.topLeft())
             except Exception:
                 pass
+            try:
+                from src.vitre_shell.core import window_move
+                if window_move.available():
+                    window_move.set_position(target_geo.x(), target_geo.y())
+            except Exception:
+                pass
+        except Exception:
+            pass
 
     def _schedule_reposition(self):
         if self._reposition_pending:
@@ -1001,7 +1057,9 @@ class ScsaverHudBar(QWidget):
                         if timer_text:
                             self.lbl_timer.setText(timer_text)
                     if hasattr(self, 'btn_rec'):
-                        self.btn_rec.setEnabled(False)
+                        self.btn_rec.hide()
+                    if hasattr(self, 'btn_rec_area'):
+                        self.btn_rec_area.hide()
                     if hasattr(self, 'btn_pause'):
                         self.btn_pause.setEnabled(True)
                         # Update pause button text according to paused state
@@ -1097,27 +1155,12 @@ class ScsaverHudBar(QWidget):
         super().moveEvent(event)
         if not self.isVisible():
             return
-        desktop = _find_desktop()
-        if desktop is not None and self.parent() is desktop:
-            try:
-                if hasattr(desktop, "top_panel") and desktop.top_panel and desktop.top_panel.isVisible():
-                    expected_y = desktop.top_panel.geometry().bottom() + 8
-                else:
-                    expected_y = _get_panel_offset() + 8
-                expected_x = (desktop.width() - self.width()) // 2
-                if abs(self.x() - expected_x) > 2 or abs(self.y() - expected_y) > 2:
-                    QTimer.singleShot(0, self._position_top_center)
-                return
-            except Exception:
-                pass
-        screen = QApplication.primaryScreen()
-        if screen:
-            geo = screen.geometry()
-            expected_x = geo.x() + (geo.width() - self.width()) // 2
-            expected_y = geo.y() + _get_panel_offset() + 8
-            if abs(self.x() - expected_x) > 2 or abs(self.y() - expected_y) > 2:
-                # Defer correction to avoid recursion
-                QTimer.singleShot(0, self._position_top_center)
+        anim = getattr(self, "_width_anim", None)
+        if anim is not None and anim.state() == QPropertyAnimation.Running:
+            return
+        target_geo = self._get_target_geometry()
+        if abs(self.x() - target_geo.x()) > 3 or abs(self.y() - target_geo.y()) > 3:
+            QTimer.singleShot(0, self._position_top_center)
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -1223,30 +1266,83 @@ class ScsaverHudBar(QWidget):
         if self.scrim:
             self.scrim.hide()
 
-    def _start_recording(self):
+    def _start_recording(self, area: Optional[QRect] = None):
         self._hide_scrim()
         if hasattr(self, "settings_popover") and self.settings_popover:
             self.settings_popover.hide()
 
+        # If area is None, check if user chose "Selected Area (Crop)" in settings_popover
+        if area is None and self.settings_popover:
+            try:
+                if self.settings_popover.is_area_mode():
+                    self._trigger_video_area_selection()
+                    return
+            except Exception:
+                pass
+
         include_audio = False
         fps = 30
+        delay = 0
         if self.settings_popover:
-            include_audio = self.settings_popover.chk_audio.isChecked()
-            fps_str = self.settings_popover.cmb_fps.currentText()
-            fps = 60 if "60" in fps_str else 30
+            try:
+                include_audio = self.settings_popover.chk_audio.isChecked()
+                fps_str = self.settings_popover.cmb_fps.currentText()
+                fps = 60 if "60" in fps_str else 30
+                delay = self.settings_popover.get_delay()
+            except Exception:
+                pass
 
-        self.btn_rec.setEnabled(False)
-        self.btn_pause.setEnabled(True)
-        self.btn_stop.setEnabled(True)
-        self.lbl_timer.show()
-        # Timer became visible -> HUD needs to expand to fit it while staying centered
+        if hasattr(self, "btn_rec") and self.btn_rec:
+            self.btn_rec.hide()
+        if hasattr(self, "btn_rec_area") and self.btn_rec_area:
+            self.btn_rec_area.hide()
+        if hasattr(self, "btn_pause") and self.btn_pause:
+            self.btn_pause.setEnabled(True)
+        if hasattr(self, "btn_stop") and self.btn_stop:
+            self.btn_stop.setEnabled(True)
+
+        if hasattr(self, "lbl_timer") and self.lbl_timer:
+            self.lbl_timer.show()
+            self.lbl_timer.setText("00:00")
+
+        if area and not area.isNull() and hasattr(self, "lbl_area_badge") and self.lbl_area_badge:
+            norm = area.normalized()
+            self.lbl_area_badge.setText(f"⛶ {norm.width()}×{norm.height()}")
+            self.lbl_area_badge.show()
+        elif hasattr(self, "lbl_area_badge") and self.lbl_area_badge:
+            self.lbl_area_badge.hide()
+
+        # Timer/badge became visible -> HUD needs to expand to fit while staying centered
         try:
             self._apply_natural_width(animate=True)
         except Exception:
             pass
         self.pulse_timer.start()
 
-        recording_engine.start_recording(include_audio=include_audio, fps=fps)
+        def _do_record():
+            recording_engine.start_recording(area=area, include_audio=include_audio, fps=fps)
+
+        if delay > 0:
+            QTimer.singleShot(delay * 1000, _do_record)
+        else:
+            _do_record()
+
+    def _trigger_video_area_selection(self):
+        self._hide_scrim()
+        if hasattr(self, "settings_popover") and self.settings_popover:
+            self.settings_popover.hide()
+        self.hide()
+
+        self.area_overlay = AreaSelectionOverlay()
+        self.area_overlay.area_selected.connect(self._on_video_area_selected)
+        self.area_overlay.selection_cancelled.connect(self.show_hud)
+        self.area_overlay.show()
+        self.area_overlay.raise_()
+        self.area_overlay.activateWindow()
+
+    def _on_video_area_selected(self, rect: QRect):
+        self.show_hud()
+        self._start_recording(area=rect)
 
     def _toggle_pause(self):
         recording_engine.pause_recording()
@@ -1281,7 +1377,7 @@ class ScsaverHudBar(QWidget):
         # Open area selection overlay
         self.area_overlay = AreaSelectionOverlay()
         self.area_overlay.area_selected.connect(self._on_area_selected)
-        self.area_overlay.selection_cancelled.connect(self._close_hud)
+        self.area_overlay.selection_cancelled.connect(self.show_hud)
         self.area_overlay.show()
         self.area_overlay.raise_()
         self.area_overlay.activateWindow()

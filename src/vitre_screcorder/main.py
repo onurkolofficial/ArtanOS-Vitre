@@ -52,6 +52,11 @@ def main():
         default=None,
         help=_("Seconds to wait before capturing (0, 3 or 5)")
     )
+    parser.add_argument(
+        "--window",
+        action="store_true",
+        help=_("Open in classic window mode instead of floating HUD bar")
+    )
     args = parser.parse_args()
 
     app = QApplication.instance() or QApplication(sys.argv)
@@ -74,36 +79,41 @@ def main():
     except Exception:
         pass
 
-    win = ScsaverMainWindow()
-    cw = win.content_widget
+    if args.window:
+        win = ScsaverMainWindow()
+        cw = win.content_widget
+        transient = args.mode is not None or args.area
+        if not transient:
+            win.show()
+            return app.exec()
 
-    # Transient invocations hide the panel before capturing, so it must be
-    # shown (and get a chance to lay out) before the action fires.
-    transient = args.mode is not None or args.area
-    if not transient:
+        if args.area:
+            cw.radio_shot_area.setChecked(True)
+        else:
+            cw.radio_shot_full.setChecked(True)
+        if args.delay is not None:
+            {0: cw.radio_delay_0, 3: cw.radio_delay_3,
+             5: cw.radio_delay_5}[args.delay].setChecked(True)
         win.show()
+
+        def fire():
+            if args.mode == "record":
+                cw._on_action_record()
+            else:
+                cw._on_action_capture()
+
+        QTimer.singleShot(250, fire)
         return app.exec()
 
-    # Mirror the requested mode onto the panel's own radio buttons so the
-    # pending action runs through exactly the same code path as a click.
+    # Default modern UI: floating top-center HUD bar
+    from src.vitre_screcorder.hud_bar import ScsaverHudBar
+
+    target_mode = ScsaverHudBar.MODE_RECORD if args.mode == "record" else ScsaverHudBar.MODE_SCREENSHOT
+    hud = ScsaverHudBar(mode=target_mode)
+    hud.show_hud()
+
     if args.area:
-        cw.radio_shot_area.setChecked(True)
-    else:
-        cw.radio_shot_full.setChecked(True)
-    if args.delay is not None:
-        {0: cw.radio_delay_0, 3: cw.radio_delay_3,
-         5: cw.radio_delay_5}[args.delay].setChecked(True)
-
-    win.show()
-
-    def fire():
-        if args.mode == "record":
-            cw._on_action_record()
-        else:
-            cw._on_action_capture()
-
-    # Let the window map before it hides itself again.
-    QTimer.singleShot(250, fire)
+        QTimer.singleShot(200, hud._trigger_area_selection)
 
     return app.exec()
 

@@ -268,6 +268,20 @@ static bool is_desktop_identifier(const char *s) {
 	return false;
 }
 
+bool is_preview_identifier(const char *s) {
+	if (!s || !s[0]) {
+		return false;
+	}
+	if (strcasecmp(s, "dock-preview") == 0 ||
+	    strcasecmp(s, "vitre-preview") == 0 ||
+	    strcasecmp(s, "windowPreviewPopup") == 0 ||
+	    strstr(s, "dock-preview") != NULL ||
+	    strstr(s, "preview-popup") != NULL) {
+		return true;
+	}
+	return false;
+}
+
 bool view_is_desktop(struct arvit_view *view) {
 	if (!view) {
 		return false;
@@ -309,16 +323,34 @@ bool view_is_desktop(struct arvit_view *view) {
 /* ------------------------------------------------------------------ */
 
 void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
-	if (view == NULL || view->override_redirect) {
+	if (view == NULL || view->override_redirect || view->is_preview) {
+		return;
+	}
+	if (view->minimized) {
+		view_set_minimized(view, false);
 		return;
 	}
 	struct arvit_server *server = view->server;
+	if (!view_is_desktop(view) && view->workspace != server->active_workspace) {
+		view->workspace = server->active_workspace;
+		if (view->tree) {
+			wlr_scene_node_set_enabled(&view->tree->node, true);
+		}
+	}
 	struct wlr_seat *seat = server->seat;
 	struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(seat);
 	struct wlr_surface *main_surface = surface ? surface : view_surface(view);
 	struct wlr_surface *prev_surface = seat->keyboard_state.focused_surface;
 	if (prev_surface == main_surface) {
 		server->focused_view = view;
+		if (!view_is_desktop(view)) {
+			wl_list_remove(&view->link);
+			wl_list_insert(&server->views, &view->link);
+			if (view->tree) {
+				wlr_scene_node_raise_to_top(&view->tree->node);
+			}
+		}
+		view_activate(view, true);
 		return;
 	}
 	if (server->focused_view && server->focused_view != view) {

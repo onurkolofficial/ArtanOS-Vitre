@@ -482,9 +482,14 @@ class VitreTabBar(QWidget):
                 event.accept()
                 return
         elif event.button() == Qt.MouseButton.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             if self._window_handler and hasattr(self._window_handler, "handle_titlebar_context_menu"):
-                gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
                 self._window_handler.handle_titlebar_context_menu(gp)
+                event.accept()
+                return
+            top_win = self.window()
+            if hasattr(top_win, "show_window_context_menu"):
+                top_win.show_window_context_menu(gp)
                 event.accept()
                 return
 

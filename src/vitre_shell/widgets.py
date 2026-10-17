@@ -52,6 +52,7 @@ from src.vitre_shell.components.dock import (
     WindowPreviewPopup,
     DockAppButton,
     Dock,
+    is_widget_valid,
 )
 from src.vitre_shell.components.quick_settings import (
     SystemTrayFlyout,
@@ -124,6 +125,7 @@ __all__ = [
     "WindowPreviewPopup",
     "DockAppButton",
     "Dock",
+    "is_widget_valid",
 
     # Flyouts
     "SystemTrayFlyout",

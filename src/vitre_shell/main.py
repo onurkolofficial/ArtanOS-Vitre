@@ -41,7 +41,7 @@ from src.vitre_shell.i18n import _, set_language, is_rtl  # noqa: E402
 from src.vitre_shell.widgets import (  # noqa: E402
     WallpaperLayer, DesktopShortcutsLayer, Dock, Launcher, FullscreenBlurOverlay,
     NotificationStack, OSD, SystemTrayFlyout, QuickSettingsFlyout, CalendarFlyout,
-    NotificationCenterFlyout, _extract_drag_paths,
+    NotificationCenterFlyout, _extract_drag_paths, is_widget_valid,
 )
 from src.vitre_shell.core.blur import SharedBlurProvider  # noqa: E402
 from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContainer, WindowState  # noqa: E402
@@ -902,14 +902,7 @@ class Desktop(QWidget):
         if getattr(self, "_peek_backdrop", None) == active:
             return
         self._peek_backdrop = active
-        for name in ("wallpaper", "shortcuts"):
-            w = getattr(self, name, None)
-            if w is None:
-                continue
-            try:
-                w.setVisible(not active)
-            except Exception:
-                pass
+        # Keep wallpaper and shortcuts visible during peek so background does not turn black
         try:
             self.update()
         except Exception:
@@ -923,10 +916,16 @@ class Desktop(QWidget):
         the shell is never left hidden behind an application.
         """
         wanted = self._shell_overlay_needed()
-        owners = getattr(self, "_shell_overlay_owners", None) or {}
-        if wanted and not owners:
+        owners = getattr(self, "_shell_overlay_owners", None)
+        if owners is None:
+            owners = {}
+            self._shell_overlay_owners = owners
+
+        if wanted and "shell-ui" not in owners and "alt-tab" not in owners:
             self.push_shell_overlay("shell-ui", OVERLAY_MENU)
-            return
+        elif not wanted and "shell-ui" in owners:
+            self.release_shell_overlay("shell-ui")
+
         if not wanted and owners:
             self._shell_overlay_owners = {}
             self._apply_shell_overlay()
@@ -946,6 +945,18 @@ class Desktop(QWidget):
             pass
         try:
             self._update_dock_active_app(self._current_active_app_id())
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            if cursor_service.is_animating:
+                app_name = getattr(cursor_service, "_app_name", "")
+                if app_name:
+                    active_aid = self._current_active_app_id()
+                    if active_aid and (app_name.lower() in active_aid.lower() or active_aid.lower() in app_name.lower()):
+                        cursor_service.stop_app_launch_animation()
+                    elif self._external_windows_for(app_name):
+                        cursor_service.stop_app_launch_animation()
         except Exception:
             pass
         try:
@@ -1657,22 +1668,23 @@ class Desktop(QWidget):
     def _smart_launch_app(self, app_id_or_exec: str, as_admin: bool = False) -> bool:
         """Routes Artan Linux apps to their host: top-level process or embedded window."""
         from src.vitre_shell.services.cursor_service import cursor_service
-        cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
+        cursor_service.start_app_launch_animation(duration_ms=6000, app_name=app_id_or_exec)
         QApplication.processEvents()
 
-        # Apps running as real toplevels are not hosted by the window manager.
-        try:
-            from src.vitre_shell.services import toplevel_apps
-            if toplevel_apps.is_toplevel_app(app_id_or_exec):
-                extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
-                if toplevel_apps.launch(app_id_or_exec, extra):
-                    cursor_service.stop_app_launch_animation()
-                    return True
-        except Exception:
-            pass
+        # Screen recorder is always hosted in-process as the desktop HUD bar
+        clean_app_id = (app_id_or_exec or "").strip().lower()
+        is_recorder = any(r in clean_app_id for r in ("vitre-screcorder", "vitre-scsaver", "screcorder", "scsaver"))
+        if not is_recorder:
+            try:
+                from src.vitre_shell.services import toplevel_apps
+                if toplevel_apps.is_toplevel_app(app_id_or_exec):
+                    extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
+                    if toplevel_apps.launch(app_id_or_exec, extra):
+                        return True
+            except Exception:
+                pass
 
         if self.open_embedded_app(app_id_or_exec):
-            cursor_service.stop_app_launch_animation()
             return True
         return self._orig_bridge_launch(app_id_or_exec, as_admin)
 
@@ -1730,22 +1742,24 @@ class Desktop(QWidget):
 
     def open_embedded_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
         """Opens or focuses native in-process embedded applications."""
+        from src.vitre_shell.services.cursor_service import cursor_service
+        already_animating = cursor_service.is_animating
+        if not already_animating:
+            cursor_service.start_app_launch_animation(duration_ms=6000, app_name=app_id_or_exec)
+            QApplication.processEvents()
+
         # Apps that own a real top-level window are not hosted here. This entry
         # point is called directly by the dock, desktop shortcuts and the file
         # manager's "Open With" handlers, so the redirect belongs at the top.
         try:
             from src.vitre_shell.services import toplevel_apps
-            if toplevel_apps.is_toplevel_app(app_id_or_exec):
+            clean_app_id = (app_id_or_exec or "").strip().lower()
+            is_recorder = any(r in clean_app_id for r in ("vitre-screcorder", "vitre-scsaver", "screcorder", "scsaver"))
+            if not is_recorder and toplevel_apps.is_toplevel_app(app_id_or_exec):
                 extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
                 return toplevel_apps.launch(app_id_or_exec, extra)
         except Exception:
             pass
-
-        from src.vitre_shell.services.cursor_service import cursor_service
-        already_animating = cursor_service.is_animating
-        if not already_animating:
-            cursor_service.start_app_launch_animation(duration_ms=2800, app_name=app_id_or_exec)
-            QApplication.processEvents()
 
         clean_id = (app_id_or_exec or "").strip().lower()
         # NOTE: drivers (--gpu-settings) must be checked BEFORE settings,
@@ -2243,7 +2257,7 @@ class Desktop(QWidget):
                     existing_hud.switch_mode(target_mode)
                     existing_hud.show_hud()
                 else:
-                    hud = ScsaverHudBar(mode=target_mode)
+                    hud = ScsaverHudBar(mode=target_mode, parent=(self if self.isVisible() else None))
                     hud.show_hud()
 
             if not already_animating:
@@ -2347,50 +2361,183 @@ class Desktop(QWidget):
                 ("store" in wl_clean and "store" in cand_clean) or
                 ("calculator" in wl_clean and "calculator" in cand_clean) or
                 ("debinstaller" in wl_clean and "debinstaller" in cand_clean) or
+                ("notepad" in wl_clean and "notepad" in cand_clean) or
+                ("editor" in wl_clean and "editor" in cand_clean) or
                 ("sysman" in wl_clean and "sysman" in cand_clean)):
                 out.append(w)
         return out
 
-    def _toggle_external_window(self, app_id: str) -> bool:
-        """Toggles a compositor-owned window: focus, or minimize if in front.
+    def _is_app_active(self, app_id: str) -> bool:
+        clean = (app_id or "").strip().lower()
+        if not clean:
+            return False
 
-        Used by the dock for every window the compositor owns, not just the
-        shell's own apps, so an X11 application gets the same click behaviour
-        as a native one.
+        # 1. External windows: check if any matching window is focused and not minimized
+        ext_wins = self._external_windows_for(app_id)
+        if ext_wins:
+            for w in ext_wins:
+                if getattr(w, "minimized", False):
+                    continue
+                if getattr(w, "focused", False):
+                    return True
+
+        # 2. In-process window manager
+        wm = getattr(self, "window_manager", None)
+        if wm and getattr(wm, "active_window", None):
+            act_win = wm.active_window
+            from src.vitre_shell.window_manager.container import WindowState
+            if getattr(act_win, "window_state", None) != WindowState.MINIMIZED:
+                act_aid = (getattr(act_win, "app_id", "") or "").lower()
+                if clean in act_aid or act_aid in clean:
+                    return True
+
+        # 3. Fallback to current active app ID or dock button state or _last_active_app_id
+        last_act = getattr(self, "_last_active_app_id", None)
+        if last_act and (clean in last_act.lower() or last_act.lower() in clean):
+            return True
+
+        curr = self._current_active_app_id()
+        if curr and (clean in curr.lower() or curr.lower() in clean):
+            return True
+
+        if self.dock and hasattr(self.dock, "app_buttons"):
+            for btn_id, btn in self.dock.app_buttons.items():
+                if is_widget_valid(btn) and hasattr(btn, "_matches_app") and btn._matches_app(clean):
+                    if getattr(btn, "_is_active", False):
+                        return True
+
+        return False
+
+    def _set_app_active(self, app_id: str, active: bool):
+        clean = (app_id or "").strip().lower()
+        if active:
+            self._last_active_app_id = app_id
+        elif getattr(self, "_last_active_app_id", None) == app_id:
+            self._last_active_app_id = None
+
+        if self.dock and hasattr(self.dock, "app_buttons"):
+            for btn_id, btn in self.dock.app_buttons.items():
+                if is_widget_valid(btn) and hasattr(btn, "_matches_app") and btn._matches_app(clean):
+                    try:
+                        btn.set_active_app(active)
+                        btn._is_active_at_press = active
+                    except Exception:
+                        pass
+
+    def _toggle_external_window(self, app_id: str, was_active: Optional[bool] = None) -> bool:
+        """Toggles a compositor-owned window:
+        - 2 or more windows: cycle through them in order.
+        - 1 window: if active / in foreground -> minimize; if in background/minimized -> activate.
         """
         found = self._external_windows_for(app_id)
         if not found:
             return False
+
+        if was_active is None:
+            was_active = self._is_app_active(app_id)
+
+        if len(found) >= 2:
+            if not hasattr(self, "_external_cycle_index"):
+                self._external_cycle_index = {}
+
+            if was_active:
+                curr_idx = self._external_cycle_index.get(app_id, 0)
+                next_idx = (curr_idx + 1) % len(found)
+            else:
+                next_idx = 0
+
+            self._external_cycle_index[app_id] = next_idx
+            next_target = found[next_idx]
+
+            try:
+                if getattr(next_target, "minimized", False):
+                    next_target.restore()
+                next_target.activate()
+                self._set_app_active(app_id, True)
+            except Exception:
+                pass
+            return True
+
         target = found[0]
         try:
             if getattr(target, "minimized", False):
                 target.restore()
-            elif getattr(target, "focused", False):
-                target.minimize()
-            else:
                 target.activate()
+                self._set_app_active(app_id, True)
+            elif was_active is False:
+                target.activate()
+                self._set_app_active(app_id, True)
+            elif was_active is True:
+                target.minimize()
+                self._set_app_active(app_id, False)
+            else:
+                clean_id = (app_id or "").strip().lower()
+                last_act = getattr(self, "_last_active_app_id", None)
+                matches_last = bool(last_act and (clean_id in last_act.lower() or last_act.lower() in clean_id))
+                all_ext = [w for w in self._external_windows(fresh=True) if not getattr(w, "minimized", False)]
+                is_only_visible = (len(all_ext) <= 1)
+
+                if getattr(target, "focused", False) or matches_last or is_only_visible:
+                    target.minimize()
+                    self._set_app_active(app_id, False)
+                else:
+                    target.activate()
+                    self._set_app_active(app_id, True)
         except Exception:
             pass
         return True
 
-    def toggle_embedded_app(self, app_id: str) -> bool:
+    def toggle_embedded_app(self, app_id: str, was_active: Optional[bool] = None) -> bool:
         """Toggles minimize / restore / open for dock items."""
-        # Windows the compositor owns are raised through it instead of the
-        # in-process show/hide cycle, whichever application they belong to.
+        # 1. Windows the compositor owns (external toplevels)
         try:
-            from src.vitre_shell.services import toplevel_apps
-            if self._toggle_external_window(app_id):
+            if self._toggle_external_window(app_id, was_active=was_active):
                 return True
-            if toplevel_apps.is_toplevel_app(app_id):
-                return toplevel_apps.toggle(app_id)
         except Exception:
             pass
 
         clean_id = (app_id or "").strip().lower()
+
+        # 2. Check if window is already open in in-process window manager
+        if hasattr(self, "window_manager") and self.window_manager:
+            curr_wins = self.window_manager.get_windows_for_app(clean_id, workspace=self.window_manager.active_workspace)
+            if not curr_wins:
+                for c in (clean_id.replace("vitre-", ""), clean_id.split()[0]):
+                    curr_wins = self.window_manager.get_windows_for_app(c, workspace=self.window_manager.active_workspace)
+                    if curr_wins:
+                        clean_id = c
+                        break
+            if curr_wins:
+                self.window_manager.toggle_app(
+                    app_id=clean_id,
+                    title=getattr(curr_wins[0], "title", clean_id),
+                    content_factory=lambda: QWidget(),
+                    was_active=was_active
+                )
+                return True
+
+        # 3. If top-level app in compositor and no window exists yet: launch it
+        try:
+            from src.vitre_shell.services import toplevel_apps
+            if toplevel_apps.is_toplevel_app(app_id) or toplevel_apps.is_toplevel_app(clean_id):
+                return toplevel_apps.toggle(app_id or clean_id, was_active=was_active)
+        except Exception:
+            pass
+
+        def _wm_toggle(wm_app_id, title, content_factory, icon_name, initial_size):
+            return self.window_manager.toggle_app(
+                app_id=wm_app_id,
+                title=title,
+                content_factory=content_factory,
+                icon_name=icon_name,
+                initial_size=initial_size,
+                was_active=was_active
+            )
+
         if "settings" in clean_id or "preferences" in clean_id:
             from src.vitre_settings.window import create_settings_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-settings",
+            _wm_toggle(
+                wm_app_id="vitre-settings",
                 title=f"{_('Vitre Settings')} - {_('Control Center')}",
                 content_factory=lambda: create_settings_widget(start_tab="home"),
                 icon_name="settings",
@@ -2399,8 +2546,8 @@ class Desktop(QWidget):
             return True
         elif "terminal" in clean_id:
             from src.vitre_terminal.window import create_terminal_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-terminal",
+            _wm_toggle(
+                wm_app_id="vitre-terminal",
                 title=_("Terminal"),
                 content_factory=lambda: create_terminal_widget(),
                 icon_name="terminal",
@@ -2409,8 +2556,8 @@ class Desktop(QWidget):
             return True
         elif "files" in clean_id or "nautilus" in clean_id or "thunar" in clean_id or "file-manager" in clean_id:
             from src.vitre_files.window import create_files_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-files",
+            _wm_toggle(
+                wm_app_id="vitre-files",
                 title=_("Files"),
                 content_factory=lambda: create_files_widget(),
                 icon_name="folder",
@@ -2419,8 +2566,8 @@ class Desktop(QWidget):
             return True
         elif "store" in clean_id or "software" in clean_id:
             from src.vitre_store.window import create_store_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-store",
+            _wm_toggle(
+                wm_app_id="vitre-store",
                 title=_("Vitre Store"),
                 content_factory=lambda: create_store_widget(),
                 icon_name="store",
@@ -2429,8 +2576,8 @@ class Desktop(QWidget):
             return True
         elif "sysman" in clean_id or "taskmgr" in clean_id or "system-monitor" in clean_id:
             from src.vitre_sysman.window import create_sysman_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-sysman",
+            _wm_toggle(
+                wm_app_id="vitre-sysman",
                 title=_("System Manager"),
                 content_factory=lambda: create_sysman_widget(),
                 icon_name="sysman",
@@ -2439,8 +2586,8 @@ class Desktop(QWidget):
             return True
         elif "diskman" in clean_id or "disks" in clean_id or "disk-manager" in clean_id:
             from src.vitre_diskman.window import create_diskman_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-diskman",
+            _wm_toggle(
+                wm_app_id="vitre-diskman",
                 title=_("Disk Manager"),
                 content_factory=lambda: create_diskman_widget(),
                 icon_name="harddrive",
@@ -2449,8 +2596,8 @@ class Desktop(QWidget):
             return True
         elif "drivers" in clean_id or "driver" in clean_id:
             from src.vitre_drivers.window import create_drivers_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-drivers",
+            _wm_toggle(
+                wm_app_id="vitre-drivers",
                 title=_("Driver Manager"),
                 content_factory=lambda: create_drivers_widget(),
                 icon_name="driver",
@@ -2459,8 +2606,8 @@ class Desktop(QWidget):
             return True
         elif "photos" in clean_id or "image-viewer" in clean_id:
             from src.vitre_photos.window import create_photos_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-photos",
+            _wm_toggle(
+                wm_app_id="vitre-photos",
                 title=_("Photos"),
                 content_factory=lambda: create_photos_widget(),
                 icon_name="image",
@@ -2469,8 +2616,8 @@ class Desktop(QWidget):
             return True
         elif "notepad" in clean_id or "text-editor" in clean_id:
             from src.vitre_notepad.window import create_notepad_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-notepad",
+            _wm_toggle(
+                wm_app_id="vitre-notepad",
                 title=_("Notepad"),
                 content_factory=lambda: create_notepad_widget(),
                 icon_name="notepad",
@@ -2479,8 +2626,8 @@ class Desktop(QWidget):
             return True
         elif "calculator" in clean_id or "calc" in clean_id:
             from src.vitre_calculator.window import create_calculator_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-calculator",
+            _wm_toggle(
+                wm_app_id="vitre-calculator",
                 title=_("Calculator"),
                 content_factory=lambda: create_calculator_widget(),
                 icon_name="calculator",
@@ -2489,8 +2636,8 @@ class Desktop(QWidget):
             return True
         elif "clock" in clean_id or "saat" in clean_id or "alarm" in clean_id or "timer" in clean_id or "stopwatch" in clean_id:
             from src.vitre_clock.window import create_clock_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-clock",
+            _wm_toggle(
+                wm_app_id="vitre-clock",
                 title=_("Clock"),
                 content_factory=lambda: create_clock_widget(),
                 icon_name="clock",
@@ -2499,8 +2646,8 @@ class Desktop(QWidget):
             return True
         elif "mail" in clean_id or "email" in clean_id:
             from src.vitre_mail.window import create_mail_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-mail",
+            _wm_toggle(
+                wm_app_id="vitre-mail",
                 title=_("Mail"),
                 content_factory=lambda: create_mail_widget(),
                 icon_name="mail",
@@ -2509,8 +2656,8 @@ class Desktop(QWidget):
             return True
         elif "quickstart" in clean_id or "kilavuz" in clean_id or clean_id in ("help", "vitre-quickstart"):
             from src.vitre_quickstart.window import create_quickstart_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-quickstart",
+            _wm_toggle(
+                wm_app_id="vitre-quickstart",
                 title=_("Artan System Guide & Help"),
                 content_factory=lambda: create_quickstart_widget(),
                 icon_name="quickstart",
@@ -2519,8 +2666,8 @@ class Desktop(QWidget):
             return True
         elif "videos" in clean_id or "video-player" in clean_id:
             from src.vitre_videos.window import create_videos_widget
-            self.window_manager.toggle_app(
-                app_id="vitre-videos",
+            _wm_toggle(
+                wm_app_id="vitre-videos",
                 title=_("Videos"),
                 content_factory=lambda: create_videos_widget(),
                 icon_name="video",
@@ -2545,7 +2692,7 @@ class Desktop(QWidget):
                     existing_hud.switch_mode(target_mode)
                     existing_hud.show_hud()
                 else:
-                    hud = ScsaverHudBar(mode=target_mode)
+                    hud = ScsaverHudBar(mode=target_mode, parent=(self if self.isVisible() else None))
                     hud.show_hud()
             return True
         elif "archive" in clean_id or "file-roller" in clean_id:
@@ -2567,7 +2714,13 @@ class Desktop(QWidget):
                 icon_name="package",
                 initial_size=QSize(760, 580)
             )
-            return True
+        # 4. If top-level app in compositor
+        try:
+            from src.vitre_shell.services import toplevel_apps
+            if toplevel_apps.is_toplevel_app(app_id):
+                return toplevel_apps.toggle(app_id, was_active=was_active)
+        except Exception:
+            pass
         return False
 
     def _external_windows(self, fresh: bool = False) -> list:
@@ -3268,6 +3421,9 @@ class Desktop(QWidget):
             self.dock.setGeometry(dock_x, dock_y, dock_w, dock_h)
             self.dock.show()
             self.dock.raise_()
+            popup = getattr(self, "_dock_preview_popup", None)
+            if popup and popup.isVisible():
+                popup.raise_()
 
         # 4. Single Bottom Panel (if bottom mode active)
         if self.bottom_panel:

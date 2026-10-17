@@ -38,6 +38,25 @@ from src.vitre_shell.i18n import _
 RESIZE_MARGIN = 8
 
 
+def is_widget_valid(widget) -> bool:
+    """Safely checks if a QObject/QWidget instance still exists on the C++ side."""
+    if widget is None:
+        return False
+    try:
+        import shiboken6
+        if not shiboken6.isValid(widget):
+            return False
+    except Exception:
+        pass
+    try:
+        _ = widget.parent()
+        return True
+    except RuntimeError:
+        return False
+    except Exception:
+        return False
+
+
 class WindowState(Enum):
     NORMAL = "normal"
     MAXIMIZED = "maximized"
@@ -48,13 +67,22 @@ class WindowAnimationOverlay(QWidget):
     """
     Lightweight, frameless snapshot overlay for buttery-smooth 60 FPS
     minimize and un-minimize (restore) animations to/from the dock.
-    Draws a captured pixmap with rounded corners and opacity interpolation.
+    Draws a captured pixmap with rounded corners and opacity interpolation,
+    or falls back to a stylized acrylic window card if no snapshot exists.
     """
     finished = Signal()
 
-    def __init__(self, pixmap: QPixmap, parent: Optional[QWidget] = None):
+    def __init__(
+        self,
+        pixmap: Optional[QPixmap] = None,
+        parent: Optional[QWidget] = None,
+        title: str = "",
+        icon_name: str = "app"
+    ):
         super().__init__(parent)
         self.pixmap = pixmap
+        self.window_title = title
+        self.icon_name = icon_name
         self._opacity: float = 1.0
         self._anim_group: Optional[QParallelAnimationGroup] = None
         self._geom_anim: Optional[QPropertyAnimation] = None
@@ -84,7 +112,7 @@ class WindowAnimationOverlay(QWidget):
         end_rect: QRect,
         start_opacity: float,
         end_opacity: float,
-        duration: int = 220,
+        duration: int = 200,
         easing: QEasingCurve.Type = QEasingCurve.Type.OutCubic,
         on_finished: Optional[Callable[[], None]] = None
     ):
@@ -121,7 +149,7 @@ class WindowAnimationOverlay(QWidget):
         self._anim_group.start()
 
     def paintEvent(self, event):
-        if not self.pixmap or self.pixmap.isNull() or self.width() <= 0 or self.height() <= 0:
+        if self.width() <= 0 or self.height() <= 0:
             return
 
         painter = QPainter(self)
@@ -132,9 +160,18 @@ class WindowAnimationOverlay(QWidget):
         path = QPainterPath()
         r = min(14.0, max(2.0, self.height() * 0.03))
         path.addRoundedRect(QRectF(self.rect()), r, r)
-
         painter.setClipPath(path)
-        painter.drawPixmap(self.rect(), self.pixmap)
+
+        if self.pixmap and not self.pixmap.isNull():
+            painter.drawPixmap(self.rect(), self.pixmap)
+        else:
+            # Fallback stylized frosted acrylic window card
+            painter.fillRect(self.rect(), QColor(18, 24, 38, 230))
+            tb_h = min(40, max(12, int(self.height() * 0.15)))
+            painter.fillRect(QRect(0, 0, self.width(), tb_h), QColor(30, 41, 59, 240))
+            painter.setPen(QPen(QColor(56, 189, 248, 160), 1.5))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), r, r)
 
 
 class VitreTitleBar(QFrame):
@@ -1301,9 +1338,23 @@ class VitreWindowContainer(QWidget):
         parent = self.parentWidget()
         if parent:
             if hasattr(parent, "window_manager") and hasattr(parent.window_manager, "get_dock_app_rect"):
-                return parent.window_manager.get_dock_app_rect(self.app_id)
+                rect = parent.window_manager.get_dock_app_rect(self.app_id)
+                if rect and rect.isValid():
+                    return rect
+
+            # Search dock or bottom_panel for the exact app button
+            for host in (getattr(parent, "dock", None), getattr(parent, "bottom_panel", None)):
+                if host and hasattr(host, "app_buttons") and host.app_buttons:
+                    btn = host.app_buttons.get(self.app_id)
+                    if not btn and hasattr(self, "app_id"):
+                        clean = self.app_id.replace("vitre-", "").split()[0]
+                        btn = host.app_buttons.get(clean)
+                    if btn and is_widget_valid(btn) and btn.isVisible() and btn.width() > 0:
+                        btn_pos = btn.mapTo(parent, QPoint(0, 0))
+                        return QRect(btn_pos.x(), btn_pos.y(), btn.width(), btn.height())
+
             dock = getattr(parent, "dock", None)
-            if dock and dock.isVisible():
+            if dock and is_widget_valid(dock) and dock.isVisible():
                 dock_p = dock.mapTo(parent, QPoint(0, 0))
                 center_x = dock_p.x() + dock.width() // 2
                 center_y = dock_p.y() + dock.height() // 2
@@ -1429,6 +1480,8 @@ class VitreWindowContainer(QWidget):
         self._is_animating_geometry = True
         start_rect = self.geometry()
 
+        if hasattr(self, "shadow") and self.shadow:
+            self.shadow.setEnabled(False)
         self.titlebar.update_active_state(self._is_active)
 
         self._geom_anim = QPropertyAnimation(self, b"geometry", self)
@@ -1491,6 +1544,8 @@ class VitreWindowContainer(QWidget):
         self._is_animating_geometry = True
         start_rect = self.geometry()
 
+        if hasattr(self, "shadow") and self.shadow:
+            self.shadow.setEnabled(False)
         self.titlebar.update_active_state(self._is_active)
         self.titlebar._apply_style(is_maximized=False)
         self._apply_content_area_style(is_maximized=False)
@@ -1526,8 +1581,16 @@ class VitreWindowContainer(QWidget):
                 self._normal_geometry = self.geometry()
 
         try:
-            if self.isVisible() and self.width() > 0 and self.height() > 0:
-                self._cached_preview_pixmap = self.grab()
+            if self.width() > 0 and self.height() > 0:
+                pix = QPixmap(self.size())
+                pix.fill(Qt.transparent)
+                self.render(pix)
+                if not pix.isNull() and pix.width() > 0 and pix.height() > 0:
+                    self._cached_preview_pixmap = pix
+                else:
+                    pm = self.grab()
+                    if pm and not pm.isNull():
+                        self._cached_preview_pixmap = pm
         except Exception:
             pass
 
@@ -1544,10 +1607,7 @@ class VitreWindowContainer(QWidget):
         start_rect = self.geometry()
         target_rect = self.get_dock_target_rect()
 
-        should_anim = (
-            self._should_animate(animate)
-            and bool(self._cached_preview_pixmap and not self._cached_preview_pixmap.isNull())
-        )
+        should_anim = self._should_animate(animate)
 
         self.hide()
         self.state_changed.emit(self.window_state)
@@ -1555,7 +1615,12 @@ class VitreWindowContainer(QWidget):
         if should_anim:
             parent = self.parentWidget()
             if parent:
-                overlay = WindowAnimationOverlay(self._cached_preview_pixmap, parent=parent)
+                overlay = WindowAnimationOverlay(
+                    self._cached_preview_pixmap,
+                    parent=parent,
+                    title=self.title,
+                    icon_name=self.icon_name
+                )
                 self._current_overlay = overlay
                 overlay.animate(
                     start_rect=start_rect,
@@ -1583,10 +1648,7 @@ class VitreWindowContainer(QWidget):
             self.window_state = WindowState.NORMAL
             target_rect = getattr(self, "_normal_geometry", QRect(120, 80, 960, 620))
 
-        should_anim = (
-            self._should_animate(animate)
-            and bool(self._cached_preview_pixmap and not self._cached_preview_pixmap.isNull())
-        )
+        should_anim = self._should_animate(animate)
 
         if not should_anim:
             self.setGeometry(target_rect)
@@ -1618,6 +1680,16 @@ class VitreWindowContainer(QWidget):
             self.show()
             self.raise_()
             self.set_active(True)
+            parent = self.parentWidget()
+            wm = getattr(parent, "window_manager", None)
+            if wm:
+                wm.active_window = self
+                if hasattr(wm, "_mru_containers") and self in wm._mru_containers:
+                    wm._mru_containers.remove(self)
+                if hasattr(wm, "_mru_containers"):
+                    wm._mru_containers.insert(0, self)
+                if hasattr(wm, "active_window_changed"):
+                    wm.active_window_changed.emit(self.app_id)
             self.state_changed.emit(self.window_state)
             self.activated.emit()
             self._restore_child_dialogs()
@@ -1625,7 +1697,12 @@ class VitreWindowContainer(QWidget):
             self.update()
             self._focus_content()
 
-        overlay = WindowAnimationOverlay(self._cached_preview_pixmap, parent=parent)
+        overlay = WindowAnimationOverlay(
+            self._cached_preview_pixmap,
+            parent=parent,
+            title=self.title,
+            icon_name=self.icon_name
+        )
         self._current_overlay = overlay
         overlay.animate(
             start_rect=start_rect,
@@ -1807,9 +1884,9 @@ class VitreWindowContainer(QWidget):
         elif edge in (4, 8):
             self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeVerCursor))
         elif edge in (1 | 4, 2 | 8):
-            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeFDiagCursor))
-        elif edge in (2 | 4, 1 | 8):
             self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeBDiagCursor))
+        elif edge in (2 | 4, 1 | 8):
+            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeFDiagCursor))
         else:
             self.setCursor(cursor_service.cursor(Qt.CursorShape.ArrowCursor))
 
@@ -1856,7 +1933,7 @@ class VitreWindowContainer(QWidget):
         painter = QPainter(self)
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
-        is_max = (self.window_state == WindowState.MAXIMIZED)
+        is_max = (self.window_state == WindowState.MAXIMIZED) and not getattr(self, "_is_animating_geometry", False)
 
         if is_max:
             radius = 8 if self.y() > 0 else 0

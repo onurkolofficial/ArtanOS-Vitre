@@ -409,6 +409,16 @@ class GlassTitleBar(QFrame):
         self.btn_max.setToolTip(_("Restore") if is_max else _("Maximize"))
         self.btn_close.setToolTip(f"{_('Close')} (Alt+F4)")
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        win = self.window if not callable(self.window) else self.window()
+        if win and hasattr(win, "show_window_context_menu"):
+            win.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             wh = self.window.windowHandle()
@@ -419,6 +429,10 @@ class GlassTitleBar(QFrame):
             self._is_dragging = True
             self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self._window_start_pos = self.window.pos()
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.handle_titlebar_context_menu(gp)
             event.accept()
         else:
             super().mousePressEvent(event)
@@ -1648,15 +1662,15 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
         )
 
     def toggle_maximize(self):
-        if self.isMaximized() or self._is_custom_maximized:
-            self.showNormal()
-        else:
-            self.showMaximized()
+        FrostedGlassMixin._toggle_maximize(self)
+
+    def _toggle_maximize(self):
+        FrostedGlassMixin._toggle_maximize(self)
 
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange:
-            is_max = self.isMaximized() or bool(self.windowState() & Qt.WindowState.WindowMaximized)
+            is_max = self._frosted_is_maximized()
             self._is_custom_maximized = is_max
             if is_max:
                 self.title_bar.btn_max.setIcon(SvgIconHelper.fixed_icon("window_restore", "#e2e8f0", 12))
@@ -1668,6 +1682,7 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
                 self.title_bar.btn_max.setToolTip(_("Maximize"))
                 self.title_bar._apply_style(maximized=False)
                 self.central_widget._apply_style(active=self._is_active, maximized=False, blur_enabled=self._blur_enabled)
+            self._frosted_apply_margin()
             if not self.isMinimized():
                 if hasattr(self, "_frosted_sync_position"):
                     self._frosted_sync_position(force=True)
@@ -1738,88 +1753,4 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
             self._frosted_sync_position()
         self.update()
 
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            pos = event.pos()
-            edge = self._get_resize_edge(pos)
-            if edge != 0 and not self.isMaximized():
-                self._resizing = True
-                self._resize_edge = edge
-                self._drag_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-                event.accept()
-                return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        pos = event.pos()
-        if self._resizing and (event.buttons() & Qt.LeftButton):
-            curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            self._perform_resize(curr_pos)
-            event.accept()
-        else:
-            edge = self._get_resize_edge(pos)
-            self._update_cursor_for_edge(edge)
-            super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._resizing = False
-        self._drag_pos = None
-        self._update_cursor_for_edge(0)
-        super().mouseReleaseEvent(event)
-
-    def leaveEvent(self, event):
-        if not self._resizing:
-            self._update_cursor_for_edge(0)
-        super().leaveEvent(event)
-
-    def _get_resize_edge(self, pos: QPoint) -> int:
-        if self.isMaximized() or self._is_custom_maximized:
-            return 0
-        edge = 0
-        w, h = self.width(), self.height()
-        if pos.x() <= RESIZE_MARGIN:
-            edge |= 1  # Left
-        elif pos.x() >= w - RESIZE_MARGIN:
-            edge |= 2  # Right
-        if pos.y() <= RESIZE_MARGIN:
-            edge |= 4  # Top
-        elif pos.y() >= h - RESIZE_MARGIN:
-            edge |= 8  # Bottom
-        return edge
-
-    def _update_cursor_for_edge(self, edge: int):
-        if edge in (1, 2):
-            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeHorCursor))
-        elif edge in (4, 8):
-            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeVerCursor))
-        elif edge in (1 | 4, 2 | 8):
-            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeFDiagCursor))
-        elif edge in (2 | 4, 1 | 8):
-            self.setCursor(cursor_service.cursor(Qt.CursorShape.SizeBDiagCursor))
-        else:
-            self.setCursor(cursor_service.cursor(Qt.CursorShape.ArrowCursor))
-
-    def _perform_resize(self, global_pos: QPoint):
-        if not self._drag_pos:
-            return
-        dx = global_pos.x() - self._drag_pos.x()
-        dy = global_pos.y() - self._drag_pos.y()
-        self._drag_pos = global_pos
-
-        geo = self.geometry()
-        min_w, min_h = self.minimumWidth(), self.minimumHeight()
-
-        if self._resize_edge & 1:  # Left
-            new_w = max(min_w, geo.width() - dx)
-            geo.setLeft(geo.right() - new_w)
-        elif self._resize_edge & 2:  # Right
-            geo.setWidth(max(min_w, geo.width() + dx))
-
-        if self._resize_edge & 4:  # Top
-            new_h = max(min_h, geo.height() - dy)
-            geo.setTop(geo.bottom() - new_h)
-        elif self._resize_edge & 8:  # Bottom
-            geo.setHeight(max(min_h, geo.height() + dy))
-
-        self.setGeometry(geo)
 

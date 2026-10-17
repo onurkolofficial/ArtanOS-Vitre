@@ -350,6 +350,7 @@ struct arvit_view {
 	struct arvit_anim anim;
 	struct wlr_scene_buffer *scene_buffer;
 	bool blur_enabled;
+	bool is_preview;
 
 	struct {
 		uint64_t last_commit_ns;
@@ -443,6 +444,7 @@ struct arvit_view *move_lookup_token(struct arvit_server *server,
 	const char *token);
 void move_unbind_token(struct arvit_server *server, const char *token);
 bool move_begin(struct arvit_server *server, const char *token);
+bool resize_begin(struct arvit_server *server, const char *token, uint32_t edges);
 float arvit_output_scale(void);
 struct wlr_surface *view_surface(struct arvit_view *view);
 void view_activate(struct arvit_view *view, bool active);
@@ -451,6 +453,7 @@ void focus_layer(struct arvit_server *server, struct wlr_surface *surface);
 void focus_topmost(struct arvit_server *server);
 void view_set_position(struct arvit_view *view, int x, int y);
 bool view_is_desktop(struct arvit_view *view);
+bool is_preview_identifier(const char *s);
 /* Raises (mode 1 or 2) or drops back (mode 0) the shell's desktop surface
  * above the application views. Mode 1 hides the application windows for the
  * duration, mode 2 leaves them visible. */

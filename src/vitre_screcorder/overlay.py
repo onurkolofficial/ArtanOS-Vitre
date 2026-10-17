@@ -187,13 +187,24 @@ class AreaSelectionOverlay(QWidget):
             painter.drawText(badge_rect, Qt.AlignCenter, dim_text)
         else:
             # Subtle dimming when starting
-            painter.fillRect(self.rect(), QColor(0, 0, 0, 60))
+            painter.fillRect(self.rect(), QColor(0, 0, 0, 75))
 
-            # Centered helper prompt
-            font = QFont("Inter, sans-serif", 13, QFont.DemiBold)
+            # Centered helper prompt inside a frosted pill badge
+            font = QFont("Inter, -apple-system, sans-serif", 12, QFont.DemiBold)
             painter.setFont(font)
-            painter.setPen(QColor(255, 255, 255, 210))
-            hint_rect = QRect(0, 80, self.width(), 36)
-            painter.drawText(hint_rect, Qt.AlignCenter, _("Click and drag with right or left button to select area (ESC: Cancel)"))
+            hint_text = _("Click and drag with right or left button to select area (ESC: Cancel)")
+            fm = painter.fontMetrics()
+            pill_w = fm.horizontalAdvance(hint_text) + 36
+            pill_h = 36
+            pill_x = (self.width() - pill_w) // 2
+            pill_y = 75
+            pill_rect = QRect(pill_x, pill_y, pill_w, pill_h)
+
+            painter.setPen(QPen(QColor(56, 189, 248, 140), 1.0))
+            painter.setBrush(QBrush(QColor(15, 23, 42, 220)))
+            painter.drawRoundedRect(pill_rect, 10, 10)
+
+            painter.setPen(QColor(255, 255, 255))
+            painter.drawText(pill_rect, Qt.AlignCenter, hint_text)
 
         painter.end()

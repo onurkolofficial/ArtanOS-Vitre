@@ -19,7 +19,7 @@ import os
 import socket
 from typing import Optional, Tuple
 
-from PySide6.QtCore import Qt, QObject, QEvent
+from PySide6.QtCore import Qt, QObject, QEvent, QPoint
 
 TOKEN_ENV_VAR = "VITRE_WINDOW_TOKEN"
 
@@ -88,6 +88,28 @@ def begin_move() -> bool:
     if not tok:
         return False
     return _send(f"BEGINMOVE:{tok}\n") == "OK"
+
+
+def begin_resize(edges: int) -> bool:
+    """Asks the compositor to start an interactive resize on this window.
+    edges: bitmask (1=top, 2=bottom, 4=left, 8=right).
+    """
+    tok = token()
+    if not tok or not edges:
+        return False
+    return _send(f"BEGINRESIZE:{tok}:{int(edges)}\n") == "OK"
+
+
+def set_position(x: int, y: int) -> bool:
+    """Explicitly moves/positions this window on the compositor at (x, y)."""
+    global _last_position
+    tok = token()
+    if not tok:
+        return False
+    ok = _send(f"SETPOS:{tok}:{int(x)}:{int(y)}\n") == "OK"
+    if ok:
+        _last_position = (int(x), int(y))
+    return ok
 
 
 def position() -> Optional[Tuple[int, int]]:
@@ -266,11 +288,37 @@ def install_titlebar_drag(widget):
         return None
     controller = _DragController(widget)
 
+    def _trigger_context_menu(gp: QPoint):
+        win = _find_window(widget)
+        if win and hasattr(win, "show_window_context_menu"):
+            win.show_window_context_menu(gp)
+
+    widget.handle_titlebar_context_menu = _trigger_context_menu
+
     class _Filter(QObject):
         def eventFilter(self, obj, event):
             etype = event.type()
             if etype == QEvent.Type.MouseButtonPress:
-                if obj == widget and controller.handle_press(event):
+                if obj == widget:
+                    if event.button() == Qt.MouseButton.RightButton:
+                        gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+                        _trigger_context_menu(gp)
+                        return True
+                    if controller.handle_press(event):
+                        return True
+            elif etype == QEvent.Type.MouseButtonDblClick:
+                if obj == widget and event.button() == Qt.MouseButton.LeftButton:
+                    win = _find_window(widget)
+                    if win and hasattr(win, "_toggle_maximize"):
+                        win._toggle_maximize()
+                        return True
+                    elif win and hasattr(win, "toggle_maximize"):
+                        win.toggle_maximize()
+                        return True
+            elif etype == QEvent.Type.ContextMenu:
+                if obj == widget:
+                    gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+                    _trigger_context_menu(gp)
                     return True
             elif etype == QEvent.Type.MouseButtonRelease:
                 if controller.dragging:
@@ -294,8 +342,17 @@ def install_titlebar_drag(widget):
 
     original_press = widget.mousePressEvent
     original_release = widget.mouseReleaseEvent
+    original_dbl = getattr(widget, "mouseDoubleClickEvent", None)
 
     def press(event, _original=original_press):
+        if event.button() == Qt.MouseButton.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            _trigger_context_menu(gp)
+            try:
+                event.accept()
+            except Exception:
+                pass
+            return
         if controller.handle_press(event):
             try:
                 event.accept()
@@ -313,9 +370,30 @@ def install_titlebar_drag(widget):
             return
         _original(event)
 
+    def dbl(event, _original=original_dbl):
+        if event.button() == Qt.MouseButton.LeftButton:
+            w = _find_window(widget)
+            if w and hasattr(w, "_toggle_maximize"):
+                w._toggle_maximize()
+                try:
+                    event.accept()
+                except Exception:
+                    pass
+                return
+            elif w and hasattr(w, "toggle_maximize"):
+                w.toggle_maximize()
+                try:
+                    event.accept()
+                except Exception:
+                    pass
+                return
+        if _original:
+            _original(event)
+
     try:
         widget.mousePressEvent = press
         widget.mouseReleaseEvent = release
+        widget.mouseDoubleClickEvent = dbl
     except Exception:
         # Some Qt bindings refuse method shadowing; the event filter still
         # covers direct presses.

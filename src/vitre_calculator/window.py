@@ -485,10 +485,24 @@ class _CalculatorTitleBar(QWidget):
             }
         """)
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        win = self.window if not callable(self.window) else self.window()
+        if win and hasattr(win, "show_window_context_menu"):
+            win.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
     def mousePressEvent(self, e):
         # The drag is driven by the compositor: on Wayland QWidget.move() is a
         # no-op, so moving the window ourselves never worked.
         if e.button() == Qt.LeftButton:
+            e.accept()
+        elif e.button() == Qt.RightButton:
+            gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
+            self.handle_titlebar_context_menu(gp)
             e.accept()
         else:
             super().mousePressEvent(e)

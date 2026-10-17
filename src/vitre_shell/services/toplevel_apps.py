@@ -267,6 +267,12 @@ def launch(app_id: str, args: Optional[List[str]] = None) -> bool:
         logger.warning("toplevel: no entry point for %s", app_id)
         return False
 
+    try:
+        from src.vitre_shell.services.cursor_service import cursor_service
+        cursor_service.start_app_launch_animation(duration_ms=6000, app_name=app_id)
+    except Exception:
+        pass
+
     env = os.environ.copy()
     existing = env.get("PYTHONPATH", "")
     root = str(PROJECT_ROOT)
@@ -284,6 +290,11 @@ def launch(app_id: str, args: Optional[List[str]] = None) -> bool:
         return True
     except Exception as exc:
         logger.error("toplevel: failed to launch %s: %s", app_id, exc)
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            cursor_service.stop_app_launch_animation()
+        except Exception:
+            pass
         return False
 
 
@@ -297,10 +308,19 @@ def _bind_when_mapped(token: str, app_id: str, proc, timeout: float = 12.0) -> N
     import time
 
     def worker():
+        from src.vitre_shell.core.event_bus import bus
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+        except Exception:
+            cursor_service = None
+
         deadline = time.time() + timeout
         seen = {w.win_id for w in _safe_windows(app_id)}
         while time.time() < deadline:
             if proc.poll() is not None:
+                bus.emit("app_launch_failed", app_id)
+                if cursor_service:
+                    cursor_service.stop_app_launch_animation()
                 return
             current = _safe_windows(app_id)
             for w in current:
@@ -308,9 +328,17 @@ def _bind_when_mapped(token: str, app_id: str, proc, timeout: float = 12.0) -> N
                     if _bind_token(token, w.win_id):
                         logger.debug("toplevel: bound %s -> %s",
                                      token, w.win_id)
+                    bus.emit("window_opened", {"app_id": app_id, "win_id": w.win_id})
+                    bus.emit("toplevel_window_mapped", {"app_id": app_id, "win_id": w.win_id})
+                    if cursor_service:
+                        cursor_service.stop_app_launch_animation()
                     return
             seen = {w.win_id for w in current}
-            time.sleep(0.3)
+            time.sleep(0.2)
+
+        bus.emit("app_launch_timeout", app_id)
+        if cursor_service:
+            cursor_service.stop_app_launch_animation()
 
     threading.Thread(target=worker, daemon=True).start()
 
@@ -374,23 +402,51 @@ def close_all(app_id: str) -> int:
     return len(found)
 
 
-def toggle(app_id: str, args: Optional[List[str]] = None) -> bool:
-    """Dock/launcher behaviour: minimize if in front, restore if minimized,
-    otherwise start a new instance.
-
-    Mirrors the embedded path's toggle (manager.VitreWindowManager.toggle_app):
-    front window -> minimized -> restored -> new instance.
+def toggle(app_id: str, args: Optional[List[str]] = None, was_active: Optional[bool] = None) -> bool:
+    """Dock/launcher behaviour:
+    - 2 or more windows: cycle through them in order.
+    - 1 window: if active -> minimize; if in background/minimized -> activate.
+    - 0 windows: launch new instance.
     """
     found = windows(app_id)
     if found:
-        target = found[0]
-        try:
-            if getattr(target, "minimized", False):
-                return target.restore()
-            # Already focused: a second click minimizes it.
-            target.activate()
-            return target.minimize()
-        except Exception as exc:
-            logger.debug("toplevel: toggle failed for %s: %s", app_id, exc)
-            return True
+        if len(found) >= 2:
+            focused_idx = -1
+            for i, w in enumerate(found):
+                if getattr(w, "focused", False):
+                    focused_idx = i
+                    break
+            if was_active and focused_idx != -1:
+                next_target = found[(focused_idx + 1) % len(found)]
+            elif focused_idx != -1:
+                next_target = found[(focused_idx + 1) % len(found)]
+            else:
+                next_target = found[0]
+            try:
+                if getattr(next_target, "minimized", False):
+                    next_target.restore()
+                next_target.activate()
+                return True
+            except Exception as exc:
+                logger.debug("toplevel: cycle failed for %s: %s", app_id, exc)
+                return True
+        else:
+            target = found[0]
+            try:
+                if getattr(target, "minimized", False):
+                    target.restore()
+                    if hasattr(target, "activate"):
+                        target.activate()
+                    return True
+                else:
+                    all_ext = [w for w in windows("") if not getattr(w, "minimized", False)]
+                    is_only = (len(all_ext) <= 1)
+                    if was_active or getattr(target, "focused", False) or is_only or not hasattr(target, "focused"):
+                        return target.minimize()
+                    else:
+                        target.activate()
+                        return True
+            except Exception as exc:
+                logger.debug("toplevel: toggle failed for %s: %s", app_id, exc)
+                return True
     return launch(app_id, args)

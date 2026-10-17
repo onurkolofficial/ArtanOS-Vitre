@@ -200,16 +200,15 @@ class TestShellOverlayMode(unittest.TestCase):
         desktop.close()
 
     def test_peek_clears_the_backdrop_but_keeps_the_panels(self):
-        """The desktop surface is raised for a peek; leaving the wallpaper
-        painted would simply hide the windows being previewed."""
+        """The desktop surface is raised for a peek; wallpaper stays visible so the background never turns black."""
         desktop = self._desktop()
         desktop.resize(1024, 768)
         desktop.show()
         with patch.object(ExternalWindowsService, "set_shell_overlay",
                           return_value=True):
             desktop.push_shell_overlay("dock-preview", OVERLAY_PEEK)
-            self.assertFalse(desktop.wallpaper.isVisible())
-            self.assertFalse(desktop.shortcuts.isVisible())
+            self.assertTrue(desktop.wallpaper.isVisible())
+            self.assertTrue(desktop.shortcuts.isVisible())
             self.assertTrue(desktop.top_panel.isVisible())
             desktop.release_shell_overlay("dock-preview")
             self.assertTrue(desktop.wallpaper.isVisible())
@@ -235,6 +234,14 @@ class TestShellOverlayMode(unittest.TestCase):
 
 
 class TestDockFollowsTopLevelWindows(unittest.TestCase):
+
+    def _desktop(self):
+        from src.vitre_shell.main import Desktop
+        from src.vitre_shell.bridge import ServiceBridge
+        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.config import config
+        bridge = ServiceBridge()
+        return Desktop(bridge, Theme(config))
 
     def test_running_button_created_for_unpinned_app(self):
         from src.vitre_shell.components.dock import Dock
@@ -288,6 +295,62 @@ class TestDockFollowsTopLevelWindows(unittest.TestCase):
         self.assertEqual(len(popup._cards), 1)
         host.close()
         dock.deleteLater()
+
+    def test_external_window_toggle_windows_style(self):
+        """Single external window toggles between minimize and activate like Windows taskbar."""
+        desktop = self._desktop()
+        win = _window(app_id="vitre-notepad.desktop", title="Notepad - Artan Linux")
+        min_calls = []
+        act_calls = []
+        res_calls = []
+        win.minimize = lambda: min_calls.append(1) or True
+        win.activate = lambda: act_calls.append(1) or True
+        win.restore = lambda: res_calls.append(1) or True
+
+        with patch.object(desktop, "_external_windows", return_value=[win]):
+            # 1. First click: not active -> activates
+            desktop._toggle_external_window("vitre-notepad", was_active=False)
+            self.assertEqual(len(act_calls), 1)
+            self.assertEqual(len(min_calls), 0)
+
+            # 2. Second click: active -> minimizes
+            desktop._toggle_external_window("vitre-notepad", was_active=True)
+            self.assertEqual(len(min_calls), 1)
+
+            # 3. Third click: minimized -> restores and activates
+            win.minimized = True
+            desktop._toggle_external_window("vitre-notepad", was_active=False)
+            self.assertEqual(len(res_calls), 1)
+            self.assertEqual(len(act_calls), 2)
+
+        desktop.close()
+
+    def test_external_window_toggle_multi_window_cycling(self):
+        """Multiple external windows cycle in order on consecutive clicks when active."""
+        desktop = self._desktop()
+        win1 = ExternalWindowItem("0x1", "Doc 1", app_id="vitre-notepad.desktop")
+        win2 = ExternalWindowItem("0x2", "Doc 2", app_id="vitre-notepad.desktop")
+        act1, act2 = [], []
+        win1.activate = lambda: act1.append(1) or True
+        win2.activate = lambda: act2.append(1) or True
+
+        with patch.object(desktop, "_external_windows", return_value=[win1, win2]):
+            # 1st click (not active) -> activates first window (win1)
+            desktop._toggle_external_window("vitre-notepad", was_active=False)
+            self.assertEqual(len(act1), 1)
+            self.assertEqual(len(act2), 0)
+
+            # 2nd click (active) -> cycles to next window (win2)
+            desktop._toggle_external_window("vitre-notepad", was_active=True)
+            self.assertEqual(len(act1), 1)
+            self.assertEqual(len(act2), 1)
+
+            # 3rd click (active) -> cycles back to first window (win1)
+            desktop._toggle_external_window("vitre-notepad", was_active=True)
+            self.assertEqual(len(act1), 2)
+            self.assertEqual(len(act2), 1)
+
+        desktop.close()
 
 
 if __name__ == "__main__":

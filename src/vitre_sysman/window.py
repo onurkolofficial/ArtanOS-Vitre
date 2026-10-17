@@ -655,9 +655,22 @@ class _SysmanStandaloneTitleBar(QFrame):
     def _on_icon_theme_changed(self, *args):
         self._refresh_icon()
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.window and hasattr(self.window, "show_window_context_menu"):
+            self.window.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
             self._drag_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            event.accept()
+        elif event.button() == Qt.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.handle_titlebar_context_menu(gp)
             event.accept()
         else:
             super().mousePressEvent(event)
@@ -721,18 +734,9 @@ class VitreSysmanWindow(FrostedGlassMixin, QMainWindow):
         install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _toggle_maximize(self):
-        try:
-            if self._is_maximized:
-                self.showNormal()
-                if not self._normal_geometry.isNull():
-                    self.setGeometry(self._normal_geometry)
-                self._is_maximized = False
-            else:
-                self._normal_geometry = self.geometry()
-                self.showMaximized()
-                self._is_maximized = True
-        except Exception:
-            pass
+        FrostedGlassMixin._toggle_maximize(self)
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "set_maximized"):
+            self.titlebar.set_maximized(self._frosted_is_maximized())
 
 
     def showEvent(self, event):

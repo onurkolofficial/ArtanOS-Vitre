@@ -560,11 +560,25 @@ class _DiskmanStandaloneTitleBar(QFrame):
 
         self._drag_pos = None
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.window and hasattr(self.window, "show_window_context_menu"):
+            self.window.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
             self._drag_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             event.accept()
-        super().mousePressEvent(event)
+        elif event.button() == Qt.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.handle_titlebar_context_menu(gp)
+            event.accept()
+        else:
+            super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
         if self._drag_pos is not None and (event.buttons() & Qt.LeftButton):
@@ -617,15 +631,9 @@ class VitreDiskmanWindow(FrostedGlassMixin, QMainWindow):
         install_titlebar_drag(getattr(self, "titlebar", None))
 
     def _toggle_maximize(self):
-        if self._is_maximized:
-            self.showNormal()
-            if not self._normal_geometry.isNull():
-                self.setGeometry(self._normal_geometry)
-            self._is_maximized = False
-        else:
-            self._normal_geometry = self.geometry()
-            self.showMaximized()
-            self._is_maximized = True
+        FrostedGlassMixin._toggle_maximize(self)
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "set_maximized"):
+            self.titlebar.set_maximized(self._frosted_is_maximized())
 
 
     def showEvent(self, event):

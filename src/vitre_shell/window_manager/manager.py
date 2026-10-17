@@ -302,6 +302,24 @@ class VitreWindowManager(QObject):
         if hasattr(self.desktop, "raise_notifications"):
             self.desktop.raise_notifications()
 
+        # Keep dock preview popup on top of windows if visible
+        popup = getattr(self.desktop, "_dock_preview_popup", None)
+        if popup and popup.isVisible():
+            popup.raise_()
+
+    def get_dock_app_rect(self, app_id: str) -> Optional[QRect]:
+        desktop = getattr(self, "desktop", None)
+        if not desktop:
+            return None
+        clean_id = (app_id or "").replace("vitre-", "").split()[0]
+        for host in (getattr(desktop, "dock", None), getattr(desktop, "bottom_panel", None)):
+            if host and hasattr(host, "app_buttons") and host.app_buttons:
+                btn = host.app_buttons.get(app_id) or host.app_buttons.get(clean_id)
+                if btn and hasattr(btn, "isVisible") and btn.isVisible() and btn.width() > 0:
+                    btn_pos = btn.mapTo(desktop, QPoint(0, 0))
+                    return QRect(btn_pos.x(), btn_pos.y(), btn.width(), btn.height())
+        return None
+
     def clear_active_focus(self):
         """Clears active focus from all windows when clicking desktop wallpaper or empty area."""
         for win in self.containers:
@@ -560,7 +578,8 @@ class VitreWindowManager(QObject):
         title: str,
         content_factory: Callable[[], QWidget],
         icon_name: str = "app",
-        initial_size: QSize = QSize(960, 620)
+        initial_size: QSize = QSize(960, 620),
+        was_active: Optional[bool] = None
     ):
         """
         Toggles or cycles application window(s) when clicking dock icon:
@@ -573,23 +592,60 @@ class VitreWindowManager(QObject):
             self.open_app(app_id, title, content_factory, icon_name, initial_size)
             return
 
+        if was_active is None:
+            if hasattr(self.desktop, "_is_app_active"):
+                was_active = self.desktop._is_app_active(app_id)
+            else:
+                was_active = (self.active_window in app_windows_current)
+
         if len(app_windows_current) == 1:
             container = app_windows_current[0]
-            if container == self.active_window and container.window_state != WindowState.MINIMIZED:
-                self.minimize_app(container)
-            else:
+            is_min = (container.window_state == WindowState.MINIMIZED) or container.isHidden()
+            if is_min:
                 self.activate_window(container)
-        else:
-            if self.active_window in app_windows_current:
-                idx = app_windows_current.index(self.active_window)
-                next_win = app_windows_current[(idx + 1) % len(app_windows_current)]
-                self.activate_window(next_win)
+                if hasattr(self.desktop, "_set_app_active"):
+                    self.desktop._set_app_active(app_id, True)
+            elif was_active is False:
+                self.activate_window(container)
+                if hasattr(self.desktop, "_set_app_active"):
+                    self.desktop._set_app_active(app_id, True)
+            elif was_active is True or (container == self.active_window):
+                self.minimize_app(container)
+                if hasattr(self.desktop, "_set_app_active"):
+                    self.desktop._set_app_active(app_id, False)
             else:
-                for win in reversed(app_windows_current):
-                    if win.window_state != WindowState.MINIMIZED:
-                        self.activate_window(win)
-                        return
-                self.activate_window(app_windows_current[-1])
+                clean_id = (app_id or "").strip().lower()
+                last_act = getattr(self.desktop, "_last_active_app_id", None) if hasattr(self, "desktop") else None
+                matches_last = bool(last_act and (clean_id in last_act.lower() or last_act.lower() in clean_id))
+                all_visible = [c for c in self.containers if c.window_state != WindowState.MINIMIZED and not c.isHidden()]
+                is_only_visible = (len(all_visible) <= 1)
+
+                if (container == self.active_window) or matches_last or is_only_visible:
+                    self.minimize_app(container)
+                    if hasattr(self.desktop, "_set_app_active"):
+                        self.desktop._set_app_active(app_id, False)
+                else:
+                    self.activate_window(container)
+                    if hasattr(self.desktop, "_set_app_active"):
+                        self.desktop._set_app_active(app_id, True)
+        else:
+            if not hasattr(self, "_cycle_indices"):
+                self._cycle_indices = {}
+
+            if self.active_window in app_windows_current:
+                curr_idx = app_windows_current.index(self.active_window)
+                next_idx = (curr_idx + 1) % len(app_windows_current)
+            elif was_active:
+                curr_idx = self._cycle_indices.get(app_id, 0)
+                next_idx = (curr_idx + 1) % len(app_windows_current)
+            else:
+                next_idx = 0
+
+            self._cycle_indices[app_id] = next_idx
+            next_win = app_windows_current[next_idx]
+            self.activate_window(next_win)
+            if hasattr(self.desktop, "_set_app_active"):
+                self.desktop._set_app_active(app_id, True)
 
     def close_app(self, app_id_or_instance_id: str, workspace: Optional[int] = None):
         """Closes all matching windows for an app_id or a specific instance_id, optionally filtered by workspace."""

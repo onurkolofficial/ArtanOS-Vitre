@@ -120,3 +120,49 @@ bool move_begin(struct arvit_server *server, const char *token) {
 		(void *)view);
 	return true;
 }
+
+bool resize_begin(struct arvit_server *server, const char *token, uint32_t edges) {
+	struct arvit_view *view = move_lookup_token(server, token);
+	if (!view || !view->mapped || !view->tree) {
+		wlr_log(WLR_ERROR, "resize: no live window for token '%s'",
+			token ? token : "(null)");
+		return false;
+	}
+	if (view_is_desktop(view)) {
+		return false;
+	}
+
+	struct wlr_surface *focused = server->seat
+		? server->seat->pointer_state.focused_surface : NULL;
+	if (!focused ||
+			wlr_surface_get_root_surface(focused) != view_surface(view)) {
+		wlr_log(WLR_ERROR,
+			"resize: pointer is not over the window (token '%s')", token);
+		return false;
+	}
+
+	focus_view(view, view_surface(view));
+
+	if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel) {
+		double sx = 0, sy = 0;
+		double lx = server->cursor ? server->cursor->x : 0;
+		double ly = server->cursor ? server->cursor->y : 0;
+		struct wlr_surface *hit = wlr_xdg_surface_surface_at(
+			view->xdg_toplevel->base, lx - view->x, ly - view->y,
+			&sx, &sy);
+		if (!hit) {
+			wlr_log(WLR_ERROR, "resize: pointer left the window surface");
+			return false;
+		}
+	}
+
+	begin_interactive(view, ARVIT_CURSOR_RESIZE, edges);
+	if (server->cursor_mode != ARVIT_CURSOR_RESIZE) {
+		wlr_log(WLR_ERROR, "resize: interactive grab refused");
+		return false;
+	}
+
+	wlr_log(WLR_INFO, "resize: interactive resize started for %p (edges %u)",
+		(void *)view, edges);
+	return true;
+}

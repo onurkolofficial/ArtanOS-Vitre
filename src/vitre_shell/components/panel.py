@@ -1,6 +1,7 @@
 """
 Top Panel and Panel Bar Widgets for Vitre Desktop Environment.
 """
+import json
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
@@ -1022,6 +1023,9 @@ class Panel(QFrame):
             layout.addWidget(self.clock)
         else:
             self.dock_container = QWidget(self)
+            self.dock_container.setAcceptDrops(True)
+            self.dock_container.installEventFilter(self)
+            self.setAcceptDrops(True)
             self.dock_layout = QHBoxLayout(self.dock_container)
             self.dock_layout.setContentsMargins(0, 0, 0, 0)
             self.dock_layout.setSpacing(6)
@@ -1208,10 +1212,10 @@ class Panel(QFrame):
         btn = DockAppButton(app, self.theme, self)
         if icon_h is not None:
             btn.setFixedSize(icon_h, icon_h)
-        btn.clicked.connect(lambda _=False, e=app.get("exec", ""): self._on_app_clicked(e))
+        btn.clicked.connect(lambda _=False, b=btn, a=app: self._on_app_clicked(a.get("exec", ""), a.get("id", ""), button=b))
         return btn
 
-    def _on_app_clicked(self, exec_name: str):
+    def _on_app_clicked(self, exec_name: str, app_id: str = "", button=None):
         # Dismiss any dock preview popup immediately on app launch or activation
         desktop = self.window()
         try:
@@ -1233,13 +1237,20 @@ class Panel(QFrame):
                         pass
 
         base_exec = exec_name.split()[0] if exec_name else exec_name
+        lookup_candidates = [c for c in (base_exec, exec_name, app_id) if c]
+
+        was_active = getattr(button, "_is_active_at_press", None) if button else None
+
         if desktop and hasattr(desktop, "toggle_embedded_app"):
-            if desktop.toggle_embedded_app(base_exec):
-                return
-            if desktop.toggle_embedded_app(exec_name):
-                return
-        if desktop and hasattr(desktop, "bridge"):
-            desktop.bridge.launch_app(exec_name)
+            for cand in lookup_candidates:
+                if desktop.toggle_embedded_app(cand, was_active=was_active):
+                    return
+
+        target_launch = exec_name or app_id
+        if desktop and hasattr(desktop, "bridge") and desktop.bridge and hasattr(desktop.bridge, "launch_app"):
+            desktop.bridge.launch_app(target_launch)
+        elif desktop and hasattr(desktop, "open_embedded_app"):
+            desktop.open_embedded_app(target_launch)
 
     def _pinned_ids(self):
         try:
@@ -1348,6 +1359,118 @@ class Panel(QFrame):
                     self._remove_button(btn.app.get("id", ""))
             except Exception:
                 continue
+
+    def eventFilter(self, watched, event):
+        if hasattr(self, "dock_container") and watched is getattr(self, "dock_container", None):
+            t = event.type()
+            if t == QEvent.DragEnter:
+                self.dragEnterEvent(event)
+                return True
+            elif t == QEvent.DragMove:
+                self.dragMoveEvent(event)
+                return True
+            elif t == QEvent.Drop:
+                self.dropEvent(event)
+                return True
+        return super().eventFilter(watched, event)
+
+    def _pos_in_container(self, event) -> QPoint:
+        if not hasattr(self, "dock_container"):
+            return QPoint(0, 0)
+        if hasattr(event, "globalPosition"):
+            g_pos = event.globalPosition().toPoint()
+        elif hasattr(event, "globalPos"):
+            g_pos = event.globalPos()
+        else:
+            g_pos = self.mapToGlobal(event.pos())
+        return self.dock_container.mapFromGlobal(g_pos)
+
+    def dragEnterEvent(self, event):
+        if hasattr(self, "dock_layout") and event.mimeData().hasFormat("application/x-vitre-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if hasattr(self, "dock_layout") and event.mimeData().hasFormat("application/x-vitre-shortcut"):
+            raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            app_id = app_info.get("id", "")
+            if app_id:
+                pos_in_c = self._pos_in_container(event)
+                self.reorder_app_button(app_id, pos_in_c.x())
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if hasattr(self, "dock_layout") and event.mimeData().hasFormat("application/x-vitre-shortcut"):
+            raw = event.mimeData().data("application/x-vitre-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            app_id = app_info.get("id", "")
+            if app_id:
+                pos_in_c = self._pos_in_container(event)
+                self.reorder_app_button(app_id, pos_in_c.x())
+                self._save_dock_order()
+            event.acceptProposedAction()
+            return
+        super().dropEvent(event)
+
+    def reorder_app_button(self, app_id: str, drop_x: int):
+        if not hasattr(self, "app_buttons") or not hasattr(self, "dock_layout"):
+            return
+        dragged_btn = self.app_buttons.get(app_id)
+        if not dragged_btn:
+            dragged_btn = self._find_button(app_id)
+        if not dragged_btn:
+            return
+
+        lay = self.dock_layout
+        count = lay.count()
+        if count <= 1:
+            return
+
+        current_idx = lay.indexOf(dragged_btn)
+        if current_idx == -1:
+            return
+
+        btn_w = dragged_btn.width() if dragged_btn.width() > 0 else 42
+        spacing = lay.spacing() if lay.spacing() >= 0 else 6
+        slot_w = max(1, btn_w + spacing)
+
+        target_idx = int((drop_x + (spacing / 2.0)) // slot_w)
+        target_idx = max(0, min(count - 1, target_idx))
+
+        if current_idx != target_idx:
+            lay.removeWidget(dragged_btn)
+            lay.insertWidget(target_idx, dragged_btn)
+
+    def _save_dock_order(self):
+        if not hasattr(self, "dock_layout"):
+            return
+        lay = self.dock_layout
+        new_pinned = []
+        for i in range(lay.count()):
+            item = lay.itemAt(i)
+            w = item.widget() if item else None
+            if hasattr(w, "app"):
+                if getattr(w, "_transient", False):
+                    continue
+                app_id = w.app.get("id", "")
+                if app_id:
+                    new_pinned.append(app_id)
+        if hasattr(self.theme, "config"):
+            self.theme.config.set("dock.pinnedApps", new_pinned)
+            try:
+                self.theme.config.save()
+            except Exception:
+                pass
 
     def _power_menu(self):
         desktop = self.window()

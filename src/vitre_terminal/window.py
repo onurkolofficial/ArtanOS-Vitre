@@ -51,11 +51,24 @@ class TerminalTitleBar(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08);")
 
+    def handle_titlebar_context_menu(self, global_pos: QPoint):
+        if self.window and hasattr(self.window, "show_window_context_menu"):
+            self.window.show_window_context_menu(global_pos)
+
+    def contextMenuEvent(self, event):
+        gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
+        self.handle_titlebar_context_menu(gp)
+        event.accept()
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
             self._is_dragging = True
             self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self._window_start_pos = self.window.pos()
+            event.accept()
+        elif event.button() == Qt.MouseButton.RightButton:
+            gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            self.handle_titlebar_context_menu(gp)
             event.accept()
         else:
             super().mousePressEvent(event)
@@ -456,15 +469,13 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
     # --------------------------------------------------------------------------- #
     def _toggle_maximize(self):
         """Toggles window maximized / restored state using native window manager states."""
-        if self.isMaximized() or self._is_maximized:
-            self.showNormal()
-        else:
-            self.showMaximized()
+        FrostedGlassMixin._toggle_maximize(self)
+        self._apply_theme_style()
 
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange:
-            is_max = self.isMaximized() or bool(self.windowState() & Qt.WindowState.WindowMaximized)
+            is_max = self._frosted_is_maximized()
             self._is_maximized = is_max
             if is_max:
                 self.max_btn.setIcon(IconHelper.icon("window_restore", "#e2e8f0", 12))
@@ -485,82 +496,6 @@ class TerminalWindow(FrostedGlassMixin, QMainWindow):
                     term.blink_timer.stop()
                     term.cursor_state = False
                 term.update()
-
-    def mousePressEvent(self, event: QMouseEvent):
-        if event.button() == Qt.MouseButton.LeftButton:
-            pos = event.pos()
-            edge = self._get_resize_edge(pos)
-            if edge != 0:
-                self._resizing = True
-                self._resize_edge = edge
-                self._drag_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            elif self.titlebar.geometry().contains(pos):
-                self.start_window_drag(event)
-
-    def mouseMoveEvent(self, event: QMouseEvent):
-        pos = event.pos()
-        if self._resizing:
-            curr_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-            self._perform_resize(curr_pos)
-        else:
-            edge = self._get_resize_edge(pos)
-            self._update_cursor_for_edge(edge)
-
-    def mouseReleaseEvent(self, event: QMouseEvent):
-        self._resizing = False
-        self._drag_pos = None
-        self.setCursor(Qt.CursorShape.ArrowCursor)
-
-    def _get_resize_edge(self, pos: QPoint) -> int:
-        if self._is_maximized:
-            return 0
-        edge = 0
-        w, h = self.width(), self.height()
-        if pos.x() <= RESIZE_MARGIN:
-            edge |= 1  # Left
-        elif pos.x() >= w - RESIZE_MARGIN:
-            edge |= 2  # Right
-        if pos.y() <= RESIZE_MARGIN:
-            edge |= 4  # Top
-        elif pos.y() >= h - RESIZE_MARGIN:
-            edge |= 8  # Bottom
-        return edge
-
-    def _update_cursor_for_edge(self, edge: int):
-        if edge in (1, 2):
-            self.setCursor(Qt.CursorShape.SizeHorCursor)
-        elif edge in (4, 8):
-            self.setCursor(Qt.CursorShape.SizeVerCursor)
-        elif edge in (1 | 4, 2 | 8):
-            self.setCursor(Qt.CursorShape.SizeFDiagCursor)
-        elif edge in (2 | 4, 1 | 8):
-            self.setCursor(Qt.CursorShape.SizeBDiagCursor)
-        else:
-            self.setCursor(Qt.CursorShape.ArrowCursor)
-
-    def _perform_resize(self, global_pos: QPoint):
-        if not self._drag_pos:
-            return
-        dx = global_pos.x() - self._drag_pos.x()
-        dy = global_pos.y() - self._drag_pos.y()
-        self._drag_pos = global_pos
-
-        geo = self.geometry()
-        min_w, min_h = self.minimumWidth(), self.minimumHeight()
-
-        if self._resize_edge & 1:  # Left
-            new_w = max(min_w, geo.width() - dx)
-            geo.setLeft(geo.right() - new_w)
-        elif self._resize_edge & 2:  # Right
-            geo.setWidth(max(min_w, geo.width() + dx))
-
-        if self._resize_edge & 4:  # Top
-            new_h = max(min_h, geo.height() - dy)
-            geo.setTop(geo.bottom() - new_h)
-        elif self._resize_edge & 8:  # Bottom
-            geo.setHeight(max(min_h, geo.height() + dy))
-
-        self.setGeometry(geo)
 
 def create_terminal_widget(initial_dir: str = "", start_command: str = "") -> QWidget:
     """Creates an embeddable VitreTabView terminal widget for VitreWindowContainer."""
