@@ -13,16 +13,16 @@ from typing import Optional, List
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
     QStackedWidget, QMenu, QApplication, QMessageBox, QSizePolicy, QPushButton,
-    QDialog,
+    QDialog, QLineEdit,
 )
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal, QMimeData
 from PySide6.QtGui import QKeySequence, QAction, QShortcut, QCursor, QMouseEvent, QPainter, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 from src.vitre_shell.services.auth_service import is_running_as_admin
 from src.vitre_files.file_model import FileSystemService, FileInfo, ViewMode, SortField, SortOrder, IconSize
@@ -47,7 +47,7 @@ class FilesContentWidget(QWidget):
         if self.theme is None:
             try:
                 from src.vitre_shell.core.config import config
-                from src.vitre_shell.theme import Theme
+                from src.vitre_shell.core.theme import Theme
                 self.theme = Theme(config)
             except Exception:
                 pass
@@ -94,7 +94,7 @@ class FilesContentWidget(QWidget):
 
         # Subscribe to language changes for dynamic retranslation
         try:
-            from src.vitre_shell.i18n import subscribe
+            from src.vitre_shell.core.i18n import subscribe
             subscribe(self.retranslate_ui)
         except Exception:
             pass
@@ -1082,11 +1082,11 @@ class FilesContentWidget(QWidget):
             return
         try:
             from src.vitre_archive.integration import quick_extract_here, is_archive_password_protected
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog, VitrePasswordDialog
             from src.vitre_archive.engine import is_password_error
 
             if password is None and is_archive_password_protected(paths[0]):
-                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
                                                            _("Archive password:"))
                 if not ok or not pwd:
                     return
@@ -1099,19 +1099,19 @@ class FilesContentWidget(QWidget):
                 if self.service:
                     self.service.refresh()
                 if dest is not None:
-                    QVitreArchiveMessageBox.information(
+                    VitreArchiveMessageBox.information(
                         self.window() or self, _("Archive Manager"),
                         _("Extracted to: {p}").format(p=dest)
                     )
 
             def on_fail(err_msg: str):
                 if is_password_error(err_msg):
-                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                    pwd, ok = VitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
                                                                _("Archive password:"))
                     if ok and pwd:
                         self._action_extract_here(password=pwd)
                         return
-                QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), err_msg)
+                VitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), err_msg)
 
             ArchiveProgressDialog.run_task(
                 parent=self.window() or self,
@@ -1123,8 +1123,8 @@ class FilesContentWidget(QWidget):
                 on_fail=on_fail,
             )
         except Exception as e:
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox
+            VitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
 
     def _action_extract_to_folder(self, password: Optional[str] = None):
         paths = self._archive_selection()
@@ -1132,11 +1132,11 @@ class FilesContentWidget(QWidget):
             return
         try:
             from src.vitre_archive.integration import quick_extract_to_folder, is_archive_password_protected
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog, VitrePasswordDialog
             from src.vitre_archive.engine import is_password_error
 
             if password is None and is_archive_password_protected(paths[0]):
-                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
                                                            _("Archive password:"))
                 if not ok or not pwd:
                     return
@@ -1149,19 +1149,19 @@ class FilesContentWidget(QWidget):
                 if self.service:
                     self.service.refresh()
                 if dest is not None:
-                    QVitreArchiveMessageBox.information(
+                    VitreArchiveMessageBox.information(
                         self.window() or self, _("Archive Manager"),
                         _("Extracted to: {p}").format(p=dest)
                     )
 
             def on_fail(err_msg: str):
                 if is_password_error(err_msg):
-                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
+                    pwd, ok = VitrePasswordDialog.getPassword(self.window() or self, _("Password Required"),
                                                                _("Archive password:"))
                     if ok and pwd:
                         self._action_extract_to_folder(password=pwd)
                         return
-                QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), err_msg)
+                VitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), err_msg)
 
             ArchiveProgressDialog.run_task(
                 parent=self.window() or self,
@@ -1173,12 +1173,12 @@ class FilesContentWidget(QWidget):
                 on_fail=on_fail,
             )
         except Exception as e:
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox
+            VitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
 
     def _action_compress(self, fmt: str):
         from src.vitre_archive.integration import is_archive_file, quick_compress
-        from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog
+        from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog
         paths = [p for p in self._archive_selection() if not is_archive_file(p)]
         if not paths:
             return
@@ -1190,7 +1190,7 @@ class FilesContentWidget(QWidget):
                 if self.service:
                     self.service.refresh()
                 if dest is not None:
-                    QVitreArchiveMessageBox.information(
+                    VitreArchiveMessageBox.information(
                         self.window() or self, _("Archive Manager"),
                         _("Archive created: {p}").format(p=dest)
                     )
@@ -1204,8 +1204,8 @@ class FilesContentWidget(QWidget):
                 on_done=on_done,
             )
         except Exception as e:
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox
+            VitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
 
     def _action_compress_zip(self):
         self._action_compress("zip")
@@ -1223,7 +1223,7 @@ class FilesContentWidget(QWidget):
             if not paths:
                 launch_manager()
                 return
-            from src.vitre_archive.dialogs import NewArchiveDialog, QVitreArchiveMessageBox, ArchiveProgressDialog
+            from src.vitre_archive.dialogs import NewArchiveDialog, VitreArchiveMessageBox, ArchiveProgressDialog
             from src.vitre_archive.engine import create_archive
             from PySide6.QtWidgets import QDialog
             dlg = NewArchiveDialog(paths, self.window() or self)
@@ -1241,7 +1241,7 @@ class FilesContentWidget(QWidget):
             def on_done(res):
                 if self.service:
                     self.service.refresh()
-                QVitreArchiveMessageBox.information(
+                VitreArchiveMessageBox.information(
                     self.window() or self, _("Archive Manager"),
                     _("Archive created: {p}").format(p=dest)
                 )
@@ -1255,17 +1255,17 @@ class FilesContentWidget(QWidget):
                 on_done=on_done,
             )
         except Exception as e:
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-            QVitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox
+            VitreArchiveMessageBox.warning(self.window() or self, _("Archive Manager"), f"{e}")
 
     def contextMenuEvent(self, event):
         gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
         self.show_context_menu(gp)
         event.accept()
 
-    def create_context_menu(self) -> QVitreMenu:
-        """Builds and returns the configured QVitreMenu for the current selection."""
-        menu = QVitreMenu(theme=self.theme, parent=self)
+    def create_context_menu(self) -> VitreMenu:
+        """Builds and returns the configured VitreMenu for the current selection."""
+        menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
         is_in_trash = self._is_in_trash()
@@ -1667,7 +1667,7 @@ class VitreFilesWindow(FrostedGlassMixin, QMainWindow):
         self.central_container.setObjectName("filesCentralContainer")
         self.central_container.setStyleSheet("QWidget#filesCentralContainer { background: transparent; }")
         self.setCentralWidget(self.central_container)
-        # Shared QVitre frosted backdrop (paintEvent comes from the mixin).
+        # Shared Vitre frosted backdrop (paintEvent comes from the mixin).
         self.init_frosted_glass()
 
         self.root_layout = QVBoxLayout(self.central_container)
@@ -1759,7 +1759,7 @@ class VitreFilesWindow(FrostedGlassMixin, QMainWindow):
         self.retranslate_ui()
 
         try:
-            from src.vitre_shell.i18n import subscribe
+            from src.vitre_shell.core.i18n import subscribe
             subscribe(self.retranslate_ui)
         except Exception:
             pass
@@ -1825,7 +1825,7 @@ class VitreFilesWindow(FrostedGlassMixin, QMainWindow):
 
     def _frosted_palette(self):
         # Files keeps its own header styling, but the backdrop matches the
-        # embedded QVitre window so both look like the same desktop.
+        # embedded Vitre window so both look like the same desktop.
         return super()._frosted_palette()
 
     def _frosted_global_pos(self):

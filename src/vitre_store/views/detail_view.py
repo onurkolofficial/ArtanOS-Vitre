@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QSize, QUrl
 from PySide6.QtGui import QColor, QCursor, QDesktopServices
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_store.models import AppItem
 
 

@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QColor, QAction
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 
@@ -239,8 +239,8 @@ class DriverListView(QWidget):
         if row < 0 or row >= len(self._entries):
             return
         e = self._entries[row]
-        from src.vitre_ui.menu import QVitreMenu
-        menu = QVitreMenu(theme=self.theme, parent=self.table)
+        from src.vitre_ui.controls.menu import VitreMenu
+        menu = VitreMenu(theme=self.theme, parent=self.table)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
         # Details
         menu.add_action(_("Details"), lambda: self.details_requested.emit(e.id), icon_name="info")

@@ -6,7 +6,7 @@ Displays line/column numbers, word/character count, encoding, and zoom percentag
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_shell.services.cursor_service import cursor_service
 
 

@@ -7,7 +7,7 @@ import sys
 from PySide6.QtWidgets import QApplication
 from src.vitre_shell.core.config import config
 from src.vitre_shell.theme import Theme
-from src.vitre_shell.lock_screen import LockScreenOverlay
+from src.vitre_shell.views.lock_screen import LockScreenOverlay
 
 app = QApplication(sys.argv)
 theme = Theme(config)

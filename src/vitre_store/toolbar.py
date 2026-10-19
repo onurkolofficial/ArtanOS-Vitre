@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QSize, QPoint
 from PySide6.QtGui import QMouseEvent
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 
 
 class StoreToolbar(QFrame):

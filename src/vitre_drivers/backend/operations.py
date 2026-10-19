@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from PySide6.QtCore import QThread, Signal
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 @dataclass

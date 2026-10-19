@@ -16,9 +16,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import QMouseEvent, QPainter, QColor, QFont
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.alert import QVitreAlert
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.dialogs.alert import VitreAlert
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -30,7 +30,7 @@ from src.vitre_diskman.widgets import (
     CreatePartitionDialog, FormatPartitionDialog,
     ResizePartitionDialog, FlashIsoDialog
 )
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -370,7 +370,7 @@ class DiskmanContentWidget(QWidget):
             return
         max_mb = int(self._current_drive.unallocated_bytes / (1024 * 1024))
         if max_mb <= 0:
-            QVitreAlert.warning(self, _("Insufficient Space"), _("No unallocated space available on this drive to create a new partition."))
+            VitreAlert.warning(self, _("Insufficient Space"), _("No unallocated space available on this drive to create a new partition."))
             return
 
         dlg = CreatePartitionDialog(self._current_drive, max_mb, self)
@@ -383,38 +383,38 @@ class DiskmanContentWidget(QWidget):
                 vals["label"]
             )
             if ok:
-                QVitreAlert.information(self, _("Operation Successful"), msg)
+                VitreAlert.information(self, _("Operation Successful"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("Operation Error"), msg)
+                VitreAlert.critical(self, _("Operation Error"), msg)
 
     def _on_action_delete(self):
         p = self._current_partition
         if not p or p.is_unallocated:
             return
         if p.is_system or p.mount_point == "/":
-            QVitreAlert.warning(self, _("System Protected"), _("System root partition cannot be deleted!"))
+            VitreAlert.warning(self, _("System Protected"), _("System root partition cannot be deleted!"))
             return
 
-        res = QVitreAlert.question(
+        res = VitreAlert.question(
             self,
             _("Birimi Sil"),
             f"'{p.name}' ({p.label or p.path}) birimini silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz ve birimdeki tüm veriler kaybolacaktır."
         )
-        if res == QVitreAlert.Yes:
+        if res == VitreAlert.Yes:
             ok, msg = self.backend.delete_partition(p.path or p.name)
             if ok:
-                QVitreAlert.information(self, _("Operation Successful"), msg)
+                VitreAlert.information(self, _("Operation Successful"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("Error"), msg)
+                VitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_format(self):
         p = self._current_partition
         if not p or p.is_unallocated:
             return
         if p.is_system or p.mount_point == "/":
-            QVitreAlert.warning(self, _("System Protected"), _("System root partition cannot be formatted!"))
+            VitreAlert.warning(self, _("System Protected"), _("System root partition cannot be formatted!"))
             return
 
         dlg = FormatPartitionDialog(p, self)
@@ -422,10 +422,10 @@ class DiskmanContentWidget(QWidget):
             vals = dlg.get_values()
             ok, msg = self.backend.format_partition(p.path or p.name, vals["filesystem"], vals["label"])
             if ok:
-                QVitreAlert.information(self, _("Format Successful"), msg)
+                VitreAlert.information(self, _("Format Successful"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("Error"), msg)
+                VitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_resize(self):
         p = self._current_partition
@@ -440,10 +440,10 @@ class DiskmanContentWidget(QWidget):
             new_mb = dlg.get_new_size_mb()
             ok, msg = self.backend.resize_partition(p.path or p.name, new_mb)
             if ok:
-                QVitreAlert.information(self, _("Resize Partition"), msg)
+                VitreAlert.information(self, _("Resize Partition"), msg)
                 self.refresh_drives()
             else:
-                QVitreAlert.critical(self, _("Error"), msg)
+                VitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_mount(self):
         p = self._current_partition
@@ -455,10 +455,10 @@ class DiskmanContentWidget(QWidget):
             ok, msg = self.backend.mount_partition(p.path or p.name)
 
         if ok:
-            QVitreAlert.information(self, _("Mount Status"), msg)
+            VitreAlert.information(self, _("Mount Status"), msg)
             self.refresh_drives()
         else:
-            QVitreAlert.critical(self, _("Error"), msg)
+            VitreAlert.critical(self, _("Error"), msg)
 
     def _on_action_flash_iso(self):
         drives = self.backend.get_drives()
@@ -636,7 +636,7 @@ class VitreDiskmanWindow(FrostedGlassMixin, QMainWindow):
 
         self.content_widget = DiskmanContentWidget(parent=self)
         vbox.addWidget(self.content_widget, 1)
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "titlebar", None))
 

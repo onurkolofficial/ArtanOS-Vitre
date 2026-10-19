@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional, Set
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
 from src.vitre_shell.services.notifications import notification_service
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 logger = logging.getLogger("Artan Linux.EventNotifications")
 

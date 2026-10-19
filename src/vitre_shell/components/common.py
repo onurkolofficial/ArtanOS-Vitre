@@ -22,8 +22,8 @@ from PySide6.QtGui import (
     QShortcut, QKeySequence, QGuiApplication, QKeyEvent,
 )
 
-from src.vitre_shell.i18n import _, get_language
-from src.vitre_ui.svgicons import SvgIconHelper, HAS_SVG, get_icon_for_file
+from src.vitre_shell.core.i18n import _, get_language
+from src.vitre_ui.core.svgicons import SvgIconHelper, HAS_SVG, get_icon_for_file
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 
 def _extract_drag_paths(mime: QMimeData) -> List[Path]:
@@ -187,7 +187,7 @@ def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0)
 
 
 def _get_icon_for_desktop_file(path: Path) -> str:
-    from src.vitre_ui.svgicons import get_icon_for_file
+    from src.vitre_ui.core.svgicons import get_icon_for_file
     return get_icon_for_file(path)
 
 
@@ -202,33 +202,39 @@ def create_app_drag_pixmap(app: dict, theme) -> tuple[QPixmap, QPoint]:
     painter.setRenderHint(QPainter.SmoothPixmapTransform)
     painter.setRenderHint(QPainter.TextAntialiasing)
 
+    from src.vitre_ui.core.theme import VitreTheme, ThemeMode
+    from src.vitre_ui.core.svgicons import SvgIconHelper
+
+    pal = VitreTheme.current()
+    is_light = (pal.mode == ThemeMode.LIGHT) if pal else (getattr(theme, "mode", "dark") == "light")
+
     # 1. Background card with rounded corners & accent border
     bg_rect = QRectF(2, 2, w - 4, h - 4)
     path = QPainterPath()
     path.addRoundedRect(bg_rect, 10, 10)
 
     # Fill & Border
-    accent = theme.accent if theme else "#0078d7"
-    painter.fillPath(path, QBrush(QColor(18, 22, 30, 220)))
+    accent = pal.accent if pal else (getattr(theme, "accent", "#38bdf8") if theme else "#38bdf8")
+    card_bg = QColor(255, 255, 255, 220) if is_light else QColor(18, 22, 30, 220)
+    painter.fillPath(path, QBrush(card_bg))
     border_pen = QPen(QColor(accent), 1.5)
     painter.strokePath(path, border_pen)
 
-    # 2. Draw Icon
-    icon_name = app.get("icon", "")
-    qicon = QIcon.fromTheme(icon_name)
-    if qicon.isNull():
-        qicon = QIcon.fromTheme("application-x-executable")
+    # 2. Draw Vector Icon via SvgIconHelper
+    icon_src = app.get("icon", "") or app.get("exec", "") or "application-x-executable"
     icon_size = 40
-    pm = qicon.pixmap(icon_size, icon_size)
-    ix = (w - icon_size) // 2
-    iy = 8
-    painter.drawPixmap(ix, iy, pm)
+    pm = SvgIconHelper.pixmap(icon_src, accent, icon_size)
+    if pm and not pm.isNull():
+        ix = (w - icon_size) // 2
+        iy = 8
+        painter.drawPixmap(ix, iy, pm)
 
     # 3. Draw App Name
     font = QFont("Inter", 9)
     font.setBold(True)
     painter.setFont(font)
-    painter.setPen(QColor(255, 255, 255, 240))
+    text_color = QColor(15, 23, 42, 240) if is_light else QColor(255, 255, 255, 240)
+    painter.setPen(text_color)
 
     name = app.get("name", "App")
     fm = painter.fontMetrics()
@@ -246,10 +252,10 @@ def _normalize_pin_id(pid: str) -> str:
 
 
 def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
-    from src.vitre_ui import QVitreMenu
+    from src.vitre_ui import VitreMenu
     from src.vitre_shell.services.apps_manager import apps_manager
 
-    menu = QVitreMenu(theme=theme, parent=widget)
+    menu = VitreMenu(theme=theme, parent=widget)
     menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
     exec_cmd = app.get("exec", "")
@@ -321,7 +327,7 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
                 if launcher and hasattr(launcher, "animate_close"):
                     launcher.animate_close()
 
-                from src.vitre_ui.confirm_auth import AppActionConfirmDialog
+                from src.vitre_ui.dialogs.dialog_auth import AppActionConfirmDialog
                 from PySide6.QtWidgets import QDialog
 
                 confirm_dlg = AppActionConfirmDialog(
@@ -339,12 +345,12 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
 
             menu.add_action(_("Disable"), _action_disable, icon_name="eye_off")
         else:
-            # 4b. Uygulamayı Kaldır (Uninstall)
+            # 4b. Uninstall application
             def _action_uninstall():
                 is_system = app.get("is_system", False)
                 if is_system:
-                    from src.vitre_ui import QVitreAlert
-                    QVitreAlert.warning(
+                    from src.vitre_ui import VitreAlert
+                    VitreAlert.warning(
                         parent=widget,
                         title=_("System Application"),
                         message=_("This application is a core component of Vitre Desktop Environment and cannot be uninstalled."),
@@ -356,7 +362,7 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
                 if launcher and hasattr(launcher, "animate_close"):
                     launcher.animate_close()
 
-                from src.vitre_ui.confirm_auth import AppActionConfirmDialog
+                from src.vitre_ui.dialogs.dialog_auth import AppActionConfirmDialog
                 from PySide6.QtWidgets import QDialog
                 import subprocess
 

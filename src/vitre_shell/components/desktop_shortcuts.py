@@ -26,13 +26,19 @@ from PySide6.QtGui import (
     QKeySequence, QGuiApplication,
 )
 
-from src.vitre_shell.i18n import _, get_language
-from src.vitre_ui.svgicons import SvgIconHelper, get_icon_for_file
+from src.vitre_shell.core.i18n import _, get_language
+from src.vitre_ui.core.svgicons import SvgIconHelper, get_icon_for_file
 from src.vitre_shell.components.common import (
     _extract_drag_paths, _get_icon_for_desktop_file, ClickableIconLabel, _rgba_to_qcolor
 )
+from src.vitre_ui.surfaces.desktop import (
+    VitreDesktopShortcut,
+    VitreDesktopSurface,
+    VitreRubberBand,
+)
+from src.vitre_ui.controls.input import VitreInput
 
-class DesktopShortcutItem(QToolButton):
+class DesktopShortcutItem(VitreDesktopShortcut):
     def __init__(
         self,
         name: str,
@@ -47,16 +53,25 @@ class DesktopShortcutItem(QToolButton):
         special_id: Optional[str] = None,
     ):
         effective_parent = parent or layer
-        super().__init__(effective_parent)
+        if theme is None:
+            from src.vitre_shell.core.theme import Theme
+            from src.vitre_shell.core.config import config as app_config
+            theme = Theme(app_config)
+        super().__init__(
+            name=name,
+            icon_name=icon_name,
+            parent=effective_parent,
+            theme=theme,
+            layer=layer,
+            file_path=file_path,
+            is_special=is_special,
+            special_id=special_id,
+        )
         if self.isWindow() and effective_parent is not None and not effective_parent.isWindow():
             try:
                 self.setParent(effective_parent)
             except Exception:
                 pass
-        if theme is None:
-            from src.vitre_shell.theme import Theme
-            from src.vitre_shell.core.config import config as app_config
-            theme = Theme(app_config)
         self.file_path = Path(file_path) if file_path else None
         self.exec_cmd = exec_cmd
         self.bridge = bridge
@@ -77,16 +92,20 @@ class DesktopShortcutItem(QToolButton):
         self.icon_size = getattr(layer, "current_icon_size", int(app_config.get("desktop.iconSize", 44)))
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setAcceptDrops(True)
+        is_droppable = bool(self.file_path and self.file_path.is_dir()) or getattr(self, "special_id", None) == "trash"
+        self.setAcceptDrops(is_droppable)
 
         self._drag_start_global_pos = None
         self._ctrl_at_press = False
         self._was_selected_at_press = False
         self._is_renaming = False
         self._is_cut = False
+        self._is_dragging_item = False
+        self._drag_buttons = []
+        self._drag_start_positions = {}
 
-        # Inline Rename Editor
-        self.name_edit = QLineEdit(self)
+        # Vitre UI Inline Rename Editor
+        self.name_edit = VitreInput(parent=self)
         self.name_edit.setObjectName("desktopShortcutEdit")
         self.name_edit.setAlignment(Qt.AlignCenter)
         self.name_edit.hide()
@@ -204,24 +223,29 @@ class DesktopShortcutItem(QToolButton):
         self.update()
 
     def update_theme(self):
-        self.setStyleSheet("""
-            QToolButton#desktopShortcut {
+        edit_bg = "rgba(255, 255, 255, 0.95)" if getattr(self.theme, "mode", "dark") == "light" else "rgba(15, 23, 42, 0.95)"
+        edit_fg = getattr(self.theme, "text", "#ffffff")
+        accent = getattr(self.theme, "accent", "#38bdf8")
+        self.setStyleSheet(f"""
+            QToolButton#desktopShortcut {{
                 background-color: transparent;
                 border: none;
                 color: transparent;
-            }
-            QLineEdit#desktopShortcutEdit {
-                background: rgba(15, 23, 42, 0.95);
-                border: 1.5px solid #38bdf8;
+            }}
+            QLineEdit#desktopShortcutEdit {{
+                background: {edit_bg};
+                border: 1.5px solid {accent};
                 border-radius: 4px;
-                color: #ffffff;
+                color: {edit_fg};
                 font-size: 11px;
                 font-weight: 600;
                 padding: 1px 2px;
-            }
+            }}
         """)
         self.style().unpolish(self)
         self.style().polish(self)
+        if hasattr(self, "name_edit") and self.name_edit:
+            self.name_edit.theme = self.theme
         self.update()
 
     def paintEvent(self, event):
@@ -233,14 +257,24 @@ class DesktopShortcutItem(QToolButton):
         is_selected = self.property("selected") is True
         is_cut = getattr(self, "_is_cut", False) or (self.property("cut") is True)
         is_drag_over = self.property("drag_over") is True
+        is_dragging = self.property("dragging") is True
         is_hover = self.underMouse()
         is_foc = self._is_focused()
+
+        if is_dragging:
+            painter.setOpacity(0.85)
 
         accent = getattr(self.theme, "accent", "#3b82f6")
 
         # 1. Background selection / hover card
         card_rect = self.rect().adjusted(1, 1, -1, -1)
-        if is_drag_over:
+        if is_dragging:
+            fill_col = QColor(accent)
+            fill_col.setAlphaF(0.40)
+            painter.setBrush(QBrush(fill_col))
+            painter.setPen(QPen(QColor(accent), 2, Qt.SolidLine))
+            painter.drawRoundedRect(card_rect, 8, 8)
+        elif is_drag_over:
             fill_col = QColor(accent)
             fill_col.setAlphaF(0.35)
             painter.setBrush(QBrush(fill_col))
@@ -403,82 +437,133 @@ class DesktopShortcutItem(QToolButton):
             self._drag_start_global_pos = event.globalPosition().toPoint()
             self._ctrl_at_press = bool(event.modifiers() & Qt.ControlModifier)
             self._was_selected_at_press = self.property("selected") is True
+            self._is_dragging_item = False
+            self._drag_buttons = []
+            self._drag_start_positions = {}
 
             if not self._ctrl_at_press:
                 if not self._was_selected_at_press:
-                    self.layer.clear_selection()
-                    self.layer.select_button(self)
+                    if self.layer:
+                        self.layer.clear_selection()
+                        self.layer.select_button(self)
 
             event.accept()
             return
         elif event.button() == Qt.RightButton:
             self.setFocus()
             if not (self.property("selected") is True) and not (event.modifiers() & Qt.ControlModifier):
-                self.layer.clear_selection()
-                self.layer.select_button(self)
+                if self.layer:
+                    self.layer.clear_selection()
+                    self.layer.select_button(self)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._is_renaming:
+        if getattr(self, "_is_renaming", False):
             super().mouseMoveEvent(event)
             return
 
-        if (event.buttons() & Qt.LeftButton) and self._drag_start_global_pos is not None:
+        if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_global_pos", None) is not None:
             cur_global = event.globalPosition().toPoint()
             delta = cur_global - self._drag_start_global_pos
-            if delta.manhattanLength() >= QApplication.startDragDistance():
-                self._drag_start_global_pos = None
 
-                selected_btns = self.layer.selected_buttons() if self.layer else []
-                if self not in selected_btns:
-                    selected_btns = [self]
+            if not getattr(self, "_is_dragging_item", False):
+                if delta.manhattanLength() >= QApplication.startDragDistance():
+                    self._is_dragging_item = True
+                    layer = self.layer or self.parentWidget()
+                    selected_btns = layer.selected_buttons() if layer and hasattr(layer, "selected_buttons") else []
+                    if self not in selected_btns:
+                        selected_btns = [self]
+                    self._drag_buttons = selected_btns
+                    self._drag_start_positions = {b: b.pos() for b in selected_btns}
+                    for b in selected_btns:
+                        b.raise_()
+                        b.setProperty("dragging", True)
+                        b.style().unpolish(b)
+                        b.style().polish(b)
+                        b.update()
+                    try:
+                        from src.vitre_shell.services.cursor_service import cursor_service
+                        self.setCursor(cursor_service.cursor("closedhand") or QCursor(Qt.ClosedHandCursor))
+                    except Exception:
+                        self.setCursor(QCursor(Qt.ClosedHandCursor))
 
-                shortcut_ids = [self.layer._get_shortcut_id(b) for b in selected_btns if hasattr(self.layer, "_get_shortcut_id")]
-                paths = [str(b.file_path.resolve()) for b in selected_btns if b.file_path and b.file_path.exists()]
-                if not paths and not shortcut_ids:
-                    super().mouseMoveEvent(event)
-                    return
-
-                drag = QDrag(self)
-                mime = QMimeData()
-                if shortcut_ids:
-                    mime.setData("application/x-vitre-shortcut-item", json.dumps(shortcut_ids).encode("utf-8"))
-                if paths:
-                    mime.setData("application/x-vitre-files", json.dumps(paths).encode("utf-8"))
-                    mime.setUrls([QUrl.fromLocalFile(p) for p in paths])
-                    mime.setText("\n".join(paths))
-                drag.setMimeData(mime)
-
-                # Icon preview & badge
-                sz = getattr(self, "icon_size", 44)
-                if len(selected_btns) > 1:
-                    pix = SvgIconHelper.pixmap("package", "#38bdf8", sz)
-                    p = QPainter(pix)
-                    p.setBrush(QBrush(QColor("#0284c7")))
-                    p.setPen(QPen(QColor("#ffffff"), 1))
-                    p.drawEllipse(sz // 2, 0, 20, 20)
-                    p.setFont(QFont("Segoe UI", 9, QFont.Bold))
-                    p.setPen(QColor("#ffffff"))
-                    p.drawText(QRect(sz // 2, 0, 20, 20), Qt.AlignCenter, str(len(selected_btns)))
-                    p.end()
-                else:
-                    pix = SvgIconHelper.pixmap(self.icon_name, "#38bdf8", sz)
-
-                drag.setPixmap(pix)
-                drag.setHotSpot(QPoint(sz // 2, sz // 2))
-                drag.exec(Qt.MoveAction | Qt.CopyAction)
+            if getattr(self, "_is_dragging_item", False):
+                layer = self.layer or self.parentWidget()
+                max_w = layer.width() if layer else 1920
+                max_h = layer.height() if layer else 1080
+                for b, orig_pos in self._drag_start_positions.items():
+                    nx = max(4, min(max_w - b.width() - 4, orig_pos.x() + delta.x()))
+                    ny = max(4, min(max_h - b.height() - 4, orig_pos.y() + delta.y()))
+                    b.move(nx, ny)
+                event.accept()
                 return
+
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton:
+            if getattr(self, "_is_dragging_item", False):
+                self._is_dragging_item = False
+                self._drag_start_global_pos = None
+                try:
+                    from src.vitre_shell.services.cursor_service import cursor_service
+                    self.setCursor(cursor_service.cursor("pointer") or QCursor(Qt.PointingHandCursor))
+                except Exception:
+                    self.setCursor(QCursor(Qt.PointingHandCursor))
+
+                layer = self.layer or self.parentWidget()
+                dragged_buttons = getattr(self, "_drag_buttons", [self])
+                for b in dragged_buttons:
+                    b.setProperty("dragging", False)
+                    b.style().unpolish(b)
+                    b.style().polish(b)
+                    b.update()
+
+                # Check if dropped onto a folder or Trash
+                cur_global = event.globalPosition().toPoint()
+                layer_pos = layer.mapFromGlobal(cur_global) if layer else cur_global
+                drop_target = None
+                if layer and hasattr(layer, "buttons"):
+                    for other in layer.buttons:
+                        if other not in dragged_buttons and other.geometry().contains(layer_pos):
+                            if (other.file_path and other.file_path.is_dir()) or getattr(other, "special_id", None) == "trash":
+                                drop_target = other
+                                break
+
+                if drop_target:
+                    sources = [b.file_path for b in dragged_buttons if b.file_path and b.file_path.exists()]
+                    if getattr(drop_target, "special_id", None) == "trash":
+                        from src.vitre_files.operations import FileOperations
+                        FileOperations.trash_or_delete_items(sources, is_async=True)
+                        if layer and hasattr(layer, "load_desktop_items"):
+                            layer.load_desktop_items()
+                    elif drop_target.file_path and drop_target.file_path.is_dir():
+                        from src.vitre_files.operations import FileOperations
+                        FileOperations.move_items(sources, drop_target.file_path, is_async=True)
+                        if layer and hasattr(layer, "load_desktop_items"):
+                            layer.load_desktop_items()
+                else:
+                    # Snap to nearest grid cells and save positions permanently to config
+                    if layer and hasattr(layer, "snap_buttons_to_grid"):
+                        layer.snap_buttons_to_grid(dragged_buttons)
+                    elif layer and hasattr(layer, "save_shortcut_positions"):
+                        layer.save_shortcut_positions()
+
+                self._drag_buttons = []
+                self._drag_start_positions = {}
+                self.setFocus()
+                event.accept()
+                return
+
             self._drag_start_global_pos = None
-            if self._ctrl_at_press:
-                self.layer.toggle_button(self)
+            if getattr(self, "_ctrl_at_press", False):
+                if self.layer:
+                    self.layer.toggle_button(self)
             else:
-                if self._was_selected_at_press:
-                    self.layer.clear_selection()
-                    self.layer.select_button(self)
+                if getattr(self, "_was_selected_at_press", False):
+                    if self.layer:
+                        self.layer.clear_selection()
+                        self.layer.select_button(self)
             self.setFocus()
             event.accept()
             return
@@ -634,9 +719,19 @@ class DesktopShortcutItem(QToolButton):
             return
         if self.file_path and self.file_path.exists():
             if new_name != self.file_path.name:
+                old_name = self.file_path.name
+                try:
+                    from src.vitre_shell.core.config import config
+                    positions = dict(config.get("desktop.shortcut_positions", {}) or {})
+                    if old_name in positions:
+                        positions[new_name] = positions.pop(old_name)
+                        config.set("desktop.shortcut_positions", positions)
+                        config.save()
+                except Exception:
+                    pass
                 from src.vitre_files.operations import FileOperations
                 ok = FileOperations.rename_item(self.file_path, new_name)
-                if ok:
+                if ok and self.layer:
                     self.layer.load_desktop_items()
         else:
             self.setText(new_name)
@@ -703,8 +798,8 @@ class DesktopShortcutItem(QToolButton):
             pass
 
     def create_context_menu(self):
-        from src.vitre_ui import QVitreMenu
-        menu = QVitreMenu(theme=self.theme, parent=self)
+        from src.vitre_ui import VitreMenu
+        menu = VitreMenu(theme=self.theme, parent=self)
 
         menu.add_action(_("Open"), self._launch_item, icon_name="play")
         if self.file_path and self.file_path.is_file() and self.file_path.suffix.lower() != ".desktop":
@@ -841,14 +936,14 @@ class DesktopShortcutItem(QToolButton):
     def _archive_extract_here(self, password: Optional[str] = None):
         try:
             from src.vitre_archive.integration import quick_extract_here, is_archive_password_protected
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog, VitrePasswordDialog
             from src.vitre_archive.engine import is_password_error
             targets = self._archive_targets()
             if not targets:
                 return
 
             if password is None and is_archive_password_protected(targets[0]):
-                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
                                                            _("Archive password:"))
                 if not ok or not pwd:
                     return
@@ -873,12 +968,12 @@ class DesktopShortcutItem(QToolButton):
 
             def on_fail(err_msg: str):
                 if is_password_error(err_msg):
-                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                    pwd, ok = VitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
                                                                _("Archive password:"))
                     if ok and pwd:
                         self._archive_extract_here(password=pwd)
                         return
-                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), err_msg)
+                VitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), err_msg)
 
             ArchiveProgressDialog.run_task(
                 parent=self.window() or None,
@@ -892,22 +987,22 @@ class DesktopShortcutItem(QToolButton):
         except Exception as e:
             logger.debug(f"Archive extract-here failed: {e}")
             try:
-                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+                from src.vitre_archive.dialogs import VitreArchiveMessageBox
+                VitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
             except Exception:
                 pass
 
     def _archive_extract_to_folder(self, password: Optional[str] = None):
         try:
             from src.vitre_archive.integration import quick_extract_to_folder, is_archive_password_protected
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog, QVitrePasswordDialog
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog, VitrePasswordDialog
             from src.vitre_archive.engine import is_password_error
             targets = self._archive_targets()
             if not targets:
                 return
 
             if password is None and is_archive_password_protected(targets[0]):
-                pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
                                                            _("Archive password:"))
                 if not ok or not pwd:
                     return
@@ -932,12 +1027,12 @@ class DesktopShortcutItem(QToolButton):
 
             def on_fail(err_msg: str):
                 if is_password_error(err_msg):
-                    pwd, ok = QVitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
+                    pwd, ok = VitrePasswordDialog.getPassword(self.window() or None, _("Password Required"),
                                                                _("Archive password:"))
                     if ok and pwd:
                         self._archive_extract_to_folder(password=pwd)
                         return
-                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), err_msg)
+                VitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), err_msg)
 
             ArchiveProgressDialog.run_task(
                 parent=self.window() or None,
@@ -951,15 +1046,15 @@ class DesktopShortcutItem(QToolButton):
         except Exception as e:
             logger.debug(f"Archive extract-to-folder failed: {e}")
             try:
-                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+                from src.vitre_archive.dialogs import VitreArchiveMessageBox
+                VitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
             except Exception:
                 pass
 
     def _archive_compress(self, fmt: str):
         try:
             from src.vitre_archive.integration import is_archive_file, quick_compress
-            from src.vitre_archive.dialogs import QVitreArchiveMessageBox, ArchiveProgressDialog
+            from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog
             targets = [p for p in self._archive_targets() if not is_archive_file(p)]
             if not targets:
                 targets = [p for p in self._archive_targets()]
@@ -994,8 +1089,8 @@ class DesktopShortcutItem(QToolButton):
         except Exception as e:
             logger.debug(f"Archive compress failed: {e}")
             try:
-                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+                from src.vitre_archive.dialogs import VitreArchiveMessageBox
+                VitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
             except Exception:
                 pass
 
@@ -1008,7 +1103,7 @@ class DesktopShortcutItem(QToolButton):
             if not targets:
                 launch_manager()
                 return
-            from src.vitre_archive.dialogs import NewArchiveDialog, QVitreArchiveMessageBox, ArchiveProgressDialog
+            from src.vitre_archive.dialogs import NewArchiveDialog, VitreArchiveMessageBox, ArchiveProgressDialog
             from src.vitre_archive.engine import create_archive
             from PySide6.QtWidgets import QDialog
             dlg = NewArchiveDialog(targets, self.window() or None)
@@ -1046,8 +1141,8 @@ class DesktopShortcutItem(QToolButton):
             )
         except Exception as e:
             try:
-                from src.vitre_archive.dialogs import QVitreArchiveMessageBox
-                QVitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
+                from src.vitre_archive.dialogs import VitreArchiveMessageBox
+                VitreArchiveMessageBox.warning(self.window() or None, _("Archive Manager"), str(e))
             except Exception:
                 pass
 
@@ -1144,7 +1239,7 @@ class DesktopShortcutItem(QToolButton):
         super().keyPressEvent(event)
 
 
-class DesktopShortcutsLayer(QWidget):
+class DesktopShortcutsLayer(VitreDesktopSurface):
     GRID_START_X = 16
     GRID_START_Y = 60
     GRID_CELL_W = 96
@@ -1173,6 +1268,26 @@ class DesktopShortcutsLayer(QWidget):
             return 106
         return self.GRID_CELL_H
 
+    @property
+    def grid_start_y(self) -> int:
+        if getattr(self, "_top_reserve", None) is not None:
+            return self._top_reserve
+        # Auto-detect panel mode: single/bottom mode starts at 16px; dual mode reserves 60px for top bar
+        try:
+            from src.vitre_shell.core.config import config
+            panel_mode = config.get("panel.mode", "dual")
+            if panel_mode not in ("dual", "top"):
+                return 16
+        except Exception:
+            pass
+        return self.GRID_START_Y
+
+    def set_top_reserve(self, reserve: int):
+        if reserve != getattr(self, "_top_reserve", None):
+            self._top_reserve = reserve
+            if getattr(self, "_initial_placed", False):
+                self.arrange_default_grid()
+
     def set_bottom_reserve(self, reserve: int):
         if reserve != self._bottom_reserve:
             self._bottom_reserve = reserve
@@ -1180,7 +1295,7 @@ class DesktopShortcutsLayer(QWidget):
                 self.arrange_default_grid()
 
     def __init__(self, bridge, theme, parent=None, desktop_dir: Optional[Path] = None):
-        super().__init__(parent)
+        super().__init__(theme=theme, parent=parent)
         self.bridge = bridge
         self.theme = theme
         self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
@@ -1195,7 +1310,12 @@ class DesktopShortcutsLayer(QWidget):
         self.buttons: List[DesktopShortcutItem] = []
         self._pending_drop_positions: Dict[Path, QPoint] = {}
         self._initial_placed = False
+        self._top_reserve = None
         self._bottom_reserve = 100
+
+        # Vitre UI Rubber Band selection rectangle
+        self.rubber_band = VitreRubberBand(parent=self, theme=self.theme)
+        self._rubber_origin = None
 
         if desktop_dir:
             self.desktop_dir = Path(desktop_dir).resolve()
@@ -1265,7 +1385,7 @@ class DesktopShortcutsLayer(QWidget):
             pass
 
         try:
-            from src.vitre_shell.i18n import subscribe as vl_subscribe
+            from src.vitre_shell.core.i18n import subscribe as vl_subscribe
             vl_subscribe(self._on_language_changed)
         except Exception:
             pass
@@ -1279,7 +1399,7 @@ class DesktopShortcutsLayer(QWidget):
     def cleanup(self):
         """Releases filesystem watchers and resources on layer destruction."""
         try:
-            from src.vitre_shell.i18n import unsubscribe as vl_unsubscribe
+            from src.vitre_shell.core.i18n import unsubscribe as vl_unsubscribe
             vl_unsubscribe(self._on_language_changed)
         except Exception:
             pass
@@ -1369,6 +1489,9 @@ class DesktopShortcutsLayer(QWidget):
                 pass
         elif key_path in ("desktop.showHome", "desktop.showTrash"):
             self.sync_special_shortcuts()
+        elif key_path == "panel.mode":
+            self._top_reserve = None
+            self.arrange_default_grid()
 
     def sync_special_shortcuts(self):
         """Synchronizes virtual system desktop shortcuts (Home, Trash) with config."""
@@ -1518,11 +1641,22 @@ class DesktopShortcutsLayer(QWidget):
             except Exception:
                 pass
 
-    def _action_paste(self):
+    def _action_paste(self, target_pos: Optional[QPoint] = None):
         try:
             from src.vitre_files.operations import FileOperations, clipboard
             if not clipboard.has_items():
                 return
+            pos = target_pos or getattr(self, "_last_context_pos", None)
+            if not pos:
+                try:
+                    pos = self.mapFromGlobal(QCursor.pos())
+                except Exception:
+                    pos = None
+            if pos:
+                self.set_next_created_item_position(pos)
+                for item in getattr(clipboard, "items", []):
+                    p = Path(item)
+                    self.set_pending_position(p.name, pos)
             ok = FileOperations.paste_from_clipboard(self.desktop_dir, is_async=True)
             self._update_cut_state(notify_bus=True)
             if ok:
@@ -1619,7 +1753,7 @@ class DesktopShortcutsLayer(QWidget):
 
         try:
             try:
-                from src.vitre_shell.i18n import get_current_language
+                from src.vitre_shell.core.i18n import get_current_language
                 curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
             except Exception:
                 curr_lang = "en"
@@ -1670,8 +1804,8 @@ class DesktopShortcutsLayer(QWidget):
 
     def _parse_desktop_file(self, path: Path) -> Tuple[str, str, str]:
         import re
-        from src.vitre_ui.svgicons import get_icon_for_file
-        from src.vitre_shell.i18n import get_current_language
+        from src.vitre_ui.core.svgicons import get_icon_for_file
+        from src.vitre_shell.core.i18n import get_current_language
         stem = path.stem.lower()
         # Yinelenen kısayolların `_1`, `_2` ekini yoksay (örn. `vitre-terminal_1`).
         norm_stem = re.sub(r'_\d+$', '', stem)
@@ -1909,11 +2043,38 @@ class DesktopShortcutsLayer(QWidget):
                 parent=self
             )
             seen_names.add(p.name)
+            dpos = None
             if hasattr(self, "_pending_drop_positions"):
-                target_key = p if p in self._pending_drop_positions else None
-                if target_key:
-                    dpos = self._pending_drop_positions.pop(target_key)
-                    btn.move(max(8, dpos.x() - btn.width() // 2), max(8, dpos.y() - btn.height() // 2))
+                for candidate in (p, getattr(p, "resolve", lambda: None)(), p.name, str(p)):
+                    if candidate and candidate in self._pending_drop_positions:
+                        dpos = self._pending_drop_positions.pop(candidate)
+                        break
+            if dpos is None and getattr(self, "_next_created_item_position", None):
+                dpos = self._next_created_item_position
+                self._next_created_item_position = None
+
+            if dpos is not None:
+                col, row = self.get_grid_cell_for_point(dpos)
+                free_col, free_row = self.find_free_grid_cell(col, row, exclude_btn=btn, exclude_sid=p.name)
+                target_x = self.GRID_START_X + free_col * self.cell_width
+                target_y = self.grid_start_y + free_row * self.cell_height
+                btn.move(target_x, target_y)
+                from src.vitre_shell.core.config import config
+                positions = dict(config.get("desktop.shortcut_positions", {}) or {})
+                positions[p.name] = {"col": free_col, "row": free_row}
+                config.set("desktop.shortcut_positions", positions)
+                config.save()
+            else:
+                from src.vitre_shell.core.config import config
+                saved_positions = config.get("desktop.shortcut_positions", {}) or {}
+                pos_info = saved_positions.get(p.name)
+                if pos_info and "col" in pos_info and "row" in pos_info:
+                    c = int(pos_info["col"])
+                    r = int(pos_info["row"])
+                    target_x = self.GRID_START_X + c * self.cell_width
+                    target_y = self.grid_start_y + r * self.cell_height
+                    btn.move(target_x, target_y)
+
             btn.show()
             self.buttons.append(btn)
             new_buttons.append(btn)
@@ -1922,7 +2083,7 @@ class DesktopShortcutsLayer(QWidget):
 
         if not self._initial_placed:
             self.arrange_default_grid()
-        elif new_buttons and self._initial_placed and self.width() > 300 and self.height() > 300:
+        elif new_buttons:
             self.snap_buttons_to_grid(new_buttons)
 
         self._update_cut_state(notify_bus=False)
@@ -1940,15 +2101,144 @@ class DesktopShortcutsLayer(QWidget):
         from src.vitre_shell.core.config import config
         cw = self.cell_width
         ch = self.cell_height
-        positions = {}
+        gy = self.grid_start_y
+        positions = dict(config.get("desktop.shortcut_positions", {}) or {})
         for btn in self.buttons:
             sid = self._get_shortcut_id(btn)
             col = max(0, round((btn.x() - self.GRID_START_X) / cw))
-            row = max(0, round((btn.y() - self.GRID_START_Y) / ch))
+            row = max(0, round((btn.y() - gy) / ch))
             positions[sid] = {"col": col, "row": row}
         config.set("desktop.shortcut_positions", positions)
         config.save()
         return
+
+    def get_grid_cell_for_point(self, pt: QPoint) -> Tuple[int, int]:
+        """
+        Calculates grid cell (col, row) corresponding to a point in DesktopShortcutsLayer coordinates.
+        Ensures the point maps to the containing cell and clamps within usable desktop area.
+        """
+        cw = self.cell_width
+        ch = self.cell_height
+        gy = self.grid_start_y
+        gx = self.GRID_START_X
+        btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+
+        avail_w = max(100, self.width())
+        avail_h = max(100, self.height() - self._bottom_reserve)
+        max_cols = max(1, (avail_w - gx - btn_w) // cw + 1)
+        max_rows = max(1, (avail_h - gy) // ch)
+
+        col = max(0, min(max_cols - 1, int((pt.x() - gx) // cw)))
+        row = max(0, min(max_rows - 1, int((pt.y() - gy) // ch)))
+        return col, row
+
+    def find_free_grid_cell(
+        self,
+        preferred_col: int,
+        preferred_row: int,
+        exclude_btn: Optional[DesktopShortcutItem] = None,
+        exclude_sid: Optional[str] = None,
+    ) -> Tuple[int, int]:
+        """
+        Finds the nearest unoccupied grid cell (col, row) to (preferred_col, preferred_row).
+        If (preferred_col, preferred_row) is already free, returns it directly.
+        """
+        cw = self.cell_width
+        ch = self.cell_height
+        gy = self.grid_start_y
+        gx = self.GRID_START_X
+        btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+
+        avail_h = 0
+        if self.parentWidget() and self.parentWidget().height() > 480:
+            avail_h = self.parentWidget().height()
+        elif self.height() > 480:
+            avail_h = self.height()
+        if avail_h <= 480:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            avail_h = screen.geometry().height() if screen else 768
+
+        avail_w = max(300, self.width())
+
+        max_cols = max(1, (avail_w - gx - btn_w) // cw + 1)
+        max_rows = max(1, (avail_h - self._bottom_reserve - gy) // ch)
+
+        occupied = set()
+        for b in self.buttons:
+            if b is not exclude_btn:
+                sid = self._get_shortcut_id(b)
+                if exclude_sid and sid == exclude_sid:
+                    continue
+                c = max(0, round((b.x() - gx) / cw))
+                r = max(0, round((b.y() - gy) / ch))
+                occupied.add((c, r))
+
+        pref_c = max(0, min(max_cols - 1, preferred_col))
+        pref_r = max(0, min(max_rows - 1, preferred_row))
+
+        if (pref_c, pref_r) not in occupied:
+            return pref_c, pref_r
+
+        # Find closest unoccupied cell
+        best_cell = None
+        min_dist = float("inf")
+        for c in range(max_cols):
+            for r in range(max_rows):
+                if (c, r) not in occupied:
+                    dist = (c - pref_c) ** 2 + (r - pref_r) ** 2
+                    if dist < min_dist:
+                        min_dist = dist
+                        best_cell = (c, r)
+
+        if best_cell is not None:
+            return best_cell
+        return pref_c, pref_r
+
+    def set_pending_position(self, path_or_name, pos: QPoint):
+        """
+        Assigns a target desktop position (e.g. mouse click position) for a newly created or dropped item.
+        Calculates the grid cell (col, row), ensures it doesn't conflict with occupied cells,
+        and saves it immediately to config so it persists across reboots.
+        """
+        if not hasattr(self, "_pending_drop_positions"):
+            self._pending_drop_positions = {}
+
+        if isinstance(path_or_name, Path):
+            name = path_or_name.name
+            self._pending_drop_positions[path_or_name] = pos
+            try:
+                self._pending_drop_positions[path_or_name.resolve()] = pos
+            except Exception:
+                pass
+            self._pending_drop_positions[name] = pos
+        else:
+            name = str(path_or_name)
+            self._pending_drop_positions[name] = pos
+            self._pending_drop_positions[self.desktop_dir / name] = pos
+
+        col, row = self.get_grid_cell_for_point(pos)
+        free_col, free_row = self.find_free_grid_cell(col, row, exclude_sid=name)
+
+        from src.vitre_shell.core.config import config
+        positions = dict(config.get("desktop.shortcut_positions", {}) or {})
+        positions[name] = {"col": free_col, "row": free_row}
+        config.set("desktop.shortcut_positions", positions)
+        config.save()
+
+    def set_next_created_item_position(self, pos: QPoint):
+        """Pre-stages mouse position for the next folder or file created on the desktop."""
+        self._next_created_item_position = pos
+
+    def select_and_edit_item(self, target: Path):
+        """Finds newly created shortcut item and opens inline rename editor."""
+        target_name = target.name if isinstance(target, Path) else str(target)
+        for btn in self.buttons:
+            if (btn.file_path and btn.file_path.name == target_name) or btn.text() == target_name:
+                self.clear_selection()
+                self.select_button(btn)
+                if hasattr(btn, "start_rename"):
+                    QTimer.singleShot(100, btn.start_rename)
+                break
 
     def reset_desktop(self, remove_broken_links: bool = True):
         """Resets desktop shortcuts layout, cleans up broken links / orphan buttons, and reloads defaults."""
@@ -1992,10 +2282,11 @@ class DesktopShortcutsLayer(QWidget):
         for any shortcuts that don't have saved positions.
         """
         from src.vitre_shell.core.config import config
-        saved_positions = {} if reset_to_default else config.get("desktop.shortcut_positions", {})
+        saved_positions = {} if reset_to_default else (config.get("desktop.shortcut_positions", {}) or {})
 
         cw = self.cell_width
         ch = self.cell_height
+        gy = self.grid_start_y
 
         # Determine realistic available vertical height (avoid premature clamping on unlaid-out widget)
         avail_h = 0
@@ -2012,7 +2303,7 @@ class DesktopShortcutsLayer(QWidget):
                 avail_h = 768
 
         max_h = max(300, avail_h - self._bottom_reserve)
-        max_rows = max(1, (max_h - self.GRID_START_Y) // ch)
+        max_rows = max(1, (max_h - gy) // ch)
 
         occupied = {}
         unpositioned = []
@@ -2024,10 +2315,10 @@ class DesktopShortcutsLayer(QWidget):
                 if pos_info and "col" in pos_info and "row" in pos_info:
                     c = int(pos_info["col"])
                     r = int(pos_info["row"])
-                    if (c, r) not in occupied and r < max_rows:
+                    if (c, r) not in occupied:
                         occupied[(c, r)] = btn
                         target_x = self.GRID_START_X + c * cw
-                        target_y = self.GRID_START_Y + r * ch
+                        target_y = gy + r * ch
                         btn.move(target_x, target_y)
                     else:
                         unpositioned.append(btn)
@@ -2048,7 +2339,7 @@ class DesktopShortcutsLayer(QWidget):
                     cur_row += 1
             occupied[(cur_col, cur_row)] = btn
             target_x = self.GRID_START_X + cur_col * cw
-            target_y = self.GRID_START_Y + cur_row * ch
+            target_y = gy + cur_row * ch
             btn.move(target_x, target_y)
             cur_row += 1
 
@@ -2062,29 +2353,30 @@ class DesktopShortcutsLayer(QWidget):
 
         cw = self.cell_width
         ch = self.cell_height
+        gy = self.grid_start_y
         btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
         btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         max_w = max(100, self.width())
         max_h = max(100, self.height() - self._bottom_reserve)
         max_cols = max(1, (max_w - self.GRID_START_X - btn_w) // cw + 1)
-        max_rows = max(1, (max_h - self.GRID_START_Y - btn_h) // ch + 1)
+        max_rows = max(1, (max_h - gy) // ch)
 
         occupied = {}
         for btn in self.buttons:
             if btn not in moved_buttons:
                 col = max(0, round((btn.x() - self.GRID_START_X) / cw))
-                row = max(0, round((btn.y() - self.GRID_START_Y) / ch))
+                row = max(0, round((btn.y() - gy) / ch))
                 occupied[(col, row)] = btn
 
         for btn in moved_buttons:
             ideal_col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / cw)))
-            ideal_row = max(0, min(max_rows - 1, round((btn.y() - self.GRID_START_Y) / ch)))
+            ideal_row = max(0, min(max_rows - 1, round((btn.y() - gy) / ch)))
 
             if (ideal_col, ideal_row) not in occupied:
                 occupied[(ideal_col, ideal_row)] = btn
                 target_x = self.GRID_START_X + ideal_col * cw
-                target_y = self.GRID_START_Y + ideal_row * ch
+                target_y = gy + ideal_row * ch
                 btn.move(target_x, target_y)
             else:
                 best_cell = None
@@ -2099,11 +2391,11 @@ class DesktopShortcutsLayer(QWidget):
                 if best_cell:
                     occupied[best_cell] = btn
                     target_x = self.GRID_START_X + best_cell[0] * cw
-                    target_y = self.GRID_START_Y + best_cell[1] * ch
+                    target_y = gy + best_cell[1] * ch
                     btn.move(target_x, target_y)
                 else:
                     target_x = self.GRID_START_X + ideal_col * cw
-                    target_y = self.GRID_START_Y + ideal_row * ch
+                    target_y = gy + ideal_row * ch
                     btn.move(target_x, target_y)
 
         self.save_shortcut_positions()
@@ -2145,12 +2437,59 @@ class DesktopShortcutsLayer(QWidget):
                 if not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
                     self.clear_selection()
                     self.setFocus()
-                event.ignore()
+                self._rubber_origin = pos
+                if hasattr(self, "rubber_band") and self.rubber_band:
+                    self.rubber_band.setGeometry(QRect(self._rubber_origin, QSize()))
+                    self.rubber_band.show()
+                event.accept()
                 return
             else:
                 event.ignore()
                 return
+        elif event.button() == Qt.RightButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            self._last_context_pos = pos
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if getattr(self, "_rubber_origin", None) is not None:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            rect = QRect(self._rubber_origin, pos).normalized()
+            if hasattr(self, "rubber_band") and self.rubber_band:
+                self.rubber_band.setGeometry(rect)
+            for btn in self.buttons:
+                if rect.intersects(btn.geometry()):
+                    self.select_button(btn)
+                elif not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
+                    self.deselect_button(btn)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if getattr(self, "_rubber_origin", None) is not None:
+            if hasattr(self, "rubber_band") and self.rubber_band:
+                self.rubber_band.hide()
+            self._rubber_origin = None
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def contextMenuEvent(self, event):
+        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+        self._last_context_pos = pos
+        desktop = self.window()
+        if desktop and hasattr(desktop, "show_desktop_context_menu"):
+            if hasattr(desktop, "_is_pos_over_window_or_panel"):
+                desktop_local = desktop.mapFromGlobal(gpos)
+                if desktop._is_pos_over_window_or_panel(desktop_local):
+                    event.accept()
+                    return
+            desktop.show_desktop_context_menu(gpos, target_pos=pos)
+            event.accept()
+            return
+        super().contextMenuEvent(event)
 
     def selected_buttons(self):
         return [b for b in self.buttons if b.property("selected") is True]
@@ -2300,7 +2639,7 @@ class DesktopShortcutsLayer(QWidget):
                         self._pending_drop_positions = {}
                     for s in valid_sources:
                         target = (self.desktop_dir / s.name).resolve()
-                        self._pending_drop_positions[target] = pos
+                        self.set_pending_position(target, pos)
                     from src.vitre_files.operations import FileOperations
                     ok = FileOperations.move_items(valid_sources, self.desktop_dir, is_async=True)
                     if ok:
@@ -2313,7 +2652,7 @@ class DesktopShortcutsLayer(QWidget):
     def add_shortcut_at(self, app_info: dict, drop_pos: QPoint):
         base_name = app_info.get("name", "App")
         icon = app_info.get("icon", "application-x-executable")
-        exec_cmd = app_info.get("exec", "")
+        exec_cmd = app_info.get("exec", "") or app_info.get("id", "") or base_name.lower()
         if not exec_cmd:
             return
 
@@ -2322,6 +2661,8 @@ class DesktopShortcutsLayer(QWidget):
         # kimliğinden üret (örn. "vitre-terminal.desktop"). Böylece dil
         # değişiminde `_parse_desktop_file` doğru paketi bulur.
         app_id = (app_info.get("id") or "").strip()
+        if app_id.endswith(".desktop"):
+            app_id = app_id[:-8]
         if app_id:
             slug = re.sub(r'[^a-zA-Z0-9_.\-]', '_', app_id)
         else:
@@ -2331,6 +2672,11 @@ class DesktopShortcutsLayer(QWidget):
         while desktop_file.exists():
             desktop_file = self.desktop_dir / f"{slug}_{idx}.desktop"
             idx += 1
+
+        # Register pending position BEFORE file writing so that when QFileSystemWatcher fires load_desktop_items,
+        # it knows exactly where the shortcut was dropped!
+        self.set_pending_position(desktop_file.resolve(), drop_pos)
+        self.set_pending_position(desktop_file.name, drop_pos)
 
         # Check if an existing source desktop file exists
         src_path = app_info.get("path")
@@ -2353,7 +2699,7 @@ class DesktopShortcutsLayer(QWidget):
                     pass
 
         if not copied:
-            from src.vitre_shell.i18n import get_current_language
+            from src.vitre_shell.core.i18n import get_current_language
             curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
             name_en = self.SYSTEM_DESKTOP_NAMES_EN.get(slug, self.SYSTEM_DESKTOP_NAMES_EN.get(app_id, base_name))
             lines = [
@@ -2373,6 +2719,12 @@ class DesktopShortcutsLayer(QWidget):
             except Exception:
                 pass
 
+        try:
+            import os
+            os.chmod(desktop_file, 0o755)
+        except Exception:
+            pass
+
         btn = DesktopShortcutItem(
             name=base_name,
             icon_name=icon,
@@ -2383,10 +2735,16 @@ class DesktopShortcutsLayer(QWidget):
             file_path=desktop_file,
             parent=self,
         )
-        btn.move(drop_pos.x() - btn.width() // 2, drop_pos.y() - btn.height() // 2)
+        col, row = self.get_grid_cell_for_point(drop_pos)
+        free_col, free_row = self.find_free_grid_cell(col, row, exclude_btn=btn, exclude_sid=desktop_file.name)
+        target_x = self.GRID_START_X + free_col * self.cell_width
+        target_y = self.grid_start_y + free_row * self.cell_height
+        btn.move(target_x, target_y)
         btn.show()
+        btn.raise_()
         self.buttons.append(btn)
         self.snap_buttons_to_grid([btn])
+        self.save_shortcut_positions()
         self.clear_selection()
         self.select_button(btn)
 
@@ -2456,7 +2814,7 @@ class DesktopShortcutsLayer(QWidget):
         if targets:
             try:
                 from PySide6.QtWidgets import QDialog as _QDialog
-                from src.vitre_files.dialogs import DeleteConfirmDialog, ProtectedFolderDialog
+                from src.vitre_ui.dialogs import DeleteConfirmDialog, ProtectedFolderDialog
                 from src.vitre_files.operations import FileOperations
 
                 protected_items = [t for t in targets if FileOperations.is_protected_folder(t)]
@@ -2522,6 +2880,10 @@ class DesktopShortcutsLayer(QWidget):
         self.update()
 
     def update_theme(self):
+        if hasattr(self, "rubber_band") and self.rubber_band:
+            self.rubber_band.theme = self.theme
+            self.rubber_band.update_style()
         for btn in self.buttons:
+            btn.theme = self.theme
             btn.update_theme()
 

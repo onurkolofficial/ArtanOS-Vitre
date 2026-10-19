@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
     QFrame, QScrollArea, QApplication
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from ..backend.exif_reader import read_exif, format_exif_summary
 
 

@@ -67,7 +67,7 @@ tab_widget.add_tab(icerik_widgeti, "Sekme 1", icon_name="file")
 
 ## 3. Etkileşimli Kontroller ve Tipografi
 
-### `VitreText` / `QVitreText`
+### `VitreText` / `VitreText`
 Standartlaştırılmış tipografi ölçeklerine ve anlamsal tema renklerine sahip metin görüntüleme bileşeni:
 ```python
 from src.vitre_ui import VitreText
@@ -81,56 +81,56 @@ code_text = VitreText("sin(45) * 2", variant="accent", size="code")
 empty_msg = VitreText("Kayıt bulunamadı", variant="muted", align="center", wrap=True)
 ```
 
-### `VitreButton` / `QVitreButton`
+### `VitreButton` / `VitreButton`
 Modern akrilik buton; standart varyantları ve boyutları destekler:
 ```python
 from src.vitre_ui import VitreButton
 
-btn_primary = QVitreButton("Değişiklikleri Kaydet", variant="accent")
-btn_default = QVitreButton("İptal Et", variant="default")
-btn_danger  = QVitreButton("Sil", variant="danger")
-btn_ghost   = QVitreButton("Seçenekler", variant="ghost")
+btn_primary = VitreButton("Değişiklikleri Kaydet", variant="accent")
+btn_default = VitreButton("İptal Et", variant="default")
+btn_danger  = VitreButton("Sil", variant="danger")
+btn_ghost   = VitreButton("Seçenekler", variant="ghost")
 
 # Boyutlar: "small", "normal", "large"
-btn_small = QVitreButton("Kompakt", size="small")
+btn_small = VitreButton("Kompakt", size="small")
 ```
 
-### `QVitreSwitch` / `VitreSwitch`
+### `VitreSwitch` / `VitreSwitch`
 Pürüzsüz animasyonlu, tıklanabilir etiket destekli modern toggle anahtarı:
 ```python
-from src.vitre_ui import QVitreSwitch
+from src.vitre_ui import VitreSwitch
 
-switch = QVitreSwitch("Karanlık Mod Entegrasyonu", checked=True)
+switch = VitreSwitch("Karanlık Mod Entegrasyonu", checked=True)
 switch.toggled.connect(lambda is_on: print(f"Switch durumu: {is_on}"))
 ```
 
-### `QVitreCheckbox` & `QVitreRadioButton`
+### `VitreCheckbox` & `VitreRadioButton`
 Vektör onay işaretine sahip akrilik onay kutusu ve grup radyo butonları:
 ```python
-from src.vitre_ui import QVitreCheckbox, QVitreRadioButton
+from src.vitre_ui import VitreCheckbox, VitreRadioButton
 
-checkbox = QVitreCheckbox("Donanım Hızlandırmasını Etkinleştir", checked=True)
-radio_1 = QVitreRadioButton("Seçenek A")
-radio_2 = QVitreRadioButton("Seçenek B")
+checkbox = VitreCheckbox("Donanım Hızlandırmasını Etkinleştir", checked=True)
+radio_1 = VitreRadioButton("Seçenek A")
+radio_2 = VitreRadioButton("Seçenek B")
 ```
 
-### `QVitreSlider` / `VitreSlider`
+### `VitreSlider` / `VitreSlider`
 Akrilik kanal ve tutamaç tasarımına sahip yatay kaydırıcı:
 ```python
-from src.vitre_ui import QVitreSlider
+from src.vitre_ui import VitreSlider
 from PySide6.QtCore import Qt
 
-slider = QVitreSlider(Qt.Horizontal)
+slider = VitreSlider(Qt.Horizontal)
 slider.setRange(0, 100)
 slider.setValue(75)
 ```
 
-### `QVitreSegmentedControl` / `VitreSegmentedControl`
+### `VitreSegmentedControl` / `VitreSegmentedControl`
 Görünümler, filtreler veya modlar arasında geçiş yapmak için modern kapsül tarzı parçalı seçim kontrolü:
 ```python
-from src.vitre_ui import QVitreSegmentedControl
+from src.vitre_ui import VitreSegmentedControl
 
-segmented = QVitreSegmentedControl(
+segmented = VitreSegmentedControl(
     segments=[
         ("normal", "Standart"),
         ("advanced", "Bilimsel")
@@ -141,18 +141,18 @@ segmented = QVitreSegmentedControl(
 segmented.current_changed.connect(lambda key: print(f"Aktif mod: {key}"))
 ```
 
-### `QVitreBadge` / `VitreBadge`
+### `VitreBadge` / `VitreBadge`
 Statik durum rozetleri ve tıklanabilir etkileşimli hap (pill) etiketler:
 ```python
-from src.vitre_ui import QVitreBadge
+from src.vitre_ui import VitreBadge
 
-badge_info    = QVitreBadge("v1.0.0", variant="secondary")
-badge_success = QVitreBadge("Aktif", variant="success")
-badge_warning = QVitreBadge("Beta", variant="warning")
-badge_danger  = QVitreBadge("Kritik", variant="danger")
+badge_info    = VitreBadge("v1.0.0", variant="secondary")
+badge_success = VitreBadge("Aktif", variant="success")
+badge_warning = VitreBadge("Beta", variant="warning")
+badge_danger  = VitreBadge("Kritik", variant="danger")
 
 # Tıklanabilir interaktif rozet (örneğin açı/birim değiştirici veya filtre etiketi)
-badge_clickable = QVitreBadge("DEG", variant="primary", clickable=True)
+badge_clickable = VitreBadge("DEG", variant="primary", clickable=True)
 badge_clickable.clicked.connect(lambda: print("Rozete tıklandı!"))
 ```
 
@@ -160,14 +160,14 @@ badge_clickable.clicked.connect(lambda: print("Rozete tıklandı!"))
 
 ## 4. Yüzeyler ve Konteynerler
 
-### `QVitreCard` / `VitreCard`
+### `VitreCard` / `VitreCard`
 İçerikleri gruplamak için kullanılan, isteğe bağlı hover ve tıklama efektine sahip akrilik cam kart:
 ```python
-from src.vitre_ui import QVitreCard
+from src.vitre_ui import VitreCard
 from PySide6.QtWidgets import QLabel
 
-card = QVitreCard(hoverable=True, radius=12.0)
-layout = QVitreCard.card_layout(card, margin=14, spacing=10)
+card = VitreCard(hoverable=True, radius=12.0)
+layout = VitreCard.card_layout(card, margin=14, spacing=10)
 layout.addWidget(QLabel("Kart İçeriği"))
 ```
 
@@ -175,22 +175,22 @@ layout.addWidget(QLabel("Kart İçeriği"))
 
 ## 5. Metin Girişleri ve Açılır Kutular
 
-### `QVitreInput` & `QVitreSearchInput`
+### `VitreInput` & `VitreSearchInput`
 Net odaklama halkası, temizleme butonu ve canlı arama filtre sinyaline sahip giriş alanları:
 ```python
-from src.vitre_ui import QVitreInput, QVitreSearchInput
+from src.vitre_ui import VitreInput, VitreSearchInput
 
-metin_kutusu = QVitreInput(placeholder="Kullanıcı adı giriniz...")
-arama_kutusu = QVitreSearchInput(placeholder="Uygulama ara...")
+metin_kutusu = VitreInput(placeholder="Kullanıcı adı giriniz...")
+arama_kutusu = VitreSearchInput(placeholder="Uygulama ara...")
 arama_kutusu.textChanged.connect(arama_sorgusu_degisti)
 ```
 
-### `QVitreSelectBox` / `VitreSelectBox`
+### `VitreSelectBox` / `VitreSelectBox`
 Akrilik açılır seçim menüsü:
 ```python
-from src.vitre_ui import QVitreSelectBox
+from src.vitre_ui import VitreSelectBox
 
-secim = QVitreSelectBox()
+secim = VitreSelectBox()
 secim.addItem("Wayland Native GPU")
 secim.addItem("Yazılımsal Geri Çekilme (Fallback)")
 ```
@@ -199,24 +199,24 @@ secim.addItem("Yazılımsal Geri Çekilme (Fallback)")
 
 ## 6. İletişim Kutuları ve Bildirimler
 
-### `QVitreAlert`
+### `VitreAlert`
 Kullanıcıya bilgi vermek veya onay almak için kullanılan akrilik modal diyaloglar:
 ```python
-from src.vitre_ui import QVitreAlert
+from src.vitre_ui import VitreAlert
 
 # Bilgi Bildirimi
-QVitreAlert.show_alert(pencere, "Bilgi", "İşlem başarıyla tamamlandı.")
+VitreAlert.show_alert(pencere, "Bilgi", "İşlem başarıyla tamamlandı.")
 
 # Evet / Hayır Onay Kutusu
-onay = QVitreAlert.ask_yes_no(pencere, "Onayla", "Değişiklikleri kaydetmek istiyor musunuz?")
+onay = VitreAlert.ask_yes_no(pencere, "Onayla", "Değişiklikleri kaydetmek istiyor musunuz?")
 ```
 
-### `QVitreNotification`
+### `VitreNotification`
 Kullanıcının ekranının köşesinde beliren, iş akışını bölmeyen toast bildirimleri:
 ```python
-from src.vitre_ui import QVitreNotification
+from src.vitre_ui import VitreNotification
 
-toast = QVitreNotification(
+toast = VitreNotification(
     title="İndirme Tamamlandı",
     message="Güncelleme paketi başarıyla indirildi.",
     duration_ms=4000,
@@ -225,7 +225,7 @@ toast = QVitreNotification(
 toast.show_toast()
 ```
 
-### Sistem Seçicileri (`QVitreFileDialog`, `QVitreColorDialog`, `QVitreFontDialog`)
+### Sistem Seçicileri (`VitreFileDialog`, `VitreColorDialog`, `VitreFontDialog`)
 Eski Qt diyalogları yerine geçen akrilik dosya, renk ve font seçicileri.
 
 ---

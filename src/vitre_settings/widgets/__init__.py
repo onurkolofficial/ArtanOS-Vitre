@@ -8,8 +8,8 @@ from .display_canvas import DisplayArrangementCanvas
 from .battery_graph import BatteryHistoryGraph
 from .vu_meter import LiveVuMeter
 from .visual_keyboard import VisualKeyboardWidget
-from .dropdown import QVitreSelectBox, QVitreDropDown, VitreSelectBox, VitreComboBox
-from src.vitre_ui.slider import QVitreSlider, VitreSlider
+from .dropdown import VitreSelectBox, VitreDropDown, VitreSelectBox, VitreComboBox
+from src.vitre_ui.controls.slider import VitreSlider, VitreSlider
 
 __all__ = [
     "ToggleSwitch",
@@ -22,10 +22,10 @@ __all__ = [
     "BatteryHistoryGraph",
     "LiveVuMeter",
     "VisualKeyboardWidget",
-    "QVitreSelectBox",
-    "QVitreDropDown",
+    "VitreSelectBox",
+    "VitreDropDown",
     "VitreSelectBox",
     "VitreComboBox",
-    "QVitreSlider",
+    "VitreSlider",
     "VitreSlider",
 ]

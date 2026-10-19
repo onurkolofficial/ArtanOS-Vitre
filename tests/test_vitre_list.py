@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Unit Tests for QVitreList & QVitreListItem (Vitre UI List Component)
+Unit Tests for VitreList & VitreListItem (Vitre UI List Component)
 Verifies:
 - Android ListView-style data management (set_items, add_item, remove, clear)
 - Custom item builder delegate (view factory)
@@ -23,16 +23,16 @@ if str(PROJECT_ROOT) not in sys.path:
 app = QApplication.instance() or QApplication(sys.argv)
 
 from src.vitre_ui import (
-    QVitreList, VitreList, QVitreListItem, VitreListItem,
-    QVitreCard, VitreTheme, ThemeMode
+    VitreList, VitreList, VitreListItem, VitreListItem,
+    VitreCard, VitreTheme, ThemeMode
 )
 
 
 class TestVitreList(unittest.TestCase):
-    """Test suite for QVitreList."""
+    """Test suite for VitreList."""
 
     def test_empty_list_state(self):
-        lst = QVitreList(empty_text="Henüz öğe yok", empty_icon="history")
+        lst = VitreList(empty_text="Henüz öğe yok", empty_icon="history")
         lst.resize(250, 400)
         lst.show()
         app.processEvents()
@@ -45,7 +45,7 @@ class TestVitreList(unittest.TestCase):
         lst.close()
 
     def test_default_item_rendering_and_data_extraction(self):
-        lst = QVitreList()
+        lst = VitreList()
         items = [
             "Plain String Item",
             {"title": "Card Title", "subtitle": "Details here", "badge": "Active", "meta": "12:00"},
@@ -57,7 +57,7 @@ class TestVitreList(unittest.TestCase):
 
         # Check widget 0 (plain string)
         w0 = lst.widget_at(0)
-        self.assertIsInstance(w0, QVitreListItem)
+        self.assertIsInstance(w0, VitreListItem)
         self.assertEqual(w0.title_lbl.text(), "Plain String Item")
 
         # Check widget 1 (dict with metadata)
@@ -77,13 +77,13 @@ class TestVitreList(unittest.TestCase):
     def test_custom_item_builder(self):
         """Tests Android ListView-style custom item view factory."""
         def my_builder(item, index, parent):
-            card = QVitreCard(parent=parent, hoverable=True)
+            card = VitreCard(parent=parent, hoverable=True)
             card.setObjectName(f"customCard_{index}")
             lbl = QLabel(f"Row {index}: {item}", card)
             lbl.setObjectName("customLbl")
             return card
 
-        lst = QVitreList(item_builder=my_builder)
+        lst = VitreList(item_builder=my_builder)
         lst.set_items(["Apple", "Banana", "Cherry"])
         self.assertEqual(lst.count(), 3)
 
@@ -97,7 +97,7 @@ class TestVitreList(unittest.TestCase):
     def test_item_click_signal(self):
         """Verifies item_clicked(item, index) emission."""
         clicked_records = []
-        lst = QVitreList()
+        lst = VitreList()
         lst.item_clicked.connect(lambda it, idx: clicked_records.append((it, idx)))
 
         lst.set_items(["Item A", "Item B"])
@@ -105,7 +105,7 @@ class TestVitreList(unittest.TestCase):
         lst.show()
         app.processEvents()
 
-        # Trigger click on first widget (inherits QVitreCard)
+        # Trigger click on first widget (inherits VitreCard)
         w0 = lst.widget_at(0)
         w0.clicked.emit()
         app.processEvents()
@@ -129,7 +129,7 @@ class TestVitreList(unittest.TestCase):
             return lbl
 
         clicked_records = []
-        lst = QVitreList(item_builder=plain_builder)
+        lst = VitreList(item_builder=plain_builder)
         lst.item_clicked.connect(lambda it, idx: clicked_records.append((it, idx)))
         lst.set_items(["First", "Second"])
         lst.resize(250, 400)
@@ -150,7 +150,7 @@ class TestVitreList(unittest.TestCase):
 
     def test_dynamic_data_mutations(self):
         """Verifies add_item, insert_item, remove_item, remove_at, clear."""
-        lst = QVitreList()
+        lst = VitreList()
         lst.add_item("Alpha")
         lst.add_item("Gamma")
         self.assertEqual(lst.get_items(), ["Alpha", "Gamma"])
@@ -177,7 +177,7 @@ class TestVitreList(unittest.TestCase):
 
     def test_custom_empty_widget(self):
         """Verifies set_empty_widget support."""
-        lst = QVitreList()
+        lst = VitreList()
         custom_empty = QLabel("Custom Empty Screen")
         custom_empty.setObjectName("myCustomEmpty")
         lst.set_empty_widget(custom_empty)
@@ -191,7 +191,7 @@ class TestVitreList(unittest.TestCase):
 
     def test_theme_propagation(self):
         """Verifies set_theme propagates to child cards."""
-        lst = QVitreList()
+        lst = VitreList()
         lst.set_items([{"title": "Item 1"}, {"title": "Item 2"}])
 
         lst.set_theme(False)  # Light theme
@@ -206,7 +206,7 @@ class TestVitreList(unittest.TestCase):
 
     def test_list_items_aligned_top_across_updates(self):
         """Verifies that items stay packed at the top and do not center vertically upon sequential updates."""
-        lst = QVitreList()
+        lst = VitreList()
         lst.resize(250, 480)
         lst.show()
 
@@ -228,10 +228,10 @@ class TestVitreList(unittest.TestCase):
         lst.close()
 
     def test_scrollbar_thickness_and_component(self):
-        """Verifies default 8px scrollbar thickness in QVitreList."""
-        from src.vitre_ui.scrollbar import QVitreScrollBar
-        lst = QVitreList(scrollbar_thickness=8)
-        self.assertIsInstance(lst._v_scrollbar, QVitreScrollBar)
+        """Verifies default 8px scrollbar thickness in VitreList."""
+        from src.vitre_ui.controls.scrollbar import VitreScrollBar
+        lst = VitreList(scrollbar_thickness=8)
+        self.assertIsInstance(lst._v_scrollbar, VitreScrollBar)
         self.assertEqual(lst._v_scrollbar._thickness, 8)
         self.assertIn("width: 8px", lst._v_scrollbar.styleSheet())
         lst.close()

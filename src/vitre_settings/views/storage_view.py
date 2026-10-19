@@ -22,8 +22,8 @@ from PySide6.QtGui import (
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.apps_manager import apps_manager
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.alert import QVitreAlert
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.dialogs.alert import VitreAlert
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
@@ -1034,7 +1034,7 @@ class StorageView(QWidget):
                 except Exception:
                     pass
 
-            QVitreAlert.information(
+            VitreAlert.information(
                 parent=self,
                 title=_("Storage"),
                 message=_("Temporary files cleared successfully."),
@@ -1042,7 +1042,7 @@ class StorageView(QWidget):
             )
             self.refresh_storage()
 
-        alert = QVitreAlert.question(
+        alert = VitreAlert.question(
             parent=self,
             title=_("Clear Temporary Files"),
             message=_("Are you sure you want to clear temporary files and application cache?"),

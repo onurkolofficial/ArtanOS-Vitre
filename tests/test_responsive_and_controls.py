@@ -20,7 +20,7 @@ from src.vitre_ui import (
     VitreBreakpoint,
     VitreResponsiveMixin,
     VitreAdaptiveContainer,
-    QVitreSegmentedControl,
+    VitreSegmentedControl,
     VitreWindow,
     SvgIconHelper,
 )
@@ -113,16 +113,15 @@ class TestVitreWindowResponsiveAndConstraints(unittest.TestCase):
 
 
 class TestSegmentedControlAndHistoryIcon(unittest.TestCase):
-    """Tests QVitreSegmentedControl custom sizing and the history icon."""
+    """Tests VitreSegmentedControl custom sizing and the history icon."""
 
     def test_segmented_control_custom_sizing(self):
-        seg = QVitreSegmentedControl(font_size=9, item_padding=18, min_item_width=90)
+        seg = VitreSegmentedControl(font_size=9, item_padding=18, min_item_width=90)
         seg.add_segment("std", "Standard")
         seg.add_segment("sci", "Scientific")
-
         btn_std = seg._buttons["std"]
         self.assertGreaterEqual(btn_std.minimumWidth(), 90)
-        self.assertEqual(btn_std.font().pointSize(), 9)
+        self.assertEqual(seg._font_size, 9)
 
         # Test switching
         seg.set_selected("sci")

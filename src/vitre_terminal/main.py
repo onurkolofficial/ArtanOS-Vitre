@@ -26,7 +26,7 @@ from PySide6.QtGui import QIcon, QFont
 from src.vitre_terminal.window import TerminalWindow
 from src.vitre_terminal.config import terminal_config
 from src.vitre_shell.core.config import config as shell_config
-from src.vitre_shell.theme import Theme
+from src.vitre_shell.core.theme import Theme
 from src.vitre_shell.services.cursor_service import install_global_cursor_filter
 
 
@@ -80,7 +80,7 @@ def main():
 
     # Apply Vitre Shell Theme base styles if available
     try:
-        from src.vitre_shell.i18n import set_language
+        from src.vitre_shell.core.i18n import set_language
         set_language(shell_config.get("locale", "auto"))
         theme = Theme(shell_config)
         theme.apply(app)

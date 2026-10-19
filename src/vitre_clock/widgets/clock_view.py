@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QCursor, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.dialog import QVitreDialog
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.dialogs.dialog import VitreDialog
 from src.vitre_clock.models import WorldCity, POPULAR_CITIES, ClockStorage
 from .clock_face import AnalogClockWidget, DigitalClockWidget
 
@@ -115,7 +115,7 @@ class WorldCityCard(QFrame):
         self.lbl_sub.setText(f"{self.city.country}  ·  {self.city.get_diff_str()}")
 
 
-class AddCityDialog(QVitreDialog):
+class AddCityDialog(VitreDialog):
     """
     System acrylic frosted-glass dialog to choose and add a world city.
     Features modern drag-enabled titlebar, live Gaussian blur, rounded glass corners,

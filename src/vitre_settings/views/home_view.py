@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 from src.vitre_settings.widgets.cards import NavCard
 from src.vitre_settings.theme_helper import get_theme_tokens
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 

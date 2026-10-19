@@ -14,7 +14,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from PySide6.QtWidgets import QApplication
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_camera.window import VitreCameraWindow
 from src.vitre_shell.services.cursor_service import install_global_cursor_filter
 
@@ -36,8 +36,8 @@ def main():
     # i18n & Theme setup
     try:
         from src.vitre_shell.core.config import config
-        from src.vitre_shell.i18n import set_language
-        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.i18n import set_language
+        from src.vitre_shell.core.theme import Theme
         set_language(config.get("locale", "auto"))
         theme = Theme(config)
         theme.apply(app)

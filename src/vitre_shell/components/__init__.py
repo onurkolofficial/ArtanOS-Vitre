@@ -10,15 +10,16 @@ from src.vitre_shell.components.wallpaper import WallpaperLayer
 from src.vitre_shell.components.desktop_shortcuts import (
     DesktopShortcutItem, DesktopShortcutsLayer
 )
-from src.vitre_shell.components.panel import (
+from src.vitre_shell.components.panels import (
     BrandButton, WorkspaceBar, ClockWidget, StatusPill,
-    TrayToggleButton, NotifBadgeButton, Panel, GpuPill, MailPill
+    TrayToggleButton, NotifBadgeButton, Panel, GpuPill, MailPill,
+    ShellPanel, ShellTopPanel, ShellBottomPanel
 )
 from src.vitre_shell.components.dock import (
     _PreviewCard, WindowPreviewPopup, DockAppButton, Dock
 )
 from src.vitre_shell.components.quick_settings import (
-    SystemTrayFlyout, QuickTile, QuickSettingsFlyout
+    SystemTrayFlyout, VitreTrayTile, QuickTile, QuickSettingsFlyout
 )
 from src.vitre_shell.components.calendar import (
     CalendarFlyout, CALENDAR_MONTHS, CALENDAR_DAYS, CALENDAR_SHORT_WEEKDAYS,
@@ -48,12 +49,13 @@ __all__ = [
     # Panel
     "BrandButton", "WorkspaceBar", "ClockWidget", "StatusPill",
     "TrayToggleButton", "NotifBadgeButton", "Panel", "GpuPill", "MailPill",
+    "ShellPanel", "ShellTopPanel", "ShellBottomPanel",
 
     # Dock & Window Preview
     "_PreviewCard", "WindowPreviewPopup", "DockAppButton", "Dock",
 
     # Flyouts
-    "SystemTrayFlyout", "QuickTile", "QuickSettingsFlyout",
+    "SystemTrayFlyout", "VitreTrayTile", "QuickTile", "QuickSettingsFlyout",
     "CalendarFlyout", "CALENDAR_MONTHS", "CALENDAR_DAYS", "CALENDAR_SHORT_WEEKDAYS",
     "VIEW_DAYS", "VIEW_MONTHS", "VIEW_YEARS",
 

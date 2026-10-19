@@ -6,7 +6,7 @@ keyboard shortcuts, customization tips, and diagnostics.
 """
 
 from typing import List, Dict, Any
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 def get_nav_categories() -> List[Dict[str, Any]]:

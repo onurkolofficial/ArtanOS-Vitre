@@ -90,34 +90,34 @@ class TestVitreCalculatorApp(unittest.TestCase):
     def test_vitre_ui_components_integration(self):
         """Verifies that Calculator uses authentic Vitre UI components throughout."""
         from src.vitre_ui import (
-            QVitreCard, QVitreButton, QVitreBadge, QVitreSegmentedControl
+            VitreCard, VitreButton, VitreBadge, VitreSegmentedControl
         )
         calc_app = VitreCalculatorApp()
         win = calc_app.create_main_window()
 
         # 1. Header segmented switcher and buttons
-        self.assertIsInstance(win.content_widget.mode_switcher, QVitreSegmentedControl)
-        self.assertIsInstance(win.content_widget.btn_history, QVitreButton)
+        self.assertIsInstance(win.content_widget.mode_switcher, VitreSegmentedControl)
+        self.assertIsInstance(win.content_widget.btn_history, VitreButton)
 
-        # 2. Display uses QVitreCard, QVitreBadge, QVitreButton
+        # 2. Display uses VitreCard, VitreBadge, VitreButton
         display = win.content_widget.display
-        self.assertIsInstance(display, QVitreCard)
-        self.assertIsInstance(display.mode_badge, QVitreBadge)
-        self.assertIsInstance(display.angle_btn, QVitreBadge)
-        self.assertIsInstance(display.memory_badge, QVitreBadge)
-        self.assertIsInstance(display.copy_btn, QVitreButton)
+        self.assertIsInstance(display, VitreCard)
+        self.assertIsInstance(display.mode_badge, VitreBadge)
+        self.assertIsInstance(display.angle_btn, VitreBadge)
+        self.assertIsInstance(display.memory_badge, VitreBadge)
+        self.assertIsInstance(display.copy_btn, VitreButton)
 
-        # 3. Keypad keys inherit from QVitreButton
+        # 3. Keypad keys inherit from VitreButton
         keypad = win.content_widget.keypad
-        self.assertIsInstance(keypad.btn_equals, QVitreButton)
-        self.assertIsInstance(keypad.mem_toolbar.btn_mc, QVitreButton)
+        self.assertIsInstance(keypad.btn_equals, VitreButton)
+        self.assertIsInstance(keypad.mem_toolbar.btn_mc, VitreButton)
         self.assertEqual(keypad.btn_equals.variant, "primary")
 
-        # 4. History panel uses QVitreCard and QVitreButton
+        # 4. History panel uses VitreCard and VitreButton
         history_panel = win.content_widget.history_panel
-        self.assertIsInstance(history_panel, QVitreCard)
-        self.assertIsInstance(history_panel.clear_btn, QVitreButton)
-        self.assertIsInstance(history_panel.close_btn, QVitreButton)
+        self.assertIsInstance(history_panel, VitreCard)
+        self.assertIsInstance(history_panel.clear_btn, VitreButton)
+        self.assertIsInstance(history_panel.close_btn, VitreButton)
 
         # 5. Interactive behavior: mode switching via segmented control
         win.content_widget.mode_switcher.set_current(CalcMode.ADVANCED)

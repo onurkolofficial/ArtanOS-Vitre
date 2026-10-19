@@ -21,8 +21,8 @@ from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config as shell_config
-from src.vitre_ui.dropdown import QVitreDropDown
-from src.vitre_ui.slider import QVitreSlider
+from src.vitre_ui.controls.dropdown import VitreDropDown
+from src.vitre_ui.controls.slider import VitreSlider
 from src.vitre_locales import _, subscribe, unsubscribe
 
 RESIZE_MARGIN = 8
@@ -535,7 +535,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.opacity_lbl.setFixedWidth(140)
         opacity_layout.addWidget(self.opacity_lbl)
 
-        self.opacity_slider = QVitreSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider = VitreSlider(Qt.Orientation.Horizontal)
         self.opacity_slider.setRange(50, 100)
         self.opacity_slider.setValue(int(self.config.opacity * 100))
         self.opacity_slider.valueChanged.connect(self._on_opacity_slider)
@@ -617,7 +617,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.font_lbl.setFixedWidth(120)
         font_layout.addWidget(self.font_lbl)
 
-        self.font_combo = QVitreDropDown()
+        self.font_combo = VitreDropDown()
         font_options = [
             "JetBrains Mono, monospace",
             "Fira Code, monospace",
@@ -649,7 +649,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.size_spin.valueChanged.connect(self._on_font_size_changed)
         size_layout.addWidget(self.size_spin)
 
-        self.size_slider = QVitreSlider(Qt.Orientation.Horizontal)
+        self.size_slider = VitreSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(8, 36)
         self.size_slider.setValue(self.config.font_size)
         self.size_slider.valueChanged.connect(self.size_spin.setValue)
@@ -661,7 +661,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.line_lbl.setFixedWidth(120)
         line_layout.addWidget(self.line_lbl)
 
-        self.line_combo = QVitreDropDown()
+        self.line_combo = VitreDropDown()
         self.line_combo.addItem(_("Tight (1.0x)"), 1.0)
         self.line_combo.addItem(_("Normal (1.2x)"), 1.2)
         self.line_combo.addItem(_("Loose (1.4x)"), 1.4)
@@ -761,7 +761,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.dir_lbl.setFixedWidth(130)
         dir_layout.addWidget(self.dir_lbl)
 
-        self.dir_combo = QVitreDropDown()
+        self.dir_combo = VitreDropDown()
         self.dir_combo.addItem(_("User Home Directory (~)"), "home")
         self.dir_combo.addItem(_("Last Used Directory"), "last")
         self.dir_combo.addItem(_("Custom Specified Directory"), "custom")
@@ -808,7 +808,7 @@ class TerminalSettingsDialog(QMainWindow):
         self.bell_lbl.setFixedWidth(130)
         bell_layout.addWidget(self.bell_lbl)
 
-        self.bell_combo = QVitreDropDown()
+        self.bell_combo = VitreDropDown()
         self.bell_combo.addItem(_("Visual Flash"), "visual")
         self.bell_combo.addItem(_("Audio Beep"), "sound")
         self.bell_combo.addItem(_("None (Disabled)"), "none")
@@ -854,8 +854,8 @@ class TerminalSettingsDialog(QMainWindow):
     def _browse_custom_dir(self):
         initial_dir = self.custom_dir_edit.text().strip()
         try:
-            from src.vitre_ui.dialog import QVitreFileDialog
-            d = QVitreFileDialog.getExistingDirectory(
+            from src.vitre_ui.dialogs.dialog import VitreFileDialog
+            d = VitreFileDialog.getExistingDirectory(
                 self,
                 _("Select Initial Directory"),
                 initial_dir

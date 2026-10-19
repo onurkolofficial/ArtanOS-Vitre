@@ -8,7 +8,7 @@ Modular structure:
 - `src.vitre_shell.components.common`: Common utilities, helpers, drag helpers, and paint functions.
 - `src.vitre_shell.components.wallpaper`: Wallpaper rendering layer (`WallpaperLayer`).
 - `src.vitre_shell.components.desktop_shortcuts`: Desktop items and grid layer (`DesktopShortcutItem`, `DesktopShortcutsLayer`).
-- `src.vitre_shell.components.panel`: Top bar and panel widgets (`BrandButton`, `WorkspaceBar`, `ClockWidget`, `StatusPill`, `TrayToggleButton`, `NotifBadgeButton`, `Panel`).
+- `src.vitre_shell.components.panels`: Top/bottom bar and panel widgets (`BrandButton`, `WorkspaceBar`, `ClockWidget`, `StatusPill`, `TrayToggleButton`, `NotifBadgeButton`, `Panel`, `ShellPanel`, `ShellTopPanel`, `ShellBottomPanel`).
 - `src.vitre_shell.components.dock`: Bottom application dock & preview popup (`_PreviewCard`, `WindowPreviewPopup`, `DockAppButton`, `Dock`).
 - `src.vitre_shell.components.quick_settings`: System tray and quick settings flyout (`SystemTrayFlyout`, `QuickTile`, `QuickSettingsFlyout`).
 - `src.vitre_shell.components.calendar`: Calendar & agenda flyout (`CalendarFlyout`).
@@ -36,7 +36,7 @@ from src.vitre_shell.components.desktop_shortcuts import (
     DesktopShortcutItem,
     DesktopShortcutsLayer,
 )
-from src.vitre_shell.components.panel import (
+from src.vitre_shell.components.panels import (
     BrandButton,
     WorkspaceBar,
     ClockWidget,
@@ -44,6 +44,10 @@ from src.vitre_shell.components.panel import (
     TrayToggleButton,
     NotifBadgeButton,
     Panel,
+    VitrePanel,
+    ShellPanel,
+    ShellTopPanel,
+    ShellBottomPanel,
     GpuPill,
     MailPill,
 )
@@ -56,6 +60,7 @@ from src.vitre_shell.components.dock import (
 )
 from src.vitre_shell.components.quick_settings import (
     SystemTrayFlyout,
+    VitreTrayTile,
     QuickTile,
     QuickSettingsFlyout,
 )
@@ -117,6 +122,10 @@ __all__ = [
     "TrayToggleButton",
     "NotifBadgeButton",
     "Panel",
+    "VitrePanel",
+    "ShellPanel",
+    "ShellTopPanel",
+    "ShellBottomPanel",
     "GpuPill",
     "MailPill",
 
@@ -129,6 +138,7 @@ __all__ = [
 
     # Flyouts
     "SystemTrayFlyout",
+    "VitreTrayTile",
     "QuickTile",
     "QuickSettingsFlyout",
     "CalendarFlyout",

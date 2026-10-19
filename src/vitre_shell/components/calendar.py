@@ -18,9 +18,9 @@ from PySide6.QtGui import (
     QPen, QBrush
 )
 
-from src.vitre_shell.i18n import _, get_language
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.animation import WidgetAnimator
+from src.vitre_shell.core.i18n import _, get_language
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.core.animation import WidgetAnimator
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor
 
 CALENDAR_MONTHS = [

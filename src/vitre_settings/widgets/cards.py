@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor, QPixmap
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 
 

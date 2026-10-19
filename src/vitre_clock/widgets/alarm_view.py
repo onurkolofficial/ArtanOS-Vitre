@@ -14,9 +14,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QCursor, QColor, QPainter, QBrush, QPen
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.dialog import QVitreDialog
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.dialogs.dialog import VitreDialog
 from src.vitre_clock.models import AlarmItem, ClockStorage
 
 try:
@@ -277,7 +277,7 @@ class LeadingZeroSpinBox(QSpinBox):
         return f"{val:02d}"
 
 
-class AlarmEditDialog(QVitreDialog):
+class AlarmEditDialog(VitreDialog):
     """
     System acrylic frosted-glass dialog to create or edit an alarm.
     Features drag-enabled titlebar, live Gaussian blur, rounded glass corners,

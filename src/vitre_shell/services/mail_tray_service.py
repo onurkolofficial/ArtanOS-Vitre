@@ -15,7 +15,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 try:
     from src.vitre_mail.storage import MailStorage

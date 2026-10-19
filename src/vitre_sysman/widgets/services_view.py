@@ -15,9 +15,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.alert import QVitreAlert
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.dialogs.alert import VitreAlert
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 
@@ -238,7 +238,7 @@ class ServicesView(QWidget):
             pass
         if not is_running:
             return
-        alert = QVitreAlert.question(
+        alert = VitreAlert.question(
             parent=self,
             title=_("Stop"),
             message=f"{service_name} {_('Do you want to stop this service?')}",

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, Signal
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_store.models import AppItem, StoreCategory
 from src.vitre_store.views.cards import AppGridCard, FixedSearchHeader
 

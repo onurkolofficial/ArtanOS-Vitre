@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QIcon, QMouseEvent
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 

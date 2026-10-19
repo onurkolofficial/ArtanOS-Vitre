@@ -17,7 +17,7 @@ from typing import List, Optional, Tuple, Dict, Any
 
 from PySide6.QtCore import QObject, Signal, QThread
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_diskman.models import (
     DiskDrive, Partition, format_bytes, IsoImageInfo, WindowsCustomizationOptions
 )

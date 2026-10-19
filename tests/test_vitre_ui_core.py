@@ -28,14 +28,14 @@ from src.vitre_ui import (
     VitreWindowControls,
     VitreTheme,
     VitrePalette,
-    QVitreButton,
-    QVitreSlider,
-    QVitreDialog,
-    QVitreFileDialog,
-    QVitrePanel,
-    QVitreAlert,
-    QVitrePopup,
-    QVitreMenu,
+    VitreButton,
+    VitreSlider,
+    VitreDialog,
+    VitreFileDialog,
+    VitrePanel,
+    VitreAlert,
+    VitrePopup,
+    VitreMenu,
 )
 
 

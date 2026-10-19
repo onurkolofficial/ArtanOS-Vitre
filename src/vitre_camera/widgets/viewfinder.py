@@ -23,7 +23,7 @@ except ImportError:
     QVideoFrame = None
     HAS_VIDEO_SINK = False
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 class GridOverlay(QWidget):

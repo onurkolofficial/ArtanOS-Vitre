@@ -57,7 +57,7 @@ Instead of hardcoded colors, `VitreText` automatically maps semantic variants to
 
 ## 4. `VitreText` API Reference
 
-Defined in [src/vitre_ui/text.py](file:///c:/Onur/_ArtanOS_Vitre/src/vitre_ui/text.py) and exported as both `VitreText` and `QVitreText`:
+Defined in [src/vitre_ui/text.py](file:///c:/Onur/_ArtanOS_Vitre/src/vitre_ui/text.py) and exported as both `VitreText` and `VitreText`:
 
 ```python
 from src.vitre_ui import VitreText
@@ -101,10 +101,10 @@ label = VitreText(
 
 ### Window Title & Subtitle
 ```python
-from src.vitre_ui import VitreText, QVitreCard
+from src.vitre_ui import VitreText, VitreCard
 
-card = QVitreCard()
-layout = QVitreCard.card_layout(card)
+card = VitreCard()
+layout = VitreCard.card_layout(card)
 
 title = VitreText("Storage Overview", size="title", weight="bold")
 subtitle = VitreText("Manage your primary NVMe disk and partitions", variant="secondary", size="caption")

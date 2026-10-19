@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
 from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEvent
 
 from src.vitre_terminal.icon_helper import IconHelper
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_locales import _
 
 
@@ -440,7 +440,7 @@ class VitreTabBar(QWidget):
 
     def _show_tab_menu(self, tab_id: str, global_pos: QPoint):
         """Context menu for tabs."""
-        menu = QVitreMenu(parent=self)
+        menu = VitreMenu(parent=self)
 
         act_new = menu.addAction(_("New Tab (Ctrl+Shift+T)"), self.new_tab_requested.emit)
         act_new.setIcon(IconHelper.icon("plus", "#38bdf8", 14))

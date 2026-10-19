@@ -11,13 +11,13 @@ from PySide6.QtCore import Qt, QSize, Signal, QPropertyAnimation, QEasingCurve, 
 from PySide6.QtGui import QPixmap, QCursor, QPainter, QPainterPath, QColor, QBrush
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets import QVitreSelectBox
+from src.vitre_settings.widgets import VitreSelectBox
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.battery import battery_service
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_shell.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
 
 
 _WALLPAPER_THUMB_CACHE = {}
@@ -370,7 +370,7 @@ class AppearanceView(QWidget):
         int_desc.setMinimumWidth(180)
         int_layout.addWidget(int_desc, 0, Qt.AlignVCenter)
 
-        self.combo_blur_intensity = QVitreSelectBox(theme=self.theme)
+        self.combo_blur_intensity = VitreSelectBox(theme=self.theme)
         self.combo_blur_intensity.setFixedWidth(200)
         self.combo_blur_intensity.addItems([
             _("Light"),
@@ -534,7 +534,7 @@ class AppearanceView(QWidget):
         if theme is not None:
             try:
                 from src.vitre_settings.theme_helper import get_theme_mode
-                from src.vitre_shell.theme import Theme
+                from src.vitre_shell.core.theme import Theme
                 new_mode = get_theme_mode(theme)
                 cur_mode = get_theme_mode(self.theme)
                 if isinstance(theme, str):
@@ -587,7 +587,7 @@ class AppearanceView(QWidget):
             try:
                 config.set("theme.mode", mode)
                 try:
-                    from src.vitre_shell.theme import Theme
+                    from src.vitre_shell.core.theme import Theme
                     new_theme = Theme(config)
                     self.theme = new_theme
                     try:
@@ -701,8 +701,8 @@ class AppearanceView(QWidget):
             t.set_active(t.path == path)
 
     def _on_browse_wallpaper(self):
-        from src.vitre_ui.dialog import QVitreFileDialog
-        file_path, _filter = QVitreFileDialog.getOpenFileName(
+        from src.vitre_ui.dialogs.dialog import VitreFileDialog
+        file_path, _filter = VitreFileDialog.getOpenFileName(
             self, _("Select Wallpaper"), "", f"{_('Image Files')} (*.jpg *.jpeg *.png *.webp)"
         )
         if file_path:

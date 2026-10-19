@@ -16,9 +16,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QColor, QFont, QCursor, QTextCursor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.alert import QVitreAlert
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.dialogs.alert import VitreAlert
 from .models import MailMessage, Attachment, FolderType, Account
 from .storage import MailStorage
 
@@ -643,7 +643,7 @@ class MailComposeView(QWidget):
     def _send_email(self):
         recipients = self.to_input.text().strip()
         if not recipients:
-            QVitreAlert.warning(
+            VitreAlert.warning(
                 parent=self,
                 title=_("Missing Information"),
                 message=_("Please enter at least one recipient email address."),
@@ -655,7 +655,7 @@ class MailComposeView(QWidget):
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
         if not acc:
-            QVitreAlert.warning(
+            VitreAlert.warning(
                 parent=self,
                 title=_("No Account Found"),
                 message=_("Please add an email account first to send emails."),
@@ -689,7 +689,7 @@ class MailComposeView(QWidget):
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
         if not acc:
-            QVitreAlert.warning(
+            VitreAlert.warning(
                 parent=self,
                 title=_("No Account Found"),
                 message=_("Please add an email account first to save drafts."),
@@ -1302,14 +1302,14 @@ class MailContentPane(QFrame):
             try:
                 with open(dest, "wb") as f:
                     f.write(b"%PDF-1.4 simulated attachment file content\n" + b"x" * min(attachment.size_bytes, 1024))
-                QVitreAlert.information(
+                VitreAlert.information(
                     parent=self,
                     title=_("Success"),
                     message=f"'{attachment.name}' {_('successfully saved.')}",
                     theme=getattr(self, "theme", None)
                 )
             except Exception as e:
-                QVitreAlert.warning(
+                VitreAlert.warning(
                     parent=self,
                     title=_("Error"),
                     message=str(e),

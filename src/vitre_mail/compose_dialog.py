@@ -15,9 +15,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QFont, QTextCursor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.alert import QVitreAlert
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.dialogs.alert import VitreAlert
 from .models import Account, MailMessage, Attachment, FolderType
 from .storage import MailStorage
 
@@ -528,7 +528,7 @@ class ComposeMailDialog(QDialog):
     def _send_email(self):
         recipients = self.to_input.text().strip()
         if not recipients:
-            QVitreAlert.warning(
+            VitreAlert.warning(
                 parent=self,
                 title=_("Missing Information"),
                 message=_("Please enter at least one recipient email address."),
@@ -540,7 +540,7 @@ class ComposeMailDialog(QDialog):
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
         if not acc:
-            QVitreAlert.warning(
+            VitreAlert.warning(
                 parent=self,
                 title=_("No Account Found"),
                 message=_("Please add an email account first to send emails."),
@@ -569,7 +569,7 @@ class ComposeMailDialog(QDialog):
 
         self.storage.send_email(msg)
         self.mail_sent.emit(msg)
-        alert = QVitreAlert.information(
+        alert = VitreAlert.information(
             parent=self,
             title=_("Success"),
             message=_("Email sent successfully."),
@@ -582,7 +582,7 @@ class ComposeMailDialog(QDialog):
         acc_id = self.acc_combo.currentData()
         acc = self.storage.get_account(acc_id)
         if not acc:
-            QVitreAlert.warning(
+            VitreAlert.warning(
                 parent=self,
                 title=_("No Account Found"),
                 message=_("Please add an email account first to save drafts."),
@@ -604,7 +604,7 @@ class ComposeMailDialog(QDialog):
             attachments=list(self.attached_files),
         )
         self.storage.save_message(msg)
-        alert = QVitreAlert.information(
+        alert = VitreAlert.information(
             parent=self,
             title=_("Saved"),
             message=_("Message saved to drafts."),

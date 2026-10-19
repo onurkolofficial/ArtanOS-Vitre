@@ -19,8 +19,8 @@ from PySide6.QtGui import QFont, QCursor, QColor, QPainter, QPixmap
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.auth_service import auth_service
-from src.vitre_shell.lock_screen import UserAvatar
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.views.lock_screen import UserAvatar
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.core.config import config
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
@@ -1345,8 +1345,8 @@ class UsersView(QWidget):
             self.reload_users()
 
     def _change_avatar(self, username: str):
-        from src.vitre_ui.dialog import QVitreFileDialog
-        file_path, _filter = QVitreFileDialog.getOpenFileName(
+        from src.vitre_ui.dialogs.dialog import VitreFileDialog
+        file_path, _filter = VitreFileDialog.getOpenFileName(
             self, _("Select Avatar Image"), str(Path.home()), f"{_('Image Files')} (*.png *.jpg *.jpeg *.webp)"
         )
         if file_path:

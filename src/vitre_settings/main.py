@@ -32,8 +32,8 @@ QLoggingCategory.setFilterRules("qt.text.font.db=false\nqt.text.font.db.warning=
 
 from src.vitre_settings.window import SettingsWindow
 from src.vitre_shell.core.config import config
-from src.vitre_shell.theme import Theme
-from src.vitre_shell.i18n import set_language, is_rtl
+from src.vitre_shell.core.theme import Theme
+from src.vitre_shell.core.i18n import set_language, is_rtl
 from src.vitre_shell.services.system_info import system_info_service
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.audio import audio_service

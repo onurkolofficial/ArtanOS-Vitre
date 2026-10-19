@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_ui import (
-    QVitreCard, QVitreButton, QVitreSwitch, QVitreCheckbox,
-    QVitreRadioButton, QVitreSlider, QVitreBadge, SvgIconHelper
+    VitreCard, VitreButton, VitreSwitch, VitreCheckbox,
+    VitreRadioButton, VitreSlider, VitreBadge, SvgIconHelper
 )
 
 
@@ -40,20 +40,20 @@ class ControlsView(QWidget):
         # =====================================================================
         # Section 1: Buttons
         # =====================================================================
-        card_buttons = QVitreCard(self)
-        layout_btn = QVitreCard.card_layout(card_buttons)
+        card_buttons = VitreCard(self)
+        layout_btn = VitreCard.card_layout(card_buttons)
 
-        lbl_btn_title = QLabel("Buton Çeşitleri (QVitreButton)", self)
+        lbl_btn_title = QLabel("Buton Çeşitleri (VitreButton)", self)
         lbl_btn_title.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
         layout_btn.addWidget(lbl_btn_title)
 
         row_btn_1 = QHBoxLayout()
         row_btn_1.setSpacing(12)
 
-        btn_accent = QVitreButton("Vurgulu Buton (Accent)", variant="accent", parent=self)
-        btn_default = QVitreButton("Standart Buton", variant="default", parent=self)
-        btn_danger = QVitreButton("Tehlike / Sil (Danger)", variant="danger", parent=self)
-        btn_ghost = QVitreButton("Hayalet Buton (Ghost)", variant="ghost", parent=self)
+        btn_accent = VitreButton("Vurgulu Buton (Accent)", variant="accent", parent=self)
+        btn_default = VitreButton("Standart Buton", variant="default", parent=self)
+        btn_danger = VitreButton("Tehlike / Sil (Danger)", variant="danger", parent=self)
+        btn_ghost = VitreButton("Hayalet Buton (Ghost)", variant="ghost", parent=self)
 
         row_btn_1.addWidget(btn_accent)
         row_btn_1.addWidget(btn_default)
@@ -65,9 +65,9 @@ class ControlsView(QWidget):
         row_btn_2 = QHBoxLayout()
         row_btn_2.setSpacing(12)
 
-        btn_small = QVitreButton("Küçük (Small)", variant="default", size="small", parent=self)
-        btn_normal = QVitreButton("Normal", variant="accent", size="normal", parent=self)
-        btn_large = QVitreButton("Büyük (Large)", variant="default", size="large", parent=self)
+        btn_small = VitreButton("Küçük (Small)", variant="default", size="small", parent=self)
+        btn_normal = VitreButton("Normal", variant="accent", size="normal", parent=self)
+        btn_large = VitreButton("Büyük (Large)", variant="default", size="large", parent=self)
 
         row_btn_2.addWidget(btn_small)
         row_btn_2.addWidget(btn_normal)
@@ -80,8 +80,8 @@ class ControlsView(QWidget):
         # =====================================================================
         # Section 2: Switches, Checkboxes & Radio Buttons
         # =====================================================================
-        card_toggles = QVitreCard(self)
-        layout_tog = QVitreCard.card_layout(card_toggles)
+        card_toggles = VitreCard(self)
+        layout_tog = VitreCard.card_layout(card_toggles)
 
         lbl_tog_title = QLabel("Seçim Kontrolleri (Switch, Checkbox, Radio)", self)
         lbl_tog_title.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
@@ -92,21 +92,21 @@ class ControlsView(QWidget):
         grid_tog.setVerticalSpacing(12)
 
         # Switches
-        sw_1 = QVitreSwitch("Karanlık Mod Entegrasyonu", checked=True, parent=self)
-        sw_2 = QVitreSwitch("Masaüstü Bildirimleri", checked=False, parent=self)
+        sw_1 = VitreSwitch("Karanlık Mod Entegrasyonu", checked=True, parent=self)
+        sw_2 = VitreSwitch("Masaüstü Bildirimleri", checked=False, parent=self)
         grid_tog.addWidget(sw_1, 0, 0)
         grid_tog.addWidget(sw_2, 1, 0)
 
         # Checkboxes
-        chk_1 = QVitreCheckbox("Otomatik Güncellemeleri Denetle", checked=True, parent=self)
-        chk_2 = QVitreCheckbox("Geliştirici İstatistiklerini Gönder", checked=False, parent=self)
+        chk_1 = VitreCheckbox("Otomatik Güncellemeleri Denetle", checked=True, parent=self)
+        chk_2 = VitreCheckbox("Geliştirici İstatistiklerini Gönder", checked=False, parent=self)
         grid_tog.addWidget(chk_1, 0, 1)
         grid_tog.addWidget(chk_2, 1, 1)
 
         # Radios
         radio_group = QButtonGroup(self)
-        r_1 = QVitreRadioButton("Performans Modu", parent=self)
-        r_2 = QVitreRadioButton("Dengeli Mod", parent=self)
+        r_1 = VitreRadioButton("Performans Modu", parent=self)
+        r_2 = VitreRadioButton("Dengeli Mod", parent=self)
         r_1.setChecked(True)
         radio_group.addButton(r_1)
         radio_group.addButton(r_2)
@@ -119,10 +119,10 @@ class ControlsView(QWidget):
         # =====================================================================
         # Section 3: Sliders & Badges
         # =====================================================================
-        card_sliders = QVitreCard(self)
-        layout_sli = QVitreCard.card_layout(card_sliders)
+        card_sliders = VitreCard(self)
+        layout_sli = VitreCard.card_layout(card_sliders)
 
-        lbl_sli_title = QLabel("Kaydırıcılar (QVitreSlider) ve Rozetler (QVitreBadge)", self)
+        lbl_sli_title = QLabel("Kaydırıcılar (VitreSlider) ve Rozetler (VitreBadge)", self)
         lbl_sli_title.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
         layout_sli.addWidget(lbl_sli_title)
 
@@ -134,7 +134,7 @@ class ControlsView(QWidget):
         self.lbl_slider_val.setStyleSheet("color: #cbd5e1; font-size: 12px;")
         slider_box.addWidget(self.lbl_slider_val)
 
-        slider = QVitreSlider(Qt.Horizontal, parent=self)
+        slider = VitreSlider(Qt.Horizontal, parent=self)
         slider.setRange(0, 100)
         slider.setValue(75)
         slider.valueChanged.connect(lambda v: self.lbl_slider_val.setText(f"Bulanıklık Yoğunluğu: %{v}"))
@@ -148,10 +148,10 @@ class ControlsView(QWidget):
         badges_box.addWidget(lbl_badge_title)
 
         row_badges = QHBoxLayout()
-        b_info = QVitreBadge("Sürüm 1.0", variant="info", parent=self)
-        b_success = QVitreBadge("Aktif", variant="success", parent=self)
-        b_warning = QVitreBadge("Beta", variant="warning", parent=self)
-        b_danger = QVitreBadge("Kritik", variant="danger", parent=self)
+        b_info = VitreBadge("Sürüm 1.0", variant="info", parent=self)
+        b_success = VitreBadge("Aktif", variant="success", parent=self)
+        b_warning = VitreBadge("Beta", variant="warning", parent=self)
+        b_danger = VitreBadge("Kritik", variant="danger", parent=self)
 
         row_badges.addWidget(b_info)
         row_badges.addWidget(b_success)

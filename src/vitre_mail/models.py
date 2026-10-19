@@ -9,7 +9,7 @@ from typing import List, Optional, Dict, Any
 import time
 from datetime import datetime, timezone
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 class AccountType:

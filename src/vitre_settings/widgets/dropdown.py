@@ -1,16 +1,16 @@
 """
 Vitre Settings - Modern SelectBox & DropDown Component
-Re-exports and provides convenience utilities for QVitreDropDown.
+Re-exports and provides convenience utilities for VitreDropDown.
 """
 
-from src.vitre_ui.selectbox import (
-    QVitreSelectBox, QVitreDropDown, QVitreComboDelegate, VitreSelectBox, VitreComboBox
+from src.vitre_ui.controls.selectbox import (
+    VitreSelectBox, VitreDropDown, VitreComboDelegate, VitreSelectBox, VitreComboBox
 )
 
 __all__ = [
-    "QVitreSelectBox",
-    "QVitreDropDown",
-    "QVitreComboDelegate",
+    "VitreSelectBox",
+    "VitreDropDown",
+    "VitreComboDelegate",
     "VitreSelectBox",
     "VitreComboBox",
 ]

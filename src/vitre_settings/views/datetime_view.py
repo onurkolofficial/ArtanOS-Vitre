@@ -12,11 +12,11 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QTimer, QDate, QTime, QDateTime, QSize
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets.dropdown import QVitreDropDown
+from src.vitre_settings.widgets.dropdown import VitreDropDown
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 logger = logging.getLogger("Artan Linux.DateTime")
@@ -217,7 +217,7 @@ class DatetimeView(QWidget):
         self.card_fmt = SettingCard(theme=self.theme)
 
         # Timezone Dropdown
-        self.combo_tz = QVitreDropDown(theme=self.theme)
+        self.combo_tz = VitreDropDown(theme=self.theme)
         for tz_id, tz_key in self._tz_presets:
             self.combo_tz.addItem(_(tz_key), tz_id)
         self.combo_tz.currentIndexChanged.connect(lambda idx: self._on_change_timezone(self.combo_tz.itemData(idx)))
@@ -244,7 +244,7 @@ class DatetimeView(QWidget):
         self.card_fmt.add_separator()
 
         # Date format
-        self.combo_df = QVitreDropDown(theme=self.theme)
+        self.combo_df = VitreDropDown(theme=self.theme)
         now = QDateTime.currentDateTime()
         from src.vitre_locales import format_localized_date
         self._date_presets_templates = [

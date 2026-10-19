@@ -12,9 +12,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
 from PySide6.QtGui import QMouseEvent
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.menu import VitreMenu
 
 
 class FilesTabItem(QFrame):
@@ -484,7 +484,7 @@ class FilesTabBar(QFrame):
         super().mouseDoubleClickEvent(event)
 
     def _show_tab_context_menu(self, tab_id: str, global_pos: QPoint):
-        menu = QVitreMenu(theme=self.theme, parent=self)
+        menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
         menu.add_action(_("New Tab (Ctrl+T)"), self.new_tab_requested.emit, icon_name="plus")

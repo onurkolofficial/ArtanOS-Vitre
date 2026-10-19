@@ -15,10 +15,10 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.dialog import QVitreDialog, QVitreFileDialog
-from src.vitre_ui.selectbox import QVitreSelectBox
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.dialogs.dialog import VitreDialog, VitreFileDialog
+from src.vitre_ui.controls.selectbox import VitreSelectBox
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_diskman.models import (
     DiskDrive, Partition, format_bytes,
@@ -129,7 +129,7 @@ class CreatePartitionDialog(QDialog):
         lbl_fs.setStyleSheet("font-size: 12px; font-weight: 600;")
         layout.addWidget(lbl_fs)
 
-        self.combo_fs = QVitreSelectBox(parent=self)
+        self.combo_fs = VitreSelectBox(parent=self)
         self.combo_fs.setFixedHeight(34)
         self.combo_fs.addItems(["ext4", "ntfs", "vfat", "btrfs", "exfat", "swap"])
         layout.addWidget(self.combo_fs)
@@ -226,7 +226,7 @@ class FormatPartitionDialog(QDialog):
         lbl_fs.setStyleSheet("font-size: 12px; font-weight: 600;")
         layout.addWidget(lbl_fs)
 
-        self.combo_fs = QVitreSelectBox(parent=self)
+        self.combo_fs = VitreSelectBox(parent=self)
         self.combo_fs.setFixedHeight(34)
         self.combo_fs.addItems(["ext4", "ntfs", "vfat", "btrfs", "exfat"])
         idx = self.combo_fs.findText(self.partition.filesystem.lower())
@@ -363,7 +363,7 @@ class ResizePartitionDialog(QDialog):
         return self.spin_size.value()
 
 
-class FlashIsoDialog(QVitreDialog):
+class FlashIsoDialog(VitreDialog):
     """
     Advanced Bootable USB Creator & ISO Flasher Wizard.
     Features:
@@ -551,7 +551,7 @@ class FlashIsoDialog(QVitreDialog):
 
         d_box = QHBoxLayout()
         d_box.setSpacing(8)
-        self.combo_drives = QVitreSelectBox(theme=self.theme, parent=form_widget)
+        self.combo_drives = VitreSelectBox(theme=self.theme, parent=form_widget)
         self.combo_drives.setFixedHeight(36)
         self.combo_drives.currentIndexChanged.connect(self._on_drive_selection_changed)
         d_box.addWidget(self.combo_drives, 1)
@@ -630,13 +630,13 @@ class FlashIsoDialog(QVitreDialog):
         lbl_target_sys.setStyleSheet("font-size: 11px; color: #cbd5e1; font-weight: 600;")
         grid_win.addWidget(lbl_target_sys, 0, 1)
 
-        self.combo_scheme = QVitreSelectBox(theme=self.theme, parent=self.win_custom_box)
+        self.combo_scheme = VitreSelectBox(theme=self.theme, parent=self.win_custom_box)
         self.combo_scheme.setFixedHeight(32)
         self.combo_scheme.addItem(_("GPT (Modern UEFI - Recommended)"))
         self.combo_scheme.addItem(_("MBR (Legacy BIOS or UEFI)"))
         grid_win.addWidget(self.combo_scheme, 1, 0)
 
-        self.combo_target_sys = QVitreSelectBox(theme=self.theme, parent=self.win_custom_box)
+        self.combo_target_sys = VitreSelectBox(theme=self.theme, parent=self.win_custom_box)
         self.combo_target_sys.setFixedHeight(32)
         self.combo_target_sys.addItem(_("UEFI (non CSM)"))
         self.combo_target_sys.addItem(_("BIOS or UEFI"))
@@ -650,7 +650,7 @@ class FlashIsoDialog(QVitreDialog):
         lbl_label.setStyleSheet("font-size: 11px; color: #cbd5e1; font-weight: 600; margin-top: 4px;")
         grid_win.addWidget(lbl_label, 2, 1)
 
-        self.combo_win_fs = QVitreSelectBox(theme=self.theme, parent=self.win_custom_box)
+        self.combo_win_fs = VitreSelectBox(theme=self.theme, parent=self.win_custom_box)
         self.combo_win_fs.setFixedHeight(32)
         self.combo_win_fs.addItem(_("NTFS (4GB+ WIM Supported)"))
         grid_win.addWidget(self.combo_win_fs, 3, 0)
@@ -846,7 +846,7 @@ class FlashIsoDialog(QVitreDialog):
         self.btn_start.setEnabled(has_iso and has_target)
 
     def _browse_iso(self):
-        path, _filter = QVitreFileDialog.getOpenFileName(
+        path, _filter = VitreFileDialog.getOpenFileName(
             self, _("Select ISO Image File"), "", "Disk İmajları (*.iso *.img);;Tüm Dosyalar (*)"
         )
         if path:

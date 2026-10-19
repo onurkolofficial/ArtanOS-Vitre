@@ -13,8 +13,8 @@ from PySide6.QtWidgets import QSystemTrayIcon, QMenu, QApplication
 from PySide6.QtCore import QTimer, Signal, QObject, Slot
 from PySide6.QtGui import QIcon
 
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_shell.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
 from ..backend.gpu_info import GpuInfoProvider, GpuVendor
 
 

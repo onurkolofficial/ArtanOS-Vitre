@@ -66,7 +66,7 @@ def list_recent_videos(limit: int = 12) -> List[Path]:
 def _notify_video_saved(path: Path):
     """Sends system notification 'Video Saved.' with path as body. FIX #3: standalone fallback."""
     try:
-        from src.vitre_shell.i18n import _
+        from src.vitre_shell.core.i18n import _
         summary = _("Video Saved.")
         body = str(path)
         notified = False

@@ -11,7 +11,7 @@ from enum import Enum
 from typing import List, Optional, Dict, Any
 from dataclasses import dataclass, field
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 class StoreCategory(Enum):

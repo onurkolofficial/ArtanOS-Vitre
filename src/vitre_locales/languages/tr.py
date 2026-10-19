@@ -793,6 +793,7 @@ CATALOG = {
     'Headset Microphone': 'Kulaklık Mikrofonu',
     'Health: {pct}%': 'Sağlık: %{pct}',
     'Healthy': 'Sağlıklı',
+    'Hide': 'Gizle',
     'Hide Details': 'Ayrıntıları Gizle',
     'Hide workspaces': 'Masaüstü alanlarını gizle',
     'Hides workspace switcher from top panel': 'Üst menüdeki masaüstü alanlarını gizler',

@@ -36,14 +36,14 @@ from src.vitre_settings.views import (
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
-from src.vitre_shell.theme import Theme
-from src.vitre_shell.i18n import _, set_language, get_current_language, subscribe, unsubscribe
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.scroll import enable_drag_scroll, enable_window_drag_scroll
+from src.vitre_shell.core.theme import Theme
+from src.vitre_shell.core.i18n import _, set_language, get_current_language, subscribe, unsubscribe
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 RESIZE_MARGIN = 8
@@ -1146,7 +1146,7 @@ class SettingsContentWidget(QWidget):
         if theme is not None:
             if isinstance(theme, str):
                 try:
-                    from src.vitre_shell.theme import Theme
+                    from src.vitre_shell.core.theme import Theme
                     theme_obj = Theme(config)
                     # Ensure mode matches string
                     if getattr(theme_obj, "mode", "").lower() != theme.lower():
@@ -1510,7 +1510,7 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
             QTimer.singleShot(0, self._center_on_screen)
         except Exception:
             pass
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass(self.theme)
         install_titlebar_drag(getattr(self, "title_bar", None))
 
@@ -1562,7 +1562,7 @@ class SettingsWindow(FrostedGlassMixin, QMainWindow):
         if theme is not None:
             if isinstance(theme, str):
                 try:
-                    from src.vitre_shell.theme import Theme
+                    from src.vitre_shell.core.theme import Theme
                     theme_obj = Theme(config)
                     if getattr(theme_obj, "mode", "").lower() != theme.lower():
                         theme_obj.mode = theme.lower()

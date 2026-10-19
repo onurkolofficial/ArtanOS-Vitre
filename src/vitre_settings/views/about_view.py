@@ -16,8 +16,8 @@ from src.vitre_settings.widgets.cards import SettingCard, StatusBadge
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.system_info import system_info_service
 from src.vitre_shell.services.neofetch import neofetch_service
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_shell.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
 
 
 class ArtanPrismLogoWidget(QWidget):

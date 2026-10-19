@@ -23,7 +23,7 @@ from src.vitre_terminal.themes import ThemeResolver
 from src.vitre_terminal.pty_session import PtySession
 from src.vitre_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
 from src.vitre_terminal.icon_helper import IconHelper
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_locales import _
 
 
@@ -921,7 +921,7 @@ class TerminalWidget(QWidget):
         self.scrollbar.setValue(self.scrollbar.value() + step)
 
     def contextMenuEvent(self, event):
-        menu = QVitreMenu(parent=self)
+        menu = VitreMenu(parent=self)
 
         has_selection = self.selection_start is not None and self.selection_start != self.selection_end
         copy_act = menu.addAction(_("Copy (Ctrl+Shift+C)"), self.copy_selection)

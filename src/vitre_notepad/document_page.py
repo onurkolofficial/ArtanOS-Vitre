@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QTextCursor
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from .editor import NotepadEditor
 from .markdown_preview import MarkdownPreviewWidget
 

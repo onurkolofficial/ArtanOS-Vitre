@@ -16,9 +16,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal, QTimer
 from PySide6.QtGui import QPainter, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -33,7 +33,7 @@ from .widgets.gpu_settings_window import GpuSettingsWindow
 from .widgets.driver_detail_view import DriverDetailView
 from .widgets.gpu_detail_view import GpuDetailView
 from .widgets.updater_view import UpdaterView
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -371,10 +371,10 @@ class DriversContentWidget(QWidget):
     def _on_remove(self, pkg: str, eid: str):
         if not pkg:
             return
-        # Confirm — simplified: direct run (QVitreAlert question kept for compat)
+        # Confirm — simplified: direct run (VitreAlert question kept for compat)
         try:
-            from src.vitre_ui.alert import QVitreAlert
-            QVitreAlert.question(self, _("Remove driver?"), _("{pkg} will be removed. Do you want to continue?").format(pkg=pkg), theme=self.theme, movable=True)
+            from src.vitre_ui.dialogs.alert import VitreAlert
+            VitreAlert.question(self, _("Remove driver?"), _("{pkg} will be removed. Do you want to continue?").format(pkg=pkg), theme=self.theme, movable=True)
         except Exception:
             pass
         if self.stack.currentIndex() == 14 and getattr(self.view_driver_detail, "_entry", None) is not None and getattr(self.view_driver_detail._entry, "id", None) == eid:
@@ -632,8 +632,8 @@ class DriversContentWidget(QWidget):
 
     def _show_info(self, title: str, msg: str):
         try:
-            from src.vitre_ui.alert import QVitreAlert
-            QVitreAlert.information(self, title, msg, theme=self.theme, movable=True)
+            from src.vitre_ui.dialogs.alert import VitreAlert
+            VitreAlert.information(self, title, msg, theme=self.theme, movable=True)
         except Exception:
             pass
 
@@ -702,14 +702,14 @@ class DriversContentWidget(QWidget):
 
     # ------------------------------------------------------------------ Menu
     def _show_window_menu(self):
-        menu = QVitreMenu(theme=self.theme, parent=self)
+        menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
         menu.add_action(_("Rescan"), self.refresh_drivers, icon_name="refresh")
         menu.add_action(_("Open Graphics Settings"), self.open_gpu_settings, icon_name="gpu")
         menu.addSeparator()
         def show_about():
-            from src.vitre_ui.alert import QVitreAlert
-            a = QVitreAlert.information(self, _("About"), f"Artan Linux / Vitre {_('Driver Manager')}\n{_('Tool to install, remove and update system drivers.')}\n{ _('Version:')} 1.0.0", theme=self.theme, movable=True)
+            from src.vitre_ui.dialogs.alert import VitreAlert
+            a = VitreAlert.information(self, _("About"), f"Artan Linux / Vitre {_('Driver Manager')}\n{_('Tool to install, remove and update system drivers.')}\n{ _('Version:')} 1.0.0", theme=self.theme, movable=True)
             a.setFixedSize(430, 210)
         menu.add_action(_("About"), show_about, icon_name="info")
         anchor = None
@@ -1052,7 +1052,7 @@ class VitreDriversWindow(FrostedGlassMixin, QMainWindow):
 
         if start_gpu_settings:
             QTimer.singleShot(400, self.content_widget.open_gpu_settings)
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "titlebar", None))
 

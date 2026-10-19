@@ -17,8 +17,8 @@ from PySide6.QtWidgets import (
     QPushButton, QFrame, QStackedWidget, QMessageBox
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 
@@ -29,7 +29,7 @@ from .widgets.home_view import HomeView
 from .widgets.video_view import VideoView
 from .widgets.playlist_sidebar import PlaylistSidebar
 from .widgets.info_sidebar import InfoSidebar
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -258,8 +258,8 @@ class VideosContentWidget(QWidget):
         title = _("Save Snapshot As")
         path = ""
         try:
-            from src.vitre_ui.dialog import QVitreFileDialog
-            path, _filter = QVitreFileDialog.getSaveFileName(
+            from src.vitre_ui.dialogs.dialog import VitreFileDialog
+            path, _filter = VitreFileDialog.getSaveFileName(
                 self,
                 title,
                 suggested_name,
@@ -310,7 +310,7 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
         layout.addWidget(self.content_widget, 1)
 
         self._setup_shortcuts()
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "titlebar", None))
 

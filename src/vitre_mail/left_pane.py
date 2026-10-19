@@ -13,8 +13,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QColor, QFont, QCursor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from .models import Account, AccountType, FolderType
 from .storage import MailStorage
 
@@ -217,8 +217,8 @@ class AccountHeaderButton(QPushButton):
         self._show_options_menu(pos)
 
     def _show_options_menu(self, global_pos: QPoint):
-        from src.vitre_ui.menu import QVitreMenu
-        menu = QVitreMenu(parent=self)
+        from src.vitre_ui.controls.menu import VitreMenu
+        menu = VitreMenu(parent=self)
 
         act_remove = menu.addAction(
             SvgIconHelper.icon("trash", color="#ef4444", size=14),
@@ -820,8 +820,8 @@ class AccountsFoldersPane(QFrame):
 
     def confirm_and_remove_account(self, account: Account):
         """Prompts confirmation alert and removes the account if accepted."""
-        from src.vitre_ui.alert import QVitreAlert
-        alert = QVitreAlert.question(
+        from src.vitre_ui.dialogs.alert import VitreAlert
+        alert = VitreAlert.question(
             parent=self.window() or self,
             title=_("Remove Account"),
             message=_("Are you sure you want to remove '{email}'?\nAll local emails belonging to this account will be permanently deleted.").format(email=account.email),

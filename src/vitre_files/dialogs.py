@@ -19,8 +19,8 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QFont, QPen, QBrush, QCursor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_files.file_model import FileInfo
 
 
@@ -694,7 +694,7 @@ class NewItemDialog(QDialog):
 def _icon_name_for_path(path: Path) -> str:
     """Maps a file path to an accurate Vitre icon name."""
     try:
-        from src.vitre_ui.svgicons import get_icon_for_file
+        from src.vitre_ui.core.svgicons import get_icon_for_file
         return get_icon_for_file(path)
     except Exception:
         if path.is_dir():
@@ -1402,8 +1402,8 @@ class DeleteConfirmDialog(QDialog):
             blur_on = True
 
         is_light = self._tokens.get("is_light", False)
-        tint = _QC(248, 250, 252, 230) if is_light else _QC(15, 20, 30, 235)
-        border = _QC(2, 132, 199, 210) if is_light else _QC(56, 189, 248, 210)
+        tint = _QC(255, 255, 255, 160) if blur_on else _QC(255, 255, 255, 255)
+        border = _QC(0, 0, 0, 24) if is_light else _QC(255, 255, 255, 30)
 
         # 1. Paint frosted glass blurred backdrop (matching panel, date, quick settings, notifications)
         if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
@@ -1426,11 +1426,11 @@ class DeleteConfirmDialog(QDialog):
                 pass
 
             # 3. Translucent frosted surface tint
-            surf_color = _QC(241, 245, 249, 110) if is_light else _QC(10, 14, 23, 135)
+            surf_color = _QC(255, 255, 255, 80) if is_light else _QC(0, 0, 0, 80)
             painter.fillRect(self.rect(), surf_color)
         else:
             # Blur off or fallback
-            surf_color = _QC(241, 245, 249, 210) if is_light else _QC(10, 14, 23, 215)
+            surf_color = _QC(255, 255, 255, 210) if is_light else _QC(10, 14, 23, 215)
             painter.fillRect(self.rect(), surf_color)
 
         # 4. Draw frosted glass card behind self.root
@@ -1979,8 +1979,8 @@ class ProtectedFolderDialog(QDialog):
             blur_on = True
 
         is_light = self._tokens.get("is_light", False)
-        tint = _QC(248, 250, 252, 230) if is_light else _QC(15, 20, 30, 235)
-        border = _QC(2, 132, 199, 210) if is_light else _QC(56, 189, 248, 210)
+        tint = _QC(255, 255, 255, 160) if blur_on else _QC(255, 255, 255, 255)
+        border = _QC(0, 0, 0, 24) if is_light else _QC(255, 255, 255, 30)
 
         # 1. Paint frosted glass blurred backdrop
         if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
@@ -2003,10 +2003,10 @@ class ProtectedFolderDialog(QDialog):
                 pass
 
             # 3. Translucent frosted surface tint
-            surf_color = _QC(241, 245, 249, 110) if is_light else _QC(10, 14, 23, 135)
+            surf_color = _QC(255, 255, 255, 80) if is_light else _QC(0, 0, 0, 80)
             painter.fillRect(self.rect(), surf_color)
         else:
-            surf_color = _QC(241, 245, 249, 210) if is_light else _QC(10, 14, 23, 215)
+            surf_color = _QC(255, 255, 255, 210) if is_light else _QC(10, 14, 23, 215)
             painter.fillRect(self.rect(), surf_color)
 
         # 4. Draw frosted glass card behind self.root
@@ -3338,8 +3338,8 @@ class AppActionConfirmDialog(QDialog):
             blur_on = True
 
         is_light = self._tokens.get("is_light", False)
-        tint = _QC(248, 250, 252, 230) if is_light else _QC(15, 20, 30, 235)
-        border = _QC(2, 132, 199, 210) if is_light else _QC(56, 189, 248, 210)
+        tint = _QC(255, 255, 255, 160) if blur_on else _QC(255, 255, 255, 255)
+        border = _QC(0, 0, 0, 24) if is_light else _QC(255, 255, 255, 30)
 
         # 1. Paint frosted glass blurred backdrop
         if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
@@ -3362,10 +3362,10 @@ class AppActionConfirmDialog(QDialog):
                 pass
 
             # 3. Translucent frosted surface tint
-            surf_color = _QC(241, 245, 249, 110) if is_light else _QC(10, 14, 23, 135)
+            surf_color = _QC(255, 255, 255, 80) if is_light else _QC(0, 0, 0, 80)
             painter.fillRect(self.rect(), surf_color)
         else:
-            surf_color = _QC(241, 245, 249, 210) if is_light else _QC(10, 14, 23, 215)
+            surf_color = _QC(255, 255, 255, 210) if is_light else _QC(10, 14, 23, 215)
             painter.fillRect(self.rect(), surf_color)
 
         # 4. Draw frosted glass card behind self.root
@@ -4251,8 +4251,8 @@ class OpenWithDialog(QDialog):
             blur_on = True
 
         is_light = self._tokens.get("is_light", False)
-        tint = _QC(248, 250, 252, 230) if is_light else _QC(15, 20, 30, 235)
-        border = _QC(2, 132, 199, 210) if is_light else _QC(56, 189, 248, 210)
+        tint = _QC(255, 255, 255, 160) if blur_on else _QC(255, 255, 255, 255)
+        border = _QC(0, 0, 0, 24) if is_light else _QC(255, 255, 255, 30)
 
         # 1. Paint frosted glass blurred backdrop (matching DeleteConfirmDialog)
         if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
@@ -4275,10 +4275,10 @@ class OpenWithDialog(QDialog):
                 pass
 
             # 3. Translucent frosted surface tint
-            surf_color = _QC(241, 245, 249, 110) if is_light else _QC(10, 14, 23, 135)
+            surf_color = _QC(255, 255, 255, 80) if is_light else _QC(0, 0, 0, 80)
             painter.fillRect(self.rect(), surf_color)
         else:
-            surf_color = _QC(241, 245, 249, 210) if is_light else _QC(10, 14, 23, 215)
+            surf_color = _QC(255, 255, 255, 210) if is_light else _QC(10, 14, 23, 215)
             painter.fillRect(self.rect(), surf_color)
 
         # 4. Draw frosted glass card behind self.root with signature blue border

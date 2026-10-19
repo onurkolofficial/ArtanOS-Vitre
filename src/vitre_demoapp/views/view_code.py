@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_ui import (
-    QVitreCard, QVitreButton, QVitreSelectBox, QVitreNotification,
-    QVitreAlert
+    VitreCard, VitreButton, VitreSelectBox, VitreNotification,
+    VitreAlert
 )
 
 SNIPPETS = {
@@ -127,26 +127,26 @@ class FullLifecycleApp(VitreApplication):
 ''',
 
     "3. Vitre UI Bileşenlerini Kullanma (Component Usage)": '''from src.vitre_ui import (
-    QVitreButton, QVitreSwitch, QVitreCheckbox,
-    QVitreSlider, QVitreInput, QVitreSearchInput,
-    QVitreCard, QVitreAlert, QVitreNotification
+    VitreButton, VitreSwitch, VitreCheckbox,
+    VitreSlider, VitreInput, VitreSearchInput,
+    VitreCard, VitreAlert, VitreNotification
 )
 
 # Butonlar
-btn_save = QVitreButton("Kaydet", variant="accent")
-btn_del = QVitreButton("Sil", variant="danger")
+btn_save = VitreButton("Kaydet", variant="accent")
+btn_del = VitreButton("Sil", variant="danger")
 
 # Seçim Kontrolleri
-sw_dark = QVitreSwitch("Karanlık Mod", checked=True)
-chk_agree = QVitreCheckbox("Koşulları kabul ediyorum")
+sw_dark = VitreSwitch("Karanlık Mod", checked=True)
+chk_agree = VitreCheckbox("Koşulları kabul ediyorum")
 
 # Arama Alanı
-search = QVitreSearchInput(placeholder="Uygulama ara...")
+search = VitreSearchInput(placeholder="Uygulama ara...")
 search.textChanged.connect(filter_items)
 
 # Modal Alert ve Toast Bildirim
-QVitreAlert.show_alert(parent, "Bilgi", "İşlem tamamlandı!")
-QVitreNotification(title="İndirme Bitti", message="Dosya kaydedildi.").show_toast()
+VitreAlert.show_alert(parent, "Bilgi", "İşlem tamamlandı!")
+VitreNotification(title="İndirme Bitti", message="Dosya kaydedildi.").show_toast()
 '''
 }
 
@@ -163,8 +163,8 @@ class CodeView(QWidget):
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
 
-        card = QVitreCard(self)
-        card_layout = QVitreCard.card_layout(card)
+        card = VitreCard(self)
+        card_layout = VitreCard.card_layout(card)
 
         # Header
         top_row = QHBoxLayout()
@@ -172,7 +172,7 @@ class CodeView(QWidget):
         lbl_title.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
         top_row.addWidget(lbl_title)
 
-        self.btn_copy = QVitreButton("Kodu Kopyala", variant="accent", size="small", parent=self)
+        self.btn_copy = VitreButton("Kodu Kopyala", variant="accent", size="small", parent=self)
         self.btn_copy.clicked.connect(self._copy_code)
         top_row.addWidget(self.btn_copy)
         card_layout.addLayout(top_row)
@@ -182,7 +182,7 @@ class CodeView(QWidget):
         card_layout.addWidget(lbl_desc)
 
         # Snippet selector
-        self.selector = QVitreSelectBox(parent=self)
+        self.selector = VitreSelectBox(parent=self)
         for name in SNIPPETS.keys():
             self.selector.addItem(name)
         self.selector.currentTextChanged.connect(self._on_snippet_changed)
@@ -217,9 +217,9 @@ class CodeView(QWidget):
         text = self.code_edit.toPlainText()
         clipboard = QApplication.clipboard()
         clipboard.setText(text)
-        QVitreAlert.show_alert(
+        VitreAlert.show_alert(
             self,
             title="Kopyalandı",
             message="Kod şablonu panoya kopyalandı! Yeni bir Python dosyasında kullanabilirsiniz.",
-            alert_type=QVitreAlert.ALERT_INFO
+            alert_type=VitreAlert.ALERT_INFO
         )

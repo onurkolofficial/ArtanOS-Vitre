@@ -11,7 +11,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 class AlarmItem:

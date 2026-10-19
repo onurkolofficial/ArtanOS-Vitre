@@ -16,8 +16,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent, QPainter, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider
 
 from .models import Account, MailMessage, FolderType
@@ -28,7 +28,7 @@ from .right_pane import MailContentPane
 from .compose_dialog import ComposeMailDialog
 from .account_dialog import AddAccountDialog, ManageAccountsDialog
 from .tray import VitreMailTrayIcon
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -384,7 +384,7 @@ class VitreMailWindow(FrostedGlassMixin, QMainWindow):
             self.hide()
         else:
             self.show()
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "titlebar", None))
 

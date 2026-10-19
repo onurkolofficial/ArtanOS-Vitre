@@ -11,7 +11,7 @@ from typing import Dict, Optional
 
 from PySide6.QtCore import QObject, Signal, QThread
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_store.models import AppItem, StoreCatalog
 
 

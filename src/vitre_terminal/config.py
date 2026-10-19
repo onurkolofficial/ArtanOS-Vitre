@@ -168,7 +168,7 @@ class TerminalConfig:
 
     @property
     def opacity(self) -> float:
-        # 0.63 matches the embedded QVitre window tint (alpha 160/255). The
+        # 0.63 matches the embedded Vitre window tint (alpha 160/255). The
         # old 0.92 default was ~92% opaque, which completely hid the blurred
         # wallpaper and made the terminal look like a flat black rectangle.
         return float(self.get("opacity", 0.63))

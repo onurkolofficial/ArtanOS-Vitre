@@ -20,15 +20,15 @@ from PySide6.QtWidgets import (
     QSizePolicy, QProgressBar, QApplication
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.scroll import DragScrollFilter
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.scroll import DragScrollFilter
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_quickstart.data import (
     get_nav_categories, get_native_apps, get_keyboard_shortcuts,
     get_desktop_tour_topics, get_faqs, get_diagnostic_commands
 )
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -1838,7 +1838,7 @@ class VitreQuickstartWindow(FrostedGlassMixin, QMainWindow):
 
         self.content_widget = QuickstartContentWidget(start_topic=start_topic, parent=self)
         central_layout.addWidget(self.content_widget, 1)
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "titlebar", None))
 

@@ -18,7 +18,7 @@ from PySide6.QtGui import QImage, QPainter, QColor, QFont
 from PySide6.QtWidgets import QApplication
 
 from src.vitre_shell.core.event_bus import bus
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 logger = logging.getLogger("Artan Linux.MirrorService")
 

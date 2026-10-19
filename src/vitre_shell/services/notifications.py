@@ -7,7 +7,7 @@ import time
 import logging
 from typing import List, Dict, Any, Optional
 from ..core.event_bus import bus
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 logger = logging.getLogger("Artan Linux.Notifications")
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Camera - In-App Camera Settings Dialog
-Implements QVitreDialog system window for multi-device camera selection (USB, wireless, integrated),
+Implements VitreDialog system window for multi-device camera selection (USB, wireless, integrated),
 video resolution, microphone choice, mirror mode, shutter sound, and storage paths.
 """
 
@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QCursor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.dialog import QVitreDialog
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.dialogs.dialog import VitreDialog
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_camera.models import CameraDeviceItem
 
 
-class CameraSettingsDialog(QVitreDialog):
+class CameraSettingsDialog(VitreDialog):
     """
     Acrylic system dialog for selecting camera devices, microphone,
     photo/video resolutions, and camera preferences.

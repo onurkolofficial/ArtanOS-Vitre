@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QFont, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui import QVitreButton, SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui import VitreButton, SvgIconHelper
 from ..core.calc_engine import CalcEngine, CalcMode
 
 
-class CalcButton(QVitreButton):
-    """Frosted acrylic calculator key built on QVitreButton."""
+class CalcButton(VitreButton):
+    """Frosted acrylic calculator key built on VitreButton."""
     def __init__(self, text: str, btn_type: str = "digit", parent=None):
         variant_map = {
             "digit": "secondary",
@@ -75,23 +75,23 @@ class MemoryToolbar(QFrame):
         layout.setContentsMargins(4, 0, 4, 0)
         layout.setSpacing(6)
 
-        self.btn_mc = QVitreButton("MC", self, variant="ghost", size="sm")
+        self.btn_mc = VitreButton("MC", self, variant="ghost", size="sm")
         self.btn_mc.setToolTip(_("Clear Memory (MC)"))
         self.btn_mc.clicked.connect(self.mc_clicked.emit)
 
-        self.btn_mr = QVitreButton("MR", self, variant="ghost", size="sm")
+        self.btn_mr = VitreButton("MR", self, variant="ghost", size="sm")
         self.btn_mr.setToolTip(_("Recall Memory (MR)"))
         self.btn_mr.clicked.connect(self.mr_clicked.emit)
 
-        self.btn_m_plus = QVitreButton("M+", self, variant="ghost", size="sm")
+        self.btn_m_plus = VitreButton("M+", self, variant="ghost", size="sm")
         self.btn_m_plus.setToolTip(_("Memory Add (M+)"))
         self.btn_m_plus.clicked.connect(self.m_plus_clicked.emit)
 
-        self.btn_m_minus = QVitreButton("M−", self, variant="ghost", size="sm")
+        self.btn_m_minus = VitreButton("M−", self, variant="ghost", size="sm")
         self.btn_m_minus.setToolTip(_("Memory Subtract (M-)"))
         self.btn_m_minus.clicked.connect(self.m_minus_clicked.emit)
 
-        self.btn_ms = QVitreButton("MS", self, variant="ghost", size="sm")
+        self.btn_ms = VitreButton("MS", self, variant="ghost", size="sm")
         self.btn_ms.setToolTip(_("Store in Memory (MS)"))
         self.btn_ms.clicked.connect(self.ms_clicked.emit)
 

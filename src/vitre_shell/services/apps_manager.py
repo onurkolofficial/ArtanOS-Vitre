@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional, Set, Tuple
 import logging
 
-from src.vitre_shell.i18n import _, get_current_language
+from src.vitre_shell.core.i18n import _, get_current_language
 
 logger = logging.getLogger("Artan Linux.Apps")
 

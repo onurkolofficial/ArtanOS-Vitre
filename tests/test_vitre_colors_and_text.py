@@ -4,7 +4,7 @@ Vitre UI - Colors, Theme Proxy, and VitreText Unit Tests.
 Verifies:
 - Colors processing engine (rgba, hex, conversions, lighten/darken, blend)
 - Dynamic theme.<NAME> proxy access for palette tokens, state queries, and utility methods
-- VitreText / QVitreText typography presets, variants, weights, and live theme updates
+- VitreText / VitreText typography presets, variants, weights, and live theme updates
 """
 
 import sys
@@ -25,7 +25,7 @@ from src.vitre_ui import (
     VitreTheme,
     VitrePalette,
     ThemeMode,
-    QVitreText,
+    VitreText,
     VitreText,
 )
 
@@ -152,7 +152,7 @@ class TestVitreThemeProxy(unittest.TestCase):
 
 
 class TestVitreTextComponent(unittest.TestCase):
-    """Verifies the VitreText / QVitreText typography component."""
+    """Verifies the VitreText / VitreText typography component."""
 
     def setUp(self):
         theme.set_mode(ThemeMode.DARK)

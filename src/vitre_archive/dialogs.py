@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Vitre Archive - QVitre Dialogs & Progress Monitoring Windows
+Vitre Archive - Vitre Dialogs & Progress Monitoring Windows
 Acrylic frosted glass, frameless design, custom titlebars, and theme compatibility.
 
 Provides:
-- QVitreArchiveMessageBox: Drop-in replacement for QMessageBox (information, warning, critical, question)
-- QVitrePasswordDialog: Replaces raw QInputDialog for password-protected archives
+- VitreArchiveMessageBox: Drop-in replacement for QMessageBox (information, warning, critical, question)
+- VitrePasswordDialog: Replaces raw QInputDialog for password-protected archives
 - NewArchiveDialog: Acrylic frameless dialog for creating archives (ZIP, 7Z, TAR, ISO)
 - ArchiveProgressDialog: Live compression & extraction monitoring window with current file name,
                          percentage, progress bar, item count, and cancel support.
@@ -25,22 +25,22 @@ from PySide6.QtWidgets import (
     QDialog, QApplication,
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.dialog import QVitreDialog
-from src.vitre_ui.selectbox import QVitreSelectBox
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.dialogs.dialog import VitreDialog
+from src.vitre_ui.controls.selectbox import VitreSelectBox
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from .models import format_label, suggest_archive_name, default_extension, PRIMARY_CREATE_FORMATS
 from .engine import ArchiveError
 
 
 
 # ---------------------------------------------------------------------------
-# 1. QVitreArchiveMessageBox (Bilgi, Uyarı, Hata, Soru)
+# 1. VitreArchiveMessageBox (Bilgi, Uyarı, Hata, Soru)
 # ---------------------------------------------------------------------------
 
-class QVitreArchiveMessageBox(QVitreDialog):
+class VitreArchiveMessageBox(VitreDialog):
     """
-    QVitre acrylic frosted-glass message box for alerts, errors, and questions.
+    Vitre acrylic frosted-glass message box for alerts, errors, and questions.
     Drop-in replacement for standard OS QMessageBox.
     """
 
@@ -212,12 +212,12 @@ class QVitreArchiveMessageBox(QVitreDialog):
 
 
 # ---------------------------------------------------------------------------
-# 2. QVitrePasswordDialog (Parola Girişi)
+# 2. VitrePasswordDialog (Parola Girişi)
 # ---------------------------------------------------------------------------
 
-class QVitrePasswordDialog(QVitreDialog):
+class VitrePasswordDialog(VitreDialog):
     """
-    QVitre styled password prompt dialog.
+    Vitre styled password prompt dialog.
     """
 
     def __init__(self, parent: Optional[QWidget] = None, title: str = "", message: str = ""):
@@ -344,9 +344,9 @@ class QVitrePasswordDialog(QVitreDialog):
 # 3. NewArchiveDialog (Yeni Arşiv Oluşturma Penceresi)
 # ---------------------------------------------------------------------------
 
-class NewArchiveDialog(QVitreDialog):
+class NewArchiveDialog(VitreDialog):
     """
-    QVitre styled frameless acrylic dialog for configuring a new archive.
+    Vitre styled frameless acrylic dialog for configuring a new archive.
     """
 
     def __init__(self, sources: Sequence[Path], parent: Optional[QWidget] = None):
@@ -384,14 +384,14 @@ class NewArchiveDialog(QVitreDialog):
         self.name_edit.setStyleSheet(input_qss)
         form.addRow(self._make_label(_("Archive name:")), self.name_edit)
 
-        self.fmt_combo = QVitreSelectBox(parent=self)
+        self.fmt_combo = VitreSelectBox(parent=self)
         self.fmt_combo.setFixedHeight(34)
         for fmt in PRIMARY_CREATE_FORMATS:
             self.fmt_combo.addItem(format_label(fmt), fmt)
         self.fmt_combo.currentIndexChanged.connect(self._on_fmt_changed)
         form.addRow(self._make_label(_("Format:")), self.fmt_combo)
 
-        self.level_combo = QVitreSelectBox(parent=self)
+        self.level_combo = VitreSelectBox(parent=self)
         self.level_combo.setFixedHeight(34)
         self.level_combo.addItem(_("Normal"), 6)
         self.level_combo.addItem(_("Fastest"), 1)
@@ -525,7 +525,7 @@ class _ArchiveTaskWorker(QThread):
         return True
 
 
-class ArchiveProgressDialog(QVitreDialog):
+class ArchiveProgressDialog(VitreDialog):
     """
     Dedicated live monitoring window for compression and extraction.
     Displays:
@@ -723,7 +723,7 @@ class ArchiveProgressDialog(QVitreDialog):
             if on_fail:
                 on_fail(err_msg)
             else:
-                QVitreArchiveMessageBox.warning(parent, title or _("Archive Manager"), err_msg)
+                VitreArchiveMessageBox.warning(parent, title or _("Archive Manager"), err_msg)
 
         worker.done.connect(_handle_done)
         worker.failed.connect(_handle_failed)
@@ -733,9 +733,16 @@ class ArchiveProgressDialog(QVitreDialog):
         return dlg
 
 
+# Standard Vitre UI Component Aliases
+VitreArchiveMessageBox = VitreArchiveMessageBox
+VitrePasswordDialog = VitrePasswordDialog
+
 __all__ = [
-    "QVitreArchiveMessageBox",
-    "QVitrePasswordDialog",
+    "VitreArchiveMessageBox",
+    "VitrePasswordDialog",
+    "VitreArchiveMessageBox",
+    "VitrePasswordDialog",
     "NewArchiveDialog",
     "ArchiveProgressDialog",
 ]
+

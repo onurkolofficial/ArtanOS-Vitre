@@ -162,7 +162,7 @@ def _create_fallback_image(save_path: Path, rect: Optional[QRect] = None) -> boo
 def _notify_image_saved(path: Path):
     """Sends system notification 'Image Saved.' with path as body. FIX #3: always attempt OS notification."""
     try:
-        from src.vitre_shell.i18n import _
+        from src.vitre_shell.core.i18n import _
         summary = _("Image Saved.")
         body = str(path)
         notified = False

@@ -16,8 +16,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QSize, QMimeData, QUrl
 from PySide6.QtGui import QColor, QCursor, QDragEnterEvent, QDragMoveEvent, QDragLeaveEvent, QDropEvent
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_files.operations import ensure_default_user_folders
 
 
@@ -253,13 +253,13 @@ class PlacesSidebar(QFrame):
         win = self.window()
         theme = getattr(win, "theme", self.theme)
 
-        from src.vitre_ui.menu import QVitreMenu
+        from src.vitre_ui.controls.menu import VitreMenu
         try:
             from src.vitre_shell.services.apps_manager import apps_manager
         except Exception:
             apps_manager = None
 
-        menu = QVitreMenu(theme=theme, parent=self)
+        menu = VitreMenu(theme=theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
         # 1. Aç (Open)

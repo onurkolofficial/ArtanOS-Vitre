@@ -6,7 +6,7 @@ Features:
 - Secondary expression history tape line
 - Status badges: Mode (Standart / Bilimsel), Angle (DEG / RAD), Memory active (M)
 - Fast clipboard copy with feedback toast pill
-- Built on Vitre UI components: QVitreCard, QVitreBadge, QVitreButton
+- Built on Vitre UI components: VitreCard, VitreBadge, VitreButton
 """
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -15,12 +15,12 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QFont, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui import QVitreCard, QVitreBadge, QVitreButton, SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui import VitreCard, VitreBadge, VitreButton, SvgIconHelper
 from ..core.calc_engine import AngleMode, CalcMode
 
 
-class CalculatorDisplayWidget(QVitreCard):
+class CalculatorDisplayWidget(VitreCard):
     """
     Frosted acrylic display showing expression history, current input / result,
     and status badges (DEG/RAD, Memory, Mode, Copy) using Vitre UI components.
@@ -47,20 +47,20 @@ class CalculatorDisplayWidget(QVitreCard):
         self.top_row = QHBoxLayout()
         self.top_row.setSpacing(6)
 
-        # Mode Badge Pill (QVitreBadge)
-        self.mode_badge = QVitreBadge(_("Standard"), variant="secondary", parent=self)
+        # Mode Badge Pill (VitreBadge)
+        self.mode_badge = VitreBadge(_("Standard"), variant="secondary", parent=self)
         self.mode_badge.setObjectName("displayModeBadge")
         self.top_row.addWidget(self.mode_badge)
 
-        # Angle Mode Pill (DEG / RAD) - clickable QVitreBadge
-        self.angle_btn = QVitreBadge("DEG", variant="primary", clickable=True, parent=self)
+        # Angle Mode Pill (DEG / RAD) - clickable VitreBadge
+        self.angle_btn = VitreBadge("DEG", variant="primary", clickable=True, parent=self)
         self.angle_btn.setObjectName("displayAngleBtn")
         self.angle_btn.setToolTip(_("Toggle Angle Mode (DEG / RAD)"))
         self.angle_btn.clicked.connect(self.angle_mode_clicked.emit)
         self.top_row.addWidget(self.angle_btn)
 
-        # Memory Indicator Badge (M) - QVitreBadge
-        self.memory_badge = QVitreBadge("M", variant="warning", parent=self)
+        # Memory Indicator Badge (M) - VitreBadge
+        self.memory_badge = VitreBadge("M", variant="warning", parent=self)
         self.memory_badge.setObjectName("displayMemoryBadge")
         self.memory_badge.setVisible(False)
         self.top_row.addWidget(self.memory_badge)
@@ -68,13 +68,13 @@ class CalculatorDisplayWidget(QVitreCard):
         self.top_row.addStretch(1)
 
         # Toast Feedback Badge ("Kopyalandı!" / "Copied!")
-        self.toast_lbl = QVitreBadge(_("Copied!"), variant="success", parent=self)
+        self.toast_lbl = VitreBadge(_("Copied!"), variant="success", parent=self)
         self.toast_lbl.setObjectName("displayToastLabel")
         self.toast_lbl.setVisible(False)
         self.top_row.addWidget(self.toast_lbl)
 
-        # Copy to Clipboard Button (QVitreButton)
-        self.copy_btn = QVitreButton(self, variant="ghost", size="icon")
+        # Copy to Clipboard Button (VitreButton)
+        self.copy_btn = VitreButton(self, variant="ghost", size="icon")
         self.copy_btn.setObjectName("displayCopyBtn")
         self.copy_btn.setFixedSize(26, 26)
         self.copy_btn.set_icon_name("copy", 14)

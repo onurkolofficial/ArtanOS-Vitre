@@ -17,7 +17,7 @@ import time
 from typing import List, Dict, Optional, Tuple, Any, Union
 from PySide6.QtCore import QObject, Signal
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from .constants import CalcMode, AngleMode, MAX_INPUT_LENGTH
 from ..data.models.history_item import HistoryItem
 

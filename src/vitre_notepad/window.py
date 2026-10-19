@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QMouseEvent, QPainter, QColor
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_ui import VitreWindow, SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur, SharedBlurProvider
 from src.vitre_shell.services.cursor_service import cursor_service
@@ -110,7 +110,7 @@ class NotepadContentWidget(QWidget):
 
         # 7. Frosted glass context menu integration for inputs
         try:
-            from src.vitre_ui.menu import install_vitre_context_menu_filter
+            from src.vitre_ui.controls.menu import install_vitre_context_menu_filter
             install_vitre_context_menu_filter()
         except Exception:
             pass

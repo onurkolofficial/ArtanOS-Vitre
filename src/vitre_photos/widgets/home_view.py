@@ -16,8 +16,8 @@ from PySide6.QtWidgets import (
     QSizePolicy
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 from ..backend.recent_manager import RecentManager
@@ -406,8 +406,8 @@ class HomeView(QWidget):
         title = _("Open Photo")
         path = ""
         try:
-            from src.vitre_ui.dialog import QVitreFileDialog
-            path, _filter = QVitreFileDialog.getOpenFileName(
+            from src.vitre_ui.dialogs.dialog import VitreFileDialog
+            path, _filter = VitreFileDialog.getOpenFileName(
                 self,
                 title,
                 "",
@@ -427,8 +427,8 @@ class HomeView(QWidget):
         title = _("Open Folder")
         folder = ""
         try:
-            from src.vitre_ui.dialog import QVitreFileDialog
-            folder = QVitreFileDialog.getExistingDirectory(
+            from src.vitre_ui.dialogs.dialog import VitreFileDialog
+            folder = VitreFileDialog.getExistingDirectory(
                 self,
                 title,
                 ""

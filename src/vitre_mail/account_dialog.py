@@ -15,10 +15,10 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QColor, QPainter
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.dialog import QVitreDialog
-from src.vitre_ui.alert import QVitreAlert
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.dialogs.dialog import VitreDialog
+from src.vitre_ui.dialogs.alert import VitreAlert
 from src.vitre_shell.core.blur import SharedBlurProvider
 from .models import Account, AccountType
 from .storage import MailStorage
@@ -101,7 +101,7 @@ class ProviderCard(QPushButton):
             """)
 
 
-class AddAccountDialog(QVitreDialog):
+class AddAccountDialog(VitreDialog):
     """
     Frosted-glass acrylic dialog for adding email accounts with presets.
     Conforms to ArtanOS Vitre system window and dialog styling.
@@ -509,7 +509,7 @@ class AddAccountDialog(QVitreDialog):
     def _save_account(self):
         email = self.email_input.text().strip()
         if not email or "@" not in email:
-            QVitreAlert.warning(
+            VitreAlert.warning(
                 parent=self,
                 title=_("Invalid Email"),
                 message=_("Please enter a valid email address."),
@@ -545,7 +545,7 @@ class AddAccountDialog(QVitreDialog):
 
         saved = self.storage.add_account(account)
         self.account_added.emit(saved)
-        alert = QVitreAlert.information(
+        alert = VitreAlert.information(
             parent=self,
             title=_("Account Added"),
             message=f"'{saved.email}' {_('account was successfully added and synchronized.')}",
@@ -555,7 +555,7 @@ class AddAccountDialog(QVitreDialog):
         alert.rejected.connect(self.accept)
 
 
-class ManageAccountsDialog(QVitreDialog):
+class ManageAccountsDialog(VitreDialog):
     """
     Frosted-glass acrylic dialog for viewing and managing (removing) email accounts.
     Conforms to ArtanOS Vitre system window and dialog styling.
@@ -834,7 +834,7 @@ class ManageAccountsDialog(QVitreDialog):
         return card
 
     def _confirm_and_remove(self, account: Account):
-        alert = QVitreAlert.question(
+        alert = VitreAlert.question(
             parent=self,
             title=_("Remove Account"),
             message=_("Are you sure you want to remove '{email}'?\nAll local emails belonging to this account will be permanently deleted.").format(email=account.email),

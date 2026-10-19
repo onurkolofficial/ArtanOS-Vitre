@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
     QFrame, QSlider, QScrollArea, QApplication, QSizePolicy, QStackedWidget, QLineEdit
 )
-from src.vitre_settings.widgets.switches import ToggleSwitch
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, Property, QEasingCurve, QPropertyAnimation
 )
@@ -18,15 +17,52 @@ from PySide6.QtGui import (
     QPen, QBrush
 )
 
-from src.vitre_shell.i18n import _, get_language
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.slider import QVitreSlider
-from src.vitre_ui.animation import WidgetAnimator
+from src.vitre_shell.core.i18n import _, get_language
+from src.vitre_ui import (
+    VitreSlider,
+    VitreSurface,
+    VitreButton,
+    VitreSwitch,
+    VitreTheme,
+    VitrePalette,
+    Colors,
+    SvgIconHelper,
+    WidgetAnimator,
+)
+ToggleSwitch = VitreSwitch
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, ClickableIconLabel
 
-class SystemTrayFlyout(QFrame):
+
+class VitreTrayTile(VitreButton):
+    """
+    Square acrylic frosted glass tile for System Tray running applications.
+    Uses variant='secondary' with rounded corners (radius=12), theme-responsive styling,
+    and integrated notification badge support.
+    """
+    def __init__(self, icon_name: str, color: str, tooltip: str = "", parent=None):
+        super().__init__(variant="secondary", size="icon", parent=parent)
+        self.setObjectName("trayGridTile")
+        self.setFixedSize(54, 54)
+        self.set_radius(12)
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self._icon_name = icon_name
+        self._icon_color = color
+        self.setIcon(SvgIconHelper.icon(icon_name, color, 24))
+        self.setIconSize(QSize(24, 24))
+        if tooltip:
+            self.setToolTip(tooltip)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+
+    def update_tile_icon(self, icon_name: str, color: str):
+        self._icon_name = icon_name
+        self._icon_color = color
+        self.setIcon(SvgIconHelper.icon(icon_name, color, 24))
+        self.setIconSize(QSize(24, 24))
+
+
+class SystemTrayFlyout(VitreSurface):
     def __init__(self, bridge, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(theme=theme, radius=getattr(theme, "radius_lg", 16), parent=parent, id="trayPanel")
         self.bridge = bridge
         self.theme = theme
         self.setObjectName("trayPanel")
@@ -36,41 +72,65 @@ class SystemTrayFlyout(QFrame):
         self.hide()
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(14, 12, 14, 12)
+        root.setContentsMargins(14, 14, 14, 14)
         root.setSpacing(6)
 
-        # Header (subtitle "Running in background" kaldırıldı)
-        self.lbl_title = QLabel(_("System Tray"))
-        self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
-        root.addWidget(self.lbl_title)
+        # Header with SVG tray icon & title
+        header_lay = QHBoxLayout()
+        header_lay.setContentsMargins(2, 2, 2, 2)
+        header_lay.setSpacing(8)
 
-        # Divider line
-        div = QFrame()
-        div.setFixedHeight(1)
-        div.setStyleSheet(f"background: {theme.border}; margin-top: 4px; margin-bottom: 4px;")
-        root.addWidget(div)
+        self.header_icon = QLabel(self)
+        self.header_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.header_icon.setFixedSize(16, 16)
+        header_lay.addWidget(self.header_icon)
 
-        # Empty state message
-        self.empty_lbl = QLabel(_("No running applications"), alignment=Qt.AlignCenter)
-        self.empty_lbl.setStyleSheet(f"color: {theme.text_muted}; font-size: 12.5px; padding: 16px;")
-        root.addWidget(self.empty_lbl, 1)
+        self.lbl_title = QLabel(_("System Tray"), self)
+        self.lbl_title.setStyleSheet("font-weight: 700; font-size: 13.5px; background: transparent;")
+        header_lay.addWidget(self.lbl_title)
+        header_lay.addStretch(1)
+        root.addLayout(header_lay)
+
+        # Hairline divider
+        self.divider = QFrame(self)
+        self.divider.setFixedHeight(1)
+        root.addWidget(self.divider)
+
+        # Empty state container
+        self.empty_container = QWidget(self)
+        self.empty_container.setStyleSheet("background: transparent;")
+        empty_lay = QVBoxLayout(self.empty_container)
+        empty_lay.setContentsMargins(0, 14, 0, 14)
+        empty_lay.setAlignment(Qt.AlignCenter)
+        empty_lay.setSpacing(6)
+
+        self.empty_icon = QLabel(self.empty_container)
+        self.empty_icon.setAlignment(Qt.AlignCenter)
+        empty_lay.addWidget(self.empty_icon)
+
+        self.empty_lbl = QLabel(_("No running applications"), self.empty_container)
+        self.empty_lbl.setAlignment(Qt.AlignCenter)
+        self.empty_lbl.setStyleSheet("font-size: 12px; font-weight: 500; background: transparent;")
+        empty_lay.addWidget(self.empty_lbl)
+        root.addWidget(self.empty_container, 1)
 
         # Square-grid icon container — sadece simgeler (kare ızgara)
         self.grid_container = QWidget(self)
         self.grid_container.setObjectName("trayGridContainer")
         self.grid_container.setStyleSheet("QWidget#trayGridContainer { background: transparent; }")
         self.grid = QGridLayout(self.grid_container)
-        self.grid.setContentsMargins(0, 4, 0, 0)
-        self.grid.setSpacing(8)
+        self.grid.setContentsMargins(0, 6, 0, 0)
+        self.grid.setSpacing(10)
         self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.grid_container.hide()
         root.addWidget(self.grid_container, 1)
 
-        # GPU vendor tile (tek kare simge) — grid içinde gösterilir
-        self._gpu_tile = None  # QPushButton as square tile
+        # GPU vendor tile & Mail tile
+        self._gpu_tile: Optional[VitreTrayTile] = None
         self._gpu_info = None
-        self._mail_tile = None
+        self._mail_tile: Optional[VitreTrayTile] = None
         self.gpu_card = self.grid_container  # backward compat alias
+
         # Keep legacy attrs for external code (title/sub/icon) as hidden no-op labels
         self.gpu_icon = QLabel(self)
         self.gpu_icon.hide()
@@ -81,6 +141,13 @@ class SystemTrayFlyout(QFrame):
         self.gpu_btn = QPushButton(self)
         self.gpu_btn.hide()
         self.gpu_btn.clicked.connect(self._open_gpu_settings)
+
+        # Initial theme sync
+        self.apply_palette(VitreTheme.current())
+        try:
+            VitreTheme.subscribe(self.apply_palette)
+        except Exception:
+            pass
 
         try:
             from src.vitre_shell.core.event_bus import bus
@@ -104,6 +171,40 @@ class SystemTrayFlyout(QFrame):
         except Exception:
             pass
 
+    def apply_palette(self, palette: VitrePalette):
+        pal = palette or VitreTheme.current()
+        self._palette = pal
+
+        # Update header
+        title_col = getattr(pal, "text_primary", getattr(self.theme, "text", "#ffffff"))
+        sub_col = getattr(pal, "text_secondary", "#94a3b8")
+        self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 13.5px; color: {title_col}; background: transparent;")
+        self.header_icon.setPixmap(SvgIconHelper.pixmap("tray", sub_col, 16))
+
+        # Update divider
+        border_col = getattr(pal, "border", getattr(self.theme, "border", "rgba(255,255,255,0.08)"))
+        self.divider.setStyleSheet(f"background: {border_col}; margin-top: 4px; margin-bottom: 4px;")
+
+        # Update empty state
+        muted_col = getattr(pal, "text_muted", getattr(self.theme, "text_muted", "#64748b"))
+        self.empty_lbl.setStyleSheet(f"color: {muted_col}; font-size: 12px; font-weight: 500; background: transparent;")
+        self.empty_icon.setPixmap(SvgIconHelper.pixmap("inbox", muted_col, 28))
+
+        # Update tiles
+        if self._gpu_tile is not None and hasattr(self._gpu_tile, "apply_palette"):
+            self._gpu_tile.apply_palette(pal)
+        if self._mail_tile is not None and hasattr(self._mail_tile, "apply_palette"):
+            self._mail_tile.apply_palette(pal)
+
+        self.update()
+
+    def closeEvent(self, event):
+        try:
+            VitreTheme.unsubscribe(self.apply_palette)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
     def _vendor_icon_for_tray(self, vendor) -> tuple:
         try:
             v = str(getattr(vendor, "value", vendor or "")).lower()
@@ -120,34 +221,26 @@ class SystemTrayFlyout(QFrame):
     def _ensure_gpu_tile(self, icon_name: str, color: str, tooltip: str):
         """Creates or updates the single square grid tile for GPU vendor."""
         if self._gpu_tile is None:
-            btn = QPushButton(self.grid_container)
-            btn.setObjectName("trayGridTile")
-            btn.setFixedSize(52, 52)
-            btn.setCursor(QCursor(Qt.PointingHandCursor))
-            btn.setIcon(SvgIconHelper.icon(icon_name, color, 22))
-            btn.setIconSize(QSize(22, 22))
-            btn.setToolTip(tooltip)
-            btn.setStyleSheet(
-                "QPushButton#trayGridTile { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; }"
-                "QPushButton#trayGridTile:hover { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.28); }"
-            )
-            btn.clicked.connect(self._open_gpu_settings)
-            # Right-click opens driver manager via context menu
-            btn.setContextMenuPolicy(Qt.CustomContextMenu)
-            btn.customContextMenuRequested.connect(lambda pos: self._show_gpu_tile_menu(btn.mapToGlobal(pos)))
-            self._gpu_tile = btn
+            tile = VitreTrayTile(icon_name, color, tooltip, parent=self.grid_container)
+            tile.clicked.connect(self._open_gpu_settings)
+            tile.customContextMenuRequested.connect(lambda pos: self._show_gpu_tile_menu(tile.mapToGlobal(pos)))
+            self._gpu_tile = tile
             self._reposition_tray_tiles()
         else:
             try:
-                self._gpu_tile.setIcon(SvgIconHelper.icon(icon_name, color, 22))
+                self._gpu_tile.update_tile_icon(icon_name, color)
                 self._gpu_tile.setToolTip(tooltip)
             except Exception:
                 pass
+        if hasattr(self, "empty_container"):
+            self.empty_container.hide()
+        self.empty_lbl.hide()
+        self.grid_container.show()
 
     def _show_gpu_tile_menu(self, global_pos):
         try:
-            from src.vitre_ui.menu import QVitreMenu
-            menu = QVitreMenu(theme=self.theme, parent=self)
+            from src.vitre_ui import VitreMenu
+            menu = VitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
             menu.add_action(_("Open Graphics Settings"), lambda: self._open_gpu_settings(), icon_name="wrench")
             menu.add_action(_("Open Driver Manager"), lambda: self._open_driver_manager(), icon_name="driver")
@@ -279,38 +372,43 @@ class SystemTrayFlyout(QFrame):
             r = idx // 4
             c = idx % 4
             self.grid.addWidget(tile, r, c)
+        if tiles:
+            if hasattr(self, "empty_container"):
+                self.empty_container.hide()
+            self.empty_lbl.hide()
+            self.grid_container.show()
+        else:
+            self.grid_container.hide()
+            if hasattr(self, "empty_container"):
+                self.empty_container.show()
+            self.empty_lbl.show()
 
     def _ensure_mail_tile(self, unread_count: int, tooltip: str):
         """Creates or updates the single square grid tile for Vitre Mail."""
         if self._mail_tile is None:
-            btn = QPushButton(self.grid_container)
-            btn.setObjectName("trayGridTileMail")
-            btn.setFixedSize(52, 52)
-            btn.setCursor(QCursor(Qt.PointingHandCursor))
-            btn.setIcon(SvgIconHelper.icon("mail", "#38bdf8", 22))
-            btn.setIconSize(QSize(22, 22))
-            btn.setToolTip(tooltip or _("Vitre Mail"))
-            btn.setStyleSheet(
-                "QPushButton#trayGridTileMail { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 10px; }"
-                "QPushButton#trayGridTileMail:hover { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.28); }"
-            )
-            btn.clicked.connect(self._open_mail_app)
-            btn.setContextMenuPolicy(Qt.CustomContextMenu)
-            btn.customContextMenuRequested.connect(lambda pos: self._show_mail_tile_menu(btn.mapToGlobal(pos)))
-            self._mail_tile = btn
+            tile = VitreTrayTile("mail", "#38bdf8", tooltip or _("Vitre Mail"), parent=self.grid_container)
+            tile.clicked.connect(self._open_mail_app)
+            tile.customContextMenuRequested.connect(lambda pos: self._show_mail_tile_menu(tile.mapToGlobal(pos)))
+            self._mail_tile = tile
             self._reposition_tray_tiles()
         else:
             try:
                 self._mail_tile.setToolTip(tooltip or _("Vitre Mail"))
             except Exception:
                 pass
+
+        if self._mail_tile is not None:
+            self._mail_tile.set_badge(unread_count if unread_count > 0 else None)
+
+        if hasattr(self, "empty_container"):
+            self.empty_container.hide()
         self.empty_lbl.hide()
         self.grid_container.show()
 
     def _show_mail_tile_menu(self, global_pos):
         try:
-            from src.vitre_ui.menu import QVitreMenu
-            menu = QVitreMenu(theme=self.theme, parent=self)
+            from src.vitre_ui import VitreMenu
+            menu = VitreMenu(theme=self.theme, parent=self)
             menu.setAttribute(Qt.WA_DeleteOnClose, True)
             menu.add_action(_("Open Vitre Mail"), lambda: self._open_mail_app(), icon_name="mail")
             menu.add_action(_("Compose New Message"), lambda: self._open_mail_compose(), icon_name="edit")
@@ -407,9 +505,7 @@ class SystemTrayFlyout(QFrame):
         event.accept()
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
-        painter.end()
+        super().paintEvent(event)
 
 
 class QuickTile(QPushButton):
@@ -561,7 +657,9 @@ class QuickTile(QPushButton):
         self._apply_style()
 
     def _refresh_icon(self):
-        icon_color = "#ffffff" if self.active else self.theme.text
+        pal = getattr(self, "_palette", None) or VitreTheme.current()
+        default_col = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        icon_color = "#ffffff" if self.active else default_col
         size = 22 if self.cols == 3 else 20
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.icon_name, icon_color, size, fixed=True))
 
@@ -580,9 +678,13 @@ class QuickTile(QPushButton):
         self._refresh_icon()
         self._apply_style()
 
-    def update_theme(self):
+    def apply_palette(self, pal: VitrePalette):
+        self._palette = pal
         self._refresh_icon()
         self._apply_style()
+
+    def update_theme(self):
+        self.apply_palette(VitreTheme.current())
 
     def _apply_style(self):
         self.setObjectName("quickTileActive" if self.active else "quickTile")
@@ -670,26 +772,13 @@ class QuickSettingsSubPage(QWidget):
         header.setSpacing(8)
 
         # Back button
-        self.btn_back = QPushButton(self)
+        self.btn_back = VitreButton(variant="ghost", size="icon", parent=self)
+        self.btn_back.setObjectName("subpageBackBtn")
         self.btn_back.setFixedSize(30, 30)
         self.btn_back.setCursor(Qt.PointingHandCursor)
         self.btn_back.setIcon(SvgIconHelper.icon("arrow_left", c_text, 16))
         self.btn_back.setIconSize(QSize(16, 16))
         self.btn_back.setToolTip(_("Back"))
-        self.btn_back.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: 1px solid rgba(255, 255, 255, 0.10);
-                border-radius: 8px;
-            }
-            QPushButton:hover {
-                background: rgba(128, 128, 128, 0.20);
-                border: 1px solid rgba(255, 255, 255, 0.22);
-            }
-            QPushButton:pressed {
-                background: rgba(128, 128, 128, 0.35);
-            }
-        """)
         self.btn_back.clicked.connect(self.back_requested.emit)
         header.addWidget(self.btn_back)
 
@@ -702,41 +791,28 @@ class QuickSettingsSubPage(QWidget):
 
         # Refresh button (for Wi-Fi / BT)
         if has_refresh:
-            self.btn_refresh = QPushButton(self)
+            self.btn_refresh = VitreButton(variant="ghost", size="icon", parent=self)
+            self.btn_refresh.setObjectName("subpageRefreshBtn")
             self.btn_refresh.setFixedSize(30, 30)
             self.btn_refresh.setCursor(Qt.PointingHandCursor)
             self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", c_text, 14))
             self.btn_refresh.setIconSize(QSize(14, 14))
             self.btn_refresh.setToolTip(_("Refresh"))
-            self.btn_refresh.setStyleSheet("""
-                QPushButton {
-                    background: transparent;
-                    border: 1px solid rgba(255, 255, 255, 0.10);
-                    border-radius: 8px;
-                }
-                QPushButton:hover {
-                    background: rgba(128, 128, 128, 0.20);
-                    border: 1px solid rgba(255, 255, 255, 0.22);
-                }
-                QPushButton:pressed {
-                    background: rgba(128, 128, 128, 0.35);
-                }
-            """)
             header.addWidget(self.btn_refresh)
         else:
             self.btn_refresh = None
 
-        # On / Off Toggle switch
+        # On / Off Toggle switch (VitreSwitch)
         self.toggle = ToggleSwitch(checked=False, parent=self, theme=theme)
         header.addWidget(self.toggle)
 
         layout.addLayout(header)
 
         # Divider line
-        div = QFrame()
-        div.setFixedHeight(1)
-        div.setStyleSheet(f"background: {c_border}; margin-top: 2px; margin-bottom: 2px;")
-        layout.addWidget(div)
+        self.div = QFrame(self)
+        self.div.setFixedHeight(1)
+        self.div.setStyleSheet(f"background: {c_border}; margin-top: 2px; margin-bottom: 2px;")
+        layout.addWidget(self.div)
 
         # Scroll Area for page content
         self.scroll = QScrollArea()
@@ -756,14 +832,28 @@ class QuickSettingsSubPage(QWidget):
 
         self.setStyleSheet("QLabel { background: transparent; border: none; }")
 
+    def apply_palette(self, pal: VitrePalette):
+        self._palette = pal
+        c_text = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        c_border = getattr(pal, "border", getattr(self.theme, "border", "rgba(255, 255, 255, 0.12)"))
+        self.lbl_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "btn_back") and self.btn_back:
+            self.btn_back.setIcon(SvgIconHelper.icon("arrow_left", c_text, 16))
+            if hasattr(self.btn_back, "apply_palette"):
+                self.btn_back.apply_palette(pal)
+        if hasattr(self, "btn_refresh") and self.btn_refresh:
+            self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", c_text, 14))
+            if hasattr(self.btn_refresh, "apply_palette"):
+                self.btn_refresh.apply_palette(pal)
+        if hasattr(self, "toggle") and self.toggle and hasattr(self.toggle, "apply_palette"):
+            self.toggle.apply_palette(pal)
+        if hasattr(self, "div") and self.div:
+            self.div.setStyleSheet(f"background: {c_border}; margin-top: 2px; margin-bottom: 2px;")
+        self.update()
+
     def update_theme(self, theme):
         self.theme = theme
-        c_text = getattr(theme, "text", "#ffffff")
-        self.lbl_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
-        self.btn_back.setIcon(SvgIconHelper.icon("arrow_left", c_text, 16))
-        if self.btn_refresh:
-            self.btn_refresh.setIcon(SvgIconHelper.icon("refresh", c_text, 14))
-        self.toggle.update_theme(theme)
+        self.apply_palette(VitreTheme.current())
 
 
 class WifiSubPage(QuickSettingsSubPage):
@@ -1020,6 +1110,27 @@ class WifiSubPage(QuickSettingsSubPage):
         self.toggle.blockSignals(False)
         self.refresh_data()
 
+    def apply_palette(self, pal: VitrePalette):
+        super().apply_palette(pal)
+        c_text = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        c_sec = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
+        c_acc = getattr(pal, "accent_primary", getattr(self.theme, "accent", "#38bdf8"))
+        if hasattr(self, "off_icon") and self.off_icon:
+            self.off_icon.setPixmap(SvgIconHelper.pixmap("wifi_off", c_sec, 44, fixed=True))
+        if hasattr(self, "off_title") and self.off_title:
+            self.off_title.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "off_desc") and self.off_desc:
+            self.off_desc.setStyleSheet(f"font-size: 12px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "active_icon") and self.active_icon:
+            self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 20, fixed=True))
+        if hasattr(self, "active_ssid_lbl") and self.active_ssid_lbl:
+            self.active_ssid_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "active_sub_lbl") and self.active_sub_lbl:
+            self.active_sub_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "avail_header") and self.avail_header:
+            self.avail_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; margin-top: 6px; background: transparent; border: none;")
+        self.refresh_data()
+
     def retranslate_ui(self):
         self.lbl_title.setText(_("Wi-Fi"))
         self.btn_back.setToolTip(_("Back"))
@@ -1266,6 +1377,23 @@ class BluetoothSubPage(QuickSettingsSubPage):
         self.toggle.blockSignals(False)
         self.refresh_data()
 
+    def apply_palette(self, pal: VitrePalette):
+        super().apply_palette(pal)
+        c_text = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        c_sec = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
+        c_acc = getattr(pal, "accent_primary", getattr(self.theme, "accent", "#38bdf8"))
+        if hasattr(self, "off_icon") and self.off_icon:
+            self.off_icon.setPixmap(SvgIconHelper.pixmap("bluetooth_off", c_sec, 44, fixed=True))
+        if hasattr(self, "off_title") and self.off_title:
+            self.off_title.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "off_desc") and self.off_desc:
+            self.off_desc.setStyleSheet(f"font-size: 12px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "paired_header") and self.paired_header:
+            self.paired_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
+        if hasattr(self, "nearby_header") and self.nearby_header:
+            self.nearby_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; margin-top: 6px; background: transparent; border: none;")
+        self.refresh_data()
+
     def retranslate_ui(self):
         self.lbl_title.setText(_("Bluetooth"))
         self.btn_back.setToolTip(_("Back"))
@@ -1501,6 +1629,28 @@ class HotspotSubPage(QuickSettingsSubPage):
             self.txt_ssid.setText(ssid)
         if password and not self.txt_pwd.hasFocus():
             self.txt_pwd.setText(password)
+        self.refresh_data()
+
+    def apply_palette(self, pal: VitrePalette):
+        super().apply_palette(pal)
+        c_text = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        c_sec = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
+        c_muted = getattr(pal, "text_muted", getattr(self.theme, "text_muted", "#64748b"))
+        c_acc = getattr(pal, "accent_primary", getattr(self.theme, "accent", "#38bdf8"))
+        if hasattr(self, "status_icon") and self.status_icon:
+            self.status_icon.setPixmap(SvgIconHelper.pixmap("hotspot", c_acc if getattr(self, "_hotspot_on", False) else c_sec, 22, fixed=True))
+        if hasattr(self, "status_title") and self.status_title:
+            self.status_title.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "status_sub") and self.status_sub:
+            self.status_sub.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "device_count_lbl") and self.device_count_lbl:
+            self.device_count_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; padding-top: 2px; background: transparent; border: none;")
+        if hasattr(self, "cfg_header") and self.cfg_header:
+            self.cfg_header.setStyleSheet(f"font-size: 12px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "lbl_ssid") and self.lbl_ssid:
+            self.lbl_ssid.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "lbl_pwd") and self.lbl_pwd:
+            self.lbl_pwd.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         self.refresh_data()
 
     def retranslate_ui(self):
@@ -1840,6 +1990,26 @@ class MirrorSubPage(QuickSettingsSubPage):
         self.toggle.blockSignals(False)
         self.refresh_data()
 
+    def apply_palette(self, pal: VitrePalette):
+        super().apply_palette(pal)
+        c_text = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        c_sec = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
+        c_muted = getattr(pal, "text_muted", getattr(self.theme, "text_muted", "#64748b"))
+        c_acc = getattr(pal, "accent_primary", getattr(self.theme, "accent", "#38bdf8"))
+        if hasattr(self, "status_icon") and self.status_icon:
+            self.status_icon.setPixmap(SvgIconHelper.pixmap("screen_mirror", c_acc if getattr(self, "_mirror_on", False) else c_sec, 22, fixed=True))
+        if hasattr(self, "status_title") and self.status_title:
+            self.status_title.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "status_sub") and self.status_sub:
+            self.status_sub.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "lbl_url_title") and self.lbl_url_title:
+            self.lbl_url_title.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "stream_info") and self.stream_info:
+            self.stream_info.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
+        if hasattr(self, "rec_header") and self.rec_header:
+            self.rec_header.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; background: transparent; border: none;")
+        self.refresh_data()
+
     def retranslate_ui(self):
         self.lbl_title.setText(_("Screen Mirroring"))
         self.btn_back.setToolTip(_("Back"))
@@ -1852,9 +2022,9 @@ class MirrorSubPage(QuickSettingsSubPage):
             self.btn_copy.setText(_("Copy Output"))
 
 
-class QuickSettingsFlyout(QFrame):
+class QuickSettingsFlyout(VitreSurface):
     def __init__(self, bridge, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(theme=theme, radius=getattr(theme, "radius_lg", 16), parent=parent, id="quickSettingsPanel")
         self.bridge = bridge
         self.theme = theme
         self.setObjectName("quickSettingsPanel")
@@ -1983,7 +2153,7 @@ class QuickSettingsFlyout(QFrame):
             }
         """)
         self.vol_icon.clicked.connect(self._toggle_mute)
-        self.vol_slider = QVitreSlider(Qt.Horizontal, theme=theme)
+        self.vol_slider = VitreSlider(Qt.Horizontal, theme=theme)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(65)
         self.vol_label = QLabel("%65")
@@ -2001,7 +2171,7 @@ class QuickSettingsFlyout(QFrame):
         self.bright_icon.setFixedSize(26, 26)
         self.bright_icon.setAlignment(Qt.AlignCenter)
         self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", theme.text, 16, fixed=True))
-        self.bright_slider = QVitreSlider(Qt.Horizontal, theme=theme)
+        self.bright_slider = VitreSlider(Qt.Horizontal, theme=theme)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(80)
         self.bright_label = QLabel("%80")
@@ -2052,6 +2222,12 @@ class QuickSettingsFlyout(QFrame):
         self.current_subpage = "main"
 
         self._update_volume_display(65)
+        # Initial theme sync & subscription
+        self.apply_palette(VitreTheme.current())
+        try:
+            VitreTheme.subscribe(self.apply_palette)
+        except Exception:
+            pass
         try:
             from src.vitre_locales import subscribe as vl_subscribe
             vl_subscribe(self.retranslate_ui)
@@ -2082,6 +2258,10 @@ class QuickSettingsFlyout(QFrame):
         self._ensure_bottom_anchored()
 
     def closeEvent(self, event):
+        try:
+            VitreTheme.unsubscribe(self.apply_palette)
+        except Exception:
+            pass
         try:
             from src.vitre_locales import unsubscribe as vl_unsubscribe
             vl_unsubscribe(self.retranslate_ui)
@@ -2239,6 +2419,8 @@ class QuickSettingsFlyout(QFrame):
     def _update_volume_display(self, val: int = None):
         if val is None:
             val = self.vol_slider.value()
+        pal = getattr(self, "_palette", None) or VitreTheme.current()
+        text_col = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
         muted = getattr(self, "_muted", False)
         if muted or val == 0:
             vol_name = "volume_mute"
@@ -2252,25 +2434,42 @@ class QuickSettingsFlyout(QFrame):
             vol_name = "volume_high"
             self.vol_label.setText(f"%{val}")
             self.vol_icon.setToolTip(_("Mute"))
-        self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, self.theme.text, 16, fixed=True))
+        self.vol_label.setStyleSheet(f"font-weight: 600; min-width: 34px; color: {text_col}; background: transparent; border: none;")
+        self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, text_col, 16, fixed=True))
+
+    def apply_palette(self, pal: VitrePalette):
+        self._palette = pal
+        text_col = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+
+        for tile in getattr(self, "tiles", []):
+            if hasattr(tile, "apply_palette"):
+                tile.apply_palette(pal)
+            elif hasattr(tile, "update_theme"):
+                tile.update_theme()
+
+        is_dark = pal.is_dark if hasattr(pal, "is_dark") else (self.theme.mode == "dark")
+        self.tile_dark.set_active(is_dark, _("Dark") if is_dark else _("Light"))
+
+        if hasattr(self, "vol_slider") and hasattr(self.vol_slider, "apply_palette"):
+            self.vol_slider.apply_palette(pal)
+        if hasattr(self, "bright_slider") and hasattr(self.bright_slider, "apply_palette"):
+            self.bright_slider.apply_palette(pal)
+
+        self._update_volume_display()
+        if hasattr(self, "bright_icon") and self.bright_icon:
+            self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", text_col, 16, fixed=True))
+        if hasattr(self, "bright_label") and self.bright_label:
+            self.bright_label.setStyleSheet(f"font-weight: 600; min-width: 34px; color: {text_col}; background: transparent; border: none;")
+
+        for subpage_name in ("subpage_wifi", "subpage_bt", "subpage_hotspot", "subpage_mirror"):
+            subpage = getattr(self, subpage_name, None)
+            if subpage and hasattr(subpage, "apply_palette"):
+                subpage.apply_palette(pal)
+
+        self.update()
 
     def update_theme(self):
-        for tile in (self.tile_wifi, self.tile_bt, self.tile_airplane, self.tile_night,
-                     self.tile_power, self.tile_dark, self.tile_hotspot, self.tile_mirror,
-                     self.tile_rec, self.tile_shot):
-            tile.update_theme()
-        self.tile_dark.set_active(self.theme.mode == "dark", _("Dark") if self.theme.mode == "dark" else _("Light"))
-        self._update_volume_display()
-        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", getattr(self.theme, "text", "#ffffff"), 16, fixed=True))
-        if hasattr(self, "subpage_wifi"):
-            self.subpage_wifi.update_theme(self.theme)
-        if hasattr(self, "subpage_bt"):
-            self.subpage_bt.update_theme(self.theme)
-        if hasattr(self, "subpage_hotspot"):
-            self.subpage_hotspot.update_theme(self.theme)
-        if hasattr(self, "subpage_mirror"):
-            self.subpage_mirror.update_theme(self.theme)
-        self.update()
+        self.apply_palette(VitreTheme.current())
 
     def _toggle_wifi(self):
         new_active = not self.tile_wifi.active
@@ -2452,7 +2651,5 @@ class QuickSettingsFlyout(QFrame):
         event.accept()
 
     def paintEvent(self, event):
-        painter = QPainter(self)
-        paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
-        painter.end()
+        super().paintEvent(event)
 

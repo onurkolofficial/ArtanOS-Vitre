@@ -14,7 +14,7 @@ from PySide6.QtGui import QIcon
 
 from src.vitre_ui import (
     VitreWindow, VitreButton, VitreTheme, ThemeMode,
-    QVitreNotification, SvgIconHelper
+    VitreNotification, SvgIconHelper
 )
 from src.vitre_demoapp.views import (
     LifecycleView, ControlsView, InputsView,
@@ -132,7 +132,7 @@ class VitreDemoWindow(VitreWindow):
         """Displays toast alert when an external file is passed via CLI / IPC."""
         file_name = Path(file_path).name
         try:
-            toast = QVitreNotification(
+            toast = VitreNotification(
                 title="Dosya Açıldı",
                 message=f"'{file_name}' uygulamaya başarıyla iletildi.",
                 duration_ms=4000,

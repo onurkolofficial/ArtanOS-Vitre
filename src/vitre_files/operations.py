@@ -15,7 +15,7 @@ from PySide6.QtCore import QObject, Signal
 
 logger = logging.getLogger(__name__)
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 try:
     from src.vitre_shell.core.event_bus import bus
 except Exception:

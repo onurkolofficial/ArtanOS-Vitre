@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt, QTimer, QPointF, QRectF, QSize, Signal
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QBrush, QFont, QFontMetrics
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 class AnalogClockWidget(QWidget):

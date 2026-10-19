@@ -14,9 +14,9 @@ from PySide6.QtGui import (
     QColor, QFont, QPainter
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.animation import WidgetAnimator
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.core.animation import WidgetAnimator
 from src.vitre_shell.components.common import _rgba_to_qcolor, paint_frosted_glass
 
 class OSD(QFrame):

@@ -8,7 +8,7 @@ file systems, and formatting metadata.
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 def format_bytes(num_bytes: int) -> str:

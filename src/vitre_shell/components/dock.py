@@ -19,8 +19,8 @@ from PySide6.QtGui import (
     QPen, QBrush, QAction, QDrag
 )
 
-from src.vitre_shell.i18n import _, get_language
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _, get_language
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.components.common import (
     paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id, create_app_drag_pixmap
 )
@@ -500,7 +500,7 @@ class WindowPreviewPopup(QFrame):
         except Exception:
             pass
         try:
-            from src.vitre_ui.animation import low_end_mode
+            from src.vitre_ui.core.animation import low_end_mode
             if low_end_mode():
                 return False
         except Exception:
@@ -553,7 +553,7 @@ class WindowPreviewPopup(QFrame):
 
         # Hide any tooltip immediately when preview is opened
         try:
-            from src.vitre_ui.tooltip import VitreToolTipManager
+            from src.vitre_ui.dialogs.tooltip import VitreToolTipManager
             VitreToolTipManager.hide_tooltip(immediate=True)
         except Exception:
             pass
@@ -1149,7 +1149,7 @@ class DockAppButton(QPushButton):
         super().__init__(parent)
         self.app = app
         if theme is None:
-            from src.vitre_shell.theme import Theme
+            from src.vitre_shell.core.theme import Theme
             from src.vitre_shell.core.config import config as app_config
             theme = Theme(app_config)
         self.theme = theme
@@ -1162,12 +1162,14 @@ class DockAppButton(QPushButton):
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setToolTip(app.get("name", ""))
         self.setMouseTracking(True)
+        self.setAttribute(Qt.WA_Hover, True)
         self.setAcceptDrops(True)
 
         # True when auto-added for a running app that is NOT pinned.
         self._transient = False
         self._hovered = False
         self._drag_start_pos = None
+        self._dock_owner = parent if (parent is not None and (hasattr(parent, "app_buttons") or hasattr(parent, "reorder_app_button"))) else None
         self._is_dragging = False
         self._is_sliding = False
         self._preview_popup = None
@@ -1225,6 +1227,10 @@ class DockAppButton(QPushButton):
 
     def enterEvent(self, event):
         self._hovered = True
+        try:
+            self.update()
+        except Exception:
+            pass
         if (QApplication.mouseButtons() & Qt.LeftButton) or getattr(DockAppButton, "_active_drag", False) or getattr(self, "_is_dragging", False):
             super().enterEvent(event)
             return
@@ -1302,7 +1308,7 @@ class DockAppButton(QPushButton):
             return
         # Hide any existing tooltip bubble immediately
         try:
-            from src.vitre_ui.tooltip import VitreToolTipManager
+            from src.vitre_ui.dialogs.tooltip import VitreToolTipManager
             VitreToolTipManager.hide_tooltip(immediate=True)
         except Exception:
             pass
@@ -1600,9 +1606,16 @@ class DockAppButton(QPushButton):
             super().dropEvent(event)
 
     def _owning_dock(self):
+        if getattr(self, "_dock_owner", None) is not None:
+            return self._dock_owner
         obj = self.parent()
         while obj is not None:
-            if (isinstance(obj, Dock) or obj.__class__.__name__ in ("Dock", "Panel", "QVitrePanel", "VitrePanel")) and hasattr(obj, "app_buttons"):
+            if obj.__class__.__name__ != "DockContainer" and hasattr(obj, "app_buttons") and (
+                isinstance(obj, Dock)
+                or hasattr(obj, "dock_container")
+                or hasattr(obj, "reorder_app_button")
+                or any(cls.__name__ in ("Dock", "Panel", "ShellPanel", "ShellTopPanel", "ShellBottomPanel", "VitrePanel") for cls in obj.__class__.__mro__)
+            ):
                 return obj
             obj = obj.parent() if hasattr(obj, "parent") else None
         return None
@@ -1613,9 +1626,9 @@ class DockAppButton(QPushButton):
             owner.set_pinned(self.app.get("id", ""), pin)
 
     def contextMenuEvent(self, event):
-        from src.vitre_ui.menu import QVitreMenu
-        from src.vitre_shell.i18n import _
-        menu = QVitreMenu(theme=getattr(self, "theme", None), parent=self)
+        from src.vitre_ui import VitreMenu
+        from src.vitre_shell.core.i18n import _
+        menu = VitreMenu(theme=getattr(self, "theme", None), parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
         exec_name = self.app.get("exec", "")
@@ -1732,22 +1745,36 @@ class DockAppButton(QPushButton):
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
         is_pressed = self.isDown() or getattr(self, "_is_sliding", False)
+        is_hovered = (getattr(self, "_hovered", False) or self.underMouse()) and not getattr(DockAppButton, "_active_drag", False)
 
         if getattr(self, "_is_sliding", False):
-            painter.setPen(QPen(QColor(self.theme.accent), 1.5))
+            accent = _rgba_to_qcolor(self.theme.accent, "#3b82f6")
+            painter.setPen(QPen(accent, 1.5))
             painter.setBrush(QColor(255, 255, 255, 30))
             painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), 8, 8)
         elif self._is_active:
-            painter.setPen(Qt.NoPen)
-            accent = QColor(self.theme.accent)
-            accent.setAlpha(50 if is_pressed else 40)
-            painter.setBrush(QBrush(accent))
+            accent = _rgba_to_qcolor(self.theme.accent, "#3b82f6")
+            if is_hovered:
+                painter.setPen(QPen(accent, 1))
+                accent_fill = QColor(accent)
+                accent_fill.setAlpha(60)
+            else:
+                painter.setPen(Qt.NoPen)
+                accent_fill = QColor(accent)
+                accent_fill.setAlpha(50 if is_pressed else 40)
+            painter.setBrush(QBrush(accent_fill))
             margin_adj = 4 if is_pressed else 2
             painter.drawRoundedRect(self.rect().adjusted(margin_adj, margin_adj, -margin_adj, -margin_adj), 7 if is_pressed else 8, 7 if is_pressed else 8)
         elif is_pressed:
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(255, 255, 255, 25))
             painter.drawRoundedRect(self.rect().adjusted(3, 3, -3, -3), 7, 7)
+        elif is_hovered:
+            border_col = _rgba_to_qcolor(getattr(self.theme, "border", "rgba(255, 255, 255, 0.12)"))
+            hover_bg = _rgba_to_qcolor(getattr(self.theme, "surface_hover", "rgba(255, 255, 255, 0.15)"))
+            painter.setPen(QPen(border_col, 1))
+            painter.setBrush(QBrush(hover_bg))
+            painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), 8, 8)
 
         # Scale down slightly when mouse is held down for tactile click feedback
         icon_size = 23 if is_pressed else 28
@@ -1995,10 +2022,31 @@ class Dock(QFrame):
         spacing = lay.spacing() if lay.spacing() >= 0 else 6
         slot_w = max(1, btn_w + spacing)
 
-        # Deterministic slot calculation with half-spacing boundary offset to prevent oscillation
-        target_idx = int((drop_x + (spacing / 2.0)) // slot_w)
-        target_idx = max(0, min(count - 1, target_idx))
+        # Cursor grab offset relative to button center
+        grab_offset = getattr(dragged_btn, "_drag_start_pos", None)
+        if grab_offset is not None and hasattr(grab_offset, "x"):
+            cursor_offset = grab_offset.x()
+        else:
+            cursor_offset = btn_w // 2
+        btn_center_x = drop_x - cursor_offset + (btn_w // 2)
 
+        # Directional hysteresis calculation to prevent jumping / jitter at slot borders
+        target_idx = current_idx
+        while target_idx < count - 1:
+            thresh_right = (target_idx + 0.65) * slot_w + (btn_w / 2)
+            if btn_center_x > thresh_right:
+                target_idx += 1
+            else:
+                break
+
+        while target_idx > 0:
+            thresh_left = (target_idx - 0.65) * slot_w + (btn_w / 2)
+            if btn_center_x < thresh_left:
+                target_idx -= 1
+            else:
+                break
+
+        target_idx = max(0, min(count - 1, target_idx))
         if current_idx != target_idx:
             lay.removeWidget(dragged_btn)
             lay.insertWidget(target_idx, dragged_btn)

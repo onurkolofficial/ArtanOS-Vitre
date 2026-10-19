@@ -27,8 +27,8 @@ from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QSpinBox, QSizePolicy
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_screcorder.capturer import screenshot_engine, get_screenshot_dir
 from src.vitre_screcorder.recorder import recording_engine, get_video_records_dir
 from src.vitre_screcorder.overlay import DimmingScrimOverlay, AreaSelectionOverlay
@@ -38,7 +38,7 @@ def _load_theme():
     """Try to load Vitre Theme for panel-matching colors/radius. Returns Theme or None."""
     try:
         from src.vitre_shell.core.config import config
-        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.theme import Theme
         return Theme(config)
     except Exception:
         return None
@@ -603,7 +603,7 @@ class ScsaverHudBar(QWidget):
     """
     Fixed top-center HUD bar for screen recording & screenshot capturing.
     Frameless, non-draggable, anchored just below the top panel — same frosted-glass
-    look as Vitre top panel (Panel / QVitrePanel).
+    look as Vitre top panel (Panel / VitrePanel).
     """
     MODE_RECORD = "record"
     MODE_SCREENSHOT = "screenshot"

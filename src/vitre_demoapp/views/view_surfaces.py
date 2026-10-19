@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.vitre_ui import (
-    QVitreCard, QVitreButton, QVitreBadge,
+    VitreCard, VitreButton, VitreBadge,
     SvgIconHelper
 )
 
@@ -40,7 +40,7 @@ class SurfacesView(QWidget):
         # =====================================================================
         # Section 1: Frosted Glass Cards with Hover Glow
         # =====================================================================
-        lbl_sec1 = QLabel("Akrilik Cam Kartlar (QVitreCard)", self)
+        lbl_sec1 = QLabel("Akrilik Cam Kartlar (VitreCard)", self)
         lbl_sec1.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
         main_layout.addWidget(lbl_sec1)
 
@@ -48,10 +48,10 @@ class SurfacesView(QWidget):
         row_cards.setSpacing(16)
 
         # Card A
-        card_a = QVitreCard(self)
-        layout_a = QVitreCard.card_layout(card_a)
+        card_a = VitreCard(self)
+        layout_a = VitreCard.card_layout(card_a)
 
-        badge_a = QVitreBadge("Sistem Çekirdeği", variant="info", parent=self)
+        badge_a = VitreBadge("Sistem Çekirdeği", variant="info", parent=self)
         layout_a.addWidget(badge_a)
 
         title_a = QLabel("Wayland Compositor", self)
@@ -63,15 +63,15 @@ class SurfacesView(QWidget):
         desc_a.setStyleSheet("color: #94a3b8; font-size: 12px;")
         layout_a.addWidget(desc_a)
 
-        btn_a = QVitreButton("İncele", variant="accent", size="small", parent=self)
+        btn_a = VitreButton("İncele", variant="accent", size="small", parent=self)
         layout_a.addWidget(btn_a)
         row_cards.addWidget(card_a)
 
         # Card B
-        card_b = QVitreCard(self)
-        layout_b = QVitreCard.card_layout(card_b)
+        card_b = VitreCard(self)
+        layout_b = VitreCard.card_layout(card_b)
 
-        badge_b = QVitreBadge("Performans", variant="success", parent=self)
+        badge_b = VitreBadge("Performans", variant="success", parent=self)
         layout_b.addWidget(badge_b)
 
         title_b = QLabel("Akrilik Blur Shaders", self)
@@ -83,15 +83,15 @@ class SurfacesView(QWidget):
         desc_b.setStyleSheet("color: #94a3b8; font-size: 12px;")
         layout_b.addWidget(desc_b)
 
-        btn_b = QVitreButton("Ayarları Aç", variant="default", size="small", parent=self)
+        btn_b = VitreButton("Ayarları Aç", variant="default", size="small", parent=self)
         layout_b.addWidget(btn_b)
         row_cards.addWidget(card_b)
 
         # Card C
-        card_c = QVitreCard(self)
-        layout_c = QVitreCard.card_layout(card_c)
+        card_c = VitreCard(self)
+        layout_c = VitreCard.card_layout(card_c)
 
-        badge_c = QVitreBadge("Geliştirici SDK", variant="warning", parent=self)
+        badge_c = VitreBadge("Geliştirici SDK", variant="warning", parent=self)
         layout_c.addWidget(badge_c)
 
         title_c = QLabel("Vitre App Framework", self)
@@ -103,7 +103,7 @@ class SurfacesView(QWidget):
         desc_c.setStyleSheet("color: #94a3b8; font-size: 12px;")
         layout_c.addWidget(desc_c)
 
-        btn_c = QVitreButton("Belgeleri Oku", variant="ghost", size="small", parent=self)
+        btn_c = VitreButton("Belgeleri Oku", variant="ghost", size="small", parent=self)
         layout_c.addWidget(btn_c)
         row_cards.addWidget(card_c)
 
@@ -112,15 +112,15 @@ class SurfacesView(QWidget):
         # =====================================================================
         # Section 2: Layered Glass Surfaces
         # =====================================================================
-        card_panel = QVitreCard(self)
-        layout_panel = QVitreCard.card_layout(card_panel)
+        card_panel = VitreCard(self)
+        layout_panel = VitreCard.card_layout(card_panel)
 
         lbl_panel_title = QLabel("Katmanlı Cam Yüzeyler (Layered Glass Surfaces)", self)
         lbl_panel_title.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
         layout_panel.addWidget(lbl_panel_title)
 
-        panel_demo = QVitreCard(parent=self, hoverable=True, radius=8.0)
-        panel_layout = QVitreCard.card_layout(panel_demo, margin=16, spacing=10)
+        panel_demo = VitreCard(parent=self, hoverable=True, radius=8.0)
+        panel_layout = VitreCard.card_layout(panel_demo, margin=16, spacing=10)
 
         lbl_p_info = QLabel("Bu alan, birleşik içerikleri ve grup kontrollerini birbirinden ayırmak için kullanılan iç içe geçmiş yarı saydam bir akrilik yüzey örneğidir.", self)
         lbl_p_info.setWordWrap(True)
@@ -128,8 +128,8 @@ class SurfacesView(QWidget):
         panel_layout.addWidget(lbl_p_info)
 
         row_p_btns = QHBoxLayout()
-        row_p_btns.addWidget(QVitreButton("Yüzey Eylemi 1", variant="default", size="small", parent=self))
-        row_p_btns.addWidget(QVitreButton("Yüzey Eylemi 2", variant="ghost", size="small", parent=self))
+        row_p_btns.addWidget(VitreButton("Yüzey Eylemi 1", variant="default", size="small", parent=self))
+        row_p_btns.addWidget(VitreButton("Yüzey Eylemi 2", variant="ghost", size="small", parent=self))
         row_p_btns.addStretch()
         panel_layout.addLayout(row_p_btns)
 

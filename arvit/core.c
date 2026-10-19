@@ -293,7 +293,9 @@ bool view_is_desktop(struct arvit_view *view) {
 		const char *app_id = view->xdg_toplevel->app_id;
 		const char *title = view->xdg_toplevel->title;
 		if (app_id && is_desktop_identifier(app_id)) {
-			return true;
+			if (!title || !title[0] || strcasecmp(title, "Vitre Desktop") == 0 || strcasecmp(title, "desktop") == 0) {
+				return true;
+			}
 		}
 		if (title && (strcasecmp(title, "Vitre Desktop") == 0 ||
 		              strcasecmp(title, "desktop") == 0)) {
@@ -304,10 +306,14 @@ bool view_is_desktop(struct arvit_view *view) {
 	else if (view->type == ARVIT_VIEW_XWAYLAND && view->xwayland_surface) {
 		struct wlr_xwayland_surface *s = view->xwayland_surface;
 		if (s->class && is_desktop_identifier(s->class)) {
-			return true;
+			if (!s->title || !s->title[0] || strcasecmp(s->title, "Vitre Desktop") == 0 || strcasecmp(s->title, "desktop") == 0) {
+				return true;
+			}
 		}
 		if (s->instance && is_desktop_identifier(s->instance)) {
-			return true;
+			if (!s->title || !s->title[0] || strcasecmp(s->title, "Vitre Desktop") == 0 || strcasecmp(s->title, "desktop") == 0) {
+				return true;
+			}
 		}
 		if (s->title && (strcasecmp(s->title, "Vitre Desktop") == 0 ||
 		                 strcasecmp(s->title, "desktop") == 0)) {

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QWidget, QToolTip
 from PySide6.QtCore import Qt, QRectF, Signal, QPoint
 from PySide6.QtGui import QPainter, QColor, QBrush, QPen, QFont, QLinearGradient, QPainterPath
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_diskman.models import DiskDrive, Partition, format_bytes
 
 FS_COLORS: Dict[str, QColor] = {

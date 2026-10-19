@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import Qt, QSize, Signal, QTimer, QPoint
-from PySide6.QtGui import QMouseEvent, QPixmap, QPainter, QColor, QFont, QImage
+from PySide6.QtGui import QMouseEvent, QPixmap, QPainter, QColor, QFont, QImage, QCursor
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QSizePolicy, QGraphicsOpacityEffect, QStackedLayout
@@ -29,8 +29,8 @@ except ImportError:
     QVideoFrame = None
     HAS_VIDEO_SINK = False
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 from .playback_bar import PlaybackBar

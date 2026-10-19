@@ -10,12 +10,12 @@ from PySide6.QtGui import QGuiApplication
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
 from src.vitre_settings.widgets.display_canvas import DisplayArrangementCanvas
-from src.vitre_settings.widgets.dropdown import QVitreDropDown
-from src.vitre_settings.widgets import QVitreSlider
+from src.vitre_settings.widgets.dropdown import VitreDropDown
+from src.vitre_settings.widgets import VitreSlider
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.brightness import brightness_service
 from src.vitre_shell.core.config import config
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
@@ -248,7 +248,7 @@ class DisplayView(QWidget):
         layout.addWidget(self.sec_mode)
 
         self.card_mode = SettingCard(theme=self.theme)
-        self.combo_mode = QVitreDropDown(theme=self.theme)
+        self.combo_mode = VitreDropDown(theme=self.theme)
         self.combo_mode.addItem(_("Extend desktop across these displays (Recommended)"), "extend")
         self.combo_mode.addItem(_("Duplicate these displays (Mirror)"), "duplicate")
         self.combo_mode.addItem(_("Show only on display 1"), "only1")
@@ -284,7 +284,7 @@ class DisplayView(QWidget):
         self.card_disp.add_separator()
 
         # Orientation
-        self.combo_orient = QVitreDropDown(theme=self.theme)
+        self.combo_orient = VitreDropDown(theme=self.theme)
         self.combo_orient.addItem(_("Landscape (Default)"), "landscape")
         self.combo_orient.addItem(_("Portrait (Rotated 90°)"), "portrait")
         self.combo_orient.addItem(_("Landscape (Flipped - 180°)"), "landscape-flipped")
@@ -299,7 +299,7 @@ class DisplayView(QWidget):
         self.card_disp.add_separator()
 
         # Resolution
-        self.combo_res = QVitreDropDown(theme=self.theme)
+        self.combo_res = VitreDropDown(theme=self.theme)
         for r in curr_disp.get("availableResolutions", []):
             self.combo_res.addItem(r)
         self.row_res = SettingRow(
@@ -312,7 +312,7 @@ class DisplayView(QWidget):
         self.card_disp.add_separator()
 
         # Refresh Rate
-        self.combo_hz = QVitreDropDown(theme=self.theme)
+        self.combo_hz = VitreDropDown(theme=self.theme)
         for hz in curr_disp.get("availableRefreshRates", []):
             self.combo_hz.addItem(hz)
         self.row_hz = SettingRow(
@@ -325,7 +325,7 @@ class DisplayView(QWidget):
         self.card_disp.add_separator()
 
         # Scale DPI
-        self.combo_scale = QVitreDropDown(theme=self.theme)
+        self.combo_scale = VitreDropDown(theme=self.theme)
         for sc in curr_disp.get("availableScales", []):
             self.combo_scale.addItem(sc)
         self.row_scale = SettingRow(
@@ -346,7 +346,7 @@ class DisplayView(QWidget):
 
         # Brightness Slider
         bright_box = QHBoxLayout()
-        self.bright_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
+        self.bright_slider = VitreSlider(Qt.Horizontal, theme=self.theme)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(brightness_service.brightness)
         self.bright_slider.setStyleSheet("min-width: 200px;")
@@ -381,7 +381,7 @@ class DisplayView(QWidget):
 
         # Color Temperature Slider
         temp_box = QHBoxLayout()
-        self.temp_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
+        self.temp_slider = VitreSlider(Qt.Horizontal, theme=self.theme)
         self.temp_slider.setRange(20, 90)
         self.temp_slider.setValue(self.night_light_temp)
         self.temp_slider.setStyleSheet("min-width: 200px;")
@@ -417,7 +417,7 @@ class DisplayView(QWidget):
 
         # HDR Intensity / Boost Slider
         hdr_intensity_box = QHBoxLayout()
-        self.hdr_slider = QVitreSlider(Qt.Horizontal, theme=self.theme)
+        self.hdr_slider = VitreSlider(Qt.Horizontal, theme=self.theme)
         self.hdr_slider.setRange(10, 100)
         self.hdr_slider.setValue(brightness_service.hdr_intensity)
         self.hdr_slider.setStyleSheet("min-width: 200px;")

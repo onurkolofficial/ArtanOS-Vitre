@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-Unit Tests for QVitreScrollBar & apply_vitre_scrollbar_style (Vitre UI Scrollbar Component)
+Unit Tests for VitreScrollBar & apply_vitre_scrollbar_style (Vitre UI Scrollbar Component)
 Verifies:
-- Creation of vertical and horizontal QVitreScrollBar
+- Creation of vertical and horizontal VitreScrollBar
 - Elimination of retro square arrow buttons (sub-line/add-line height/width = 0)
 - Rounded pill handle styling and thickness customization
 - Theme reactive updates (apply_theme, set_theme, apply_palette)
@@ -22,17 +22,17 @@ if str(PROJECT_ROOT) not in sys.path:
 app = QApplication.instance() or QApplication(sys.argv)
 
 from src.vitre_ui import (
-    QVitreScrollBar, VitreScrollBar,
+    VitreScrollBar, VitreScrollBar,
     apply_vitre_scrollbar_style, get_scrollbar_stylesheet,
     VitreTheme
 )
 
 
 class TestVitreScrollBar(unittest.TestCase):
-    """Test suite for QVitreScrollBar and styling utilities."""
+    """Test suite for VitreScrollBar and styling utilities."""
 
     def test_vertical_scrollbar_instantiation(self):
-        vbar = QVitreScrollBar(Qt.Vertical, thickness=6)
+        vbar = VitreScrollBar(Qt.Vertical, thickness=6)
         self.assertEqual(vbar.orientation(), Qt.Vertical)
         self.assertEqual(vbar._thickness, 6)
         self.assertIn("QScrollBar:vertical", vbar.styleSheet())
@@ -40,7 +40,7 @@ class TestVitreScrollBar(unittest.TestCase):
         vbar.deleteLater()
 
     def test_horizontal_scrollbar_instantiation(self):
-        hbar = QVitreScrollBar(Qt.Horizontal, thickness=8)
+        hbar = VitreScrollBar(Qt.Horizontal, thickness=8)
         self.assertEqual(hbar.orientation(), Qt.Horizontal)
         self.assertEqual(hbar._thickness, 8)
         self.assertIn("QScrollBar:horizontal", hbar.styleSheet())
@@ -48,7 +48,7 @@ class TestVitreScrollBar(unittest.TestCase):
         hbar.deleteLater()
 
     def test_theme_and_thickness_updates(self):
-        vbar = QVitreScrollBar(Qt.Vertical, thickness=6)
+        vbar = VitreScrollBar(Qt.Vertical, thickness=6)
         vbar.set_theme(False)  # Light theme
         self.assertFalse(vbar._is_dark)
         self.assertIn("rgba(15, 23, 42", vbar.styleSheet())

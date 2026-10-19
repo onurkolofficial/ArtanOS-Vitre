@@ -20,8 +20,8 @@ from PySide6.QtGui import (
     QContextMenuEvent, QPixmap, QIcon
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_files.file_model import FileInfo, ViewMode, SortField, SortOrder, IconSize
 from src.vitre_files.operations import FileOperations, clipboard
 from src.vitre_files.dialogs import FilePropertiesDialog
@@ -1306,7 +1306,7 @@ class FilesListView(QTableWidget):
                     if current_row != getattr(self, "_last_hovered_row", -1):
                         self._last_hovered_row = current_row
                         try:
-                            from src.vitre_ui.tooltip import VitreToolTipManager
+                            from src.vitre_ui.dialogs.tooltip import VitreToolTipManager
                             if current_row >= 0:
                                 r0 = self.item(current_row, 0)
                                 tip_text = r0.toolTip() if r0 else ""
@@ -1365,7 +1365,7 @@ class FilesListView(QTableWidget):
                             tip_text = r0.toolTip()
                 if tip_text and tip_text.strip():
                     try:
-                        from src.vitre_ui.tooltip import VitreToolTipManager
+                        from src.vitre_ui.dialogs.tooltip import VitreToolTipManager
                         VitreToolTipManager.show_for_widget(self.viewport(), tip_text.strip(), gp)
                         event.accept()
                         return True
@@ -1373,7 +1373,7 @@ class FilesListView(QTableWidget):
                         pass
                 else:
                     try:
-                        from src.vitre_ui.tooltip import VitreToolTipManager
+                        from src.vitre_ui.dialogs.tooltip import VitreToolTipManager
                         VitreToolTipManager.hide_tooltip(immediate=True)
                     except Exception:
                         pass
@@ -1381,7 +1381,7 @@ class FilesListView(QTableWidget):
             elif et == QEvent.Type.Leave:
                 self._last_hovered_row = -1
                 try:
-                    from src.vitre_ui.tooltip import VitreToolTipManager
+                    from src.vitre_ui.dialogs.tooltip import VitreToolTipManager
                     VitreToolTipManager.schedule_leave_hide(40)
                 except Exception:
                     pass

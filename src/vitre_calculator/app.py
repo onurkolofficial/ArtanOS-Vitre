@@ -11,7 +11,7 @@ from typing import Optional, List, Dict, Any
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QWidget
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_ui import VitreApplication
 from src.vitre_calculator.window import VitreCalculatorWindow
 from .core.calc_engine import CalcMode, AngleMode

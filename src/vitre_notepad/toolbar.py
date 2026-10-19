@@ -5,7 +5,7 @@ Features:
   - Upper Row: "Dosya | Görünüm | Düzen" dropdown menu buttons + Font & Size pickers
   - Lower Row: Pixel-perfect formatting toolstrip matching the design mock:
     [B] [I] [U] [S] [A] [Highlighter] [Tx] | [Align Left] [Center] [Right] [Justify] [Bullet] [Number] [Word Wrap] [Markdown M↓]
-  - Integrated with acrylic QVitreColorDialog for custom color selection.
+  - Integrated with acrylic VitreColorDialog for custom color selection.
 """
 
 from typing import List, Optional
@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QFont, QColor, QFontDatabase, QAction
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.menu import QVitreMenu
-from src.vitre_ui.dialog import QVitreColorDialog
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.menu import VitreMenu
+from src.vitre_ui.dialogs.dialog import VitreColorDialog
 from src.vitre_shell.services.cursor_service import cursor_service
 
 
@@ -217,11 +217,11 @@ class NotepadToolbar(QFrame):
         self.btn_strike = self._create_format_toggle_btn("strikethrough", _("Strikethrough"), self.strike_toggled.emit)
         fmt_lay.addWidget(self.btn_strike)
 
-        # 5. Text Color (A) - Uses acrylic QVitreColorDialog
+        # 5. Text Color (A) - Uses acrylic VitreColorDialog
         self.btn_color = self._create_format_btn("text_color", _("Text Color"), self._prompt_text_color)
         fmt_lay.addWidget(self.btn_color)
 
-        # 6. Highlighter / Pipette - Uses acrylic QVitreColorDialog
+        # 6. Highlighter / Pipette - Uses acrylic VitreColorDialog
         self.btn_highlight = self._create_format_btn("highlighter", _("Highlight Color"), self._prompt_highlight_color)
         fmt_lay.addWidget(self.btn_highlight)
 
@@ -273,7 +273,7 @@ class NotepadToolbar(QFrame):
     # MENU DEFINITIONS
     # -------------------------------------------------------------------------
     def _setup_file_menu(self):
-        self.file_menu = QVitreMenu(self)
+        self.file_menu = VitreMenu(self)
         act_new = self.file_menu.addAction(_("New Tab"))
         act_new.setShortcut("Ctrl+T")
         act_new.triggered.connect(self.new_clicked.emit)
@@ -319,7 +319,7 @@ class NotepadToolbar(QFrame):
         self.btn_menu_file.clicked.connect(lambda: self._show_popup_menu(self.file_menu, self.btn_menu_file))
 
     def _setup_view_menu(self):
-        self.view_menu = QVitreMenu(self)
+        self.view_menu = VitreMenu(self)
         act_md = self.view_menu.addAction(_("Markdown Live Preview"))
         act_md.setCheckable(True)
         act_md.setChecked(False)
@@ -360,7 +360,7 @@ class NotepadToolbar(QFrame):
         self.btn_menu_view.clicked.connect(lambda: self._show_popup_menu(self.view_menu, self.btn_menu_view))
 
     def _setup_edit_menu(self):
-        self.edit_menu = QVitreMenu(self)
+        self.edit_menu = VitreMenu(self)
         act_undo = self.edit_menu.addAction(_("Undo"))
         act_undo.setShortcut("Ctrl+Z")
         act_undo.triggered.connect(self.undo_clicked.emit)
@@ -398,7 +398,7 @@ class NotepadToolbar(QFrame):
 
         self.btn_menu_edit.clicked.connect(lambda: self._show_popup_menu(self.edit_menu, self.btn_menu_edit))
 
-    def _show_popup_menu(self, menu: QVitreMenu, btn: QPushButton):
+    def _show_popup_menu(self, menu: VitreMenu, btn: QPushButton):
         pos = btn.mapToGlobal(QPoint(0, btn.height() + 2))
         menu.exec(pos)
 
@@ -433,11 +433,11 @@ class NotepadToolbar(QFrame):
         return sep
 
     # -------------------------------------------------------------------------
-    # FONT & COLOR DIALOGS (Integrated with QVitreFontDialog & QVitreColorDialog)
+    # FONT & COLOR DIALOGS (Integrated with VitreFontDialog & VitreColorDialog)
     # -------------------------------------------------------------------------
     def _prompt_font_dialog(self):
         """Opens modern acrylic frosted-glass typography picker window."""
-        from src.vitre_ui.dialog import QVitreFontDialog
+        from src.vitre_ui.dialogs.dialog import VitreFontDialog
 
         curr_family = self.combo_font.currentFont().family() if hasattr(self, "combo_font") else "Inter"
         try:
@@ -451,7 +451,7 @@ class NotepadToolbar(QFrame):
         if hasattr(self, "btn_italic"):
             init_font.setItalic(self.btn_italic.isChecked())
 
-        font, ok = QVitreFontDialog.getFont(
+        font, ok = VitreFontDialog.getFont(
             initial=init_font,
             parent=self.window(),
             title=_("Font & Typography")
@@ -474,7 +474,7 @@ class NotepadToolbar(QFrame):
                 self.italic_toggled.emit(font.italic())
 
     def _prompt_text_color(self):
-        col = QVitreColorDialog.getColor(
+        col = VitreColorDialog.getColor(
             initial=self._current_text_color,
             parent=self.window(),
             title=_("Select Text Color")
@@ -484,7 +484,7 @@ class NotepadToolbar(QFrame):
             self.text_color_changed.emit(col)
 
     def _prompt_highlight_color(self):
-        col = QVitreColorDialog.getColor(
+        col = VitreColorDialog.getColor(
             initial=self._current_highlight_color,
             parent=self.window(),
             title=_("Select Highlight Color")

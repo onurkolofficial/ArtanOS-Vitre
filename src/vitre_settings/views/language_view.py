@@ -12,12 +12,12 @@ from PySide6.QtCore import Qt, Signal, QSize, QTimer
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.widgets.switches import ToggleSwitch
 from src.vitre_settings.widgets.visual_keyboard import VisualKeyboardWidget
-from src.vitre_settings.widgets.dropdown import QVitreDropDown
+from src.vitre_settings.widgets.dropdown import VitreDropDown
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
-from src.vitre_shell.i18n import _, set_language, get_current_language
+from src.vitre_shell.core.i18n import _, set_language, get_current_language
 from src.vitre_shell.services.apps_manager import apps_manager
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 
 
 REGIONAL_FORMATS = {
@@ -269,7 +269,7 @@ class LanguageView(QWidget):
 
         # 2. Language Card & Dropdown
         self.card_lang = SettingCard(theme=self.theme)
-        self.combo_lang = QVitreDropDown(theme=self.theme)
+        self.combo_lang = VitreDropDown(theme=self.theme)
         for code, (display_name, deb_locale) in sorted(LANG_META.items(), key=lambda kv: kv[1][0].casefold()):
             self.combo_lang.addItem(f"{display_name} ({deb_locale})", code)
 
@@ -391,7 +391,7 @@ class LanguageView(QWidget):
         layout.addWidget(self.sec_reg)
 
         self.card_reg = SettingCard(theme=self.theme)
-        self.combo_reg = QVitreDropDown(theme=self.theme)
+        self.combo_reg = VitreDropDown(theme=self.theme)
         for r_code, r_data in REGIONAL_FORMATS.items():
             self.combo_reg.addItem(r_data["label"], r_code)
 
@@ -451,7 +451,7 @@ class LanguageView(QWidget):
         layout.addWidget(self.sec_kb)
 
         self.card_kb = SettingCard(theme=self.theme)
-        self.combo_kb = QVitreDropDown(theme=self.theme)
+        self.combo_kb = VitreDropDown(theme=self.theme)
         for kb_label, kb_id in KEYBOARD_CHOICES:
             self.combo_kb.addItem(kb_label, kb_id)
 

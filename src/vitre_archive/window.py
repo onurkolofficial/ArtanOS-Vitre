@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Archive (vitre-archive) - Main Window & Embedded Content Widget
-QVitre pencere sistemiyle uyumlu acrylic/karanlık arayüz:
+Vitre pencere sistemiyle uyumlu acrylic/karanlık arayüz:
 - Standalone frameless pencere (VitreArchiveWindow)
 - Gömülü içerik (ArchiveContentWidget + create_archive_widget fabrikası)
 - Sürükle-bırak, arşiv listesi, çıkarma/sıkıştırma, parola desteği, ilerleme çubuğu
@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence
 
-from PySide6.QtCore import Qt, QSize, Signal, QThread
+from PySide6.QtCore import Qt, QSize, Signal, QThread, QPoint
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QFrame, QTableWidget, QTableWidgetItem, QHeaderView,
@@ -25,10 +25,10 @@ from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout, QAbstractItemView,
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 from .models import (
@@ -74,8 +74,8 @@ class _ArchiveWorker(QThread):
 
 
 from .dialogs import (
-    QVitreArchiveMessageBox,
-    QVitrePasswordDialog,
+    VitreArchiveMessageBox,
+    VitrePasswordDialog,
     NewArchiveDialog,
     ArchiveProgressDialog,
 )
@@ -123,7 +123,7 @@ class ArchiveContentWidget(QWidget):
         if initial_archive:
             self.open_archive(Path(initial_archive))
 
-    # -- QVitre gömülü pencere protokolü -----------------------------------
+    # -- Vitre gömülü pencere protokolü -----------------------------------
     def attach_to_container(self, container):
         self._container = container
         self._push_title()
@@ -331,13 +331,13 @@ class ArchiveContentWidget(QWidget):
         if is_password_error(msg):
             target_path = getattr(self, "_current_archive_path", None) or (self._info.path if self._info else None)
             if target_path:
-                pwd, ok = QVitrePasswordDialog.getPassword(self, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self, _("Password Required"),
                                                            _("Archive password:"))
                 if ok and pwd:
                     self._password = pwd
                     self.open_archive(target_path, password=pwd)
                     return
-        QVitreArchiveMessageBox.warning(self, _("Archive Manager"), msg)
+        VitreArchiveMessageBox.warning(self, _("Archive Manager"), msg)
 
     def _on_done(self, result, on_done: Callable):
         self._set_busy(False)
@@ -345,17 +345,17 @@ class ArchiveContentWidget(QWidget):
         try:
             on_done(result)
         except Exception as e:
-            QVitreArchiveMessageBox.warning(self, _("Archive Manager"), f"{e}")
+            VitreArchiveMessageBox.warning(self, _("Archive Manager"), f"{e}")
 
     # -- Arşiv açma ----------------------------------------------------------
     def open_archive(self, path: Path | str, password: Optional[str] = None):
         p = Path(str(path))
         if not p.is_file():
-            QVitreArchiveMessageBox.warning(self, _("Archive Manager"),
+            VitreArchiveMessageBox.warning(self, _("Archive Manager"),
                                             _("File not found: {p}").format(p=p))
             return
         if not is_archive_path(p):
-            QVitreArchiveMessageBox.warning(self, _("Archive Manager"),
+            VitreArchiveMessageBox.warning(self, _("Archive Manager"),
                                             _("Unsupported archive format: {p}").format(p=p.name))
             return
         self._current_archive_path = p
@@ -371,7 +371,7 @@ class ArchiveContentWidget(QWidget):
 
         def applied(info: ArchiveInfo):
             if info.password_protected and not pwd:
-                pw, ok = QVitrePasswordDialog.getPassword(self, _("Password Required"),
+                pw, ok = VitrePasswordDialog.getPassword(self, _("Password Required"),
                                                           _("Archive password:"))
                 if ok and pw:
                     self._password = pw
@@ -483,13 +483,13 @@ class ArchiveContentWidget(QWidget):
             FileOperations.open_item(target, parent=self)
         except Exception as e:
             if is_password_error(e):
-                pwd, ok = QVitrePasswordDialog.getPassword(self, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self, _("Password Required"),
                                                            _("Archive password:"))
                 if ok and pwd:
                     self._password = pwd
                     self._on_item_double_clicked(item)
                     return
-            QVitreArchiveMessageBox.warning(self, _("Archive Manager"), str(e))
+            VitreArchiveMessageBox.warning(self, _("Archive Manager"), str(e))
 
     def _on_up_clicked(self):
         if not self._prefix:
@@ -517,7 +517,7 @@ class ArchiveContentWidget(QWidget):
     def _on_new_clicked(self):
         srcs, _ = QFileDialog.getOpenFileNames(self, _("Files to compress"),
                                                str(Path.home()))
-        if not srcs and QVitreArchiveMessageBox.question(
+        if not srcs and VitreArchiveMessageBox.question(
                 self, _("New Archive"), _("No file chosen. Pick a folder instead?")):
             folder = QFileDialog.getExistingDirectory(self, _("Choose Folder"),
                                                       str(Path.home()))
@@ -539,7 +539,7 @@ class ArchiveContentWidget(QWidget):
                                   password=pwd, level=level, progress=prog)
 
         def applied(res: Path):
-            QVitreArchiveMessageBox.information(self, _("Archive Manager"),
+            VitreArchiveMessageBox.information(self, _("Archive Manager"),
                                                 _("Archive created: {p}").format(p=res))
             self._password = pwd
             self.open_archive(res, password=pwd)
@@ -602,18 +602,18 @@ class ArchiveContentWidget(QWidget):
                                    members=names or None, password=self._password, progress=prog)
 
         def applied(res: Path):
-            QVitreArchiveMessageBox.information(self, _("Archive Manager"),
+            VitreArchiveMessageBox.information(self, _("Archive Manager"),
                                                 _("Extracted to: {p}").format(p=res))
 
         def on_fail(err_msg: str):
             if is_password_error(err_msg):
-                pwd, ok = QVitrePasswordDialog.getPassword(self, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self, _("Password Required"),
                                                            _("Archive password:"))
                 if ok and pwd:
                     self._password = pwd
                     self._on_extract_clicked()
                     return
-            QVitreArchiveMessageBox.warning(self, _("Archive Manager"), err_msg)
+            VitreArchiveMessageBox.warning(self, _("Archive Manager"), err_msg)
 
         ArchiveProgressDialog.run_task(
             parent=self,
@@ -642,18 +642,18 @@ class ArchiveContentWidget(QWidget):
                                    members=names or None, password=self._password, progress=prog)
 
         def applied(res: Path):
-            QVitreArchiveMessageBox.information(self, _("Archive Manager"),
+            VitreArchiveMessageBox.information(self, _("Archive Manager"),
                                                 _("Extracted to: {p}").format(p=res))
 
         def on_fail(err_msg: str):
             if is_password_error(err_msg):
-                pwd, ok = QVitrePasswordDialog.getPassword(self, _("Password Required"),
+                pwd, ok = VitrePasswordDialog.getPassword(self, _("Password Required"),
                                                            _("Archive password:"))
                 if ok and pwd:
                     self._password = pwd
                     self._on_extract_to_clicked()
                     return
-            QVitreArchiveMessageBox.warning(self, _("Archive Manager"), err_msg)
+            VitreArchiveMessageBox.warning(self, _("Archive Manager"), err_msg)
 
         ArchiveProgressDialog.run_task(
             parent=self,
@@ -668,7 +668,7 @@ class ArchiveContentWidget(QWidget):
     def _ask_password_if_needed(self) -> bool:
         """Parola gerekliyse sorar; kullanıcı vazgeçerse True döndürür."""
         if self._info and self._info.password_protected and not self._password:
-            pwd, ok = QVitrePasswordDialog.getPassword(self, _("Password Required"),
+            pwd, ok = VitrePasswordDialog.getPassword(self, _("Password Required"),
                                                        _("Archive password:"))
             if not ok or not pwd:
                 return True
@@ -811,7 +811,7 @@ def _add_files_to_archive(archive: Path, new_paths: List[Path], fmt: str, prog=N
 
 
 # ---------------------------------------------------------------------------
-# Başlık çubuğu + bağımsız pencere (QVitre deseni: clock/calculator ile aynı)
+# Başlık çubuğu + bağımsız pencere (Vitre deseni: clock/calculator ile aynı)
 # ---------------------------------------------------------------------------
 
 class _ArchiveTitleBar(QWidget):
@@ -907,7 +907,7 @@ class VitreArchiveWindow(FrostedGlassMixin, QMainWindow):
         self.resize(ArchiveContentWidget.DEFAULT_WIDTH, ArchiveContentWidget.DEFAULT_HEIGHT)
         self.setMinimumSize(720, 460)
         self._init_ui(initial_archive)
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "title_bar", None))
 
@@ -942,7 +942,7 @@ ArchiveWindow = VitreArchiveWindow
 
 
 def create_archive_widget(initial_archive: Optional[Path] = None, theme=None) -> ArchiveContentWidget:
-    """QVitre pencere yöneticisi için gömülü içerik fabrikası."""
+    """Vitre pencere yöneticisi için gömülü içerik fabrikası."""
     if isinstance(initial_archive, str):
         initial_archive = Path(initial_archive)
     return ArchiveContentWidget(initial_archive=initial_archive, theme=theme)

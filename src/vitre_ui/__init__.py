@@ -1,63 +1,135 @@
+# -*- coding: utf-8 -*-
 """
-Artan Linux / Vitre Desktop - QVitre Widget Toolkit
-Universal frosted glass UI component library for Artan Linux native applications.
+Artan Vitre UI - Next-Generation Desktop Component Toolkit
+Hardware-accelerated frosted glass surfaces, modern typography, responsive layouts,
+and fluent interactive controls for Artan Linux native applications.
 
-Usage:
-    from src.vitre_ui import (
-        QVitreWindow, QVitrePanel, QVitreMenu, QVitrePopup,
-        QVitreAlert, QVitreNotification, QVitreDropDown,
-        QVitreSelectBox, QVitreSlider, QVitreDialog,
-        QVitreButton, QVitreInput, QVitreSearchInput,
-        QVitreCheckbox, QVitreSwitch, QVitreRadioButton,
-        QVitreCard, QVitreBadge,
-        WidgetAnimator, SvgIconHelper
-    )
+Modular subpackages:
+- `src.vitre_ui.core`: Design tokens, theme engine, application lifecycle, animations, and icons.
+- `src.vitre_ui.surfaces`: Window surfaces, acrylic containers, headerbars, tab bars, cards, and desktop panels.
+- `src.vitre_ui.controls`: Buttons, inputs, switches, checkboxes, sliders, lists, scrollbars, and menus.
+- `src.vitre_ui.dialogs`: Modal dialogs, file pickers, alert sheets, popups, toasts, and tooltips.
+- `src.vitre_ui.styles`: Master stylesheet (style.css) and CSS token rendering.
 """
 
-from .theme import (
-    ThemeMode, Colors, VitrePalette, VitreTheme, DARK_PALETTE, LIGHT_PALETTE, theme
+# Core Subsystem
+from src.vitre_ui.core import (
+    ThemeMode,
+    Colors,
+    VitrePalette,
+    VitreTheme,
+    DARK_PALETTE,
+    LIGHT_PALETTE,
+    theme,
+    AppSettings,
+    VitreApplication,
+    VitreApp,
+    LifecycleState,
+    SingleInstanceGuard,
+    WindowStateManager,
+    WidgetAnimator,
+    FrostedGlassMixin,
+    SvgIconHelper,
+    HAS_SVG,
+    Breakpoint,
+    VitreBreakpoint,
+    VitreResponsiveMixin,
+    VitreAdaptiveContainer,
+    is_widget_valid,
+    VitreRegistry,
+    VitreElementMixin,
+    VitreElement,
+    VitreWidget,
 )
-from .colors import Colors
-from .text import QVitreText, VitreText
-from .app_settings import AppSettings
-from .application import (
-    VitreApplication, VitreApp, LifecycleState, SingleInstanceGuard, WindowStateManager
-)
-from .base import QVitreWindow
-from .window import VitreWindow
-from .headerbar import VitreHeaderBar
-from .window_controls import VitreWindowControls
-from .tabbar import VitreTabBar, VitreTabWidget, VitreTabItem
-from .panel import QVitrePanel, VitrePanel
-from .popup import QVitrePopup
-from .menu import QVitreMenu
-from .alert import QVitreAlert
-from .notification import QVitreNotification
-from .dropdown import QVitreDropDown
-from .selectbox import QVitreSelectBox, VitreSelectBox
-from .slider import QVitreSlider, VitreSlider
-from .dialog import (
-    QVitreDialog, QVitreFileDialog, QVitreColorDialog, QVitreFontDialog, QVitreDialogTitleBar
-)
-from .animation import WidgetAnimator
-from .svgicons import SvgIconHelper, HAS_SVG
-from .scroll import enable_drag_scroll, enable_window_drag_scroll, DragScrollFilter
 
-# Interactive Controls & Material Surfaces
-from .button import QVitreButton, VitreButton
-from .input import QVitreInput, QVitreSearchInput, VitreInput, VitreSearchInput
-from .checkbox import QVitreCheckbox, VitreCheckbox
-from .switch import QVitreSwitch, VitreSwitch, VitreToggle
-from .card import QVitreCard, VitreCard
-from .badge import QVitreBadge, VitreBadge
-from .radio import QVitreRadioButton, VitreRadioButton
-from .segmented import QVitreSegmentedControl, VitreSegmentedControl
-from .list import QVitreList, VitreList, QVitreListItem, VitreListItem
-from .scrollbar import (
-    QVitreScrollBar, VitreScrollBar, apply_vitre_scrollbar_style, get_scrollbar_stylesheet
+# Surfaces Subsystem
+from src.vitre_ui.surfaces import (
+    VitreSurface,
+    VitreLauncherSurface,
+    VitreWindow,
+    VitreHeaderBar,
+    VitreWindowControls,
+    VitreTabBar,
+    VitreTabWidget,
+    VitreTabItem,
+    VitrePanel,
+    DockContainer,
+    DockScrollArea,
+    VitreCard,
+    VitreLayout,
+    VitreRow,
+    VitreColumn,
+    VitreGrid,
+    VitreStack,
+    VitreGridLayout,
+    VitreStackedLayout,
+    VitreDesktopSurface,
+    VitreDesktopShortcut,
+    VitreRubberBand,
 )
-from .responsive import (
-    Breakpoint, VitreBreakpoint, VitreResponsiveMixin, VitreAdaptiveContainer
+
+# Controls Subsystem
+from src.vitre_ui.controls import (
+    VitreButton,
+    VitreInput,
+    VitreSearchInput,
+    VitreSpacer,
+    VitreCheckbox,
+    VitreSwitch,
+    VitreToggle,
+    VitreRadioButton,
+    VitreSlider,
+    VitreSegmentedControl,
+    VitreSelectBox,
+    VitreComboBox,
+    VitreDropDown,
+    VitreBadge,
+    VitreText,
+    VitreLabel,
+    VitreList,
+    VitreListItem,
+    enable_drag_scroll,
+    enable_window_drag_scroll,
+    DragScrollFilter,
+    VitreScrollBar,
+    apply_vitre_scrollbar_style,
+    get_scrollbar_stylesheet,
+    VitreMenu,
+    VitreAppGridCard,
+    VitreAppListRow,
+    VitreLetterHeader,
+)
+
+# Dialogs Subsystem
+from src.vitre_ui.dialogs import (
+    VitreDialog,
+    VitreFileDialog,
+    VitreColorDialog,
+    VitreFontDialog,
+    VitreDialogTitleBar,
+    VitreAlert,
+    VitrePopup,
+    VitreNotification,
+    VitreToolTip,
+    install_vitre_tooltip_filter,
+    DeleteConfirmDialog,
+    VitreDeleteConfirmDialog,
+    ProtectedFolderDialog,
+    VitreProtectedFolderDialog,
+)
+
+
+def __getattr__(name):
+    if name in ("AdminAuthDialog", "AppActionConfirmDialog", "OpenWithDialog"):
+        import src.vitre_ui.dialogs as _d
+        return getattr(_d, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+# Styles Subsystem
+from src.vitre_ui.styles import (
+    STYLESHEET_PATH,
+    get_vitre_stylesheet,
+    render_vitre_stylesheet,
 )
 
 __all__ = [
@@ -69,6 +141,7 @@ __all__ = [
     "DARK_PALETTE",
     "LIGHT_PALETTE",
     "theme",
+
     # Application Architecture & Lifecycle
     "VitreApplication",
     "VitreApp",
@@ -76,69 +149,101 @@ __all__ = [
     "AppSettings",
     "SingleInstanceGuard",
     "WindowStateManager",
+
+    # Element Registry & Identification
+    "VitreRegistry",
+    "VitreElementMixin",
+    "VitreElement",
+    "VitreWidget",
+
     # Windows & Surfaces
+    "VitreSurface",
+    "VitreLauncherSurface",
     "VitreWindow",
     "VitreHeaderBar",
     "VitreWindowControls",
     "VitreTabBar",
     "VitreTabWidget",
     "VitreTabItem",
-    "QVitreWindow",
-    "QVitrePanel",
-    "QVitrePopup",
-    "QVitreMenu",
-    "QVitreAlert",
-    "QVitreNotification",
-    "QVitreDropDown",
-    "QVitreDialog",
-    "QVitreFileDialog",
-    "QVitreColorDialog",
-    "QVitreFontDialog",
-    "QVitreDialogTitleBar",
-    "QVitreCard",
+    "VitrePanel",
+    "DockContainer",
+    "DockScrollArea",
+    "is_widget_valid",
     "VitreCard",
-    # Controls
-    "QVitreButton",
+    "VitreLayout",
+    "VitreRow",
+    "VitreColumn",
+    "VitreGrid",
+    "VitreStack",
+    "VitreGridLayout",
+    "VitreStackedLayout",
+    "VitreDesktopSurface",
+    "VitreDesktopShortcut",
+    "VitreRubberBand",
+
+    # Interactive Controls
     "VitreButton",
-    "QVitreInput",
     "VitreInput",
-    "QVitreSearchInput",
     "VitreSearchInput",
-    "QVitreCheckbox",
+    "VitreSpacer",
     "VitreCheckbox",
-    "QVitreSwitch",
     "VitreSwitch",
     "VitreToggle",
-    "QVitreRadioButton",
     "VitreRadioButton",
-    "QVitreSelectBox",
-    "VitreSelectBox",
-    "QVitreSlider",
     "VitreSlider",
-    "QVitreBadge",
-    "VitreBadge",
-    "QVitreText",
-    "VitreText",
-    "QVitreSegmentedControl",
     "VitreSegmentedControl",
-    "QVitreList",
+    "VitreSelectBox",
+    "VitreComboBox",
+    "VitreDropDown",
+    "VitreBadge",
+    "VitreText",
+    "VitreLabel",
     "VitreList",
-    "QVitreListItem",
     "VitreListItem",
+    "enable_drag_scroll",
+    "enable_window_drag_scroll",
+    "DragScrollFilter",
+    "VitreScrollBar",
+    "apply_vitre_scrollbar_style",
+    "get_scrollbar_stylesheet",
+    "VitreMenu",
+    "VitreAppGridCard",
+    "VitreAppListRow",
+    "VitreLetterHeader",
+
+    # Dialogs & Overlays
+    "VitreDialog",
+    "VitreFileDialog",
+    "VitreColorDialog",
+    "VitreFontDialog",
+    "VitreDialogTitleBar",
+    "VitreAlert",
+    "VitrePopup",
+    "VitreNotification",
+    "VitreToolTip",
+    "install_vitre_tooltip_filter",
+    "DeleteConfirmDialog",
+    "VitreDeleteConfirmDialog",
+    "ProtectedFolderDialog",
+    "VitreProtectedFolderDialog",
+    "AdminAuthDialog",
+    "AppActionConfirmDialog",
+    "OpenWithDialog",
+
     # Responsive Architecture
     "Breakpoint",
     "VitreBreakpoint",
     "VitreResponsiveMixin",
     "VitreAdaptiveContainer",
+
     # Utilities
     "WidgetAnimator",
+    "FrostedGlassMixin",
     "SvgIconHelper",
     "HAS_SVG",
-    "enable_drag_scroll",
-    "enable_window_drag_scroll",
-    "DragScrollFilter",
-    "QVitreScrollBar",
-    "VitreScrollBar",
-    "apply_vitre_scrollbar_style",
-    "get_scrollbar_stylesheet",
+
+    # Styles
+    "STYLESHEET_PATH",
+    "get_vitre_stylesheet",
+    "render_vitre_stylesheet",
 ]

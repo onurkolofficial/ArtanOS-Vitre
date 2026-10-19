@@ -15,7 +15,7 @@ from PySide6.QtGui import (
     QTextDocument
 )
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 class NotepadEditor(QTextEdit):
@@ -427,8 +427,8 @@ class NotepadEditor(QTextEdit):
     # Context Menu (Vitre Frosted Glass & Acrylic)
     # -------------------------------------------------------------------------
     def contextMenuEvent(self, event):
-        from src.vitre_ui.menu import QVitreMenu
-        from src.vitre_ui.svgicons import SvgIconHelper
+        from src.vitre_ui.controls.menu import VitreMenu
+        from src.vitre_ui.core.svgicons import SvgIconHelper
 
         theme = getattr(self, "theme", None)
         if not theme:
@@ -442,12 +442,12 @@ class NotepadEditor(QTextEdit):
         if not theme:
             try:
                 from src.vitre_shell.core.config import config
-                from src.vitre_shell.theme import Theme
+                from src.vitre_shell.core.theme import Theme
                 theme = Theme(config)
             except Exception:
                 theme = None
 
-        menu = QVitreMenu(theme=theme, parent=self)
+        menu = VitreMenu(theme=theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
         icon_col = "#e2e8f0" if self.is_dark else "#0f172a"
 

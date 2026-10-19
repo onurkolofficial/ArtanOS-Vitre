@@ -35,22 +35,23 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.vitre_shell.core.config import config  # noqa: E402
-from src.vitre_shell.theme import Theme  # noqa: E402
-from src.vitre_shell.bridge import ServiceBridge  # noqa: E402
-from src.vitre_shell.i18n import _, set_language, is_rtl  # noqa: E402
+from src.vitre_shell.core.theme import Theme  # noqa: E402
+from src.vitre_shell.core.bridge import ServiceBridge  # noqa: E402
+from src.vitre_shell.core.i18n import _, set_language, is_rtl  # noqa: E402
 from src.vitre_shell.widgets import (  # noqa: E402
     WallpaperLayer, DesktopShortcutsLayer, Dock, Launcher, FullscreenBlurOverlay,
     NotificationStack, OSD, SystemTrayFlyout, QuickSettingsFlyout, CalendarFlyout,
     NotificationCenterFlyout, _extract_drag_paths, is_widget_valid,
+    ShellTopPanel, ShellBottomPanel,
 )
 from src.vitre_shell.core.blur import SharedBlurProvider  # noqa: E402
 from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContainer, WindowState  # noqa: E402
-from src.vitre_ui import QVitrePanel, QVitreMenu  # noqa: E402
-from src.vitre_shell.lock_screen import LockScreenOverlay  # noqa: E402
+from src.vitre_ui import VitrePanel, VitreMenu  # noqa: E402
+from src.vitre_shell.views.lock_screen import LockScreenOverlay  # noqa: E402
 from src.vitre_shell.services.session import session_service  # noqa: E402
 from src.vitre_shell.services.cursor_service import cursor_service, install_global_cursor_filter  # noqa: E402
 from src.vitre_shell.core.event_bus import bus  # noqa: E402
-from src.vitre_shell.window_switcher import AltTabSwitcherOverlay  # noqa: E402
+from src.vitre_shell.views.window_switcher import AltTabSwitcherOverlay  # noqa: E402
 from src.vitre_shell.services.external_windows import (  # noqa: E402
     OVERLAY_OFF, OVERLAY_MENU, OVERLAY_PEEK,
 )
@@ -165,7 +166,7 @@ class Desktop(QWidget):
         self.setCursor(cursor_service.cursor("arrow"))
         cursor_service.cursor_changed.connect(lambda *args: self.setCursor(cursor_service.cursor("arrow")))
         try:
-            from src.vitre_ui.tooltip import install_vitre_tooltip_filter
+            from src.vitre_ui.dialogs.tooltip import install_vitre_tooltip_filter
             install_vitre_tooltip_filter(QApplication.instance())
         except Exception:
             pass
@@ -476,7 +477,7 @@ class Desktop(QWidget):
 
         if panel_mode == "dual":
             # Dual mode: Floating Top bar + Centered floating dock at bottom
-            self.top_panel = QVitrePanel(self.bridge, self.theme, variant="top", parent=self)
+            self.top_panel = ShellTopPanel(self.bridge, self.theme, parent=self)
             self.top_panel.open_launcher.connect(self.toggle_launcher)
             self.top_panel.toggle_tray.connect(self.toggle_tray)
             self.top_panel.toggle_quick_settings.connect(self.toggle_quick_settings)
@@ -489,7 +490,7 @@ class Desktop(QWidget):
                 self.dock = Dock(self.bridge, self.theme, parent=self)
         else:
             # Single bottom mode: Floating/centered bottom bar
-            self.bottom_panel = QVitrePanel(self.bridge, self.theme, variant="single_bottom", parent=self)
+            self.bottom_panel = ShellBottomPanel(self.bridge, self.theme, parent=self)
             self.bottom_panel.open_launcher.connect(self.toggle_launcher)
             self.bottom_panel.toggle_tray.connect(self.toggle_tray)
             self.bottom_panel.toggle_quick_settings.connect(self.toggle_quick_settings)
@@ -585,6 +586,8 @@ class Desktop(QWidget):
                     p.update_theme()
             if hasattr(self.quick_settings, "update_theme"):
                 self.quick_settings.update_theme()
+            if hasattr(self, "launcher") and self.launcher and hasattr(self.launcher, "update_theme"):
+                self.launcher.update_theme(self.theme)
             if hasattr(self, "window_manager") and self.window_manager:
                 self.window_manager.update_theme(self.theme)
             self._update_blurred_backdrop()
@@ -1201,17 +1204,19 @@ class Desktop(QWidget):
         """Fullscreen launcher açıksa panelleri gizle, değilse göster (tam ekran kart)."""
         launcher = getattr(self, "launcher", None)
         is_fs_open = bool(launcher and launcher.isVisible() and getattr(launcher, "_fullscreen", False))
+        changed = False
         for p in getattr(self, "panels", []):
-            if p:
+            if p and p.isVisible() != (not is_fs_open):
                 p.setVisible(not is_fs_open)
+                changed = True
         if getattr(self, "dock", None):
             dock_enabled = self.theme.config.get("dock.enabled", True)
-            self.dock.setVisible(not is_fs_open and dock_enabled)
-        # Panel gizliyken layout'u güncelle
-        if is_fs_open:
-            # Launcher tam ekran — paneller yok, blur arkada
-            pass
-        else:
+            target_dock_vis = not is_fs_open and dock_enabled
+            if self.dock.isVisible() != target_dock_vis:
+                self.dock.setVisible(target_dock_vis)
+                changed = True
+        # Panel gizlendiyse veya geri geldiyse layout'u güncelle
+        if changed and not is_fs_open:
             self._layout_floating_widgets()
 
     def _update_background_blur(self):
@@ -1265,8 +1270,14 @@ class Desktop(QWidget):
 
     def toggle_launcher(self):
         self._hide_flyouts()
-        if self.launcher.isVisible() and not getattr(self.launcher, "_is_closing", False):
-            self.launcher.animate_close()
+        if self.launcher.isVisible():
+            if not getattr(self.launcher, "_is_closing", False):
+                self.launcher.animate_close()
+            else:
+                if hasattr(self.launcher, "close_immediate"):
+                    self.launcher.close_immediate()
+                else:
+                    self.launcher.hide()
         else:
             self.launcher.resize(self.size())
             self._sync_launcher_panels()
@@ -1414,6 +1425,7 @@ class Desktop(QWidget):
         if self.quick_settings.isVisible() and not getattr(self.quick_settings.animator, "is_closing", False):
             slide = -12 if self.top_panel else 12
             self.quick_settings.animate_hide(end_pos=QPoint(self.quick_settings.x(), self.quick_settings.y() + slide))
+            self._set_quick_settings_icon_open(False)
         else:
             self._hide_flyouts(except_flyout=self.quick_settings)
             x, y, w, h = self._calculate_quick_settings_geometry()
@@ -1422,6 +1434,7 @@ class Desktop(QWidget):
                 self.quick_settings._ensure_bottom_anchored()
             start_y = y - 12 if self.top_panel else y + 12
             self.quick_settings.animate_show(QPoint(x, start_y), QPoint(x, y))
+            self._set_quick_settings_icon_open(True)
         self._update_background_blur()
 
     def toggle_calendar(self):
@@ -1517,6 +1530,11 @@ class Desktop(QWidget):
             if hasattr(p, "tray_btn"):
                 p.tray_btn.set_open(is_open)
 
+    def _set_quick_settings_icon_open(self, is_open: bool):
+        for p in self.panels:
+            if hasattr(p, "status_pill") and hasattr(p.status_pill, "set_open"):
+                p.status_pill.set_open(is_open)
+
     def _hide_flyouts(self, except_flyout=None, animated=True):
         flyouts = [
             getattr(self, "tray_flyout", None),
@@ -1533,6 +1551,8 @@ class Desktop(QWidget):
                     f.hide()
         if except_flyout != getattr(self, "tray_flyout", None):
             self._set_tray_icon_open(False)
+        if except_flyout != getattr(self, "quick_settings", None):
+            self._set_quick_settings_icon_open(False)
         self._update_background_blur()
 
     def _hide_flyouts_and_launcher(self):
@@ -1559,12 +1579,17 @@ class Desktop(QWidget):
         self.theme.apply(QApplication.instance())
         self._apply_rubber_band_style()
         if hasattr(self.shortcuts, "update_theme"):
+            self.shortcuts.theme = self.theme
             self.shortcuts.update_theme()
         self._update_blurred_backdrop()
+        self._last_panel_sig = None
+        self._last_qs_sig = None
         for p in self.panels:
             if hasattr(p, "update_theme"):
+                p.theme = self.theme
                 p.update_theme()
         if hasattr(self.quick_settings, "update_theme"):
+            self.quick_settings.theme = self.theme
             self.quick_settings.update_theme()
         if self.tray_flyout:
             self.tray_flyout.update()
@@ -1572,8 +1597,15 @@ class Desktop(QWidget):
             self.calendar.update()
         if self.notif_center:
             self.notif_center.update()
+        if hasattr(self, "launcher") and self.launcher and hasattr(self.launcher, "update_theme"):
+            self.launcher.update_theme(self.theme)
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.update_theme(self.theme)
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("theme_changed", self.theme)
+        except Exception:
+            pass
         self.update()
 
     def toggle_panel_mode(self):
@@ -1613,22 +1645,33 @@ class Desktop(QWidget):
         self._update_blurred_backdrop()
         self._update_background_blur()
 
-    def show_desktop_context_menu(self, global_pos: QPoint):
+    def show_desktop_context_menu(self, global_pos: QPoint, target_pos: Optional[QPoint] = None):
         if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self.launcher.animate_close()
             return
         self._hide_flyouts()
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.clear_active_focus()
-        menu = QVitreMenu(theme=self.theme, parent=self)
+
+        if target_pos is None:
+            if hasattr(self, "shortcuts") and self.shortcuts:
+                target_pos = self.shortcuts.mapFromGlobal(global_pos)
+            else:
+                target_pos = self.mapFromGlobal(global_pos)
+
+        self._last_context_pos = target_pos
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            self.shortcuts._last_context_pos = target_pos
+
+        menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
-        menu.add_action(_("New Folder"), self._create_desktop_folder, icon_name="folder_plus")
-        menu.add_action(_("New Text Document"), self._create_desktop_doc, icon_name="file_plus")
+        menu.add_action(_("New Folder"), lambda: self._create_desktop_folder(target_pos), icon_name="folder_plus")
+        menu.add_action(_("New Text Document"), lambda: self._create_desktop_doc(target_pos), icon_name="file_plus")
         try:
             from src.vitre_files.operations import clipboard
             if clipboard.has_items() and hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_action_paste"):
-                menu.add_action(_("Paste (Ctrl+V)"), self.shortcuts._action_paste, icon_name="clipboard")
+                menu.add_action(_("Paste (Ctrl+V)"), lambda: self.shortcuts._action_paste(target_pos), icon_name="clipboard")
         except Exception:
             pass
 
@@ -1654,7 +1697,7 @@ class Desktop(QWidget):
 
     def show_session_menu(self, global_pos: QPoint):
         self._hide_flyouts()
-        menu = QVitreMenu(theme=self.theme, parent=self)
+        menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
         menu.add_action(_("Suspend"), lambda: self.bridge.power_action("suspend"), icon_name="moon")
         menu.add_action(_("Restart"), lambda: self.bridge.power_action("reboot"), icon_name="refresh")
@@ -2347,21 +2390,47 @@ class Desktop(QWidget):
                 except Exception:
                     pass
 
-    def _create_desktop_folder(self):
+    def _create_desktop_folder(self, target_pos: Optional[QPoint] = None):
         from src.vitre_files.operations import FileOperations
-        desktop_dir = Path.home() / "Desktop"
+        desktop_dir = self.shortcuts.desktop_dir if (hasattr(self, "shortcuts") and self.shortcuts) else (Path.home() / "Desktop")
+        pos = target_pos or getattr(getattr(self, "shortcuts", None), "_last_context_pos", None) or getattr(self, "_last_context_pos", None)
+        if not pos:
+            try:
+                gcursor = QCursor.pos()
+                pos = self.shortcuts.mapFromGlobal(gcursor) if hasattr(self, "shortcuts") and self.shortcuts else self.mapFromGlobal(gcursor)
+            except Exception:
+                pos = None
+        if hasattr(self, "shortcuts") and self.shortcuts and pos:
+            self.shortcuts.set_next_created_item_position(pos)
+
         target = FileOperations.create_folder(desktop_dir)
         if target:
             if hasattr(self, "shortcuts") and self.shortcuts:
+                if pos:
+                    self.shortcuts.set_pending_position(target, pos)
                 self.shortcuts.load_desktop_items()
+                self.shortcuts.select_and_edit_item(target)
 
-    def _create_desktop_doc(self):
+    def _create_desktop_doc(self, target_pos: Optional[QPoint] = None):
         from src.vitre_files.operations import FileOperations
-        desktop_dir = Path.home() / "Desktop"
-        target = FileOperations.create_file(desktop_dir, name="Yeni Belge.txt")
+        desktop_dir = self.shortcuts.desktop_dir if (hasattr(self, "shortcuts") and self.shortcuts) else (Path.home() / "Desktop")
+        pos = target_pos or getattr(getattr(self, "shortcuts", None), "_last_context_pos", None) or getattr(self, "_last_context_pos", None)
+        if not pos:
+            try:
+                gcursor = QCursor.pos()
+                pos = self.shortcuts.mapFromGlobal(gcursor) if hasattr(self, "shortcuts") and self.shortcuts else self.mapFromGlobal(gcursor)
+            except Exception:
+                pos = None
+        if hasattr(self, "shortcuts") and self.shortcuts and pos:
+            self.shortcuts.set_next_created_item_position(pos)
+
+        target = FileOperations.create_file(desktop_dir, name=_("New Document.txt"))
         if target:
             if hasattr(self, "shortcuts") and self.shortcuts:
+                if pos:
+                    self.shortcuts.set_pending_position(target, pos)
                 self.shortcuts.load_desktop_items()
+                self.shortcuts.select_and_edit_item(target)
 
     def on_snapshot(self, state: dict):
         # Faz 1: ilgili bölüm değişmediyse update_state çağrısını atla.
@@ -2648,7 +2717,71 @@ class Desktop(QWidget):
             self._marquee_active = False
             super().mousePressEvent(event)
 
+    def start_app_drag(self, app_info: dict, global_pos: QPoint):
+        """Initiates a smooth interactive floating shortcut drag session from the launcher onto the desktop."""
+        if hasattr(self, "launcher") and self.launcher:
+            try:
+                self.launcher.close_immediate()
+            except Exception:
+                self.launcher.hide()
+
+        self._dragging_app = app_info
+        try:
+            from src.vitre_shell.components.common import create_app_drag_pixmap
+            pix, _ = create_app_drag_pixmap(app_info, self.theme)
+        except Exception:
+            pix = None
+
+        if pix is not None and not pix.isNull():
+            from PySide6.QtWidgets import QLabel
+            preview = QLabel(self)
+            preview.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+            preview.setPixmap(pix)
+            preview.setFixedSize(pix.size())
+            local_pos = self.mapFromGlobal(global_pos)
+            preview.move(local_pos.x() - 44, local_pos.y() - 41)
+            preview.show()
+            preview.raise_()
+            self._drag_preview = preview
+        else:
+            self._drag_preview = None
+
+        try:
+            QApplication.setOverrideCursor(Qt.ClosedHandCursor)
+        except Exception:
+            pass
+        try:
+            self.grabMouse()
+        except Exception:
+            pass
+
+    def _cancel_app_drag(self):
+        self._dragging_app = None
+        if hasattr(self, "_drag_preview") and self._drag_preview:
+            try:
+                self._drag_preview.hide()
+                self._drag_preview.deleteLater()
+            except Exception:
+                pass
+            self._drag_preview = None
+        try:
+            self.releaseMouse()
+        except Exception:
+            pass
+        try:
+            QApplication.restoreOverrideCursor()
+        except Exception:
+            pass
+
     def mouseMoveEvent(self, event):
+        if getattr(self, "_dragging_app", None):
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if hasattr(self, "_drag_preview") and self._drag_preview:
+                self._drag_preview.move(pos.x() - 44, pos.y() - 41)
+                self._drag_preview.raise_()
+            event.accept()
+            return
+
         if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self._marquee_active = False
             super().mouseMoveEvent(event)
@@ -2691,6 +2824,18 @@ class Desktop(QWidget):
             super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
+        if getattr(self, "_dragging_app", None):
+            app = self._dragging_app
+            self._cancel_app_drag()
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if not self._is_pos_over_window_or_panel(pos):
+                if hasattr(self, "shortcuts") and self.shortcuts:
+                    gpos = self.mapToGlobal(pos)
+                    layer_pos = self.shortcuts.mapFromGlobal(gpos)
+                    self.shortcuts.add_shortcut_at(app, layer_pos)
+            event.accept()
+            return
+
         if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self._marquee_active = False
             super().mouseReleaseEvent(event)
@@ -2734,7 +2879,12 @@ class Desktop(QWidget):
             event.accept()
             return
 
-        self.show_desktop_context_menu(gpos)
+        target_pos = None
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            target_pos = self.shortcuts.mapFromGlobal(gpos)
+        else:
+            target_pos = pos
+        self.show_desktop_context_menu(gpos, target_pos=target_pos)
 
     def dragEnterEvent(self, event):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
@@ -2742,7 +2892,7 @@ class Desktop(QWidget):
             event.ignore()
             return
         mime = event.mimeData()
-        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut-item") or mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
@@ -2753,7 +2903,7 @@ class Desktop(QWidget):
             event.ignore()
             return
         mime = event.mimeData()
-        if mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
+        if mime.hasFormat("application/x-vitre-shortcut-item") or mime.hasFormat("application/x-vitre-shortcut") or bool(_extract_drag_paths(mime)):
             event.acceptProposedAction()
         else:
             super().dragMoveEvent(event)
@@ -2764,6 +2914,29 @@ class Desktop(QWidget):
             event.ignore()
             return
         mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-shortcut-item"):
+            try:
+                raw_ids = json.loads(mime.data("application/x-vitre-shortcut-item").data().decode("utf-8"))
+            except Exception:
+                raw_ids = []
+            if raw_ids and hasattr(self, "shortcuts") and self.shortcuts:
+                moved_buttons = [b for b in self.shortcuts.buttons if self.shortcuts._get_shortcut_id(b) in raw_ids]
+                if moved_buttons:
+                    base_btn = moved_buttons[0]
+                    gpos = self.mapToGlobal(pos)
+                    layer_pos = self.shortcuts.mapFromGlobal(gpos)
+                    base_offset = layer_pos - QPoint(base_btn.width() // 2, base_btn.height() // 2)
+                    orig_base_pos = base_btn.pos()
+                    for btn in moved_buttons:
+                        delta = btn.pos() - orig_base_pos
+                        new_x = max(8, min(self.shortcuts.width() - btn.width() - 8, base_offset.x() + delta.x()))
+                        new_y = max(8, min(self.shortcuts.height() - btn.height() - 8, base_offset.y() + delta.y()))
+                        btn.move(new_x, new_y)
+                    self.shortcuts.snap_buttons_to_grid(moved_buttons)
+                    self.shortcuts.save_shortcut_positions()
+                    event.acceptProposedAction()
+                    return
+
         if mime.hasFormat("application/x-vitre-shortcut"):
             raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")
             try:
@@ -2812,11 +2985,14 @@ class Desktop(QWidget):
                 ]
                 if valid_sources:
                     if hasattr(self, "shortcuts") and self.shortcuts:
-                        if not hasattr(self.shortcuts, "_pending_drop_positions"):
-                            self.shortcuts._pending_drop_positions = {}
                         for s in valid_sources:
                             target = (self.shortcuts.desktop_dir / s.name).resolve()
-                            self.shortcuts._pending_drop_positions[target] = layer_pos
+                            if hasattr(self.shortcuts, "set_pending_position"):
+                                self.shortcuts.set_pending_position(target, layer_pos)
+                            else:
+                                if not hasattr(self.shortcuts, "_pending_drop_positions"):
+                                    self.shortcuts._pending_drop_positions = {}
+                                self.shortcuts._pending_drop_positions[target] = layer_pos
                     from src.vitre_files.operations import FileOperations
                     ok = FileOperations.move_items(valid_sources, self.shortcuts.desktop_dir, is_async=True)
                     if ok:
@@ -2895,7 +3071,7 @@ class Desktop(QWidget):
                 max_allowed = min(self.width() - (2 * side_m), max_fit_limit)
                 if hasattr(self.bottom_panel, "preferred_fit_width"):
                     pref_w = self.bottom_panel.preferred_fit_width()
-                    panel_w = max(480, min(pref_w, max_allowed))
+                    panel_w = max(300, min(pref_w, max_allowed))
                 else:
                     panel_w = min(self.width() - (2 * side_m), 760)
 
@@ -2935,7 +3111,7 @@ class Desktop(QWidget):
         if hasattr(self, "quick_settings") and self.quick_settings.isVisible():
             self._sync_quick_settings_geometry()
 
-        # 9. Tell desktop shortcuts layer to reserve space for bottom panel/dock
+        # 9. Tell desktop shortcuts layer to reserve space for bottom panel/dock and top panel
         if self.shortcuts:
             bottom_reserve = 100
             if self.bottom_panel:
@@ -2948,7 +3124,18 @@ class Desktop(QWidget):
                 bottom_reserve = dock_h + bot_m + 20
             self.shortcuts.set_bottom_reserve(bottom_reserve)
 
+            top_reserve = 16
+            if self.top_panel and self.top_panel.isVisible():
+                top_m = 6 if top_floating else 0
+                top_reserve = self.theme.panel_height + top_m + 10
+            self.shortcuts.set_top_reserve(top_reserve)
+
     def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape and getattr(self, "_dragging_app", None):
+            self._cancel_app_drag()
+            event.accept()
+            return
+
         if event.key() == Qt.Key.Key_F5:
             self._refresh_desktop()
             event.accept()
@@ -3093,56 +3280,12 @@ def main():
     import signal
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
-    # Set XCURSOR env vars from config so Qt & XWayland apps get themed cursors
-    # even when not launched via vitre-session (e.g. make preview).
-    # Arvit core.c appends _{size} to build the full directory name (e.g. vitre_dark_24).
-    if "XCURSOR_THEME" not in os.environ:
-        _ct = str(config.get("cursor.theme", default="vitre_dark"))
-        _cs = str(config.get("cursor.size", default=28))
-        os.environ["XCURSOR_THEME"] = _ct
-        os.environ["XCURSOR_SIZE"] = str(_cs)
-
-    app = QApplication(sys.argv)
-    app.setApplicationName("Vitre Shell")
-    app.setDesktopFileName("vitre-session")
-
-    set_language(config.get("locale", "auto"))
-    if is_rtl():
-        QApplication.setLayoutDirection(Qt.RightToLeft)
-    else:
-        QApplication.setLayoutDirection(Qt.LeftToRight)
-
-    theme = Theme(config)
-    theme.apply(app)
-
-    install_global_cursor_filter(app)
-
-    bridge = ServiceBridge(poll_ms=1000)
-
-    desktop = Desktop(bridge, theme)
-    if "--windowed" in sys.argv or "-w" in sys.argv:
-        desktop.show()
-    else:
-        desktop.showFullScreen()
-
-    # Gracefully terminate temporary background fallback once native Desktop is shown
-    try:
-        import subprocess
-        subprocess.run(["pkill", "-x", "swaybg"], capture_output=True, timeout=2)
-    except Exception:
-        pass
-
-    # Play system startup greeting chime
-    try:
-        bridge.play_sound("startup")
-    except Exception:
-        pass
-
-    bridge.poll()
-
-    exit_code = app.exec()
+    from src.vitre_shell.app import VitreShellApp
+    shell_app = VitreShellApp()
+    exit_code = shell_app.run()
     sys.exit(exit_code)
 
 
 if __name__ == "__main__":
     main()
+

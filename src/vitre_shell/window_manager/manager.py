@@ -99,7 +99,7 @@ class VitreWindowManager(QObject):
             pass
 
         try:
-            from src.vitre_shell.i18n import subscribe
+            from src.vitre_shell.core.i18n import subscribe
             subscribe(self.retranslate_windows)
         except Exception:
             pass
@@ -133,7 +133,7 @@ class VitreWindowManager(QObject):
     def retranslate_windows(self, lang_code: Optional[str] = None):
         """Retranslates titles and titlebars of all open window containers on language change."""
         try:
-            from src.vitre_shell.i18n import _
+            from src.vitre_shell.core.i18n import _
             app_titles = {
                 "vitre-settings": lambda: f"{_('Vitre Settings')} - {_('Control Center')}",
                 "vitre-terminal": lambda: _("Terminal"),

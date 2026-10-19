@@ -19,14 +19,14 @@ from PySide6.QtGui import (
     QMouseEvent, QCursor, QIcon
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
 from src.vitre_debinstaller.models import DebPackage
 from src.vitre_debinstaller.extractor import DebExtractor
 from src.vitre_debinstaller.widgets.drop_zone import DebDropZone
 from src.vitre_debinstaller.widgets.package_view import PackageDetailsWidget
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -259,8 +259,8 @@ class DebInstallerContentWidget(QWidget):
         filter_str = _("Debian Packages (*.deb);;All Files (*)")
         file_path = ""
         try:
-            from src.vitre_ui.dialog import QVitreFileDialog
-            file_path, _filter = QVitreFileDialog.getOpenFileName(
+            from src.vitre_ui.dialogs.dialog import VitreFileDialog
+            file_path, _filter = VitreFileDialog.getOpenFileName(
                 self,
                 title,
                 directory,
@@ -442,7 +442,7 @@ class VitreDebInstallerWindow(FrostedGlassMixin, QMainWindow):
             self.destroyed.connect(lambda: vl_unsubscribe(self.retranslate_ui))
         except Exception:
             pass
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "title_bar", None))
 

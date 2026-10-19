@@ -14,11 +14,11 @@ from PySide6.QtGui import QPixmap, QCursor, QColor, QPainter, QBrush, QPen
 
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow
 from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets import QVitreSelectBox
+from src.vitre_settings.widgets import VitreSelectBox
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
-from src.vitre_ui.svgicons import SvgIconHelper, get_installed_system_icon_themes, hex_to_rgba
+from src.vitre_ui.core.svgicons import SvgIconHelper, get_installed_system_icon_themes, hex_to_rgba
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
@@ -312,7 +312,7 @@ class IconsView(QWidget):
         card_sys = SettingCard(theme=self.theme)
         self.card_sys = card_sys
 
-        self.combo_sys = QVitreSelectBox(theme=self.theme)
+        self.combo_sys = VitreSelectBox(theme=self.theme)
         self.combo_sys.addItem(_("Use Default Vitre Themes"), "none")
 
         installed = get_installed_system_icon_themes()
@@ -349,7 +349,7 @@ class IconsView(QWidget):
         self.card_dt = card_dt
 
         # Desktop icon size combo
-        self.combo_size = QVitreSelectBox(theme=self.theme)
+        self.combo_size = VitreSelectBox(theme=self.theme)
         self.combo_size.addItem(f"{_('Small')} (36px)", 36)
         self.combo_size.addItem(f"{_('Standard')} (44px)", 44)
         self.combo_size.addItem(f"{_('Large')} (56px)", 56)

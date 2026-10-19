@@ -18,8 +18,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QColor, QFont
 
 from src.vitre_ui import (
-    QVitreCard, QVitreButton, QVitreBadge, VitreTheme, ThemeMode,
-    QVitreAlert, SvgIconHelper
+    VitreCard, VitreButton, VitreBadge, VitreTheme, ThemeMode,
+    VitreAlert, SvgIconHelper
 )
 
 
@@ -96,8 +96,8 @@ class LifecycleView(QWidget):
         # =====================================================================
         # Left Column: Real-Time Event Log
         # =====================================================================
-        left_card = QVitreCard(self)
-        left_layout = QVitreCard.card_layout(left_card)
+        left_card = VitreCard(self)
+        left_layout = VitreCard.card_layout(left_card)
 
         # Header
         header_row = QHBoxLayout()
@@ -105,7 +105,7 @@ class LifecycleView(QWidget):
         lbl_log_title.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
         header_row.addWidget(lbl_log_title)
 
-        btn_clear = QVitreButton("Temizle", variant="ghost", parent=self)
+        btn_clear = VitreButton("Temizle", variant="ghost", parent=self)
         btn_clear.setFixedHeight(28)
         btn_clear.clicked.connect(self._clear_logs)
         header_row.addWidget(btn_clear)
@@ -143,8 +143,8 @@ class LifecycleView(QWidget):
         right_layout.setSpacing(14)
 
         # 1. State Card
-        state_card = QVitreCard(self)
-        sc_layout = QVitreCard.card_layout(state_card)
+        state_card = VitreCard(self)
+        sc_layout = VitreCard.card_layout(state_card)
 
         lbl_state_title = QLabel("Uygulama Durumu (State)", self)
         lbl_state_title.setStyleSheet("color: #38bdf8; font-size: 13px; font-weight: 700;")
@@ -181,8 +181,8 @@ class LifecycleView(QWidget):
         right_layout.addWidget(state_card)
 
         # 2. Simulation Tools Card
-        tools_card = QVitreCard(self)
-        tc_layout = QVitreCard.card_layout(tools_card)
+        tools_card = VitreCard(self)
+        tc_layout = VitreCard.card_layout(tools_card)
 
         lbl_tools_title = QLabel("Yaşam Döngüsü Simülasyonu", self)
         lbl_tools_title.setStyleSheet("color: #38bdf8; font-size: 13px; font-weight: 700;")
@@ -194,23 +194,23 @@ class LifecycleView(QWidget):
         tc_layout.addWidget(lbl_tools_sub)
 
         # Simulation Buttons
-        btn_toggle_theme = QVitreButton("Tema Değiştir (on_theme_changed)", variant="default", parent=self)
+        btn_toggle_theme = VitreButton("Tema Değiştir (on_theme_changed)", variant="default", parent=self)
         btn_toggle_theme.clicked.connect(self._simulate_theme_toggle)
         tc_layout.addWidget(btn_toggle_theme)
 
-        btn_pause_resume = QVitreButton("Askıya Al / Devam Et (Pause/Resume)", variant="default", parent=self)
+        btn_pause_resume = VitreButton("Askıya Al / Devam Et (Pause/Resume)", variant="default", parent=self)
         btn_pause_resume.clicked.connect(self._simulate_pause_resume)
         tc_layout.addWidget(btn_pause_resume)
 
-        btn_new_instance = QVitreButton("Yeni Instance Simüle Et (IPC Args)", variant="default", parent=self)
+        btn_new_instance = VitreButton("Yeni Instance Simüle Et (IPC Args)", variant="default", parent=self)
         btn_new_instance.clicked.connect(self._simulate_new_instance)
         tc_layout.addWidget(btn_new_instance)
 
-        btn_save_state = QVitreButton("Durumu Kaydet (on_save_state)", variant="default", parent=self)
+        btn_save_state = VitreButton("Durumu Kaydet (on_save_state)", variant="default", parent=self)
         btn_save_state.clicked.connect(self._simulate_save_state)
         tc_layout.addWidget(btn_save_state)
 
-        btn_crash_test = QVitreButton("Hata Yakalama Testi (Crash Safe)", variant="danger", parent=self)
+        btn_crash_test = VitreButton("Hata Yakalama Testi (Crash Safe)", variant="danger", parent=self)
         btn_crash_test.clicked.connect(self._simulate_error)
         tc_layout.addWidget(btn_crash_test)
 
@@ -305,9 +305,9 @@ class LifecycleView(QWidget):
                 f"Kritik hata yakalandı ve engellendi: {e}",
                 "error"
             )
-            QVitreAlert.show_alert(
+            VitreAlert.show_alert(
                 self,
                 title="Hata Güvenliği Testi",
                 message=f"Simüle edilen istisna başarıyla yakalandı:\n\n{e}",
-                alert_type=QVitreAlert.ALERT_WARNING
+                alert_type=VitreAlert.ALERT_WARNING
             )

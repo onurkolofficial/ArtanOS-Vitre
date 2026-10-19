@@ -1,11 +1,11 @@
 """
 Unit tests for Bottom Panel DockBar behavior with unpinned running applications.
 Verifies:
-- QVitrePanel / VitrePanel supports transient running app buttons in single_bottom mode.
+- VitrePanel / VitrePanel supports transient running app buttons in single_bottom mode.
 - ensure_running_button creates and registers button with transient flag.
 - Calling ensure_running_button on already existing app returns existing button without duplicates.
 - prune_idle_transient_buttons prunes unpinned apps when window count reaches 0, but retains pinned apps.
-- _owning_dock properly identifies QVitrePanel / VitrePanel for context menu operations.
+- _owning_dock properly identifies VitrePanel / VitrePanel for context menu operations.
 - Pinning / unpinning dynamically updates transient state and persistent configuration.
 - update_active_app properly updates active state across dock buttons.
 """
@@ -20,11 +20,13 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QPoint, QPointF
+from PySide6.QtGui import QMouseEvent
 
-from src.vitre_ui import QVitrePanel, VitrePanel
-from src.vitre_shell.theme import Theme
+from src.vitre_ui import VitrePanel
+from src.vitre_shell.components.panels import ShellBottomPanel
+from src.vitre_shell.core.theme import Theme
 from src.vitre_shell.core.config import config
-from src.vitre_shell.bridge import ServiceBridge
+from src.vitre_shell.core.bridge import ServiceBridge
 from src.vitre_shell.widgets import DockAppButton
 
 # Ensure single shared QApplication
@@ -49,10 +51,10 @@ class TestBottomPanelDock(unittest.TestCase):
             self.panel.deleteLater()
             self.panel = None
 
-    def test_alias_equivalence(self):
-        """VitrePanel is an alias for QVitrePanel."""
-        self.assertIs(VitrePanel, QVitrePanel)
-        self.assertIsInstance(self.panel, QVitrePanel)
+    def test_panel_instance(self):
+        """VitrePanel properly initializes with single_bottom dock variant."""
+        self.assertIsInstance(self.panel, VitrePanel)
+        self.assertTrue(hasattr(self.panel, "dock_container"))
 
     def test_pinned_apps_initialized(self):
         """Pinned apps are initially loaded into app_buttons without transient flag."""
@@ -113,7 +115,7 @@ class TestBottomPanelDock(unittest.TestCase):
         self.assertIsNotNone(self.panel._find_button("terminal"))
 
     def test_owning_dock_recognition(self):
-        """DockAppButton correctly resolves QVitrePanel / VitrePanel as its owning dock."""
+        """DockAppButton correctly resolves VitrePanel / VitrePanel as its owning dock."""
         calc_app = {
             "id": "vitre-calculator",
             "name": "Calculator",
@@ -124,6 +126,64 @@ class TestBottomPanelDock(unittest.TestCase):
         owner = btn._owning_dock()
         self.assertIsNotNone(owner)
         self.assertIs(owner, self.panel)
+
+    def test_owning_dock_recognition_shell_bottom_panel(self):
+        """DockAppButton correctly resolves ShellBottomPanel as its owning dock."""
+        sb_panel = ShellBottomPanel(self.bridge, self.theme)
+        try:
+            calc_app = {
+                "id": "vitre-calculator",
+                "name": "Calculator",
+                "exec": "vitre-calculator",
+                "icon": "calculator",
+            }
+            btn = sb_panel.ensure_running_button(calc_app)
+            owner = btn._owning_dock()
+            self.assertIsNotNone(owner)
+            self.assertIs(owner, sb_panel)
+        finally:
+            sb_panel.deleteLater()
+
+    def test_dock_button_horizontal_drag_reorder(self):
+        """Simulates clicking and dragging a dock button left/right, verifying slot movement and config save."""
+        sb_panel = ShellBottomPanel(self.bridge, self.theme)
+        try:
+            sb_panel.resize(800, 52)
+            sb_panel.show()
+            btn_term = sb_panel._find_button("terminal")
+            self.assertIsNotNone(btn_term)
+
+            # Confirm initial slot is 0
+            self.assertEqual(sb_panel.dock_layout.indexOf(btn_term), 0)
+
+            # 1. Drag terminal right towards slot 2
+            press_ev = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(23, 23), QPointF(btn_term.mapToGlobal(QPoint(23, 23))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            btn_term.mousePressEvent(press_ev)
+
+            move_ev = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(130, 23), QPointF(btn_term.mapToGlobal(QPoint(130, 23))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            btn_term.mouseMoveEvent(move_ev)
+
+            release_ev = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(130, 23), QPointF(btn_term.mapToGlobal(QPoint(130, 23))), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            btn_term.mouseReleaseEvent(release_ev)
+
+            # Must have moved right
+            new_idx = sb_panel.dock_layout.indexOf(btn_term)
+            self.assertGreater(new_idx, 0, "Button should have moved to the right")
+
+            # 2. Drag terminal back to the left
+            press_ev2 = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(23, 23), QPointF(btn_term.mapToGlobal(QPoint(23, 23))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            btn_term.mousePressEvent(press_ev2)
+
+            move_ev2 = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(-80, 23), QPointF(btn_term.mapToGlobal(QPoint(-80, 23))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            btn_term.mouseMoveEvent(move_ev2)
+
+            release_ev2 = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(-80, 23), QPointF(btn_term.mapToGlobal(QPoint(-80, 23))), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            btn_term.mouseReleaseEvent(release_ev2)
+
+            final_idx = sb_panel.dock_layout.indexOf(btn_term)
+            self.assertEqual(final_idx, 0, "Button should have moved back to the left (slot 0)")
+        finally:
+            sb_panel.deleteLater()
 
     def test_pin_and_unpin_transient_app(self):
         """Pinning a transient app clears its transient state and persists it in pinnedApps."""
@@ -171,7 +231,7 @@ class TestBottomPanelDock(unittest.TestCase):
     def test_dock_scroll_area_and_dynamic_expansion(self):
         """Panel has DockScrollArea and preferred_fit_width expands when apps are added."""
         self.assertTrue(hasattr(self.panel, "dock_scroll"))
-        from src.vitre_ui.panel import DockScrollArea
+        from src.vitre_ui.surfaces.panel import DockScrollArea
         self.assertIsInstance(self.panel.dock_scroll, DockScrollArea)
 
         w_initial = self.panel.preferred_fit_width()
@@ -232,6 +292,89 @@ class TestBottomPanelDock(unittest.TestCase):
         )
         scroll.wheelEvent(we_up)
         self.assertEqual(h_bar.value(), 100)
+
+    def test_dock_app_button_hover_attributes_and_events(self):
+        """DockAppButton has WA_Hover enabled and correctly toggles _hovered flag on enter/leave."""
+        from PySide6.QtGui import QEnterEvent
+        from PySide6.QtCore import QEvent
+        btn = self.panel._find_button("terminal")
+        self.assertIsNotNone(btn)
+        self.assertTrue(btn.testAttribute(Qt.WA_Hover), "WA_Hover must be set on DockAppButton")
+        self.assertFalse(getattr(btn, "_hovered", False))
+
+        # Simulate enter
+        ee = QEnterEvent(QPointF(10, 10), QPointF(10, 10), QPoint(10, 10))
+        btn.enterEvent(ee)
+        self.assertTrue(getattr(btn, "_hovered", False), "_hovered must be True after enterEvent")
+
+        # Simulate leave
+        le = QEvent(QEvent.Type.Leave)
+        btn.leaveEvent(le)
+        self.assertFalse(getattr(btn, "_hovered", False), "_hovered must be False after leaveEvent")
+
+    def test_dock_reorder_hysteresis_no_oscillation(self):
+        """Reordering apps uses hysteresis deadband so near-border drags do not oscillate or jump."""
+        container = self.panel.dock_container
+        lay = container.dock_layout
+        # Ensure we have terminal, files, settings
+        btn_term = self.panel._find_button("terminal")
+        btn_files = self.panel._find_button("files")
+        btn_sett = self.panel._find_button("settings")
+        self.assertIsNotNone(btn_term)
+        self.assertIsNotNone(btn_files)
+        self.assertIsNotNone(btn_sett)
+
+        # Confirm initial order: 0=terminal, 1=files, 2=settings
+        self.assertEqual(lay.indexOf(btn_term), 0)
+        self.assertEqual(lay.indexOf(btn_files), 1)
+        self.assertEqual(lay.indexOf(btn_sett), 2)
+
+        files_id = btn_files.app.get("id", "")
+        btn_w = btn_files.width() if btn_files.width() > 0 else 46
+        spacing = lay.spacing() if lay.spacing() >= 0 else 6
+        slot_w = btn_w + spacing
+
+        # Center of slot 1 is roughly slot_w * 1 + btn_w / 2 = 52 + 23 = 75
+        slot1_center = slot_w + (btn_w // 2)
+
+        # Drag 'files' slightly right, but well within the deadband (not exceeding 65% threshold of next slot)
+        container.reorder_app_button(files_id, slot1_center + 5)
+        self.assertEqual(lay.indexOf(btn_files), 1, "Must remain at index 1 within deadband")
+
+        # Drag 'files' past the 65% threshold towards slot 2
+        thresh_slot2 = int((1 + 0.65) * slot_w + (btn_w / 2)) + 5
+        container.reorder_app_button(files_id, thresh_slot2)
+        self.assertEqual(lay.indexOf(btn_files), 2, "Must advance to index 2 when crossing threshold")
+
+        # Drag 'files' slightly left towards slot 1, but still above the return threshold
+        # Return threshold requires dropping below (2 - 0.65) * slot_w + (btn_w / 2)
+        above_return_thresh = int((2 - 0.65) * slot_w + (btn_w / 2)) + 5
+        container.reorder_app_button(files_id, above_return_thresh)
+        self.assertEqual(lay.indexOf(btn_files), 2, "Must stay at index 2 due to hysteresis deadband (no jumping)")
+
+    def test_preferred_fit_width_compactness(self):
+        """Fit content mode calculates a compact, snug width without excessive gaps on sides."""
+        w_fit = self.panel.preferred_fit_width()
+        w_brand = max(self.panel.brand_btn.sizeHint().width(), 76)
+        w_dock = self.panel.dock_container.sizeHint().width()
+        w_right = 0
+        for attr in ("gpu_pill", "mail_pill", "tray_btn", "status_pill", "notif_btn", "clock"):
+            w = getattr(self.panel, attr, None)
+            if w is not None and not w.isHidden():
+                if w.maximumWidth() == w.minimumWidth() and w.width() > 0:
+                    w_right += w.width()
+                elif w.sizeHint().isValid() and w.sizeHint().width() > 0:
+                    w_right += w.sizeHint().width()
+                else:
+                    w_right += w.width()
+
+        lay = self.panel.layout()
+        m_total = (lay.contentsMargins().left() + lay.contentsMargins().right()) if lay else 20
+        # The slack (spacers between 5 right widgets + section spacers + 14px breathing room = 62px)
+        # Previously it was > 104px!
+        slack = w_fit - (w_brand + w_dock + w_right + m_total)
+        self.assertLessEqual(slack, 65)
+        self.assertGreaterEqual(slack, 14)
 
 
 if __name__ == "__main__":

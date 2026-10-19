@@ -14,9 +14,9 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QApplication
 from PySide6.QtGui import QKeyEvent
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    QVitreButton, QVitreSegmentedControl, SvgIconHelper
+    VitreButton, VitreSegmentedControl, SvgIconHelper
 )
 
 from ..core.constants import (
@@ -93,8 +93,8 @@ class CalculatorMainView(QWidget):
         header_layout.setContentsMargins(4, 2, 4, 2)
         header_layout.setSpacing(8)
 
-        # Segmented Mode Switcher (QVitreSegmentedControl)
-        self.mode_switcher = QVitreSegmentedControl(
+        # Segmented Mode Switcher (VitreSegmentedControl)
+        self.mode_switcher = VitreSegmentedControl(
             parent=self.header_bar,
             segments=[
                 (CalcMode.NORMAL, _("Standard")),
@@ -110,8 +110,8 @@ class CalculatorMainView(QWidget):
         header_layout.addWidget(self.mode_switcher)
         header_layout.addStretch(1)
 
-        # History Drawer Toggle Button (QVitreButton)
-        self.btn_history = QVitreButton(self.header_bar, variant="ghost", size="icon")
+        # History Drawer Toggle Button (VitreButton)
+        self.btn_history = VitreButton(self.header_bar, variant="ghost", size="icon")
         self.btn_history.setObjectName("btnHistoryToggle")
         self.btn_history.setFixedSize(32, 30)
         self.btn_history.setCheckable(True)

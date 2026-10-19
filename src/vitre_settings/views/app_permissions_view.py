@@ -20,7 +20,7 @@ from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 

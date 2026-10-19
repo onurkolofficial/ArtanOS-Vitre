@@ -15,7 +15,7 @@ from typing import List, Optional, Dict, Any, Union, Tuple, Set
 
 from PySide6.QtCore import QObject, Signal, QFileSystemWatcher, QTimer
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 logger = logging.getLogger("Artan Linux.Files")
 
@@ -358,7 +358,7 @@ class FileInfo:
         else:
             mime, _enc = mimetypes.guess_type(self.name)
             self.mime_type = mime or "application/octet-stream"
-            from src.vitre_ui.svgicons import get_icon_for_file
+            from src.vitre_ui.core.svgicons import get_icon_for_file
             self.icon_name = get_icon_for_file(self.path)
             self.file_type = _("File")
 

@@ -14,10 +14,10 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QCursor, QIcon, QMouseEvent
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import enable_window_blur
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 from .widgets.clock_view import ClockViewWidget
@@ -304,7 +304,7 @@ class VitreClockWindow(FrostedGlassMixin, QMainWindow):
         self._init_ui()
         if initial_tab and initial_tab != "clock":
             self.content_widget.set_tab(initial_tab)
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "title_bar", None))
 

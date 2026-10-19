@@ -21,9 +21,9 @@ from PySide6.QtGui import QCursor, QFont
 from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
 from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.apps_manager import apps_manager
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.alert import QVitreAlert
-from src.vitre_ui.scroll import enable_drag_scroll
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.dialogs.alert import VitreAlert
+from src.vitre_ui.controls.scroll import enable_drag_scroll
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
 
@@ -968,7 +968,7 @@ class AppsView(QWidget):
         def _do_kill():
             ok = apps_manager.force_stop_app(self.current_app)
             if ok:
-                QVitreAlert.information(
+                VitreAlert.information(
                     parent=self,
                     title=_("Force Stop"),
                     message=_("Process terminated successfully"),
@@ -976,7 +976,7 @@ class AppsView(QWidget):
                 )
             self._populate_detail_view(self.current_app)
 
-        alert = QVitreAlert.question(
+        alert = VitreAlert.question(
             parent=self,
             title=_("Force Stop"),
             message=_("Are you sure you want to force stop '{name}'?").format(name=app_name),
@@ -1049,7 +1049,7 @@ class AppsView(QWidget):
             except Exception:
                 pass
 
-            QVitreAlert.information(
+            VitreAlert.information(
                 parent=self,
                 title=_("Uninstall"),
                 message=_("'{name}' was removed successfully.").format(name=app_name),
@@ -1060,7 +1060,7 @@ class AppsView(QWidget):
 
         # Show confirmation dialog
         try:
-            from src.vitre_ui.confirm_auth import AppActionConfirmDialog
+            from src.vitre_ui.dialogs.dialog_auth import AppActionConfirmDialog
             from PySide6.QtWidgets import QDialog
             confirm_dlg = AppActionConfirmDialog(
                 app=app,
@@ -1071,7 +1071,7 @@ class AppsView(QWidget):
             if confirm_dlg.exec() in (QDialog.Accepted, 1):
                 _do_uninstall()
         except Exception:
-            alert = QVitreAlert.question(
+            alert = VitreAlert.question(
                 parent=self,
                 title=_("Uninstall Application"),
                 message=_("Are you sure you want to uninstall '{name}'?").format(name=app_name),
@@ -1086,7 +1086,7 @@ class AppsView(QWidget):
 
         def _do_clear():
             apps_manager.clear_app_data(self.current_app, clear_config=False)
-            QVitreAlert.information(
+            VitreAlert.information(
                 parent=self,
                 title=_("Clear Cache"),
                 message=_("Application cache cleared successfully"),
@@ -1094,7 +1094,7 @@ class AppsView(QWidget):
             )
             self._populate_detail_view(self.current_app)
 
-        alert = QVitreAlert.question(
+        alert = VitreAlert.question(
             parent=self,
             title=_("Clear Cache"),
             message=_("Are you sure you want to clear cache for '{name}'?").format(name=app_name),
@@ -1109,7 +1109,7 @@ class AppsView(QWidget):
 
         def _do_clear():
             apps_manager.clear_app_data(self.current_app, clear_config=True)
-            QVitreAlert.information(
+            VitreAlert.information(
                 parent=self,
                 title=_("Clear Data and Cache"),
                 message=_("Application data cleared successfully"),
@@ -1118,7 +1118,7 @@ class AppsView(QWidget):
             self._populate_detail_view(self.current_app)
 
         # Show prompt
-        alert = QVitreAlert.question(
+        alert = VitreAlert.question(
             parent=self,
             title=_("Clear Data and Cache"),
             message=_("Are you sure you want to clear cache and data for '{name}'?").format(name=app_name),

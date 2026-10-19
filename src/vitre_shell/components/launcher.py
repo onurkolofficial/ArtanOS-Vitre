@@ -20,17 +20,29 @@ from PySide6.QtGui import (
     QPen, QBrush, QDrag, QKeyEvent
 )
 
-from src.vitre_shell.i18n import _, get_language
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.dialog import QVitreDialog
-from src.vitre_ui.animation import WidgetAnimator
-from src.vitre_ui.scroll import enable_drag_scroll
+from src.vitre_shell.core.i18n import _, get_language
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui import (
+    ThemeMode,
+    VitreTheme,
+    VitreDialog,
+    VitreButton,
+    VitreSearchInput,
+    VitreBadge,
+    VitreLauncherSurface,
+    VitreAppGridCard,
+    VitreAppListRow,
+    VitreLetterHeader,
+    WidgetAnimator,
+    enable_drag_scroll,
+    apply_vitre_scrollbar_style,
+)
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 from src.vitre_shell.components.common import (
     paint_frosted_glass, _rgba_to_qcolor, create_app_drag_pixmap, _show_app_launcher_menu
 )
 
-class AppPropertiesDialog(QVitreDialog):
+class AppPropertiesDialog(VitreDialog):
     """Sleek frosted-glass properties dialog for applications in launcher."""
     def __init__(self, app: dict, theme, parent: Optional[QWidget] = None):
         super().__init__(
@@ -40,7 +52,7 @@ class AppPropertiesDialog(QVitreDialog):
             parent=parent,
             modal=True
         )
-        self.setFixedSize(440, 360)
+        self.setFixedSize(450, 370)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
 
         app_name = app.get("name", _("Application"))
@@ -59,7 +71,8 @@ class AppPropertiesDialog(QVitreDialog):
         icon_lbl = QLabel()
         icon_lbl.setFixedSize(54, 54)
         icon_lbl.setAlignment(Qt.AlignCenter)
-        icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_src, "#38bdf8", 48))
+        pal_accent = getattr(theme, "accent", "#38bdf8")
+        icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_src, pal_accent, 48))
         header.addWidget(icon_lbl)
 
         txt_col = QVBoxLayout()
@@ -86,28 +99,36 @@ class AppPropertiesDialog(QVitreDialog):
 
         # Details list
         details_layout = QVBoxLayout()
-        details_layout.setSpacing(8)
+        details_layout.setSpacing(10)
 
-        def _make_row(key_text: str, val_text: str):
+        def _make_row(key_text: str, val_widget: QWidget):
             row = QHBoxLayout()
             row.setSpacing(8)
             k = QLabel(key_text)
             k.setFixedWidth(120)
             k.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; font-weight: 600; background: transparent;")
+            row.addWidget(k)
+            row.addWidget(val_widget, 1)
+            return row
+
+        def _make_text_val(val_text: str):
             v = QLabel(val_text)
             v.setWordWrap(True)
             v.setTextInteractionFlags(Qt.TextSelectableByMouse)
             v.setStyleSheet(f"color: {theme.text}; font-size: 12px; background: transparent;")
-            row.addWidget(k)
-            row.addWidget(v, 1)
-            return row
+            return v
 
-        details_layout.addLayout(_make_row(_("Category:"), category))
-        details_layout.addLayout(_make_row(_("Executable:"), exec_cmd))
+        # Category with VitreBadge
+        cat_badge = VitreBadge(category, variant="neutral")
+        details_layout.addLayout(_make_row(_("Category:"), cat_badge))
+
+        details_layout.addLayout(_make_row(_("Executable:"), _make_text_val(exec_cmd)))
         if path_str:
-            details_layout.addLayout(_make_row(_("Desktop Entry:"), path_str))
-        app_type = _("System Application") if is_system else _("Application")
-        details_layout.addLayout(_make_row(_("Type:"), app_type))
+            details_layout.addLayout(_make_row(_("Desktop Entry:"), _make_text_val(path_str)))
+
+        app_type_str = _("System Application") if is_system else _("Application")
+        type_badge = VitreBadge(app_type_str, variant="accent" if is_system else "neutral")
+        details_layout.addLayout(_make_row(_("Type:"), type_badge))
 
         self.content_layout.addLayout(details_layout)
         self.content_layout.addStretch(1)
@@ -115,250 +136,18 @@ class AppPropertiesDialog(QVitreDialog):
         # Footer close button
         btn_bar = QHBoxLayout()
         btn_bar.addStretch(1)
-        btn_close = QPushButton(_("Close"), self)
-        btn_close.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_close.setFixedHeight(32)
+        btn_close = VitreButton(_("Close"), variant="secondary", size="md", parent=self)
         btn_close.setMinimumWidth(90)
-        btn_bg = getattr(theme, "surface_hover", "rgba(255, 255, 255, 0.10)")
-        btn_border = getattr(theme, "border", "rgba(255, 255, 255, 0.15)")
-        btn_close.setStyleSheet(f"""
-            QPushButton {{
-                background: {btn_bg};
-                color: {theme.text};
-                border: 1px solid {btn_border};
-                border-radius: 8px;
-                font-size: 12.5px;
-                font-weight: 600;
-                padding: 0 14px;
-            }}
-            QPushButton:hover {{
-                background: {theme.accent};
-                color: #ffffff;
-                border-color: {theme.accent};
-            }}
-        """)
         btn_close.clicked.connect(self.accept)
         btn_bar.addWidget(btn_close)
         self.content_layout.addLayout(btn_bar)
 
 
-class _AppGridCard(QToolButton):
-    def __init__(self, app: dict, icon_size: int, theme, parent=None):
-        super().__init__(parent)
-        self.app = app
-        self.theme = theme
-        self.setObjectName("appGridCard")
-        self.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
-        self.setCursor(QCursor(Qt.PointingHandCursor))
-        
-        icon_src = app.get("icon", "") or app.get("exec", "") or app.get("name", "")
-        self.setIcon(SvgIconHelper.icon(icon_src, "#38bdf8", icon_size))
-        self.setText(app.get("name", ""))
-        self.setToolTip(app.get("comment", ""))
-        self.setIconSize(QSize(icon_size, icon_size))
-        self._icon_sz = icon_size
-        self._drag_start_pos = None
-
-    def set_icon_size(self, s: int):
-        self.setIconSize(QSize(s, s))
-        self._icon_sz = s
-        icon_src = self.app.get("icon", "") or self.app.get("exec", "") or self.app.get("name", "")
-        self.setIcon(SvgIconHelper.icon(icon_src, "#38bdf8", s))
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self._drag_start_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_pos", None) is not None:
-            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            if (pos - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
-                desktop = self.window()
-                drag = QDrag(desktop if desktop else self)
-                mime = QMimeData()
-                data = json.dumps({
-                    "id": self.app.get("id", ""),
-                    "name": self.app.get("name", ""),
-                    "icon": self.app.get("icon", ""),
-                    "exec": self.app.get("exec", ""),
-                })
-                mime.setData("application/x-vitre-shortcut", data.encode("utf-8"))
-                mime.setText(self.app.get("name", ""))
-                drag.setMimeData(mime)
-                pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
-                drag.setPixmap(pix)
-                drag.setHotSpot(hotspot)
-                self.setDown(False)
-
-                if desktop and hasattr(desktop, "launcher") and desktop.launcher:
-                    desktop.launcher.hide()
-
-                drag.exec(Qt.CopyAction)
-                self._drag_start_pos = None
-                return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._drag_start_pos = None
-        super().mouseReleaseEvent(event)
-
-    def contextMenuEvent(self, event):
-        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-        _show_app_launcher_menu(self, self.app, self.theme, gpos)
-        event.accept()
-
-
-class _AppListRow(QFrame):
-    clicked = Signal(dict)
-
-    def __init__(self, app: dict, theme, icon_size: int = 32, parent=None):
-        super().__init__(parent)
-        self.app = app
-        self.theme = theme
-        self.setObjectName("appListRow")
-        self.setCursor(QCursor(Qt.PointingHandCursor))
-        self.setAttribute(Qt.WA_StyledBackground, True)
-
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(10, 8, 10, 8)
-        lay.setSpacing(12)
-
-        # Icon — boyuta göre
-        icon_box = 36 if icon_size <= 32 else 42
-        icon_lbl = QLabel()
-        icon_lbl.setFixedSize(icon_box, icon_box)
-        icon_lbl.setAlignment(Qt.AlignCenter)
-        icon_src = app.get("icon", "") or app.get("exec", "") or app.get("name", "")
-        pm = SvgIconHelper.pixmap(icon_src, "#38bdf8", icon_size)
-        icon_lbl.setPixmap(pm)
-        lay.addWidget(icon_lbl)
-
-        # Text column
-        txt = QVBoxLayout()
-        txt.setSpacing(2)
-        lbl_name = QLabel(app.get("name", ""))
-        lbl_name.setObjectName("appListName")
-        lbl_name.setStyleSheet(f"color: {theme.text}; font-weight: 700; font-size: 13px; background: transparent;")
-        txt.addWidget(lbl_name)
-        comment = app.get("comment", "")
-        lbl_comm = QLabel(comment if comment else app.get("category_display", ""))
-        lbl_comm.setObjectName("appListComment")
-        lbl_comm.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11.5px; background: transparent;")
-        lbl_comm.setWordWrap(False)
-        txt.addWidget(lbl_comm)
-        lay.addLayout(txt, 1)
-
-        # Category pill (right)
-        cat = app.get("category_display", "")
-        if cat:
-            pill = QLabel(cat)
-            pill.setObjectName("appListPill")
-            pill.setStyleSheet(
-                f"background: {theme.btn_bg}; border: 1px solid {theme.border}; "
-                f"border-radius: 6px; padding: 4px 10px; color: {theme.text_secondary}; font-size: 11px;"
-            )
-            pill.setAlignment(Qt.AlignCenter)
-            lay.addWidget(pill)
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton:
-            self._drag_start_pos = e.position().toPoint() if hasattr(e, "position") else e.pos()
-        super().mousePressEvent(e)
-
-    def mouseMoveEvent(self, event):
-        if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_pos", None) is not None:
-            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            if (pos - self._drag_start_pos).manhattanLength() >= QApplication.startDragDistance():
-                desktop = self.window()
-                drag = QDrag(desktop if desktop else self)
-                mime = QMimeData()
-                data = json.dumps({
-                    "id": self.app.get("id", ""),
-                    "name": self.app.get("name", ""),
-                    "icon": self.app.get("icon", ""),
-                    "exec": self.app.get("exec", ""),
-                })
-                mime.setData("application/x-vitre-shortcut", data.encode("utf-8"))
-                mime.setText(self.app.get("name", ""))
-                drag.setMimeData(mime)
-                pix, hotspot = create_app_drag_pixmap(self.app, self.theme)
-                drag.setPixmap(pix)
-                drag.setHotSpot(hotspot)
-
-                if desktop and hasattr(desktop, "launcher") and desktop.launcher:
-                    desktop.launcher.hide()
-
-                drag.exec(Qt.CopyAction)
-                self._drag_start_pos = None
-                return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, e):
-        if e.button() == Qt.LeftButton and getattr(self, "_drag_start_pos", None) is not None:
-            self.clicked.emit(self.app)
-        self._drag_start_pos = None
-        super().mouseReleaseEvent(e)
-
-    def contextMenuEvent(self, event):
-        gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
-        _show_app_launcher_menu(self, self.app, self.theme, gpos)
-        event.accept()
-
-
-class _LetterHeader(QWidget):
-    def __init__(self, letter: str, theme, parent=None):
-        super().__init__(parent)
-        self.theme = theme
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(4, 8, 4, 2)
-        lay.setSpacing(8)
-        lbl = QLabel(letter)
-        # Aydınlık temada daha koyu mavi (okunabilirlik), karanlıkta canlı mavi
-        blue = "#1e40af" if getattr(theme, "mode", "dark") == "light" else "#3b82f6"
-        lbl.setStyleSheet(f"color: {blue}; font-weight: 800; font-size: 13px; background: transparent;")
-        lbl.setFixedWidth(18)
-        lbl.setAlignment(Qt.AlignCenter)
-        lay.addWidget(lbl)
-        line = QFrame()
-        line.setFixedHeight(1)
-        line.setStyleSheet(f"background: {theme.border};")
-        lay.addWidget(line, 1)
-
-
-class _LauncherContainer(QFrame):
-    """Frosted container — panel modunda 12px radius, fullscreen'da 0 radius (tam ekran kart)."""
-    def __init__(self, launcher, theme, parent=None):
-        super().__init__(parent)
-        self.launcher = launcher
-        self.theme = theme
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.animator = WidgetAnimator(self)
-
-    def mousePressEvent(self, event):
-        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-        gpos = self.mapToGlobal(pos)
-        if getattr(self.launcher, "_fullscreen", False):
-            if hasattr(self.launcher, "_is_empty_space_click") and self.launcher._is_empty_space_click(gpos):
-                self.launcher.animate_close()
-                event.accept()
-                return
-        event.accept()
-
-    def contextMenuEvent(self, event):
-        event.accept()
-
-    def mouseMoveEvent(self, event):
-        event.accept()
-
-    def mouseReleaseEvent(self, event):
-        event.accept()
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        radius = 0 if getattr(self.launcher, "_fullscreen", False) else 12
-        paint_frosted_glass(self, p, radius=radius)
-        p.end()
+# Vitre UI drop-in component bindings
+_AppGridCard = VitreAppGridCard
+_AppListRow = VitreAppListRow
+_LetterHeader = VitreLetterHeader
+_LauncherContainer = VitreLauncherSurface
 
 
 class FullscreenBlurOverlay(QWidget):
@@ -560,49 +349,43 @@ class Launcher(QWidget):
         self._root.setContentsMargins(0, 0, 0, 0)
         self._root.setSpacing(0)
 
-        # Center wrapper that will be stretched / centered (panel mode: anchored to Artan Linux button)
+        # Center wrapper that will be stretched / centered (panel mode: anchored to bottom/top panel)
         self._center_wrap = QWidget(self)
         self._center_wrap.setObjectName("launcherWrap")
         self._center_wrap.setStyleSheet("background: transparent;")
         self._center_wrap.mousePressEvent = self.mousePressEvent
         self._wrap_lay = QVBoxLayout(self._center_wrap)
         self._wrap_lay.setContentsMargins(0, 0, 0, 0)
-        self._wrap_lay.setAlignment(Qt.AlignCenter)
+        self._wrap_lay.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         wrap_lay = self._wrap_lay
 
         # Main frosted / solid panel container
-        self.container = _LauncherContainer(self, self.theme, self._center_wrap)
+        self.container = VitreLauncherSurface(self, self.theme, parent=self._center_wrap)
         self.container.setObjectName("launcherContainer")
-        # shadow-like border will be painted in paintEvent of container
+        self.container.set_fullscreen(self._fullscreen)
         c_lay = QVBoxLayout(self.container)
         c_lay.setContentsMargins(16, 14, 16, 12)
         c_lay.setSpacing(10)
         self._c_lay = c_lay
 
-        # ---- Search ----
-        search_row = QHBoxLayout()
-        search_row.setSpacing(0)
-        self.search = QLineEdit()
+        # ---- Search (VitreSearchInput) ----
+        self.search = VitreSearchInput(
+            placeholder=_("Search applications, settings, or commands..."),
+            parent=self.container,
+            theme=self.theme
+        )
         self.search.setObjectName("launcherSearch")
-        self.search.setPlaceholderText(_("Search applications, settings, or commands..."))
+        self.search.setFixedHeight(40)
         self.search.textChanged.connect(self._on_search)
         self.search.returnPressed.connect(self._on_search_return)
-        self.search.setMinimumHeight(40)
-        self.search.setClearButtonEnabled(True)
-        try:
-            mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-            icon_col = "#475569" if mode == "light" else "#94a3b8"
-            self.search_action = self.search.addAction(SvgIconHelper.fixed_icon("search", icon_col, 15), QLineEdit.LeadingPosition)
-        except Exception:
-            self.search_action = None
         c_lay.addWidget(self.search)
 
-        # ---- Control bar ----
+        # ---- Control bar (VitreButtons) ----
         ctrl = QHBoxLayout()
         ctrl.setSpacing(8)
         ctrl.setContentsMargins(0, 2, 0, 2)
 
-        self.btn_fullscreen = QPushButton()
+        self.btn_fullscreen = VitreButton(variant="ghost", size="sm", parent=self.container)
         self.btn_fullscreen.setObjectName("launcherCtrlBtn")
         self.btn_fullscreen.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_fullscreen.clicked.connect(self._toggle_fullscreen)
@@ -610,19 +393,19 @@ class Launcher(QWidget):
 
         ctrl.addStretch(1)
 
-        self.btn_sort = QPushButton()
+        self.btn_sort = VitreButton(variant="ghost", size="sm", parent=self.container)
         self.btn_sort.setObjectName("launcherCtrlBtn")
         self.btn_sort.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_sort.clicked.connect(self._toggle_sort)
         ctrl.addWidget(self.btn_sort)
 
-        self.btn_size = QPushButton()
+        self.btn_size = VitreButton(variant="ghost", size="sm", parent=self.container)
         self.btn_size.setObjectName("launcherCtrlBtn")
         self.btn_size.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_size.clicked.connect(self._cycle_size)
         ctrl.addWidget(self.btn_size)
 
-        self.btn_view = QPushButton()
+        self.btn_view = VitreButton(variant="ghost", size="sm", parent=self.container)
         self.btn_view.setObjectName("launcherCtrlBtn")
         self.btn_view.setCursor(QCursor(Qt.PointingHandCursor))
         self.btn_view.clicked.connect(self._toggle_view)
@@ -636,18 +419,13 @@ class Launcher(QWidget):
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        self.scroll.setStyleSheet("QScrollArea { background: transparent; border: none; } "
-                                  "QScrollBar:vertical { background: transparent; width: 8px; margin: 4px 0; }"
-                                  "QScrollBar::handle:vertical { background: rgba(255,255,255,0.18); border-radius: 4px; min-height: 30px; }"
-                                  "QScrollBar::handle:vertical:hover { background: rgba(255,255,255,0.28); }"
-                                  "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height:0; }")
+        apply_vitre_scrollbar_style(self.scroll)
         self.scroll.setAlignment(Qt.AlignTop)
 
         self.content = QWidget()
         self.content.setObjectName("launcherContent")
         self.content.setStyleSheet("background: transparent;")
         self.scroll.setWidget(self.content)
-        enable_drag_scroll(self.scroll)
 
         # Suppress context menu propagation on empty launcher space
         self._center_wrap.contextMenuEvent = lambda event: event.accept()
@@ -656,6 +434,24 @@ class Launcher(QWidget):
             self.scroll.viewport().contextMenuEvent = lambda event: event.accept()
         self.content.contextMenuEvent = lambda event: event.accept()
 
+        # Drag and Drop support to create desktop shortcuts by dragging from launcher
+        self.setAcceptDrops(True)
+        for w in (self._center_wrap, self.container, self.scroll, self.content):
+            if w:
+                w.installEventFilter(self)
+                w.setAcceptDrops(True)
+                w.dragEnterEvent = self.dragEnterEvent
+                w.dragMoveEvent = self.dragMoveEvent
+                w.dropEvent = lambda ev, target=w: self._handle_shortcut_drop(ev, target)
+
+        if self.scroll.viewport():
+            vp = self.scroll.viewport()
+            vp.installEventFilter(self)
+            vp.setAcceptDrops(True)
+            vp.dragEnterEvent = self.dragEnterEvent
+            vp.dragMoveEvent = self.dragMoveEvent
+            vp.dropEvent = lambda ev, target=vp: self._handle_shortcut_drop(ev, target)
+
         # We keep two layouts and swap
         self._grid_layout = None
         self._list_layout = None
@@ -663,19 +459,19 @@ class Launcher(QWidget):
 
         c_lay.addWidget(self.scroll, 1)
 
-        # ---- Footer (user + power) — büyütüldü
+        # ---- Footer (user + power) ----
         self.footer = QFrame()
         self.footer.setObjectName("launcherFooter")
         self.footer.setFixedHeight(56)
         fl = QHBoxLayout(self.footer)
-        fl.setContentsMargins(4, 8, 4, 4)
-        fl.setSpacing(10)
+        fl.setContentsMargins(6, 8, 6, 6)
+        fl.setSpacing(12)
 
         # Avatar + names
         self.avatar = QLabel("O")
-        self.avatar.setFixedSize(30, 30)
+        self.avatar.setFixedSize(34, 34)
         self.avatar.setAlignment(Qt.AlignCenter)
-        self.avatar.setStyleSheet("background: #3b3bff; color: white; font-weight: 800; font-size: 13px; border-radius: 6px;")
+        self.avatar.setStyleSheet("background: #3b82f6; color: white; font-weight: 800; font-size: 14px; border-radius: 8px;")
         fl.addWidget(self.avatar)
 
         name_col = QVBoxLayout()
@@ -696,13 +492,14 @@ class Launcher(QWidget):
         fl.addLayout(name_col)
         fl.addStretch(1)
 
-        self.power_btn = QPushButton()
+        self.power_btn = VitreButton(variant="danger", size="icon", parent=self.footer)
         self.power_btn.setObjectName("launcherPowerBtn")
         self.power_btn.setFixedSize(38, 38)
         self.power_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.power_btn.setToolTip(_("Shut Down"))
-        self.power_btn.setIcon(SvgIconHelper.icon("power", self.theme.text_secondary, 15))
-        self.power_btn.setIconSize(QSize(15, 15))
+        danger_col = getattr(self.theme, "danger", "#ef4444") if self.theme else "#ef4444"
+        self.power_btn.setIcon(SvgIconHelper.icon("power", danger_col, 16))
+        self.power_btn.setIconSize(QSize(16, 16))
         self.power_btn.clicked.connect(self._power_menu)
         fl.addWidget(self.power_btn)
 
@@ -719,11 +516,12 @@ class Launcher(QWidget):
         self._apply_mode_geometry()
         self._rebuild()
 
-        # Live updates when icon theme or language changes
+        # Live updates when icon theme, language, or theme changes
         try:
             from src.vitre_shell.core.event_bus import bus
             bus.subscribe("icon_theme_changed", lambda _: self._rebuild())
             bus.subscribe("language_changed", self._on_language_changed)
+            bus.subscribe("theme_changed", self.update_theme)
         except Exception:
             pass
 
@@ -739,12 +537,69 @@ class Launcher(QWidget):
         self._rebuild()
         self.update()
 
+    def update_theme(self, theme=None):
+        """Theme update handler responding to dark/light mode toggles and accent changes."""
+        if theme is not None:
+            self.theme = theme
+
+        try:
+            mode_str = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+            is_light = (mode_str == "light")
+            VitreTheme.set_mode(ThemeMode.LIGHT if is_light else ThemeMode.DARK)
+        except Exception:
+            mode_str = "dark"
+            is_light = False
+
+        pal = VitreTheme.current()
+
+        # 1. Update container surface
+        if hasattr(self, "container") and self.container:
+            self.container.theme = self.theme
+            if hasattr(self.container, "apply_palette"):
+                self.container.apply_palette(pal)
+            self.container.update()
+
+        # 2. Update search bar
+        if hasattr(self, "search") and self.search:
+            if hasattr(self.search, "apply_palette"):
+                self.search.apply_palette(pal)
+            self.search.update()
+
+        # 3. Update top control pill buttons (icons + text)
+        self._sync_controls()
+
+        # 4. Update footer (user label, role label, footer border, power button icon)
+        user_col = getattr(self.theme, "text", "#0f172a" if is_light else "#ffffff")
+        role_col = getattr(self.theme, "text_secondary", "#475569" if is_light else "#94a3b8")
+        border_col = getattr(self.theme, "border", "rgba(0,0,0,0.08)" if is_light else "rgba(255,255,255,0.08)")
+
+        if hasattr(self, "lbl_user"):
+            self.lbl_user.setStyleSheet(f"color: {user_col}; font-weight: 700; font-size: 13px; background: transparent;")
+        if hasattr(self, "lbl_role"):
+            self.lbl_role.setStyleSheet(f"color: {role_col}; font-size: 11px; background: transparent;")
+        if hasattr(self, "footer"):
+            self.footer.setStyleSheet(f"QFrame#launcherFooter {{ background: transparent; border-top: 1px solid {border_col}; }}")
+
+        if hasattr(self, "power_btn"):
+            power_icon_col = getattr(pal, "danger", getattr(self.theme, "danger", "#ef4444")) if pal else "#ef4444"
+            self.power_btn.setIcon(SvgIconHelper.icon("power", power_icon_col, 16))
+            if hasattr(self.power_btn, "apply_palette"):
+                self.power_btn.apply_palette(pal)
+            self.power_btn.style().unpolish(self.power_btn)
+            self.power_btn.style().polish(self.power_btn)
+            self.power_btn.update()
+
+        # 5. Rebuild app cards with fresh theme
+        self._rebuild()
+        self.update()
+
     # -- helpers --
     def _icon_px(self) -> int:
         return self.SIZE_MAP[self._size_key][0]
 
     def _sync_controls(self):
-        icon_color = "#94a3b8"
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        icon_color = "#334155" if mode == "light" else "#94a3b8"
         # Fullscreen button
         if self._fullscreen:
             # In fullscreen, button shows "Panel Modu" to go back
@@ -790,8 +645,11 @@ class Launcher(QWidget):
 
         # Refresh styles
         for b in (self.btn_fullscreen, self.btn_sort, self.btn_size, self.btn_view):
+            if hasattr(b, "apply_palette"):
+                b.apply_palette(VitreTheme.current())
             b.style().unpolish(b)
             b.style().polish(b)
+            b.update()
 
     def _apply_mode_geometry(self):
         # Adjust container sizing & overlay background hint
@@ -802,6 +660,8 @@ class Launcher(QWidget):
     def _toggle_fullscreen(self):
         self._fullscreen = not self._fullscreen
         self.theme.config.set("launcher.fullscreen", self._fullscreen)
+        if hasattr(self, "container") and hasattr(self.container, "set_fullscreen"):
+            self.container.set_fullscreen(self._fullscreen)
         self._sync_controls()
         # Konum ve boyut anında güncellensin — resize beklenmeden
         if self.isVisible() and self.parentWidget():
@@ -924,11 +784,6 @@ class Launcher(QWidget):
         # After rebuild, sync scrollbar visibility and ensure container updates
         self.content.update()
         self.scroll.update()
-        # Yeni kartlar için sürükle-kaydır filtresini tazele
-        try:
-            enable_drag_scroll(self.scroll)
-        except Exception:
-            pass
 
     def _build_grid(self, apps):
         from PySide6.QtWidgets import QGridLayout as _GL
@@ -1048,11 +903,7 @@ class Launcher(QWidget):
             self._blur_anim.stop()
         self._search_text = ""
         self.search.clear()
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        icon_col = "#475569" if mode == "light" else "#94a3b8"
-        if getattr(self, "search_action", None):
-            self.search_action.setIcon(SvgIconHelper.fixed_icon("search", icon_col, 15))
-        self._rebuild()
+        self.update_theme()
         self.search.setFocus()
         if self.parentWidget():
             self.setGeometry(self.parentWidget().rect())
@@ -1074,32 +925,53 @@ class Launcher(QWidget):
         start_pos = QPoint(target_pos.x(), target_pos.y() + slide_offset)
         self.container.animator.animate_show(start_pos, target_pos, duration=220, easing=QEasingCurve.Type.OutCubic)
 
+    def close_immediate(self):
+        """Immediately closes the launcher without animations and resets closing state."""
+        self._is_closing = False
+        if self._blur_anim:
+            try:
+                self._blur_anim.stop()
+            except Exception:
+                pass
+        if hasattr(self, "container") and hasattr(self.container, "animator"):
+            try:
+                self.container.animator.stop()
+            except Exception:
+                pass
+        self._blur_opacity = 0.0
+        self.set_drag_mode(False)
+        self.hide()
+        desktop = self.window() or self.parentWidget()
+        if desktop and hasattr(desktop, "_sync_launcher_panels"):
+            try:
+                desktop._sync_launcher_panels()
+                if hasattr(desktop, "_update_background_blur"):
+                    desktop._update_background_blur()
+            except Exception:
+                pass
+
     def animate_close(self, callback=None):
-        if not self.isVisible() or self._is_closing:
+        if not self.isVisible():
+            self._is_closing = False
+            if callback:
+                callback()
+            return
+        if self._is_closing:
             if callback:
                 callback()
             return
         self._is_closing = True
-        if self._blur_anim:
-            self._blur_anim.stop()
 
-        # 1. Animate blur overlay
-        self._blur_anim = QPropertyAnimation(self, b"blur_opacity", self)
-        self._blur_anim.setDuration(160)
-        self._blur_anim.setStartValue(self._blur_opacity)
-        self._blur_anim.setEndValue(0.0)
-        self._blur_anim.setEasingCurve(QEasingCurve.Type.InCubic)
-
-        # 2. Animate container card
-        current_pos = self.container.pos()
-        slide_offset = -12 if getattr(self, "_anchored_top", True) else 12
-        end_pos = QPoint(current_pos.x(), current_pos.y() + slide_offset)
-        self.container.animator.animate_hide(end_pos=end_pos, duration=160, easing=QEasingCurve.Type.InCubic)
+        finished_called = False
 
         def _on_finish():
-            self.hide()
+            nonlocal finished_called
+            if finished_called:
+                return
+            finished_called = True
             self._is_closing = False
             self._blur_opacity = 0.0
+            self.hide()
             desktop = self.window() or self.parentWidget()
             if desktop and hasattr(desktop, "_sync_launcher_panels"):
                 try:
@@ -1109,15 +981,47 @@ class Launcher(QWidget):
                 except Exception:
                     pass
             if callback:
-                callback()
+                try:
+                    callback()
+                except Exception:
+                    pass
 
-        self._blur_anim.finished.connect(_on_finish)
-        self._blur_anim.start()
+        # Guarantee launcher hide even if animation group is cancelled or fails
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(220, _on_finish)
+
+        # 1. Animate blur overlay
+        if self._blur_anim:
+            try:
+                self._blur_anim.stop()
+            except Exception:
+                pass
+        try:
+            self._blur_anim = QPropertyAnimation(self, b"blur_opacity", self)
+            self._blur_anim.setDuration(160)
+            self._blur_anim.setStartValue(self._blur_opacity)
+            self._blur_anim.setEndValue(0.0)
+            self._blur_anim.setEasingCurve(QEasingCurve.Type.InCubic)
+            self._blur_anim.finished.connect(_on_finish)
+            self._blur_anim.start()
+        except Exception:
+            _on_finish()
+            return
+
+        # 2. Animate container card
+        try:
+            current_pos = self.container.pos()
+            slide_offset = -12 if getattr(self, "_anchored_top", True) else 12
+            end_pos = QPoint(current_pos.x(), current_pos.y() + slide_offset)
+            if hasattr(self.container, "animator") and self.container.animator:
+                self.container.animator.animate_hide(end_pos=end_pos, duration=160, easing=QEasingCurve.Type.InCubic)
+        except Exception:
+            pass
 
     def _power_menu(self):
-        from src.vitre_ui.menu import QVitreMenu
+        from src.vitre_ui import VitreMenu
         from src.vitre_shell.services.session import session_service
-        menu = QVitreMenu(theme=self.theme, parent=self)
+        menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
         a_lock = menu.addAction(SvgIconHelper.icon("lock", "#ffffff", 16), _("Lock Screen (Super+L)"))
         a_switch = menu.addAction(SvgIconHelper.icon("user", "#ffffff", 16), _("Switch User"))
@@ -1176,21 +1080,69 @@ class Launcher(QWidget):
     def contextMenuEvent(self, event):
         event.accept()
 
+    def _handle_shortcut_drop(self, event, target_widget):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-shortcut"):
+            raw = mime.data("application/x-vitre-shortcut").data().decode("utf-8")
+            try:
+                app_info = json.loads(raw)
+            except Exception:
+                app_info = {}
+            if app_info:
+                desktop = self.window()
+                if not (desktop and hasattr(desktop, "shortcuts")):
+                    cur = self.parentWidget()
+                    while cur is not None:
+                        if hasattr(cur, "shortcuts"):
+                            desktop = cur
+                            break
+                        cur = cur.parentWidget()
+                if desktop and hasattr(desktop, "shortcuts") and desktop.shortcuts:
+                    local_pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                    gpos = target_widget.mapToGlobal(local_pos)
+                    if hasattr(desktop, "_is_pos_over_window_or_panel"):
+                        desktop_pos = desktop.mapFromGlobal(gpos)
+                        if desktop._is_pos_over_window_or_panel(desktop_pos):
+                            event.ignore()
+                            self.close_immediate()
+                            return False
+                    layer_pos = desktop.shortcuts.mapFromGlobal(gpos)
+                    desktop.shortcuts.add_shortcut_at(app_info, layer_pos)
+            event.acceptProposedAction()
+            self.close_immediate()
+            return True
+        return False
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if not self._fullscreen:
+                c_global = self.container.mapToGlobal(QPoint(0, 0))
+                c_rect = QRect(c_global, self.container.size())
+                if not c_rect.contains(gpos):
+                    self.animate_close()
+                    return True
+            else:
+                if self._is_empty_space_click(gpos):
+                    self.animate_close()
+                    return True
+        return super().eventFilter(watched, event)
+
     def mousePressEvent(self, event):
-        pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-        gpos = self.mapToGlobal(pos)
-        if not self._fullscreen:
-            c_pos = self.container.mapTo(self, QPoint(0, 0))
-            abs_rect = QRect(c_pos, self.container.size())
-            if not abs_rect.contains(pos):
-                self.animate_close()
-                event.accept()
-                return
-        else:
-            if self._is_empty_space_click(gpos):
-                self.animate_close()
-                event.accept()
-                return
+        if event.button() == Qt.LeftButton:
+            gpos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if not self._fullscreen:
+                c_global = self.container.mapToGlobal(QPoint(0, 0))
+                c_rect = QRect(c_global, self.container.size())
+                if not c_rect.contains(gpos):
+                    self.animate_close()
+                    event.accept()
+                    return
+            else:
+                if self._is_empty_space_click(gpos):
+                    self.animate_close()
+                    event.accept()
+                    return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -1198,6 +1150,55 @@ class Launcher(QWidget):
 
     def mouseReleaseEvent(self, event):
         event.accept()
+
+    def set_drag_mode(self, active: bool):
+        """Adjusts launcher opacity during drag & drop without unmapping widgets."""
+        if active:
+            if self._blur_anim:
+                try:
+                    self._blur_anim.stop()
+                except Exception:
+                    pass
+            self._blur_opacity = 0.0
+            self.update()
+        if hasattr(self, "container") and self.container:
+            if active and hasattr(self.container, "animator"):
+                try:
+                    self.container.animator.stop()
+                except Exception:
+                    pass
+            eff = self.container.graphicsEffect()
+            if not isinstance(eff, QGraphicsOpacityEffect):
+                try:
+                    eff = QGraphicsOpacityEffect(self.container)
+                    self.container.setGraphicsEffect(eff)
+                except Exception:
+                    eff = None
+            if isinstance(eff, QGraphicsOpacityEffect):
+                try:
+                    eff.setOpacity(0.0 if active else 1.0)
+                except Exception:
+                    pass
+            self.container.update()
+
+    def dragEnterEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-vitre-shortcut"):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if self._handle_shortcut_drop(event, self):
+            return
+        super().dropEvent(event)
 
     def hideEvent(self, event):
         super().hideEvent(event)
@@ -1215,7 +1216,7 @@ class Launcher(QWidget):
     def showEvent(self, event):
         self._search_text = ""
         self.search.clear()
-        self._rebuild()
+        self.update_theme()
         self.search.setFocus()
         if self.parentWidget():
             self.setGeometry(self.parentWidget().rect())
@@ -1235,6 +1236,8 @@ class Launcher(QWidget):
         avail_h = max(200, self.height())
         wrap = getattr(self, "_wrap_lay", None) or self._center_wrap.layout()
         if self._fullscreen:
+            if hasattr(self, "container") and hasattr(self.container, "set_fullscreen"):
+                self.container.set_fullscreen(True)
             self.container.setMinimumSize(avail_w, avail_h)
             self.container.setMaximumSize(avail_w, avail_h)
             wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
@@ -1245,6 +1248,8 @@ class Launcher(QWidget):
             if hasattr(self, "_c_lay") and self._c_lay:
                 self._c_lay.setContentsMargins(side_pad, 20, side_pad, 24)
         else:
+            if hasattr(self, "container") and hasattr(self.container, "set_fullscreen"):
+                self.container.set_fullscreen(False)
             if hasattr(self, "_c_lay") and self._c_lay:
                 self._c_lay.setContentsMargins(16, 14, 16, 12)
             desktop = self.window() or self.parentWidget()
@@ -1255,17 +1260,17 @@ class Launcher(QWidget):
                 panel_mode = self.theme.config.get("panel.mode", "dual")
 
             if panel_mode == "dual":
-                # Dual Mode: Her zaman üst panelin altına konumlan
+                # Dual Mode: Her zaman üst panelin altına ve panelle aynı sol hizaya konumlan
                 tp = getattr(desktop, "top_panel", None) if desktop else None
                 top_y = (tp.geometry().bottom() + 8) if (tp is not None and tp.geometry().height() > 0) else (self.theme.panel_height + 14)
-                left_x = (tp.geometry().left() + 8) if (tp is not None and tp.geometry().width() > 0) else 16
+                left_x = tp.geometry().left() if (tp is not None and tp.geometry().width() > 0) else 8
 
                 dlg_w = max(200, min(840, avail_w - 32))
                 dlg_h = max(200, min(540, avail_h - top_y - 24))
                 self.container.setMinimumSize(dlg_w, dlg_h)
                 self.container.setMaximumSize(dlg_w, dlg_h)
 
-                x = max(8, min(left_x, avail_w - dlg_w - 8))
+                x = max(0, min(left_x, avail_w - dlg_w))
                 y = max(8, min(top_y, avail_h - dlg_h - 8))
 
                 wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
@@ -1278,20 +1283,19 @@ class Launcher(QWidget):
                 self._target_container_pos = QPoint(x, y)
                 self._anchored_top = True
             else:
-                # Single Bottom Mode: Her zaman alt panelin üstüne temiz boşlukla konumlan
+                # Single Bottom Mode: Her zaman alt panelin üstüne ve panelle aynı sol hizaya konumlan
                 bp = getattr(desktop, "bottom_panel", None) if desktop else None
-                bot_panel_h = (bp.geometry().height()) if (bp is not None and bp.geometry().height() > 0) else self.theme.dock_height
-                bot_y_offset = bot_panel_h + 16
-                left_x = (bp.geometry().left() + 8) if (bp is not None and bp.geometry().width() > 0) else 16
+                gap = 8
+                panel_top = (bp.geometry().top()) if (bp is not None and bp.geometry().height() > 0) else (avail_h - self.theme.dock_height - 6)
+                left_x = bp.geometry().left() if (bp is not None and bp.geometry().width() > 0) else 8
 
                 dlg_w = max(200, min(840, avail_w - 32))
-                dlg_h = max(200, min(540, avail_h - bot_y_offset - 24))
+                dlg_h = max(200, min(540, panel_top - gap - 24))
                 self.container.setMinimumSize(dlg_w, dlg_h)
                 self.container.setMaximumSize(dlg_w, dlg_h)
 
-                x = max(8, min(left_x, avail_w - dlg_w - 8))
-                y = avail_h - bot_y_offset - dlg_h
-                y = max(8, min(y, avail_h - dlg_h - bot_y_offset))
+                x = max(0, min(left_x, avail_w - dlg_w))
+                y = max(8, min(panel_top - dlg_h - gap, avail_h - dlg_h - 8))
 
                 wrap.setAlignment(Qt.AlignTop | Qt.AlignLeft)
                 wrap.setContentsMargins(
@@ -1314,6 +1318,12 @@ class Launcher(QWidget):
         blurred = None
         if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
             blurred = getattr(desktop, "blurred_wallpaper", None)
+        if blurred is None or blurred.isNull():
+            blurred = SharedBlurProvider.get_blurred_pixmap()
+
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        is_light = (mode == "light")
+
         if blurred is not None and not blurred.isNull() and blurred.width() > 0:
             if blurred.size() != self.size():
                 # Aspect-cover + center-crop (duvar kağıdıyla hizalı)
@@ -1337,8 +1347,9 @@ class Launcher(QWidget):
                         p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
                 p.setCompositionMode(old_op)
 
-            p.fillRect(self.rect(), QColor(0, 0, 0, 70))
+            # Standardized frosted glass scrim: white highlight in light mode with increased transparency, dark in dark mode
+            p.fillRect(self.rect(), QColor(255, 255, 255, 95) if is_light else QColor(0, 0, 0, 75))
         else:
-            p.fillRect(self.rect(), QColor(0, 0, 0, 160))
+            p.fillRect(self.rect(), QColor(255, 255, 255, 160) if is_light else QColor(0, 0, 0, 160))
         p.end()
 

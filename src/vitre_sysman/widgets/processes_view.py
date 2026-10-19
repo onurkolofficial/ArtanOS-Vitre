@@ -15,9 +15,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.alert import QVitreAlert
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.dialogs.alert import VitreAlert
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
 
 
@@ -278,7 +278,7 @@ class ProcessesView(QWidget):
                     continue
 
         # Shared desktop confirm dialog (hareket ettirilebilir)
-        alert = QVitreAlert.question(
+        alert = VitreAlert.question(
             parent=self,
             title=_("End Process"),
             message=f"{name} (PID: {pid}) {_('Do you want to terminate this process?')}",

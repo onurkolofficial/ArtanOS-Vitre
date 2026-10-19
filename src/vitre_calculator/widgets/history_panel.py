@@ -13,14 +13,14 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QCursor
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    QVitreCard, QVitreButton, QVitreBadge, QVitreList, SvgIconHelper, enable_drag_scroll,
+    VitreCard, VitreButton, VitreBadge, VitreList, SvgIconHelper, enable_drag_scroll,
     theme, VitreTheme
 )
 
 
-class HistoryItemWidget(QVitreCard):
+class HistoryItemWidget(VitreCard):
     """Single interactive frosted card in the history tape."""
     item_recalled = Signal(dict)
 
@@ -49,7 +49,7 @@ class HistoryItemWidget(QVitreCard):
 
         mode_str = _("Scientific") if item.get("mode") == "advanced" else _("Standard")
         mode_var = "primary" if item.get("mode") == "advanced" else "secondary"
-        self.mode_badge = QVitreBadge(mode_str, variant=mode_var, parent=self)
+        self.mode_badge = VitreBadge(mode_str, variant=mode_var, parent=self)
         self.mode_badge.setFixedHeight(18)
         font = self.mode_badge.font()
         font.setPointSize(9)
@@ -96,9 +96,9 @@ class HistoryItemWidget(QVitreCard):
         """)
 
 
-class CalculatorHistoryPanel(QVitreCard):
+class CalculatorHistoryPanel(VitreCard):
     """
-    Collapsible side drawer or panel showing past calculations built on QVitreCard.
+    Collapsible side drawer or panel showing past calculations built on VitreCard.
     """
     item_recalled = Signal(dict)
     close_requested = Signal()
@@ -128,8 +128,8 @@ class CalculatorHistoryPanel(QVitreCard):
 
         header_row.addStretch(1)
 
-        # Clear history button (QVitreButton)
-        self.clear_btn = QVitreButton(self, variant="ghost", size="icon")
+        # Clear history button (VitreButton)
+        self.clear_btn = VitreButton(self, variant="ghost", size="icon")
         self.clear_btn.setObjectName("historyClearBtn")
         self.clear_btn.setFixedSize(26, 26)
         self.clear_btn.setToolTip(_("Clear History"))
@@ -137,8 +137,8 @@ class CalculatorHistoryPanel(QVitreCard):
         self.clear_btn.clicked.connect(self.clear_requested.emit)
         header_row.addWidget(self.clear_btn)
 
-        # Close panel button (QVitreButton)
-        self.close_btn = QVitreButton(self, variant="ghost", size="icon")
+        # Close panel button (VitreButton)
+        self.close_btn = VitreButton(self, variant="ghost", size="icon")
         self.close_btn.setObjectName("historyCloseBtn")
         self.close_btn.setFixedSize(26, 26)
         self.close_btn.setToolTip(_("Close"))
@@ -148,8 +148,8 @@ class CalculatorHistoryPanel(QVitreCard):
 
         layout.addLayout(header_row)
 
-        # Universal QVitreList with custom HistoryItemWidget builder
-        self.list_view = QVitreList(
+        # Universal VitreList with custom HistoryItemWidget builder
+        self.list_view = VitreList(
             parent=self,
             item_builder=self._build_history_card,
             empty_text=_("No calculation history yet"),
@@ -183,7 +183,7 @@ class CalculatorHistoryPanel(QVitreCard):
         return self.list_view._list_layout
 
     def update_history(self, items: List[Dict[str, Any]]):
-        """Rebuilds the history card list via QVitreList."""
+        """Rebuilds the history card list via VitreList."""
         self.list_view.set_items(items)
         self.clear_btn.setEnabled(bool(items))
 

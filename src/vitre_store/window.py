@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import QKeySequence, QShortcut, QMouseEvent, QPainter, QColor
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_store.models import StoreCatalog, StoreCategory, AppItem
 from src.vitre_store.backend import PackageManagerService
@@ -26,7 +26,7 @@ from src.vitre_store.views.category_view import CategoryView
 from src.vitre_store.views.installed_view import InstalledView
 from src.vitre_store.views.updates_view import UpdatesView
 from src.vitre_store.views.detail_view import AppDetailView
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -547,7 +547,7 @@ class VitreStoreWindow(FrostedGlassMixin, QMainWindow):
 
         self.root_layout.addWidget(self.titlebar)
         self.root_layout.addWidget(self.content_widget, 1)
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "titlebar", None))
 

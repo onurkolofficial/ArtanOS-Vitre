@@ -8,7 +8,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtWidgets import QWidget
 
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 from src.vitre_ui import VitreWindow
 
 from .core.constants import (

@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget
 )
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.svgicons import SvgIconHelper
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_screcorder.capturer import (
     get_screenshot_dir, list_recent_screenshots, screenshot_engine
 )
@@ -33,7 +33,7 @@ from src.vitre_screcorder.overlay import AreaSelectionOverlay
 from src.vitre_screcorder.recorder import (
     get_video_records_dir, list_recent_videos, recording_engine
 )
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 
 
 def _is_light_mode() -> bool:
@@ -47,7 +47,7 @@ def _is_light_mode() -> bool:
 def _load_theme():
     try:
         from src.vitre_shell.core.config import config
-        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.theme import Theme
         return Theme(config)
     except Exception:
         return None
@@ -114,7 +114,7 @@ class ScsaverContentWidget(QWidget):
         if self.theme is None:
             try:
                 from src.vitre_shell.core.config import config
-                from src.vitre_shell.theme import Theme
+                from src.vitre_shell.core.theme import Theme
                 self.theme = Theme(config)
             except Exception:
                 pass
@@ -593,7 +593,7 @@ class ScsaverContentWidget(QWidget):
         if key_path.startswith("theme."):
             try:
                 from src.vitre_shell.core.config import config
-                from src.vitre_shell.theme import Theme
+                from src.vitre_shell.core.theme import Theme
                 self.theme = Theme(config)
             except Exception:
                 pass
@@ -605,7 +605,7 @@ class ScsaverContentWidget(QWidget):
                 self.theme = theme
             else:
                 from src.vitre_shell.core.config import config
-                from src.vitre_shell.theme import Theme
+                from src.vitre_shell.core.theme import Theme
                 self.theme = Theme(config)
         except Exception:
             pass
@@ -857,7 +857,7 @@ class ScsaverMainWindow(FrostedGlassMixin, QMainWindow):
             _get_lm().subscribe(self._on_language_changed)
         except Exception:
             pass
-        # Shared QVitre frosted backdrop.
+        # Shared Vitre frosted backdrop.
         # No title-bar drag: this window is a frameless panel with no header,
         # and its transient modes hide it in favour of an overlay/HUD window.
         self.init_frosted_glass()

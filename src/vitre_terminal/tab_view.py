@@ -13,7 +13,7 @@ from src.vitre_terminal.config import terminal_config
 from src.vitre_terminal.tab_bar import VitreTabBar
 from src.vitre_terminal.terminal_widget import TerminalWidget
 from src.vitre_terminal.icon_helper import IconHelper
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_locales import _
 
 
@@ -298,7 +298,7 @@ class VitreTabView(QWidget):
 
     def _show_quick_commands_menu(self):
         """Displays quick execution commands popup."""
-        menu = QVitreMenu(parent=self)
+        menu = VitreMenu(parent=self)
 
         commands = [
             (_("System Resources (top / htop)"), "htop\n" if os.name != "nt" else "Get-Process\n", "sliders"),

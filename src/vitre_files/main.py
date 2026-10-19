@@ -27,16 +27,16 @@ def main():
 
     try:
         from src.vitre_shell.core.config import config
-        from src.vitre_shell.i18n import set_language, is_rtl
+        from src.vitre_shell.core.i18n import set_language, is_rtl
         set_language(config.get("locale", "auto"))
         if is_rtl():
             QApplication.setLayoutDirection(Qt.RightToLeft)
         else:
             QApplication.setLayoutDirection(Qt.LeftToRight)
-        from src.vitre_shell.theme import Theme
+        from src.vitre_shell.core.theme import Theme
         theme = Theme(config)
         theme.apply(app)
-        from src.vitre_ui.tooltip import install_vitre_tooltip_filter
+        from src.vitre_ui.dialogs.tooltip import install_vitre_tooltip_filter
         install_vitre_tooltip_filter(app)
         from src.vitre_shell.services.cursor_service import install_global_cursor_filter
         install_global_cursor_filter(app)

@@ -27,9 +27,9 @@ from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
 from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
 from src.vitre_ui import VitreWindow, VitreTheme
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_shell.services.auth_service import is_running_as_admin
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 RESIZE_MARGIN = 8
 
@@ -217,7 +217,7 @@ class TerminalWindow(VitreWindow):
 
     def _show_quick_commands_menu(self):
         """Displays quick execution commands popup."""
-        menu = QVitreMenu(parent=self)
+        menu = VitreMenu(parent=self)
 
         commands = [
             (_("System Resources (top / htop)"), "htop\n" if os.name != "nt" else "Get-Process\n", "sliders"),

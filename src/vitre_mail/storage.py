@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any
 
 from .models import Account, AccountType, MailMessage, Attachment, FolderType
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 logger = logging.getLogger("vitre_mail.storage")
 

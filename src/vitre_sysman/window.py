@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import QMouseEvent, QPainter, QColor, QActionGroup, QAction
 
-from src.vitre_shell.i18n import _
-from src.vitre_ui.alert import QVitreAlert
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.menu import QVitreMenu
+from src.vitre_shell.core.i18n import _
+from src.vitre_ui.dialogs.alert import VitreAlert
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_sysman.collector import SystemMetricsCollector
@@ -29,7 +29,7 @@ from src.vitre_sysman.widgets.processes_view import ProcessesView
 from src.vitre_sysman.widgets.system_view import SystemPerformanceView
 from src.vitre_sysman.widgets.services_view import ServicesView
 from src.vitre_sysman.widgets.startup_view import StartupView
-from src.vitre_ui.frosted import FrostedGlassMixin
+from src.vitre_ui.core.frosted import FrostedGlassMixin
 from src.vitre_shell.core.window_move import install_titlebar_drag
 
 
@@ -446,8 +446,8 @@ class SysmanContentWidget(QWidget):
         self.sidebar.set_interval_text(text)
 
     def _show_window_menu(self):
-        """Displays frosted glass QVitreMenu with 1s, 3s, 5s, 10s update interval options."""
-        menu = QVitreMenu(theme=self.theme, parent=self)
+        """Displays frosted glass VitreMenu with 1s, 3s, 5s, 10s update interval options."""
+        menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
         # Update Interval Submenu
@@ -481,7 +481,7 @@ class SysmanContentWidget(QWidget):
 
         # About Action (paylaşılan masaüstü bilgi penceresi, hareket ettirilebilir)
         def show_about():
-            alert = QVitreAlert.information(
+            alert = VitreAlert.information(
                 parent=self,
                 title=_("About"),
                 message=f"Artan Linux / Vitre {_('System Manager')}\n"
@@ -764,7 +764,7 @@ class VitreSysmanWindow(FrostedGlassMixin, QMainWindow):
             self.content_widget._inject_into_titlebar(self.titlebar)
         except Exception:
             pass
-        # Shared QVitre frosted backdrop + compositor drag.
+        # Shared Vitre frosted backdrop + compositor drag.
         self.init_frosted_glass()
         install_titlebar_drag(getattr(self, "titlebar", None))
 

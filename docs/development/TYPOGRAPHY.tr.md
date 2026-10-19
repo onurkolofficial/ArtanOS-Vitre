@@ -57,7 +57,7 @@ Yazı tipi kalınlıkları anlamsal string veya standart sayısal değer olarak 
 
 ## 4. `VitreText` API Referansı
 
-[src/vitre_ui/text.py](file:///c:/Onur/_ArtanOS_Vitre/src/vitre_ui/text.py) dosyasında tanımlanmış olup hem `VitreText` hem de `QVitreText` adıyla dışa aktarılmıştır:
+[src/vitre_ui/text.py](file:///c:/Onur/_ArtanOS_Vitre/src/vitre_ui/text.py) dosyasında tanımlanmış olup hem `VitreText` hem de `VitreText` adıyla dışa aktarılmıştır:
 
 ```python
 from src.vitre_ui import VitreText

@@ -67,7 +67,7 @@ tab_widget.add_tab(my_view_widget, "Tab 1", icon_name="file")
 
 ## 3. Interactive Controls & Typography
 
-### `VitreText` / `QVitreText`
+### `VitreText` / `VitreText`
 Universal typography component with standardized scales and semantic theme colors:
 ```python
 from src.vitre_ui import VitreText
@@ -81,56 +81,56 @@ code_text = VitreText("sin(45) * 2", variant="accent", size="code")
 empty_msg = VitreText("No records found", variant="muted", align="center", wrap=True)
 ```
 
-### `VitreButton` / `QVitreButton`
+### `VitreButton` / `VitreButton`
 Modern acrylic button supporting standard variants and sizes:
 ```python
 from src.vitre_ui import VitreButton
 
-btn_primary = QVitreButton("Save Changes", variant="accent")
-btn_default = QVitreButton("Cancel", variant="default")
-btn_danger  = QVitreButton("Delete", variant="danger")
-btn_ghost   = QVitreButton("Options", variant="ghost")
+btn_primary = VitreButton("Save Changes", variant="accent")
+btn_default = VitreButton("Cancel", variant="default")
+btn_danger  = VitreButton("Delete", variant="danger")
+btn_ghost   = VitreButton("Options", variant="ghost")
 
 # Sizes: "small", "normal", "large"
-btn_small = QVitreButton("Compact", size="small")
+btn_small = VitreButton("Compact", size="small")
 ```
 
-### `QVitreSwitch` / `VitreSwitch`
+### `VitreSwitch` / `VitreSwitch`
 Pill-shaped, animated toggle switch with clickable labels:
 ```python
-from src.vitre_ui import QVitreSwitch
+from src.vitre_ui import VitreSwitch
 
-switch = QVitreSwitch("Dark Mode Integration", checked=True)
+switch = VitreSwitch("Dark Mode Integration", checked=True)
 switch.toggled.connect(lambda is_on: print(f"Switch state: {is_on}"))
 ```
 
-### `QVitreCheckbox` & `QVitreRadioButton`
+### `VitreCheckbox` & `VitreRadioButton`
 Frosted translucent checkboxes with crisp vector checkmarks and grouped radio selectors:
 ```python
-from src.vitre_ui import QVitreCheckbox, QVitreRadioButton
+from src.vitre_ui import VitreCheckbox, VitreRadioButton
 
-checkbox = QVitreCheckbox("Enable Hardware Acceleration", checked=True)
-radio_1 = QVitreRadioButton("Option A")
-radio_2 = QVitreRadioButton("Option B")
+checkbox = VitreCheckbox("Enable Hardware Acceleration", checked=True)
+radio_1 = VitreRadioButton("Option A")
+radio_2 = VitreRadioButton("Option B")
 ```
 
-### `QVitreSlider` / `VitreSlider`
+### `VitreSlider` / `VitreSlider`
 Smooth horizontal slider with acrylic track styling:
 ```python
-from src.vitre_ui import QVitreSlider
+from src.vitre_ui import VitreSlider
 from PySide6.QtCore import Qt
 
-slider = QVitreSlider(Qt.Horizontal)
+slider = VitreSlider(Qt.Horizontal)
 slider.setRange(0, 100)
 slider.setValue(75)
 ```
 
-### `QVitreSegmentedControl` / `VitreSegmentedControl`
+### `VitreSegmentedControl` / `VitreSegmentedControl`
 Modern pill-style segmented control for switching views, filters, or application modes:
 ```python
-from src.vitre_ui import QVitreSegmentedControl
+from src.vitre_ui import VitreSegmentedControl
 
-segmented = QVitreSegmentedControl(
+segmented = VitreSegmentedControl(
     segments=[
         ("normal", "Standard"),
         ("advanced", "Scientific")
@@ -141,18 +141,18 @@ segmented = QVitreSegmentedControl(
 segmented.current_changed.connect(lambda key: print(f"Active mode: {key}"))
 ```
 
-### `QVitreBadge` / `VitreBadge`
+### `VitreBadge` / `VitreBadge`
 Rounded pill badges for status indicators and interactive clickable filter pills:
 ```python
-from src.vitre_ui import QVitreBadge
+from src.vitre_ui import VitreBadge
 
-badge_info    = QVitreBadge("v1.0.0", variant="secondary")
-badge_success = QVitreBadge("Active", variant="success")
-badge_warning = QVitreBadge("Beta", variant="warning")
-badge_danger  = QVitreBadge("Critical", variant="danger")
+badge_info    = VitreBadge("v1.0.0", variant="secondary")
+badge_success = VitreBadge("Active", variant="success")
+badge_warning = VitreBadge("Beta", variant="warning")
+badge_danger  = VitreBadge("Critical", variant="danger")
 
 # Interactive clickable badge (e.g. unit/angle toggle or filter tag)
-badge_clickable = QVitreBadge("DEG", variant="primary", clickable=True)
+badge_clickable = VitreBadge("DEG", variant="primary", clickable=True)
 badge_clickable.clicked.connect(lambda: print("Badge clicked!"))
 ```
 
@@ -160,14 +160,14 @@ badge_clickable.clicked.connect(lambda: print("Badge clicked!"))
 
 ## 4. Surfaces & Layout Containers
 
-### `QVitreCard` / `VitreCard`
+### `VitreCard` / `VitreCard`
 Rounded container card with frosted glass backdrop and optional hover/click animations:
 ```python
-from src.vitre_ui import QVitreCard
+from src.vitre_ui import VitreCard
 from PySide6.QtWidgets import QLabel
 
-card = QVitreCard(hoverable=True, radius=12.0)
-layout = QVitreCard.card_layout(card, margin=14, spacing=10)
+card = VitreCard(hoverable=True, radius=12.0)
+layout = VitreCard.card_layout(card, margin=14, spacing=10)
 layout.addWidget(QLabel("Card Content"))
 ```
 
@@ -175,22 +175,22 @@ layout.addWidget(QLabel("Card Content"))
 
 ## 5. Inputs & Dropdowns
 
-### `QVitreInput` & `QVitreSearchInput`
+### `VitreInput` & `VitreSearchInput`
 Frosted input fields with focus rings, clear buttons, and live filter signals:
 ```python
-from src.vitre_ui import QVitreInput, QVitreSearchInput
+from src.vitre_ui import VitreInput, VitreSearchInput
 
-text_input = QVitreInput(placeholder="Enter username...")
-search_box = QVitreSearchInput(placeholder="Search apps...")
+text_input = VitreInput(placeholder="Enter username...")
+search_box = VitreSearchInput(placeholder="Search apps...")
 search_box.textChanged.connect(on_search_query_changed)
 ```
 
-### `QVitreSelectBox` / `VitreSelectBox`
+### `VitreSelectBox` / `VitreSelectBox`
 Translucent dropdown selector with rounded popup menus:
 ```python
-from src.vitre_ui import QVitreSelectBox
+from src.vitre_ui import VitreSelectBox
 
-combo = QVitreSelectBox()
+combo = VitreSelectBox()
 combo.addItem("Wayland Native GPU")
 combo.addItem("Software Fallback")
 ```
@@ -199,24 +199,24 @@ combo.addItem("Software Fallback")
 
 ## 6. Dialogs & Notifications
 
-### `QVitreAlert`
+### `VitreAlert`
 Modal frosted dialogs for informational prompts, confirmations, and warnings:
 ```python
-from src.vitre_ui import QVitreAlert
+from src.vitre_ui import VitreAlert
 
 # Information Dialog
-QVitreAlert.show_alert(parent_window, "Notice", "Configuration updated successfully.")
+VitreAlert.show_alert(parent_window, "Notice", "Configuration updated successfully.")
 
 # Yes / No Confirmation Dialog
-confirmed = QVitreAlert.ask_yes_no(parent_window, "Confirm", "Do you want to discard changes?")
+confirmed = VitreAlert.ask_yes_no(parent_window, "Confirm", "Do you want to discard changes?")
 ```
 
-### `QVitreNotification`
+### `VitreNotification`
 Desktop toast popups that slide in gracefully without interrupting user workflow:
 ```python
-from src.vitre_ui import QVitreNotification
+from src.vitre_ui import VitreNotification
 
-toast = QVitreNotification(
+toast = VitreNotification(
     title="Download Finished",
     message="System update archive has been downloaded.",
     duration_ms=4000,
@@ -225,7 +225,7 @@ toast = QVitreNotification(
 toast.show_toast()
 ```
 
-### System Dialogs (`QVitreFileDialog`, `QVitreColorDialog`, `QVitreFontDialog`)
+### System Dialogs (`VitreFileDialog`, `VitreColorDialog`, `VitreFontDialog`)
 Modern frosted dialogs replacing legacy desktop choosers.
 
 ---

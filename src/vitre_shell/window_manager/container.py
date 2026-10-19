@@ -29,11 +29,11 @@ from PySide6.QtGui import (
     QPainterPath, QLinearGradient, QPixmap
 )
 
-from src.vitre_ui.svgicons import SvgIconHelper
-from src.vitre_ui.scroll import enable_drag_scroll, enable_window_drag_scroll
+from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.controls.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.services.cursor_service import cursor_service
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 RESIZE_MARGIN = 8
 
@@ -596,9 +596,9 @@ class VitreTitleBar(QFrame):
 
             self._titlebar_context_menu_active = True
             try:
-                from src.vitre_ui import QVitreMenu
-                from src.vitre_shell.i18n import _
-                menu = QVitreMenu(theme=self.theme, parent=self)
+                from src.vitre_ui import VitreMenu
+                from src.vitre_shell.core.i18n import _
+                menu = VitreMenu(theme=self.theme, parent=self)
 
                 is_max = (self.container.window_state == WindowState.MAXIMIZED)
                 if is_max:
