@@ -218,6 +218,11 @@ class Desktop(QWidget):
         self.quick_settings = QuickSettingsFlyout(bridge, theme, self)
         self.calendar = CalendarFlyout(theme, self)
         self.notif_center = NotificationCenterFlyout(bridge, theme, self)
+
+        try:
+            bus.subscribe("backdrop_highlight_changed", self._on_backdrop_highlight_changed)
+        except Exception:
+            pass
         
         # 3b. Fullscreen Lock & Login Screen Overlay
         self.lock_screen_overlay = LockScreenOverlay(theme=self.theme, parent=self)
@@ -1219,6 +1224,15 @@ class Desktop(QWidget):
         if changed and not is_fs_open:
             self._layout_floating_widgets()
 
+    def _on_backdrop_highlight_changed(self, new_level=None):
+        if hasattr(self, "blur_overlay") and self.blur_overlay:
+            if hasattr(self.blur_overlay, "_on_highlight_changed"):
+                self.blur_overlay._on_highlight_changed(new_level)
+            else:
+                self.blur_overlay.update()
+        if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
+            self.launcher.update()
+
     def _update_background_blur(self):
         """Flyout'lar (takvim/hızlı ayarlar/tepsi/bildirim) açıkken paneller hariç yumuşak blur."""
         launcher = getattr(self, "launcher", None)
@@ -1236,6 +1250,7 @@ class Desktop(QWidget):
             return
         if any_flyout:
             self.blur_overlay.setGeometry(self.rect())
+            self.blur_overlay.theme = self.theme
             self.blur_overlay.fade_in(200)
             self.wallpaper.lower()
             self.shortcuts.lower()
@@ -1441,6 +1456,7 @@ class Desktop(QWidget):
         if self.calendar.isVisible() and not getattr(self.calendar.animator, "is_closing", False):
             slide = -12 if self.top_panel else 12
             self.calendar.animate_hide(end_pos=QPoint(self.calendar.x(), self.calendar.y() + slide))
+            self._set_clock_open(False)
         else:
             self._hide_flyouts(except_flyout=self.calendar)
             target = self.top_panel if self.top_panel else self.bottom_panel
@@ -1453,6 +1469,7 @@ class Desktop(QWidget):
                 y = 60
             start_y = y - 12 if self.top_panel else y + 12
             self.calendar.animate_show(QPoint(x, start_y), QPoint(x, y))
+            self._set_clock_open(True)
         self._update_background_blur()
 
     def _get_flyout_vertical_bounds(self):
@@ -1517,12 +1534,14 @@ class Desktop(QWidget):
         if self.notif_center.isVisible() and not getattr(self.notif_center.animator, "is_closing", False):
             slide = -12 if self.top_panel else 12
             self.notif_center.animate_hide(end_pos=QPoint(self.notif_center.x(), self.notif_center.y() + slide))
+            self._set_notif_icon_open(False)
         else:
             self._hide_flyouts(except_flyout=self.notif_center)
             x, y, w, h = self._calculate_notif_center_geometry()
             self.notif_center.setFixedSize(w, h)
             start_y = y - 12 if self.top_panel else y + 12
             self.notif_center.animate_show(QPoint(x, start_y), QPoint(x, y))
+            self._set_notif_icon_open(True)
         self._update_background_blur()
 
     def _set_tray_icon_open(self, is_open: bool):
@@ -1534,6 +1553,16 @@ class Desktop(QWidget):
         for p in self.panels:
             if hasattr(p, "status_pill") and hasattr(p.status_pill, "set_open"):
                 p.status_pill.set_open(is_open)
+
+    def _set_notif_icon_open(self, is_open: bool):
+        for p in getattr(self, "panels", []):
+            if hasattr(p, "notif_btn") and hasattr(p.notif_btn, "set_active"):
+                p.notif_btn.set_active(is_open)
+
+    def _set_clock_open(self, is_open: bool):
+        for p in getattr(self, "panels", []):
+            if hasattr(p, "clock") and hasattr(p.clock, "set_active"):
+                p.clock.set_active(is_open)
 
     def _hide_flyouts(self, except_flyout=None, animated=True):
         flyouts = [
@@ -1553,6 +1582,10 @@ class Desktop(QWidget):
             self._set_tray_icon_open(False)
         if except_flyout != getattr(self, "quick_settings", None):
             self._set_quick_settings_icon_open(False)
+        if except_flyout != getattr(self, "calendar", None):
+            self._set_clock_open(False)
+        if except_flyout != getattr(self, "notif_center", None):
+            self._set_notif_icon_open(False)
         self._update_background_blur()
 
     def _hide_flyouts_and_launcher(self):
@@ -1594,11 +1627,29 @@ class Desktop(QWidget):
         if self.tray_flyout:
             self.tray_flyout.update()
         if self.calendar:
-            self.calendar.update()
+            if hasattr(self.calendar, "update_theme"):
+                self.calendar.theme = self.theme
+                self.calendar.update_theme(self.theme)
+            else:
+                self.calendar.update()
         if self.notif_center:
-            self.notif_center.update()
+            if hasattr(self.notif_center, "update_theme"):
+                self.notif_center.theme = self.theme
+                self.notif_center.update_theme(self.theme)
+            else:
+                self.notif_center.update()
+        if hasattr(self, "notif_stack") and self.notif_stack:
+            if hasattr(self.notif_stack, "update_theme"):
+                self.notif_stack.theme = self.theme
+                self.notif_stack.update_theme(self.theme)
         if hasattr(self, "launcher") and self.launcher and hasattr(self.launcher, "update_theme"):
             self.launcher.update_theme(self.theme)
+        if hasattr(self, "blur_overlay") and self.blur_overlay:
+            if hasattr(self.blur_overlay, "update_theme"):
+                self.blur_overlay.update_theme(self.theme)
+            else:
+                self.blur_overlay.theme = self.theme
+                self.blur_overlay.update()
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.update_theme(self.theme)
         try:

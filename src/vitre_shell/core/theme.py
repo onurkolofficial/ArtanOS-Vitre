@@ -414,3 +414,9 @@ class Theme:
             install_vitre_tooltip_filter(app)
         except Exception:
             pass
+
+        try:
+            from src.vitre_ui.core.theme import VitreTheme, ThemeMode
+            VitreTheme.set_mode(ThemeMode.LIGHT if self.mode == "light" else ThemeMode.DARK, sync_config=False)
+        except Exception:
+            pass

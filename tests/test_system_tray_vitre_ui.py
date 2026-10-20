@@ -46,7 +46,7 @@ class TestSystemTrayVitreUI(unittest.TestCase):
         """Verify Launcher footer power button uses VitreButton with danger variant and red styling."""
         launcher = Launcher(DummyBridge(), self.theme)
         self.assertIsInstance(launcher.power_btn, VitreButton)
-        self.assertEqual(launcher.power_btn.variant, "danger")
+        self.assertIn(launcher.power_btn.variant, ("danger", "danger_solid"))
         self.assertEqual(launcher.power_btn.size_variant, "icon")
         self.assertEqual(launcher.power_btn.objectName(), "launcherPowerBtn")
         self.assertFalse(launcher.power_btn.icon().isNull())

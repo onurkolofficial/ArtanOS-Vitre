@@ -391,6 +391,39 @@ class AppearanceView(QWidget):
         int_layout.addWidget(self.combo_blur_intensity, 0, Qt.AlignVCenter)
 
         card_fx.add_widget(intensity_frame)
+        card_fx.add_separator()
+
+        backdrop_frame = QFrame()
+        backdrop_frame.setStyleSheet("background: transparent; border: none;")
+        bd_layout = QHBoxLayout(backdrop_frame)
+        bd_layout.setContentsMargins(0, 0, 0, 0)
+        bd_layout.setSpacing(10)
+
+        self.bd_desc = QLabel(_("Desktop Background Highlight"))
+        self.bd_desc.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
+        self.bd_desc.setMinimumWidth(180)
+        bd_layout.addWidget(self.bd_desc, 0, Qt.AlignVCenter)
+
+        self.combo_backdrop_highlight = VitreSelectBox(theme=self.theme)
+        self.combo_backdrop_highlight.setFixedWidth(200)
+        self.combo_backdrop_highlight.addItems([
+            _("Subtle (Default)"),
+            _("Prominent"),
+            _("None"),
+        ])
+        current_bd = config.get("theme.backdropHighlight", "subtle")
+        if current_bd == "prominent":
+            cur_bd_idx = 1
+        elif current_bd == "none":
+            cur_bd_idx = 2
+        else:
+            cur_bd_idx = 0
+        self.combo_backdrop_highlight.setCurrentIndex(cur_bd_idx)
+        self.combo_backdrop_highlight.setEnabled(is_blur and not is_power_saver)
+        self.combo_backdrop_highlight.currentIndexChanged.connect(self._on_change_backdrop_highlight)
+        bd_layout.addWidget(self.combo_backdrop_highlight, 0, Qt.AlignVCenter)
+
+        card_fx.add_widget(backdrop_frame)
 
         is_shadows = bool(config.get("theme.shadowsEnabled", True))
         self.sw_shadows = ToggleSwitch(is_shadows)
@@ -506,6 +539,8 @@ class AppearanceView(QWidget):
                 self.sec_fx.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
             if hasattr(self, "sec_wp"):
                 self.sec_wp.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
+            if hasattr(self, "bd_desc"):
+                self.bd_desc.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         except Exception:
             pass
         # Cards and controls via their own update_theme (fast)
@@ -661,6 +696,8 @@ class AppearanceView(QWidget):
         config.set("theme.blurEnabled", checked)
         if hasattr(self, "combo_blur_intensity"):
             self.combo_blur_intensity.setEnabled(checked)
+        if hasattr(self, "combo_backdrop_highlight"):
+            self.combo_backdrop_highlight.setEnabled(checked)
         from src.vitre_shell.core.event_bus import bus
         bus.emit("blur_enabled_changed", checked)
         try:
@@ -685,6 +722,18 @@ class AppearanceView(QWidget):
                         SharedBlurProvider.save_blurred_wallpaper(pm, intensity=chosen, wallpaper_path=str(wp.resolve()))
             except Exception:
                 pass
+            try:
+                self.window().update()
+            except Exception:
+                pass
+
+    def _on_change_backdrop_highlight(self, index: int):
+        keys = ["subtle", "prominent", "none"]
+        if 0 <= index < len(keys):
+            chosen = keys[index]
+            config.set("theme.backdropHighlight", chosen)
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("backdrop_highlight_changed", chosen)
             try:
                 self.window().update()
             except Exception:

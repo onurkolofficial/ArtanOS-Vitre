@@ -28,8 +28,20 @@ from src.vitre_ui.controls.app_card import (
     VitreAppListRow,
     VitreLetterHeader,
 )
+from src.vitre_ui.controls.notification_badge import (
+    VitreNotifBadgeButton,
+    VitreNotificationBadgeButton,
+)
+from src.vitre_ui.controls.clock import (
+    VitreClockWidget,
+    ClockWidget,
+)
 
 __all__ = [
+    "VitreClockWidget",
+    "ClockWidget",
+    "VitreNotifBadgeButton",
+    "VitreNotificationBadgeButton",
     "VitreButton",
     "VitreInput",
     "VitreSearchInput",

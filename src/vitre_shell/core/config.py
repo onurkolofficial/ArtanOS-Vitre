@@ -55,6 +55,7 @@ class ConfigManager:
                 "fontFamily": "Inter, Ubuntu, Cantarell, sans-serif",
                 "blurEnabled": True,
                 "blurBackend": "auto",
+                "backdropHighlight": "subtle",
                 "borderRadius": 6,
                 "iconTheme": "vitre-default"
             },

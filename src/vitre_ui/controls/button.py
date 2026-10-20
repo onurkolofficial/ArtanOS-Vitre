@@ -229,7 +229,7 @@ class VitreButton(QPushButton, VitreElementMixin):
     def _get_text_color(self) -> QColor:
         pal = getattr(self, "_palette", VitreTheme.current())
         is_dark = self._is_dark()
-        if self._variant == "primary":
+        if self._variant in ("primary", "danger_solid"):
             return QColor("#ffffff")
         if self.isCheckable() and self.isChecked():
             return _parse_rgba(pal.accent, "#38bdf8")
@@ -342,15 +342,25 @@ class VitreButton(QPushButton, VitreElementMixin):
             else:
                 bg_color = QColor(0, 0, 0, 0)
                 border_color = QColor(0, 0, 0, 0)
+        elif var == "danger_solid":
+            dang_color = palette.danger
+            dang_q = Colors.to_qcolor(dang_color)
+            if self._pressed:
+                bg_color = dang_q.darker(118)
+            elif self._hovered:
+                bg_color = dang_q.lighter(112)
+            else:
+                bg_color = dang_q
+            border_color = QColor(255, 255, 255, 50) if is_dark else QColor(0, 0, 0, 25)
         elif var == "danger":
             dang_color = palette.danger
             if self._pressed:
-                bg_color = Colors.to_qcolor(dang_color, 0.25)
+                bg_color = Colors.to_qcolor(dang_color, 0.28 if not is_dark else 0.25)
             elif self._hovered:
-                bg_color = Colors.to_qcolor(dang_color, 0.18)
+                bg_color = Colors.to_qcolor(dang_color, 0.20 if not is_dark else 0.18)
             else:
-                bg_color = Colors.to_qcolor(dang_color, 0.10)
-            border_color = Colors.to_qcolor(dang_color, 0.35 if self._hovered else 0.20)
+                bg_color = Colors.to_qcolor(dang_color, 0.14 if not is_dark else 0.10)
+            border_color = Colors.to_qcolor(dang_color, 0.38 if self._hovered else (0.28 if not is_dark else 0.20))
         elif var == "success":
             succ_color = palette.success
             if self._pressed:

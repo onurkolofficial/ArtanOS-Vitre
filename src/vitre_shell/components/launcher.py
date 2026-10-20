@@ -36,6 +36,8 @@ from src.vitre_ui import (
     WidgetAnimator,
     enable_drag_scroll,
     apply_vitre_scrollbar_style,
+    VitreBackdrop,
+    VitreBackdropOverlay,
 )
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 from src.vitre_shell.components.common import (
@@ -150,147 +152,15 @@ _LetterHeader = VitreLetterHeader
 _LauncherContainer = VitreLauncherSurface
 
 
-class FullscreenBlurOverlay(QWidget):
+class FullscreenBlurOverlay(VitreBackdropOverlay):
     """Tam ekran bulanık arkaplan — paneller hariç, launcher ve flyout'lar için.
 
-    Launcher'daki tam ekran blur ile aynı: Desktop.blurred_wallpaper + hafif tint.
+    VitreBackdropOverlay ile standartlaştırılmış arkaplan vurgusu (Varsayılan olarak Ayarlar'dan okunur).
     Paneller bunun üstünde kaldığı için keskin görünür.
     """
-    def __init__(self, theme, parent=None):
-        super().__init__(parent)
-        self.theme = theme
+    def __init__(self, theme, parent=None, level=None):
+        super().__init__(theme=theme, level=level, parent=parent)
         self.setObjectName("fullscreenBlurOverlay")
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents, False)
-        self._blur_opacity = 0.0
-        self._anim = None
-        self.hide()
-
-    def get_blur_opacity(self) -> float:
-        return self._blur_opacity
-
-    def set_blur_opacity(self, val: float):
-        self._blur_opacity = max(0.0, min(1.0, float(val)))
-        self.update()
-
-    blur_opacity = Property(float, get_blur_opacity, set_blur_opacity)
-
-    def mousePressEvent(self, event):
-        if hasattr(self, "_active_dialog") and self._active_dialog:
-            try:
-                dlg = self._active_dialog
-                self._active_dialog = None
-                if dlg and hasattr(dlg, "reject"):
-                    dlg.reject()
-                event.accept()
-                return
-            except Exception:
-                pass
-        desktop = self.window()
-        if desktop is None:
-            desktop = self.parentWidget()
-        if desktop and hasattr(desktop, "_hide_flyouts_and_launcher"):
-            desktop._hide_flyouts_and_launcher()
-        elif desktop and hasattr(desktop, "_hide_flyouts"):
-            desktop._hide_flyouts()
-            if hasattr(desktop, "launcher") and desktop.launcher and desktop.launcher.isVisible():
-                desktop.launcher.animate_close()
-        event.accept()
-
-    def fade_in(self, duration: int = 200):
-        if self._anim:
-            self._anim.stop()
-        if not self.isVisible():
-            self._blur_opacity = 0.0
-            self.show()
-        self._anim = QPropertyAnimation(self, b"blur_opacity", self)
-        self._anim.setDuration(duration)
-        self._anim.setStartValue(self._blur_opacity)
-        self._anim.setEndValue(1.0)
-        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._anim.start()
-
-    def fade_out(self, duration: int = 160, callback=None):
-        if not self.isVisible() and self._blur_opacity <= 0.0:
-            if callback:
-                callback()
-            return
-        if self._anim:
-            self._anim.stop()
-        self._anim = QPropertyAnimation(self, b"blur_opacity", self)
-        self._anim.setDuration(duration)
-        self._anim.setStartValue(self._blur_opacity)
-        self._anim.setEndValue(0.0)
-        self._anim.setEasingCurve(QEasingCurve.Type.InCubic)
-
-        def _on_finish():
-            self.hide()
-            self._blur_opacity = 0.0
-            if callback:
-                callback()
-
-        self._anim.finished.connect(_on_finish)
-        self._anim.start()
-
-    def paintEvent(self, event):
-        if self._blur_opacity <= 0.001:
-            return
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        p.setOpacity(self._blur_opacity)
-
-        try:
-            from src.vitre_shell.core.config import config as _cfg
-            blur_on = bool(_cfg.get("theme.blurEnabled", True))
-        except Exception:
-            blur_on = True
-
-        if blur_on:
-            desktop = self.window()
-            if desktop is None:
-                desktop = self.parentWidget()
-            blurred = None
-            if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
-                blurred = getattr(desktop, "blurred_wallpaper", None)
-            if blurred is None or blurred.isNull():
-                blurred = SharedBlurProvider.get_blurred_pixmap()
-
-            if blurred is not None and not blurred.isNull() and blurred.width() > 0:
-                if blurred.size() != self.size():
-                    # Aspect-cover + center-crop (duvar kağıdıyla hizalı)
-                    _cover = blurred.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-                    _cx = max(0, (_cover.width() - self.width()) // 2)
-                    _cy = max(0, (_cover.height() - self.height()) // 2)
-                    _crop = _cover.copy(_cx, _cy, self.width(), self.height())
-                    p.drawPixmap(0, 0, _crop if not _crop.isNull() else _cover)
-                else:
-                    p.drawPixmap(0, 0, blurred)
-
-            # Noise grain overlay (Windows Acrylic style)
-            noise_pm = _generate_noise_pixmap()
-            if not noise_pm.isNull():
-                old_op = p.compositionMode()
-                p.setCompositionMode(QPainter.CompositionMode_Overlay)
-                nx = self.width() // noise_pm.width() + 1
-                ny = self.height() // noise_pm.height() + 1
-                for ix in range(nx):
-                    for iy in range(ny):
-                        p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
-                p.setCompositionMode(old_op)
-
-            # Subtle contrast veil
-            is_light = getattr(self.theme, "mode", "dark") == "light"
-            p.fillRect(self.rect(), QColor(255, 255, 255, 25) if is_light else QColor(0, 0, 0, 40))
-        else:
-            # Blur disabled: semi-transparent dark/light overlay (same as launcher fallback)
-            is_light = getattr(self.theme, "mode", "dark") == "light"
-            if is_light:
-                p.fillRect(self.rect(), QColor(255, 255, 255, 160))
-            else:
-                p.fillRect(self.rect(), QColor(10, 10, 14, 160))
-
-        p.end()
 
 
 class Launcher(QWidget):
@@ -492,14 +362,13 @@ class Launcher(QWidget):
         fl.addLayout(name_col)
         fl.addStretch(1)
 
-        self.power_btn = VitreButton(variant="danger", size="icon", parent=self.footer)
+        self.power_btn = VitreButton(variant="danger_solid", size="icon", parent=self.footer)
         self.power_btn.setObjectName("launcherPowerBtn")
         self.power_btn.setFixedSize(38, 38)
         self.power_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.power_btn.setToolTip(_("Shut Down"))
-        danger_col = getattr(self.theme, "danger", "#ef4444") if self.theme else "#ef4444"
-        self.power_btn.setIcon(SvgIconHelper.icon("power", danger_col, 16))
-        self.power_btn.setIconSize(QSize(16, 16))
+        self.power_btn.setIcon(SvgIconHelper.icon("power", "#ffffff", 17))
+        self.power_btn.setIconSize(QSize(17, 17))
         self.power_btn.clicked.connect(self._power_menu)
         fl.addWidget(self.power_btn)
 
@@ -581,8 +450,8 @@ class Launcher(QWidget):
             self.footer.setStyleSheet(f"QFrame#launcherFooter {{ background: transparent; border-top: 1px solid {border_col}; }}")
 
         if hasattr(self, "power_btn"):
-            power_icon_col = getattr(pal, "danger", getattr(self.theme, "danger", "#ef4444")) if pal else "#ef4444"
-            self.power_btn.setIcon(SvgIconHelper.icon("power", power_icon_col, 16))
+            self.power_btn.variant = "danger_solid"
+            self.power_btn.setIcon(SvgIconHelper.icon("power", "#ffffff", 17))
             if hasattr(self.power_btn, "apply_palette"):
                 self.power_btn.apply_palette(pal)
             self.power_btn.style().unpolish(self.power_btn)
@@ -1023,13 +892,15 @@ class Launcher(QWidget):
         from src.vitre_shell.services.session import session_service
         menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
-        a_lock = menu.addAction(SvgIconHelper.icon("lock", "#ffffff", 16), _("Lock Screen (Super+L)"))
-        a_switch = menu.addAction(SvgIconHelper.icon("user", "#ffffff", 16), _("Switch User"))
-        a_logout = menu.addAction(SvgIconHelper.icon("log_out", "#ffffff", 16), _("Log Out"))
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        icon_col = "#0f172a" if mode == "light" else "#ffffff"
+        a_lock = menu.addAction(SvgIconHelper.icon("lock", icon_col, 16), _("Lock Screen (Super+L)"))
+        a_switch = menu.addAction(SvgIconHelper.icon("user", icon_col, 16), _("Switch User"))
+        a_logout = menu.addAction(SvgIconHelper.icon("log_out", icon_col, 16), _("Log Out"))
         menu.addSeparator()
-        a_suspend = menu.addAction(SvgIconHelper.icon("moon", "#ffffff", 16), _("Sleep (Suspend)"))
-        a_reboot = menu.addAction(SvgIconHelper.icon("refresh", "#ffffff", 16), _("Restart"))
-        a_power = menu.addAction(SvgIconHelper.icon("power", "#f87171", 16), _("Shut Down"))
+        a_suspend = menu.addAction(SvgIconHelper.icon("moon", icon_col, 16), _("Sleep (Suspend)"))
+        a_reboot = menu.addAction(SvgIconHelper.icon("refresh", icon_col, 16), _("Restart"))
+        a_power = menu.addAction(SvgIconHelper.icon("power", "#ef4444", 16), _("Shut Down"))
 
         pos = self.power_btn.mapToGlobal(QPoint(0, -180))
         act = menu.exec(pos)
@@ -1315,41 +1186,11 @@ class Launcher(QWidget):
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         p.setOpacity(self._blur_opacity)
         desktop = self.window() or self.parentWidget()
-        blurred = None
-        if desktop is not None and hasattr(desktop, "blurred_wallpaper"):
-            blurred = getattr(desktop, "blurred_wallpaper", None)
-        if blurred is None or blurred.isNull():
-            blurred = SharedBlurProvider.get_blurred_pixmap()
-
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-
-        if blurred is not None and not blurred.isNull() and blurred.width() > 0:
-            if blurred.size() != self.size():
-                # Aspect-cover + center-crop (duvar kağıdıyla hizalı)
-                _cover = blurred.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-                _cx = max(0, (_cover.width() - self.width()) // 2)
-                _cy = max(0, (_cover.height() - self.height()) // 2)
-                _crop = _cover.copy(_cx, _cy, self.width(), self.height())
-                p.drawPixmap(0, 0, _crop if not _crop.isNull() else _cover)
-            else:
-                p.drawPixmap(0, 0, blurred)
-
-            # Noise grain overlay (Windows Acrylic style)
-            noise_pm = _generate_noise_pixmap()
-            if not noise_pm.isNull():
-                old_op = p.compositionMode()
-                p.setCompositionMode(QPainter.CompositionMode_Overlay)
-                nx = self.width() // noise_pm.width() + 1
-                ny = self.height() // noise_pm.height() + 1
-                for ix in range(nx):
-                    for iy in range(ny):
-                        p.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
-                p.setCompositionMode(old_op)
-
-            # Standardized frosted glass scrim: white highlight in light mode with increased transparency, dark in dark mode
-            p.fillRect(self.rect(), QColor(255, 255, 255, 95) if is_light else QColor(0, 0, 0, 75))
-        else:
-            p.fillRect(self.rect(), QColor(255, 255, 255, 160) if is_light else QColor(0, 0, 0, 160))
+        VitreBackdrop.paint_backdrop(
+            painter=p,
+            rect=self.rect(),
+            theme=self.theme,
+            desktop=desktop,
+        )
         p.end()
 

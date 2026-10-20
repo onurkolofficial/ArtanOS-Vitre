@@ -49,18 +49,24 @@ def resolve_anchor_widget(widget: Optional[QWidget]) -> Optional[QWidget]:
         return None
 
     curr = widget
-    while curr is not None and not curr.isWindow():
+    while curr is not None:
         cls_name = curr.__class__.__name__
         obj_name = curr.objectName() or ""
         # Known panel buttons & shortcuts
         if (
-            cls_name in ("DockAppButton", "BrandButton", "ClockWidget", "StatusPill", "TrayToggleButton", "NotifBadgeButton") or
+            cls_name in (
+                "DockAppButton", "BrandButton", "ClockWidget", "VitreClockWidget",
+                "StatusPill", "TrayToggleButton", "NotifBadgeButton", "VitreNotifBadgeButton",
+                "VitreNotificationBadgeButton", "VitreButton", "VitreIconButton"
+            ) or
             obj_name in ("dockAppBtn", "brandBtn", "clockWidget", "statusPill", "trayBtn", "notifBtn", "desktopShortcut") or
             (isinstance(curr, QPushButton) and detect_panel_placement(curr)[0])
         ):
             return curr
         if hasattr(curr, "app") and hasattr(curr, "instance_count"):
             return curr
+        if curr.isWindow():
+            break
         curr = curr.parentWidget()
 
     return widget
@@ -101,7 +107,8 @@ def detect_panel_placement(widget: Optional[QWidget]) -> Tuple[bool, str]:
         if w_name in ("dockAppBtn",) or cls_name == "DockAppButton":
             return True, "bottom"
         if w_name in ("brandBtn", "clockWidget", "statusPill", "trayBtn", "notifBtn") or cls_name in (
-            "BrandButton", "ClockWidget", "StatusPill", "TrayToggleButton", "NotifBadgeButton"
+            "BrandButton", "ClockWidget", "VitreClockWidget", "StatusPill", "TrayToggleButton", "NotifBadgeButton",
+            "VitreNotifBadgeButton", "VitreNotificationBadgeButton"
         ):
             gpos = widget.mapToGlobal(QPoint(0, 0))
             screen = QApplication.screenAt(gpos) or QApplication.primaryScreen()
@@ -258,6 +265,27 @@ class VitreToolTip(QWidget, VitreElementMixin):
         self._slide_anim: Optional[QPropertyAnimation] = None
         self._is_hiding: bool = False
 
+        # Subscribe to dynamic theme updates
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            VitreTheme.subscribe(self._on_vitre_theme_changed)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("theme_changed", self.update_theme)
+        except Exception:
+            pass
+
+    def _on_vitre_theme_changed(self, pal):
+        self.update_theme()
+
+    def update_theme(self, new_theme=None):
+        if new_theme is not None and not isinstance(new_theme, str):
+            self.theme = new_theme
+        self.update()
+
     @Property(float)
     def contentOpacity(self) -> float:
         return self._content_opacity
@@ -280,6 +308,13 @@ class VitreToolTip(QWidget, VitreElementMixin):
     def get_theme(self):
         if self.theme:
             return self.theme
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            cur = VitreTheme.current()
+            if cur:
+                return cur
+        except Exception:
+            pass
         try:
             from src.vitre_shell.core.config import config
             from src.vitre_shell.core.theme import Theme
@@ -429,12 +464,16 @@ class VitreToolTip(QWidget, VitreElementMixin):
         painter.setOpacity(self._content_opacity)
 
         theme = self.get_theme()
-        mode = getattr(theme, "mode", "dark") if theme else "dark"
-        is_dark = (mode == "dark")
+        is_dark = True
+        if hasattr(theme, "mode"):
+            is_dark = (str(theme.mode).lower() != "light")
+        elif hasattr(theme, "is_dark"):
+            is_dark = bool(theme.is_dark)
+
         blur_on = self.is_blur_enabled()
 
         if blur_on:
-            tint = QColor(18, 22, 34, 205) if is_dark else QColor(255, 255, 255, 215)
+            tint = QColor(18, 22, 34, 215) if is_dark else QColor(255, 255, 255, 225)
             border_col = QColor(255, 255, 255, 38) if is_dark else QColor(0, 0, 0, 24)
         else:
             tint = QColor(18, 22, 34, 255) if is_dark else QColor(255, 255, 255, 255)
@@ -460,12 +499,20 @@ class VitreToolTip(QWidget, VitreElementMixin):
             painter.drawPath(path)
 
         # Subtle specular top highlight line for depth
-        specular_pen = QPen(QColor(255, 255, 255, 45) if is_dark else QColor(255, 255, 255, 120), 1.0)
+        specular_pen = QPen(QColor(255, 255, 255, 45) if is_dark else QColor(255, 255, 255, 140), 1.0)
         painter.setPen(specular_pen)
         painter.drawLine(12, 1, self.width() - 12, 1)
 
-        # Draw tooltip text
-        text_color = QColor("#ffffff") if is_dark else QColor("#09090b")
+        # Draw tooltip text - crystal clear text contrast
+        raw_text = getattr(theme, "text_primary", None) or getattr(theme, "text", None)
+        if is_dark:
+            text_color = QColor(raw_text or "#ffffff")
+        else:
+            if raw_text and str(raw_text).lower() in ("#ffffff", "#fff", "white", "rgb(255,255,255)"):
+                text_color = QColor("#0f172a")
+            else:
+                text_color = QColor(raw_text or "#0f172a")
+
         painter.setPen(text_color)
         font = self.font()
         font_family = getattr(theme, "font_family", "Inter, Ubuntu, sans-serif").split(",")[0].strip()
@@ -761,14 +808,23 @@ def install_vitre_tooltip_filter(app: Optional[QApplication] = None):
     _filter_installed = True
 
 
-# Standard Vitre UI Component Alias
-VitreToolTip = VitreToolTip
+# Standard Vitre UI Component Aliases
+Tooltip = VitreToolTip
+ToolTip = VitreToolTip
+ToolTipManager = VitreToolTipManager
+ToolTipFilter = VitreToolTipFilter
 
 __all__ = [
     "VitreToolTip",
-    "VitreToolTip",
+    "Tooltip",
+    "ToolTip",
     "VitreToolTipManager",
+    "ToolTipManager",
     "VitreToolTipFilter",
-    "install_vitre_tooltip_filter"
+    "ToolTipFilter",
+    "install_vitre_tooltip_filter",
+    "calculate_tooltip_geometry",
+    "detect_panel_placement",
+    "resolve_anchor_widget",
 ]
 

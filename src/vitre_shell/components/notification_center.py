@@ -22,111 +22,17 @@ from src.vitre_ui.core.animation import WidgetAnimator
 from src.vitre_ui.controls.scroll import enable_drag_scroll
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor
 
-class NotifCardItem(QFrame):
-    dismissed = Signal()
+from src.vitre_ui.dialogs.notification import VitreNotificationItem
 
-    def __init__(self, notif: dict, theme, parent=None):
-        super().__init__(parent)
-        self.notif = notif
-        self.theme = theme
-        self.setObjectName("notifCardItem")
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(10)
-
-        # 36x36px Gradient Badge Icon
-        icon_box = QLabel()
-        icon_box.setFixedSize(36, 36)
-        icon_box.setAlignment(Qt.AlignCenter)
-        icon_box.setStyleSheet(f"""
-            background: {theme.accent_gradient if hasattr(theme, 'accent_gradient') else 'qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #2563eb, stop:1 #4f46e5)'};
-            border-radius: 8px;
-        """)
-
-        # Resolve icon dynamically from notif icon or content keywords
-        raw_icon = str(notif.get("icon", "")).strip()
-        if not raw_icon or raw_icon == "preferences-system-notifications":
-            summary_lower = str(notif.get("summary", "")).lower()
-            app_lower = str(notif.get("app_name", "")).lower()
-            if "artan" in app_lower or "artan" in summary_lower or "1.0" in summary_lower:
-                raw_icon = "artan"
-            elif "store" in app_lower or "mağaza" in summary_lower or "store" in summary_lower:
-                raw_icon = "store"
-            elif "panel" in summary_lower:
-                raw_icon = "layout"
-            elif "ayar" in summary_lower or "setting" in summary_lower:
-                raw_icon = "settings"
-            elif "wifi" in summary_lower or "ağ" in summary_lower or "network" in summary_lower:
-                raw_icon = "wifi"
-            elif "bluetooth" in summary_lower:
-                raw_icon = "bluetooth"
-            elif "pil" in summary_lower or "battery" in summary_lower:
-                raw_icon = "battery"
-            elif "ses" in summary_lower or "volume" in summary_lower:
-                raw_icon = "volume_high"
-            elif "terminal" in summary_lower or "terminal" in app_lower:
-                raw_icon = "terminal"
-            else:
-                raw_icon = "bell"
-
-        pm = SvgIconHelper.pixmap(raw_icon, "#ffffff", 20, fixed=True)
-        if pm is None or pm.isNull():
-            pm = SvgIconHelper.pixmap("bell", "#ffffff", 20, fixed=True)
-
-        if pm and not pm.isNull():
-            icon_box.setPixmap(pm)
-        else:
-            icon_box.setText("🔔")
-
-        layout.addWidget(icon_box, 0, Qt.AlignTop)
-
-        # Text Content
-        txt_box = QVBoxLayout()
-        txt_box.setSpacing(2)
-
-        hdr_row = QHBoxLayout()
-        summary_raw = notif.get("summary", "")
-        summary_txt = _(summary_raw) if summary_raw else _("Notification")
-        self.lbl_title = QLabel(summary_txt)
-        self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 12.5px; color: {self.theme.text};")
-        hdr_row.addWidget(self.lbl_title)
-        hdr_row.addStretch(1)
-
-        btn_close = QPushButton("✕")
-        btn_close.setFixedSize(16, 16)
-        btn_close.setCursor(QCursor(Qt.PointingHandCursor))
-        btn_close.setStyleSheet(f"background: transparent; border: none; color: {theme.text_secondary}; font-size: 11px;")
-        btn_close.clicked.connect(self.dismissed)
-        hdr_row.addWidget(btn_close)
-        txt_box.addLayout(hdr_row)
-
-        body_raw = notif.get("body", "")
-        body_txt = _(body_raw) if body_raw else ""
-        self.lbl_body = QLabel(body_txt)
-        self.lbl_body.setStyleSheet(f"color: {theme.text_secondary}; font-size: 11.5px;")
-        self.lbl_body.setWordWrap(True)
-        txt_box.addWidget(self.lbl_body)
-
-        time_raw = notif.get("time_str", "")
-        time_txt = _("Just now") if (not time_raw or time_raw in ("Just now", "Şimdi")) else time_raw
-        self.lbl_time = QLabel(time_txt)
-        self.lbl_time.setStyleSheet(f"color: {theme.text_muted}; font-size: 10.5px; margin-top: 2px;")
-        txt_box.addWidget(self.lbl_time)
-
-        layout.addLayout(txt_box, 1)
-
-    def retranslate_ui(self):
-        try:
-            summary_raw = self.notif.get("summary", "")
-            self.lbl_title.setText(_(summary_raw) if summary_raw else _("Notification"))
-            body_raw = self.notif.get("body", "")
-            self.lbl_body.setText(_(body_raw) if body_raw else "")
-            time_raw = self.notif.get("time_str", "")
-            if not time_raw or time_raw in ("Just now", "Şimdi"):
-                self.lbl_time.setText(_("Just now"))
-        except Exception:
-            pass
+class NotifCardItem(VitreNotificationItem):
+    """
+    Notification Center flyout item card.
+    Subclasses VitreNotificationItem (Vitre UI) for frosted glass card styling,
+    hover highlights, dynamic icon resolving, and localization.
+    """
+    def __init__(self, notif: dict, theme=None, parent: Optional[QWidget] = None, **kwargs):
+        super().__init__(notif=notif, theme=theme, parent=parent, **kwargs)
 
 
 class NotificationCenterFlyout(QFrame):
@@ -174,10 +80,10 @@ class NotificationCenterFlyout(QFrame):
         root.addLayout(hdr)
 
         # Divider line
-        div = QFrame()
-        div.setFixedHeight(1)
-        div.setStyleSheet(f"background: {theme.border}; margin-bottom: 4px;")
-        root.addWidget(div)
+        self.div = QFrame()
+        self.div.setFixedHeight(1)
+        self.div.setStyleSheet(f"background: {theme.border}; margin-bottom: 4px;")
+        root.addWidget(self.div)
 
         # Scroll Area for notifications
         self.scroll = QScrollArea()
@@ -215,6 +121,72 @@ class NotificationCenterFlyout(QFrame):
             vl_subscribe(self.retranslate_ui)
         except Exception:
             pass
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("theme_changed", self.update_theme)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            VitreTheme.subscribe(self._on_vitre_theme_changed)
+        except Exception:
+            pass
+
+    def _on_vitre_theme_changed(self, pal):
+        self.update_theme()
+
+    def update_theme(self, new_theme=None):
+        if new_theme is not None and not isinstance(new_theme, str):
+            self.theme = new_theme
+
+        # In case new_theme was a string (e.g. from bus "light" / "dark"), sync with current theme
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            pal = VitreTheme.current()
+        except Exception:
+            pal = None
+
+        text_pri = getattr(self.theme, "text", None) or getattr(pal, "text_primary", "#ffffff")
+        text_sec = getattr(self.theme, "text_secondary", None) or getattr(pal, "text_secondary", "#94a3b8")
+        text_muted = getattr(self.theme, "text_muted", None) or getattr(pal, "text_muted", "#64748b")
+        accent = getattr(self.theme, "accent", None) or getattr(pal, "accent", "#38bdf8")
+        border = getattr(self.theme, "border", None) or getattr(pal, "border", "rgba(255, 255, 255, 0.12)")
+
+        if hasattr(self, "lbl_title") and self.lbl_title:
+            self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {text_pri}; background: transparent;")
+
+        if hasattr(self, "btn_clear") and self.btn_clear:
+            self.btn_clear.setStyleSheet(f"""
+                QPushButton {{
+                    background: transparent;
+                    border: none;
+                    color: {accent};
+                    font-weight: 600;
+                    font-size: 12px;
+                }}
+                QPushButton:disabled {{
+                    color: {text_muted};
+                }}
+            """)
+
+        if hasattr(self, "div") and self.div:
+            self.div.setStyleSheet(f"background: {border}; margin-bottom: 4px;")
+
+        if hasattr(self, "_empty_label") and self._empty_label:
+            self._empty_label.setStyleSheet(f"color: {text_sec}; font-size: 12.5px; padding: 20px 16px; background: transparent;")
+
+        # Update all active item cards
+        if hasattr(self, "list_layout"):
+            for i in range(self.list_layout.count()):
+                item = self.list_layout.itemAt(i)
+                if item:
+                    w = item.widget()
+                    if w and hasattr(w, "update_theme"):
+                        w.update_theme(self.theme)
+
+        self.update()
 
     def retranslate_ui(self, *args):
         try:

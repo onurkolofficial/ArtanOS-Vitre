@@ -271,7 +271,9 @@ class VitrePanel(VitreSurface):
 
     def _build_ui(self, theme, bridge):
         # Lazy import to avoid circular
-        from src.vitre_shell.widgets import BrandButton, WorkspaceBar, ClockWidget, TrayToggleButton, StatusPill, NotifBadgeButton
+        from src.vitre_shell.widgets import BrandButton, WorkspaceBar, TrayToggleButton, StatusPill
+        from src.vitre_ui.controls.notification_badge import VitreNotifBadgeButton
+        from src.vitre_ui.controls.clock import VitreClockWidget
         try:
             from src.vitre_shell.components.panels import GpuPill, MailPill
             HAS_GPU_PILL = True
@@ -303,7 +305,7 @@ class VitrePanel(VitreSurface):
         layout.addStretch(1)
 
         if self.variant == "top":
-            self.clock = ClockWidget(theme, self)
+            self.clock = VitreClockWidget(theme, self)
             self.clock.clicked.connect(self.toggle_calendar)
             layout.addWidget(self.clock)
         else:
@@ -373,12 +375,12 @@ class VitrePanel(VitreSurface):
         self.status_pill.clicked.connect(self.toggle_quick_settings)
         layout.addWidget(self.status_pill)
 
-        self.notif_btn = NotifBadgeButton(theme, self)
+        self.notif_btn = VitreNotifBadgeButton(theme, self)
         self.notif_btn.clicked.connect(self.toggle_notifications)
         layout.addWidget(self.notif_btn)
 
         if self.variant == "single_bottom":
-            self.clock = ClockWidget(theme, self)
+            self.clock = VitreClockWidget(theme, self)
             self.clock.clicked.connect(self.toggle_calendar)
             layout.addWidget(self.clock)
 

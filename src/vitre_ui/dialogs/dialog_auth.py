@@ -29,6 +29,7 @@ from src.vitre_ui.core.theme import theme as current_theme, VitreTheme
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.dialogs.dialog import VitreDialog
+from src.vitre_ui.surfaces.backdrop import VitreBackdrop
 
 
 class DeleteConfirmDialog(VitreDialog):
@@ -517,31 +518,13 @@ class DeleteConfirmDialog(VitreDialog):
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         painter.setOpacity(self._backdrop_opacity)
 
-        # 1. Background blur from wallpaper/compositor
-        if self._blurred_pixmap and not self._blurred_pixmap.isNull():
-            painter.drawPixmap(self.rect(), self._blurred_pixmap)
-
-        # 2. Acrylic noise grain overlay (matching shell aesthetics)
-        try:
-            from src.vitre_shell.core.blur import _generate_noise_pixmap
-            noise_pm = _generate_noise_pixmap()
-            if noise_pm and not noise_pm.isNull():
-                old_comp = painter.compositionMode()
-                painter.setCompositionMode(QPainter.CompositionMode_Overlay)
-                nw = noise_pm.width()
-                nh = noise_pm.height()
-                for x in range(0, self.width(), nw):
-                    for y in range(0, self.height(), nh):
-                        painter.drawPixmap(x, y, noise_pm)
-                painter.setCompositionMode(old_comp)
-        except Exception:
-            pass
-
-        # 3. Translucent frosted glass scrim tint (standardized with shell overlay)
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-        scrim_color = QColor(255, 255, 255, 80) if is_light else QColor(0, 0, 0, 80)
-        painter.fillRect(self.rect(), scrim_color)
+        VitreBackdrop.paint_backdrop(
+            painter=painter,
+            rect=self.rect(),
+            theme=self.theme,
+            target_parent=self._target_parent,
+            blurred_pixmap=self._blurred_pixmap,
+        )
 
     def mousePressEvent(self, event):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
@@ -893,13 +876,13 @@ class ProtectedFolderDialog(VitreDialog):
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
         painter.setOpacity(self._backdrop_opacity)
 
-        if self._blurred_pixmap and not self._blurred_pixmap.isNull():
-            painter.drawPixmap(self.rect(), self._blurred_pixmap)
-
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-        scrim_color = QColor(255, 255, 255, 80) if is_light else QColor(0, 0, 0, 80)
-        painter.fillRect(self.rect(), scrim_color)
+        VitreBackdrop.paint_backdrop(
+            painter=painter,
+            rect=self.rect(),
+            theme=self.theme,
+            target_parent=self._target_parent,
+            blurred_pixmap=self._blurred_pixmap,
+        )
 
     def mousePressEvent(self, event):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()

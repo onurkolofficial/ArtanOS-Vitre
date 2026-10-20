@@ -21,6 +21,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QFont, QPen, QBrush, Q
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui.surfaces.backdrop import VitreBackdrop
 from src.vitre_files.file_model import FileInfo
 
 
@@ -1405,33 +1406,15 @@ class DeleteConfirmDialog(QDialog):
         tint = _QC(255, 255, 255, 160) if blur_on else _QC(255, 255, 255, 255)
         border = _QC(0, 0, 0, 24) if is_light else _QC(255, 255, 255, 30)
 
-        # 1. Paint frosted glass blurred backdrop (matching panel, date, quick settings, notifications)
-        if blur_on and hasattr(self, "_blurred_backdrop") and self._blurred_backdrop and not self._blurred_backdrop.isNull():
-            painter.drawPixmap(self.rect(), self._blurred_backdrop)
-
-            # 2. Acrylic noise grain overlay (exact same overlay used in panel & flyouts)
-            try:
-                from src.vitre_shell.core.blur import _generate_noise_pixmap
-                noise_pm = _generate_noise_pixmap()
-                if noise_pm and not noise_pm.isNull():
-                    old_op = painter.compositionMode()
-                    painter.setCompositionMode(_QP.CompositionMode_Overlay)
-                    nw = noise_pm.width()
-                    nh = noise_pm.height()
-                    for x in range(0, self.width(), nw):
-                        for y in range(0, self.height(), nh):
-                            painter.drawPixmap(x, y, noise_pm)
-                    painter.setCompositionMode(old_op)
-            except Exception:
-                pass
-
-            # 3. Translucent frosted surface tint
-            surf_color = _QC(255, 255, 255, 80) if is_light else _QC(0, 0, 0, 80)
-            painter.fillRect(self.rect(), surf_color)
-        else:
-            # Blur off or fallback
-            surf_color = _QC(255, 255, 255, 210) if is_light else _QC(10, 14, 23, 215)
-            painter.fillRect(self.rect(), surf_color)
+        # Paint standardized frosted glass blurred backdrop with unified scrim
+        VitreBackdrop.paint_backdrop(
+            painter=painter,
+            rect=self.rect(),
+            theme=self.theme,
+            target_parent=self._parent_win,
+            blurred_pixmap=getattr(self, "_blurred_backdrop", None),
+            blur_enabled=blur_on,
+        )
 
         # 4. Draw frosted glass card behind self.root
         if hasattr(self, "root") and self.root and self.root.isVisible():

@@ -12,8 +12,38 @@ from src.vitre_ui.dialogs.dialog import (
 )
 from src.vitre_ui.dialogs.alert import VitreAlert
 from src.vitre_ui.dialogs.popup import VitrePopup
-from src.vitre_ui.dialogs.notification import VitreNotification
-from src.vitre_ui.dialogs.tooltip import VitreToolTip, install_vitre_tooltip_filter
+from src.vitre_ui.dialogs.notification import (
+    VitreNotification,
+    VitreNotificationCard,
+    VitreNotificationItem,
+    VitreNotificationStack,
+    NotificationCard,
+    NotifCardItem,
+    NotificationStack,
+)
+from src.vitre_ui.dialogs.calendar import (
+    VitreCalendarFlyout,
+    CalendarFlyout,
+    CALENDAR_MONTHS,
+    CALENDAR_DAYS,
+    CALENDAR_SHORT_WEEKDAYS,
+    VIEW_DAYS,
+    VIEW_MONTHS,
+    VIEW_YEARS,
+)
+from src.vitre_ui.dialogs.tooltip import (
+    VitreToolTip,
+    Tooltip,
+    ToolTip,
+    VitreToolTipManager,
+    ToolTipManager,
+    VitreToolTipFilter,
+    ToolTipFilter,
+    install_vitre_tooltip_filter,
+    calculate_tooltip_geometry,
+    detect_panel_placement,
+    resolve_anchor_widget,
+)
 from src.vitre_ui.dialogs.dialog_auth import (
     DeleteConfirmDialog,
     VitreDeleteConfirmDialog,
@@ -37,9 +67,32 @@ __all__ = [
     "VitreDialogTitleBar",
     "VitreAlert",
     "VitrePopup",
+    "VitreCalendarFlyout",
+    "CalendarFlyout",
+    "CALENDAR_MONTHS",
+    "CALENDAR_DAYS",
+    "CALENDAR_SHORT_WEEKDAYS",
+    "VIEW_DAYS",
+    "VIEW_MONTHS",
+    "VIEW_YEARS",
     "VitreNotification",
+    "VitreNotificationCard",
+    "VitreNotificationItem",
+    "VitreNotificationStack",
+    "NotificationCard",
+    "NotifCardItem",
+    "NotificationStack",
     "VitreToolTip",
+    "Tooltip",
+    "ToolTip",
+    "VitreToolTipManager",
+    "ToolTipManager",
+    "VitreToolTipFilter",
+    "ToolTipFilter",
     "install_vitre_tooltip_filter",
+    "calculate_tooltip_geometry",
+    "detect_panel_placement",
+    "resolve_anchor_widget",
     "DeleteConfirmDialog",
     "VitreDeleteConfirmDialog",
     "ProtectedFolderDialog",

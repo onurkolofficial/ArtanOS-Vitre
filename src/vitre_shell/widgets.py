@@ -81,6 +81,14 @@ from src.vitre_shell.components.notifications import (
     NotificationCard,
     NotificationStack,
 )
+from src.vitre_ui import (
+    VitreNotifBadgeButton,
+    VitreNotificationCard,
+    VitreNotificationItem,
+    VitreNotificationStack,
+    VitreClockWidget,
+    VitreCalendarFlyout,
+)
 from src.vitre_shell.components.launcher import (
     AppPropertiesDialog,
     _AppGridCard,
@@ -92,8 +100,27 @@ from src.vitre_shell.components.launcher import (
 )
 from src.vitre_shell.components.osd import OSD
 from src.vitre_shell.components.night_light import NightLightOverlay
+from src.vitre_ui.dialogs.tooltip import (
+    VitreToolTip,
+    Tooltip,
+    ToolTip,
+    VitreToolTipManager,
+    ToolTipManager,
+    VitreToolTipFilter,
+    ToolTipFilter,
+    install_vitre_tooltip_filter,
+)
 
 __all__ = [
+    # Tooltip System
+    "VitreToolTip",
+    "Tooltip",
+    "ToolTip",
+    "VitreToolTipManager",
+    "ToolTipManager",
+    "VitreToolTipFilter",
+    "ToolTipFilter",
+    "install_vitre_tooltip_filter",
     # Night Light
     "NightLightOverlay",
     # Common & Utilities
@@ -118,9 +145,11 @@ __all__ = [
     "BrandButton",
     "WorkspaceBar",
     "ClockWidget",
+    "VitreClockWidget",
     "StatusPill",
     "TrayToggleButton",
     "NotifBadgeButton",
+    "VitreNotifBadgeButton",
     "Panel",
     "VitrePanel",
     "ShellPanel",
@@ -142,6 +171,7 @@ __all__ = [
     "QuickTile",
     "QuickSettingsFlyout",
     "CalendarFlyout",
+    "VitreCalendarFlyout",
     "CALENDAR_MONTHS",
     "CALENDAR_DAYS",
     "CALENDAR_SHORT_WEEKDAYS",
@@ -151,9 +181,12 @@ __all__ = [
 
     # Notification Center & Notifications
     "NotifCardItem",
+    "VitreNotificationItem",
     "NotificationCenterFlyout",
     "NotificationCard",
+    "VitreNotificationCard",
     "NotificationStack",
+    "VitreNotificationStack",
 
     # Launcher
     "AppPropertiesDialog",

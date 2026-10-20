@@ -462,6 +462,13 @@ class VitreApplication(QObject):
         except Exception:
             pass
 
+        # 4. Vitre Tooltips Integration
+        try:
+            from src.vitre_ui.dialogs.tooltip import install_vitre_tooltip_filter
+            install_vitre_tooltip_filter(self.qapp)
+        except Exception:
+            pass
+
     def _handle_theme_change(self, palette: VitrePalette):
         self.theme_changed.emit(palette.mode.value, palette)
         self.on_theme_changed(palette.mode, palette)

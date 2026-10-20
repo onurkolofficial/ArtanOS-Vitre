@@ -34,6 +34,8 @@ from src.vitre_ui import (
     VitreTheme,
     VitrePalette,
     Colors,
+    VitreNotifBadgeButton,
+    VitreClockWidget,
 )
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id
 from src.vitre_shell.components.dock import DockAppButton, is_widget_valid
@@ -141,96 +143,14 @@ class WorkspaceBar(QFrame):
             btn.style().polish(btn)
 
 
-class ClockWidget(QPushButton):
+class ClockWidget(VitreClockWidget):
+    """
+    Panel clock and calendar trigger widget.
+    Subclasses VitreClockWidget (Vitre UI) for hardware-accelerated glass styling,
+    active hover states, theme reactivity, and localization.
+    """
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
-        self.theme = theme
-        self.setObjectName("clockWidget")
-        self.setCursor(QCursor(Qt.PointingHandCursor))
-        self.setToolTip(_("Calendar & Clock"))
-
-        self._timer = QTimer(self)
-        self._timer.setInterval(1000)
-        self._timer.timeout.connect(self._tick)
-        self._timer.start()
-
-        # Connect to event bus and VitreLocales for real-time format, config and language updates
-        try:
-            from src.vitre_shell.core.event_bus import bus
-            bus.subscribe("clock_format_changed", self._on_format_changed)
-            bus.subscribe("config_changed", self._on_config_changed)
-            bus.subscribe("theme_changed", self._on_theme_changed)
-            bus.subscribe("language_changed", self._on_language_changed)
-        except Exception:
-            pass
-
-        try:
-            from src.vitre_locales import subscribe as vl_subscribe
-            vl_subscribe(self._on_language_changed)
-        except Exception:
-            pass
-
-        self._tick()
-
-    def closeEvent(self, event):
-        try:
-            from src.vitre_locales import unsubscribe as vl_unsubscribe
-            vl_unsubscribe(self._on_language_changed)
-        except Exception:
-            pass
-        super().closeEvent(event)
-
-    def _on_format_changed(self, *args):
-        try:
-            self._tick()
-        except (RuntimeError, Exception):
-            pass
-
-    def _on_language_changed(self, *args):
-        try:
-            from src.vitre_locales import _
-            self.setToolTip(_("Calendar & Clock"))
-            self._tick()
-        except (RuntimeError, Exception):
-            pass
-
-    def _on_config_changed(self, key=None, val=None, *args):
-        try:
-            if key is None or any(k in str(key).lower() for k in ("clock", "date", "panel", "time", "seconds")):
-                self._tick()
-        except (RuntimeError, Exception):
-            pass
-
-    def _on_theme_changed(self, *args):
-        try:
-            self._tick()
-        except (RuntimeError, Exception):
-            pass
-
-    def _tick(self):
-        try:
-            now = QDateTime.currentDateTime()
-            try:
-                from src.vitre_shell.core.config import config
-                show_sec = bool(config.get("panel.showSeconds", False))
-                clock_fmt = str(config.get("panel.clockFormat", "24h"))
-                date_fmt = str(config.get("panel.dateFormat", "dd.MM.yyyy"))
-            except Exception:
-                show_sec = bool(self.theme.config.get("panel.showSeconds", False)) if hasattr(self.theme, "config") else False
-                clock_fmt = str(self.theme.config.get("panel.clockFormat", "24h")) if hasattr(self.theme, "config") else "24h"
-                date_fmt = str(self.theme.config.get("panel.dateFormat", "dd.MM.yyyy")) if hasattr(self.theme, "config") else "dd.MM.yyyy"
-            
-            if clock_fmt == "12h":
-                time_format = "hh:mm:ss AP" if show_sec else "hh:mm AP"
-            else:
-                time_format = "HH:mm:ss" if show_sec else "HH:mm"
-
-            from src.vitre_locales import format_localized_date, format_localized_time
-            date_str = format_localized_date(now, date_fmt)
-            time_str = format_localized_time(now, time_format)
-            self.setText(f"{time_str}  |  {date_str}")
-        except (RuntimeError, Exception):
-            pass
+        super().__init__(theme=theme, parent=parent)
 
 
 class StatusPill(QFrame):
@@ -585,51 +505,14 @@ class TrayToggleButton(VitreButton):
         self.update()
 
 
-class NotifBadgeButton(QPushButton):
+class NotifBadgeButton(VitreNotifBadgeButton):
+    """
+    Panel notification bell and unread badge button.
+    Subclasses VitreNotifBadgeButton (Vitre UI) for native glass styling,
+    hover highlights, and notification badge rendering.
+    """
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
-        self.theme = theme
-        self.setObjectName("notifBtn")
-        self._unread_count = 2
-        self.setFixedSize(28, 28)
-        self.setCursor(QCursor(Qt.PointingHandCursor))
-        self.setToolTip(_("Notification Center"))
-
-        try:
-            from src.vitre_locales import subscribe as vl_subscribe
-            vl_subscribe(self._on_language_changed)
-        except Exception:
-            pass
-
-    def _on_language_changed(self, *args):
-        try:
-            self.setToolTip(_("Notification Center"))
-        except Exception:
-            pass
-
-    def set_unread(self, count: int):
-        if self._unread_count != count:
-            self._unread_count = count
-            self.update()
-
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
-
-        # Draw Bell SVG
-        bell_pm = SvgIconHelper.pixmap("bell", self.theme.text, 15)
-        x = (self.width() - bell_pm.width()) // 2
-        y = (self.height() - bell_pm.height()) // 2
-        painter.drawPixmap(x, y, bell_pm)
-
-        # Draw red dot if unread notifications exist
-        if self._unread_count > 0:
-            painter.setPen(QPen(QColor(self.theme.bg), 1.5))
-            painter.setBrush(QBrush(QColor(self.theme.danger)))
-            painter.drawEllipse(QRectF(self.width() - 8, 3, 6, 6))
-
-        painter.end()
+        super().__init__(theme=theme, parent=parent)
 
 
 class GpuPill(QFrame):

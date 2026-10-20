@@ -25,10 +25,13 @@ from src.vitre_ui.surfaces.desktop import (
     VitreRubberBand,
 )
 from src.vitre_ui.surfaces.launcher import VitreLauncherSurface
+from src.vitre_ui.surfaces.backdrop import VitreBackdrop, VitreBackdropOverlay
 from src.vitre_ui.controls.spacer import VitreSpacer
 
 __all__ = [
     "VitreSurface",
+    "VitreBackdrop",
+    "VitreBackdropOverlay",
     "VitreLauncherSurface",
     "VitreDesktopSurface",
     "VitreDesktopShortcut",
