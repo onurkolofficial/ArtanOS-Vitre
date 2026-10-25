@@ -365,12 +365,8 @@ class VitreAlert(VitreSurface):
             self.show()
 
 
-# Standard Vitre UI Component Alias
-VitreAlert = VitreAlert
-
 __all__ = [
     "VitreAlert",
-    "VitreAlert"
 ]
 
 

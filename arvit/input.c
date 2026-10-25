@@ -198,8 +198,26 @@ static bool view_at(struct arvit_view *view, double lx, double ly,
 		if (!view->xdg_toplevel || !view->xdg_toplevel->base) {
 			return false;
 		}
-		double view_sx = lx - view->x;
-		double view_sy = ly - view->y;
+		struct wlr_box geo_box = {0};
+		wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &geo_box);
+		double rel_x = lx - view->x;
+		double rel_y = ly - view->y;
+
+		/* If view has Vitre SSD enabled */
+		if (view->ssd.enabled) {
+			int width = view->ssd.width > 0 ? view->ssd.width : (geo_box.width > 0 ? geo_box.width : 640);
+			if (rel_x >= 0 && rel_x < width && rel_y >= 0 && rel_y < ARVIT_SSD_TITLEBAR_H) {
+				if (surface) *surface = NULL; /* SSD chrome, not client surface */
+				if (sx) *sx = rel_x;
+				if (sy) *sy = rel_y;
+				return true;
+			}
+			/* Client contents are offset downward by ARVIT_SSD_TITLEBAR_H */
+			rel_y -= ARVIT_SSD_TITLEBAR_H;
+		}
+
+		double view_sx = rel_x + geo_box.x;
+		double view_sy = rel_y + geo_box.y;
 		double _sx, _sy;
 		struct wlr_surface *_surface = wlr_xdg_surface_surface_at(
 			view->xdg_toplevel->base, view_sx, view_sy, &_sx, &_sy);
@@ -374,9 +392,13 @@ static void process_cursor_resize(struct arvit_server *server,
 
 	struct wlr_box geo_box;
 	wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &geo_box);
+	int rw = new_right - new_left;
+	int rh = new_bottom - new_top;
+	if (view->ssd.enabled && rh > ARVIT_SSD_TITLEBAR_H) {
+		rh -= ARVIT_SSD_TITLEBAR_H;
+	}
 	view_set_position(view, new_left - geo_box.x, new_top - geo_box.y);
-	wlr_xdg_toplevel_set_size(view->xdg_toplevel,
-		new_right - new_left, new_bottom - new_top);
+	wlr_xdg_toplevel_set_size(view->xdg_toplevel, rw, rh);
 }
 
 static void process_cursor_motion(struct arvit_server *server,
@@ -415,11 +437,31 @@ static void process_cursor_motion(struct arvit_server *server,
 	surface =
 		layer_surface_at(server, server->cursor->x, server->cursor->y,
 			&sx, &sy);
+	struct arvit_view *view = NULL;
 	if (!surface) {
-		struct arvit_view *view = desktop_view_at(server,
+		view = desktop_view_at(server,
 			server->cursor->x, server->cursor->y, &surface, &sx, &sy);
-		(void)view;
 	}
+
+	/* Clear SSD hover states on any view that is no longer hovered */
+	struct arvit_view *v;
+	wl_list_for_each(v, &server->views, link) {
+		if (v->ssd.enabled && v->ssd.hover != ARVIT_SSD_HOVER_NONE) {
+			if (v != view || surface != NULL) {
+				view_ssd_handle_motion(v, -1, -1);
+			}
+		}
+	}
+
+	if (view && view->mapped && view->ssd.enabled && !surface) {
+		/* Pointer is directly over this view's SSD titlebar */
+		view_ssd_handle_motion(view, sx, sy);
+		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr, "left_ptr");
+		wlr_seat_pointer_clear_focus(seat);
+		wlr_seat_pointer_notify_frame(seat);
+		return;
+	}
+
 	if (!surface) {
 		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr,
 			"left_ptr");
@@ -428,6 +470,7 @@ static void process_cursor_motion(struct arvit_server *server,
 	}
 	wlr_seat_pointer_notify_enter(seat, surface, sx, sy);
 	wlr_seat_pointer_notify_motion(seat, time, sx, sy);
+	wlr_seat_pointer_notify_frame(seat);
 }
 
 void server_cursor_motion(struct wl_listener *listener, void *data) {
@@ -457,7 +500,18 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 	if (server->locked) {
 		wlr_seat_pointer_notify_button(server->seat,
 			event->time_msec, event->button, event->state);
+		wlr_seat_pointer_notify_frame(server->seat);
 		return;
+	}
+
+	/* If releasing a button after interactive move/resize, reset mode */
+	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
+		if (server->cursor_mode != ARVIT_CURSOR_PASSTHROUGH) {
+			server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
+			server->grabbed_view = NULL;
+			wlr_seat_pointer_notify_frame(server->seat);
+			return;
+		}
 	}
 
 	double sx = 0, sy = 0;
@@ -471,19 +525,25 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 			server->cursor->x, server->cursor->y, &surface, &sx, &sy);
 	}
 
+	if (view && view->mapped && view->ssd.enabled && !surface) {
+		/* Click was on the SSD titlebar */
+		focus_view(view, view_surface(view));
+		view_ssd_handle_button(view, sx, sy, event->button, event->state, event->time_msec);
+		wlr_seat_pointer_notify_frame(server->seat);
+		return;
+	}
+
 	if (surface) {
 		wlr_seat_pointer_notify_enter(server->seat, surface, sx, sy);
 	}
 
+	if (view && view->mapped) {
+		focus_view(view, surface ? surface : view_surface(view));
+	}
+
 	wlr_seat_pointer_notify_button(server->seat,
 		event->time_msec, event->button, event->state);
-
-#ifndef BTN_LEFT
-#define BTN_LEFT 0x110
-#endif
-#ifndef BTN_RIGHT
-#define BTN_RIGHT 0x111
-#endif
+	wlr_seat_pointer_notify_frame(server->seat);
 
 	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
 		server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
@@ -496,7 +556,6 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 			"surface=%.0f,%.0f (reqscale=%.1f)",
 			server->cursor->x, server->cursor->y, sx, sy,
 			arvit_output_scale());
-		focus_view(view, surface ? surface : view_surface(view));
 
 		/* Super (Logo) or Alt + Click allows moving/resizing any window */
 		struct wlr_keyboard *kb = wlr_seat_get_keyboard(server->seat);
@@ -521,6 +580,7 @@ void server_cursor_axis(struct wl_listener *listener, void *data) {
 		event->time_msec, event->orientation, event->delta,
 		event->delta_discrete, event->source,
 		event->relative_direction);
+	wlr_seat_pointer_notify_frame(server->seat);
 }
 
 void server_cursor_frame(struct wl_listener *listener, void *data) {
@@ -541,8 +601,13 @@ static bool view_at_touch(struct arvit_view *view, double lx, double ly,
 		return false;
 	}
 	if (view->type == ARVIT_VIEW_XDG) {
-		double view_sx = lx - view->x;
-		double view_sy = ly - view->y;
+		double rel_x = lx - view->x;
+		double rel_y = ly - view->y;
+		if (view->ssd.enabled) {
+			rel_y -= ARVIT_SSD_TITLEBAR_H;
+		}
+		double view_sx = rel_x;
+		double view_sy = rel_y;
 		double _sx, _sy;
 		struct wlr_surface *_surface = wlr_xdg_surface_surface_at(
 			view->xdg_toplevel->base, view_sx, view_sy, &_sx, &_sy);

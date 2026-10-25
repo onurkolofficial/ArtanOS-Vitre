@@ -1,5 +1,5 @@
 """
-Interactive Preview & Test Runner for Alt+Tab Window Switcher.
+Interactive Preview & Test Runner for Vitre UI Alt+Tab Window Switcher.
 Enables instant visual and keyboard testing on Windows and Linux without
 the host OS intercepting the Alt+Tab keystroke.
 """
@@ -18,14 +18,13 @@ from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QColor, QFont, QCursor
 
 from src.vitre_shell.core.config import config
-from src.vitre_shell.theme import Theme
-from src.vitre_shell.bridge import ServiceBridge
+from src.vitre_shell.core.theme import Theme
+from src.vitre_shell.core.bridge import ServiceBridge
 from src.vitre_shell.window_manager.manager import VitreWindowManager
 from src.vitre_shell.window_manager.container import VitreWindowContainer
-from src.vitre_shell.window_switcher import AltTabSwitcherOverlay
+from src.vitre_ui import VitreWindowSwitcher, SvgIconHelper
 from src.vitre_shell.main import AltTabEventFilter
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
-from src.vitre_shell.i18n import _
+from src.vitre_shell.core.i18n import _
 
 
 class SwitcherPreviewHost(QWidget):
@@ -40,7 +39,7 @@ class SwitcherPreviewHost(QWidget):
 
         # Window Manager & Switcher
         self.window_manager = VitreWindowManager(self)
-        self.window_switcher = AltTabSwitcherOverlay(self.theme, self.window_manager, self)
+        self.window_switcher = VitreWindowSwitcher(self.theme, self.window_manager, self)
 
         # Global event filter (handles Alt+Tab, Ctrl+Tab, F6, Esc, Enter)
         self._filter = AltTabEventFilter(self)
@@ -127,7 +126,33 @@ class SwitcherPreviewHost(QWidget):
         btn_restore.clicked.connect(self._spawn_sample_windows)
         lay.addWidget(btn_restore)
 
-    def _create_mock_content(self, text: str, bg_color: str = "#0f172a") -> QWidget:
+        btn_theme = QPushButton("🌓 Temayı Değiştir (Aydınlık / Koyu)", tb)
+        btn_theme.setCursor(QCursor(Qt.PointingHandCursor))
+        btn_theme.setStyleSheet("""
+            QPushButton {
+                background: rgba(168, 85, 247, 0.18);
+                color: #c084fc;
+                font-weight: 600;
+                font-size: 11px;
+                border-radius: 8px;
+                padding: 6px 14px;
+                border: 1px solid rgba(168, 85, 247, 0.35);
+            }
+            QPushButton:hover {
+                background: #a855f7;
+                color: #ffffff;
+            }
+        """)
+        btn_theme.clicked.connect(self._toggle_theme)
+        lay.addWidget(btn_theme)
+
+    def _toggle_theme(self):
+        from src.vitre_ui.core.theme import VitreTheme
+        new_mode = VitreTheme.toggle_mode()
+        is_dark = VitreTheme.is_dark()
+        self.setStyleSheet(f"background-color: {'#0b1120' if is_dark else '#e2e8f0'};")
+        if hasattr(self, "window_switcher") and self.window_switcher:
+            self.window_switcher.update_theme(self.theme)
         w = QWidget()
         w.setStyleSheet(f"background: {bg_color}; border-radius: 8px;")
         l = QVBoxLayout(w)

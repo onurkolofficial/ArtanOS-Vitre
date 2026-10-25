@@ -23,6 +23,7 @@
 #include <strings.h>
 #include <time.h>
 #include <wayland-server-core.h>
+#include <linux/input-event-codes.h>
 #include <xkbcommon/xkbcommon.h>
 
 #include <wlr/backend.h>
@@ -308,6 +309,44 @@ struct arvit_output {
 	struct wl_listener destroy;
 };
 
+#define ARVIT_SSD_TITLEBAR_H 34
+
+enum arvit_ssd_hover {
+	ARVIT_SSD_HOVER_NONE = 0,
+	ARVIT_SSD_HOVER_TITLE,
+	ARVIT_SSD_HOVER_MIN,
+	ARVIT_SSD_HOVER_MAX,
+	ARVIT_SSD_HOVER_CLOSE,
+};
+
+struct arvit_ssd {
+	bool enabled;
+	int width;
+	int height;
+	struct wlr_scene_tree *tree;
+	struct wlr_scene_rect *bg;
+	struct wlr_scene_rect *top_border;
+	struct wlr_scene_rect *bot_border;
+	struct wlr_scene_rect *left_border;
+	struct wlr_scene_rect *right_border;
+	struct wlr_scene_rect *bottom_border;
+	struct wlr_scene_rect *app_dot;
+	struct wlr_scene_buffer *title_buf;
+
+	/* Button hover rects */
+	struct wlr_scene_rect *btn_min_hover;
+	struct wlr_scene_rect *btn_max_hover;
+	struct wlr_scene_rect *btn_close_hover;
+
+	/* Button icon rects */
+	struct wlr_scene_rect *btn_min_icon;
+	struct wlr_scene_rect *btn_max_icons[4];
+	struct wlr_scene_rect *btn_close_icons[5];
+
+	enum arvit_ssd_hover hover;
+	uint32_t last_click_time;
+};
+
 struct arvit_view {
 	struct wl_list link;
 	struct arvit_server *server;
@@ -317,6 +356,8 @@ struct arvit_view {
 	struct wlr_xwayland_surface *xwayland_surface;
 #endif
 	struct wlr_scene_tree *tree;
+	struct wlr_scene_tree *content_tree;
+	struct arvit_ssd ssd;
 	struct wl_listener commit;
 	struct wl_listener map;
 	struct wl_listener unmap;
@@ -326,6 +367,7 @@ struct arvit_view {
 	struct wl_listener request_maximize;
 	struct wl_listener request_fullscreen;
 	struct wl_listener request_minimize;
+	struct wl_listener set_title;
 #if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
 	struct wl_listener xwayland_configure;
 	struct wl_listener xwayland_minimize;
@@ -592,6 +634,16 @@ void server_new_xwayland_surface(struct wl_listener *listener, void *data);
 /* ------------------------------------------------------------------ */
 
 void server_new_toplevel_decoration(struct wl_listener *listener, void *data);
+bool view_wants_ssd(struct arvit_view *view);
+void view_ssd_init(struct arvit_view *view);
+void view_ssd_update(struct arvit_view *view);
+void view_ssd_set_active(struct arvit_view *view, bool active);
+bool view_ssd_handle_motion(struct arvit_view *view, double rel_x, double rel_y);
+bool view_ssd_handle_button(struct arvit_view *view, double rel_x, double rel_y,
+	uint32_t button, uint32_t state, uint32_t time);
+void view_ssd_destroy(struct arvit_view *view);
+void view_ssd_update_colors(struct arvit_view *view, bool active);
+void arvit_set_theme_mode(struct arvit_server *server, bool is_dark);
 
 /* ------------------------------------------------------------------ */
 /* Cross-module function declarations (control.c)                      */

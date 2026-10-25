@@ -217,3 +217,6 @@ class VitreWindowControls(QWidget, VitreElementMixin):
     def closeEvent(self, event):
         VitreTheme.unsubscribe(self.apply_palette)
         super().closeEvent(event)
+
+
+__all__ = ["VitreWindowControls"]

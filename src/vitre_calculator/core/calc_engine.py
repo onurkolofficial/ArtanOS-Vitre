@@ -79,6 +79,9 @@ class CalcEngine(QObject):
             self._angle_mode = mode
             self.angle_mode_changed.emit(self._angle_mode)
 
+    def set_angle_mode(self, mode: str):
+        self.angle_mode = mode
+
     def toggle_angle_mode(self):
         new_mode = AngleMode.RAD if self._angle_mode == AngleMode.DEG else AngleMode.DEG
         self.angle_mode = new_mode

@@ -239,6 +239,27 @@ class _PreviewCard(QFrame):
         title_lbl.setText(fm.elidedText(title_lbl.text(), Qt.ElideRight, 130))
         header.addWidget(title_lbl, 1)
 
+        self.max_btn = QPushButton("□", self)
+        self.max_btn.setFixedSize(18, 18)
+        self.max_btn.setCursor(QCursor(Qt.PointingHandCursor))
+        self.max_btn.setToolTip(_("Maximize / Restore") if "_" in globals() else "Maximize / Restore")
+        self.max_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(255, 255, 255, 0.08);
+                color: #94a3b8;
+                border: none;
+                border-radius: 9px;
+                font-size: 11px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(56, 189, 248, 0.35);
+                color: #ffffff;
+            }
+        """)
+        self.max_btn.clicked.connect(self._on_maximize_clicked)
+        header.addWidget(self.max_btn)
+
         self.close_btn = QPushButton("✕", self)
         self.close_btn.setFixedSize(18, 18)
         self.close_btn.setCursor(QCursor(Qt.PointingHandCursor))
@@ -379,6 +400,23 @@ class _PreviewCard(QFrame):
             if getattr(parent_popup, "_peek_target", None) == container:
                 parent_popup._revert_peek()
         self.closed.emit(container)
+
+    def _on_maximize_clicked(self):
+        container = self.container
+        if not container:
+            return
+        try:
+            if hasattr(container, "toggle_maximize"):
+                container.toggle_maximize()
+            elif hasattr(container, "isMaximized") and hasattr(container, "showNormal") and hasattr(container, "showMaximized"):
+                if container.isMaximized():
+                    container.showNormal()
+                else:
+                    container.showMaximized()
+            elif hasattr(container, "maximize"):
+                container.maximize()
+        except Exception:
+            pass
 
     def eventFilter(self, watched, event):
         if event.type() in (QEvent.Enter, QEvent.MouseMove):
@@ -1293,14 +1331,11 @@ class DockAppButton(QPushButton):
         w_clean = check_id.lower()
         return (
             aid_clean in w_clean or w_clean in aid_clean or
-            ("terminal" in aid_clean and "terminal" in w_clean) or
-            ("files" in aid_clean and "files" in w_clean) or
+            ("files" in aid_clean and ("files" in w_clean or "nautilus" in w_clean or "thunar" in w_clean or "dolphin" in w_clean)) or
             ("nautilus" in aid_clean and "files" in w_clean) or
             ("settings" in aid_clean and "settings" in w_clean) or
             ("store" in aid_clean and "store" in w_clean) or
-            ("notepad" in aid_clean and "notepad" in w_clean) or
-            ("editor" in aid_clean and "editor" in w_clean) or
-            ("calculator" in aid_clean and "calculator" in w_clean)
+            ("calculator" in aid_clean and ("calculator" in w_clean or "calc" in w_clean))
         )
 
     def _show_window_preview(self):
@@ -1707,9 +1742,30 @@ class DockAppButton(QPushButton):
                     pass
 
                 # 3. In-process window manager containers
-                if hasattr(desktop, "window_manager"):
-                    desktop.window_manager.minimize_app(app_id)
+            def _toggle_maximize():
+                # 1. External/Wayland windows matching this dock button
+                try:
+                    from src.vitre_shell.services.external_windows import external_windows_service
+                    for w in external_windows_service.snapshot():
+                        aid = getattr(w, "app_id", "") or ""
+                        tit = getattr(w, "title", "") or ""
+                        if self._matches_app(aid) or self._matches_app(tit):
+                            try:
+                                if hasattr(w, "toggle_maximize"):
+                                    w.toggle_maximize()
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
 
+                # 2. In-process window manager containers
+                if hasattr(desktop, "window_manager") and desktop.window_manager:
+                    wins = desktop.window_manager.get_windows_for_app(app_id)
+                    for win in wins:
+                        if hasattr(win, "toggle_maximize"):
+                            win.toggle_maximize()
+
+            menu.add_action(_('Maximize / Restore'), _toggle_maximize, icon_name="window_maximize")
             menu.add_action(_('Minimize'), _minimize, icon_name="window_minimize")
             menu.add_action(
                 _('Close All') if self.instance_count > 1 else _('Close Window'),

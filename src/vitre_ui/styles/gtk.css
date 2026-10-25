@@ -1,0 +1,143 @@
+/* ==============================================================================
+   Artan Linux / Vitre Desktop - Unified GTK 3 & GTK 4 Theme Stylesheet (gtk.css)
+   Vitre Design System: Frosted Glass, 14px Radii, Neon Cyan Focus Glow
+   Supports dynamic theme compilation for Dark & Light modes
+   ============================================================================== */
+
+/* 1. Window Frame, Rounded Corners & Drop Shadows */
+window.csd,
+window.csd decoration {
+    border-radius: 14px 14px 14px 14px;
+    box-shadow: @SHADOW_WINDOW@;
+    border: 1px solid @BORDER_WINDOW@;
+    background-color: @BG_WINDOW@;
+    transition: border-color 0.18s ease-in-out, box-shadow 0.18s ease-in-out;
+}
+
+/* Focused Window: Vitre Cyan Neon Glow Border */
+window.csd:focus,
+window.csd:focus decoration,
+window.csd:active,
+window.csd:active decoration {
+    border: 1px solid @BORDER_FOCUS@;
+    box-shadow: @SHADOW_FOCUS@;
+}
+
+/* Backdrop / Unfocused Window */
+window.csd:backdrop,
+window.csd:backdrop decoration {
+    border: 1px solid @BORDER_BACKDROP@;
+    box-shadow: @SHADOW_BACKDROP@;
+}
+
+/* Maximized Window: No corners */
+window.maximized,
+window.maximized decoration {
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+}
+
+/* 2. HeaderBar / Titlebar: Vitre Frosted Header */
+headerbar {
+    min-height: 38px;
+    padding: 4px 8px;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    background: @BG_HEADER@;
+    border-bottom: 1px solid @BORDER_HEADER@;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+headerbar:backdrop {
+    background: @BG_HEADER_BACKDROP@;
+    border-bottom: 1px solid @BORDER_BACKDROP@;
+    box-shadow: none;
+}
+
+headerbar .title {
+    font-family: 'Inter', -apple-system, sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    color: @TEXT_TITLE@;
+}
+
+headerbar .subtitle {
+    font-family: 'Inter', -apple-system, sans-serif;
+    font-size: 11px;
+    color: @TEXT_SUBTITLE@;
+}
+
+/* 3. Window Control Buttons (—, □, ✕) - Compatible with GTK 3 & GTK 4 */
+headerbar windowcontrols button,
+headerbar button.titlebutton,
+windowcontrols button {
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+    margin: 2px 3px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: @CTRL_BTN_COLOR@;
+    transition: all 0.15s ease-in-out;
+}
+
+headerbar windowcontrols button:hover,
+headerbar button.titlebutton:hover,
+windowcontrols button:hover {
+    background: @CTRL_BTN_HOVER_BG@;
+    border-color: @BORDER_WINDOW@;
+    color: @TEXT_TITLE@;
+}
+
+headerbar windowcontrols button.close:hover,
+headerbar button.titlebutton.close:hover,
+windowcontrols button.close:hover {
+    background: #ef4444;
+    border-color: #dc2626;
+    color: #ffffff;
+}
+
+headerbar windowcontrols button:active,
+headerbar button.titlebutton:active,
+windowcontrols button:active {
+    background: @CTRL_BTN_ACTIVE_BG@;
+}
+
+/* 4. Vitre Controls: Buttons, Entries, Scrollbars */
+button {
+    border-radius: 6px;
+    font-family: 'Inter', sans-serif;
+    font-weight: 500;
+    transition: all 0.15s ease;
+}
+
+entry {
+    border-radius: 6px;
+    padding: 6px 10px;
+    border: 1px solid @ENTRY_BORDER@;
+    background-color: @ENTRY_BG@;
+    color: @ENTRY_TEXT@;
+    caret-color: @ENTRY_CARET@;
+}
+
+entry:focus {
+    border-color: @ENTRY_CARET@;
+    box-shadow: 0 0 0 1px @ENTRY_CARET@;
+}
+
+scrollbar {
+    background-color: transparent;
+}
+
+scrollbar slider {
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: @SCROLLBAR_SLIDER@;
+}
+
+scrollbar slider:hover {
+    background-color: @SCROLLBAR_SLIDER_HOVER@;
+}

@@ -11,8 +11,8 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout
 from ..core.constants import CalcMode
 from ..core.calc_engine import CalcEngine
 from ..controllers.calc_controller import CalculatorController
-from ..widgets.display import CalculatorDisplayWidget
-from ..widgets.keypad import CalculatorKeypad
+from ..layouts.display import CalculatorDisplayWidget
+from ..layouts.keypad import CalculatorKeypad
 
 
 class StandardCalculatorView(QWidget):

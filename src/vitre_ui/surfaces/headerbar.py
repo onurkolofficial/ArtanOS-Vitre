@@ -204,7 +204,8 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
             self.center_layout.addWidget(widget)
 
     def setup_tabbed_header(self, tab_bar_widget: QWidget):
-        """Attaches a tab bar into the center slot."""
+        """Attaches a tab bar into the center slot and hides title label for tabbed UI."""
+        self.set_title_visible(False)
         self.set_center_widget(tab_bar_widget)
 
     def add_action_widget(self, widget: QWidget):
@@ -321,3 +322,6 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
     def closeEvent(self, event):
         VitreTheme.unsubscribe(self.apply_palette)
         super().closeEvent(event)
+
+
+__all__ = ["VitreHeaderBar"]

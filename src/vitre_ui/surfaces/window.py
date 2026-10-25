@@ -215,12 +215,15 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
             pass
 
     def apply_palette(self, palette: VitrePalette):
-        """Applies theme palette to header bar, tab widget, and triggers backdrop repaint."""
+        """Applies theme palette to header bar, tab widget, content widget, and triggers backdrop repaint."""
         self._palette = palette
         if hasattr(self, "header_bar") and self.header_bar:
             self.header_bar.apply_palette(palette)
         if getattr(self, "tab_widget", None):
             self.tab_widget.tab_bar.apply_palette(palette)
+        if hasattr(self, "_content_widget") and self._content_widget:
+            if hasattr(self._content_widget, "apply_palette"):
+                self._content_widget.apply_palette(palette)
         if hasattr(self, "_frosted_repaint"):
             self._frosted_repaint(full=True)
 
@@ -254,3 +257,6 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
             self.breakpoint_changed.emit(old_bp.value, new_bp.value)
         except Exception:
             pass
+
+
+__all__ = ["VitreWindow"]

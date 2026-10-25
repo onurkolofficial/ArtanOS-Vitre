@@ -19,6 +19,9 @@ static void view_handle_commit(struct wl_listener *listener, void *data) {
 		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
 		wlr_xdg_surface_schedule_configure(xdg_surface);
 	}
+	if (view->ssd.enabled) {
+		view_ssd_update(view);
+	}
 	view_resolve_scene_buffer(view);
 
 	/* F3: per-app frame budget — track commit timing. */
@@ -49,6 +52,9 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	wlr_log(WLR_DEBUG, "Arvit: view mapped (%s)",
 		view->xdg_toplevel->app_id ?
 		view->xdg_toplevel->app_id : "?");
+	if (view_wants_ssd(view)) {
+		view_ssd_init(view);
+	}
 	if (view->xdg_toplevel->requested.fullscreen ||
 			view->xdg_toplevel->requested.maximized) {
 		size_view_to_output(view);
@@ -88,6 +94,9 @@ static void view_handle_unmap(struct wl_listener *listener, void *data) {
 	if (view->anim.type == ARVIT_ANIM_CLOSE && view->anim.unmap_deferred) {
 		wlr_log(WLR_DEBUG, "Arvit: close anim running, deferring unmap");
 		return;
+	}
+	if (view->ssd.enabled) {
+		view_ssd_destroy(view);
 	}
 	view->mapped = false;
 	wlr_log(WLR_DEBUG, "Arvit: view unmapped");
@@ -133,10 +142,13 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 
 void begin_interactive(struct arvit_view *view,
 		enum arvit_cursor_mode mode, uint32_t edges) {
+	if (!view || !view->mapped) {
+		return;
+	}
 	struct arvit_server *server = view->server;
 	struct wlr_surface *focused_surface =
 		server->seat->pointer_state.focused_surface;
-	if (!focused_surface ||
+	if (focused_surface &&
 			wlr_surface_get_root_surface(focused_surface) != view_surface(view)) {
 		return;
 	}
@@ -204,6 +216,16 @@ static void xdg_toplevel_request_minimize(struct wl_listener *listener,
 	view_set_minimized(view, true);
 }
 
+static void xdg_toplevel_set_title(struct wl_listener *listener,
+		void *data) {
+	struct arvit_view *view =
+		wl_container_of(listener, view, set_title);
+	(void)data;
+	if (view->ssd.enabled) {
+		view_ssd_update(view);
+	}
+}
+
 static void xdg_toplevel_request_maximize(struct wl_listener *listener,
 		void *data) {
 	struct arvit_view *view =
@@ -227,8 +249,20 @@ static void xdg_toplevel_request_fullscreen(struct wl_listener *listener,
 		/* Fullscreen deliberately ignores the work area: a
 		 * fullscreen surface covers panels, matching the
 		 * xdg-shell contract. */
+		if (view->ssd.enabled && view->ssd.tree) {
+			wlr_scene_node_set_enabled(&view->ssd.tree->node, false);
+		}
+		if (view->content_tree) {
+			wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
+		}
 		size_view_to_output(view);
 	} else {
+		if (view->ssd.enabled && view->ssd.tree) {
+			wlr_scene_node_set_enabled(&view->ssd.tree->node, true);
+		}
+		if (view->content_tree) {
+			wlr_scene_node_set_position(&view->content_tree->node, 0, ARVIT_SSD_TITLEBAR_H);
+		}
 		/* Returning from fullscreen must land on the geometry the
 		 * window had before, not an arbitrary client-chosen one. */
 		if (view->has_saved_geometry) {
@@ -284,8 +318,16 @@ void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	struct wlr_scene_tree *target_parent = (is_preview && server->layer_top)
 		? server->layer_top
 		: (server->views_tree ? server->views_tree : &server->scene->tree);
-	view->tree = wlr_scene_xdg_surface_create(target_parent, xdg_surface);
-	xdg_surface->data = view->tree;
+
+	if (view_wants_ssd(view)) {
+		view->tree = wlr_scene_tree_create(target_parent);
+		view->content_tree = wlr_scene_xdg_surface_create(view->tree, xdg_surface);
+		xdg_surface->data = view->content_tree;
+	} else {
+		view->tree = wlr_scene_xdg_surface_create(target_parent, xdg_surface);
+		view->content_tree = NULL;
+		xdg_surface->data = view->tree;
+	}
 
 	wlr_fractional_scale_v1_notify_scale(xdg_surface->surface,
 		arvit_output_scale());
@@ -312,6 +354,9 @@ view->request_maximize.notify = xdg_toplevel_request_maximize;
 	view->request_minimize.notify = xdg_toplevel_request_minimize;
 	wl_signal_add(&xdg_toplevel->events.request_minimize,
 			&view->request_minimize);
+	view->set_title.notify = xdg_toplevel_set_title;
+	wl_signal_add(&xdg_toplevel->events.set_title,
+			&view->set_title);
 
 	wl_list_insert(&server->views, &view->link);
 }

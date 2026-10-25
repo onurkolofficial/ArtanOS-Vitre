@@ -31,6 +31,7 @@ $WslProjectRoot = $ProjectRoot.Replace("\", "/").Replace("C:", "/mnt/c").Replace
 Write-Host "-> Dağıtım: $Distro" -ForegroundColor Gray
 Write-Host "-> Proje Dizini (WSL): $WslProjectRoot" -ForegroundColor Gray
 Write-Host "-> Nested Vitre oturumu başlatılıyor..." -ForegroundColor Green
+Write-Host "-> 💡 İpucu: Windows Alt+Tab'ı yakaladığı için Vitre pencere menüsünü 'Ctrl+Tab' veya 'F6' ile kontrol edebilirsiniz." -ForegroundColor Cyan
 Write-Host "-> (Sonlandırmak için oturum penceresini kapatın veya Ctrl+C yapın)`n" -ForegroundColor Yellow
 
 # Ensure LF line endings on the runner scripts in case git modified them

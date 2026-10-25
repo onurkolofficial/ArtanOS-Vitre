@@ -131,5 +131,4 @@ class VitreCard(QFrame, VitreElementMixin):
         painter.drawPath(path)
 
 
-# Alias
-VitreCard = VitreCard
+__all__ = ["VitreCard"]

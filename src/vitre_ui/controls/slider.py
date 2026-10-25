@@ -270,5 +270,4 @@ class VitreSlider(QSlider, VitreElementMixin):
         painter.end()
 
 
-# Aliases for convenience
-VitreSlider = VitreSlider
+__all__ = ["VitreSlider"]

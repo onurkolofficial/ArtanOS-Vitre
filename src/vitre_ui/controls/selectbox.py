@@ -557,5 +557,12 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
 
 # Aliases for drop-in compatibility across the entire workspace
 VitreDropDown = VitreSelectBox
-VitreSelectBox = VitreSelectBox
 VitreComboBox = VitreSelectBox
+
+__all__ = [
+    "VitreSelectBox",
+    "VitreDropDown",
+    "VitreComboBox",
+    "VitreDropDownView",
+    "VitreComboDelegate",
+]

@@ -71,13 +71,12 @@ src/vitre_<uygulama_adi>/
 ├── views/                    # [Ekranlar & Sayfalar] (QStackedWidget/Sekme içerikleri)
 │   ├── __init__.py
 │   ├── main_view.py          # Uygulamanın birincil/ana ekran görünümü
-│   └── settings_view.py      # İsteğe bağlı ikincil görünüm veya ayarlar ekranı
+│   └── settings_view.py      # Uygulama içi (inline) ayarlar ve hakkında ekranı
 │
-├── widgets/                  # [Bileşen Parçaları] (Sayfalara yerleşen modüler araçlar)
+├── layouts/                  # [Özelleşmiş Uygulama Layout ve Bileşenleri] (Editör, araç çubuğu, arama paneli, kadran vb.)
 │   ├── __init__.py
-│   ├── header_widget.py      # Özel araç/durum çubuğu parçaları
-│   ├── sidebar_widget.py     # Yan panel / gezinme çekmecesi
-│   └── content_card.py       # Yeniden kullanılabilir kart veya liste öğesi
+│   ├── toolbar.py            # Uygulamaya özel araç çubukları
+│   └── find_replace.py       # Arama/değiştirme ve önizleyici panelleri
 │
 ├── controllers/              # [Orkestrasyon] (View ile Core/Data arasındaki köprü)
 │   ├── __init__.py
@@ -108,7 +107,25 @@ src/vitre_<uygulama_adi>/
 
 ---
 
-## 4. Arvit Bileştiricisi ile Etkileşim
+## 4. Uygulama İçi (Inline) Ayarlar ve Bağımsız Tema Mimarisi
+
+ArtanOS Vitre uygulamalarında ayarlar ve hakkında pencereleri ayrı bir modal açılır pencere (dialog) olarak **açılmaz**. Bunun yerine uygulama penceresi içinde akıcı bir şekilde değişen **inline görünüm** (`views/settings_view.py`) standardı uygulanır:
+
+- **Akrilik Bütünlük ve Kullanıcı Deneyimi**:
+  Modal pencereler odak kaybına, pencere kirliliğine ve Wayland üzerinde katmanlama karmaşasına yol açar. Inline ayarlar ise pencere yapısını bozmadan `QStackedWidget` veya sayfa geçişi ile doğrudan ana pencere içinde açılır ve "← Geri" butonu ile ana ekrana pürüzsüzce döner.
+- **Sistemden Bağımsız Tema Seçimi (`appearance.theme_override`)**:
+  Her uygulama `AppSettings` üzerinde `"appearance.theme_override"` anahtarı ile kullanıcının tercihini saklar:
+  - `"system"`: Masaüstü ortamının genel temasını (`VitreTheme.current()`) anlık olarak takip eder.
+  - `"dark"`: Sistem aydınlık olsa dahi uygulamayı kalıcı olarak koyu temada tutar.
+  - `"light"`: Sistem koyu olsa dahi uygulamayı kalıcı olarak aydınlık temada tutar.
+- **Standart "Hakkında" (About) Bölümü**:
+  Her uygulamanın ayarlar ekranında yerel `VitreCard` içinde vektör uygulama ikonu, sürüm bilgisi (`v1.x.x · Vitre Edition`), açıklama, geliştirici bilgisi ve lisans yer alır.
+- **Standart Kısayol**:
+  Kullanıcı klavyeden `Ctrl+,` tuşladığında ayarlar ekranı açılır/kapanır; `Esc` tuşu ile doğrudan çalışma alanına dönülür.
+
+---
+
+## 5. Arvit Bileştiricisi ile Etkileşim
 
 - **Bulanıklık ve Saydamlık**:
   `VitreWindow.show()` çağrıldığında, `enable_window_blur()` mekanizması üzerinden Arvit bileştiricisine pencerenin XID / Wayland surface bilgisi iletilir. Bileştirici, pencere geometrisinin arkasında kalan masaüstünü çift geçişli Gauss bulanıklığı ve hafif gürültü katmanıyla işler.
@@ -117,7 +134,7 @@ src/vitre_<uygulama_adi>/
 
 ---
 
-## 5. Sonraki Adımlar
+## 6. Sonraki Adımlar
 
 - Yaşam döngüsü durum makinesi ve kancaları için [Uygulama Yaşam Döngüsü Kılavuzu](APPLICATION_LIFECYCLE.tr.md)'na bakın.
 - Kullanılabilir arayüz bileşenleri için [Bileşen Kataloğu](WIDGET_CATALOG.tr.md)'nu inceleyin.

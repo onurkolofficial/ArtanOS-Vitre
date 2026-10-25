@@ -46,12 +46,12 @@ from src.vitre_shell.widgets import (  # noqa: E402
 )
 from src.vitre_shell.core.blur import SharedBlurProvider  # noqa: E402
 from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContainer, WindowState  # noqa: E402
-from src.vitre_ui import VitrePanel, VitreMenu  # noqa: E402
+from src.vitre_ui import VitrePanel, VitreMenu, VitreOSD  # noqa: E402
 from src.vitre_shell.views.lock_screen import LockScreenOverlay  # noqa: E402
 from src.vitre_shell.services.session import session_service  # noqa: E402
 from src.vitre_shell.services.cursor_service import cursor_service, install_global_cursor_filter  # noqa: E402
 from src.vitre_shell.core.event_bus import bus  # noqa: E402
-from src.vitre_shell.views.window_switcher import AltTabSwitcherOverlay  # noqa: E402
+from src.vitre_ui import VitreWindowSwitcher, AltTabSwitcherOverlay  # noqa: E402
 from src.vitre_shell.services.external_windows import (  # noqa: E402
     OVERLAY_OFF, OVERLAY_MENU, OVERLAY_PEEK,
 )
@@ -213,7 +213,7 @@ class Desktop(QWidget):
         self.blur_overlay = FullscreenBlurOverlay(theme, self)
         self.blur_overlay.hide()
         self.notif_stack = NotificationStack(bridge, theme, self)
-        self.osd = OSD(theme, self)
+        self.osd = VitreOSD(theme, self)
         self.tray_flyout = SystemTrayFlyout(bridge, theme, self)
         self.quick_settings = QuickSettingsFlyout(bridge, theme, self)
         self.calendar = CalendarFlyout(theme, self)
@@ -256,7 +256,7 @@ class Desktop(QWidget):
         self.window_manager.workspace_changed.connect(self._on_workspace_changed_by_wm)
 
         # 4c. Alt+Tab Window Switcher Overlay & Global Event Filter
-        self.window_switcher = AltTabSwitcherOverlay(self.theme, self.window_manager, self)
+        self.window_switcher = VitreWindowSwitcher(self.theme, self.window_manager, self)
         self._alt_tab_filter = AltTabEventFilter(self)
         QApplication.instance().installEventFilter(self._alt_tab_filter)
 
@@ -358,6 +358,11 @@ class Desktop(QWidget):
         bus.on("hdr_changed", self._on_hdr_changed)
         bus.on("blur_intensity_changed", self._on_blur_intensity_changed)
         bus.on("blur_enabled_changed", self._on_blur_enabled_changed)
+        bus.on("theme_changed", self._on_bus_theme_changed)
+        config.subscribe(self._on_config_changed)
+        self._config_poll_timer = QTimer(self)
+        self._config_poll_timer.timeout.connect(self._poll_config_changes)
+        self._config_poll_timer.start(1500)
         bus.on("mail_notification_open", lambda d=None: self.bridge.launch_app("vitre-mail"))
         bus.on("open_app_requested", lambda aid: self.bridge.launch_app(aid) if (hasattr(self, "bridge") and self.bridge) else None)
 
@@ -597,6 +602,11 @@ class Desktop(QWidget):
                 self.window_manager.update_theme(self.theme)
             self._update_blurred_backdrop()
             self._force_repaint_all()
+            try:
+                from src.vitre_shell.services.theme_sync import sync_system_theme
+                sync_system_theme(str(value).lower())
+            except Exception:
+                pass
         elif key_path.startswith("theme."):
             self.theme.__init__(self.theme.config)
             self.theme.apply(QApplication.instance())
@@ -1652,9 +1662,13 @@ class Desktop(QWidget):
                 self.blur_overlay.update()
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.update_theme(self.theme)
+        if hasattr(self, "window_switcher") and self.window_switcher:
+            self.window_switcher.update_theme(self.theme)
         try:
             from src.vitre_shell.core.event_bus import bus
             bus.emit("theme_changed", self.theme)
+            from src.vitre_shell.services.theme_sync import sync_system_theme
+            sync_system_theme(getattr(self.theme, "mode", "dark"))
         except Exception:
             pass
         self.update()
@@ -1878,6 +1892,8 @@ class Desktop(QWidget):
 
         # External applications launched via desktop bridge
         try:
+            if hasattr(self, "_orig_bridge_launch") and self._orig_bridge_launch:
+                return bool(self._orig_bridge_launch(app_id_or_exec))
             if hasattr(self, "bridge") and self.bridge:
                 return bool(self.bridge.launch_app(app_id_or_exec))
         except Exception:
@@ -1901,14 +1917,11 @@ class Desktop(QWidget):
             )))
             cand_clean = cand.replace(".desktop", "").replace("org.gnome.", "")
             if (wl_clean in cand_clean or cand_clean.split(" ")[0] in wl_clean or
-                ("terminal" in wl_clean and "terminal" in cand_clean) or
                 ("files" in wl_clean and "files" in cand_clean) or
                 ("settings" in wl_clean and "settings" in cand_clean) or
                 ("store" in wl_clean and "store" in cand_clean) or
                 ("calculator" in wl_clean and "calculator" in cand_clean) or
                 ("debinstaller" in wl_clean and "debinstaller" in cand_clean) or
-                ("notepad" in wl_clean and "notepad" in cand_clean) or
-                ("editor" in wl_clean and "editor" in cand_clean) or
                 ("sysman" in wl_clean and "sysman" in cand_clean)):
                 out.append(w)
         return out
@@ -2311,7 +2324,6 @@ class Desktop(QWidget):
             for win_app_id, win_count in counts.items():
                 w_clean = win_app_id.lower()
                 if (aid_clean in w_clean or w_clean in aid_clean or
-                    ("terminal" in aid_clean and "terminal" in w_clean) or
                     ("files" in aid_clean and "files" in w_clean) or
                     ("nautilus" in aid_clean and "files" in w_clean) or
                     ("settings" in aid_clean and "settings" in w_clean) or
@@ -2611,6 +2623,16 @@ class Desktop(QWidget):
         self._blur_last_intensity = None
         self._update_blurred_backdrop()
         self._force_repaint_all()
+
+    def _poll_config_changes(self):
+        try:
+            config.check_for_external_changes()
+        except Exception:
+            pass
+
+    def _on_bus_theme_changed(self, mode: Any):
+        mode_str = getattr(mode, "mode", mode)
+        self._on_config_changed("theme.mode", str(mode_str).lower())
 
     def _on_lock_screen_unlocked(self, username: str):
         logger.info(f"Lock screen unlocked for {username}")

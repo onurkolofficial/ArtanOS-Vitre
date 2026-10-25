@@ -68,6 +68,13 @@ from src.vitre_ui.surfaces import (
     VitreDesktopSurface,
     VitreDesktopShortcut,
     VitreRubberBand,
+    VitreWindowSwitcher,
+    VitreAltTabSwitcher,
+    VitreAltTabCard,
+    VitreAltTabEmptyState,
+    AltTabSwitcherOverlay,
+    AltTabCardWidget,
+    AltTabEmptyStateWidget,
 )
 
 # Controls Subsystem
@@ -104,6 +111,10 @@ from src.vitre_ui.controls import (
     VitreNotificationBadgeButton,
     VitreClockWidget,
     ClockWidget,
+    VitreSpinBox,
+    VitreDoubleSpinBox,
+    VitreTableWidget,
+    VitreBanner,
 )
 
 # Dialogs Subsystem
@@ -114,7 +125,11 @@ from src.vitre_ui.dialogs import (
     VitreFontDialog,
     VitreDialogTitleBar,
     VitreAlert,
+    VitreMessageBox,
     VitrePopup,
+    VitreOSD,
+    VitreLevelBar,
+    OSD,
     VitreCalendarFlyout,
     CalendarFlyout,
     CALENDAR_MONTHS,
@@ -208,6 +223,13 @@ __all__ = [
     "VitreDesktopSurface",
     "VitreDesktopShortcut",
     "VitreRubberBand",
+    "VitreWindowSwitcher",
+    "VitreAltTabSwitcher",
+    "VitreAltTabCard",
+    "VitreAltTabEmptyState",
+    "AltTabSwitcherOverlay",
+    "AltTabCardWidget",
+    "AltTabEmptyStateWidget",
 
     # Interactive Controls
     "VitreButton",
@@ -242,6 +264,10 @@ __all__ = [
     "VitreNotificationBadgeButton",
     "VitreClockWidget",
     "ClockWidget",
+    "VitreSpinBox",
+    "VitreDoubleSpinBox",
+    "VitreTableWidget",
+    "VitreBanner",
 
     # Dialogs & Overlays
     "VitreDialog",
@@ -250,7 +276,11 @@ __all__ = [
     "VitreFontDialog",
     "VitreDialogTitleBar",
     "VitreAlert",
+    "VitreMessageBox",
     "VitrePopup",
+    "VitreOSD",
+    "VitreLevelBar",
+    "OSD",
     "VitreCalendarFlyout",
     "CalendarFlyout",
     "CALENDAR_MONTHS",

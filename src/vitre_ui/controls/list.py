@@ -559,6 +559,4 @@ class VitreList(QFrame, VitreElementMixin):
                 w.apply_palette(self._palette)
 
 
-# Backward compatibility and standard naming aliases
-VitreList = VitreList
-VitreListItem = VitreListItem
+__all__ = ["VitreList", "VitreListItem"]

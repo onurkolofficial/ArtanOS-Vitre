@@ -285,9 +285,10 @@ class VitreDialog(QDialog, VitreElementMixin):
         super().mousePressEvent(event)
 
     def showEvent(self, event):
-        super().showEvent(event)
         if not getattr(self, "_initial_positioned", False):
             self._initial_positioned = True
+            if self.height() <= 40:
+                self.adjustSize()
             p = self.parentWidget()
             if self._parent_container:
                 cg = self._parent_container.geometry()
@@ -298,6 +299,7 @@ class VitreDialog(QDialog, VitreElementMixin):
                 cx = (p.width() - self.width()) // 2
                 cy = (p.height() - self.height()) // 2
                 self.move(max(10, cx), max(40, cy))
+        super().showEvent(event)
         self.raise_()
         if hasattr(self, "activateWindow"):
             self.activateWindow()
@@ -1511,24 +1513,12 @@ class VitreFontDialog(VitreDialog):
         return initial or QFont(), False
 
 
-# Standard Vitre UI Component Aliases
-VitreDialog = VitreDialog
-VitreFileDialog = VitreFileDialog
-VitreColorDialog = VitreColorDialog
-VitreFontDialog = VitreFontDialog
-VitreDialogTitleBar = VitreDialogTitleBar
-
 __all__ = [
     "VitreDialog",
     "VitreFileDialog",
     "VitreColorDialog",
     "VitreFontDialog",
     "VitreDialogTitleBar",
-    "VitreDialog",
-    "VitreFileDialog",
-    "VitreColorDialog",
-    "VitreFontDialog",
-    "VitreDialogTitleBar"
 ]
 
 

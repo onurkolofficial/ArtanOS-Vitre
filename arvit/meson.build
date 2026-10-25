@@ -105,7 +105,10 @@ config_h = configure_file(
   configuration : conf,
 )
 
-arvit_deps = [wlroots, wayland_server, xkbcommon, math]
+cairo = dependency('cairo')
+pangocairo = dependency('pangocairo')
+
+arvit_deps = [wlroots, wayland_server, xkbcommon, math, cairo, pangocairo]
 if have_xwayland
   arvit_deps += [xcb, xcb_icccm]
 endif

@@ -1892,20 +1892,30 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         exec_cmd = path.stem
         name_generic = None
         name_localized = None
-        curr_lang = (get_current_language() or "en").split("_")[0].split("-")[0].lower()
+        raw_lang = (get_current_language() or "en").lower()
+        curr_lang = raw_lang.split("_")[0].split("-")[0]
 
         try:
             content = path.read_text(encoding="utf-8", errors="ignore")
+            in_desktop_entry = False
             for line in content.splitlines():
                 line = line.strip()
-                if line.startswith(f"Name[{curr_lang}]="):
+                if line.startswith("["):
+                    # Only parse entries in the primary [Desktop Entry] section
+                    # Sub-actions like [Desktop Action new-private-window] must not overwrite the main app
+                    in_desktop_entry = (line.lower() == "[desktop entry]")
+                    continue
+                if not in_desktop_entry:
+                    continue
+                if line.startswith(f"Name[{raw_lang}]=") or line.startswith(f"Name[{curr_lang}]="):
                     name_localized = line.split("=", 1)[1].strip()
                 elif line.startswith("Name=") and not line.startswith("Name["):
                     name_generic = line.split("=", 1)[1].strip()
                 elif line.startswith("Icon="):
                     icon = line.split("=", 1)[1].strip()
                 elif line.startswith("Exec="):
-                    exec_cmd = line.split("=", 1)[1].strip()
+                    raw_exec = line.split("=", 1)[1].strip()
+                    exec_cmd = re.sub(r"%[a-zA-Z]", "", raw_exec).strip()
         except Exception:
             pass
 

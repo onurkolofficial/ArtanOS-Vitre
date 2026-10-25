@@ -897,11 +897,7 @@ class VitrePanel(VitreSurface):
             self.bridge.set_volume(new)
 
 
-# Backward compatibility alias
-VitrePanel = VitrePanel
-
 __all__ = [
-    "VitrePanel",
     "VitrePanel",
     "DockContainer",
     "DockScrollArea",

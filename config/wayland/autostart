@@ -3,8 +3,52 @@
 # Runs inside the active Wayland compositor (Arvit / wayfire / sway / weston) or X11 session.
 
 export XDG_CURRENT_DESKTOP=Vitre
-export XDG_SESSION_DESKTOP=Vitre
-export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+unset QT_WAYLAND_DISABLE_WINDOWDECORATION
+export QT_WAYLAND_DECORATION="${QT_WAYLAND_DECORATION:-adwaita}"
+export QT_USE_PORTAL=1
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-qt6ct}"
+export QT_STYLE_OVERRIDE="Fusion"
+export GTK_USE_PORTAL=1
+
+# Ensure ~/.config/xdg-desktop-portal configuration exists for the Vitre session
+_portal_cfg_dir="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal"
+mkdir -p "$_portal_cfg_dir" 2>/dev/null || true
+if [ ! -f "$_portal_cfg_dir/vitre-portals.conf" ]; then
+  cat <<'EOF' > "$_portal_cfg_dir/vitre-portals.conf"
+[preferred]
+default=gtk;wlr
+org.freedesktop.impl.portal.FileChooser=gtk
+org.freedesktop.impl.portal.AppChooser=gtk
+EOF
+fi
+if [ ! -f "$_portal_cfg_dir/portals.conf" ]; then
+  cp "$_portal_cfg_dir/vitre-portals.conf" "$_portal_cfg_dir/portals.conf" 2>/dev/null || true
+fi
+
+# Ensure Qt6 & GTK Vitre Dark styling exists for external apps
+_qt6ct_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/qt6ct"
+if [ ! -f "$_qt6ct_cfg/qt6ct.conf" ]; then
+  mkdir -p "$_qt6ct_cfg/colors" 2>/dev/null || true
+  if [ -d "/etc/xdg/qt6ct" ]; then
+    cp -r /etc/xdg/qt6ct/* "$_qt6ct_cfg/" 2>/dev/null || true
+  fi
+fi
+
+# Apply systemwide gsettings for dark mode
+gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null || true
+gsettings set org.gnome.desktop.interface icon-theme 'papirus-dark' 2>/dev/null || true
+gsettings set org.gnome.desktop.interface font-name 'Inter 10' 2>/dev/null || true
+
+
+# Synchronize Wayland & Vitre variables to D-Bus and systemd user session
+if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+  dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XCURSOR_THEME XCURSOR_SIZE QT_USE_PORTAL QT_QPA_PLATFORMTHEME 2>/dev/null || true
+fi
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XCURSOR_THEME XCURSOR_SIZE QT_USE_PORTAL QT_QPA_PLATFORMTHEME 2>/dev/null || true
+  systemctl --user start xdg-desktop-portal 2>/dev/null || true
+fi
 
 # Resolve Artan / Vitre root directory
 if [ -d "/usr/lib/artan" ]; then
@@ -17,6 +61,7 @@ else
 fi
 
 export PYTHONPATH="$ARTAN_ROOT:$PYTHONPATH"
+
 
 if [ -n "$WAYLAND_DISPLAY" ]; then
   export QT_QPA_PLATFORM="wayland;xcb"
@@ -103,9 +148,9 @@ if [ -z "$WP_IMG" ] || [ ! -f "$WP_IMG" ]; then
 fi
 
 # Cursor Theme Environment Safeguards
-[ -z "$XCURSOR_THEME" ] && export XCURSOR_THEME="vitre_dark_24"
+[ -z "$XCURSOR_THEME" ] && export XCURSOR_THEME="vitre_white_glass_24"
 [ -z "$XCURSOR_SIZE" ] && export XCURSOR_SIZE="24"
-[ -z "$XCURSOR_PATH" ] && export XCURSOR_PATH="${HOME}/.local/share/icons:/usr/share/icons"
+[ -z "$XCURSOR_PATH" ] && export XCURSOR_PATH="${HOME}/.local/share/icons:${HOME}/.icons:/usr/share/icons"
 
 if [ -n "$WP_IMG" ] && [ -f "$WP_IMG" ] && command -v swaybg >/dev/null 2>&1; then
   if ! pgrep -x swaybg >/dev/null 2>&1; then

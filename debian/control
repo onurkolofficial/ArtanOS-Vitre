@@ -23,7 +23,9 @@ Depends: ${misc:Depends}, ${python3:Depends},
  brightnessctl,
  fonts-inter | fonts-dejavu,
  adwaita-icon-theme | papirus-icon-theme,
- alsa-utils
+ alsa-utils,
+ xdg-desktop-portal,
+ xdg-desktop-portal-gtk
 Description: Vitre Desktop Environment (PySide6 Shell) for Artan Linux
  A modern, modular, and lightweight Wayland-based desktop environment
  with a native PySide6 shell for the Debian-based Artan Linux distribution.

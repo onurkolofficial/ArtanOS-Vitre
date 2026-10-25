@@ -21,7 +21,7 @@ from src.vitre_terminal.icon_helper import IconHelper
 from src.vitre_shell.core.blur import SharedBlurProvider, enable_window_blur, disable_window_blur
 from src.vitre_settings.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config as shell_config
-from src.vitre_ui.controls.dropdown import VitreDropDown
+from src.vitre_ui import VitreDropDown
 from src.vitre_ui.controls.slider import VitreSlider
 from src.vitre_locales import _, subscribe, unsubscribe
 

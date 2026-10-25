@@ -167,5 +167,7 @@ class VitreRadioButton(QRadioButton, VitreElementMixin):
             painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
 
 
-# Alias
-VitreRadioButton = VitreRadioButton
+# Aliases
+VitreRadio = VitreRadioButton
+
+__all__ = ["VitreRadioButton", "VitreRadio"]

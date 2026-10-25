@@ -1,0 +1,219 @@
+/* ==============================================================================
+   Artan Linux / Vitre Desktop - Global Qt Stylesheet (qt.qss)
+   Applied automatically to all external Qt applications via qt6ct
+   Theme-adaptive: dynamically styles widgets for Dark & Light modes
+   ============================================================================== */
+
+/* Typography & Base */
+QWidget {
+    font-family: 'Inter', -apple-system, sans-serif;
+    font-size: 13px;
+    color: palette(window-text);
+}
+
+/* Window / Dialog Background */
+QMainWindow, QDialog {
+    background-color: palette(window);
+}
+
+/* Tooltips */
+QToolTip {
+    background-color: palette(window);
+    color: palette(window-text);
+    border: 1px solid palette(midlight);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 11px;
+}
+
+/* Menu Bar (FeatherNotes, Editors, etc.) */
+QMenuBar {
+    background-color: palette(window);
+    color: palette(window-text);
+    border-bottom: 1px solid palette(midlight);
+    padding: 2px 4px;
+}
+
+QMenuBar::item {
+    background: transparent;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+QMenuBar::item:selected {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+
+/* Context Menus / Dropdowns */
+QMenu {
+    background-color: palette(window);
+    color: palette(window-text);
+    border: 1px solid palette(midlight);
+    border-radius: 8px;
+    padding: 4px;
+}
+
+QMenu::item {
+    background: transparent;
+    padding: 6px 20px 6px 12px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: palette(midlight);
+    margin: 4px 6px;
+}
+
+/* Push Buttons */
+QPushButton {
+    background-color: palette(button);
+    color: palette(button-text);
+    border: 1px solid palette(midlight);
+    border-radius: 6px;
+    padding: 5px 14px;
+    min-height: 20px;
+    font-weight: 500;
+}
+
+QPushButton:hover {
+    border-color: palette(highlight);
+    background-color: palette(midlight);
+}
+
+QPushButton:pressed {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+}
+
+QPushButton:disabled {
+    color: palette(disabled, button-text);
+    background-color: palette(disabled, button);
+    border-color: transparent;
+}
+
+/* Text Inputs */
+QLineEdit, QTextEdit, QPlainTextEdit {
+    background-color: palette(base);
+    color: palette(text);
+    border: 1px solid palette(midlight);
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {
+    border: 1px solid palette(highlight);
+}
+
+/* Tab Bar */
+QTabWidget::pane {
+    border: 1px solid palette(midlight);
+    border-radius: 6px;
+    top: -1px;
+    background-color: palette(window);
+}
+
+QTabBar::tab {
+    background-color: transparent;
+    color: palette(window-text);
+    padding: 6px 14px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    margin-right: 2px;
+}
+
+QTabBar::tab:selected {
+    background-color: palette(window);
+    border: 1px solid palette(midlight);
+    border-bottom: 2px solid palette(highlight);
+    color: palette(highlight);
+    font-weight: 600;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: palette(midlight);
+}
+
+/* Scrollbars */
+QScrollBar:vertical {
+    border: none;
+    background-color: transparent;
+    width: 8px;
+    margin: 0px;
+}
+
+QScrollBar::handle:vertical {
+    background-color: palette(midlight);
+    border-radius: 4px;
+    min-height: 24px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: palette(highlight);
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    border: none;
+    background-color: transparent;
+    height: 8px;
+    margin: 0px;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: palette(midlight);
+    border-radius: 4px;
+    min-width: 24px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background-color: palette(highlight);
+}
+
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+
+/* Sliders */
+QSlider::groove:horizontal {
+    height: 4px;
+    background-color: palette(midlight);
+    border-radius: 2px;
+}
+
+QSlider::sub-page:horizontal {
+    background-color: palette(highlight);
+    border-radius: 2px;
+}
+
+QSlider::handle:horizontal {
+    background-color: #ffffff;
+    border: 1px solid palette(highlight);
+    width: 14px;
+    margin-top: -5px;
+    margin-bottom: -5px;
+    border-radius: 7px;
+}
+
+/* Progress Bars */
+QProgressBar {
+    border: 1px solid palette(midlight);
+    border-radius: 4px;
+    text-align: center;
+    background-color: palette(base);
+    min-height: 12px;
+}
+
+QProgressBar::chunk {
+    background-color: palette(highlight);
+    border-radius: 3px;
+}

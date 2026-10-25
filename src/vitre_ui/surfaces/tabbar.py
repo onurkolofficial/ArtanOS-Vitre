@@ -488,3 +488,6 @@ class VitreTabWidget(QWidget, VitreElementMixin):
 
     def _on_tab_close_requested(self, index: int, tab_id: str):
         self.tab_close_requested.emit(index)
+
+
+__all__ = ["VitreTabBar", "VitreTabItem", "VitreTabWidget"]

@@ -121,10 +121,10 @@ class CursorService(QObject):
         self._start_socket_listener()
 
     def _load_config(self):
-        self._size: int = int(config.get("cursor.size", default=28))
-        loaded_theme = str(config.get("cursor.theme", default=CursorThemeType.VITRE_DARK))
+        self._size: int = int(config.get("cursor.size", default=24))
+        loaded_theme = str(config.get("cursor.theme", default=CursorThemeType.VITRE_WHITE_GLASS))
         if loaded_theme not in CursorThemeType.ALL:
-            loaded_theme = CursorThemeType.VITRE_DARK
+            loaded_theme = CursorThemeType.VITRE_WHITE_GLASS
             config.set("cursor.theme", loaded_theme)
             config.save()
         self._theme: str = loaded_theme
@@ -208,9 +208,65 @@ class CursorService(QObject):
             self._cursors_cache["app_starting"] = self._frames_cache[0]
 
     def _notify_arvit(self):
-        """Send cursor theme/size change to Arvit compositor + other Vitre processes."""
-        os.environ["XCURSOR_THEME"] = self._theme
+        """Send cursor theme/size change to Arvit compositor + other Vitre processes and external clients."""
+        # Resolve xcursor theme folder name (e.g. vitre_white_glass_24)
+        xcursor_theme = self._theme
+        if not ("_24" in xcursor_theme or "_48" in xcursor_theme):
+            target_size = 48 if self._size >= 36 else 24
+            xcursor_theme = f"{self._theme}_{target_size}"
+
+        os.environ["XCURSOR_THEME"] = xcursor_theme
         os.environ["XCURSOR_SIZE"] = str(self._size)
+
+        # 1. Update ~/.icons/default/index.theme for legacy & external clients (FeatherNotes, Foot, etc.)
+        try:
+            home = os.path.expanduser("~")
+            dot_icons_default = os.path.join(home, ".icons", "default")
+            os.makedirs(dot_icons_default, exist_ok=True)
+            with open(os.path.join(dot_icons_default, "index.theme"), "w", encoding="utf-8") as f:
+                f.write(f"[Icon Theme]\nName=Default\nComment=Default Cursor Theme\nInherits={xcursor_theme}\n")
+        except Exception:
+            pass
+
+        # 2. Update GTK settings.ini
+        try:
+            cfg_home = os.environ.get("XDG_CONFIG_HOME", os.path.join(os.path.expanduser("~"), ".config"))
+            gtk3_dir = os.path.join(cfg_home, "gtk-3.0")
+            os.makedirs(gtk3_dir, exist_ok=True)
+            settings_file = os.path.join(gtk3_dir, "settings.ini")
+            lines = []
+            if os.path.exists(settings_file):
+                with open(settings_file, "r", encoding="utf-8") as f:
+                    lines = f.readlines()
+            theme_set = False
+            size_set = False
+            new_lines = []
+            for line in lines:
+                if line.startswith("gtk-cursor-theme-name="):
+                    new_lines.append(f"gtk-cursor-theme-name={xcursor_theme}\n")
+                    theme_set = True
+                elif line.startswith("gtk-cursor-theme-size="):
+                    new_lines.append(f"gtk-cursor-theme-size={self._size}\n")
+                    size_set = True
+                else:
+                    new_lines.append(line)
+            if not lines:
+                new_lines = [
+                    "[Settings]\n",
+                    f"gtk-cursor-theme-name={xcursor_theme}\n",
+                    f"gtk-cursor-theme-size={self._size}\n"
+                ]
+            else:
+                if not theme_set:
+                    new_lines.append(f"gtk-cursor-theme-name={xcursor_theme}\n")
+                if not size_set:
+                    new_lines.append(f"gtk-cursor-theme-size={self._size}\n")
+            with open(settings_file, "w", encoding="utf-8") as f:
+                f.writelines(new_lines)
+        except Exception:
+            pass
+
+        # 3. Notify Arvit compositor socket
         try:
             runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
             sock_path = os.path.join(runtime, "arvit.sock")
@@ -218,11 +274,13 @@ class CursorService(QObject):
                 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 sock.settimeout(1.0)
                 sock.connect(sock_path)
-                msg = f"CURSOR:{self._theme}:{self._size}\n"
+                msg = f"CURSOR:{xcursor_theme}:{self._size}\n"
                 sock.sendall(msg.encode("utf-8"))
                 sock.close()
         except Exception:
             pass
+
+        # 4. Notify Vitre cursor listener socket
         try:
             runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
             sock_path = os.path.join(runtime, "vitre-cursor.sock")

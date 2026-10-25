@@ -17,7 +17,7 @@ from .core import (
     NORMAL_WIDTH, ADVANCED_WIDTH, BASE_HEIGHT
 )
 from .data import HistoryItem, HistoryStorage
-from .widgets import (
+from .layouts import (
     CalculatorDisplayWidget, CalculatorKeypad, CalculatorHistoryPanel
 )
 

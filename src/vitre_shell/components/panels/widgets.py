@@ -227,7 +227,7 @@ class StatusPill(QFrame):
         # Watch clock storage file for any out-of-process modifications
         try:
             from PySide6.QtCore import QFileSystemWatcher
-            from src.vitre_clock.models import ClockStorage
+            from src.vitre_clock.data.storage.clock_storage import ClockStorage
             self._clock_file_watcher = QFileSystemWatcher(self)
             cfg_file = str(ClockStorage.CONFIG_FILE)
             if ClockStorage.CONFIG_FILE.exists():
@@ -252,7 +252,7 @@ class StatusPill(QFrame):
 
     def _on_clock_storage_changed(self, path=None):
         try:
-            from src.vitre_clock.models import ClockStorage
+            from src.vitre_clock.data.storage.clock_storage import ClockStorage
             cfg_file = str(ClockStorage.CONFIG_FILE)
             if hasattr(self, "_clock_file_watcher") and ClockStorage.CONFIG_FILE.exists():
                 if cfg_file not in self._clock_file_watcher.files():
@@ -274,7 +274,7 @@ class StatusPill(QFrame):
     def _check_alarm_state(self):
         """Checks if any alarm is enabled in persistent storage and updates icon."""
         try:
-            from src.vitre_clock.models import ClockStorage
+            from src.vitre_clock.data.storage.clock_storage import ClockStorage
             data = ClockStorage.load()
             has_active = any(bool(a.get("enabled", False)) for a in data.get("alarms", []))
         except Exception:

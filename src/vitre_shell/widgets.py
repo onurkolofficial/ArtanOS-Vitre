@@ -98,7 +98,7 @@ from src.vitre_shell.components.launcher import (
     FullscreenBlurOverlay,
     Launcher,
 )
-from src.vitre_shell.components.osd import OSD
+from src.vitre_shell.components.osd import OSD, VitreOSD
 from src.vitre_shell.components.night_light import NightLightOverlay
 from src.vitre_ui.dialogs.tooltip import (
     VitreToolTip,
@@ -199,4 +199,5 @@ __all__ = [
 
     # OSD
     "OSD",
+    "VitreOSD",
 ]

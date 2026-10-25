@@ -30,9 +30,9 @@ fi
 export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export DISPLAY="${DISPLAY:-:0}"
 
-# 2. Cursor Tema Symlink'lerini Hazırla
-echo "-> İmleç temaları kontrol ediliyor..."
-mkdir -p "$HOME/.local/share/icons"
+# 2. Vitre Tema & Cursor Yapılandırmasını Hazırla
+echo "-> Vitre temaları (Qt6, GTK, İmleç) kontrol ediliyor..."
+mkdir -p "$HOME/.local/share/icons" "$HOME/.config"
 for theme in vitre_dark_24 vitre_dark_48 vitre_light_24 vitre_light_48 \
              vitre_white_glass_24 vitre_white_glass_48 vitre_black_glass_24 vitre_black_glass_48; do
     if [ -d "$REPO_DIR/config/cursors/$theme" ] && [ ! -e "$HOME/.local/share/icons/$theme" ]; then
@@ -40,8 +40,24 @@ for theme in vitre_dark_24 vitre_dark_48 vitre_light_24 vitre_light_48 \
     fi
 done
 
-# 3. Arvit Derlemesi (gerekirse otomatik derle)
-if [ ! -f "$REPO_DIR/arvit/build/arvit" ]; then
+# Qt6 & GTK Vitre Temalarını doğrudan Vitre UI stillerinden senkronize et
+python3 -c "
+import sys
+sys.path.insert(0, '$REPO_DIR')
+from src.vitre_ui.styles import export_system_themes
+export_system_themes(mode='dark')
+" 2>/dev/null || true
+
+
+# Chrome / Chromium Wayland bayraklarını yapılandır
+echo "--ozone-platform=wayland" > "$HOME/.config/chrome-flags.conf" 2>/dev/null || true
+echo "--enable-features=WaylandWindowDecorations" >> "$HOME/.config/chrome-flags.conf" 2>/dev/null || true
+cp "$HOME/.config/chrome-flags.conf" "$HOME/.config/google-chrome-flags.conf" 2>/dev/null || true
+
+# 3. Arvit Derlemesi (güncel kodu bağla)
+if [ -f "$REPO_DIR/arvit/build/build.ninja" ]; then
+    ninja -C "$REPO_DIR/arvit/build"
+elif [ ! -f "$REPO_DIR/arvit/build/arvit" ]; then
     echo "-> Arvit kompozitör derleniyor..."
     python3 "$REPO_DIR/scripts/build_arvit.py" --build-only
 fi
@@ -64,6 +80,7 @@ trap cleanup EXIT INT TERM
 
 # 5. Arvit'i WSLg üzerinde nested olarak başlat
 echo "-> Arvit kompozitörü başlatılıyor (Host: $WAYLAND_DISPLAY)..."
+echo "-> 💡 İpucu: Windows Alt+Tab'ı yakaladığında Vitre menüsünü 'Ctrl+Tab' veya 'F6' ile açabilirsiniz."
 echo "-> Çıkmak için pencereyi kapatın veya bu terminalde Ctrl+C tuşlayın."
 echo "------------------------------------------------------------"
 

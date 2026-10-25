@@ -10,8 +10,7 @@ from src.vitre_ui.controls.switch import VitreSwitch, VitreToggle
 from src.vitre_ui.controls.radio import VitreRadioButton
 from src.vitre_ui.controls.slider import VitreSlider
 from src.vitre_ui.controls.segmented import VitreSegmentedControl
-from src.vitre_ui.controls.selectbox import VitreSelectBox, VitreComboBox
-from src.vitre_ui.controls.dropdown import VitreDropDown
+from src.vitre_ui.controls.selectbox import VitreSelectBox, VitreComboBox, VitreDropDown
 from src.vitre_ui.controls.badge import VitreBadge
 from src.vitre_ui.controls.text import VitreText, VitreLabel
 from src.vitre_ui.controls.list import VitreList, VitreListItem
@@ -36,6 +35,9 @@ from src.vitre_ui.controls.clock import (
     VitreClockWidget,
     ClockWidget,
 )
+from src.vitre_ui.controls.spinbox import VitreSpinBox, VitreDoubleSpinBox
+from src.vitre_ui.controls.table import VitreTableWidget
+from src.vitre_ui.controls.banner import VitreBanner
 
 __all__ = [
     "VitreClockWidget",
@@ -59,6 +61,10 @@ __all__ = [
     "VitreLabel",
     "VitreList",
     "VitreListItem",
+    "VitreSpinBox",
+    "VitreDoubleSpinBox",
+    "VitreTableWidget",
+    "VitreBanner",
     "enable_drag_scroll",
     "enable_window_drag_scroll",
     "DragScrollFilter",

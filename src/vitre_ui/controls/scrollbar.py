@@ -199,5 +199,12 @@ class VitreScrollBar(QScrollBar, VitreElementMixin):
         self.apply_palette(getattr(self, "_palette", VitreTheme.current()))
 
 
-# Standard and backward-compatible aliases
-VitreScrollBar = VitreScrollBar
+# Aliases
+get_vitre_scrollbar_stylesheet = get_scrollbar_stylesheet
+
+__all__ = [
+    "VitreScrollBar",
+    "apply_vitre_scrollbar_style",
+    "get_scrollbar_stylesheet",
+    "get_vitre_scrollbar_stylesheet",
+]

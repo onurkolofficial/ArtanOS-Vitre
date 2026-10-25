@@ -86,22 +86,37 @@ class VitreButton(QPushButton, VitreElementMixin):
         self._hovered: bool = False
         self._pressed: bool = False
         self._icon_name: Optional[str] = None
+        self._icon_size_val: int = 16
 
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.toggled.connect(lambda _: self.update())
+        self.toggled.connect(self._on_toggled_refresh)
 
         self._apply_geometry_metrics()
         self._refresh_style()
         self.apply_palette(VitreTheme.current())
         VitreTheme.subscribe(self.apply_palette)
 
+    def _on_toggled_refresh(self, *args):
+        self._refresh_icon_color()
+        self.update()
+
+    def _refresh_icon_color(self):
+        if self._icon_name:
+            sz = getattr(self, "_icon_size_val", 16)
+            color = self._get_text_color().name()
+            try:
+                icon = SvgIconHelper.icon(self._icon_name, color, sz)
+                if icon:
+                    self.setIcon(icon)
+            except Exception:
+                pass
+
     def apply_palette(self, palette: VitrePalette):
         """Applies theme colors to button and updates vector icons if present."""
         self._palette = palette
-        if self._icon_name:
-            self.set_icon_name(self._icon_name)
+        self._refresh_icon_color()
         self.update()
 
     def closeEvent(self, event):
@@ -118,6 +133,7 @@ class VitreButton(QPushButton, VitreElementMixin):
     def variant(self, val: str):
         self._variant = str(val).lower()
         self._refresh_style()
+        self._refresh_icon_color()
         self.update()
 
     @property
@@ -137,6 +153,7 @@ class VitreButton(QPushButton, VitreElementMixin):
     def set_icon_name(self, name: str, size: int = 16):
         """Sets icon from SvgIconHelper vector engine."""
         self._icon_name = name
+        self._icon_size_val = size
         color = self._get_text_color().name()
         try:
             icon = SvgIconHelper.icon(name, color, size)
@@ -413,6 +430,9 @@ class VitreButton(QPushButton, VitreElementMixin):
             return
 
         # 4. Draw Icon and Text
+        painter.save()
+        painter.setClipRect(rect)
+
         text = self.text()
         icon = self.icon()
         icon_size = self.iconSize() if not self.iconSize().isEmpty() else QSize(16, 16)
@@ -428,10 +448,17 @@ class VitreButton(QPushButton, VitreElementMixin):
 
         has_icon = not icon.isNull()
         has_text = bool(text)
-        spacing = 8 if (has_icon and has_text) else 0
+        spacing = 6 if (has_icon and has_text) else 0
 
-        content_w = (icon_size.width() if has_icon else 0) + spacing + (text_w if has_text else 0)
-        start_x = (w - content_w) / 2.0
+        icon_w = icon_size.width() if has_icon else 0
+        pad = max(4.0, float(getattr(self, "_horizontal_padding", 6)))
+        avail_content_w = max(0.0, w - 2.0 * pad)
+
+        content_w = icon_w + spacing + (text_w if has_text else 0)
+        if content_w <= avail_content_w:
+            start_x = (w - content_w) / 2.0
+        else:
+            start_x = pad
 
         if has_icon:
             icon_y = (h - icon_size.height()) / 2.0
@@ -441,10 +468,18 @@ class VitreButton(QPushButton, VitreElementMixin):
             start_x += icon_size.width() + spacing
 
         if has_text:
+            avail_text_w = max(0.0, w - start_x - pad)
+            if text_w > avail_text_w:
+                display_text = fm.elidedText(text, Qt.TextElideMode.ElideRight, int(avail_text_w))
+            else:
+                display_text = text
+
             text_y = (h - text_h) / 2.0
-            text_rect = QRectF(start_x, text_y, text_w + 4, text_h)
+            text_rect = QRectF(start_x, text_y, avail_text_w + 2, text_h)
             painter.setPen(text_color)
-            painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+            painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, display_text)
+
+        painter.restore()
 
         # 5. Draw Notification Badge if present
         if self._badge:
@@ -463,5 +498,4 @@ class VitreButton(QPushButton, VitreElementMixin):
             painter.drawText(QRectF(bx, by, bw, bh), Qt.AlignmentFlag.AlignCenter, self._badge)
 
 
-# Alias
-VitreButton = VitreButton
+__all__ = ["VitreButton"]

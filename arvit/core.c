@@ -111,8 +111,12 @@ void size_view_to_work_area(struct arvit_view *view) {
 		if (view->tree) {
 			wlr_scene_node_set_position(&view->tree->node, x, y);
 		}
+		int client_h = height;
+		if (view->ssd.enabled && client_h > ARVIT_SSD_TITLEBAR_H) {
+			client_h -= ARVIT_SSD_TITLEBAR_H;
+		}
 		wlr_xdg_toplevel_set_size(view->xdg_toplevel,
-			(uint32_t)width, (uint32_t)height);
+			(uint32_t)width, (uint32_t)client_h);
 		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
 		return;
 	}
@@ -233,6 +237,10 @@ struct wlr_surface *view_surface(struct arvit_view *view) {
 /* ------------------------------------------------------------------ */
 
 void view_activate(struct arvit_view *view, bool active) {
+	if (!view) {
+		return;
+	}
+	view_ssd_set_active(view, active);
 	if (view->type == ARVIT_VIEW_XDG) {
 		wlr_xdg_toplevel_set_activated(view->xdg_toplevel,
 			active);

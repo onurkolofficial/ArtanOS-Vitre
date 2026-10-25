@@ -782,6 +782,8 @@ class AppsManager:
             return False
 
         # Normalize for prefix checks (handle "vitre-terminal --working-directory ...")
+        if isinstance(target_exec, str):
+            target_exec = re.sub(r"%[a-zA-Z]", "", target_exec).strip()
         target_stripped = target_exec.strip() if isinstance(target_exec, str) else ""
         app_stripped = app_id_or_exec.strip() if isinstance(app_id_or_exec, str) else ""
 
@@ -949,11 +951,23 @@ class AppsManager:
             if as_admin:
                 return self._launch_elevated(target_exec)
 
-        if as_admin:
-            return self._launch_elevated(target_exec)
+        # Prepare environment and flags for Wayland session
+        env = dict(os.environ)
+        if "WAYLAND_DISPLAY" in env:
+            env["XDG_SESSION_TYPE"] = "wayland"
+            env["OZONE_PLATFORM"] = "wayland"
+            env["ELECTRON_OZONE_PLATFORM_HINT"] = "wayland"
+            env["CHROME_OZONE_PLATFORM_HINT"] = "wayland"
+            # Prevent leaking host WSLg X11 display into nested compositor
+            env.pop("DISPLAY", None)
+            if isinstance(target_exec, str):
+                lower_target = target_stripped.lower()
+                if any(b in lower_target for b in ("chrome", "chromium", "brave", "edge", "electron", "code")):
+                    if "--ozone-platform" not in target_stripped:
+                        target_exec = f"{target_stripped} --ozone-platform=wayland --enable-features=WaylandWindowDecorations"
 
         try:
-            subprocess.Popen(target_exec, shell=True, start_new_session=True)
+            subprocess.Popen(target_exec, shell=True, env=env, start_new_session=True)
             return True
         except Exception as e:
             logger.error(f"Failed to launch '{target_exec}': {e}")

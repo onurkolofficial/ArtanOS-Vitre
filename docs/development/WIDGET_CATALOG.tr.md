@@ -195,6 +195,43 @@ secim.addItem("Wayland Native GPU")
 secim.addItem("Yazılımsal Geri Çekilme (Fallback)")
 ```
 
+### `VitreSpinBox` & `VitreDoubleSpinBox`
+Başında sıfır desteği (örn. saat/alarm seçimi için 07, 00) ve buton gizleme/gösterme opsiyonlu akrilik sayısal adım kontrolü:
+```python
+from src.vitre_ui import VitreSpinBox, VitreDoubleSpinBox
+
+# Saat/dakika seçimi için 2 basamaklı sayısal kontrol
+spin_saat = VitreSpinBox(min_val=0, max_val=23, value=7, leading_zeros=2, show_buttons=False)
+
+# Ondalıklı adım kontrolü
+spin_olcek = VitreDoubleSpinBox(min_val=0.5, max_val=3.0, value=1.0, step=0.1)
+```
+
+### `VitreTableWidget`
+Akrilik yarı saydam arka planlı, kinetik sürüklemeli kaydırma ve dahili Vitre kaydırma çubuklarına sahip modern veri tablosu:
+```python
+from src.vitre_ui import VitreTableWidget
+
+tablo = VitreTableWidget(headers=["Tur", "Tur Süresi", "Toplam Süre"])
+tablo.setRowCount(5)
+```
+
+### `VitreBanner`
+Uygulama içi durum, uyarı ve alarm bilgilendirme şeridi ('info', 'success', 'warning', 'danger' varyantları, eylem butonları ve kapatma desteği):
+```python
+from src.vitre_ui import VitreBanner
+
+banner = VitreBanner(
+    title="Alarm çalıyor!",
+    message="Sabah Uyanış · 07:30",
+    variant="danger",
+    icon="⏰",
+    closable=False
+)
+banner.add_action_button("Ertele", callback=on_snooze, variant="secondary")
+banner.add_action_button("Durdur", callback=on_dismiss, variant="primary")
+```
+
 ---
 
 ## 6. İletişim Kutuları ve Bildirimler
@@ -280,4 +317,54 @@ container.add_widget(ana_icerik, stretch=1)
 
 # Yalnızca EXPANDED ve üzeri genişlikte gösterilir, küçük pencerelerde otomatik gizlenir
 container.add_widget(kenar_cubugu, stretch=0, min_breakpoint=Breakpoint.EXPANDED)
+```
+
+---
+
+## 9. Bağlam Menüleri (`VitreMenu`)
+
+`VitreMenu`, Vitre masaüstü tasarım standartlarına tam uyumlu modern akrilik buzlu cam bağlam ve açılır menü bileşenidir:
+- **Sabit ve Genişletilmiş Menü Boyutu**: Varsayılan 250px standart sabit genişlik (`menu_width` veya `set_menu_width` ile yapılandırılabilir).
+- **Otomatik Metin Kırpma ("...")**: Menü genişliğini aşan uzun seçenek metinleri sonuna üç nokta (`...`) eklenerek zarif biçimde kesilir.
+- **Sağ - Sol Çift Simge Desteği**: Menü seçenekleri için 4 temel simge ve metin yerleşim kombinasyonu desteklenir.
+
+### Yapı Örnekleri:
+1. `[BOŞ] [METİN] [BOŞ]`: Simge içermeyen standart metin seçeneği
+2. `[SİMGE] [METİN] [BOŞ]`: Sol tarafında simge bulunan seçenek
+3. `[SİMGE] [METİN] [SİMGE]`: Hem solunda işlem simgesi, hem sağında durum/bağlantı simgesi bulunan seçenek
+4. `[BOŞ] [METİN] [SİMGE]`: Solu boş, sağ tarafında yönlendirici veya simge bulunan seçenek
+
+```python
+from src.vitre_ui import VitreMenu
+
+menu = VitreMenu(menu_width=250)
+
+# Yapı 1: [BOŞ] [METİN] [BOŞ]
+menu.add_action("Geri Al", callback=on_undo)
+
+# Yapı 2: [SİMGE] [METİN] [BOŞ]
+menu.add_action("Kopyala", callback=on_copy, left_icon="copy")
+
+# Yapı 3: [SİMGE] [METİN] [SİMGE]
+menu.add_action("Yeni Sekmede Aç", callback=on_open_tab, left_icon="file", right_icon="arrow-up-right")
+
+# Yapı 4: [BOŞ] [METİN] [SİMGE]
+menu.add_action("Ayarlar", callback=on_settings, right_icon="settings")
+
+menu.add_separator()
+
+# Uzun metin otomatik olarak '...' ile kesilir & klavye kısayolu sağda gösterilir
+menu.add_action(
+    "Çok Uzun Menü Seçeneği Başlığı ki Sabit Menü Genişliğini Aşan Durumlarda Üç Nokta ile Kesilecektir",
+    callback=on_action,
+    left_icon="file-text",
+    shortcut="Ctrl+Shift+L"
+)
+
+# Alt menüler otomatik olarak sağ ok (chevron-right) göstergesine sahiptir
+alt_menu = menu.add_submenu("Diğer Seçenekler", left_icon="folder")
+alt_menu.add_action("Alt Seçenek 1", callback=on_sub1)
+
+# İmleç konumunda gösterim
+menu.exec(imlec_konumu)
 ```

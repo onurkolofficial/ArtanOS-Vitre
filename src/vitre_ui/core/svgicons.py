@@ -226,7 +226,7 @@ class SvgIconHelper:
         "folder_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="14" x2="15" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "file_plus": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="18" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="9" y1="15" x2="15" y2="15" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "store": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 10a4 4 0 0 1-8 0"/></svg>',
-        "settings": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        "settings": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
         "image": '<svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="3" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="1.8"/><circle cx="8.5" cy="8.5" r="2" fill="{fill}"/><path fill="{fill}" fill-opacity="0.6" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="m21 15-4.5-4.5a2 2 0 0 0-2.8 0L5 19.5"/></svg>',
         "terminal": '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3" fill="#05101a" stroke="{stroke}" stroke-width="1.8"/><polyline points="6 12 10 9 6 6" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="13" x2="17" y2="13" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round"/></svg>',
         "folder": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.25" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M2 6a2 2 0 0 1 2-2h4.5l2 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6z"/><path fill="{fill}" fill-opacity="0.45" stroke="{stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M2 10h20v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8z"/></svg>',
@@ -401,15 +401,72 @@ class SvgIconHelper:
         "info": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="16" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="{stroke}"/></svg>',
         "alert_circle": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2"/><line x1="12" y1="8" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16" r="1" fill="{stroke}"/></svg>',
         "shield": '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "file": '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="14 2 14 8 20 8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "folder_open": '<svg viewBox="0 0 24 24"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "zoom_in": '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="11" y1="8" x2="11" y2="14" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="11" x2="14" y2="11" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "zoom_out": '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="21" y1="21" x2="16.65" y2="16.65" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="11" x2="14" y2="11" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "refresh_cw": '<svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="1 20 1 14 7 14" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "maximize": '<svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "check_square": '<svg viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "arrow_up_right": '<svg viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="7 7 17 7 17 17" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+        "minus": '<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
     }
 
     # Common aliases & Standard XDG Desktop icon mappings
     ALIASES = {
+        # File & Document aliases
+        "file": "file",
+        "file-plus": "file_plus",
+        "file_plus": "file_plus",
+        "file-text": "file_text",
+        "file_text": "file_text",
+        "file-plain": "file_plain",
+        "file-pdf": "file_pdf",
+        "file-doc": "file_doc",
+        "file-sheet": "file_sheet",
+        "file-slide": "file_slide",
+        "file-code": "file_code",
+        "folder-open": "folder_open",
+        "folder_open": "folder_open",
+        "folder-plus": "folder_plus",
+
+        # Directional & Chevron aliases (hyphen <-> underscore)
+        "chevron-right": "chevron_right",
+        "chevron-left": "chevron_left",
+        "chevron-up": "chevron_up",
+        "chevron-down": "chevron_down",
+        "arrow-right": "arrow_right",
+        "arrow-left": "arrow_left",
+        "arrow-up": "arrow_up",
+        "arrow-down": "arrow_down",
+        "arrow-up-right": "arrow_up_right",
+        "arrow_up_right": "arrow_up_right",
+
+        # View, Zoom & Action aliases
+        "zoom-in": "zoom_in",
+        "zoom_in": "zoom_in",
+        "zoom-out": "zoom_out",
+        "zoom_out": "zoom_out",
+        "refresh-cw": "refresh_cw",
+        "refresh_cw": "refresh_cw",
+        "rotate-cw": "refresh_cw",
+        "reset-zoom": "refresh_cw",
+        "maximize": "maximize",
+        "toggle-fullscreen": "maximize",
+        "check-square": "check_square",
+        "check_square": "check_square",
+        "select-all": "check_square",
+        "select_all": "check_square",
+
         "warning": "alert_triangle",
         "alert": "alert_triangle",
         "dialog-warning": "alert_triangle",
         "dialog-information": "info",
         "dialog-error": "alert_circle",
+        "help_circle": "help",
+        "help-circle": "help",
+        "question": "help",
+        "question-circle": "help",
         "vitre-mail": "mail",
         "vitre_mail": "mail",
         "email": "mail",
@@ -500,13 +557,8 @@ class SvgIconHelper:
         "internet-web-browser": "globe",
         "browser": "globe",
         "internet": "globe",
-        "firefox": "globe",
-        "google-chrome": "globe",
-        "chromium": "globe",
         "text-editor": "file_plus",
         "accessories-text-editor": "file_plus",
-        "gedit": "file_plus",
-        "kate": "file_plus",
         "multimedia-audio-player": "music",
         "audio-player": "music",
         "music": "music",
@@ -884,7 +936,7 @@ class SvgIconHelper:
             "file_text": '<svg viewBox="0 0 24 24"><path fill="#72efdd" fill-opacity="0.16" stroke="#72efdd" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#72efdd" stroke-width="2"/><rect x="4" y="11" width="16" height="7" rx="1.5" fill="#72efdd"/><text x="12" y="16.3" font-family="sans-serif" font-size="5.2" font-weight="900" fill="#ffffff" text-anchor="middle">TXT</text></svg>',
             "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="{stroke}" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1.1" fill="{stroke}"/><circle cx="14.5" cy="9.5" r="1.1" fill="{stroke}"/></svg>',
             "file_plain": '<svg viewBox="0 0 24 24"><path fill="#48cae4" fill-opacity="0.1" stroke="#48cae4" stroke-width="2" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8" fill="none" stroke="#48cae4" stroke-width="2"/></svg>',
-            "settings": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+            "settings": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3" fill="{fill}" fill-opacity="0.25" stroke="{stroke}" stroke-width="2"/></svg>',
             "home": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
             "trash": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="11" x2="14" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
             "store": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" d="M16 10a4 4 0 0 1-8 0"/></svg>',
@@ -905,7 +957,7 @@ class SvgIconHelper:
             "video": '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><circle cx="12" cy="12" r="3.5" fill="#ffffff"/><polygon points="11 10.5 14 12 11 13.5" fill="{fill}"/></svg>',
             "terminal": '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4" fill="#0b1526" stroke="{stroke}" stroke-width="1.8"/><polyline points="7 10 10 12 7 14" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="14" x2="16" y2="14" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>',
             "package": '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><line x1="12" y1="4" x2="12" y2="20" stroke="#ffffff" stroke-width="1.5"/><line x1="3" y1="10" x2="21" y2="10" stroke="#ffffff" stroke-width="1.5"/></svg>',
-            "settings": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1.2"/><circle cx="12" cy="12" r="3.6" fill="#ffffff" stroke="{stroke}" stroke-width="2"/><circle cx="12" cy="12" r="1.8" fill="{fill}"/><circle cx="12" cy="12" r="0.65" fill="#ffffff"/></svg>',
+            "settings": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
             "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1" fill="#ffffff"/><circle cx="14.5" cy="9.5" r="1" fill="#ffffff"/></svg>',
             "file_pdf": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#ef4444" stroke="#dc2626" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#dc2626" text-anchor="middle">PDF</text></svg>',
             "file_doc": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#2563eb" stroke="#1d4ed8" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#1d4ed8" text-anchor="middle">DOC</text></svg>',
@@ -937,7 +989,7 @@ class SvgIconHelper:
             "file_text": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#64748b" stroke="#475569" stroke-width="1.5"/><rect x="5.5" y="10" width="13" height="6.5" rx="1.5" fill="#ffffff"/><text x="12" y="15" font-family="sans-serif" font-size="4.8" font-weight="900" fill="#475569" text-anchor="middle">TXT</text></svg>',
             "sysman": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="7.5 12.5 10 10 12 12 14.5 9.5 16.5 11.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="7.5" y1="15.5" x2="16.5" y2="15.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/><circle cx="10" cy="10" r="1" fill="#ffffff"/><circle cx="14.5" cy="9.5" r="1" fill="#ffffff"/></svg>',
             "file_plain": '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/></svg>',
-            "settings": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><path fill="{fill}" fill-opacity="0.4" stroke="{stroke}" stroke-width="1.5" stroke-linecap="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+            "settings": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3" fill="none" stroke="{stroke}" stroke-width="1.8"/></svg>',
             "home": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><rect x="9.5" y="13" width="5" height="9" rx="1.5" fill="#ffffff" stroke="{stroke}" stroke-width="1.5"/></svg>',
             "trash": '<svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="15" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><rect x="4" y="3" width="16" height="3.5" rx="1.5" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><line x1="9" y1="10" x2="9" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="12" y1="10" x2="12" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="15" y1="10" x2="15" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>',
             "store": '<svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="16" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><path d="M8 6V4a4 4 0 0 1 8 0v2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="13" r="2" fill="#ffffff"/></svg>',
@@ -954,7 +1006,7 @@ class SvgIconHelper:
             "home": '<svg viewBox="0 0 24 24"><path fill="#3584e4" d="M2 5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8.1v9.4a3.5 3.5 0 0 1-3.5 3.5H5.5A3.5 3.5 0 0 1 2 17.5V5.5z"/><path fill="#62a0ea" d="M2 9h20v8.5a3.5 3.5 0 0 1-3.5 3.5H5.5A3.5 3.5 0 0 1 2 17.5V9z"/><polygon points="12 11 7 15 8.5 15 8.5 19 11 19 11 16 13 16 13 19 15.5 19 15.5 15 17 15" fill="#ffffff"/></svg>',
             "trash": '<svg viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="15" rx="2" fill="#77767b"/><rect x="4" y="3.5" width="16" height="3" rx="1.5" fill="#9a9996"/><line x1="9" y1="9" x2="9" y2="18" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="12" y1="9" x2="12" y2="18" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><line x1="15" y1="9" x2="15" y2="18" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>',
             "terminal": '<svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3.5" fill="#241f31" stroke="#3d3846" stroke-width="1.5"/><rect x="2" y="3" width="20" height="4" rx="1.5" fill="#3d3846"/><polyline points="5 12 9 15 5 18" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="11" y1="18" x2="17" y2="18" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/></svg>',
-            "settings": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="#77767b" stroke-width="2"/><path fill="#77767b" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+            "settings": '<svg viewBox="0 0 24 24"><path fill="none" stroke="#77767b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3" fill="none" stroke="#77767b" stroke-width="2"/></svg>',
             "image": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" fill="#62a0ea" stroke="#1c71d8" stroke-width="1.5"/><polygon points="3 18 8 12 13 17 17 13 21 17 21 21 3 21" fill="#26a269"/><circle cx="8" cy="8" r="2" fill="#f6d32d"/></svg>',
             "video": '<svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3" fill="#62a0ea" stroke="#1c71d8" stroke-width="1.5"/><polygon points="10 8 16 12 10 16" fill="#ffffff"/></svg>',
             "package": '<svg viewBox="0 0 24 24"><path fill="#e66100" stroke="#c64600" stroke-width="1.5" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/><line x1="12" y1="7" x2="12" y2="22" stroke="#ffffff" stroke-width="1.5"/></svg>',
@@ -1307,7 +1359,14 @@ class SvgIconHelper:
 
         # Fast fixed SVG lookup (bypasses system themes, candidate themes, and category colors)
         if fixed:
-            raw_fixed = cls.SVGS.get(source.lower()) or cls.SVGS.get(cls.ALIASES.get(source.lower(), source.lower()))
+            source_clean = source.lower()
+            source_alt = source_clean.replace("-", "_") if "-" in source_clean else source_clean.replace("_", "-")
+            raw_fixed = (
+                cls.SVGS.get(source_clean)
+                or cls.SVGS.get(source_alt)
+                or cls.SVGS.get(cls.ALIASES.get(source_clean, ""))
+                or cls.SVGS.get(cls.ALIASES.get(source_alt, ""))
+            )
             if HAS_SVG and raw_fixed:
                 svg_content = raw_fixed.replace("{fill}", svg_color).replace("{stroke}", svg_color).encode("utf-8")
                 renderer = QSvgRenderer(svg_content)
@@ -1356,7 +1415,15 @@ class SvgIconHelper:
                     if not pm.isNull():
                         return pm.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
 
-        # 0. Check system icon theme first if system theme active
+        # 0. For third-party and installed desktop applications, check system icon theme directly
+        if source.lower() not in cls.SVGS and not fixed:
+            if QIcon.hasThemeIcon(source):
+                ic = QIcon.fromTheme(source)
+                pm = ic.pixmap(size, size)
+                if not pm.isNull():
+                    return pm
+
+        # 0b. Check system icon theme first if system theme active
         if cls._current_theme.startswith("system:"):
             norm_name = cls.ALIASES.get(source.lower(), source.lower())
             candidates = cls.SYSTEM_ICON_CANDIDATES.get(norm_name, [norm_name, source])
@@ -1398,7 +1465,15 @@ class SvgIconHelper:
                 return pixmap
 
         # 3. Known SVG Icon Name or Alias with theme-specific SVGs and colors
-        norm_name = cls.ALIASES.get(source.lower(), source.lower())
+        source_clean = source.lower()
+        source_alt = source_clean.replace("-", "_") if "-" in source_clean else source_clean.replace("_", "-")
+        norm_name = (
+            cls.ALIASES.get(source_clean)
+            or cls.ALIASES.get(source_alt)
+            or (source_clean if source_clean in cls.SVGS else None)
+            or (source_alt if source_alt in cls.SVGS else None)
+            or source_clean
+        )
 
         effective_color = svg_color
         # System control indicators must never be overridden with category colors
@@ -1415,7 +1490,13 @@ class SvgIconHelper:
                 effective_color = cls._normalize_svg_color(theme_col)
 
         theme_svgs = cls.THEME_SVGS.get(cls._current_theme, {})
-        raw_svg = theme_svgs.get(norm_name) or cls.SVGS.get(norm_name)
+        norm_alt = norm_name.replace("-", "_") if "-" in norm_name else norm_name.replace("_", "-")
+        raw_svg = (
+            theme_svgs.get(norm_name)
+            or theme_svgs.get(norm_alt)
+            or cls.SVGS.get(norm_name)
+            or cls.SVGS.get(norm_alt)
+        )
         if HAS_SVG and raw_svg:
             svg_content = raw_svg.replace("{fill}", effective_color).replace("{stroke}", effective_color).encode("utf-8")
             renderer = QSvgRenderer(svg_content)
@@ -1508,6 +1589,8 @@ class SvgIconHelper:
         c = QColor(color)
         scale = size / 24.0
 
+        name = (name or "").lower().replace("-", "_")
+
         if name in ("artan", "vitre"):
             p.setPen(Qt.NoPen)
             # 1. Left wing base
@@ -1553,8 +1636,9 @@ class SvgIconHelper:
             p.drawPolyline([QPointF(4 * scale, 17 * scale), QPointF(10 * scale, 11 * scale), QPointF(4 * scale, 5 * scale)])
             p.drawLine(QPointF(12 * scale, 19 * scale), QPointF(20 * scale, 19 * scale))
         elif name == "settings":
-            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            p.drawEllipse(QRectF(9 * scale, 9 * scale), 6 * scale, 6 * scale)
+            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawEllipse(QRectF(9 * scale, 9 * scale, 6 * scale, 6 * scale))
+            p.drawEllipse(QRectF(5.5 * scale, 5.5 * scale, 13 * scale, 13 * scale))
         elif name in ("window_close", "close"):
             p.setPen(QPen(c, 2.3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawLine(QPointF(6.5 * scale, 6.5 * scale), QPointF(17.5 * scale, 17.5 * scale))
@@ -1638,6 +1722,43 @@ class SvgIconHelper:
             p.drawLine(QPointF(6 * scale, 18 * scale), QPointF(22 * scale, 18 * scale))
             p.drawLine(QPointF(18 * scale, 22 * scale), QPointF(18 * scale, 6 * scale))
             p.drawLine(QPointF(18 * scale, 6 * scale), QPointF(2 * scale, 6 * scale))
+        elif name in ("file", "file_plain", "document"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(4 * scale, 2 * scale, 16 * scale, 20 * scale), 2 * scale, 2 * scale)
+            p.drawLine(QPointF(8 * scale, 8 * scale), QPointF(16 * scale, 8 * scale))
+            p.drawLine(QPointF(8 * scale, 12 * scale), QPointF(16 * scale, 12 * scale))
+            p.drawLine(QPointF(8 * scale, 16 * scale), QPointF(12 * scale, 16 * scale))
+        elif name in ("folder_open", "folder"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(2 * scale, 7 * scale, 20 * scale, 14 * scale), 2 * scale, 2 * scale)
+            p.drawPolyline([QPointF(2 * scale, 11 * scale), QPointF(8 * scale, 4 * scale), QPointF(14 * scale, 4 * scale), QPointF(16 * scale, 7 * scale)])
+        elif name in ("zoom_in", "zoom"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawEllipse(QRectF(3 * scale, 3 * scale, 13 * scale, 13 * scale))
+            p.drawLine(QPointF(13 * scale, 13 * scale), QPointF(20 * scale, 20 * scale))
+            p.drawLine(QPointF(9.5 * scale, 6.5 * scale), QPointF(9.5 * scale, 12.5 * scale))
+            p.drawLine(QPointF(6.5 * scale, 9.5 * scale), QPointF(12.5 * scale, 9.5 * scale))
+        elif name == "zoom_out":
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawEllipse(QRectF(3 * scale, 3 * scale, 13 * scale, 13 * scale))
+            p.drawLine(QPointF(13 * scale, 13 * scale), QPointF(20 * scale, 20 * scale))
+            p.drawLine(QPointF(6.5 * scale, 9.5 * scale), QPointF(12.5 * scale, 9.5 * scale))
+        elif name in ("refresh_cw", "rotate_cw"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawArc(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale), 45 * 16, 270 * 16)
+            p.drawLine(QPointF(16 * scale, 4 * scale), QPointF(20 * scale, 4 * scale))
+            p.drawLine(QPointF(20 * scale, 4 * scale), QPointF(20 * scale, 8 * scale))
+        elif name in ("maximize", "fullscreen"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            # 4 corners
+            p.drawPolyline([QPointF(7 * scale, 3 * scale), QPointF(3 * scale, 3 * scale), QPointF(3 * scale, 7 * scale)])
+            p.drawPolyline([QPointF(17 * scale, 3 * scale), QPointF(21 * scale, 3 * scale), QPointF(21 * scale, 7 * scale)])
+            p.drawPolyline([QPointF(3 * scale, 17 * scale), QPointF(3 * scale, 21 * scale), QPointF(7 * scale, 21 * scale)])
+            p.drawPolyline([QPointF(21 * scale, 17 * scale), QPointF(21 * scale, 21 * scale), QPointF(17 * scale, 21 * scale)])
+        elif name in ("check_square", "select_all"):
+            p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawRoundedRect(QRectF(3 * scale, 3 * scale, 18 * scale, 18 * scale), 2 * scale, 2 * scale)
+            p.drawPolyline([QPointF(7 * scale, 12 * scale), QPointF(10 * scale, 15 * scale), QPointF(16 * scale, 9 * scale)])
         else:
             # Universal modern squircle app tile with subtle gradient
             from PySide6.QtGui import QLinearGradient

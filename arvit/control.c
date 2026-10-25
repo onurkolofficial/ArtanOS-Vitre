@@ -872,6 +872,43 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		return;
 	}
 
+	/* BLUR:? — query the current GPU blur settings. */
+	if (strcmp(buf, "BLUR:?") == 0) {
+		char out[64];
+		int n = snprintf(out, sizeof(out), "%d:%.1f:%d\n",
+			server->blur ? 1 : 0, server->blur_radius, server->blur_passes);
+		ctrl_write(client_fd, out, (size_t)n);
+		return;
+	}
+
+	/* BLUR:<0|1>[:radius[:passes]] — dynamic GPU blur control. */
+	if (strncmp(buf, "BLUR:", 5) == 0) {
+		const char *p = buf + 5;
+		int enable = 1;
+		float radius = server->blur_radius;
+		int passes = server->blur_passes;
+		if (sscanf(p, "%d:%f:%d", &enable, &radius, &passes) >= 1) {
+			if (radius < 1.0f) radius = 1.0f;
+			if (radius > 20.0f) radius = 20.0f;
+			if (passes < 1) passes = 1;
+			if (passes > 10) passes = 10;
+			if (enable && !server->blur) {
+				server->blur = arvit_blur_create(server->renderer);
+			} else if (!enable && server->blur) {
+				arvit_blur_destroy(server->blur);
+				server->blur = NULL;
+			}
+			server->blur_radius = radius;
+			server->blur_passes = passes;
+			wlr_log(WLR_INFO, "Arvit IPC: blur updated (enable=%d, radius=%.1f, passes=%d)",
+				enable, radius, passes);
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		}
+		ctrl_write(client_fd, "ERR\n", 4);
+		return;
+	}
+
 	/* OVERLAY:? — query the current shell overlay state. */
 	if (strcmp(buf, "OVERLAY:?") == 0) {
 		char out[8];
@@ -919,6 +956,16 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		setenv("XCURSOR_SIZE", size_str, 1);
 
 		reload_cursor_theme(server, theme, size);
+		ctrl_write(client_fd, "OK\n", 3);
+		return;
+	}
+
+	/* THEME:<dark|light> — Switch compositor-side SSD theme */
+	if (strncmp(buf, "THEME:", 6) == 0) {
+		const char *mode = buf + 6;
+		bool is_dark = (strcasecmp(mode, "light") != 0);
+		arvit_set_theme_mode(server, is_dark);
+		ctrl_write(client_fd, "OK\n", 3);
 		return;
 	}
 

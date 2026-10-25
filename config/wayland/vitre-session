@@ -5,15 +5,24 @@
 
 export XDG_CURRENT_DESKTOP=Vitre
 export XDG_SESSION_DESKTOP=Vitre
-export QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+unset QT_WAYLAND_DISABLE_WINDOWDECORATION
+export QT_WAYLAND_DECORATION="${QT_WAYLAND_DECORATION:-adwaita}"
 export GDK_BACKEND="wayland,x11"
 export MOZ_ENABLE_WAYLAND=1
 
 # ------------------------------------------------------------------------------
-# Cursor Theme (read from Vitre config, export for Arvit compositor)
+# XDG Desktop Portal Integration (Native File Chooser for Qt/GTK apps)
+# ------------------------------------------------------------------------------
+export QT_USE_PORTAL=1
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-qt6ct}"
+export QT_STYLE_OVERRIDE="Fusion"
+export GTK_USE_PORTAL=1
+
+# ------------------------------------------------------------------------------
+# Cursor Theme (read from Vitre config, export for Arvit compositor & clients)
 # ------------------------------------------------------------------------------
 VITRE_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/vitre/config.json"
-CURSOR_THEME="vitre_dark_24"
+CURSOR_THEME="vitre_white_glass_24"
 CURSOR_SIZE=24
 if [ -f "$VITRE_CFG" ]; then
   # Config JSON has nested format: "cursor": {"theme": "...", "size": ...}
@@ -26,13 +35,18 @@ if [ -f "$VITRE_CFG" ]; then
     _ct=$(sed -n '/"cursor"/,/}/p' "$VITRE_CFG" 2>/dev/null | grep -o '"theme"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n1 | cut -d'"' -f4)
     _cs=$(sed -n '/"cursor"/,/}/p' "$VITRE_CFG" 2>/dev/null | grep -o '"size"[[:space:]]*:[[:space:]]*[0-9]*' | head -n1 | grep -o '[0-9]*$')
   fi
-  [ -n "$_ct" ] && CURSOR_THEME="$_ct"
+  if [ -n "$_ct" ]; then
+    case "$_ct" in
+      vitre_*_*) CURSOR_THEME="$_ct" ;;
+      *) CURSOR_THEME="${_ct}_${_cs:-24}" ;;
+    esac
+  fi
   [ -n "$_cs" ] && CURSOR_SIZE="$_cs"
 fi
 export XCURSOR_THEME="$CURSOR_THEME"
 export XCURSOR_SIZE="$CURSOR_SIZE"
-# Ensure client apps (GTK/Qt/Electron) search our icon dirs for cursors
-export XCURSOR_PATH="${HOME}/.local/share/icons:/usr/share/icons"
+# Ensure client apps (GTK/Qt/Electron/Foot/FeatherNotes) search our icon dirs for cursors
+export XCURSOR_PATH="${HOME}/.local/share/icons:${HOME}/.icons:/usr/share/icons"
 
 if [ -z "$XDG_RUNTIME_DIR" ]; then
   export XDG_RUNTIME_DIR=/run/user/$(id -u)
@@ -133,6 +147,41 @@ _install_cursor_themes() {
     done
   done
   unset -f _fix_cursor_aliases 2>/dev/null
+
+  # Synchronize ~/.icons/default/index.theme for legacy X11/Qt/GTK clients (FeatherNotes, etc.)
+  _dot_icons_dir="${HOME}/.icons/default"
+  mkdir -p "$_dot_icons_dir" 2>/dev/null || true
+  cat <<EOF > "$_dot_icons_dir/index.theme"
+[Icon Theme]
+Name=Default
+Comment=Default Cursor Theme
+Inherits=$CURSOR_THEME
+EOF
+
+  # Synchronize GTK settings
+  _gtk3_dir="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0"
+  mkdir -p "$_gtk3_dir" 2>/dev/null || true
+  if [ ! -f "$_gtk3_dir/settings.ini" ]; then
+    cat <<EOF > "$_gtk3_dir/settings.ini"
+[Settings]
+gtk-cursor-theme-name=$CURSOR_THEME
+gtk-cursor-theme-size=$CURSOR_SIZE
+EOF
+  else
+    if grep -q "gtk-cursor-theme-name=" "$_gtk3_dir/settings.ini" 2>/dev/null; then
+      sed -i "s/^gtk-cursor-theme-name=.*/gtk-cursor-theme-name=$CURSOR_THEME/" "$_gtk3_dir/settings.ini" 2>/dev/null || true
+      sed -i "s/^gtk-cursor-theme-size=.*/gtk-cursor-theme-size=$CURSOR_SIZE/" "$_gtk3_dir/settings.ini" 2>/dev/null || true
+    else
+      echo "gtk-cursor-theme-name=$CURSOR_THEME" >> "$_gtk3_dir/settings.ini"
+      echo "gtk-cursor-theme-size=$CURSOR_SIZE" >> "$_gtk3_dir/settings.ini"
+    fi
+  fi
+
+  # Synchronize GNOME/gsettings interface if available
+  if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface cursor-theme "$CURSOR_THEME" 2>/dev/null || true
+    gsettings set org.gnome.desktop.interface cursor-size "$CURSOR_SIZE" 2>/dev/null || true
+  fi
 }
 _install_cursor_themes
 unset -f _install_cursor_themes 2>/dev/null
@@ -201,6 +250,16 @@ for cand in $CANDIDATES; do
       [ -S "$f" ] && export WAYLAND_DISPLAY=$(basename "$f") && break
     done
     log_msg "Başarılı! WAYLAND_DISPLAY=$WAYLAND_DISPLAY (Compositor: $cand)"
+
+    # Update systemd / dbus activation environments so xdg-desktop-portal knows our session
+    if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+      dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XCURSOR_THEME XCURSOR_SIZE QT_USE_PORTAL QT_QPA_PLATFORMTHEME 2>/dev/null || true
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XCURSOR_THEME XCURSOR_SIZE QT_USE_PORTAL QT_QPA_PLATFORMTHEME 2>/dev/null || true
+      systemctl --user restart xdg-desktop-portal 2>/dev/null || true
+    fi
+
     # Launch autostart if not already running (Arvit handles it via -s, other compositors via this fallback)
     if ! pgrep -f "vitre_shell/main.py" >/dev/null 2>&1; then
       "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &

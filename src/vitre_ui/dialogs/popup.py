@@ -58,12 +58,8 @@ class VitrePopup(VitreSurface):
             self.show_at(x, y)
 
 
-# Standard Vitre UI Component Alias
-VitrePopup = VitrePopup
-
 __all__ = [
     "VitrePopup",
-    "VitrePopup"
 ]
 
 

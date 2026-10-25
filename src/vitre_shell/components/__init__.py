@@ -35,7 +35,7 @@ from src.vitre_shell.components.launcher import (
     AppPropertiesDialog, _AppGridCard, _AppListRow, _LetterHeader,
     _LauncherContainer, FullscreenBlurOverlay, Launcher
 )
-from src.vitre_shell.components.osd import OSD
+from src.vitre_shell.components.osd import OSD, VitreOSD
 
 __all__ = [
     # Common & Utilities
@@ -68,4 +68,5 @@ __all__ = [
 
     # OSD
     "OSD",
+    "VitreOSD",
 ]

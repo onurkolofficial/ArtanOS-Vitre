@@ -196,5 +196,4 @@ class VitreBadge(QLabel, VitreElementMixin):
             painter.drawText(QRectF(start_x, text_y, text_w + 2, text_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
 
 
-# Alias
-VitreBadge = VitreBadge
+__all__ = ["VitreBadge"]

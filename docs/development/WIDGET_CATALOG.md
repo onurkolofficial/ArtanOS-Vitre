@@ -195,6 +195,43 @@ combo.addItem("Wayland Native GPU")
 combo.addItem("Software Fallback")
 ```
 
+### `VitreSpinBox` & `VitreDoubleSpinBox`
+Modern frosted glass numerical stepper controls supporting leading zero formatting and stepper button toggling:
+```python
+from src.vitre_ui import VitreSpinBox, VitreDoubleSpinBox
+
+# Integer stepper with 2 leading zeros (e.g. 07, 00 for time/alarm pickers)
+spin_hour = VitreSpinBox(min_val=0, max_val=23, value=7, leading_zeros=2, show_buttons=False)
+
+# Floating-point stepper with step increments
+spin_scale = VitreDoubleSpinBox(min_val=0.5, max_val=3.0, value=1.0, step=0.1)
+```
+
+### `VitreTableWidget`
+Translucent data table with hairline borders, kinetic drag scrolling, and integrated Vitre scrollbars:
+```python
+from src.vitre_ui import VitreTableWidget
+
+table = VitreTableWidget(headers=["Lap", "Lap Time", "Split Time"])
+table.setRowCount(5)
+```
+
+### `VitreBanner`
+In-app alert and status banner with severity styling ('info', 'success', 'warning', 'danger'), action buttons, and dismiss handling:
+```python
+from src.vitre_ui import VitreBanner
+
+banner = VitreBanner(
+    title="Alarm ringing!",
+    message="Morning Wakeup · 07:30",
+    variant="danger",
+    icon="⏰",
+    closable=False
+)
+banner.add_action_button("Snooze", callback=on_snooze, variant="secondary")
+banner.add_action_button("Dismiss", callback=on_dismiss, variant="primary")
+```
+
 ---
 
 ## 6. Dialogs & Notifications
@@ -280,4 +317,54 @@ container.add_widget(main_editor, stretch=1)
 
 # Automatically hides in compact views
 container.add_widget(sidebar, stretch=0, min_breakpoint=Breakpoint.EXPANDED)
+```
+
+---
+
+## 9. Context Menus (`VitreMenu`)
+
+`VitreMenu` provides a modern frosted acrylic popup and context menu adhering to Vitre desktop guidelines:
+- **Standard Fixed Width**: Defaults to 250px (customizable via `menu_width` or `set_menu_width`).
+- **Dynamic Text Elision**: Overflowing item labels automatically truncate with an ellipsis (`...`).
+- **Dual Icon Slots (Left & Right)**: Supports 4 standard architectural patterns with vertical column alignment.
+
+### Structural Patterns:
+1. `[BOŞ] [METİN] [BOŞ]`: Plain item without icons
+2. `[SİMGE] [METİN] [BOŞ]`: Action with leading/left icon
+3. `[SİMGE] [METİN] [SİMGE]`: Action with both leading and trailing icons
+4. `[BOŞ] [METİN] [SİMGE]`: Action with trailing icon (navigation, indicator, or settings)
+
+```python
+from src.vitre_ui import VitreMenu
+
+menu = VitreMenu(menu_width=250)
+
+# 1: [BOŞ] [METİN] [BOŞ]
+menu.add_action("Undo", callback=on_undo)
+
+# 2: [SİMGE] [METİN] [BOŞ]
+menu.add_action("Copy", callback=on_copy, left_icon="copy")
+
+# 3: [SİMGE] [METİN] [SİMGE]
+menu.add_action("Open in New Tab", callback=on_open_tab, left_icon="file", right_icon="arrow-up-right")
+
+# 4: [BOŞ] [METİN] [SİMGE]
+menu.add_action("Settings", callback=on_settings, right_icon="settings")
+
+menu.add_separator()
+
+# Long text with automatic ellipsis elision & keyboard shortcut
+menu.add_action(
+    "Very Long Action Title That Exceeds Fixed Menu Width",
+    callback=on_action,
+    left_icon="file-text",
+    shortcut="Ctrl+Shift+L"
+)
+
+# Submenus automatically render right chevron indicator
+submenu = menu.add_submenu("More Options", left_icon="folder")
+submenu.add_action("Sub Option 1", callback=on_sub1)
+
+# Display at cursor position
+menu.exec(cursor_pos)
 ```

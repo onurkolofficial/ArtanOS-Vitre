@@ -120,6 +120,7 @@ PACKAGES = [
             ("config/xdg/vitre-camera.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-debinstaller.desktop", "usr/share/applications", False),
             ("config/xdg/vitre-quickstart.desktop", "usr/share/applications", False),
+            ("config/xdg/xdg-desktop-portal", "usr/share/xdg-desktop-portal", False),
             ("config/xdg/autostart/vitre-mail.desktop", "etc/xdg/autostart", False),
             ("config/wayland/vitre-session", "usr/bin", True),
             ("config/bin/vitre-settings", "usr/bin", True),

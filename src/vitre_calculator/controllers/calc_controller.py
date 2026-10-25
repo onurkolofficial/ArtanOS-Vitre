@@ -51,6 +51,10 @@ class CalculatorController(QObject):
     # -------------------------------------------------------------------------
     # Mode & History State
     # -------------------------------------------------------------------------
+    @property
+    def mode(self) -> str:
+        return self.engine.calc_mode
+
     def set_mode(self, mode: str):
         """Switches between standard and scientific calculation modes."""
         if mode in (CalcMode.NORMAL, CalcMode.ADVANCED):

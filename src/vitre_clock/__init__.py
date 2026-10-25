@@ -2,12 +2,24 @@
 """
 Vitre Clock (vitre-clock) - Modern System Clock & Timer Suite
 Part of the ArtanOS Vitre Desktop Environment.
-Provides World Clock, Alarms, Stopwatch, and Timer.
+Provides World Clock, Alarms, Stopwatch, and Countdown Timer.
 """
 
-from .window import VitreClockWindow, ClockContentWidget, create_clock_widget
+from .app import VitreClockApp
+from .window import (
+    VitreClockWindow,
+    ClockMainView,
+    ClockContentWidget,
+    create_clock_widget,
+)
 
 __version__ = "1.0.0.202610"
 
-__all__ = ["VitreClockWindow", "ClockContentWidget", "create_clock_widget"]
-
+__all__ = [
+    "VitreClockApp",
+    "VitreClockWindow",
+    "ClockMainView",
+    "ClockContentWidget",
+    "create_clock_widget",
+    "__version__",
+]

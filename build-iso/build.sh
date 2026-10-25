@@ -183,6 +183,16 @@ cp "$PROJECT_ROOT/config/wayland/vitre-session" config/includes.chroot/usr/bin/
 chmod +x config/includes.chroot/usr/bin/vitre-session
 chmod +x config/includes.chroot/usr/lib/artan/config/wayland/autostart 2>/dev/null || true
 
+# Generate system-wide XDG configuration (Qt6ct, GTK 3.0, GTK 4.0 Vitre Themes) from Vitre UI
+mkdir -p config/includes.chroot/etc/xdg
+python3 -c "
+import sys
+sys.path.insert(0, '$PROJECT_ROOT')
+from src.vitre_ui.styles import export_system_themes
+from pathlib import Path
+export_system_themes(Path('config/includes.chroot/etc/xdg'), mode='dark', is_system=True)
+" 2>/dev/null || true
+
 # Copy Vitre Cursor Themes into system-wide icon directories (/usr/share/icons)
 echo "[+] Vitre İmleç Temaları (/usr/share/icons) ekleniyor..."
 mkdir -p config/includes.chroot/usr/share/icons
@@ -274,6 +284,13 @@ fi
 if [ -d "$PROJECT_ROOT/config/xdg" ]; then
   cp -r "$PROJECT_ROOT/config/xdg"/*.desktop config/includes.chroot/usr/share/applications/ 2>/dev/null || true
 fi
+
+if [ -d "$PROJECT_ROOT/config/xdg/xdg-desktop-portal" ]; then
+  mkdir -p config/includes.chroot/usr/share/xdg-desktop-portal
+  cp -r "$PROJECT_ROOT/config/xdg/xdg-desktop-portal"/* config/includes.chroot/usr/share/xdg-desktop-portal/ 2>/dev/null || true
+fi
+
+
 
 # Copy Artan Linux GRUB Boot Theme
 echo "[+] Artan Linux GRUB Başlatıcı Teması ekleniyor..."

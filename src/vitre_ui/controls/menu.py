@@ -1,11 +1,11 @@
-from typing import Optional
+from typing import Optional, Union
 from PySide6.QtWidgets import (
     QMenu, QGraphicsOpacityEffect, QApplication,
     QLineEdit, QTextEdit, QPlainTextEdit
 )
 from PySide6.QtGui import (
     QAction, QIcon, QColor, QPainter, QPainterPath,
-    QBrush, QPen
+    QBrush, QPen, QPixmap
 )
 from PySide6.QtCore import (
     Qt, QSize, QPropertyAnimation, QParallelAnimationGroup,
@@ -31,11 +31,32 @@ except Exception:
 class VitreMenu(QMenu, VitreElementMixin):
     """
     Modern frosted glass acrylic popup & context menu for the Artan Linux Vitre Desktop.
-    Supports real-time wallpaper blur slices, noise grain overlays, smooth opening animation,
-    and instantaneous toggle between frosted glass and clean solid background based on settings.
-    Supports unique ID registration and querying via VitreMenu.getId("element_id").
+    Features:
+    - Standard fixed menu width (default 250px, configurable via menu_width / fixed_width)
+    - Clean text truncation with ellipsis ('...') when action label exceeds available space
+    - Dual icon slot architecture supporting 4 standard structural patterns:
+        1: [BOŞ] [METİN] [BOŞ]     (Empty left, text, empty right)
+        2: [SİMGE] [METİN] [BOŞ]   (Left icon, text, empty right)
+        3: [SİMGE] [METİN] [SİMGE] (Left icon, text, right icon)
+        4: [BOŞ] [METİN] [SİMGE]   (Empty left, text, right icon)
+    - Real-time wallpaper blur slices, noise grain overlays, smooth opening animation
+    - Responsive hover pills, checkable action indicators, and shortcut badges
+    - Supports unique ID registration and querying via VitreMenu.getId("element_id").
     """
-    def __init__(self, title: str = "", theme=None, parent=None, id: Optional[str] = None, **kwargs):
+    DEFAULT_MENU_WIDTH = 250
+    DEFAULT_ITEM_HEIGHT = 32
+
+    def __init__(
+        self,
+        title: str = "",
+        theme=None,
+        parent=None,
+        id: Optional[str] = None,
+        menu_width: int = DEFAULT_MENU_WIDTH,
+        fixed_width: Optional[int] = None,
+        align_icons: bool = True,
+        **kwargs
+    ):
         if isinstance(title, str) and title:
             super().__init__(title, parent)
         else:
@@ -43,8 +64,20 @@ class VitreMenu(QMenu, VitreElementMixin):
             if theme is None and isinstance(title, object) and hasattr(title, "mode"):
                 theme = title
 
+        self._explicit_theme = (theme is not None)
+        if theme is None:
+            try:
+                from src.vitre_ui.core.theme import VitreTheme
+                theme = VitreTheme.current()
+            except Exception:
+                pass
+
         self.init_element(id or kwargs.pop("id", None))
         self.theme = theme
+        self._menu_width = int(fixed_width or menu_width)
+        self._align_icons = align_icons
+        self.setFixedWidth(self._menu_width)
+
         if not self._id:
             self.setObjectName("vitreMenu")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -58,6 +91,13 @@ class VitreMenu(QMenu, VitreElementMixin):
         # Blur state — dynamically evaluated from battery, config, and theme
         self._blur_enabled = self.is_blur_enabled()
 
+        # Subscribe to live theme updates
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            VitreTheme.subscribe(self.apply_palette)
+        except Exception:
+            pass
+
         # Apply Vitre themed cursor
         try:
             from src.vitre_shell.services.cursor_service import cursor_service
@@ -66,6 +106,25 @@ class VitreMenu(QMenu, VitreElementMixin):
             pass
 
         self._apply_style()
+
+    def set_menu_width(self, width: int):
+        """Sets a fixed menu width and updates layout constraints."""
+        self._menu_width = max(100, int(width))
+        self.setFixedWidth(self._menu_width)
+        self.updateGeometry()
+        self.update()
+
+    def menu_width(self) -> int:
+        """Returns the current fixed menu width."""
+        return self._menu_width
+
+    # Semantic aliases for fixed width configuration
+    set_fixed_width = set_menu_width
+    fixed_width = menu_width
+
+    def sizeHint(self) -> QSize:
+        sh = super().sizeHint()
+        return QSize(self._menu_width, max(24, sh.height()))
 
     def is_blur_enabled(self) -> bool:
         """
@@ -100,7 +159,23 @@ class VitreMenu(QMenu, VitreElementMixin):
         except Exception:
             pass
 
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        has_open_submenu = any(a.menu() and a.menu().isVisible() for a in self.actions())
+        if not has_open_submenu:
+            self.setActiveAction(None)
+            self.update()
+
+    def keyPressEvent(self, event):
+        super().keyPressEvent(event)
+        self.update()
+
     def showEvent(self, event):
+        self.setFixedWidth(self._menu_width)
         super().showEvent(event)
         try:
             from src.vitre_shell.services.cursor_service import cursor_service
@@ -183,20 +258,102 @@ class VitreMenu(QMenu, VitreElementMixin):
         if self.isVisible():
             self.update()
 
+    def _resolve_current_theme(self):
+        """Resolves active VitreTheme or explicitly provided theme."""
+        if self.theme is not None:
+            return self.theme
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            return VitreTheme.current()
+        except Exception:
+            return None
+
+    def closeEvent(self, event):
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            VitreTheme.unsubscribe(self.apply_palette)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def apply_palette(self, palette):
+        """Allows dynamic live palette updates on VitreMenu."""
+        self.theme = palette
+        self._apply_style()
+        self.update()
+
+    def _get_theme_icon_color(self) -> str:
+        """Safely extracts icon color across VitrePalette, Theme, or fallback."""
+        theme_obj = self._resolve_current_theme()
+
+        if theme_obj is not None:
+            if callable(getattr(theme_obj, "icon_color", None)):
+                try:
+                    return str(theme_obj.icon_color())
+                except Exception:
+                    pass
+            for attr in ("text_primary", "text", "foreground"):
+                val = getattr(theme_obj, attr, None)
+                if val:
+                    return str(val)
+            if hasattr(theme_obj, "is_dark"):
+                is_dark = theme_obj.is_dark() if callable(theme_obj.is_dark) else theme_obj.is_dark
+                return "#ffffff" if is_dark else "#0f172a"
+            if getattr(theme_obj, "mode", "dark") == "light":
+                return "#0f172a"
+        return "#ffffff"
+
+    def _resolve_icon(self, icon_val, color: Optional[str] = None, size: int = 18) -> Optional[QIcon]:
+        """Resolves icon string, QPixmap, or QIcon into a renderable QIcon."""
+        if not icon_val:
+            return None
+        col = color or self._get_theme_icon_color()
+        if isinstance(icon_val, str):
+            try:
+                return SvgIconHelper.fixed_icon(icon_val, col, size)
+            except Exception:
+                return None
+        elif isinstance(icon_val, QPixmap):
+            return QIcon(icon_val)
+        elif isinstance(icon_val, QIcon):
+            return icon_val
+        return None
+
     def paintEvent(self, event):
         """
         Renders the frosted glass backdrop (or clean solid opaque background when blur is off),
-        then invokes QMenu::paintEvent to draw items, checkmarks, icons, and shortcuts over it.
+        followed by pixel-perfect rendering of menu items:
+        - Fixed menu width with custom item pills
+        - Dynamic text elision with '...' for overflowing text
+        - Dual icon slots: [Left Icon / Blank] [Text] [Right Icon / Shortcut / Blank]
+        - Night light and HDR color warmth overlays
         """
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
-        is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
-        blur_on = self.is_blur_enabled()
+        theme_obj = self._resolve_current_theme()
 
+        if theme_obj is not None:
+            if hasattr(theme_obj, "is_dark"):
+                val = theme_obj.is_dark
+                is_dark = bool(val() if callable(val) else val)
+            else:
+                is_dark = (getattr(theme_obj, "mode", "dark") == "dark")
+        else:
+            is_dark = True
+
+        blur_on = self.is_blur_enabled()
+        accent = getattr(theme_obj, "accent", "#38bdf8") if theme_obj else "#38bdf8"
+        text_color = QColor(255, 255, 255) if is_dark else QColor(15, 23, 42)
+        text_muted = QColor(255, 255, 255, 100) if is_dark else QColor(15, 23, 42, 110)
+        hover_bg = QColor(56, 189, 248, 45) if is_dark else QColor(2, 132, 199, 30)
+        hover_border = QColor(56, 189, 248, 95) if is_dark else QColor(2, 132, 199, 80)
+        sep_color = QColor(255, 255, 255, 20) if is_dark else QColor(0, 0, 0, 20)
+        icon_color = self._get_theme_icon_color()
+
+        # 1. Frosted Glass or Solid Flat Background
         if blur_on:
-            # Translucent tint for acrylic frosted glass
             tint = QColor(18, 22, 34, 195) if is_dark else QColor(255, 255, 255, 205)
             border_col = QColor(255, 255, 255, 38) if is_dark else QColor(0, 0, 0, 24)
             if HAS_BLUR and SharedBlurProvider is not None:
@@ -216,7 +373,6 @@ class VitreMenu(QMenu, VitreElementMixin):
                 painter.setPen(QPen(border_col, 1.0))
                 painter.drawPath(path)
         else:
-            # Clean flat solid opaque background (no blur slice, no noise overlay)
             tint = QColor(24, 28, 42, 255) if is_dark else QColor(248, 250, 252, 255)
             border_col = QColor(255, 255, 255, 32) if is_dark else QColor(0, 0, 0, 32)
             path = QPainterPath()
@@ -225,12 +381,110 @@ class VitreMenu(QMenu, VitreElementMixin):
             painter.setPen(QPen(border_col, 1.0))
             painter.drawPath(path)
 
+        # 2. Alignment evaluation: determine if any action in the menu has a left icon or checkmark
+        menu_has_left_icons = self._align_icons and any(
+            bool(
+                a.property("_vitre_left_icon")
+                or (not a.icon().isNull())
+                or a.isCheckable()
+                or (a.property("_vitre_reserve_left") is True)
+            )
+            for a in self.actions() if a.isVisible() and not a.isSeparator()
+        )
+
+        active_act = self.activeAction()
+        fm = painter.fontMetrics()
+
+        # 3. Paint menu items
+        for act in self.actions():
+            if not act.isVisible():
+                continue
+
+            geom = self.actionGeometry(act)
+            item_rect = QRect(6, geom.y(), self.width() - 12, geom.height())
+
+            if act.isSeparator():
+                y = geom.center().y()
+                painter.setPen(QPen(sep_color, 1.0))
+                painter.drawLine(item_rect.left() + 4, y, item_rect.right() - 4, y)
+                continue
+
+            is_hovered = (act == active_act and act.isEnabled())
+            is_enabled = act.isEnabled()
+            is_checked = act.isChecked()
+            is_submenu = (act.menu() is not None)
+
+            # Draw hovered item pill
+            if is_hovered:
+                painter.setBrush(QBrush(hover_bg))
+                painter.setPen(QPen(hover_border, 1.0))
+                painter.drawRoundedRect(
+                    QRectF(item_rect.left() + 0.5, item_rect.top() + 0.5, item_rect.width() - 1, item_rect.height() - 1),
+                    7.0, 7.0
+                )
+
+            # Left slot: [SİMGE] or [BOŞ]
+            l_val = act.property("_vitre_left_icon") or (act.icon() if not act.icon().isNull() else None)
+            l_obj = self._resolve_icon(l_val, icon_color, 18)
+            reserve_left = act.property("_vitre_reserve_left")
+            should_reserve_left = (reserve_left is True) or (reserve_left is None and menu_has_left_icons)
+
+            if l_obj and not l_obj.isNull():
+                box = QRect(item_rect.left() + 7, item_rect.top() + (item_rect.height() - 18) // 2, 18, 18)
+                mode = QIcon.Mode.Normal if is_enabled else QIcon.Mode.Disabled
+                l_obj.paint(painter, box, Qt.AlignmentFlag.AlignCenter, mode)
+                text_left = item_rect.left() + 34
+            elif is_checked:
+                chk_ic = SvgIconHelper.fixed_icon("check", accent, 16)
+                box = QRect(item_rect.left() + 7, item_rect.top() + (item_rect.height() - 16) // 2, 16, 16)
+                chk_ic.paint(painter, box, Qt.AlignmentFlag.AlignCenter)
+                text_left = item_rect.left() + 34
+            elif should_reserve_left:
+                text_left = item_rect.left() + 34
+            else:
+                text_left = item_rect.left() + 12
+
+            # Right slot: [SİMGE], Submenu chevron, Shortcut badge, or [BOŞ]
+            r_val = act.property("_vitre_right_icon") or act.property("_vitre_right_icon_name")
+            shortcut_str = act.shortcut().toString() if (act.shortcut() and not act.shortcut().isEmpty()) else ""
+
+            if is_submenu:
+                chev = SvgIconHelper.fixed_icon("chevron-right", icon_color, 14)
+                box = QRect(item_rect.right() - 22, item_rect.top() + (item_rect.height() - 14) // 2, 14, 14)
+                mode = QIcon.Mode.Normal if is_enabled else QIcon.Mode.Disabled
+                chev.paint(painter, box, Qt.AlignmentFlag.AlignCenter, mode)
+                text_right = item_rect.right() - 28
+            elif r_val:
+                r_obj = self._resolve_icon(r_val, icon_color, 18)
+                if r_obj and not r_obj.isNull():
+                    box = QRect(item_rect.right() - 25, item_rect.top() + (item_rect.height() - 18) // 2, 18, 18)
+                    mode = QIcon.Mode.Normal if is_enabled else QIcon.Mode.Disabled
+                    r_obj.paint(painter, box, Qt.AlignmentFlag.AlignCenter, mode)
+                text_right = item_rect.right() - 32
+            elif shortcut_str:
+                sc_w = fm.horizontalAdvance(shortcut_str)
+                sc_box = QRect(item_rect.right() - sc_w - 6, item_rect.top(), sc_w, item_rect.height())
+                painter.setPen(text_muted)
+                painter.drawText(sc_box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, shortcut_str)
+                text_right = item_rect.right() - sc_w - 14
+            elif act.property("_vitre_reserve_right"):
+                text_right = item_rect.right() - 32
+            else:
+                text_right = item_rect.right() - 10
+
+            # Middle text slot: elide with '...' when exceeding available width
+            avail_w = max(10, text_right - text_left)
+            clean_text = act.text().replace("&", "").strip()
+            elided = fm.elidedText(clean_text, Qt.TextElideMode.ElideRight, avail_w)
+
+            t_col = text_muted if not is_enabled else (QColor(accent) if is_checked else text_color)
+            painter.setPen(t_col)
+            t_box = QRect(text_left, item_rect.top(), avail_w, item_rect.height())
+            painter.drawText(t_box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, elided)
+
         painter.end()
 
-        # Let QMenu draw items on top
-        super().paintEvent(event)
-
-        # Apply Night Light & HDR warm filter over the entire context menu surface
+        # 4. Night Light & HDR Warm Filter Overlay
         try:
             from src.vitre_shell.services.brightness import brightness_service
             nl_on = getattr(brightness_service, "night_light_enabled", False)
@@ -258,17 +512,51 @@ class VitreMenu(QMenu, VitreElementMixin):
                     hdr_tint = QColor(10, 160, 255, 10)
                     overlay_p.fillPath(path, QBrush(hdr_tint))
 
-                overlay_p.end()
         except Exception:
             pass
 
+    def addAction(self, *args, left_icon=None, right_icon=None, reserve_left=None, reserve_right=None) -> QAction:
+        """
+        Extends QMenu.addAction with Vitre dual-icon support:
+        - left_icon: SVG icon name, QPixmap, or QIcon for left slot
+        - right_icon: SVG icon name, QPixmap, or QIcon for right slot
+        - reserve_left: Force left alignment padding even if no icon
+        - reserve_right: Force right alignment padding even if no icon
+        """
+        action = super().addAction(*args)
+        if left_icon is not None:
+            action.setProperty("_vitre_left_icon", left_icon)
+            if isinstance(left_icon, QIcon):
+                action.setIcon(left_icon)
+        if right_icon is not None:
+            action.setProperty("_vitre_right_icon", right_icon)
+        if reserve_left is not None:
+            action.setProperty("_vitre_reserve_left", reserve_left)
+        if reserve_right is not None:
+            action.setProperty("_vitre_reserve_right", reserve_right)
+        return action
+
+    add_action = addAction
+
     def addMenu(self, title_or_menu):
         if isinstance(title_or_menu, str):
-            submenu = VitreMenu(title_or_menu, theme=self.theme, parent=self)
+            submenu = VitreMenu(
+                title_or_menu,
+                theme=self.theme,
+                parent=self,
+                menu_width=self._menu_width,
+                align_icons=self._align_icons
+            )
             super().addMenu(submenu)
             return submenu
         elif isinstance(title_or_menu, QMenu) and not isinstance(title_or_menu, VitreMenu):
-            submenu = VitreMenu(title_or_menu.title(), theme=self.theme, parent=self)
+            submenu = VitreMenu(
+                title_or_menu.title(),
+                theme=self.theme,
+                parent=self,
+                menu_width=self._menu_width,
+                align_icons=self._align_icons
+            )
             for act in title_or_menu.actions():
                 submenu.addAction(act)
             super().addMenu(submenu)
@@ -276,62 +564,76 @@ class VitreMenu(QMenu, VitreElementMixin):
         return super().addMenu(title_or_menu)
 
     def _apply_style(self):
-        is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
-        accent = getattr(self.theme, "accent", "#38bdf8") if self.theme else "#38bdf8"
-        text = "#ffffff" if is_dark else "#0f172a"
-        text_muted = "rgba(255, 255, 255, 0.40)" if is_dark else "rgba(15, 23, 42, 0.40)"
-        hover_bg = "rgba(56, 189, 248, 0.18)" if is_dark else "rgba(2, 132, 199, 0.12)"
-        hover_border = "rgba(56, 189, 248, 0.38)" if is_dark else "rgba(2, 132, 199, 0.32)"
-        sep_color = "rgba(255, 255, 255, 0.08)" if is_dark else "rgba(0, 0, 0, 0.08)"
-
-        self.setStyleSheet(f"""
-            QMenu#vitreMenu {{
+        self.setStyleSheet("""
+            QMenu#vitreMenu {
                 background-color: transparent;
                 border: none;
                 border-radius: 12px;
                 padding: 6px;
-            }}
-            QMenu#vitreMenu::item {{
+            }
+            QMenu#vitreMenu::item {
                 background-color: transparent;
-                color: {text};
+                color: transparent;
                 font-size: 12.5px;
                 font-weight: 500;
-                padding: 7px 20px 7px 10px;
-                margin: 2px 2px;
-                border: 1px solid transparent;
-                border-radius: 7px;
-                min-height: 22px;
-            }}
-            QMenu#vitreMenu::item:selected {{
-                background-color: {hover_bg};
-                border: 1px solid {hover_border};
-                color: {text};
-            }}
-            QMenu#vitreMenu::item:checked {{
-                font-weight: 600;
-                color: {accent};
-            }}
-            QMenu#vitreMenu::item:disabled {{
-                color: {text_muted};
-            }}
-            QMenu#vitreMenu::icon {{
-                padding-left: 4px;
-                padding-right: 8px;
-            }}
-            QMenu#vitreMenu::separator {{
+                padding: 5px 10px;
+                margin: 1px 2px;
+                border: none;
+                min-height: 24px;
+            }
+            QMenu#vitreMenu::separator {
                 height: 1px;
-                background: {sep_color};
+                background: transparent;
                 margin: 4px 6px;
-            }}
+            }
         """)
 
-    def add_action(self, text: str, callback=None, icon_name: str = None, icon: QIcon = None) -> QAction:
+    def add_action(
+        self,
+        text: str,
+        callback=None,
+        left_icon: Optional[Union[str, QIcon, QPixmap]] = None,
+        right_icon: Optional[Union[str, QIcon, QPixmap]] = None,
+        icon_name: Optional[str] = None,
+        icon: Optional[Union[QIcon, str]] = None,
+        right_icon_name: Optional[str] = None,
+        shortcut: Optional[str] = None,
+        reserve_left_space: Optional[bool] = None,
+        reserve_right_space: Optional[bool] = None,
+        checkable: bool = False,
+        checked: bool = False,
+        enabled: bool = True,
+    ) -> QAction:
+        """
+        Adds a standardized Vitre UI action supporting dual icon slots and text elision:
+        - Structure 1: [BOŞ] [METİN] [BOŞ]     (left_icon=None, right_icon=None)
+        - Structure 2: [SİMGE] [METİN] [BOŞ]   (left_icon=..., right_icon=None)
+        - Structure 3: [SİMGE] [METİN] [SİMGE] (left_icon=..., right_icon=...)
+        - Structure 4: [BOŞ] [METİN] [SİMGE]   (left_icon=None, right_icon=...)
+        """
         act = self.addAction(text)
-        color = self.theme.icon_color() if self.theme else "#ffffff"
-        if icon_name:
-            act.setIcon(SvgIconHelper.fixed_icon(icon_name, color, 18))
-        elif icon:
-            act.setIcon(icon)
+        l_ic = left_icon or icon_name or icon
+        r_ic = right_icon or right_icon_name
+
+        if l_ic is not None:
+            act.setProperty("_vitre_left_icon", l_ic)
+            if isinstance(l_ic, QIcon) and not l_ic.isNull():
+                act.setIcon(l_ic)
+        if r_ic is not None:
+            act.setProperty("_vitre_right_icon", r_ic)
+        if reserve_left_space is not None:
+            act.setProperty("_vitre_reserve_left", reserve_left_space)
+        if reserve_right_space is not None:
+            act.setProperty("_vitre_reserve_right", reserve_right_space)
+
+        act.setCheckable(checkable)
+        if checkable and checked:
+            act.setChecked(True)
+        act.setEnabled(enabled)
+
+        if shortcut:
+            act.setShortcut(shortcut)
+
         if callback:
             def _safe_action_invoker(*args, _act=act, _cb=callback):
                 def _run():
@@ -353,13 +655,58 @@ class VitreMenu(QMenu, VitreElementMixin):
             act.triggered.connect(_safe_action_invoker)
         return act
 
-    def add_submenu(self, title: str, icon_name: str = None, icon: QIcon = None) -> 'VitreMenu':
-        submenu = VitreMenu(title, theme=self.theme, parent=self)
-        color = self.theme.icon_color() if self.theme else "#ffffff"
-        if icon_name:
-            submenu.setIcon(SvgIconHelper.fixed_icon(icon_name, color, 18))
-        elif icon:
-            submenu.setIcon(icon)
+    @staticmethod
+    def set_action_left_icon(act: QAction, icon: Optional[Union[str, QIcon, QPixmap]], reserve_space: Optional[bool] = None):
+        """Attaches or updates the left icon on an existing QAction."""
+        act.setProperty("_vitre_left_icon", icon)
+        if reserve_space is not None:
+            act.setProperty("_vitre_reserve_left", reserve_space)
+        if isinstance(icon, QIcon) and not icon.isNull():
+            act.setIcon(icon)
+
+    @staticmethod
+    def set_action_right_icon(act: QAction, icon: Optional[Union[str, QIcon, QPixmap]], reserve_space: Optional[bool] = None):
+        """Attaches or updates the right icon on an existing QAction."""
+        act.setProperty("_vitre_right_icon", icon)
+        if reserve_space is not None:
+            act.setProperty("_vitre_reserve_right", reserve_space)
+
+    @staticmethod
+    def set_action_icons(act: QAction, left_icon=None, right_icon=None):
+        """Convenience method to set both left and right icons on an action."""
+        if left_icon is not None:
+            VitreMenu.set_action_left_icon(act, left_icon)
+        if right_icon is not None:
+            VitreMenu.set_action_right_icon(act, right_icon)
+
+    def add_submenu(
+        self,
+        title: str,
+        icon_name: Optional[str] = None,
+        icon: Optional[QIcon] = None,
+        left_icon: Optional[Union[str, QIcon, QPixmap]] = None,
+        right_icon: Optional[Union[str, QIcon, QPixmap]] = None,
+    ) -> 'VitreMenu':
+        """Creates and attaches a nested VitreMenu submenu inheriting width and theme."""
+        submenu = VitreMenu(
+            title,
+            theme=self.theme,
+            parent=self,
+            menu_width=self._menu_width,
+            align_icons=self._align_icons
+        )
+        l_ic = left_icon or icon_name or icon
+        r_ic = right_icon
+        color = self._get_theme_icon_color()
+
+        if l_ic:
+            submenu.menuAction().setProperty("_vitre_left_icon", l_ic)
+            resolved = self._resolve_icon(l_ic, color, 18)
+            if resolved:
+                submenu.setIcon(resolved)
+        if r_ic:
+            submenu.menuAction().setProperty("_vitre_right_icon", r_ic)
+
         super().addMenu(submenu)
         return submenu
 
@@ -437,16 +784,20 @@ class VitreContextMenuFilter(QObject):
 
         if not theme:
             try:
-                from src.vitre_shell.core.config import config
-                from src.vitre_shell.core.theme import Theme
-                theme = Theme(config)
+                from src.vitre_ui.core.theme import VitreTheme
+                theme = VitreTheme.current()
             except Exception:
-                theme = None
+                try:
+                    from src.vitre_shell.core.config import config
+                    from src.vitre_shell.core.theme import Theme
+                    theme = Theme(config)
+                except Exception:
+                    theme = None
 
         vitre_menu = VitreMenu(theme=theme, parent=widget)
         vitre_menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
-        color = theme.icon_color() if theme else "#ffffff"
+        color = vitre_menu._get_theme_icon_color()
 
         for act in std_menu.actions():
             if act.isSeparator():
@@ -495,13 +846,9 @@ def install_vitre_context_menu_filter(app: Optional[QApplication] = None) -> Opt
     return _context_menu_filter_instance
 
 
-# Standard Vitre UI Component Alias
-VitreMenu = VitreMenu
-
 __all__ = [
     "VitreMenu",
-    "VitreMenu",
     "VitreContextMenuFilter",
-    "install_vitre_context_menu_filter"
+    "install_vitre_context_menu_filter",
 ]
 

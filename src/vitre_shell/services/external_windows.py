@@ -45,14 +45,14 @@ def is_shell_window(item) -> bool:
 def _get_icon_for_app(app_id: str, title: str) -> str:
     """Heuristic mapping from app_id or window title to icon name."""
     cand = (app_id or title or "").lower()
-    if "term" in cand or "bash" in cand:
+    if "term" in cand or "bash" in cand or "foot" in cand or "kitty" in cand or "alacritty" in cand or "konsole" in cand or "console" in cand:
         return "terminal"
     if "web" in cand or "browser" in cand or "firefox" in cand or "chrome" in cand or "chromium" in cand:
         return "network"
     if "file" in cand or "nautilus" in cand or "thunar" in cand or "dolphin" in cand:
         return "folder"
-    if "edit" in cand or "text" in cand or "code" in cand or "gedit" in cand:
-        return "file"
+    if "edit" in cand or "text" in cand or "code" in cand or "gedit" in cand or "note" in cand or "feather" in cand:
+        return "notepad"
     if "calc" in cand:
         return "calculator"
     if "setting" in cand or "config" in cand or "control" in cand:
@@ -195,6 +195,24 @@ class ExternalWindowItem:
 
     def toggle_minimize(self) -> bool:
         return external_windows_service.toggle_minimize(self.win_id, backend=self.backend)
+
+    def isMaximized(self) -> bool:
+        return bool(self.maximized)
+
+    def maximize(self) -> bool:
+        """Maximizes the window to the current workspace bounds."""
+        self.maximized = True
+        return external_windows_service.maximize_window(self.win_id, backend=self.backend)
+
+    def restore_size(self) -> bool:
+        """Restores window from maximized to normal windowed geometry."""
+        self.maximized = False
+        return external_windows_service.restore_size_window(self.win_id, backend=self.backend)
+
+    def toggle_maximize(self) -> bool:
+        """Toggles between maximized and restored window geometry."""
+        self.maximized = not self.maximized
+        return external_windows_service.toggle_maximize(self.win_id, backend=self.backend)
 
     def close_window(self):
         self.close()
@@ -475,6 +493,26 @@ class ExternalWindowsService:
             self._overlay_mode = self.OVERLAY_OFF
         return self._overlay_mode
 
+    def set_blur(self, enable: bool = True, radius: float = 5.0, passes: int = 3) -> bool:
+        """Dynamically adjusts Arvit GPU blur parameters via arvit.sock."""
+        cmd = f"BLUR:{1 if enable else 0}:{radius:.1f}:{passes}\n"
+        return self._send_arvit(cmd) == "OK"
+
+    def get_blur(self) -> Optional[dict]:
+        """Queries Arvit GPU blur settings."""
+        raw = self._send_arvit("BLUR:?\n")
+        if not raw:
+            return None
+        try:
+            parts = raw.strip().split(":")
+            return {
+                "enabled": parts[0] == "1",
+                "radius": float(parts[1]),
+                "passes": int(parts[2]),
+            }
+        except Exception:
+            return None
+
     def thumbnail(self, win_id, width: int = 168, height: int = 104,
                   timeout: float = 2.0) -> Optional[bytes]:
         """Fetches a PNG preview of a compositor-side window.
@@ -593,6 +631,31 @@ class ExternalWindowsService:
         if backend != "arvit":
             return False
         ok = self._send_arvit(f"TOGGLE_MIN:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
+
+    # --- maximize / restore size ----------------------------------
+    def maximize_window(self, win_id: str, backend: str = "arvit") -> bool:
+        """Maximizes a window via compositor socket."""
+        if backend != "arvit":
+            return False
+        ok = self._send_arvit(f"MAXIMIZE:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
+
+    def restore_size_window(self, win_id: str, backend: str = "arvit") -> bool:
+        """Restores a window from maximized size via compositor socket."""
+        if backend != "arvit":
+            return False
+        ok = self._send_arvit(f"RESTORE_SIZE:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
+
+    def toggle_maximize(self, win_id: str, backend: str = "arvit") -> bool:
+        """Toggles a window's maximized state via compositor socket."""
+        if backend != "arvit":
+            return False
+        ok = self._send_arvit(f"TOGGLE_MAX:{win_id}\n") == "OK"
         self.invalidate_snapshot()
         return ok
 

@@ -556,9 +556,9 @@ class MouseView(QWidget):
         # 4b.1 Cursor Theme
         self.combo_cur_theme = VitreDropDown(theme=self.theme)
         themes_list = [
-            (_("Vitre Dark Aero (Default)"), CursorThemeType.VITRE_DARK),
+            (_("Vitre White Glass (Default)"), CursorThemeType.VITRE_WHITE_GLASS),
             (_("Vitre Light Aero"), CursorThemeType.VITRE_LIGHT),
-            (_("Vitre White Glass"), CursorThemeType.VITRE_WHITE_GLASS),
+            (_("Vitre Dark Aero"), CursorThemeType.VITRE_DARK),
             (_("Vitre Black Glass"), CursorThemeType.VITRE_BLACK_GLASS),
         ]
         cur_selected = 0

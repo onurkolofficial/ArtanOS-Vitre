@@ -178,7 +178,7 @@ class TestCalculatorViews(unittest.TestCase):
 
     def test_empty_history_label_layout_and_height(self):
         """Verifies that the empty history label has sufficient height and doesn't get squeezed."""
-        from src.vitre_calculator.widgets.history_panel import CalculatorHistoryPanel
+        from src.vitre_calculator.layouts.history_panel import CalculatorHistoryPanel
         from PySide6.QtWidgets import QSizePolicy
 
         panel = CalculatorHistoryPanel(is_dark=True)

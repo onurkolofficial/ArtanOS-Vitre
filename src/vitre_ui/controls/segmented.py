@@ -8,7 +8,7 @@ Features:
 """
 
 from typing import Optional, List, Tuple, Dict, Any
-from PySide6.QtWidgets import QFrame, QWidget, QButtonGroup
+from PySide6.QtWidgets import QFrame, QWidget, QButtonGroup, QSizePolicy
 from PySide6.QtCore import Qt, Signal, QRectF, QSize
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QBrush, QFont, QFontMetrics
 
@@ -38,6 +38,7 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         font_size: int = 10,
         item_padding: int = 16,
         min_item_width: int = 80,
+        equal_widths: bool = True,
         id: Optional[str] = None,
         **kwargs,
     ):
@@ -51,6 +52,7 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         self._font_size = int(font_size)
         self._item_padding = int(item_padding)
         self._min_item_width = int(min_item_width)
+        self._equal_widths = bool(equal_widths)
 
         self._keys: List[str] = []
         self._buttons: Dict[str, VitreButton] = {}
@@ -99,10 +101,16 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         font.setWeight(QFont.Weight.DemiBold)
         btn.setFont(font)
 
-        fm = QFontMetrics(font)
-        tw = fm.horizontalAdvance(text) if text else 0
-        btn_w = max(self._min_item_width, tw + (self._item_padding * 2))
-        btn.setMinimumWidth(btn_w)
+        btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        btn.setToolTip(text)
+
+        if not self._equal_widths and self._min_item_width > 0:
+            fm = QFontMetrics(font)
+            tw = fm.horizontalAdvance(text) if text else 0
+            btn_w = max(self._min_item_width, tw + (self._item_padding * 2))
+            btn.setMinimumWidth(btn_w)
+        else:
+            btn.setMinimumWidth(0)
 
         if icon_name:
             btn.set_icon_name(icon_name)
@@ -111,7 +119,7 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
 
         self._keys.append(key)
         self._buttons[key] = btn
-        self._layout.addWidget(btn)
+        self._layout.addWidget(btn, 1 if self._equal_widths else 0)
 
         if len(self._keys) == 1 and not self._current_key:
             self.set_current(key)
@@ -193,5 +201,4 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         painter.drawPath(path)
 
 
-# Alias
-VitreSegmentedControl = VitreSegmentedControl
+__all__ = ["VitreSegmentedControl"]

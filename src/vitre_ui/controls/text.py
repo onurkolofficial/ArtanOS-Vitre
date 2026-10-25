@@ -273,14 +273,10 @@ class VitreText(QLabel, VitreElementMixin):
 
 
 # Aliases
-VitreText = VitreText
-VitreLabel = VitreText
 VitreLabel = VitreText
 
 __all__ = [
     "VitreText",
-    "VitreText",
-    "VitreLabel",
     "VitreLabel",
     "TYPOGRAPHY_SIZES",
     "FONT_WEIGHTS",

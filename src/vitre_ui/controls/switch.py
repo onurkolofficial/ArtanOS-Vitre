@@ -206,6 +206,7 @@ class VitreSwitch(QAbstractButton, VitreElementMixin):
             painter.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
 
 
-# Alias
-VitreSwitch = VitreSwitch
+# Aliases
 VitreToggle = VitreSwitch
+
+__all__ = ["VitreSwitch", "VitreToggle"]

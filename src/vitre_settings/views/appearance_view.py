@@ -637,6 +637,11 @@ class AppearanceView(QWidget):
                 self.theme_changed.emit(mode)
                 from src.vitre_shell.core.event_bus import bus
                 bus.emit("theme_changed", mode)
+                try:
+                    from src.vitre_shell.services.theme_sync import sync_system_theme
+                    sync_system_theme(mode)
+                except Exception:
+                    pass
                 # Defer in-place theme update to next event loop to keep UI responsive
                 def _apply_inplace():
                     try:
@@ -701,6 +706,17 @@ class AppearanceView(QWidget):
         from src.vitre_shell.core.event_bus import bus
         bus.emit("blur_enabled_changed", checked)
         try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            chosen = config.get("wallpaper.blurIntensity", "high")
+            r, p = 5.0, 3
+            if chosen == "low":
+                r, p = 3.0, 2
+            elif chosen == "ultra":
+                r, p = 8.0, 4
+            external_windows_service.set_blur(checked, radius=r, passes=p)
+        except Exception:
+            pass
+        try:
             self.window().update()
         except Exception:
             pass
@@ -712,6 +728,17 @@ class AppearanceView(QWidget):
             config.set("wallpaper.blurIntensity", chosen)
             from src.vitre_shell.core.event_bus import bus
             bus.emit("blur_intensity_changed", chosen)
+            try:
+                from src.vitre_shell.services.external_windows import external_windows_service
+                is_blur = bool(config.get("theme.blurEnabled", True))
+                r, p = 5.0, 3
+                if chosen == "low":
+                    r, p = 3.0, 2
+                elif chosen == "ultra":
+                    r, p = 8.0, 4
+                external_windows_service.set_blur(is_blur, radius=r, passes=p)
+            except Exception:
+                pass
             try:
                 from src.vitre_shell.core.blur import SharedBlurProvider
                 wp = SharedBlurProvider.get_current_wallpaper_path()

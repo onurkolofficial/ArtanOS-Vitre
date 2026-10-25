@@ -26,12 +26,28 @@ from src.vitre_ui.surfaces.desktop import (
 )
 from src.vitre_ui.surfaces.launcher import VitreLauncherSurface
 from src.vitre_ui.surfaces.backdrop import VitreBackdrop, VitreBackdropOverlay
+from src.vitre_ui.surfaces.window_switcher import (
+    VitreWindowSwitcher,
+    VitreAltTabSwitcher,
+    VitreAltTabCard,
+    VitreAltTabEmptyState,
+    AltTabSwitcherOverlay,
+    AltTabCardWidget,
+    AltTabEmptyStateWidget,
+)
 from src.vitre_ui.controls.spacer import VitreSpacer
 
 __all__ = [
     "VitreSurface",
     "VitreBackdrop",
     "VitreBackdropOverlay",
+    "VitreWindowSwitcher",
+    "VitreAltTabSwitcher",
+    "VitreAltTabCard",
+    "VitreAltTabEmptyState",
+    "AltTabSwitcherOverlay",
+    "AltTabCardWidget",
+    "AltTabEmptyStateWidget",
     "VitreLauncherSurface",
     "VitreDesktopSurface",
     "VitreDesktopShortcut",
