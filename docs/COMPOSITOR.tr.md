@@ -1,6 +1,6 @@
 # Arvit Wayland Kompozitör Mimarisi ve Teknik Özellikleri
 
-**Arvit**, **Artan Linux** ve **Vitre Masaüstü Ortamı (Vitre DE)** için özel olarak geliştirilmiş yerel Wayland görüntü sunucusu ve kompozitörüdür. **wlroots 0.18** altyapısı üzerine modern C dili ile inşa edilen Arvit; donanım hızlandırmalı grafik işleme, gerçek zamanlı GPU çok-geçişli buzlu cam (acrylic blur) gölgelendiricileri, akıcı pencere animasyonları ve yerel Wayland protokol uzantılarını sunar.
+**Arvit**, **Artan OS** ve **Vitre Masaüstü Ortamı (Vitre DE)** için özel olarak geliştirilmiş yerel Wayland görüntü sunucusu ve kompozitörüdür. **wlroots 0.18** altyapısı üzerine modern C dili ile inşa edilen Arvit; donanım hızlandırmalı grafik işleme, gerçek zamanlı GPU çok-geçişli buzlu cam (acrylic blur) gölgelendiricileri, akıcı pencere animasyonları ve yerel Wayland protokol uzantılarını sunar.
 
 ---
 

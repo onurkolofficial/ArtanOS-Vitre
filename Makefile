@@ -1,4 +1,4 @@
-# Artan Linux - Unified Task Runner (Linux / WSL)
+# Artan OS - Unified Task Runner (Linux / WSL)
 # Windows kullanıcıları npm betiklerini kullanabilir: npm run build:deb, npm test, npm run qemu
 
 PYTHON ?= python3

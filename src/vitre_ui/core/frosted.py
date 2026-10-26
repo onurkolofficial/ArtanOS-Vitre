@@ -369,10 +369,27 @@ class FrostedGlassMixin:
     def _frosted_install_filter_recursive(self, widget: Optional[QWidget]):
         if not widget:
             return
+        # Never filter separate popup windows, dialogs, menus, or dropdown containers
+        if widget.isWindow() and widget is not self:
+            return
+        flags = widget.windowFlags()
+        if bool(flags & (Qt.WindowType.Popup | Qt.WindowType.Dialog | Qt.WindowType.ToolTip)):
+            return
+        wtype = type(widget).__name__.lower()
+        if "menu" in wtype or "dropdown" in wtype or "comboboxprivatecontainer" in wtype:
+            return
         try:
             widget.installEventFilter(self)
             widget.setMouseTracking(True)
             for child in widget.findChildren(QWidget):
+                if child.isWindow() and child is not self:
+                    continue
+                c_flags = child.windowFlags()
+                if bool(c_flags & (Qt.WindowType.Popup | Qt.WindowType.Dialog | Qt.WindowType.ToolTip)):
+                    continue
+                ctype = type(child).__name__.lower()
+                if "menu" in ctype or "dropdown" in ctype or "comboboxprivatecontainer" in ctype:
+                    continue
                 child.installEventFilter(self)
                 child.setMouseTracking(True)
         except Exception:
@@ -571,6 +588,18 @@ class FrostedGlassMixin:
 
         # 2. Border edge hover & press detection across window and children
         if not self._frosted_is_maximized() and isinstance(watched, QWidget):
+            # If the widget belongs to another window (e.g. popup, dropdown, menu, tooltip) or is a popup, ignore
+            win_method = getattr(watched, "window", None)
+            w_win = win_method() if callable(win_method) else win_method
+            if w_win is not None and w_win is not self:
+                return super().eventFilter(watched, event)
+            flags = watched.windowFlags()
+            if bool(flags & (Qt.WindowType.Popup | Qt.WindowType.Dialog | Qt.WindowType.ToolTip)):
+                return super().eventFilter(watched, event)
+            wtype = type(watched).__name__.lower()
+            if "menu" in wtype or "dropdown" in wtype or "comboboxprivatecontainer" in wtype:
+                return super().eventFilter(watched, event)
+
             local_pos = None
             if et in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress):
                 if hasattr(event, "position"):

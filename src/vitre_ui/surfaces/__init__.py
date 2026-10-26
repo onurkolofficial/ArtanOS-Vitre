@@ -9,7 +9,7 @@ from src.vitre_ui.surfaces.headerbar import VitreHeaderBar
 from src.vitre_ui.surfaces.window_controls import VitreWindowControls
 from src.vitre_ui.surfaces.tabbar import VitreTabBar, VitreTabWidget, VitreTabItem
 from src.vitre_ui.surfaces.panel import VitrePanel, DockContainer, DockScrollArea, is_widget_valid
-from src.vitre_ui.surfaces.card import VitreCard
+from src.vitre_ui.surfaces.card import VitreCard, VitreSettingRow, VitreSettingCard
 from src.vitre_ui.surfaces.layout import (
     VitreLayout,
     VitreRow,
@@ -35,12 +35,38 @@ from src.vitre_ui.surfaces.window_switcher import (
     AltTabCardWidget,
     AltTabEmptyStateWidget,
 )
+from src.vitre_ui.surfaces.lock_screen import (
+    VitreLockScreen,
+    LockScreenOverlay,
+    VitreLoginCard,
+    LoginCard,
+    VitreAuthCard,
+    VitreUserListDrawer,
+    UserListDrawer,
+)
+from src.vitre_ui.surfaces.session_screen import (
+    VitreSessionScreen,
+    VitreGreeter,
+    GreeterWindow,
+    ArtanGreeter,
+)
 from src.vitre_ui.controls.spacer import VitreSpacer
 
 __all__ = [
     "VitreSurface",
     "VitreBackdrop",
     "VitreBackdropOverlay",
+    "VitreLockScreen",
+    "LockScreenOverlay",
+    "VitreLoginCard",
+    "LoginCard",
+    "VitreAuthCard",
+    "VitreUserListDrawer",
+    "UserListDrawer",
+    "VitreSessionScreen",
+    "VitreGreeter",
+    "GreeterWindow",
+    "ArtanGreeter",
     "VitreWindowSwitcher",
     "VitreAltTabSwitcher",
     "VitreAltTabCard",
@@ -63,6 +89,8 @@ __all__ = [
     "DockScrollArea",
     "is_widget_valid",
     "VitreCard",
+    "VitreSettingRow",
+    "VitreSettingCard",
     "VitreLayout",
     "VitreRow",
     "VitreColumn",

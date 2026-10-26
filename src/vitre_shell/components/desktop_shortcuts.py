@@ -38,6 +38,69 @@ from src.vitre_ui.surfaces.desktop import (
 )
 from src.vitre_ui.controls.input import VitreInput
 
+
+def _update_desktop_file_name(desktop_file: Path, new_name: str):
+    """Updates the Name= and Name[<current_locale>]= values inside a .desktop file."""
+    if not desktop_file.exists():
+        return
+    try:
+        from src.vitre_shell.core.i18n import get_current_language
+        raw_lang = (get_current_language() or "en").lower()
+        curr_lang = raw_lang.split("_")[0].split("-")[0]
+    except Exception:
+        raw_lang = "en"
+        curr_lang = "en"
+
+    try:
+        content = desktop_file.read_text(encoding="utf-8", errors="ignore")
+        lines = content.splitlines()
+        new_lines = []
+        found_desktop_entry = False
+        in_main_section = False
+        name_updated = False
+        lang_updated = False
+
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("["):
+                if in_main_section:
+                    if not name_updated:
+                        new_lines.append(f"Name={new_name}")
+                        name_updated = True
+                    if curr_lang not in ("en", "") and not lang_updated:
+                        new_lines.append(f"Name[{curr_lang}]={new_name}")
+                        lang_updated = True
+                in_main_section = (stripped.lower() == "[desktop entry]")
+                if in_main_section:
+                    found_desktop_entry = True
+                new_lines.append(line)
+                continue
+
+            if in_main_section:
+                if stripped.startswith("Name=") and not stripped.startswith("Name["):
+                    new_lines.append(f"Name={new_name}")
+                    name_updated = True
+                    continue
+                if stripped.startswith(f"Name[{curr_lang}]=") or stripped.startswith(f"Name[{raw_lang}]="):
+                    new_lines.append(f"Name[{curr_lang}]={new_name}")
+                    lang_updated = True
+                    continue
+
+            new_lines.append(line)
+
+        if in_main_section or not found_desktop_entry:
+            if not found_desktop_entry:
+                new_lines.insert(0, "[Desktop Entry]")
+            if not name_updated:
+                new_lines.append(f"Name={new_name}")
+            if curr_lang not in ("en", "") and not lang_updated:
+                new_lines.append(f"Name[{curr_lang}]={new_name}")
+
+        desktop_file.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+
+
 class DesktopShortcutItem(VitreDesktopShortcut):
     def __init__(
         self,
@@ -104,12 +167,19 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         self._drag_buttons = []
         self._drag_start_positions = {}
 
-        # Vitre UI Inline Rename Editor
-        self.name_edit = VitreInput(parent=self)
+        # Vitre UI Inline Rename Editor (no clear button, auto-expanding geometry)
+        parent_widget = self.layer if self.layer else self
+        self.name_edit = VitreInput(parent=parent_widget, clear_button=False)
         self.name_edit.setObjectName("desktopShortcutEdit")
         self.name_edit.setAlignment(Qt.AlignCenter)
+        self.name_edit.setClearButtonEnabled(False)
+        self.name_edit.setCursor(QCursor(Qt.IBeamCursor))
+        self.name_edit.setFocusPolicy(Qt.StrongFocus)
+        self.name_edit.setMinimumHeight(24)
+        self.name_edit.setMaximumHeight(32)
         self.name_edit.hide()
         self.name_edit.installEventFilter(self)
+        self.name_edit.textChanged.connect(self._sync_rename_geometry)
 
         self.set_icon_size(self.icon_size)
 
@@ -133,10 +203,8 @@ class DesktopShortcutItem(VitreDesktopShortcut):
 
         self.setIconSize(QSize(size, size))
         self.setFixedSize(self.base_w, self.base_h)
-        if hasattr(self, "name_edit"):
-            icon_y = 6
-            text_top = icon_y + size + 4
-            self.name_edit.setGeometry(2, text_top, max(10, self.base_w - 4), 24)
+        if hasattr(self, "name_edit") and getattr(self, "_is_renaming", False):
+            self._sync_rename_geometry()
         self.update_theme()
         self.update_icon()
         self._update_display_mode()
@@ -147,7 +215,8 @@ class DesktopShortcutItem(VitreDesktopShortcut):
     def _update_display_mode(self):
         is_foc = self._is_focused()
         if is_foc:
-            self.raise_()
+            if not getattr(self, "_is_renaming", False):
+                self.raise_()
             font_px = 11 if self.icon_size <= 36 else (13 if self.icon_size >= 56 else 12)
             font = QFont(self.font())
             font.setPixelSize(font_px)
@@ -226,26 +295,32 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         edit_bg = "rgba(255, 255, 255, 0.95)" if getattr(self.theme, "mode", "dark") == "light" else "rgba(15, 23, 42, 0.95)"
         edit_fg = getattr(self.theme, "text", "#ffffff")
         accent = getattr(self.theme, "accent", "#38bdf8")
+        edit_style = f"""
+            QLineEdit#desktopShortcutEdit {{
+                background: {edit_bg};
+                border: 1.5px solid {accent};
+                border-radius: 6px;
+                color: {edit_fg};
+                font-size: 11px;
+                font-weight: 600;
+                padding: 2px 6px;
+                selection-background-color: {accent};
+                selection-color: #ffffff;
+            }}
+        """
         self.setStyleSheet(f"""
             QToolButton#desktopShortcut {{
                 background-color: transparent;
                 border: none;
                 color: transparent;
             }}
-            QLineEdit#desktopShortcutEdit {{
-                background: {edit_bg};
-                border: 1.5px solid {accent};
-                border-radius: 4px;
-                color: {edit_fg};
-                font-size: 11px;
-                font-weight: 600;
-                padding: 1px 2px;
-            }}
+            {edit_style}
         """)
         self.style().unpolish(self)
         self.style().polish(self)
         if hasattr(self, "name_edit") and self.name_edit:
             self.name_edit.theme = self.theme
+            self.name_edit.setStyleSheet(edit_style)
         self.update()
 
     def paintEvent(self, event):
@@ -286,11 +361,18 @@ class DesktopShortcutItem(VitreDesktopShortcut):
             painter.setPen(QPen(QColor(accent), 1.5, Qt.DashLine))
             painter.drawRoundedRect(card_rect, 8, 8)
         elif is_selected or is_foc:
-            fill_col = QColor(accent)
-            fill_col.setAlphaF(0.35 if is_hover else 0.25)
-            painter.setBrush(QBrush(fill_col))
-            painter.setPen(QPen(QColor(accent), 1.5))
-            painter.drawRoundedRect(card_rect, 8, 8)
+            if not getattr(self, "_is_renaming", False):
+                fill_col = QColor(accent)
+                fill_col.setAlphaF(0.35 if is_hover else 0.25)
+                painter.setBrush(QBrush(fill_col))
+                painter.setPen(QPen(QColor(accent), 1.5))
+                painter.drawRoundedRect(card_rect, 8, 8)
+            else:
+                fill_col = QColor(accent)
+                fill_col.setAlphaF(0.12)
+                painter.setBrush(QBrush(fill_col))
+                painter.setPen(QPen(QColor(accent), 1.0, Qt.DashLine))
+                painter.drawRoundedRect(card_rect, 8, 8)
         elif is_hover:
             fill_col = QColor(accent)
             fill_col.setAlphaF(0.12)
@@ -429,6 +511,20 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         super().dropEvent(event)
 
     def mousePressEvent(self, event):
+        if getattr(self, "_is_renaming", False):
+            layer = self.layer or self.parentWidget()
+            if layer and hasattr(self, "name_edit") and self.name_edit and self.name_edit.isVisible():
+                pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+                click_layer_pos = self.mapTo(layer, pos)
+                if self.name_edit.geometry().contains(click_layer_pos):
+                    self.name_edit.raise_()
+                    self.name_edit.setFocus()
+                    event.ignore()
+                    return
+            self._commit_rename()
+            event.accept()
+            return
+
         desktop = self.window()
         if desktop and hasattr(desktop, "window_manager") and desktop.window_manager:
             desktop.window_manager.clear_active_focus()
@@ -681,11 +777,46 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         from src.vitre_files.operations import FileOperations
         FileOperations.open_with(self.file_path, parent=self.window() or self, bridge=self.bridge)
 
+    def _sync_rename_geometry(self):
+        if not getattr(self, "_is_renaming", False):
+            return
+        curr_text = self.name_edit.text() or "A"
+        fm = self.name_edit.fontMetrics()
+        text_w = fm.horizontalAdvance(curr_text) + 24
+
+        layer = getattr(self, "layer", None)
+        is_layer_parent = bool(layer and self.name_edit.parent() == layer)
+        container_w = layer.width() if is_layer_parent else self.width()
+
+        max_allowed_w = max(self.width() - 4, min(text_w, min(320, container_w - 24)))
+        edit_w = max(self.width() - 4, max_allowed_w)
+        edit_h = 26
+
+        icon_y = 6
+        text_top = icon_y + getattr(self, "icon_size", 44) + 4
+
+        if is_layer_parent:
+            center_x = self.x() + self.width() // 2
+            edit_x = max(8, min(layer.width() - edit_w - 8, center_x - edit_w // 2))
+            edit_y = self.y() + text_top
+        else:
+            edit_x = max(2, (self.width() - edit_w) // 2)
+            edit_y = text_top
+
+        self.name_edit.setGeometry(edit_x, edit_y, edit_w, edit_h)
+        self.name_edit.raise_()
+
     def start_rename(self):
         """Starts inline rename directly over the desktop shortcut item."""
         if getattr(self, "is_special", False):
             return
-        if not self.file_path or not self.file_path.exists():
+        is_desktop_file = bool(self.file_path and self.file_path.suffix.lower() == ".desktop")
+        if is_desktop_file:
+            # Display and edit the application name (e.g. 'Kamera') instead of 'app-name.desktop'
+            curr_name = self.raw_name or self.text() or self.file_path.stem
+            is_dir = False
+            stem = curr_name
+        elif not self.file_path or not self.file_path.exists():
             curr_name = self.text()
             is_dir = False
             stem = curr_name
@@ -695,18 +826,27 @@ class DesktopShortcutItem(VitreDesktopShortcut):
             stem = self.file_path.stem
 
         self._is_renaming = True
-        icon_y = 6
-        text_top = icon_y + getattr(self, "icon_size", 44) + 4
-        self.name_edit.setGeometry(2, text_top, max(10, self.width() - 4), 24)
+        if self.layer and self.name_edit.parent() != self.layer:
+            self.name_edit.setParent(self.layer)
         self.name_edit.setText(curr_name)
+        self._sync_rename_geometry()
         self.name_edit.show()
         self.name_edit.raise_()
         self.name_edit.setFocus()
-        if is_dir or "." not in curr_name:
+        if is_dir or is_desktop_file or "." not in curr_name:
             self.name_edit.selectAll()
         else:
             self.name_edit.setSelection(0, len(stem))
         self.update()
+        self.name_edit.raise_()
+
+    def deleteLater(self):
+        if hasattr(self, "name_edit") and self.name_edit:
+            try:
+                self.name_edit.deleteLater()
+            except Exception:
+                pass
+        super().deleteLater()
 
     def _commit_rename(self):
         if not self._is_renaming:
@@ -717,24 +857,103 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         self.update()
         if not new_name:
             return
+
+        # Calculate current grid coordinates and pixel position to preserve across rename
+        current_pos = self.pos()
+        col = 0
+        row = 0
+        if self.layer:
+            cw = getattr(self.layer, "cell_width", self.layer.GRID_CELL_W)
+            ch = getattr(self.layer, "cell_height", self.layer.GRID_CELL_H)
+            gy = getattr(self.layer, "grid_start_y", self.layer.GRID_START_Y)
+            gx = getattr(self.layer, "GRID_START_X", 16)
+            col = max(0, round((self.x() - gx) / cw))
+            row = max(0, round((self.y() - gy) / ch))
+
+        is_desktop_file = bool(self.file_path and self.file_path.suffix.lower() == ".desktop")
+
+        if is_desktop_file:
+            clean_display_name = new_name[:-8].strip() if new_name.lower().endswith(".desktop") else new_name
+            if not clean_display_name:
+                return
+
+            self.setText(clean_display_name)
+            self.raw_name = clean_display_name
+
+            if self.file_path and self.file_path.exists():
+                _update_desktop_file_name(self.file_path, clean_display_name)
+                target_filename = f"{clean_display_name}.desktop"
+                old_filename = self.file_path.name
+                if target_filename != old_filename:
+                    from src.vitre_files.operations import FileOperations
+                    dest_path = self.file_path.parent / target_filename
+                    if dest_path.exists() and dest_path != self.file_path:
+                        target_filename = FileOperations.get_unique_name(self.file_path.parent, target_filename).name
+                        dest_path = self.file_path.parent / target_filename
+
+                    # 1. Update config positions immediately for target_filename
+                    try:
+                        from src.vitre_shell.core.config import config
+                        positions = dict(config.get("desktop.shortcut_positions", {}) or {})
+                        positions.pop(old_filename, None)
+                        positions[target_filename] = {"col": col, "row": row}
+                        config.set("desktop.shortcut_positions", positions)
+                        config.save()
+                    except Exception:
+                        pass
+
+                    # 2. Register pending position in layer
+                    if self.layer and hasattr(self.layer, "set_pending_position"):
+                        self.layer.set_pending_position(target_filename, current_pos, exclude_btn=self)
+                        self.layer.set_pending_position(dest_path, current_pos, exclude_btn=self)
+
+                    # 3. Rename file on disk
+                    ok = FileOperations.rename_item(self.file_path, target_filename)
+                    if ok:
+                        self.file_path = dest_path
+
+                if self.layer:
+                    self.layer.load_desktop_items()
+            return
+
+        # Regular file or folder rename
         if self.file_path and self.file_path.exists():
             if new_name != self.file_path.name:
                 old_name = self.file_path.name
+                dest_path = self.file_path.parent / new_name
+                if dest_path.exists() and dest_path != self.file_path:
+                    from src.vitre_files.operations import FileOperations
+                    new_name = FileOperations.get_unique_name(self.file_path.parent, new_name).name
+                    dest_path = self.file_path.parent / new_name
+
+                # 1. Update config positions immediately for new_name
                 try:
                     from src.vitre_shell.core.config import config
                     positions = dict(config.get("desktop.shortcut_positions", {}) or {})
-                    if old_name in positions:
-                        positions[new_name] = positions.pop(old_name)
-                        config.set("desktop.shortcut_positions", positions)
-                        config.save()
+                    positions.pop(old_name, None)
+                    positions[new_name] = {"col": col, "row": row}
+                    config.set("desktop.shortcut_positions", positions)
+                    config.save()
                 except Exception:
                     pass
+
+                # 2. Register pending position in layer
+                if self.layer and hasattr(self.layer, "set_pending_position"):
+                    self.layer.set_pending_position(new_name, current_pos, exclude_btn=self)
+                    self.layer.set_pending_position(dest_path, current_pos, exclude_btn=self)
+
+                # 3. Rename file on disk
                 from src.vitre_files.operations import FileOperations
                 ok = FileOperations.rename_item(self.file_path, new_name)
-                if ok and self.layer:
+                if ok:
+                    self.file_path = dest_path
+                    self.setText(new_name)
+                    self.raw_name = new_name
+                if self.layer:
                     self.layer.load_desktop_items()
         else:
             self.setText(new_name)
+            self.raw_name = new_name
 
     def _cancel_rename(self):
         self._is_renaming = False
@@ -744,7 +963,9 @@ class DesktopShortcutItem(VitreDesktopShortcut):
     def eventFilter(self, watched, event):
         if watched == self.name_edit:
             et = event.type()
-            if et == QEvent.KeyPress:
+            if et == QEvent.MouseButtonPress:
+                self.name_edit.raise_()
+            elif et == QEvent.KeyPress:
                 if event.key() == Qt.Key_Escape:
                     self._cancel_rename()
                     return True
@@ -1148,7 +1369,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
 
     def _show_properties(self):
         try:
-            from src.vitre_files.dialogs import FilePropertiesDialog
+            from src.vitre_ui import VitrePropertiesDialog
             from src.vitre_files.file_model import FileInfo
             selected_btns = self.layer.selected_buttons() if self.layer and hasattr(self.layer, "selected_buttons") else []
             if len(selected_btns) > 1 and self in selected_btns:
@@ -1166,7 +1387,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                         else:
                             target_path = Path.home() / "Desktop"
                     items.append(FileInfo(target_path))
-                dlg = FilePropertiesDialog(items, theme=self.theme, parent=self.window())
+                dlg = VitrePropertiesDialog(items, theme=self.theme, parent=self.window())
                 dlg.exec()
                 return
 
@@ -1183,7 +1404,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 else:
                     target_path = Path.home() / "Desktop"
             info = FileInfo(target_path)
-            dlg = FilePropertiesDialog(info, theme=self.theme, parent=self.window())
+            dlg = VitrePropertiesDialog(info, theme=self.theme, parent=self.window())
             dlg.exec()
         except Exception as e:
             logger.debug(f"Error opening shortcut properties: {e}")
@@ -1311,7 +1532,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         self._pending_drop_positions: Dict[Path, QPoint] = {}
         self._initial_placed = False
         self._top_reserve = None
-        self._bottom_reserve = 100
+        self._bottom_reserve = 64
 
         # Vitre UI Rubber Band selection rectangle
         self.rubber_band = VitreRubberBand(parent=self, theme=self.theme)
@@ -2132,11 +2353,12 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         gy = self.grid_start_y
         gx = self.GRID_START_X
         btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         avail_w = max(100, self.width())
-        avail_h = max(100, self.height() - self._bottom_reserve)
+        usable_h = max(100, self.height() - self._bottom_reserve)
         max_cols = max(1, (avail_w - gx - btn_w) // cw + 1)
-        max_rows = max(1, (avail_h - gy) // ch)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         col = max(0, min(max_cols - 1, int((pt.x() - gx) // cw)))
         row = max(0, min(max_rows - 1, int((pt.y() - gy) // ch)))
@@ -2158,20 +2380,22 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         gy = self.grid_start_y
         gx = self.GRID_START_X
         btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         avail_h = 0
-        if self.parentWidget() and self.parentWidget().height() > 480:
-            avail_h = self.parentWidget().height()
-        elif self.height() > 480:
+        if self.height() > 200:
             avail_h = self.height()
-        if avail_h <= 480:
+        elif self.parentWidget() and self.parentWidget().height() > 200:
+            avail_h = self.parentWidget().height()
+        if avail_h <= 200:
             screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
             avail_h = screen.geometry().height() if screen else 768
 
         avail_w = max(300, self.width())
 
+        usable_h = max(100, avail_h - self._bottom_reserve)
         max_cols = max(1, (avail_w - gx - btn_w) // cw + 1)
-        max_rows = max(1, (avail_h - self._bottom_reserve - gy) // ch)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         occupied = set()
         for b in self.buttons:
@@ -2204,7 +2428,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             return best_cell
         return pref_c, pref_r
 
-    def set_pending_position(self, path_or_name, pos: QPoint):
+    def set_pending_position(self, path_or_name, pos: QPoint, exclude_btn: Optional[DesktopShortcutItem] = None):
         """
         Assigns a target desktop position (e.g. mouse click position) for a newly created or dropped item.
         Calculates the grid cell (col, row), ensures it doesn't conflict with occupied cells,
@@ -2227,7 +2451,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             self._pending_drop_positions[self.desktop_dir / name] = pos
 
         col, row = self.get_grid_cell_for_point(pos)
-        free_col, free_row = self.find_free_grid_cell(col, row, exclude_sid=name)
+        free_col, free_row = self.find_free_grid_cell(col, row, exclude_btn=exclude_btn, exclude_sid=name)
 
         from src.vitre_shell.core.config import config
         positions = dict(config.get("desktop.shortcut_positions", {}) or {})
@@ -2298,22 +2522,25 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         ch = self.cell_height
         gy = self.grid_start_y
 
+        btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
+
         # Determine realistic available vertical height (avoid premature clamping on unlaid-out widget)
         avail_h = 0
-        if self.parentWidget() and self.parentWidget().height() > 480:
-            avail_h = self.parentWidget().height()
-        elif self.height() > 480:
+        if self.height() > 200:
             avail_h = self.height()
+        elif self.parentWidget() and self.parentWidget().height() > 200:
+            avail_h = self.parentWidget().height()
 
-        if avail_h <= 480:
+        if avail_h <= 200:
             screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
             if screen:
                 avail_h = screen.geometry().height()
             else:
                 avail_h = 768
 
-        max_h = max(300, avail_h - self._bottom_reserve)
-        max_rows = max(1, (max_h - gy) // ch)
+        usable_h = max(100, avail_h - self._bottom_reserve)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         occupied = {}
         unpositioned = []
@@ -2354,7 +2581,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             cur_row += 1
 
         self._initial_placed = True
-        if reset_to_default or unpositioned:
+        if (reset_to_default or unpositioned) and avail_h >= 400 and self.width() >= 400:
             self.save_shortcut_positions()
 
     def snap_buttons_to_grid(self, moved_buttons=None):
@@ -2368,9 +2595,9 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         max_w = max(100, self.width())
-        max_h = max(100, self.height() - self._bottom_reserve)
+        usable_h = max(100, self.height() - self._bottom_reserve)
         max_cols = max(1, (max_w - self.GRID_START_X - btn_w) // cw + 1)
-        max_rows = max(1, (max_h - gy) // ch)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         occupied = {}
         for btn in self.buttons:

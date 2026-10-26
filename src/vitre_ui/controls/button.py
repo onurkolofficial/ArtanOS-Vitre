@@ -67,22 +67,31 @@ class VitreButton(QPushButton, VitreElementMixin):
             text_arg = str(args[1])
             parent_arg = args[2]
 
+        if "text" in kwargs:
+            text_arg = str(kwargs.pop("text"))
+
         if "parent" in kwargs:
             parent_arg = kwargs.pop("parent")
 
         super().__init__(text_arg, parent_arg)
-        self.init_element(id)
-        if icon_arg:
-            self.setIcon(icon_arg)
-
         self.theme = theme
         self._variant = variant.lower()
         self._size_variant = size.lower()
-        self._radius: Optional[float] = float(kwargs.pop("radius")) if "radius" in kwargs and kwargs["radius"] is not None else None
+        self._radius: Optional[float] = float(kwargs.pop("radius")) if "radius" in kwargs and kwargs.get("radius") is not None else None
         self._badge: Optional[str] = None
         self._is_loading: bool = False
         self._spinner_angle: float = 0.0
         self._spinner_timer: Optional[QTimer] = None
+
+        if icon_arg:
+            self.setIcon(icon_arg)
+
+        if "icon" in kwargs:
+            icon_kw = kwargs.pop("icon")
+            if isinstance(icon_kw, str):
+                self.set_icon_name(icon_kw)
+            elif isinstance(icon_kw, QIcon):
+                self.setIcon(icon_kw)
         self._hovered: bool = False
         self._pressed: bool = False
         self._icon_name: Optional[str] = None
@@ -163,6 +172,11 @@ class VitreButton(QPushButton, VitreElementMixin):
             self.setIcon(icon)
             self.setIconSize(QSize(size, size))
 
+    set_icon = set_icon_name
+
+    def set_variant(self, val: str):
+        self.variant = val
+
     def set_badge(self, text_or_num: Optional[Union[str, int]]):
         """Sets or clears a notification badge pill on the top right corner."""
         self._badge = str(text_or_num) if text_or_num is not None and str(text_or_num) != "" else None
@@ -237,7 +251,9 @@ class VitreButton(QPushButton, VitreElementMixin):
 
     def _is_dark(self) -> bool:
         pal = getattr(self, "_palette", VitreTheme.current())
-        return pal.mode.value == "dark"
+        mode = getattr(pal, "mode", "dark")
+        val = mode.value if hasattr(mode, "value") else str(mode)
+        return val == "dark"
 
     def _get_accent(self) -> str:
         pal = getattr(self, "_palette", VitreTheme.current())

@@ -1,16 +1,16 @@
 # Debian (.deb) & Third-Party Application Compatibility
 
-This document explains how **Artan Linux** and the **Vitre Desktop Environment (Vitre DE)** ensure 100% seamless compatibility with standard Debian (`.deb`) packages and external software ecosystems (GTK, Qt, Electron, Flatpak, Wine/Proton, Steam).
+This document explains how **Artan OS** and the **Vitre Desktop Environment (Vitre DE)** ensure 100% seamless compatibility with standard Debian (`.deb`) packages and external software ecosystems (GTK, Qt, Electron, Flatpak, Wine/Proton, Steam).
 
 ---
 
 ## 1. Compatibility Overview
 
-Artan Linux is built directly on **Debian GNU/Linux** (Trixie/Bookworm). Installing applications via `apt`, `dpkg`, or GUI software stores operates natively with zero translation overhead or container penalties.
+Artan OS is built directly on **Debian GNU/Linux** (Trixie/Bookworm). Installing applications via `apt`, `dpkg`, or GUI software stores operates natively with zero translation overhead or container penalties.
 
 ```
 +-------------------------------------------------------------------------------+
-|                       Artan Linux Desktop Environment                         |
+|                       Artan OS Desktop Environment                         |
 +-------------------------------------------------------------------------------+
 |   Native Vitre Applications        |      External Debian (.deb) Apps         |
 |   (vitre_files, vitre_calc, etc.)  |      (Firefox, VLC, GIMP, VS Code)       |
@@ -33,7 +33,7 @@ Artan Linux is built directly on **Debian GNU/Linux** (Trixie/Bookworm). Install
 ## 2. Why External Applications Run Seamlessly
 
 ### 1. Universal Display Protocols (Wayland & Xwayland)
-- The window manager and display server in Artan Linux is **Arvit** (C / wlroots 0.18).
+- The window manager and display server in Artan OS is **Arvit** (C / wlroots 0.18).
 - Modern applications (such as Firefox, Chromium, mpv, OBS Studio) connect directly via the native Wayland `xdg_shell` protocol.
 - Legacy X11 applications and Windows games running under Wine/Steam communicate through transparent **Xwayland** acceleration.
 - Window stacking, resizing, workspace placement, and focus management are performed by Arvit at the compositor level, completely independent of the application framework.

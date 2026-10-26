@@ -28,6 +28,9 @@ from src.vitre_calculator.core import CalcMode, AngleMode, evaluate_expression
 class TestVitreCalculatorApp(unittest.TestCase):
     """Verifies the architecture and lifecycle integration of VitreCalculatorApp."""
 
+    def setUp(self):
+        VitreCalculatorApp().settings.reset_to_defaults(auto_save=True)
+
     def test_calculator_app_instantiation(self):
         calc_app = VitreCalculatorApp()
         self.assertEqual(calc_app.app_id, "vitre-calculator")

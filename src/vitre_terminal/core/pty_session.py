@@ -1,5 +1,6 @@
+# -*- coding: utf-8 -*-
 """
-Vitre Terminal - PTY & Subprocess Session Engine
+Vitre Terminal - Core Subsystem: PTY & Subprocess Session Engine
 Handles real-time bidirectional communication with bash/zsh/sh/powershell processes.
 """
 
@@ -279,3 +280,6 @@ class PtySession(QObject):
             if self._qprocess:
                 self._qprocess.kill()
         self.is_running = False
+
+
+__all__ = ["PtySession"]

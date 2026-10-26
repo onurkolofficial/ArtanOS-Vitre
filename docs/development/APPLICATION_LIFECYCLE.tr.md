@@ -1,6 +1,6 @@
 # Vitre Uygulama Yaşam Döngüsü Kılavuzu
 
-Bu belge, **Artan Linux / Vitre UI** mimarisindeki `VitreApplication` sınıfının sağladığı **Uygulama Yaşam Döngüsü (Application Lifecycle)** modelini ayrıntılarıyla açıklamaktadır.
+Bu belge, **Artan OS / Vitre UI** mimarisindeki `VitreApplication` sınıfının sağladığı **Uygulama Yaşam Döngüsü (Application Lifecycle)** modelini ayrıntılarıyla açıklamaktadır.
 
 ---
 

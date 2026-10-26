@@ -119,7 +119,7 @@ list_view = VitreList(id="downloads_list")
 
 # Add items:
 item1 = VitreListItem(title="Ubuntu 24.04 ISO", subtitle="4.2 GB - Completed", icon="file")
-item2 = VitreListItem(title="Artan Linux Wallpaper", subtitle="12 MB - Completed", icon="image")
+item2 = VitreListItem(title="Artan OS Wallpaper", subtitle="12 MB - Completed", icon="image")
 
 list_view.add_item(item1)
 list_view.add_item(item2)

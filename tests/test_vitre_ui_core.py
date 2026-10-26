@@ -36,6 +36,9 @@ from src.vitre_ui import (
     VitreAlert,
     VitrePopup,
     VitreMenu,
+    VitreSettingCard,
+    VitreSettingRow,
+    VitreColorButton,
 )
 
 
@@ -221,12 +224,12 @@ class TestVitreUIWindowScaffold(unittest.TestCase):
 
     def test_terminal_window_resize_cursor_restored(self):
         """Verifies that resizing a TerminalWindow never leaves a stuck resize cursor on terminal widgets."""
-        from src.vitre_terminal.window import TerminalWindow
-        from src.vitre_terminal.terminal_widget import TerminalWidget
+        from src.vitre_terminal.window import VitreTerminalWindow
+        from src.vitre_terminal.widgets.terminal_widget import TerminalWidget
         from src.vitre_shell.services.cursor_service import cursor_service, install_global_cursor_filter
 
         install_global_cursor_filter(app)
-        win = TerminalWindow()
+        win = VitreTerminalWindow()
         win.show()
 
         term = win.findChild(TerminalWidget)
@@ -249,6 +252,49 @@ class TestVitreUIWindowScaffold(unittest.TestCase):
 
         win.close()
         win.deleteLater()
+
+
+class TestVitreUISettingsComponents(unittest.TestCase):
+    """Verifies VitreSettingCard, VitreSettingRow, and VitreColorButton."""
+
+    def test_setting_row_and_card(self):
+        btn = VitreButton("Action")
+        row = VitreSettingRow(
+            title="Appearance Theme",
+            description="Select color palette and acrylic style",
+            icon="palette",
+            control=btn
+        )
+        self.assertEqual(row.title_label.text(), "Appearance Theme")
+        self.assertEqual(row.desc_label.text(), "Select color palette and acrylic style")
+        self.assertEqual(row.control, btn)
+
+        card = VitreSettingCard("General Settings")
+        self.assertEqual(card.title, "General Settings")
+        card.add_setting(row)
+        self.assertEqual(len(card.rows), 1)
+
+        # Add second row to test separator creation
+        row2 = VitreSettingRow(title="Row 2")
+        card.add_setting(row2)
+        self.assertEqual(len(card.rows), 2)
+        self.assertEqual(len(card._separators), 1)
+
+        # Apply palette without error
+        card.apply_palette(VitreTheme.palette(is_dark=True))
+        card.apply_palette(VitreTheme.palette(is_dark=False))
+
+    def test_color_button(self):
+        cb = VitreColorButton(initial_color="#ff0000", show_label=True)
+        self.assertEqual(cb.color, "#ff0000")
+        self.assertIn("#FF0000", cb.label.text())
+
+        changed_colors = []
+        cb.color_changed.connect(lambda c: changed_colors.append(c))
+        cb.set_color("#00ff00")
+        self.assertEqual(cb.color, "#00ff00")
+        self.assertEqual(len(changed_colors), 1)
+        self.assertEqual(changed_colors[0], "#00ff00")
 
 
 if __name__ == "__main__":

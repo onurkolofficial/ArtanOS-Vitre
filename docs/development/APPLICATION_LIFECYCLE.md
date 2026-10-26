@@ -1,6 +1,6 @@
 # Vitre Application Lifecycle Guide
 
-This document details the **Application Lifecycle (Yaşam Döngüsü)** model provided by `VitreApplication` in **Artan Linux / Vitre UI**.
+This document details the **Application Lifecycle (Yaşam Döngüsü)** model provided by `VitreApplication` in **Artan OS / Vitre UI**.
 
 ---
 

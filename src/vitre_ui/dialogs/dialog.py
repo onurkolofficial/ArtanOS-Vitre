@@ -25,12 +25,14 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, QEvent, QTimer
 from PySide6.QtGui import (
     QPainter, QColor, QPainterPath, QPen, QBrush, QMouseEvent,
-    QCursor, QPixmap, QIcon, QFont, QFontDatabase
+    QCursor, QPixmap, QIcon, QFont, QFontDatabase, QLinearGradient,
+    QRadialGradient
 )
 
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.selectbox import VitreSelectBox
+from src.vitre_ui.controls.button import VitreButton
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.element import VitreElementMixin
 from src.vitre_ui.surfaces.layout import (
@@ -81,10 +83,22 @@ class VitreDialogTitleBar(QFrame, VitreElementMixin):
         self.btn_close.clicked.connect(self.dialog.reject)
         layout.addWidget(self.btn_close, 0, Qt.AlignVCenter)
 
+        # Forward mouse events from icon and title labels directly to titlebar
+        self.icon_lbl.mousePressEvent = self.mousePressEvent
+        self.icon_lbl.mouseMoveEvent = self.mouseMoveEvent
+        self.icon_lbl.mouseReleaseEvent = self.mouseReleaseEvent
+
+        self.title_lbl.mousePressEvent = self.mousePressEvent
+        self.title_lbl.mouseMoveEvent = self.mouseMoveEvent
+        self.title_lbl.mouseReleaseEvent = self.mouseReleaseEvent
+
         self.update_theme()
 
     def set_icon(self, icon_name: str):
-        mode = getattr(self.dialog.theme, "mode", "dark") if self.dialog.theme else "dark"
+        theme = self.dialog.theme
+        mode = getattr(theme, "mode", "dark") if theme else "dark"
+        if hasattr(mode, "value"):
+            mode = mode.value
         col = "#0284c7" if mode == "light" else "#38bdf8"
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, col, 16))
 
@@ -94,10 +108,14 @@ class VitreDialogTitleBar(QFrame, VitreElementMixin):
     def update_theme(self):
         theme = self.dialog.theme
         mode = getattr(theme, "mode", "dark") if theme else "dark"
+        if hasattr(mode, "value"):
+            mode = mode.value
         is_light = (mode == "light")
         icon_col = "#0f172a" if is_light else "#ffffff"
         text_col = "#0f172a" if is_light else "#f8fafc"
+        lead_icon_col = "#0284c7" if is_light else "#38bdf8"
 
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.dialog.icon_name, lead_icon_col, 16))
         self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {text_col}; background: transparent; border: none;")
         self.btn_close.setIcon(SvgIconHelper.icon("window_close", icon_col, 12))
         self.btn_close.setStyleSheet("""
@@ -128,40 +146,101 @@ class VitreDialogTitleBar(QFrame, VitreElementMixin):
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
+            wh = self.dialog.windowHandle()
+            if not wh and self.dialog.isWindow():
+                try:
+                    self.dialog.winId()
+                    wh = self.dialog.windowHandle()
+                except Exception:
+                    wh = None
+
+            # On Wayland / native compositors, use startSystemMove for top-level windows
+            if self.dialog.isWindow() and wh and hasattr(wh, "startSystemMove"):
+                try:
+                    if wh.startSystemMove():
+                        self._start_sys_move_poll()
+                        event.accept()
+                        return
+                except Exception:
+                    pass
+
+            # Fallback to manual Qt dragging for subwindows or when startSystemMove is not available
             self._is_dragging = True
             self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self._window_start_pos = self.dialog.pos()
             self.dialog.raise_()
-            self.dialog.activateWindow()
-            self.grabMouse()
+            if hasattr(self.dialog, "activateWindow"):
+                self.dialog.activateWindow()
             event.accept()
         else:
             super().mousePressEvent(event)
 
+    def _start_sys_move_poll(self):
+        if not hasattr(self, "_sys_move_timer") or self._sys_move_timer is None:
+            self._sys_move_timer = QTimer(self)
+            self._sys_move_timer.setInterval(40)
+            self._sys_move_timer.timeout.connect(self._on_sys_move_poll)
+        self._sys_move_timer.start()
+
+    def _on_sys_move_poll(self):
+        if QApplication.mouseButtons() == Qt.MouseButton.NoButton:
+            if hasattr(self, "_sys_move_timer") and self._sys_move_timer:
+                self._sys_move_timer.stop()
+            self._sync_compositor_pos()
+            return
+        self._sync_compositor_pos()
+
+    def _sync_compositor_pos(self):
+        title = self.dialog.windowTitle()
+        try:
+            from src.vitre_shell.core.window_move import _send
+            raw = _send("WINDOWS\n", timeout=0.04)
+            if raw and raw.startswith("["):
+                import json
+                items = json.loads(raw)
+                for it in items:
+                    if it.get("title") == title:
+                        pos = QPoint(int(it.get("x", 0)), int(it.get("y", 0)))
+                        self.dialog._frosted_set_backdrop_pos(pos)
+                        return
+        except Exception:
+            pass
+
     def mouseMoveEvent(self, event: QMouseEvent):
-        if self._is_dragging and (event.buttons() & Qt.MouseButton.LeftButton):
+        if getattr(self, "_is_dragging", False) and (event.buttons() & Qt.MouseButton.LeftButton):
             curr = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
+            if not hasattr(self, "_drag_start_pos"):
+                self._drag_start_pos = curr
+                self._window_start_pos = self.dialog.pos()
+
             delta = curr - self._drag_start_pos
             new_pos = self._window_start_pos + delta
-            p = self.dialog.parentWidget()
-            if p:
-                new_x = max(0, min(new_pos.x(), p.width() - self.dialog.width()))
-                new_y = max(32, min(new_pos.y(), p.height() - self.dialog.height()))
+
+            is_subwindow = not self.dialog.isWindow()
+            if is_subwindow and self.dialog.parentWidget():
+                p = self.dialog.parentWidget()
+                new_x = max(0, min(new_pos.x(), max(0, p.width() - 100)))
+                new_y = max(32, min(new_pos.y(), max(32, p.height() - 50)))
                 self.dialog.move(new_x, new_y)
             else:
                 self.dialog.move(new_pos)
+
+            self.dialog._backdrop_pos = self.dialog._get_global_pos()
             self.dialog.update()
             event.accept()
         else:
+            self._is_dragging = False
             super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        if self._is_dragging:
+        if getattr(self, "_is_dragging", False):
             self._is_dragging = False
-            self.releaseMouse()
+            self.dialog._backdrop_pos = self.dialog._get_global_pos()
+            self.dialog.update()
             event.accept()
         else:
             super().mouseReleaseEvent(event)
+
 
 
 class VitreDialog(QDialog, VitreElementMixin):
@@ -198,21 +277,43 @@ class VitreDialog(QDialog, VitreElementMixin):
                 pass
             curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
 
-        if not desktop and parent:
-            desktop = parent.window()
+        # Verify if desktop is a real desktop workspace surface
+        is_embedded_shell = False
+        if parent_container is not None and desktop is not None:
+            if hasattr(desktop, "window_manager") or hasattr(desktop, "containers") or "desktop" in desktop.__class__.__name__.lower():
+                is_embedded_shell = True
 
-        super().__init__(desktop or parent)
+        if is_embedded_shell:
+            super().__init__(desktop)
+            self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
+        else:
+            # Standalone application window: treat as a top-level frameless dialog
+            # Ensures it floats freely above its parent window, is never clipped by small parent bounds,
+            # and can be freely dragged outside the application window boundaries.
+            parent_window = parent.window() if parent else None
+            super().__init__(parent_window)
+            self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint)
+            self.setWindowModality(Qt.WindowModal if modal else Qt.NonModal)
+
         self.init_element(id or kwargs.pop("id", None))
         self._parent_container = parent_container
-        self.theme = theme or getattr(parent, "theme", None) or (getattr(desktop, "theme", None) if desktop else None)
+
+        # Resolve theme & ensure live responsiveness
+        if theme is None:
+            try:
+                from src.vitre_ui.core.theme import VitreTheme
+                theme = VitreTheme.current()
+            except Exception:
+                theme = getattr(parent, "theme", None) or (getattr(desktop, "theme", None) if desktop else None)
+        self.theme = theme
         self.icon_name = icon_name
         self._is_modal = modal
         self._is_active = True
         self._cached_preview_pixmap: Optional[QPixmap] = None
         self._initial_positioned = False
+        self._backdrop_pos: Optional[QPoint] = None
 
         self.setWindowTitle(title)
-        self.setWindowFlags(Qt.SubWindow | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setModal(modal)
@@ -231,8 +332,15 @@ class VitreDialog(QDialog, VitreElementMixin):
         self.shadow.setEnabled(self._shadows_enabled)
         self.setGraphicsEffect(self.shadow)
 
+        # Subscribe to theme changes & shadows changes
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            VitreTheme.subscribe(self._on_theme_changed)
+        except Exception:
+            pass
         try:
             from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("theme_mode_changed", self._on_theme_changed)
             bus.subscribe("shadows_changed", self.set_shadow_enabled)
         except Exception:
             pass
@@ -278,11 +386,71 @@ class VitreDialog(QDialog, VitreElementMixin):
         self.icon_name = icon_name
         self.titlebar.set_icon(icon_name)
 
-    def mousePressEvent(self, event):
+    def mousePressEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            if pos.y() <= 44:
+                if hasattr(self, "titlebar") and self.titlebar:
+                    self.titlebar.mousePressEvent(event)
+                    if event.isAccepted():
+                        return
         self.raise_()
         if hasattr(self, "activateWindow"):
             self.activateWindow()
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if hasattr(self, "titlebar") and getattr(self.titlebar, "_is_dragging", False):
+            self.titlebar.mouseMoveEvent(event)
+            if event.isAccepted():
+                return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        if hasattr(self, "titlebar") and getattr(self.titlebar, "_is_dragging", False):
+            self.titlebar.mouseReleaseEvent(event)
+            if event.isAccepted():
+                return
+        super().mouseReleaseEvent(event)
+
+    def _get_global_pos(self) -> QPoint:
+        """Computes the accurate global desktop screen position for blurred wallpaper sampling."""
+        try:
+            gp = self.mapToGlobal(QPoint(0, 0))
+            if gp is not None and (gp.x() != 0 or gp.y() != 0 or not self.parentWidget()):
+                return gp
+        except Exception:
+            pass
+
+        if getattr(self, "_backdrop_pos", None) is not None:
+            return self._backdrop_pos
+
+        if not self.isWindow() and self._parent_container:
+            try:
+                cg = self._parent_container.geometry()
+                return QPoint(cg.x() + self.x(), cg.y() + self.y())
+            except Exception:
+                pass
+
+        return self.pos()
+
+    def _frosted_set_backdrop_pos(self, pos):
+        """Updates the cached backdrop position and triggers a clean frosted glass repaint."""
+        if pos is None:
+            return
+        try:
+            qp = QPoint(int(pos[0]), int(pos[1])) if not isinstance(pos, QPoint) else pos
+        except Exception:
+            return
+        if getattr(self, "_backdrop_pos", None) == qp:
+            return
+        self._backdrop_pos = qp
+        self.update()
+
+    def moveEvent(self, event):
+        super().moveEvent(event)
+        self._backdrop_pos = self._get_global_pos()
+        self.update()
 
     def showEvent(self, event):
         if not getattr(self, "_initial_positioned", False):
@@ -290,19 +458,42 @@ class VitreDialog(QDialog, VitreElementMixin):
             if self.height() <= 40:
                 self.adjustSize()
             p = self.parentWidget()
+            is_subwindow = not self.isWindow()
             if self._parent_container:
                 cg = self._parent_container.geometry()
                 cx = cg.x() + (cg.width() - self.width()) // 2
                 cy = cg.y() + (cg.height() - self.height()) // 2
                 self.move(max(10, cx), max(40, cy))
-            elif p:
+            elif is_subwindow and p:
                 cx = (p.width() - self.width()) // 2
                 cy = (p.height() - self.height()) // 2
                 self.move(max(10, cx), max(40, cy))
+            else:
+                # Top-level dialog: center relative to parent window in screen coordinates
+                pw = p.window() if p else None
+                screen = self.screen() or (pw.screen() if pw and hasattr(pw, "screen") else None) or QApplication.primaryScreen()
+                sg = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+                if pw and pw.isVisible():
+                    pg = pw.geometry()
+                    cx = pg.x() + (pg.width() - self.width()) // 2
+                    cy = pg.y() + (pg.height() - self.height()) // 2
+                else:
+                    cx = sg.x() + (sg.width() - self.width()) // 2
+                    cy = sg.y() + (sg.height() - self.height()) // 2
+                # Clamp within visible screen boundaries
+                cx = max(sg.left() + 10, min(cx, sg.right() - self.width() - 10))
+                cy = max(sg.top() + 30, min(cy, sg.bottom() - self.height() - 10))
+                self.move(cx, cy)
         super().showEvent(event)
+        try:
+            from src.vitre_shell.core.blur import enable_window_blur
+            enable_window_blur(self, "vitre-dialog")
+        except Exception:
+            pass
         self.raise_()
         if hasattr(self, "activateWindow"):
             self.activateWindow()
+        self._frosted_set_backdrop_pos(self._get_global_pos())
         self.update()
         QTimer.singleShot(100, self._update_cached_pixmap)
         if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
@@ -320,14 +511,33 @@ class VitreDialog(QDialog, VitreElementMixin):
             self.shadow.setEnabled(self._shadows_enabled)
         self.update()
 
+    def _on_theme_changed(self, pal=None):
+        try:
+            from src.vitre_ui.core.theme import VitreTheme
+            self.theme = pal or VitreTheme.current()
+        except Exception:
+            pass
+        self.update_theme()
+
     def update_theme(self):
         if hasattr(self, "titlebar") and self.titlebar:
             self.titlebar.update_theme()
+        if hasattr(self, "_apply_theme_styling") and callable(self._apply_theme_styling):
+            try:
+                self._apply_theme_styling()
+            except Exception:
+                pass
         self.update()
 
     def closeEvent(self, event):
         try:
+            from src.vitre_ui.core.theme import VitreTheme
+            VitreTheme.unsubscribe(self._on_theme_changed)
+        except Exception:
+            pass
+        try:
             from src.vitre_shell.core.event_bus import bus
+            bus.unsubscribe("theme_mode_changed", self._on_theme_changed)
             bus.unsubscribe("shadows_changed", self.set_shadow_enabled)
         except Exception:
             pass
@@ -342,9 +552,30 @@ class VitreDialog(QDialog, VitreElementMixin):
         except Exception:
             pass
 
+    def changeEvent(self, event):
+        if event.type() == QEvent.Type.ActivationChange:
+            self._is_active = self.isActiveWindow()
+            if hasattr(self, "titlebar") and self.titlebar:
+                self.titlebar.update()
+            self.update()
+        super().changeEvent(event)
+
     def paintEvent(self, event):
         painter = QPainter(self)
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        theme = self.theme
+        if theme is None:
+            try:
+                from src.vitre_ui.core.theme import VitreTheme
+                theme = VitreTheme.current()
+            except Exception:
+                pass
+
+        mode = getattr(theme, "mode", "dark") if theme else "dark"
+        if hasattr(mode, "value"):
+            mode = mode.value
         is_light = (mode == "light")
 
         try:
@@ -353,36 +584,91 @@ class VitreDialog(QDialog, VitreElementMixin):
         except Exception:
             blur_on = True
 
-        is_shadow_on = getattr(self, "_shadows_enabled", True)
-        if is_light:
-            tint = QColor(255, 255, 255, 140) if blur_on else QColor(255, 255, 255, 255)
-            accent_hex = getattr(self.theme, "accent", "#3b82f6") if self.theme else "#3b82f6"
-            if self._is_active:
-                border_col = QColor(accent_hex)
-                border_w = 1.5
-            else:
-                border_col = QColor(0, 0, 0, 24)
-                border_w = 1.0
-        else:
-            tint = QColor(15, 23, 42, 175) if blur_on else QColor(15, 23, 42, 245)
-            if self._is_active:
-                border_col = QColor(56, 189, 248, 200)
-                border_w = 1.5
-            else:
-                border_col = QColor(255, 255, 255, 30)
-                border_w = 1.0
+        accent_hex = getattr(theme, "accent", "#0284c7" if is_light else "#38bdf8") or ("#0284c7" if is_light else "#38bdf8")
 
-        desktop_pos = self.pos()
-        SharedBlurProvider.paint_frosted_glass(
-            painter=painter,
-            rect=self.rect(),
-            global_pos=desktop_pos,
-            tint_color=tint,
-            border_color=border_col,
-            corner_radius=14,
-            blur_enabled=blur_on,
-            border_width=border_w
-        )
+        rect = self.rect()
+        adj_rect = rect.adjusted(0, 0, -1, -1)
+        r = 14.0
+
+        path = QPainterPath()
+        path.addRoundedRect(adj_rect, r, r)
+        painter.setClipPath(path)
+
+        # 1. Base Acrylic Frosted Gradient (Vitre Deep Acrylic)
+        grad = QLinearGradient(0, 0, 0, rect.height())
+        if is_light:
+            grad.setColorAt(0.0, QColor(255, 255, 255, 230 if blur_on else 250))
+            grad.setColorAt(0.35, QColor(246, 249, 253, 222 if blur_on else 245))
+            grad.setColorAt(1.0, QColor(238, 243, 250, 235 if blur_on else 252))
+        else:
+            grad.setColorAt(0.0, QColor(24, 32, 53, 225 if blur_on else 250))
+            grad.setColorAt(0.35, QColor(18, 25, 42, 232 if blur_on else 252))
+            grad.setColorAt(1.0, QColor(12, 16, 27, 245 if blur_on else 255))
+        painter.fillRect(rect, grad)
+
+        # 2. Subtle Accent Ambient Glow at Top Header
+        if blur_on:
+            ambient = QRadialGradient(rect.width() * 0.35, 0, rect.width() * 0.65)
+            acc_c = QColor(accent_hex)
+            if is_light:
+                ambient.setColorAt(0.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 18))
+                ambient.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 0))
+            else:
+                ambient.setColorAt(0.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 26))
+                ambient.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 0))
+            painter.fillRect(QRect(0, 0, rect.width(), min(160, rect.height())), ambient)
+
+            # 3. Monochromatic Noise Grain Texture (Tactile Frosted Glass)
+            try:
+                from src.vitre_shell.core.blur import _get_tiled_noise_pixmap
+                noise_pm = _get_tiled_noise_pixmap(rect.width(), rect.height())
+            except Exception:
+                noise_pm = None
+
+            if noise_pm and not noise_pm.isNull():
+                old_op = painter.compositionMode()
+                if is_light:
+                    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SoftLight)
+                    painter.setOpacity(0.85)
+                else:
+                    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Overlay)
+                    painter.setOpacity(0.95)
+                painter.drawPixmap(rect, noise_pm)
+                painter.setOpacity(1.0)
+                painter.setCompositionMode(old_op)
+
+            # 4. Specular Top Edge Light Reflection (Inner Glow)
+            specular_rect = QRect(rect.x() + int(r), rect.y(), rect.width() - int(r * 2), 2)
+            specular_grad = QLinearGradient(specular_rect.left(), 0, specular_rect.right(), 0)
+            if is_light:
+                specular_grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+                specular_grad.setColorAt(0.2, QColor(255, 255, 255, 140))
+                specular_grad.setColorAt(0.8, QColor(255, 255, 255, 140))
+                specular_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+            else:
+                specular_grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+                specular_grad.setColorAt(0.2, QColor(255, 255, 255, 55))
+                specular_grad.setColorAt(0.8, QColor(255, 255, 255, 55))
+                specular_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.fillRect(specular_rect, specular_grad)
+
+        # 5. Crisp Specular Glass Outline Border
+        painter.setClipping(False)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+
+        if is_light:
+            border_col = QColor(accent_hex) if self._is_active else QColor(0, 0, 0, 32)
+            bw = 1.5 if self._is_active else 1.0
+        else:
+            border_col = QColor(accent_hex) if self._is_active else QColor(255, 255, 255, 36)
+            bw = 1.5 if self._is_active else 1.0
+
+        painter.setPen(QPen(border_col, bw))
+        if bw > 1.0:
+            border_rect = QRect(adj_rect).adjusted(1, 1, -1, -1)
+        else:
+            border_rect = adj_rect
+        painter.drawRoundedRect(border_rect, r, r)
 
 
 class VitreFileDialog(VitreDialog):
@@ -406,8 +692,8 @@ class VitreFileDialog(VitreDialog):
         else:
             dlg_title = _("Save File") if save_mode else (_("Select Folder") if select_folder else _("Select File"))
         super().__init__(title=dlg_title, icon_name="folder", theme=theme, parent=parent, modal=True)
-        self.resize(720, 480)
-        self.setMinimumSize(560, 360)
+        self.resize(760, 520)
+        self.setMinimumSize(620, 420)
         self.save_mode = save_mode
         self.select_folder = select_folder
         self.selected_path: Optional[str] = None
@@ -449,9 +735,9 @@ class VitreFileDialog(VitreDialog):
         left_layout.setContentsMargins(0, 0, 4, 0)
         left_layout.setSpacing(4)
 
-        lbl_places = QLabel(_("Places"))
-        lbl_places.setStyleSheet("font-size: 11px; font-weight: 700; color: #94a3b8; padding: 2px 6px;")
-        left_layout.addWidget(lbl_places)
+        self.lbl_places = QLabel(_("Places"))
+        self.lbl_places.setObjectName("filePlacesLabel")
+        left_layout.addWidget(self.lbl_places)
 
         self.places_list = QListWidget(left_pane)
         self.places_list.setFixedWidth(160)
@@ -496,19 +782,30 @@ class VitreFileDialog(VitreDialog):
         self.file_list.itemSelectionChanged.connect(self._on_selection_changed)
         right_layout.addWidget(self.file_list, 1)
 
-        # Bottom Filename & Action Row
-        bottom_row = VitreRow()
-        bottom_row.setSpacing(8)
+        # Bottom Filename & Actions Container (Clean two-row layout)
+        bottom_container = VitreColumn()
+        bottom_container.setSpacing(10)
+        bottom_container.setContentsMargins(0, 4, 0, 0)
 
-        lbl_fn = QLabel(_("File Name:"))
-        lbl_fn.setStyleSheet("font-size: 13px; font-weight: 500;")
-        bottom_row.addWidget(lbl_fn)
+        # Row 1: File Name row (Expands across full width)
+        fn_row = VitreRow()
+        fn_row.setSpacing(10)
+
+        self.lbl_fn = QLabel(_("File Name:"))
+        self.lbl_fn.setObjectName("fileDialogFnLabel")
+        fn_row.addWidget(self.lbl_fn)
 
         self.fn_edit = QLineEdit(self._init_filename)
         self.fn_edit.setFixedHeight(34)
         self.fn_edit.setPlaceholderText(_("File name..."))
         self.fn_edit.returnPressed.connect(self._confirm_selection)
-        bottom_row.addWidget(self.fn_edit, 1)
+        fn_row.addWidget(self.fn_edit, 1)
+
+        bottom_container.addLayout(fn_row)
+
+        # Row 2: Filter Combo (Left) + Actions (Right)
+        actions_row = VitreRow()
+        actions_row.setSpacing(10)
 
         # Filter combo (VitreSelectBox with theme reactivity and acrylic popup)
         raw_filters = [f.strip() for f in self.filter_str.split(";;") if f.strip()]
@@ -516,25 +813,38 @@ class VitreFileDialog(VitreDialog):
             raw_filters = [f"{_('All Files')} (*.*)"]
         self.combo_filter = VitreSelectBox(theme=self.theme, parent=right_pane)
         self.combo_filter.setFixedHeight(34)
+        self.combo_filter.setMinimumWidth(220)
         for f in raw_filters:
             self.combo_filter.addItem(f)
         self._parsed_exts = self._parse_filter_extensions(raw_filters[0])
         self.combo_filter.currentIndexChanged.connect(self._on_filter_changed)
-        bottom_row.addWidget(self.combo_filter)
+        actions_row.addWidget(self.combo_filter)
 
-        self.btn_cancel = QPushButton(_("Cancel"))
-        self.btn_cancel.setFixedHeight(34)
+        actions_row.addStretch(1)
+
+        self.btn_cancel = VitreButton(
+            text=_("Cancel"),
+            variant="secondary",
+            size="medium",
+            parent=right_pane
+        )
+        self.btn_cancel.setMinimumWidth(85)
         self.btn_cancel.clicked.connect(self.reject)
-        bottom_row.addWidget(self.btn_cancel)
+        actions_row.addWidget(self.btn_cancel)
 
         ok_text = _("Save") if self.save_mode else (_("Select") if self.select_folder else _("Open"))
-        self.btn_ok = QPushButton(ok_text)
-        self.btn_ok.setFixedHeight(34)
-        self.btn_ok.setStyleSheet("background: #0284c7; color: #ffffff; font-weight: 600; border-radius: 8px; padding: 0px 16px;")
+        self.btn_ok = VitreButton(
+            text=ok_text,
+            variant="primary",
+            size="medium",
+            parent=right_pane
+        )
+        self.btn_ok.setMinimumWidth(95)
         self.btn_ok.clicked.connect(self._confirm_selection)
-        bottom_row.addWidget(self.btn_ok)
+        actions_row.addWidget(self.btn_ok)
 
-        right_layout.addLayout(bottom_row)
+        bottom_container.addLayout(actions_row)
+        right_layout.addLayout(bottom_container)
         splitter.addWidget(right_pane)
 
         self.content_layout.addWidget(splitter, 1)
@@ -549,6 +859,12 @@ class VitreFileDialog(VitreDialog):
     def _populate_places(self):
         self.places_list.clear()
         home = Path.home()
+
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        if hasattr(mode, "value"):
+            mode = mode.value
+        is_light = (mode == "light")
+        icon_color = "#0284c7" if is_light else "#38bdf8"
 
         def _get_user_dir(names: List[str]) -> Optional[Path]:
             for n in names:
@@ -568,7 +884,7 @@ class VitreFileDialog(VitreDialog):
         ]
         for name, p, icon_name in places:
             if p and p.exists():
-                item = QListWidgetItem(SvgIconHelper.icon(icon_name, "#38bdf8", 16), name)
+                item = QListWidgetItem(SvgIconHelper.icon(icon_name, icon_color, 16), name)
                 item.setData(Qt.UserRole, str(p))
                 self.places_list.addItem(item)
 
@@ -685,12 +1001,19 @@ class VitreFileDialog(VitreDialog):
             self.file_selected.emit(self.selected_path)
             self.accept()
 
+    def update_theme(self):
+        super().update_theme()
+        self._apply_theme_styling()
+
     def _apply_theme_styling(self):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        if hasattr(mode, "value"):
+            mode = mode.value
         is_light = (mode == "light")
         bg_card = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
         border_col = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.10)"
         text_main = "#0f172a" if is_light else "#f8fafc"
+        accent_color = getattr(self.theme, "accent", "#0284c7" if is_light else "#38bdf8") or ("#0284c7" if is_light else "#38bdf8")
 
         style = f"""
             QListWidget {{
@@ -721,26 +1044,45 @@ class VitreFileDialog(VitreDialog):
                 font-size: 13px;
             }}
             QLineEdit:focus {{
-                border: 1px solid #0284c7;
+                border: 1.5px solid {accent_color};
             }}
-            QWidget#vitreDialogContent QPushButton {{
+            QPushButton#fileDialogUpBtn {{
                 background: {bg_card};
                 border: 1px solid {border_col};
                 border-radius: 8px;
-                color: {text_main};
-                padding: 0px 14px;
-                font-size: 13px;
-            }}
-            QWidget#vitreDialogContent QPushButton:hover {{
-                background: rgba(56, 189, 248, 0.20);
-            }}
-            QPushButton#fileDialogUpBtn {{
                 padding: 0px;
+            }}
+            QPushButton#fileDialogUpBtn:hover {{
+                background: rgba(56, 189, 248, 0.20);
+                border-color: {accent_color};
+            }}
+            QLabel#fileDialogFnLabel {{
+                color: {text_main};
+                font-size: 13px;
+                font-weight: 500;
+                min-width: 65px;
+                background: transparent;
+            }}
+            QLabel#filePlacesLabel {{
+                color: {"#64748b" if is_light else "#94a3b8"};
+                font-size: 11px;
+                font-weight: 700;
+                padding: 2px 6px;
+                background: transparent;
             }}
         """
         self.setStyleSheet(style)
+        if hasattr(self, "btn_up") and self.btn_up:
+            up_col = "#0284c7" if is_light else "#38bdf8"
+            self.btn_up.setIcon(SvgIconHelper.icon("arrow_up", up_col, 16))
         if hasattr(self, "combo_filter") and self.combo_filter:
             self.combo_filter.update_theme(self.theme)
+        if hasattr(self, "btn_cancel") and hasattr(self.btn_cancel, "apply_palette"):
+            self.btn_cancel.apply_palette(self.theme)
+        if hasattr(self, "btn_ok") and hasattr(self.btn_ok, "apply_palette"):
+            self.btn_ok.apply_palette(self.theme)
+        if hasattr(self, "places_list") and self.places_list:
+            self._populate_places()
 
     @classmethod
     def getOpenFileName(

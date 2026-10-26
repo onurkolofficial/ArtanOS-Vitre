@@ -1,6 +1,6 @@
-# Artan Linux ve Vitre DE Uluslararasılaştırma (i18n) ve Diller Kılavuzu
+# Artan OS ve Vitre DE Uluslararasılaştırma (i18n) ve Diller Kılavuzu
 
-Artan Linux ve Vitre Masaüstü Ortamı, endüstri standardı olan **GNU gettext** mimarisi üzerine kurulu küresel ve kapsamlı bir çoklu dil desteğine sahiptir.
+Artan OS ve Vitre Masaüstü Ortamı, endüstri standardı olan **GNU gettext** mimarisi üzerine kurulu küresel ve kapsamlı bir çoklu dil desteğine sahiptir.
 
 ---
 

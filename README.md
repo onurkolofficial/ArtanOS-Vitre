@@ -1,6 +1,6 @@
 <div align="center">
 
-# <img src="artan-icon.png" width=24 height=24> Artan Linux
+# <img src="artan-icon.png" width=24 height=24> Artan OS
 
 **Debian-Based Modern Frosted Glass (Acrylic) Desktop Operating System**
 
@@ -14,7 +14,7 @@
 
 <br>
 
-*Artan Linux is a modern desktop operating system built on Debian GNU/Linux, featuring the pure native PySide6/Qt6 **Vitre DE** desktop environment, frosted glass acrylic aesthetics, hardware-accelerated **Arvit Wayland** compositor, modular **Vitre UI** component toolkit, standardized **VitreApplication** lifecycle backbone, Plymouth boot animation, and a unified GRUB2 bootloader.*
+*Artan OS is a modern desktop operating system built on Debian GNU/Linux, featuring the pure native PySide6/Qt6 **Vitre DE** desktop environment, frosted glass acrylic aesthetics, hardware-accelerated **Arvit Wayland** compositor, modular **Vitre UI** component toolkit, standardized **VitreApplication** lifecycle backbone, Plymouth boot animation, and a unified GRUB2 bootloader.*
 
 [🇹🇷 Türkçe](README.tr.md) • [🏗️ Architecture Guide](docs/development/ARCHITECTURE.md) • [🔄 Lifecycle Guide](docs/development/APPLICATION_LIFECYCLE.md) • [💻 CLI & Commands](docs/development/CLI_COMMANDS.md) • [🧩 Widget Catalog](docs/development/WIDGET_CATALOG.md) • [🌐 Localization](docs/development/LOCALIZATION.md) • [📦 Debian Compatibility](docs/Compatibility.md) • [🚀 Getting Started](docs/development/GETTING_STARTED.md) • [📄 Licenses](LICENSE)
 
@@ -183,7 +183,7 @@ python3 scripts/build_deb.py
 | [🧩 Widget Catalog](docs/development/WIDGET_CATALOG.md) | Vitre UI component catalog (Windows, Buttons, Cards, Inputs, Dialogs) |
 | [🌐 Localization & i18n](docs/development/LOCALIZATION.md) | Modular `locales/` layout, gettext `_()`, runtime `retranslate_ui()`, and CLI testing |
 | [📦 Debian Compatibility](docs/Compatibility.md) | Wayland/Xwayland, Debian (.deb) packages, GTK/Qt/Electron compatibility architecture |
-| [🚀 Getting Started Guide](docs/development/GETTING_STARTED.md) | Step-by-step tutorial to create your first native Artan Linux application |
+| [🚀 Getting Started Guide](docs/development/GETTING_STARTED.md) | Step-by-step tutorial to create your first native Artan OS application |
 | [📄 License Inventory](LICENSE) | GPL-3.0 License details |
 
 ---
@@ -206,7 +206,7 @@ This project is licensed under the [GPL-3.0 License](LICENSE).
 
 <div align="center">
 
-**Artan Linux** • **Vitre DE** — *The power of Debian, the elegance of frosted glass.*
+**Artan OS** • **Vitre DE** — *The power of Debian, the elegance of frosted glass.*
 
 Maintained by: [Onur Kol](https://github.com/onurkolofficial)
 

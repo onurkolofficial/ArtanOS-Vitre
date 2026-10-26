@@ -1,6 +1,6 @@
-# Artan Linux & Vitre DE Build & Packaging Guide
+# Artan OS & Vitre DE Build & Packaging Guide
 
-This guide describes how to build, test, package, and create bootable ISO images for **Artan Linux** and the **Vitre Desktop Environment**.
+This guide describes how to build, test, package, and create bootable ISO images for **Artan OS** and the **Vitre Desktop Environment**.
 
 ---
 
@@ -34,7 +34,7 @@ sudo apt install -y \
 
 ## 2. Quick Command Reference (`Makefile`)
 
-Artan Linux includes a top-level `Makefile` task runner:
+Artan OS includes a top-level `Makefile` task runner:
 
 | Make Target | Description |
 | :--- | :--- |
@@ -110,7 +110,7 @@ Generated packages in `dist/`:
 
 ## 6. Building the Bootable Live ISO
 
-The ISO builder creates a complete bootable Artan Linux installation image with Calamares graphical installer and preconfigured live session:
+The ISO builder creates a complete bootable Artan OS installation image with Calamares graphical installer and preconfigured live session:
 
 ```bash
 cd build-iso

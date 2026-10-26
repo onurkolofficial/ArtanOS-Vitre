@@ -39,6 +39,7 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         item_padding: int = 16,
         min_item_width: int = 80,
         equal_widths: bool = True,
+        height: int = 36,
         id: Optional[str] = None,
         **kwargs,
     ):
@@ -48,19 +49,24 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         if not self._id:
             self.setObjectName("vitreSegmentedControl")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._radius = float(radius)
         self._font_size = int(font_size)
         self._item_padding = int(item_padding)
         self._min_item_width = int(min_item_width)
         self._equal_widths = bool(equal_widths)
+        self._control_height = int(height) if height is not None else 36
+        if self._control_height > 0:
+            self.setFixedHeight(self._control_height)
 
         self._keys: List[str] = []
         self._buttons: Dict[str, VitreButton] = {}
         self._current_key: str = ""
 
+        # Symmetrical 4px padding ensures buttons nest cleanly without overflowing
         self._layout = VitreRow(self)
-        self._layout.setContentsMargins(3, 3, 3, 3)
-        self._layout.setSpacing(3)
+        self._layout.setContentsMargins(4, 4, 4, 4)
+        self._layout.setSpacing(4)
 
         self.apply_palette(VitreTheme.current())
         VitreTheme.subscribe(self.apply_palette)
@@ -76,6 +82,14 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
             self.set_current(default_key)
         elif self._keys:
             self.set_current(self._keys[0])
+
+    def sizeHint(self) -> QSize:
+        h = self._control_height if self._control_height > 0 else 36
+        if self._equal_widths:
+            w = max(180, len(self._keys) * (self._min_item_width or 90) + 8)
+        else:
+            w = sum(btn.sizeHint().width() for btn in self._buttons.values()) + (len(self._keys) * 4) + 8
+        return QSize(w, h)
 
     def closeEvent(self, event):
         VitreTheme.unsubscribe(self.apply_palette)
@@ -94,7 +108,11 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         btn.setCheckable(True)
         btn.setChecked(False)
         btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        btn.set_radius(max(4.0, self._radius - 2.0))
+        btn.set_radius(max(3.0, self._radius - 3.0))
+
+        if self._control_height > 0:
+            btn_h = max(24, self._control_height - 8)
+            btn.setFixedHeight(btn_h)
 
         font = btn.font()
         font.setPointSize(self._font_size)
@@ -151,6 +169,8 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
     def current(self) -> str:
         """Returns the currently active segment key."""
         return self._current_key
+
+    set_current_key = set_current
 
     def current_id(self) -> str:
         """Alias for current()."""

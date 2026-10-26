@@ -1,12 +1,12 @@
 # Application Localization & Internationalization (i18n) Guide
 
-This guide explains how to localize native Artan Linux applications using **Vitre UI**, the `VitreApplication` lifecycle, and the modular `locales/` directory standard.
+This guide explains how to localize native Artan OS applications using **Vitre UI**, the `VitreApplication` lifecycle, and the modular `locales/` directory standard.
 
 ---
 
 ## 1. Overview of the Localization Architecture
 
-Artan Linux features a modern, real-time multi-lingual architecture supporting 36 system languages with zero desktop restarts.
+Artan OS features a modern, real-time multi-lingual architecture supporting 36 system languages with zero desktop restarts.
 
 ```
 +--------------------------------------------------------------------------+

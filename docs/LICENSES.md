@@ -1,6 +1,6 @@
-# Artan Linux & Vitre DE Software Licenses & Third-Party Notices
+# Artan OS & Vitre DE Software Licenses & Third-Party Notices
 
-This document details the licensing agreements, copyright notices, and third-party open-source components that comprise **Artan Linux** and the **Vitre Desktop Environment**.
+This document details the licensing agreements, copyright notices, and third-party open-source components that comprise **Artan OS** and the **Vitre Desktop Environment**.
 
 ---
 
@@ -18,18 +18,18 @@ A full copy of the GPL-3.0 license is available in the root repository file: [LI
 
 | Component | Subdirectory | License | Author / Upstream |
 | :--- | :--- | :--- | :--- |
-| **Vitre Shell** | `src/vitre_shell` | GPL-3.0 | Artan Linux Core Team |
-| **Vitre UI Toolkit** | `src/vitre_ui` | GPL-3.0 | Artan Linux Core Team |
-| **Native Apps** | `src/vitre_*` | GPL-3.0 | Artan Linux Core Team |
-| **Arvit Compositor** | `arvit/` | MIT / GPL-3.0 | Artan Linux & wlroots Contributors |
-| **Packaging & Tools** | `scripts/`, `build-iso/`| GPL-3.0 | Artan Linux Core Team |
-| **Locales & Translations**| `po/`, `src/vitre_locales`| GPL-3.0 | Artan Linux Localization Team |
+| **Vitre Shell** | `src/vitre_shell` | GPL-3.0 | Artan OS Core Team |
+| **Vitre UI Toolkit** | `src/vitre_ui` | GPL-3.0 | Artan OS Core Team |
+| **Native Apps** | `src/vitre_*` | GPL-3.0 | Artan OS Core Team |
+| **Arvit Compositor** | `arvit/` | MIT / GPL-3.0 | Artan OS & wlroots Contributors |
+| **Packaging & Tools** | `scripts/`, `build-iso/`| GPL-3.0 | Artan OS Core Team |
+| **Locales & Translations**| `po/`, `src/vitre_locales`| GPL-3.0 | Artan OS Localization Team |
 
 ---
 
 ## 3. Third-Party Libraries & Dependencies
 
-Artan Linux is built upon foundational open-source technologies:
+Artan OS is built upon foundational open-source technologies:
 
 ### 1. wlroots (0.18)
 - **License**: MIT License
@@ -64,7 +64,7 @@ The OFL and Apache licenses allow free usage, bundling, and distribution alongsi
 
 ## 5. Visual Assets & Wallpapers
 
-- **Wallpapers (`wallpapers/`)**: Distributed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0) or custom Artan Linux artwork license.
+- **Wallpapers (`wallpapers/`)**: Distributed under the Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0) or custom Artan OS artwork license.
 - **Vitre Cursor Themes (`config/cursors/`)**: Distributed under the MIT License / GPL-3.0.
 - **SVG System Icons (`src/vitre_ui/core/svgicons.py`)**: Distributed under the CC BY 4.0 license or GPL-3.0.
 
@@ -72,7 +72,7 @@ The OFL and Apache licenses allow free usage, bundling, and distribution alongsi
 
 ## 6. How to Comply
 
-When creating derivatives or distributing pre-built ISO images of Artan Linux:
+When creating derivatives or distributing pre-built ISO images of Artan OS:
 1. Ensure the GPL-3.0 license text remains intact.
 2. Provide access to corresponding source code upon request or via public repositories.
 3. Attribute original copyright holders and author information as preserved in file headers.

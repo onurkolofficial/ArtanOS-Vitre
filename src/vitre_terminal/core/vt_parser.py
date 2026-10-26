@@ -1,5 +1,6 @@
+# -*- coding: utf-8 -*-
 """
-Vitre Terminal - ANSI / VT100 / xterm Parser & Screen Buffer
+Vitre Terminal - Core Subsystem: ANSI / VT100 / xterm Parser & Screen Buffer
 Parses ANSI escape codes, TrueColor RGB, SGR attributes, and manages terminal lines and cells.
 """
 
@@ -516,3 +517,6 @@ class VtParser:
             if cmd in ("0", "2"):  # Window title
                 if self.buf.on_title_changed:
                     self.buf.on_title_changed(payload)
+
+
+__all__ = ["TerminalChar", "TerminalLine", "TerminalBuffer", "VtParser", "PALETTE_256"]

@@ -1,6 +1,6 @@
 # Getting Started with Artan OS Vitre Development
 
-This quickstart guide walks you through setting up your environment and building your first native desktop application for **Artan Linux** using **Vitre UI** and the **VitreApplication** lifecycle framework.
+This quickstart guide walks you through setting up your environment and building your first native desktop application for **Artan OS** using **Vitre UI** and the **VitreApplication** lifecycle framework.
 
 ---
 
@@ -52,7 +52,7 @@ class HelloVitreApp(VitreApplication):
         card = VitreCard(win)
         layout = VitreCard.card_layout(card, margin=20, spacing=14)
 
-        lbl_greeting = QLabel("Welcome to Artan Linux Native Desktop!", win)
+        lbl_greeting = QLabel("Welcome to Artan OS Native Desktop!", win)
         lbl_greeting.setStyleSheet("color: #ffffff; font-size: 16px; font-weight: 700;")
         layout.addWidget(lbl_greeting)
 
@@ -128,7 +128,7 @@ Create `/usr/share/applications/<app_id>.desktop`:
 ```ini
 [Desktop Entry]
 Name=Hello Vitre
-Comment=My First Native Artan Linux Application
+Comment=My First Native Artan OS Application
 Exec=python3 /opt/my_app/main.py %F
 Icon=app
 Terminal=false

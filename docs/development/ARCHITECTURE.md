@@ -1,6 +1,6 @@
 # Vitre Application Architecture Guide
 
-Welcome to the **Vitre Desktop Environment (Vitre DE)** Application Architecture Guide. This document provides a complete technical overview of the architecture powering native applications on **Artan Linux**.
+Welcome to the **Vitre Desktop Environment (Vitre DE)** Application Architecture Guide. This document provides a complete technical overview of the architecture powering native applications on **Artan OS**.
 
 ---
 
@@ -10,7 +10,7 @@ Vitre applications follow a modern, decoupled native desktop model based on **Py
 
 ```
 +--------------------------------------------------------------------------+
-|                        Artan Linux Desktop                               |
+|                        Artan OS Desktop                               |
 +--------------------------------------------------------------------------+
 |  Vitre Shell (Top/Bottom Panels, Dock, App Launcher, Notification Center)|
 +--------------------------------------------------------------------------+
@@ -121,4 +121,4 @@ src/vitre_<appname>/
 
 - Read the [Application Lifecycle Guide](APPLICATION_LIFECYCLE.md) to understand state machine hooks and session persistence.
 - Explore the [Widget Catalog](WIDGET_CATALOG.md) for available UI components.
-- Follow [Getting Started](GETTING_STARTED.md) to build your first native Artan Linux application.
+- Follow [Getting Started](GETTING_STARTED.md) to build your first native Artan OS application.

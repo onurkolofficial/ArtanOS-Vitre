@@ -477,6 +477,16 @@ class VitreTabWidget(QWidget, VitreElementMixin):
     def count(self) -> int:
         return self.stack.count()
 
+    def set_tab_text(self, index: int, text: str) -> bool:
+        """Updates the title of the tab at index."""
+        if 0 <= index < len(self.tab_bar._tabs):
+            self.tab_bar._tabs[index].set_title(text)
+            return True
+        return False
+
+    setTabText = set_tab_text
+    addTab = add_tab
+
     def attach_to_header_bar(self, header_bar):
         """Moves the VitreTabBar into the header bar center slot."""
         self.root_layout.removeWidget(self.tab_bar)

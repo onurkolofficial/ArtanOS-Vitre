@@ -1,5 +1,6 @@
+# -*- coding: utf-8 -*-
 """
-Vitre Terminal - Terminal Canvas & Interactive Widget
+Vitre Terminal - Widgets Subsystem: Terminal Canvas & Interactive Widget
 Renders monospace terminal buffer, processes user input, handles selection and search.
 """
 
@@ -18,13 +19,13 @@ from PySide6.QtGui import (
     QKeyEvent, QMouseEvent, QWheelEvent, QClipboard, QCursor, QDesktopServices
 )
 
-from src.vitre_terminal.config import terminal_config
-from src.vitre_terminal.themes import ThemeResolver
-from src.vitre_terminal.pty_session import PtySession
-from src.vitre_terminal.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
-from src.vitre_terminal.icon_helper import IconHelper
+from src.vitre_terminal.data.storage.terminal_storage import terminal_storage
+from src.vitre_terminal.core.themes import ThemeResolver
+from src.vitre_terminal.core.pty_session import PtySession
+from src.vitre_terminal.core.vt_parser import TerminalBuffer, VtParser, TerminalChar, TerminalLine
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.menu import VitreMenu
-from src.vitre_locales import _
+from src.vitre_shell.core.i18n import _
 
 
 URL_REGEX = re.compile(r"https?://[^\s<>\"']+|www\.[^\s<>\"']+")
@@ -80,7 +81,7 @@ class TerminalSearchBar(QWidget):
         layout.setSpacing(6)
 
         self.icon_lbl = QLabel()
-        self.icon_lbl.setPixmap(IconHelper.pixmap("search", "#38bdf8", 14))
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("search", "#38bdf8", 14))
         self.icon_lbl.setFixedSize(16, 16)
         layout.addWidget(self.icon_lbl)
 
@@ -94,7 +95,7 @@ class TerminalSearchBar(QWidget):
         layout.addWidget(self.count_lbl)
 
         self.prev_btn = QPushButton()
-        self.prev_btn.setIcon(IconHelper.icon("chevron_up", "#e2e8f0", 12))
+        self.prev_btn.setIcon(SvgIconHelper.icon("chevron_up", "#e2e8f0", 12))
         self.prev_btn.setIconSize(QSize(12, 12))
         self.prev_btn.setToolTip(_("Previous Match (Shift+Enter)"))
         self.prev_btn.setFixedWidth(28)
@@ -102,7 +103,7 @@ class TerminalSearchBar(QWidget):
         layout.addWidget(self.prev_btn)
 
         self.next_btn = QPushButton()
-        self.next_btn.setIcon(IconHelper.icon("chevron_down", "#e2e8f0", 12))
+        self.next_btn.setIcon(SvgIconHelper.icon("chevron_down", "#e2e8f0", 12))
         self.next_btn.setIconSize(QSize(12, 12))
         self.next_btn.setToolTip(_("Next Match (Enter)"))
         self.next_btn.setFixedWidth(28)
@@ -110,7 +111,7 @@ class TerminalSearchBar(QWidget):
         layout.addWidget(self.next_btn)
 
         self.close_btn = QPushButton()
-        self.close_btn.setIcon(IconHelper.icon("window_close", "#e2e8f0", 10))
+        self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 10))
         self.close_btn.setIconSize(QSize(10, 10))
         self.close_btn.setToolTip(_("Close Search (Esc)"))
         self.close_btn.setFixedWidth(28)
@@ -124,14 +125,13 @@ class TerminalSearchBar(QWidget):
             if event.key() == Qt.Key.Key_Escape:
                 self._on_close()
                 return True
+            elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                    self._on_search_prev()
+                else:
+                    self._on_search_next()
+                return True
         return super().eventFilter(watched, event)
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self._on_close()
-            event.accept()
-            return
-        super().keyPressEvent(event)
 
     def show_and_focus(self):
         self.show()
@@ -140,40 +140,26 @@ class TerminalSearchBar(QWidget):
 
     def _on_search_next(self):
         q = self.input_edit.text()
-        if q:
-            self.find_next.emit(q, False)
-        else:
-            self.count_lbl.setText("")
-            self.find_next.emit("", False)
+        self.find_next.emit(q, False)
 
     def _on_search_prev(self):
         q = self.input_edit.text()
-        if q:
-            self.find_prev.emit(q, False)
-        else:
-            self.count_lbl.setText("")
-            self.find_next.emit("", False)
+        self.find_prev.emit(q, False)
 
     def _on_close(self):
-        self.input_edit.clear()
-        self.count_lbl.setText("")
-        self.hide()
         self.closed.emit()
 
     def update_matches(self, current: int, total: int):
         if total > 0:
-            self.count_lbl.setText(f"{current} / {total}")
+            self.count_lbl.setText(f"{current}/{total}")
         else:
             self.count_lbl.setText(_("No results"))
 
     def retranslate_ui(self):
-        """Refreshes search bar tooltips and placeholder text on language change."""
         self.input_edit.setPlaceholderText(_("Search in terminal..."))
         self.prev_btn.setToolTip(_("Previous Match (Shift+Enter)"))
         self.next_btn.setToolTip(_("Next Match (Enter)"))
         self.close_btn.setToolTip(_("Close Search (Esc)"))
-        if self.count_lbl.text() and "/" not in self.count_lbl.text():
-            self.count_lbl.setText(_("No results"))
 
 
 class TerminalWidget(QWidget):
@@ -196,7 +182,7 @@ class TerminalWidget(QWidget):
         self.setProperty("_vitre_cursor_name", "ibeam")
 
         # Core Components
-        self.config = terminal_config
+        self.config = terminal_storage
         self.buffer = TerminalBuffer(cols=80, rows=24, max_scrollback=self.config.scrollback_lines)
         self.parser = VtParser(self.buffer)
         self.pty = PtySession(command=command, working_dir=working_dir, parent=self)
@@ -234,7 +220,7 @@ class TerminalWidget(QWidget):
         self.flash_timer = QTimer(self)
         self.flash_timer.timeout.connect(self._fade_flash)
 
-        # Defer PTY start until widget has valid geometry (fixes top-gap / welcome hidden in history)
+        # Defer PTY start until widget has valid geometry
         self._pty_started = False
         self._pending_start = True
         self.config.subscribe(self._on_config_changed)
@@ -299,17 +285,12 @@ class TerminalWidget(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self._recalc_grid()
-        # Start PTY after first valid geometry is known — ensures initial
-        # banner / prompt is rendered at correct columns and not pushed
-        # into scrollback history (which caused the empty top gap).
         if self._pending_start and not self._pty_started:
-            # If widget is now visible and has sane grid, start PTY
             if self.buffer.cols >= 10 and self.buffer.rows >= 4 and self.width() >= 100:
                 self.pty.start(self.buffer.cols, self.buffer.rows)
                 self._pty_started = True
                 self._pending_start = False
             else:
-                # Fallback: try again shortly
                 QTimer.singleShot(50, self._try_start_pty)
 
     def _try_start_pty(self):
@@ -374,12 +355,10 @@ class TerminalWidget(QWidget):
 
     def _recalc_grid(self):
         """Recalculates cols and rows from current widget dimensions."""
-        # Guard against premature sizing during construction / offscreen init
         if self.width() <= 0 or self.height() <= 0:
             return
         if not hasattr(self, 'char_width') or self.char_width <= 1 or self.char_height <= 1:
             return
-        # Defer calculation while widget is still at placeholder size (pre-show)
         if self.width() < 100 or self.height() < 60:
             return
         padding_x = 8
@@ -392,13 +371,8 @@ class TerminalWidget(QWidget):
         rows = max(4, available_h // self.char_height)
 
         self.buffer.resize(cols, rows)
-        # Spurious empty history created during initial placeholder sizing
-        # would appear as scrollable blank gap at the top — remove it
         if len(self.buffer.history) > 0:
             if all(not line.get_text().strip() for line in self.buffer.history):
-                # Only clear if content is still essentially empty (no real output yet beyond banner)
-                # Keep at least banner if present - check if screen also mostly empty
-                # For fully empty history, it is artificial placeholder
                 self.buffer.history.clear()
         self.pty.resize(cols, rows)
         self._update_scrollbar()
@@ -449,7 +423,6 @@ class TerminalWidget(QWidget):
         self.update()
 
     def _toggle_cursor(self):
-        # Only blink when widget has focus and window is active
         if not self.hasFocus() or not self.window().isActiveWindow():
             self.cursor_state = False
             self.blink_timer.stop()
@@ -472,7 +445,6 @@ class TerminalWidget(QWidget):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        # Handle window activation change propagated via parent
         if event.type() == QEvent.Type.ActivationChange:
             if self.hasFocus() and self.window().isActiveWindow() and self.config.cursor_blink:
                 self.blink_timer.start(500)
@@ -504,7 +476,7 @@ class TerminalWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
-        # 1. Fill Background with soft translucent tint (letting frosted blur shine through)
+        # 1. Fill Background with soft translucent tint
         bg_color = self.theme_colors["background"]
         opacity = self.config.opacity
         if opacity < 1.0 or self.config.blur_enabled:
@@ -574,7 +546,6 @@ class TerminalWidget(QWidget):
                 if cell.char and cell.char != " ":
                     painter.setPen(fg)
                     
-                    # Choose font variant
                     if cell.bold and cell.italic:
                         painter.setFont(self.bold_italic_font)
                     elif cell.bold:
@@ -592,7 +563,6 @@ class TerminalWidget(QWidget):
                     painter.drawText(x, y + self.font_ascent, cell.char)
                     painter.setOpacity(1.0)
 
-                    # Underline / Strikethrough
                     if cell.underline:
                         painter.drawLine(x, y + self.font_ascent + 2, x + self.char_width, y + self.font_ascent + 2)
                     if cell.strikethrough:
@@ -690,10 +660,6 @@ class TerminalWidget(QWidget):
         self.selection_end = None
         self.update()
 
-    def open_search(self):
-        self.search_bar.show_and_focus()
-        self._recalc_grid()
-
     def _search_next(self, query: str, match_case: bool):
         self._perform_search(query, match_case)
         if self.search_matches:
@@ -737,7 +703,6 @@ class TerminalWidget(QWidget):
     # User Input & Keyboard Handling
     # --------------------------------------------------------------------------- #
     def keyPressEvent(self, event: QKeyEvent):
-        # Ignore input when terminal or window not focused
         if not self.hasFocus() or not self.window().isActiveWindow():
             event.ignore()
             return
@@ -843,7 +808,6 @@ class TerminalWidget(QWidget):
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
-            # Check Ctrl+Click on URL
             if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
                 url = self._get_url_at_pos(event.pos())
                 if url:
@@ -852,7 +816,6 @@ class TerminalWidget(QWidget):
 
             self.is_selecting = True
             cell = self._pos_to_cell(event.pos())
-            # Clear previous selection; start new drag — no square highlight on single click
             self.selection_start = cell
             self.selection_end = None
             self.setFocus()
@@ -869,13 +832,12 @@ class TerminalWidget(QWidget):
             self.selection_end = self._pos_to_cell(event.pos())
             self.update()
         else:
-            # Update cursor shape on URL hover
             url = self._get_url_at_pos(event.pos())
             if url:
                 if self.property("_vitre_cursor_name") != "pointer":
                     self.setProperty("_vitre_cursor_name", "pointer")
                     self.setCursor(Qt.CursorShape.PointingHandCursor)
-                    QToolTip.showText(event.globalPosition().toPoint(), f"Bağlantıyı Aç: {url} (Ctrl+Tık)")
+                    QToolTip.showText(event.globalPosition().toPoint(), f"{_('Open Link')}: {url} (Ctrl+Click)")
             else:
                 if self.property("_vitre_cursor_name") != "ibeam":
                     self.setProperty("_vitre_cursor_name", "ibeam")
@@ -884,7 +846,6 @@ class TerminalWidget(QWidget):
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
             self.is_selecting = False
-            # Single click without drag → clear square selection
             if self.selection_end is None or self.selection_start == self.selection_end:
                 self.clear_selection()
                 self.update()
@@ -899,7 +860,6 @@ class TerminalWidget(QWidget):
             all_lines = self.buffer.get_all_lines()
             if line_idx < len(all_lines):
                 line_str = "".join(c.char for c in all_lines[line_idx].cells)
-                # Find word bounds
                 start = col_idx
                 while start > 0 and line_str[start - 1] not in " \t\n\r\"'()[]{}<>,;":
                     start -= 1
@@ -925,33 +885,33 @@ class TerminalWidget(QWidget):
 
         has_selection = self.selection_start is not None and self.selection_start != self.selection_end
         copy_act = menu.addAction(_("Copy (Ctrl+Shift+C)"), self.copy_selection)
-        copy_act.setIcon(IconHelper.icon("copy", "#38bdf8", 14))
+        copy_act.setIcon(SvgIconHelper.icon("copy", "#38bdf8", 14))
         copy_act.setEnabled(has_selection)
 
         paste_act = menu.addAction(_("Paste (Ctrl+Shift+V)"), self.paste_clipboard)
-        paste_act.setIcon(IconHelper.icon("paste", "#38bdf8", 14))
+        paste_act.setIcon(SvgIconHelper.icon("paste", "#38bdf8", 14))
         paste_act.setEnabled(bool(QApplication.clipboard().text()))
 
         select_all_act = menu.addAction(_("Select All (Ctrl+Shift+A)"), self.select_all)
-        select_all_act.setIcon(IconHelper.icon("layout", "#38bdf8", 14))
+        select_all_act.setIcon(SvgIconHelper.icon("layout", "#38bdf8", 14))
 
         menu.addSeparator()
 
         url = self._get_url_at_pos(event.pos())
         if url:
             url_act = menu.addAction(f"{_('Open Link')}: {url[:30]}...", lambda: QDesktopServices.openUrl(QUrl(url)))
-            url_act.setIcon(IconHelper.icon("network", "#38bdf8", 14))
+            url_act.setIcon(SvgIconHelper.icon("network", "#38bdf8", 14))
             menu.addSeparator()
 
         find_act = menu.addAction(_("Find... (Ctrl+Shift+F)"), self.open_search)
-        find_act.setIcon(IconHelper.icon("search", "#38bdf8", 14))
+        find_act.setIcon(SvgIconHelper.icon("search", "#38bdf8", 14))
 
         clear_act = menu.addAction(_("Clear Screen (Ctrl+L)"), lambda: self.pty.write(b"\x0c"))
-        clear_act.setIcon(IconHelper.icon("refresh", "#38bdf8", 14))
+        clear_act.setIcon(SvgIconHelper.icon("refresh", "#38bdf8", 14))
 
         menu.addSeparator()
         settings_act = menu.addAction(_("Terminal Settings..."), lambda: self.request_settings.emit())
-        settings_act.setIcon(IconHelper.icon("settings", "#38bdf8", 14))
+        settings_act.setIcon(SvgIconHelper.icon("settings", "#38bdf8", 14))
 
         menu.exec(event.globalPos())
 
@@ -966,10 +926,9 @@ class TerminalWidget(QWidget):
                     return match.group(0)
         return None
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._recalc_grid()
-
     def closeEvent(self, event):
         self.pty.terminate()
         super().closeEvent(event)
+
+
+__all__ = ["TerminalSearchBar", "TerminalWidget"]

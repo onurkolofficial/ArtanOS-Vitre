@@ -1,12 +1,12 @@
 # Uygulamaya Özel Yerelleştirme ve Çok Dillilik (i18n) Rehberi
 
-Bu kılavuz, **Vitre UI**, `VitreApplication` yaşam döngüsü ve modüler `locales/` dizin standardını kullanarak **Artan Linux** yerel uygulamalarının nasıl yerelleştirileceğini (çok dilli hale getirileceğini) açıklar.
+Bu kılavuz, **Vitre UI**, `VitreApplication` yaşam döngüsü ve modüler `locales/` dizin standardını kullanarak **Artan OS** yerel uygulamalarının nasıl yerelleştirileceğini (çok dilli hale getirileceğini) açıklar.
 
 ---
 
 ## 1. Yerelleştirme Mimarisinin Genel Görünümü
 
-Artan Linux, masaüstünü veya uygulamaları yeniden başlatmaya gerek kalmadan 36 farklı dili anında çalışma zamanında (runtime dynamic) değiştirebilen modern bir altyapıya sahiptir.
+Artan OS, masaüstünü veya uygulamaları yeniden başlatmaya gerek kalmadan 36 farklı dili anında çalışma zamanında (runtime dynamic) değiştirebilen modern bir altyapıya sahiptir.
 
 ```
 +--------------------------------------------------------------------------+

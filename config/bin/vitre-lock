@@ -6,13 +6,14 @@ exec python3 -c "
 import sys
 from PySide6.QtWidgets import QApplication
 from src.vitre_shell.core.config import config
-from src.vitre_shell.theme import Theme
-from src.vitre_shell.views.lock_screen import LockScreenOverlay
+from src.vitre_shell.core.theme import Theme
+from src.vitre_ui import VitreLockScreen
 
 app = QApplication(sys.argv)
 theme = Theme(config)
-lock = LockScreenOverlay(theme)
+lock = VitreLockScreen(theme=theme)
 lock.unlocked.connect(app.quit)
+lock.show_lock()
 lock.showFullScreen()
 sys.exit(app.exec())
 " "$@"

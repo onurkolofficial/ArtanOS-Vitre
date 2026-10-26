@@ -1,6 +1,6 @@
 # Vitre UI Arayüz Bileşen Seti Başvuru Kılavuzu
 
-**Vitre UI**, **Artan Linux** yerel masaüstü uygulamaları için geliştirilmiş, **PySide6 (Qt 6)** tabanlı resmi akrilik tasarım sistemi ve grafiksel kullanıcı arayüzü kütüphanesidir.
+**Vitre UI**, **Artan OS** yerel masaüstü uygulamaları için geliştirilmiş, **PySide6 (Qt 6)** tabanlı resmi akrilik tasarım sistemi ve grafiksel kullanıcı arayüzü kütüphanesidir.
 
 ---
 
@@ -52,7 +52,7 @@ src/vitre_ui/
 
 ## 2. Hızlı Kurulum ve İçe Aktarma
 
-Vitre UI doğrudan Artan Linux geliştirme ortamında kullanılabilir ya da `.deb` paketi olarak sisteme kurulabilir (`vitre-ui_<sürüm>_all.deb`).
+Vitre UI doğrudan Artan OS geliştirme ortamında kullanılabilir ya da `.deb` paketi olarak sisteme kurulabilir (`vitre-ui_<sürüm>_all.deb`).
 
 ```python
 from src.vitre_ui import (
@@ -104,7 +104,7 @@ layout.set_spacing(16)
 
 # 3. Bileşenleri ID ile Tanımlayıp Ekle
 header = VitreText("Vitre UI'ya Hoş Geldiniz", size="h1", weight="bold", id="heading_text")
-desc = VitreText("Artan Linux için yerel buzlu cam kullanıcı arayüzleri.", size="body", variant="secondary")
+desc = VitreText("Artan OS için yerel buzlu cam kullanıcı arayüzleri.", size="body", variant="secondary")
 btn = VitreButton("Başlayın", variant="primary", id="start_btn")
 
 layout.add_widget(header)

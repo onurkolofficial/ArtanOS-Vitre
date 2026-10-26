@@ -1,6 +1,6 @@
 # Vitre UI Core: Theme & Material System (`theme.py`)
 
-The **Theme & Material System** (`src.vitre_ui.core.theme`) powers the acrylic frosted glass aesthetic across Artan Linux. It manages dynamic Dark/Light modes, accent glow shaders, palette synchronization, and live theme change signals.
+The **Theme & Material System** (`src.vitre_ui.core.theme`) powers the acrylic frosted glass aesthetic across Artan OS. It manages dynamic Dark/Light modes, accent glow shaders, palette synchronization, and live theme change signals.
 
 ---
 

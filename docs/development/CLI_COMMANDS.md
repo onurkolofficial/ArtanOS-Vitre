@@ -1,6 +1,6 @@
 # CLI Parameters & Command Integration Guide
 
-This guide explains how to define, parse, and handle **Command-Line Interface (CLI)** arguments in native Artan Linux applications using the `VitreApplication` framework.
+This guide explains how to define, parse, and handle **Command-Line Interface (CLI)** arguments in native Artan OS applications using the `VitreApplication` framework.
 
 ---
 

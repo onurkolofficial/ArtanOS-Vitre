@@ -1,6 +1,6 @@
-# Artan Linux ve Vitre DE Derleme ve Paketleme Kılavuzu
+# Artan OS ve Vitre DE Derleme ve Paketleme Kılavuzu
 
-Bu kılavuz, **Artan Linux** işletim sistemi ve **Vitre Masaüstü Ortamı** için kaynak kodların nasıl derleneceğini, test edileceğini, Debian paketlerinin (`.deb`) nasıl oluşturulacağını ve boot edilebilir canlı ISO görüntüsünün nasıl üretileceğini açıklamaktadır.
+Bu kılavuz, **Artan OS** işletim sistemi ve **Vitre Masaüstü Ortamı** için kaynak kodların nasıl derleneceğini, test edileceğini, Debian paketlerinin (`.deb`) nasıl oluşturulacağını ve boot edilebilir canlı ISO görüntüsünün nasıl üretileceğini açıklamaktadır.
 
 ---
 
@@ -34,7 +34,7 @@ sudo apt install -y \
 
 ## 2. Hızlı Komut Başvuru Tablosu (`Makefile`)
 
-Artan Linux kök dizininde pratik bir `Makefile` görev çalıştırıcısı yer alır:
+Artan OS kök dizininde pratik bir `Makefile` görev çalıştırıcısı yer alır:
 
 | Make Hedefi | Açıklama |
 | :--- | :--- |
@@ -110,7 +110,7 @@ python3 scripts/build_deb.py --clean
 
 ## 6. Boot Edilebilir Canlı ISO Üretimi
 
-ISO üretim aracı Calamares kurulum sihirbazını içeren eksiksiz bir Artan Linux kurulum medyası oluşturur:
+ISO üretim aracı Calamares kurulum sihirbazını içeren eksiksiz bir Artan OS kurulum medyası oluşturur:
 
 ```bash
 cd build-iso

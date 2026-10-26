@@ -1,6 +1,6 @@
 # Komut Satırı (CLI) Parametre ve Komut Oluşturma Rehberi
 
-Bu kılavuz, `VitreApplication` mimarisini kullanarak **Artan Linux** yerel uygulamalarında **Komut Satırı Arayüzü (CLI)** argümanlarının nasıl tanımlanacağını, işleneceğini ve başsız (headless) terminal komutlarının nasıl oluşturulacağını açıklar.
+Bu kılavuz, `VitreApplication` mimarisini kullanarak **Artan OS** yerel uygulamalarında **Komut Satırı Arayüzü (CLI)** argümanlarının nasıl tanımlanacağını, işleneceğini ve başsız (headless) terminal komutlarının nasıl oluşturulacağını açıklar.
 
 ---
 

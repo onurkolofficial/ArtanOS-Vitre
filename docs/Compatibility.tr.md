@@ -1,16 +1,16 @@
 # Debian (.deb) ve Üçüncü Taraf Uygulama Uyumluluğu
 
-Bu belge, **Artan Linux** ve **Vitre Masaüstü Ortamı'nın (Vitre DE)** standart Debian (`.deb`) paketleri ve harici yazılım ekosistemleri (GTK, Qt, Electron, Flatpak, Wine/Proton, Steam) ile nasıl %100 sorunsuz ve uyumlu çalıştığını açıklamaktadır.
+Bu belge, **Artan OS** ve **Vitre Masaüstü Ortamı'nın (Vitre DE)** standart Debian (`.deb`) paketleri ve harici yazılım ekosistemleri (GTK, Qt, Electron, Flatpak, Wine/Proton, Steam) ile nasıl %100 sorunsuz ve uyumlu çalıştığını açıklamaktadır.
 
 ---
 
 ## 1. Uyumluluk Genel Bakışı
 
-Artan Linux doğrudan **Debian GNU/Linux** (Trixie/Bookworm) tabanı üzerine inşa edilmiştir. `apt`, `dpkg` veya grafiksel mağaza üzerinden yüklenen uygulamalar, herhangi bir ara katman veya emülasyon gecikmesi olmaksızın saf yerel performansla çalışır.
+Artan OS doğrudan **Debian GNU/Linux** (Trixie/Bookworm) tabanı üzerine inşa edilmiştir. `apt`, `dpkg` veya grafiksel mağaza üzerinden yüklenen uygulamalar, herhangi bir ara katman veya emülasyon gecikmesi olmaksızın saf yerel performansla çalışır.
 
 ```
 +-------------------------------------------------------------------------------+
-|                       Artan Linux Masaüstü Ortamı                             |
+|                       Artan OS Masaüstü Ortamı                             |
 +-------------------------------------------------------------------------------+
 |   Yerel Vitre Uygulamaları         |      Harici Debian (.deb) Paketleri      |
 |   (vitre_files, vitre_calc vb.)    |      (Firefox, VLC, GIMP, VS Code)       |
@@ -33,7 +33,7 @@ Artan Linux doğrudan **Debian GNU/Linux** (Trixie/Bookworm) tabanı üzerine in
 ## 2. Harici Uygulamalar Neden Kusursuz Çalışır?
 
 ### 1. Evrensel Ekran Protokolleri (Wayland & Xwayland)
-- Artan Linux'ta pencereleri yöneten görüntü sunucusu **Arvit**'tir (C / wlroots 0.18).
+- Artan OS'ta pencereleri yöneten görüntü sunucusu **Arvit**'tir (C / wlroots 0.18).
 - Modern uygulamalar (Firefox, Chromium, mpv, OBS Studio vb.) doğrudan yerel Wayland `xdg_shell` protokolü üzerinden ekrana çizilir.
 - Eski X11 uygulamaları ve Wine/Steam altındaki oyunlar şeffaf **Xwayland** hızlandırmasıyla çalışır.
 - Pencerelerin üst üste binmesi (stacking), boyutlandırılması, çalışma alanları ve odaklanma doğrudan bileştirici (Arvit) seviyesinde yönetilir; bu mekanizma istemci uygulamanın hangi dilde yazıldığından tamamen bağımsızdır.

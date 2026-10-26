@@ -46,8 +46,7 @@ from src.vitre_shell.widgets import (  # noqa: E402
 )
 from src.vitre_shell.core.blur import SharedBlurProvider  # noqa: E402
 from src.vitre_shell.window_manager import VitreWindowManager, VitreWindowContainer, WindowState  # noqa: E402
-from src.vitre_ui import VitrePanel, VitreMenu, VitreOSD  # noqa: E402
-from src.vitre_shell.views.lock_screen import LockScreenOverlay  # noqa: E402
+from src.vitre_ui import VitrePanel, VitreMenu, VitreOSD, VitreLockScreen, LockScreenOverlay  # noqa: E402
 from src.vitre_shell.services.session import session_service  # noqa: E402
 from src.vitre_shell.services.cursor_service import cursor_service, install_global_cursor_filter  # noqa: E402
 from src.vitre_shell.core.event_bus import bus  # noqa: E402
@@ -225,14 +224,14 @@ class Desktop(QWidget):
             pass
         
         # 3b. Fullscreen Lock & Login Screen Overlay
-        self.lock_screen_overlay = LockScreenOverlay(theme=self.theme, parent=self)
+        self.lock_screen_overlay = VitreLockScreen(mode="lock", theme=self.theme, parent=self)
         self.lock_screen_overlay.unlocked.connect(self._on_lock_screen_unlocked)
 
         # 3c. Screen Night Light (Blue Light Filter) & HDR Overlay
         from src.vitre_shell.components.night_light import NightLightOverlay
         from src.vitre_shell.services.brightness import brightness_service
-        self.night_light_overlay = NightLightOverlay(self)
-        self.night_light_overlay.setGeometry(self.rect())
+        self.night_light_overlay = NightLightOverlay(None)
+        self.night_light_overlay.sync_geometry()
         if brightness_service.night_light_enabled:
             self.night_light_overlay.set_temperature(brightness_service.night_light_temp)
             self.night_light_overlay.show()
@@ -869,6 +868,8 @@ class Desktop(QWidget):
             self._shell_overlay_owners = owners
         owners[owner] = int(mode)
         self._apply_shell_overlay()
+
+    request_shell_overlay = push_shell_overlay
 
     def release_shell_overlay(self, owner: str):
         owners = getattr(self, "_shell_overlay_owners", None)
@@ -1741,6 +1742,9 @@ class Desktop(QWidget):
             pass
 
         menu.add_action(_("Refresh (F5)"), self._refresh_desktop, icon_name="refresh")
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            menu.add_action(_("Align to Grid"), lambda: self.shortcuts.snap_buttons_to_grid(), icon_name="grid")
+            menu.add_action(_("Reset Desktop Layout"), self._reset_desktop_shortcuts, icon_name="layout")
 
         menu.addSeparator()
 
@@ -2559,6 +2563,10 @@ class Desktop(QWidget):
             self.lock_screen_overlay.setGeometry(self.rect())
         if hasattr(self, "window_switcher") and self.window_switcher:
             self.window_switcher.setGeometry(self.rect())
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay:
+            self.night_light_overlay.sync_geometry()
+            if self.night_light_overlay.isVisible():
+                self.night_light_overlay.raise_()
         # Faz 0: sürükleme sırasında her karede blur üretme, debounce'la.
         self._schedule_blurred_backdrop_update(120)
         self._layout_floating_widgets()
@@ -2567,6 +2575,7 @@ class Desktop(QWidget):
         """Displays the fullscreen frosted acrylic lock screen."""
         self._hide_flyouts()
         if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
+            self.push_shell_overlay("lock_screen", OVERLAY_MENU)
             self.lock_screen_overlay.setGeometry(self.rect())
             self.lock_screen_overlay.show_lock()
             self.lock_screen_overlay.raise_()
@@ -2577,6 +2586,7 @@ class Desktop(QWidget):
         else:
             if hasattr(self, "lock_screen_overlay") and self.lock_screen_overlay:
                 self.lock_screen_overlay.hide_lock()
+            self.release_shell_overlay("lock_screen")
 
     def _on_bus_wallpaper_changed(self, data: dict):
         new_path = data.get("path", "") if isinstance(data, dict) else ""
@@ -2636,8 +2646,11 @@ class Desktop(QWidget):
 
     def _on_lock_screen_unlocked(self, username: str):
         logger.info(f"Lock screen unlocked for {username}")
+        self.release_shell_overlay("lock_screen")
         self.activateWindow()
-        self.lower()
+        if hasattr(self, "wallpaper") and self.wallpaper:
+            self.wallpaper.update()
+        self.update()
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -3186,15 +3199,15 @@ class Desktop(QWidget):
 
         # 9. Tell desktop shortcuts layer to reserve space for bottom panel/dock and top panel
         if self.shortcuts:
-            bottom_reserve = 100
+            bottom_reserve = 64
             if self.bottom_panel:
                 panel_h = self.theme.dock_height
                 bot_m = 6 if dock_floating else 0
-                bottom_reserve = panel_h + bot_m + 20
+                bottom_reserve = panel_h + bot_m + 8
             elif self.dock:
                 dock_h = self.theme.dock_height
                 bot_m = 10 if dock_floating else 0
-                bottom_reserve = dock_h + bot_m + 20
+                bottom_reserve = dock_h + bot_m + 8
             self.shortcuts.set_bottom_reserve(bottom_reserve)
 
             top_reserve = 16
@@ -3290,7 +3303,7 @@ class Desktop(QWidget):
         temp = int(data.get("temperature", 4500))
         if hasattr(self, "night_light_overlay") and self.night_light_overlay:
             self.night_light_overlay.set_night_light(enabled, temp)
-            self.night_light_overlay.setGeometry(self.rect())
+            self.night_light_overlay.sync_geometry()
             from src.vitre_shell.services.brightness import brightness_service
             if enabled or brightness_service.hdr_enabled:
                 self.night_light_overlay.show()
@@ -3309,7 +3322,7 @@ class Desktop(QWidget):
         if hasattr(self, "night_light_overlay") and self.night_light_overlay:
             self.night_light_overlay.set_hdr_intensity(intensity)
             self.night_light_overlay.set_hdr_mode(enabled)
-            self.night_light_overlay.setGeometry(self.rect())
+            self.night_light_overlay.sync_geometry()
             if enabled or brightness_service.night_light_enabled:
                 self.night_light_overlay.show()
                 self._raise_night_light_if_active()
@@ -3317,15 +3330,13 @@ class Desktop(QWidget):
                 self.night_light_overlay.hide()
             self.night_light_overlay.update()
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        if hasattr(self, "night_light_overlay") and self.night_light_overlay:
-            self.night_light_overlay.setGeometry(self.rect())
-            if self.night_light_overlay.isVisible():
-                self.night_light_overlay.raise_()
-
     def closeEvent(self, event):
         """Cleanly shuts down shell services, saves shortcut positions, and exits QApplication."""
+        if hasattr(self, "night_light_overlay") and self.night_light_overlay:
+            try:
+                self.night_light_overlay.close()
+            except Exception:
+                pass
         try:
             if hasattr(self, "bridge") and self.bridge:
                 self.bridge.stop()

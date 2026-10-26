@@ -799,16 +799,6 @@ class VitreWindowContainer(QWidget):
         # Resizing state
         self._resizing = False
         self._resize_edge = 0
-
-    def is_maximizable(self) -> bool:
-        """Returns True if the container supports maximization."""
-        return getattr(self, "_maximizable", True)
-
-    def set_maximizable(self, maximizable: bool):
-        """Enables or disables maximization for the container."""
-        self._maximizable = bool(maximizable)
-        if hasattr(self, "header") and self.header:
-            self.header.set_maximizable(self._maximizable)
         self._drag_pos: Optional[QPoint] = None
         self._edge_cursor_widget: Optional[QWidget] = None
 
@@ -855,6 +845,17 @@ class VitreWindowContainer(QWidget):
             cursor_service.cursor_changed.connect(lambda *_: self.setCursor(cursor_service.cursor("arrow")))
         except Exception:
             pass
+
+    def is_maximizable(self) -> bool:
+        """Returns True if the container supports maximization."""
+        return getattr(self, "_maximizable", True)
+
+    def set_maximizable(self, maximizable: bool):
+        """Enables or disables maximization for the container."""
+        self._maximizable = bool(maximizable)
+        if hasattr(self, "titlebar") and self.titlebar:
+            if hasattr(self.titlebar, "btn_max"):
+                self.titlebar.btn_max.setVisible(self._maximizable)
 
     def _init_ui(self):
         self.root_layout = QVBoxLayout(self)

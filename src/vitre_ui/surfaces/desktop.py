@@ -99,9 +99,10 @@ class VitreDesktopShortcut(QToolButton, VitreElementMixin):
         self._is_dragging_item = False
 
         # Integrated Vitre UI Inline Rename Editor
-        self.name_edit = VitreInput(parent=self)
+        self.name_edit = VitreInput(parent=self, clear_button=False)
         self.name_edit.setObjectName("desktopShortcutEdit")
         self.name_edit.setAlignment(Qt.AlignCenter)
+        self.name_edit.setClearButtonEnabled(False)
         self.name_edit.hide()
         self.name_edit.installEventFilter(self)
 
@@ -219,7 +220,7 @@ class VitreDesktopSurface(QWidget, VitreElementMixin):
 
         self.buttons: List[VitreDesktopShortcut] = []
         self._top_reserve: Optional[int] = None
-        self._bottom_reserve: int = 100
+        self._bottom_reserve: int = 64
         self._initial_placed: bool = False
         self._last_context_pos: Optional[QPoint] = None
         self._next_created_item_position: Optional[QPoint] = None
@@ -286,11 +287,12 @@ class VitreDesktopSurface(QWidget, VitreElementMixin):
         gy = self.grid_start_y
         gx = self.GRID_START_X
         btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         avail_w = max(100, self.width())
-        avail_h = max(100, self.height() - self._bottom_reserve)
+        usable_h = max(100, self.height() - self._bottom_reserve)
         max_cols = max(1, (avail_w - gx - btn_w) // cw + 1)
-        max_rows = max(1, (avail_h - gy) // ch)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         col = max(0, min(max_cols - 1, int((pt.x() - gx) // cw)))
         row = max(0, min(max_rows - 1, int((pt.y() - gy) // ch)))
@@ -312,20 +314,22 @@ class VitreDesktopSurface(QWidget, VitreElementMixin):
         gy = self.grid_start_y
         gx = self.GRID_START_X
         btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         avail_h = 0
-        if self.parentWidget() and self.parentWidget().height() > 480:
-            avail_h = self.parentWidget().height()
-        elif self.height() > 480:
+        if self.height() > 200:
             avail_h = self.height()
-        if avail_h <= 480:
+        elif self.parentWidget() and self.parentWidget().height() > 200:
+            avail_h = self.parentWidget().height()
+        if avail_h <= 200:
             screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
             avail_h = screen.geometry().height() if screen else 768
 
         avail_w = max(300, self.width())
 
+        usable_h = max(100, avail_h - self._bottom_reserve)
         max_cols = max(1, (avail_w - gx - btn_w) // cw + 1)
-        max_rows = max(1, (avail_h - self._bottom_reserve - gy) // ch)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         occupied = set()
         for b in self.buttons:
@@ -369,11 +373,12 @@ class VitreDesktopSurface(QWidget, VitreElementMixin):
         ch = self.cell_height
         gy = self.grid_start_y
         btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
         max_w = max(100, self.width())
-        max_h = max(100, self.height() - self._bottom_reserve)
+        usable_h = max(100, self.height() - self._bottom_reserve)
         max_cols = max(1, (max_w - self.GRID_START_X - btn_w) // cw + 1)
-        max_rows = max(1, (avail_h - gy) // ch) if "avail_h" in locals() else max(1, (max_h - gy) // ch)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         occupied = {}
         for btn in self.buttons:

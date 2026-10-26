@@ -1,6 +1,6 @@
 # Vitre UI Widget & Design System Catalog
 
-The **Vitre UI (`src.vitre_ui`)** library provides a comprehensive collection of frosted glass components tailored for native Artan Linux applications.
+The **Vitre UI (`src.vitre_ui`)** library provides a comprehensive collection of frosted glass components tailored for native Artan OS applications.
 
 ---
 

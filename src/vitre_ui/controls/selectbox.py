@@ -447,7 +447,7 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
 
     def showPopup(self):
         popup = self.view().window()
-        if popup:
+        if popup and not getattr(popup, "_vitre_configured", False):
             popup.setAttribute(Qt.WA_TranslucentBackground, True)
             popup.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
             popup.setStyleSheet("QFrame { background: transparent; border: none; }")
@@ -455,6 +455,7 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
                 popup.setFrameShape(QFrame.NoFrame)
                 popup.setLineWidth(0)
                 popup.setContentsMargins(0, 0, 0, 0)
+            popup._vitre_configured = True
 
         super().showPopup()
 

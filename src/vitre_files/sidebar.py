@@ -306,9 +306,9 @@ class PlacesSidebar(QFrame):
         # 6. Özellikler (Properties)
         def _open_properties():
             if path.exists():
-                from src.vitre_files.dialogs import FilePropertiesDialog
+                from src.vitre_ui import VitrePropertiesDialog
                 from src.vitre_files.file_model import FileInfo
-                dlg = FilePropertiesDialog(FileInfo(path), theme=theme, parent=win)
+                dlg = VitrePropertiesDialog(FileInfo(path), theme=theme, parent=win)
                 dlg.exec()
         menu.add_action(_("Properties"), _open_properties, icon_name="info")
 

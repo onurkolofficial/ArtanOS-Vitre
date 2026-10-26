@@ -1,6 +1,6 @@
-# Artan Linux & Vitre DE Internationalization (i18n) & Languages Guide
+# Artan OS & Vitre DE Internationalization (i18n) & Languages Guide
 
-Artan Linux and the Vitre Desktop Environment feature comprehensive, global multi-language localization powered by the industry-standard **GNU gettext** architecture.
+Artan OS and the Vitre Desktop Environment feature comprehensive, global multi-language localization powered by the industry-standard **GNU gettext** architecture.
 
 ---
 

@@ -1,6 +1,6 @@
 # Vitre UI Toolkit Reference Manual
 
-**Vitre UI** is the official acrylic design system and GUI component library for **Artan Linux** native desktop applications, built on top of **PySide6 (Qt 6)**.
+**Vitre UI** is the official acrylic design system and GUI component library for **Artan OS** native desktop applications, built on top of **PySide6 (Qt 6)**.
 
 ---
 
@@ -52,7 +52,7 @@ src/vitre_ui/
 
 ## 2. Quick Installation & Imports
 
-Vitre UI is available directly in the Artan Linux development environment or installable via `.deb` (`vitre-ui_<version>_all.deb`).
+Vitre UI is available directly in the Artan OS development environment or installable via `.deb` (`vitre-ui_<version>_all.deb`).
 
 ```python
 from src.vitre_ui import (
@@ -104,7 +104,7 @@ layout.set_spacing(16)
 
 # 3. Add Components with IDs
 header = VitreText("Welcome to Vitre UI", size="h1", weight="bold", id="heading_text")
-desc = VitreText("Native frosted glass user interfaces for Artan Linux.", size="body", variant="secondary")
+desc = VitreText("Native frosted glass user interfaces for Artan OS.", size="body", variant="secondary")
 btn = VitreButton("Get Started", variant="primary", id="start_btn")
 
 layout.add_widget(header)

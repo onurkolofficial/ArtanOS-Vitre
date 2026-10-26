@@ -4,6 +4,7 @@ Vitre UI - Controls Subsystem
 Interactive widgets, buttons, inputs, selection controls, sliders, typography, lists, and menus.
 """
 from src.vitre_ui.controls.button import VitreButton
+from src.vitre_ui.controls.color import VitreColorButton
 from src.vitre_ui.controls.input import VitreInput, VitreSearchInput
 from src.vitre_ui.controls.checkbox import VitreCheckbox
 from src.vitre_ui.controls.switch import VitreSwitch, VitreToggle
@@ -38,13 +39,21 @@ from src.vitre_ui.controls.clock import (
 from src.vitre_ui.controls.spinbox import VitreSpinBox, VitreDoubleSpinBox
 from src.vitre_ui.controls.table import VitreTableWidget
 from src.vitre_ui.controls.banner import VitreBanner
+from src.vitre_ui.controls.avatar import VitreAvatar, UserAvatar
+from src.vitre_ui.controls.logo import VitreLogo, VitreSystemLogo, ArtanSystemLogo
 
 __all__ = [
+    "VitreAvatar",
+    "UserAvatar",
+    "VitreLogo",
+    "VitreSystemLogo",
+    "ArtanSystemLogo",
     "VitreClockWidget",
     "ClockWidget",
     "VitreNotifBadgeButton",
     "VitreNotificationBadgeButton",
     "VitreButton",
+    "VitreColorButton",
     "VitreInput",
     "VitreSearchInput",
     "VitreCheckbox",

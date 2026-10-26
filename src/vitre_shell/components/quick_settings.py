@@ -663,6 +663,11 @@ class QuickTile(QPushButton):
         size = 22 if self.cols == 3 else 20
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.icon_name, icon_color, size, fixed=True))
 
+    def set_icon(self, icon_name: str):
+        if getattr(self, "icon_name", None) != icon_name:
+            self.icon_name = icon_name
+            self._refresh_icon()
+
     def set_active(self, active: bool, subtitle: str = None):
         self.active = active
         if subtitle is not None:
@@ -834,7 +839,7 @@ class QuickSettingsSubPage(QWidget):
 
     def apply_palette(self, pal: VitrePalette):
         self._palette = pal
-        c_text = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        c_text = getattr(pal, "text_primary", getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff")))
         c_border = getattr(pal, "border", getattr(self.theme, "border", "rgba(255, 255, 255, 0.12)"))
         self.lbl_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
         if hasattr(self, "btn_back") and self.btn_back:
@@ -875,10 +880,10 @@ class WifiSubPage(QuickSettingsSubPage):
         c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
         c_acc = getattr(self.theme, "accent", "#38bdf8")
 
-        # 1. Off state view
+        # 1. Off state view (Wi-Fi Turned Off)
         self.off_widget = QWidget()
         off_layout = QVBoxLayout(self.off_widget)
-        off_layout.setContentsMargins(16, 40, 16, 40)
+        off_layout.setContentsMargins(16, 28, 16, 20)
         off_layout.setSpacing(10)
         off_layout.setAlignment(Qt.AlignCenter)
 
@@ -901,13 +906,13 @@ class WifiSubPage(QuickSettingsSubPage):
 
         self.content_layout.addWidget(self.off_widget)
 
-        # 2. On state view
+        # 2. On state view (Wi-Fi Turned On)
         self.on_widget = QWidget()
         self.on_layout = QVBoxLayout(self.on_widget)
         self.on_layout.setContentsMargins(0, 0, 0, 0)
         self.on_layout.setSpacing(10)
 
-        # Connected network card
+        # Connected Wi-Fi network card
         self.connected_card = QFrame()
         self.connected_card.setObjectName("activeNetCard")
         self.connected_card.setStyleSheet(f"""
@@ -939,9 +944,9 @@ class WifiSubPage(QuickSettingsSubPage):
 
         text_box = QVBoxLayout()
         text_box.setSpacing(2)
-        self.active_ssid_lbl = QLabel("Artan Linux-Secure-5G")
+        self.active_ssid_lbl = QLabel("")
         self.active_ssid_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
-        self.active_sub_lbl = QLabel(_("Connected") + " • %95")
+        self.active_sub_lbl = QLabel("")
         self.active_sub_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         text_box.addWidget(self.active_ssid_lbl)
         text_box.addWidget(self.active_sub_lbl)
@@ -981,8 +986,60 @@ class WifiSubPage(QuickSettingsSubPage):
         self.nets_list_layout.setSpacing(6)
         self.on_layout.addWidget(self.nets_list_widget)
 
-        self.on_layout.addStretch(1)
         self.content_layout.addWidget(self.on_widget)
+
+        # Spacer pushing Ethernet card to the bottom
+        self.content_layout.addStretch(1)
+
+        # 3. Ethernet Connection Card (Positioned at the very bottom, compact spacing)
+        self.ethernet_card = QFrame()
+        self.ethernet_card.setObjectName("ethernetCard")
+        self.ethernet_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.ethernet_card.setStyleSheet(f"""
+            QFrame#ethernetCard {{
+                background: rgba(255, 255, 255, 0.07);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-radius: 10px;
+            }}
+            QLabel {{
+                background: transparent;
+                border: none;
+            }}
+        """)
+        eth_vbox = QVBoxLayout(self.ethernet_card)
+        eth_vbox.setContentsMargins(10, 8, 10, 8)
+        eth_vbox.setSpacing(2)  # Metin ile ethernet bilgisi arasındaki boşluk minimuma indirildi
+
+        self.eth_header = QLabel(_("WIRED CONNECTION (ETHERNET)"))
+        self.eth_header.setStyleSheet(f"font-size: 10px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
+        eth_vbox.addWidget(self.eth_header)
+
+        eth_row = QHBoxLayout()
+        eth_row.setContentsMargins(0, 0, 0, 0)
+        eth_row.setSpacing(10)
+
+        self.eth_icon = QLabel()
+        self.eth_icon.setStyleSheet("background: transparent; border: none;")
+        self.eth_icon.setPixmap(SvgIconHelper.pixmap("ethernet", c_acc, 20, fixed=True))
+        eth_row.addWidget(self.eth_icon)
+
+        eth_textbox = QVBoxLayout()
+        eth_textbox.setContentsMargins(0, 0, 0, 0)
+        eth_textbox.setSpacing(1)
+        self.eth_title_lbl = QLabel(_("Ethernet"))
+        self.eth_title_lbl.setStyleSheet(f"font-size: 12.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        self.eth_status_lbl = QLabel(_("Connected"))
+        self.eth_status_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        eth_textbox.addWidget(self.eth_title_lbl)
+        eth_textbox.addWidget(self.eth_status_lbl)
+        eth_row.addLayout(eth_textbox, 1)
+
+        self.eth_toggle = ToggleSwitch(checked=True, parent=self.ethernet_card, theme=self.theme)
+        self.eth_toggle.toggled.connect(self._on_eth_toggle)
+        eth_row.addWidget(self.eth_toggle)
+
+        eth_vbox.addLayout(eth_row)
+        self.content_layout.addWidget(self.ethernet_card, 0)
 
     def refresh_data(self):
         from src.vitre_shell.services.network import network_service
@@ -991,6 +1048,40 @@ class WifiSubPage(QuickSettingsSubPage):
         c_acc = getattr(self.theme, "accent", "#38bdf8")
         c_acc_hover = getattr(self.theme, "accent_start", c_acc)
 
+        # 1. Update Ethernet Card
+        if network_service.has_ethernet_hw or network_service.ethernet_device:
+            self.ethernet_card.show()
+            eth_on = network_service.ethernet_enabled
+            eth_conn = network_service.ethernet_connected
+            eth_dev = network_service.ethernet_device
+            eth_speed = network_service.ethernet_speed
+            eth_ip = network_service.ethernet_ip
+
+            dev_title = _("Ethernet") + (f" ({eth_dev})" if eth_dev else "")
+            self.eth_title_lbl.setText(dev_title)
+
+            if eth_on and eth_conn:
+                parts = [_("Connected")]
+                if eth_speed:
+                    parts.append(eth_speed)
+                if eth_ip:
+                    parts.append(eth_ip)
+                self.eth_status_lbl.setText(" • ".join(parts))
+                self.eth_icon.setPixmap(SvgIconHelper.pixmap("ethernet", c_acc, 22, fixed=True))
+            elif eth_on and not eth_conn:
+                self.eth_status_lbl.setText(_("Disconnected • Cable unplugged"))
+                self.eth_icon.setPixmap(SvgIconHelper.pixmap("ethernet_off", c_sec, 22, fixed=True))
+            else:
+                self.eth_status_lbl.setText(_("Turned Off"))
+                self.eth_icon.setPixmap(SvgIconHelper.pixmap("ethernet_off", c_sec, 22, fixed=True))
+
+            self.eth_toggle.blockSignals(True)
+            self.eth_toggle.setChecked(eth_on, animate=False)
+            self.eth_toggle.blockSignals(False)
+        else:
+            self.ethernet_card.hide()
+
+        # 2. Update Wi-Fi Switch & Views
         self._wifi_enabled = network_service.wifi_enabled
         self.toggle.blockSignals(True)
         self.toggle.setChecked(self._wifi_enabled, animate=False)
@@ -1004,10 +1095,13 @@ class WifiSubPage(QuickSettingsSubPage):
         self.off_widget.hide()
         self.on_widget.show()
 
-        if network_service.is_connected and network_service.ssid and network_service.ssid not in ("Kapalı", "Bağlı Değil", "Uçak Modu"):
+        # 3. Connected Wi-Fi Card
+        if network_service.connection_type == "wifi" and network_service.is_connected and network_service.ssid and network_service.ssid not in ("Kapalı", "Bağlı Değil", "Uçak Modu"):
             self.connected_card.show()
             self.active_ssid_lbl.setText(network_service.ssid)
             self.active_sub_lbl.setText(f"{_('Connected')} • %{network_service.signal_strength}")
+            self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 20, fixed=True))
+            self.btn_disconnect.show()
         else:
             self.connected_card.hide()
 
@@ -1016,6 +1110,15 @@ class WifiSubPage(QuickSettingsSubPage):
             item = self.nets_list_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
+
+        if not network_service.has_wifi_hw:
+            empty_hw = QLabel(_("No Wi-Fi adapter detected."))
+            empty_hw.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 6px 4px; background: transparent; border: none;")
+            self.nets_list_layout.addWidget(empty_hw)
+        elif not nets:
+            empty_nets = QLabel(_("No available Wi-Fi networks found."))
+            empty_nets.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 6px 4px; background: transparent; border: none;")
+            self.nets_list_layout.addWidget(empty_nets)
 
         for net in nets:
             ssid = net.get("ssid", "")
@@ -1082,10 +1185,18 @@ class WifiSubPage(QuickSettingsSubPage):
 
             self.nets_list_layout.addWidget(row_card)
 
+    def _on_eth_toggle(self, checked):
+        from src.vitre_shell.services.network import network_service
+        network_service.toggle_ethernet(checked)
+        self.refresh_data()
+
     def _on_toggle(self, checked):
         from src.vitre_shell.services.network import network_service
-        if checked != network_service.wifi_enabled:
-            self.flyout._toggle_wifi()
+        self._wifi_enabled = bool(checked)
+        self.bridge.toggle_wifi(self._wifi_enabled)
+        sub = _("Connecting...") if self._wifi_enabled else _("Off")
+        if hasattr(self.flyout, "tile_wifi"):
+            self.flyout.tile_wifi.set_active(self._wifi_enabled, sub)
         self.refresh_data()
 
     def _on_refresh(self):
@@ -1112,9 +1223,15 @@ class WifiSubPage(QuickSettingsSubPage):
 
     def apply_palette(self, pal: VitrePalette):
         super().apply_palette(pal)
-        c_text = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+        c_text = getattr(pal, "text_primary", getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff")))
         c_sec = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
         c_acc = getattr(pal, "accent_primary", getattr(self.theme, "accent", "#38bdf8"))
+        if hasattr(self, "eth_header") and self.eth_header:
+            self.eth_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
+        if hasattr(self, "eth_title_lbl") and self.eth_title_lbl:
+            self.eth_title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
+        if hasattr(self, "eth_status_lbl") and self.eth_status_lbl:
+            self.eth_status_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         if hasattr(self, "off_icon") and self.off_icon:
             self.off_icon.setPixmap(SvgIconHelper.pixmap("wifi_off", c_sec, 44, fixed=True))
         if hasattr(self, "off_title") and self.off_title:
@@ -1133,6 +1250,8 @@ class WifiSubPage(QuickSettingsSubPage):
 
     def retranslate_ui(self):
         self.lbl_title.setText(_("Wi-Fi"))
+        if hasattr(self, "eth_header") and self.eth_header:
+            self.eth_header.setText(_("WIRED CONNECTION (ETHERNET)"))
         self.btn_back.setToolTip(_("Back"))
         if self.btn_refresh:
             self.btn_refresh.setToolTip(_("Refresh"))
@@ -1244,6 +1363,15 @@ class BluetoothSubPage(QuickSettingsSubPage):
             if it.widget():
                 it.widget().deleteLater()
 
+        if not bluetooth_service.has_hardware:
+            empty_hw = QLabel(_("No Bluetooth adapter detected."))
+            empty_hw.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
+            self.paired_layout.addWidget(empty_hw)
+            empty_near = QLabel(_("No nearby Bluetooth devices found."))
+            empty_near.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
+            self.nearby_layout.addWidget(empty_near)
+            return
+
         devs = bluetooth_service.devices
         if not devs:
             empty_lbl = QLabel(_("No paired or saved Bluetooth devices found."))
@@ -1255,9 +1383,14 @@ class BluetoothSubPage(QuickSettingsSubPage):
                 self.paired_layout.addWidget(card)
 
         nearby = bluetooth_service.nearby_devices or bluetooth_service.scan_devices()
-        for dev in nearby:
-            card = self._create_device_card(dev, is_paired=False)
-            self.nearby_layout.addWidget(card)
+        if not nearby:
+            empty_near = QLabel(_("No nearby Bluetooth devices found."))
+            empty_near.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
+            self.nearby_layout.addWidget(empty_near)
+        else:
+            for dev in nearby:
+                card = self._create_device_card(dev, is_paired=False)
+                self.nearby_layout.addWidget(card)
 
     def _create_device_card(self, dev: dict, is_paired: bool) -> QFrame:
         c_text = getattr(self.theme, "text", "#ffffff")
@@ -2068,11 +2201,11 @@ class QuickSettingsFlyout(VitreSurface):
         self.scroll.setWidget(self.tiles_container)
 
         # Initialize the 10 quick tiles
-        self.tile_wifi = QuickTile("wifi", _("Wi-Fi"), "Artan Linux-Secure-5G", True, theme, self)
+        self.tile_wifi = QuickTile("wifi", _("Wi-Fi"), _("Off"), False, theme, self)
         self.tile_wifi.clicked.connect(lambda: self.show_subpage("wifi"))
         self.tile_wifi.long_pressed.connect(self._toggle_wifi)
 
-        self.tile_bt = QuickTile("bluetooth", _("Bluetooth"), _("On (2 Devices)"), True, theme, self)
+        self.tile_bt = QuickTile("bluetooth", _("Bluetooth"), _("Off"), False, theme, self)
         self.tile_bt.clicked.connect(lambda: self.show_subpage("bt"))
         self.tile_bt.long_pressed.connect(self._toggle_bt)
 
@@ -2087,7 +2220,8 @@ class QuickSettingsFlyout(VitreSurface):
         self.tile_power = QuickTile("leaf", _("Power Saver"), _("Off"), False, theme, self)
         self.tile_power.clicked.connect(self._toggle_power_saver)
 
-        self.tile_dark = QuickTile("dark_mode", _("Dark Mode"), _("Dark") if theme.mode == "dark" else _("Light"), theme.mode == "dark", theme, self)
+        is_dark_mode = getattr(theme, "is_dark", getattr(theme, "mode", "dark") == "dark")
+        self.tile_dark = QuickTile("dark_mode", _("Dark Mode"), _("Dark") if is_dark_mode else _("Light"), is_dark_mode, theme, self)
         self.tile_dark.clicked.connect(self._toggle_dark_mode)
 
         self.tile_hotspot = QuickTile("hotspot", _("Hotspot"), _("Off"), False, theme, self)
@@ -2170,7 +2304,8 @@ class QuickSettingsFlyout(VitreSurface):
         self.bright_icon = QLabel()
         self.bright_icon.setFixedSize(26, 26)
         self.bright_icon.setAlignment(Qt.AlignCenter)
-        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", theme.text, 16, fixed=True))
+        c_theme_text = getattr(theme, "text_primary", getattr(theme, "text", "#ffffff"))
+        self.bright_icon.setPixmap(SvgIconHelper.pixmap("sun", c_theme_text, 16, fixed=True))
         self.bright_slider = VitreSlider(Qt.Horizontal, theme=theme)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(80)
@@ -2471,13 +2606,14 @@ class QuickSettingsFlyout(VitreSurface):
     def update_theme(self):
         self.apply_palette(VitreTheme.current())
 
-    def _toggle_wifi(self):
-        new_active = not self.tile_wifi.active
-        self.tile_wifi.set_active(new_active, _("Connecting...") if new_active else _("Off"))
-        self.bridge.toggle_wifi()
+    def _toggle_wifi(self, force_enabled: Optional[bool] = None):
+        from src.vitre_shell.services.network import network_service
+        target_state = (not network_service.wifi_enabled) if force_enabled is None else bool(force_enabled)
+        self.bridge.toggle_wifi(target_state)
+        sub = _("Connecting...") if target_state else _("Off")
+        self.tile_wifi.set_active(target_state, sub)
         if hasattr(self, "subpage_wifi"):
-            from src.vitre_shell.services.network import network_service
-            self.subpage_wifi.set_state(network_service.wifi_enabled, network_service.ssid)
+            self.subpage_wifi.set_state(target_state, network_service.ssid)
 
     def _toggle_bt(self):
         new_active = not self.tile_bt.active
@@ -2564,14 +2700,18 @@ class QuickSettingsFlyout(VitreSurface):
         # Faz 1: değişmeyen bölümleri atla (stylesheet re-polish + ikon
         # render + slider/layout maliyetini her snapshot'ta ödeme).
         net = state.get("network", {})
-        wifi_on = net.get("wifi_enabled", True)
-        ssid = net.get("ssid", "Artan Linux-Secure-5G")
+        wifi_on = net.get("wifi_enabled", False)
+        conn_type = net.get("type", "disconnected")
+        connected = net.get("connected", False)
+        ssid = net.get("ssid", "")
+        has_wifi_hw = net.get("has_wifi_hw", False)
         hotspot_on = net.get("hotspot_enabled", False)
         hotspot_ssid = net.get("hotspot_ssid", "Artan-Hotspot")
         airplane_on = net.get("airplane_mode", False)
 
         bt = state.get("bluetooth", {})
         bt_on = bt.get("enabled", False)
+        bt_devices = bt.get("devices", [])
 
         mirror_data = state.get("mirror", {})
         mirror_on = mirror_data.get("enabled", getattr(self, "_mirror_enabled", False))
@@ -2585,14 +2725,43 @@ class QuickSettingsFlyout(VitreSurface):
         bright = bright_data.get("value", bright_data.get("brightness", 80))
         night_on = bright_data.get("night_light", False)
 
-        sig = (wifi_on, ssid, bt_on, vol, muted, bright, night_on, hotspot_on, hotspot_ssid, airplane_on, mirror_on)
+        sig = (wifi_on, conn_type, connected, ssid, bt_on, len(bt_devices), vol, muted, bright, night_on, hotspot_on, hotspot_ssid, airplane_on, mirror_on)
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
 
-        self.tile_wifi.set_active(wifi_on, ssid if wifi_on else _("Off"))
+        # Wi-Fi tile state: ALWAYS remains Wi-Fi button on the main flyout
+        self.tile_wifi.set_icon("wifi" if wifi_on else "wifi_off")
+        self.tile_wifi.title_lbl.setText(_("Wi-Fi"))
+        if wifi_on:
+            if connected and conn_type == "wifi" and ssid not in ("Kapalı", "Bağlı Değil", "Uçak Modu"):
+                sub = ssid
+            elif connected and conn_type == "wifi":
+                sub = _("Connected")
+            else:
+                sub = _("Disconnected")
+            self.tile_wifi.set_active(True, sub)
+            self.tile_wifi.setToolTip(f"{_('Wi-Fi')}: {sub}")
+        else:
+            self.tile_wifi.set_active(False, _("Off"))
+            if not has_wifi_hw:
+                self.tile_wifi.setToolTip(_("No Wi-Fi adapter detected"))
+            else:
+                self.tile_wifi.setToolTip("")
 
-        self.tile_bt.set_active(bt_on, _("On (2 Devices)") if bt_on else _("Off"))
+        # Bluetooth tile state: reflect actual connected devices count/name
+        connected_devs = [d for d in bt_devices if d.get("connected")]
+        if bt_on:
+            if connected_devs:
+                if len(connected_devs) == 1:
+                    bt_sub = connected_devs[0].get("name", _("Connected"))
+                else:
+                    bt_sub = _("Connected ({})").format(len(connected_devs))
+            else:
+                bt_sub = _("On")
+            self.tile_bt.set_active(True, bt_sub)
+        else:
+            self.tile_bt.set_active(False, _("Off"))
 
         self.tile_airplane.set_active(airplane_on, _("On") if airplane_on else _("Off"))
 

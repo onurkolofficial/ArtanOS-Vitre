@@ -14,7 +14,8 @@ import subprocess
 from pathlib import Path
 from typing import List, Optional, Tuple, Dict, Any
 
-from src.vitre_debinstaller.models import DebPackage, DebStatus
+from src.vitre_debinstaller.core.constants import DebStatus
+from src.vitre_debinstaller.data.models.package_model import DebPackage
 
 
 class DebExtractor:

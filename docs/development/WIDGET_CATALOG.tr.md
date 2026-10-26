@@ -1,6 +1,6 @@
 # Vitre UI Bileşen Kataloğu ve Tasarım Sistemi
 
-**Vitre UI (`src.vitre_ui`)** kütüphanesi, **Artan Linux** yerel uygulamaları için özel olarak geliştirilmiş akrilik ve buzlu cam estetiğine sahip modern bileşenlerden oluşur.
+**Vitre UI (`src.vitre_ui`)** kütüphanesi, **Artan OS** yerel uygulamaları için özel olarak geliştirilmiş akrilik ve buzlu cam estetiğine sahip modern bileşenlerden oluşur.
 
 ---
 

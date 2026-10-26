@@ -1,6 +1,6 @@
 <div align="center">
 
-# <img src="artan-icon.png" width=24 height=24> Artan Linux
+# <img src="artan-icon.png" width=24 height=24> Artan OS
 
 **Debian Tabanlı Modern ve Buzlu Cam (Akrilik) Masaüstü İşletim Sistemi**
 
@@ -14,7 +14,7 @@
 
 <br>
 
-*Artan Linux; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, donanım hızlandırmalı **Arvit Wayland** bileştiricisini, modüler **Vitre UI** bileşen araç setini, standart **VitreApplication** yaşam döngüsü omurgasını, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
+*Artan OS; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, donanım hızlandırmalı **Arvit Wayland** bileştiricisini, modüler **Vitre UI** bileşen araç setini, standart **VitreApplication** yaşam döngüsü omurgasını, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
 
 [🇬🇧 English](README.md) • [🏗️ Mimari Kılavuzu](docs/development/ARCHITECTURE.tr.md) • [🔄 Yaşam Döngüsü Kılavuzu](docs/development/APPLICATION_LIFECYCLE.tr.md) • [💻 CLI & Komutlar](docs/development/CLI_COMMANDS.tr.md) • [🧩 Bileşen Kataloğu](docs/development/WIDGET_CATALOG.tr.md) • [🌐 Yerelleştirme](docs/development/LOCALIZATION.tr.md) • [📦 Debian Uyumluluğu](docs/Compatibility.tr.md) • [🚀 Geliştiriciye Başlangıç](docs/development/GETTING_STARTED.tr.md) • [📄 Lisanslar](LICENSE)
 
@@ -183,7 +183,7 @@ python3 scripts/build_deb.py
 | [🧩 Bileşen Kataloğu](docs/development/WIDGET_CATALOG.tr.md) | Vitre UI akrilik bileşenleri (Pencereler, Butonlar, Kartlar, Input'lar, Dialog'lar) |
 | [🌐 Yerelleştirme ve Çok Dillilik](docs/development/LOCALIZATION.tr.md) | Modüler `locales/` klasörü, gettext `_()`, dinamik `retranslate_ui()` ve dil testleri |
 | [📦 Debian & Paket Uyumluluğu](docs/Compatibility.tr.md) | Wayland/Xwayland, Debian (.deb) paketleri, GTK/Qt/Electron uygulamaları uyumluluk mimarisi |
-| [🚀 Hızlı Başlangıç Rehberi](docs/development/GETTING_STARTED.tr.md) | İlk yerel Artan Linux uygulamanızı adım adım geliştirme rehberi |
+| [🚀 Hızlı Başlangıç Rehberi](docs/development/GETTING_STARTED.tr.md) | İlk yerel Artan OS uygulamanızı adım adım geliştirme rehberi |
 | [📄 Lisans Envanteri](LICENSE) | GPL-3.0 lisans bildirimleri |
 
 ---
@@ -206,7 +206,7 @@ Bu proje [GPL-3.0 Lisansı](LICENSE) kapsamında lisanslanmıştır.
 
 <div align="center">
 
-**Artan Linux** • **Vitre DE** — *Debian'ın gücü, akrilik cam tasarımın zarafeti.*
+**Artan OS** • **Vitre DE** — *Debian'ın gücü, akrilik cam tasarımın zarafeti.*
 
 Geliştirici: [Onur Kol](https://github.com/onurkolofficial)
 

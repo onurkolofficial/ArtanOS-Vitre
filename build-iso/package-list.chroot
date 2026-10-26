@@ -1,4 +1,4 @@
-# Artan Linux Debian Live ISO Package List (Debian 13 Trixie / Testing)
+# Artan OS Debian Live ISO Package List (Debian 13 Trixie / Testing)
 # Base System & Linux Kernel
 linux-image-amd64
 linux-headers-amd64

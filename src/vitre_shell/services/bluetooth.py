@@ -1,6 +1,6 @@
 """
 Vitre Desktop Environment - Bluetooth Service
-Controls Bluetooth state, device discovery, pairing, and connections via bluetoothctl / BlueZ.
+Controls Bluetooth state, device discovery, pairing, and connections via bluetoothctl / BlueZ without mock data.
 """
 
 import subprocess
@@ -14,11 +14,31 @@ logger = logging.getLogger("Artan Linux.Bluetooth")
 
 class BluetoothService:
     def __init__(self):
-        self._enabled = True
+        self._has_bt = shutil.which("bluetoothctl") is not None
+        self._enabled = False
         self._devices: List[Dict[str, Any]] = []
         self._nearby_devices: List[Dict[str, Any]] = []
-        self._has_bt = shutil.which("bluetoothctl") is not None
+
+        if self._has_bt:
+            self._check_controller()
         self.refresh()
+
+    def _check_controller(self) -> None:
+        """Verifies if an actual Bluetooth controller hardware is present."""
+        try:
+            out = subprocess.check_output(["bluetoothctl", "show"], text=True, timeout=1.5)
+            if "No default controller available" in out:
+                self._has_bt = False
+                self._enabled = False
+            else:
+                self._enabled = ("Powered: yes" in out)
+        except Exception:
+            self._has_bt = False
+            self._enabled = False
+
+    @property
+    def has_hardware(self) -> bool:
+        return self._has_bt
 
     @property
     def is_enabled(self) -> bool:
@@ -36,34 +56,32 @@ class BluetoothService:
         if self._has_bt:
             try:
                 out = subprocess.check_output(["bluetoothctl", "show"], text=True, timeout=1.5)
-                self._enabled = "Powered: yes" in out
-
-                if self._enabled:
-                    paired_out = subprocess.check_output(["bluetoothctl", "paired-devices"], text=True, timeout=1.5)
-                    devs = []
-                    for line in paired_out.splitlines():
-                        parts = line.split(" ", 2)
-                        if len(parts) >= 3 and parts[0] == "Device":
-                            mac, name = parts[1], parts[2]
-                            dev_info = self._get_device_info(mac, name)
-                            devs.append(dev_info)
-                    self._devices = devs
-                else:
+                if "No default controller available" in out:
+                    self._has_bt = False
+                    self._enabled = False
                     self._devices = []
+                else:
+                    self._enabled = "Powered: yes" in out
+                    if self._enabled:
+                        paired_out = subprocess.check_output(["bluetoothctl", "paired-devices"], text=True, timeout=1.5)
+                        devs = []
+                        for line in paired_out.splitlines():
+                            parts = line.split(" ", 2)
+                            if len(parts) >= 3 and parts[0] == "Device":
+                                mac, name = parts[1], parts[2]
+                                dev_info = self._get_device_info(mac, name)
+                                devs.append(dev_info)
+                        self._devices = devs
+                    else:
+                        self._devices = []
 
                 bus.emit("bluetooth_changed", {"enabled": self._enabled, "devices": self._devices})
                 return
             except Exception as e:
                 logger.debug(f"bluetoothctl refresh error: {e}")
 
-        # Fallback simulation
-        if not self._devices:
-            self._devices = [
-                {"mac": "AA:BB:CC:11:22:33", "name": "Sony WH-1000XM5", "icon": "🎧", "type": "audio", "connected": True, "battery": 85, "paired": True},
-                {"mac": "AA:BB:CC:44:55:66", "name": "Logitech MX Master 3S", "icon": "🖱️", "type": "mouse", "connected": False, "battery": 90, "paired": True},
-                {"mac": "AA:BB:CC:77:88:99", "name": "Keychron K2 Wireless", "icon": "⌨️", "type": "keyboard", "connected": False, "battery": 75, "paired": True},
-            ]
-        bus.emit("bluetooth_changed", {"enabled": self._enabled, "devices": self._devices if self._enabled else []})
+        self._devices = []
+        bus.emit("bluetooth_changed", {"enabled": self._enabled, "devices": []})
 
     def _get_device_info(self, mac: str, name: str) -> Dict[str, Any]:
         info = {
@@ -80,7 +98,6 @@ class BluetoothService:
             info["connected"] = "Connected: yes" in detail
             info["paired"] = "Paired: yes" in detail
 
-            # Determine icon / type
             name_lower = name.lower()
             if any(w in name_lower for w in ["headphone", "headset", "buds", "earphones", "wh-1000", "airpods", "speaker"]):
                 info["icon"] = "🎧"
@@ -95,7 +112,6 @@ class BluetoothService:
                 info["icon"] = "🎮"
                 info["type"] = "controller"
 
-            # Battery level
             for line in detail.splitlines():
                 if "Battery Percentage" in line:
                     val = line.split(":")[-1].strip().replace("(", "").replace(")", "").replace("%", "").strip()
@@ -127,10 +143,9 @@ class BluetoothService:
         self.set_enabled(not self._enabled)
 
     def scan_devices(self) -> List[Dict[str, Any]]:
-        """Scans for nearby Bluetooth devices."""
+        """Scans for real nearby Bluetooth devices."""
         if self._has_bt and self._enabled:
             try:
-                # Trigger a short scan
                 subprocess.run(["bluetoothctl", "--timeout", "3", "scan", "on"], capture_output=True, text=True, timeout=4.0)
                 out = subprocess.check_output(["bluetoothctl", "devices"], text=True, timeout=1.5)
                 nearby = []
@@ -154,13 +169,8 @@ class BluetoothService:
             except Exception as e:
                 logger.debug(f"bluetoothctl scan error: {e}")
 
-        # Fallback simulation
-        self._nearby_devices = [
-            {"mac": "11:22:33:44:55:66", "name": "Galaxy S24 Ultra", "icon": "📱", "connected": False, "paired": False},
-            {"mac": "22:33:44:55:66:77", "name": "Xbox Wireless Controller", "icon": "🎮", "connected": False, "paired": False},
-            {"mac": "33:44:55:66:77:88", "name": "JBL Flip 6", "icon": "🔊", "connected": False, "paired": False},
-        ]
-        return self._nearby_devices
+        self._nearby_devices = []
+        return []
 
     def connect_device(self, mac: str) -> bool:
         if self._has_bt:
@@ -171,13 +181,7 @@ class BluetoothService:
             except Exception as e:
                 logger.debug(f"connect_device error: {e}")
                 return False
-
-        # Simulation
-        for d in self._devices:
-            if d["mac"] == mac:
-                d["connected"] = True
-        self.refresh()
-        return True
+        return False
 
     def disconnect_device(self, mac: str) -> bool:
         if self._has_bt:
@@ -188,13 +192,7 @@ class BluetoothService:
             except Exception as e:
                 logger.debug(f"disconnect_device error: {e}")
                 return False
-
-        # Simulation
-        for d in self._devices:
-            if d["mac"] == mac:
-                d["connected"] = False
-        self.refresh()
-        return True
+        return False
 
     def pair_device(self, mac: str) -> bool:
         if self._has_bt:
@@ -207,15 +205,7 @@ class BluetoothService:
             except Exception as e:
                 logger.debug(f"pair_device error: {e}")
                 return False
-
-        # Simulation
-        for n in self._nearby_devices:
-            if n["mac"] == mac:
-                self._devices.append({**n, "paired": True, "connected": True})
-                self._nearby_devices.remove(n)
-                break
-        self.refresh()
-        return True
+        return False
 
     def remove_device(self, mac: str) -> bool:
         if self._has_bt:
@@ -226,17 +216,14 @@ class BluetoothService:
             except Exception as e:
                 logger.debug(f"remove_device error: {e}")
                 return False
-
-        self._devices = [d for d in self._devices if d["mac"] != mac]
-        self.refresh()
-        return True
+        return False
 
     def get_adapter_info(self) -> Dict[str, str]:
         info = {
-            "mac": "04:7B:CB:88:99:AA",
-            "name": "Artan Linux Bluetooth Adapter",
-            "version": "Bluetooth 5.3",
-            "subsystem": "BlueZ 5.66 (Linux Kernel)"
+            "mac": "",
+            "name": "",
+            "version": "",
+            "subsystem": ""
         }
         if self._has_bt:
             try:
@@ -248,12 +235,10 @@ class BluetoothService:
                             info["mac"] = p[1]
                     elif "Name:" in line:
                         info["name"] = line.split(":", 1)[1].strip()
-                    elif "Modalias:" in line:
-                        info["version"] = "Bluetooth 5.3 (LMP 12)"
+                info["version"] = "BlueZ"
             except Exception:
                 pass
         return info
 
 
 bluetooth_service = BluetoothService()
-

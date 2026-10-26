@@ -40,6 +40,7 @@ class VitreInput(QLineEdit, VitreElementMixin):
         parent: Optional[QWidget] = None,
         theme=None,
         id: Optional[str] = None,
+        clear_button: bool = True,
         **kwargs,
     ):
         super().__init__(text, parent)
@@ -55,7 +56,7 @@ class VitreInput(QLineEdit, VitreElementMixin):
             self.setPlaceholderText(placeholder)
 
         self.setFixedHeight(36)
-        self.setClearButtonEnabled(True)
+        self.setClearButtonEnabled(bool(clear_button))
 
         self.apply_palette(VitreTheme.current())
         VitreTheme.subscribe(self.apply_palette)

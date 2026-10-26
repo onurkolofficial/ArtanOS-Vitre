@@ -1,6 +1,6 @@
 # Vitre Uygulama Mimarisi Kılavuzu
 
-**Vitre Masaüstü Ortamı (Vitre DE)** Uygulama Mimarisi Kılavuzuna hoş geldiniz. Bu belge, **Artan Linux** üzerindeki yerel ve 3. parti uygulamaların teknik mimarisine dair kapsamlı bir genel bakış sunar.
+**Vitre Masaüstü Ortamı (Vitre DE)** Uygulama Mimarisi Kılavuzuna hoş geldiniz. Bu belge, **Artan OS** üzerindeki yerel ve 3. parti uygulamaların teknik mimarisine dair kapsamlı bir genel bakış sunar.
 
 ---
 
@@ -10,7 +10,7 @@ Vitre uygulamaları, **PySide6 (Qt 6)** ve **Wayland / Arvit Bileştiricisi (Com
 
 ```
 +--------------------------------------------------------------------------+
-|                        Artan Linux Masaüstü                              |
+|                        Artan OS Masaüstü                              |
 +--------------------------------------------------------------------------+
 |  Vitre Shell (Üst/Alt Paneller, Dock, Uygulama Başlatıcı, Bildirim Mrk.) |
 +--------------------------------------------------------------------------+

@@ -31,7 +31,7 @@ from src.vitre_files.sidebar import PlacesSidebar
 from src.vitre_files.toolbar import FilesToolbar
 from src.vitre_files.views import FilesGridView, FilesListView
 from src.vitre_files.operations import FileOperations, clipboard
-from src.vitre_files.dialogs import FilePropertiesDialog
+from src.vitre_ui import VitrePropertiesDialog
 
 
 class FilesContentWidget(QWidget):
@@ -1047,7 +1047,7 @@ class FilesContentWidget(QWidget):
             target = sel[0]
         else:
             target = FileInfo(self.service.current_path)
-        dlg = FilePropertiesDialog(target, theme=self.theme, parent=self)
+        dlg = VitrePropertiesDialog(target, theme=self.theme, parent=self)
         dlg.exec()
 
     def _action_open_with(self, file_info: Optional[FileInfo] = None):

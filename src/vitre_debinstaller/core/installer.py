@@ -14,13 +14,8 @@ from typing import Optional
 from PySide6.QtCore import QThread, Signal
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_debinstaller.models import DebPackage
-
-
-class InstallAction:
-    INSTALL = "install"
-    REINSTALL = "reinstall"
-    REMOVE = "remove"
+from src.vitre_debinstaller.core.constants import InstallAction
+from src.vitre_debinstaller.data.models.package_model import DebPackage
 
 
 class InstallWorker(QThread):
@@ -29,11 +24,18 @@ class InstallWorker(QThread):
     Streams stdout/stderr lines and emits percentage progress.
     """
     started_signal = Signal()
-    progress_signal = Signal(int, str)  # (percent: 0-100, status_message)
-    log_signal = Signal(str)           # (log_line)
-    finished_signal = Signal(bool, str) # (success, result_message)
+    progress_signal = Signal(int, str)    # (percent: 0-100, status_message)
+    log_signal = Signal(str)             # (log_line)
+    finished_signal = Signal(bool, str)  # (success, result_message)
 
-    def __init__(self, package: DebPackage, action: str = InstallAction.INSTALL, simulate: bool = False, is_simulation: bool = False, parent=None):
+    def __init__(
+        self,
+        package: DebPackage,
+        action: str = InstallAction.INSTALL,
+        simulate: bool = False,
+        is_simulation: bool = False,
+        parent=None
+    ):
         super().__init__(parent)
         self.package = package
         self.action = action

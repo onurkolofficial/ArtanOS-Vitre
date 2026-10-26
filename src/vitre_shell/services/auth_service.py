@@ -54,7 +54,7 @@ class PamMessage(Structure):
 
 class PamResponse(Structure):
     _fields_ = [
-        ("resp", c_char_p),
+        ("resp", c_void_p),
         ("resp_retcode", c_int),
     ]
 
@@ -71,6 +71,9 @@ class PamConv(Structure):
 
 _libpam = None
 _libpam_loaded = False
+_libc = None
+_calloc = None
+_strdup = None
 
 try:
     if sys.platform.startswith("linux"):
@@ -81,45 +84,75 @@ try:
                 break
             except Exception:
                 pass
+
+        for libc_name in ["libc.so.6", "libc.so"]:
+            try:
+                _libc = ctypes.CDLL(libc_name)
+                break
+            except Exception:
+                pass
+        if _libc is None:
+            try:
+                _libc = ctypes.CDLL(None)
+            except Exception:
+                pass
+    elif sys.platform == "darwin":
+        _libc = ctypes.CDLL("libc.dylib")
+    elif hasattr(ctypes.cdll, "msvcrt"):
+        _libc = ctypes.cdll.msvcrt
+
+    if _libc:
+        _calloc = getattr(_libc, "calloc", None)
+        if _calloc:
+            _calloc.restype = c_void_p
+            _calloc.argtypes = [ctypes.c_size_t, ctypes.c_size_t]
+
+        _strdup = getattr(_libc, "strdup", getattr(_libc, "_strdup", None))
+        if _strdup:
+            _strdup.restype = c_void_p
+            _strdup.argtypes = [c_char_p]
 except Exception as e:
-    logger.warning(f"Could not load libpam: {e}")
+    logger.warning(f"Could not initialize PAM/libc libraries: {e}")
 
 
 def _pam_conv_handler(num_msg, msg, resp, appdata_ptr, password_bytes):
-    """Internal PAM conversation handler to respond to password prompts."""
+    """Internal PAM conversation handler to respond to password prompts.
+
+    Linux-PAM expects the conversation function to allocate the pam_response array
+    via libc malloc/calloc and each resp string via strdup/malloc. When pam_authenticate
+    finishes, PAM takes ownership and calls libc free() on resp[i].resp and free(resp).
+    Passing Python-managed ctypes arrays causes glibc 'free(): invalid pointer' crashes.
+    """
     try:
-        response_array = (PamResponse * num_msg)()
+        if num_msg <= 0:
+            return PAM_SUCCESS
+
+        if not _calloc:
+            logger.error("libc calloc unavailable for PAM conversation memory allocation")
+            return PAM_BUF_ERR
+
+        # 1. Allocate PamResponse array on C heap using calloc
+        raw_resp = _calloc(num_msg, ctypes.sizeof(PamResponse))
+        if not raw_resp:
+            return PAM_BUF_ERR
+
+        response_array = ctypes.cast(raw_resp, POINTER(PamResponse))
+
         for i in range(num_msg):
             m = msg[i].contents
             if m.msg_style in (PAM_PROMPT_ECHO_OFF, PAM_PROMPT_ECHO_ON):
-                # Allocate C memory for the response string
-                pw_len = len(password_bytes) + 1
-                c_pw = ctypes.create_string_buffer(password_bytes)
-                buf = ctypes.cast(ctypes.create_string_buffer(password_bytes), c_char_p)
-                # In standard libc/PAM, strdup or libc malloc is expected
-                if hasattr(ctypes.cdll, "msvcrt"):
-                    strdup_fn = ctypes.cdll.msvcrt.strdup
+                # 2. Allocate response string on C heap using libc strdup
+                if _strdup:
+                    response_array[i].resp = _strdup(password_bytes)
                 else:
-                    try:
-                        libc = ctypes.CDLL("libc.so.6")
-                        strdup_fn = libc.strdup
-                    except Exception:
-                        strdup_fn = None
-                
-                if strdup_fn:
-                    strdup_fn.restype = c_char_p
-                    strdup_fn.argtypes = [c_char_p]
-                    response_array[i].resp = strdup_fn(c_pw)
-                else:
-                    response_array[i].resp = buf.value
+                    response_array[i].resp = None
                 response_array[i].resp_retcode = 0
             else:
                 response_array[i].resp = None
                 response_array[i].resp_retcode = 0
 
-        # Allocate memory for the response pointer
-        resp_ptr = ctypes.cast(response_array, POINTER(PamResponse))
-        resp[0] = resp_ptr
+        # Pass C heap allocated pointer to PAM
+        resp[0] = response_array
         return PAM_SUCCESS
     except Exception as e:
         logger.error(f"PAM conversation callback error: {e}")

@@ -1,12 +1,12 @@
-# Artan Linux ve Vitre Masaüstü Mimari Belirtimi
+# Artan OS ve Vitre Masaüstü Mimari Belirtimi
 
-Bu belge, **Artan Linux** işletim sisteminin ve yerel masaüstü ortamı olan **Vitre DE**'nin eksiksiz mimari modelini açıklamaktadır.
+Bu belge, **Artan OS** işletim sisteminin ve yerel masaüstü ortamı olan **Vitre DE**'nin eksiksiz mimari modelini açıklamaktadır.
 
 ---
 
 ## 1. Üst Düzey Mimari Katmanlar
 
-Artan Linux, birbirinden bağımsız modüller halinde çalışan dört sağlam mimari katmandan oluşur:
+Artan OS, birbirinden bağımsız modüller halinde çalışan dört sağlam mimari katmandan oluşur:
 
 ```
 +==========================================================================+

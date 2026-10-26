@@ -1,6 +1,6 @@
 # Arvit Wayland Compositor Specification & Architecture
 
-**Arvit** is the native Wayland compositor and display server designed specifically for **Artan Linux** and the **Vitre Desktop Environment**. Built on top of **wlroots 0.18** and written in modern C, Arvit provides hardware-accelerated rendering, real-time GPU multi-pass frosted glass blur shaders, fluid window animations, and native Wayland protocol extensions.
+**Arvit** is the native Wayland compositor and display server designed specifically for **Artan OS** and the **Vitre Desktop Environment**. Built on top of **wlroots 0.18** and written in modern C, Arvit provides hardware-accelerated rendering, real-time GPU multi-pass frosted glass blur shaders, fluid window animations, and native Wayland protocol extensions.
 
 ---
 

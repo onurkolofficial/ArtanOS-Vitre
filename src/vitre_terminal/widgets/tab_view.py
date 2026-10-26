@@ -1,3 +1,9 @@
+# -*- coding: utf-8 -*-
+"""
+Vitre Terminal - Widgets Subsystem: Tab View Container
+Complete Tab View Widget containing the Tab Bar and Stacked Terminal Containers.
+"""
+
 import os
 import uuid
 from typing import Dict, Optional, List
@@ -9,18 +15,18 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor
 
-from src.vitre_terminal.config import terminal_config
-from src.vitre_terminal.tab_bar import VitreTabBar
-from src.vitre_terminal.terminal_widget import TerminalWidget
-from src.vitre_terminal.icon_helper import IconHelper
+from src.vitre_terminal.data.storage.terminal_storage import terminal_storage
+from src.vitre_terminal.widgets.tab_bar import VitreTabBar
+from src.vitre_terminal.widgets.terminal_widget import TerminalWidget
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.menu import VitreMenu
-from src.vitre_locales import _
+from src.vitre_shell.core.i18n import _
 
 
 class TerminalPaneContainer(QWidget):
     """
     Container for a single tab's workspace.
-    Single TerminalWidget per tab (split panes removed).
+    Single TerminalWidget per tab.
     """
     title_updated = Signal(str)
     all_panes_exited = Signal()
@@ -78,7 +84,7 @@ class VitreTabView(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.config = terminal_config
+        self.config = terminal_storage
         self.tab_containers: Dict[str, TerminalPaneContainer] = {}
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent;")
@@ -127,7 +133,6 @@ class VitreTabView(QWidget):
         """Creates and focuses a new terminal tab."""
         tab_id = f"tab_{uuid.uuid4().hex[:8]}"
 
-        # Resolve initial working dir
         resolved_dir = working_dir or self.config.get_resolved_working_dir()
 
         container = TerminalPaneContainer(
@@ -163,7 +168,6 @@ class VitreTabView(QWidget):
         self.tab_count_changed.emit(count)
 
         if count > 0:
-            # Switch to first remaining tab
             next_tab_id = list(self.tab_containers.keys())[-1]
             self.switch_to_tab(next_tab_id)
         else:
@@ -238,49 +242,8 @@ class VitreTabView(QWidget):
             self.close_tab(tab_id)
 
     def open_settings(self):
-        """Displays non-modal terminal settings window."""
-        from src.vitre_terminal.settings_dialog import TerminalSettingsDialog
-        # Find host container or window
-        container = None
-        curr = self
-        while curr:
-            try:
-                from src.vitre_shell.window_manager.container import VitreWindowContainer
-                if isinstance(curr, VitreWindowContainer):
-                    container = curr
-                    break
-            except Exception:
-                pass
-            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
-
-        target_host = container or self.parentWidget() or self
-        # Reuse window's dialog if already open
-        try:
-            if hasattr(target_host, '_settings_dlg') and target_host._settings_dlg is not None:
-                try:
-                    if target_host._settings_dlg.isVisible():
-                        target_host._settings_dlg.show()
-                        target_host._settings_dlg.raise_()
-                        target_host._settings_dlg.activateWindow()
-                        return
-                except RuntimeError:
-                    pass
-        except Exception:
-            pass
-
-        dlg = TerminalSettingsDialog(container or self)
-        try:
-            target_host._settings_dlg = dlg
-        except Exception:
-            pass
-        if container and hasattr(container, "register_child_dialog"):
-            container.register_child_dialog(dlg, is_modal=False)
-        dlg.show()
-        try:
-            dlg.raise_()
-            dlg.activateWindow()
-        except Exception:
-            pass
+        """Requests opening inline settings screen."""
+        self.request_settings.emit()
 
     def retranslate_ui(self):
         """Propagates language changes to tab bar and active terminal pages."""
@@ -311,7 +274,7 @@ class VitreTabView(QWidget):
 
         for title, cmd, icon_name in commands:
             act = menu.addAction(title, lambda c=cmd: self._send_quick_cmd(c))
-            act.setIcon(IconHelper.icon(icon_name, "#38bdf8", 14))
+            act.setIcon(SvgIconHelper.icon(icon_name, "#38bdf8", 14))
 
         menu.exec(QCursor.pos())
 
@@ -319,3 +282,6 @@ class VitreTabView(QWidget):
         term = self.get_active_terminal()
         if term:
             term.pty.write(cmd_str.encode("utf-8"))
+
+
+__all__ = ["TerminalPaneContainer", "VitreTabView"]

@@ -18,19 +18,120 @@ logger = logging.getLogger("Artan Linux.Network")
 class NetworkService:
     def __init__(self):
         from ..core.config import config
-        self._connected = True
-        self._connection_type = "wifi"  # "wifi", "ethernet", "disconnected"
-        self._ssid = "Artan Linux-Secure-5G"
-        self._signal_strength = 85  # 0 - 100
-        self._wifi_enabled = True
+        self._has_nmcli = shutil.which("nmcli") is not None
+        self._has_rfkill = shutil.which("rfkill") is not None
+        self._has_wifi_hw = False
+        self._has_ethernet_hw = False
+
+        self._ethernet_device = ""
+        self._ethernet_speed = ""
+        self._ethernet_ip = ""
+        self._detect_hardware()
+
+        # User explicit Wi-Fi toggle preference (stored in config so periodic refresh doesn't override it)
+        self._user_disabled_wifi = bool(config.get("network.user_disabled_wifi", False))
+        self._wifi_enabled = not self._user_disabled_wifi
+
+        # User explicit Ethernet toggle preference
+        self._user_disabled_ethernet = bool(config.get("network.user_disabled_ethernet", False))
+        self._ethernet_enabled = not self._user_disabled_ethernet
+        self._ethernet_connected = False
+
+        self._connected = False
+        self._connection_type = "disconnected"  # "wifi", "ethernet", "disconnected"
+        self._ssid = ""
+        self._signal_strength = 0  # 0 - 100
         self._airplane_mode = False
         self._hotspot_enabled = False
         self._hotspot_ssid = str(config.get("network.hotspot_ssid", "Artan Linux-Hotspot"))
         self._hotspot_password = str(config.get("network.hotspot_password", "12345678"))
         self._available_networks: List[Dict[str, Any]] = []
-        self._has_nmcli = shutil.which("nmcli") is not None
-        self._has_rfkill = shutil.which("rfkill") is not None
+
         self.refresh()
+
+    def _detect_hardware(self) -> None:
+        """Inspects /sys/class/net and nmcli to verify presence of physical adapters."""
+        net_dir = Path("/sys/class/net")
+        if net_dir.exists():
+            for iface in net_dir.iterdir():
+                if iface.name == "lo":
+                    continue
+                # Wi-Fi check
+                if (iface / "wireless").exists() or (iface / "phy80211").exists():
+                    self._has_wifi_hw = True
+                else:
+                    self._has_ethernet_hw = True
+                    if not self._ethernet_device:
+                        self._ethernet_device = iface.name
+                    # Read link speed
+                    speed_f = iface / "speed"
+                    if speed_f.exists():
+                        try:
+                            s_val = speed_f.read_text().strip()
+                            if s_val.isdigit():
+                                s_num = int(s_val)
+                                if s_num >= 1000:
+                                    self._ethernet_speed = f"{s_num // 1000} Gbps"
+                                elif s_num > 0:
+                                    self._ethernet_speed = f"{s_num} Mbps"
+                        except Exception:
+                            pass
+
+        if self._has_nmcli:
+            try:
+                out = subprocess.check_output(
+                    ["nmcli", "-t", "-f", "WIFI-HW", "general", "status"],
+                    text=True, timeout=1.5
+                ).strip()
+                if "missing" in out.lower():
+                    self._has_wifi_hw = False
+                elif "enabled" in out.lower() or "disabled" in out.lower() or "available" in out.lower():
+                    self._has_wifi_hw = True
+            except Exception:
+                pass
+
+    def _get_ip_for_iface(self, iface_name: str) -> str:
+        """Retrieves IPv4 address for a network interface."""
+        if not iface_name or not shutil.which("ip"):
+            return ""
+        try:
+            out = subprocess.check_output(["ip", "-4", "-o", "addr", "show", "dev", iface_name], text=True, timeout=1.0)
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 4:
+                    ip_mask = parts[3]
+                    return ip_mask.split("/")[0] if "/" in ip_mask else ip_mask
+        except Exception:
+            pass
+        return ""
+
+    @property
+    def has_wifi_hw(self) -> bool:
+        return self._has_wifi_hw
+
+    @property
+    def has_ethernet_hw(self) -> bool:
+        return self._has_ethernet_hw
+
+    @property
+    def ethernet_enabled(self) -> bool:
+        return self._ethernet_enabled
+
+    @property
+    def ethernet_connected(self) -> bool:
+        return self._ethernet_connected
+
+    @property
+    def ethernet_device(self) -> str:
+        return self._ethernet_device
+
+    @property
+    def ethernet_ip(self) -> str:
+        return self._ethernet_ip
+
+    @property
+    def ethernet_speed(self) -> str:
+        return self._ethernet_speed
 
     @property
     def is_connected(self) -> bool:
@@ -73,65 +174,144 @@ class NetworkService:
         return self._available_networks
 
     def refresh(self) -> None:
+        """Queries network interfaces and active connections without injecting mock data."""
+        self._detect_hardware()
+
+        # Only disable Wi-Fi if user explicitly turned it off in settings
+        if self._user_disabled_wifi:
+            self._wifi_enabled = False
+        else:
+            self._wifi_enabled = True
+
+        # Check and update Ethernet status
+        if self._user_disabled_ethernet:
+            self._ethernet_enabled = False
+            self._ethernet_connected = False
+            self._ethernet_ip = ""
+        else:
+            self._ethernet_enabled = True
+            eth_up = False
+            if self._ethernet_device:
+                dev_path = Path("/sys/class/net") / self._ethernet_device
+                if dev_path.exists():
+                    oper = (dev_path / "operstate").read_text().strip().lower() if (dev_path / "operstate").exists() else "down"
+                    carrier = (dev_path / "carrier").read_text().strip() if (dev_path / "carrier").exists() else "0"
+                    eth_up = (oper == "up" or carrier == "1")
+            self._ethernet_connected = eth_up
+            if self._ethernet_connected:
+                self._ethernet_ip = self._get_ip_for_iface(self._ethernet_device)
+            else:
+                self._ethernet_ip = ""
+
+        active_type: Optional[str] = None
+        active_name: Optional[str] = None
+        is_conn = False
+
         if self._has_nmcli:
             try:
-                # Check general connectivity
                 status_out = subprocess.check_output(
                     ["nmcli", "-t", "-f", "STATE,CONNECTIVITY,WIFI", "general", "status"],
                     text=True, timeout=1.5
                 ).strip()
                 parts = status_out.split(":")
                 if len(parts) >= 3:
-                    state, connectivity, wifi = parts[0], parts[1], parts[2]
-                    self._connected = (connectivity.lower() == "full" or state.lower() == "connected")
-                    self._wifi_enabled = (wifi.lower() == "enabled")
+                    state, connectivity, wifi_status = parts[0].lower(), parts[1].lower(), parts[2].lower()
+                    is_conn = (connectivity == "full" or connectivity == "limited" or "connected" in state)
+
+                    # Only update wifi_enabled from nmcli if user hasn't explicitly disabled it
+                    if not self._user_disabled_wifi and self._has_wifi_hw:
+                        if wifi_status in ("enabled", "disabled"):
+                            self._wifi_enabled = (wifi_status == "enabled")
 
                 # Check active connection details
                 active_out = subprocess.check_output(
                     ["nmcli", "-t", "-f", "TYPE,NAME,DEVICE", "connection", "show", "--active"],
                     text=True, timeout=1.5
                 ).strip()
-                self._ssid = "Bağlı Değil"
-                found_active = False
+
                 for line in active_out.splitlines():
                     c_parts = line.split(":")
                     if len(c_parts) >= 2:
                         c_type, c_name = c_parts[0].lower(), c_parts[1]
-                        if "wireless" in c_type or "wifi" in c_type or "802-11-wireless" in c_type:
-                            self._connection_type = "wifi"
-                            self._ssid = c_name
-                            found_active = True
+                        if ("ethernet" in c_type or "802-3-ethernet" in c_type) and c_name != "lo" and self._ethernet_enabled:
+                            active_type = "ethernet"
+                            active_name = "Ethernet"
+                            is_conn = True
+                            self._ethernet_connected = True
                             break
-                        elif "ethernet" in c_type or "802-3-ethernet" in c_type:
-                            self._connection_type = "ethernet"
-                            self._ssid = "Kablolu Bağlantı"
-                            found_active = True
+                        elif ("wireless" in c_type or "wifi" in c_type or "802-11-wireless" in c_type) and self._wifi_enabled:
+                            active_type = "wifi"
+                            active_name = c_name
+                            is_conn = True
                             break
-
-                if not found_active and not self._connected:
-                    self._connection_type = "disconnected"
-                    self._ssid = "Bağlantı Yok"
-
-                self._emit_network_changed()
-                return
             except Exception as e:
                 logger.debug(f"nmcli status error: {e}")
 
-        # Fallback simulation defaults for local preview/development
-        if not self._available_networks:
-            self._available_networks = [
-                {"ssid": "Artan Linux-Secure-5G", "signal": 95, "security": "WPA3", "connected": True},
-                {"ssid": "Home-Network-2.4G", "signal": 78, "security": "WPA2", "connected": False},
-                {"ssid": "Office_Guest", "signal": 60, "security": "Open", "connected": False},
-                {"ssid": "TurkTelekom_WiFi_Free", "signal": 45, "security": "Open", "connected": False},
-            ]
+        # Check /sys/class/net direct fallback
+        if not active_type:
+            if self._ethernet_enabled and self._ethernet_connected:
+                active_type = "ethernet"
+                active_name = "Ethernet"
+                is_conn = True
+
+        if active_type == "ethernet" and self._ethernet_enabled and self._ethernet_connected:
+            self._connected = True
+            self._connection_type = "ethernet"
+            self._ssid = active_name or "Ethernet"
+        elif active_type == "wifi" and self._wifi_enabled:
+            self._connected = is_conn
+            self._connection_type = "wifi"
+            self._ssid = active_name or "Wi-Fi"
+        else:
+            self._connected = False
+            self._connection_type = "disconnected"
+            self._ssid = "Kapalı" if not self._wifi_enabled else "Bağlantı Yok"
+
         self._emit_network_changed()
 
+    def toggle_ethernet(self, enabled: Optional[bool] = None) -> bool:
+        """Toggles wired ethernet connection and remembers the user's manual preference."""
+        from ..core.config import config
+
+        if enabled is not None:
+            self._ethernet_enabled = bool(enabled)
+        else:
+            self._ethernet_enabled = not self._ethernet_enabled
+
+        self._user_disabled_ethernet = not self._ethernet_enabled
+        config.set("network.user_disabled_ethernet", self._user_disabled_ethernet)
+
+        if not self._ethernet_enabled:
+            self._ethernet_connected = False
+            self._ethernet_ip = ""
+            if self._has_nmcli and self._ethernet_device:
+                try:
+                    subprocess.run(["nmcli", "device", "disconnect", self._ethernet_device], capture_output=True, timeout=2.0)
+                except Exception:
+                    pass
+        else:
+            if self._has_nmcli and self._ethernet_device:
+                try:
+                    subprocess.run(["nmcli", "device", "connect", self._ethernet_device], capture_output=True, timeout=3.0)
+                except Exception:
+                    pass
+
+        self.refresh()
+        self._emit_network_changed()
+        return self._ethernet_enabled
+
     def toggle_wifi(self, enabled: Optional[bool] = None) -> None:
+        """Toggles Wi-Fi state and remembers the user's manual preference."""
+        from ..core.config import config
+
         if enabled is not None:
             self._wifi_enabled = enabled
         else:
             self._wifi_enabled = not self._wifi_enabled
+
+        self._user_disabled_wifi = not self._wifi_enabled
+        config.set("network.user_disabled_wifi", self._user_disabled_wifi)
+
         if self._has_nmcli:
             state = "on" if self._wifi_enabled else "off"
             try:
@@ -140,12 +320,18 @@ class NetworkService:
                 logger.debug(f"Failed to toggle wifi via nmcli: {e}")
 
         if not self._wifi_enabled:
-            self._ssid = "Kapalı"
-            self._connected = False
+            if self._connection_type == "wifi":
+                self._ssid = "Kapalı"
+                self._connected = False
+                self._connection_type = "disconnected"
+            self._available_networks = []
+            # Recheck if ethernet is active
+            self.refresh()
         else:
             if self._airplane_mode:
                 self._airplane_mode = False
             self.refresh()
+            self.scan_wifi()
 
         self._emit_network_changed()
 
@@ -174,7 +360,6 @@ class NetworkService:
             self._wifi_enabled = False
             self._connected = False
             self._ssid = "Uçak Modu"
-            # Turn off Bluetooth on airplane mode
             try:
                 from .bluetooth import bluetooth_service
                 self._prev_bt_state = bluetooth_service.is_enabled
@@ -182,9 +367,8 @@ class NetworkService:
             except Exception as e:
                 logger.debug(f"Failed to turn off bluetooth for airplane mode: {e}")
         else:
-            prev_wifi = getattr(self, "_prev_wifi_state", True)
+            prev_wifi = getattr(self, "_prev_wifi_state", not self._user_disabled_wifi)
             self._wifi_enabled = prev_wifi
-            # Restore Bluetooth on airplane mode off
             try:
                 from .bluetooth import bluetooth_service
                 prev_bt = getattr(self, "_prev_bt_state", True)
@@ -203,6 +387,13 @@ class NetworkService:
             "ssid": self._ssid,
             "signal": self._signal_strength if self._wifi_enabled else 0,
             "wifi_enabled": self._wifi_enabled,
+            "has_wifi_hw": self._has_wifi_hw,
+            "has_ethernet_hw": self._has_ethernet_hw,
+            "ethernet_enabled": self._ethernet_enabled,
+            "ethernet_connected": self._ethernet_connected,
+            "ethernet_device": self._ethernet_device,
+            "ethernet_ip": self._ethernet_ip,
+            "ethernet_speed": self._ethernet_speed,
             "airplane_mode": self._airplane_mode,
             "hotspot_enabled": self._hotspot_enabled,
             "hotspot_ssid": self._hotspot_ssid,
@@ -249,11 +440,9 @@ class NetworkService:
         if self._has_nmcli:
             try:
                 if self._hotspot_enabled:
-                    # Create or start hotspot
                     cmd = ["nmcli", "device", "wifi", "hotspot", "ssid", self._hotspot_ssid, "password", self._hotspot_password]
                     subprocess.run(cmd, capture_output=True, text=True, timeout=5.0)
                 else:
-                    # Stop hotspot connection
                     subprocess.run(["nmcli", "connection", "down", "Hotspot"], capture_output=True, timeout=3.0)
             except Exception as e:
                 logger.debug(f"Hotspot toggle error: {e}")
@@ -262,7 +451,12 @@ class NetworkService:
         return True
 
     def scan_wifi(self) -> List[Dict[str, Any]]:
-        if self._has_nmcli and self._wifi_enabled:
+        """Scans real Wi-Fi networks via nmcli without injecting fake demo SSIDs."""
+        if not self._wifi_enabled or not self._has_wifi_hw:
+            self._available_networks = []
+            return []
+
+        if self._has_nmcli:
             try:
                 out = subprocess.check_output(
                     ["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN", "device", "wifi", "list", "--rescan", "auto"],
@@ -279,7 +473,6 @@ class NetworkService:
                         chan = p[4].strip() if len(p) > 4 else ""
                         band = "5 GHz" if (chan.isdigit() and int(chan) > 14) else "2.4 GHz"
 
-                        # Keep best signal per unique SSID
                         if ssid not in nets_dict or signal > nets_dict[ssid]["signal"] or in_use:
                             nets_dict[ssid] = {
                                 "ssid": ssid,
@@ -292,6 +485,7 @@ class NetworkService:
                                 self._ssid = ssid
                                 self._signal_strength = signal
                                 self._connected = True
+                                self._connection_type = "wifi"
 
                 nets = list(nets_dict.values())
                 nets.sort(key=lambda x: (not x["connected"], -x["signal"]))
@@ -300,15 +494,8 @@ class NetworkService:
             except Exception as e:
                 logger.debug(f"nmcli wifi list error: {e}")
 
-        # Fallback simulation
-        if not self._available_networks:
-            self._available_networks = [
-                {"ssid": "Artan Linux-Secure-5G", "signal": 95, "security": "WPA3", "connected": True, "band": "5 GHz"},
-                {"ssid": "Home-Network-2.4G", "signal": 78, "security": "WPA2", "connected": False, "band": "2.4 GHz"},
-                {"ssid": "Office_Guest", "signal": 60, "security": "Açık", "connected": False, "band": "5 GHz"},
-                {"ssid": "FiberNet_HighSpeed", "signal": 42, "security": "WPA2", "connected": False, "band": "5 GHz"},
-            ]
-        return self._available_networks
+        self._available_networks = []
+        return []
 
     def connect_wifi(self, ssid: str, password: str = "") -> bool:
         if self._has_nmcli:
@@ -328,20 +515,13 @@ class NetworkService:
                 logger.debug(f"connect_wifi error: {e}")
                 return False
 
-        # Simulation mode: mark as connected
-        self._ssid = ssid
-        self._connected = True
-        for n in self._available_networks:
-            n["connected"] = (n["ssid"] == ssid)
-        self.refresh()
-        return True
+        return False
 
     def disconnect_wifi(self) -> bool:
         if self._has_nmcli:
             try:
                 res = subprocess.run(["nmcli", "device", "disconnect", "wlan0"], capture_output=True, text=True, timeout=3.0)
                 if res.returncode != 0:
-                    # Try general connection down
                     subprocess.run(["nmcli", "connection", "down", self._ssid], capture_output=True, timeout=3.0)
                 self.refresh()
                 return True
@@ -349,21 +529,19 @@ class NetworkService:
                 logger.debug(f"disconnect error: {e}")
         self._connected = False
         self._ssid = "Bağlı Değil"
-        for n in self._available_networks:
-            n["connected"] = False
         self.refresh()
         return True
 
     def get_detailed_info(self) -> Dict[str, str]:
         """Returns real hardware adapter, driver, IP, Gateway, DNS info."""
         info = {
-            "ipv4": "127.0.0.1",
+            "ipv4": "",
             "subnet": "255.255.255.0",
-            "gateway": "192.168.1.1",
-            "dns": "1.1.1.1, 8.8.8.8",
-            "adapter": "Wi-Fi / Ethernet Adapter",
-            "driver": "Generic Linux Network Driver",
-            "mac": "00:00:00:00:00:00",
+            "gateway": "",
+            "dns": "",
+            "adapter": "",
+            "driver": "",
+            "mac": "",
             "ethernet_status": "Bağlı Değil"
         }
 
@@ -423,8 +601,10 @@ class NetworkService:
                         info["driver"] = driver_link.resolve().name
 
                     operstate = (iface / "operstate").read_text().strip() if (iface / "operstate").exists() else "down"
-                    if iface.name.startswith("e") or "eth" in iface.name:
+                    if not (iface / "wireless").exists():
                         info["ethernet_status"] = f"{iface.name} ({operstate.upper()})"
+                        if not info["adapter"]:
+                            info["adapter"] = f"Ethernet ({iface.name})"
                 except Exception:
                     pass
 
@@ -441,14 +621,7 @@ class NetworkService:
             except Exception:
                 pass
 
-        if info["ipv4"] in ("127.0.0.1", ""):
-            info["ipv4"] = "192.168.1.105"
-            info["mac"] = "00:E0:4C:68:01:23"
-            info["adapter"] = "Intel Wi-Fi 6 AX201 160MHz"
-            info["driver"] = "iwlwifi (Debian Linux)"
-
         return info
 
 
 network_service = NetworkService()
-

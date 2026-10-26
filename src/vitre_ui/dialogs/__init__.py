@@ -52,6 +52,12 @@ from src.vitre_ui.dialogs.dialog_auth import (
     ProtectedFolderDialog,
     VitreProtectedFolderDialog,
 )
+from src.vitre_ui.dialogs.properties import (
+    VitrePropertiesDialog,
+    FilePropertiesDialog,
+    FolderSizeWorker,
+    format_file_size,
+)
 
 
 def __getattr__(name):
@@ -106,4 +112,8 @@ __all__ = [
     "AdminAuthDialog",
     "AppActionConfirmDialog",
     "OpenWithDialog",
+    "VitrePropertiesDialog",
+    "FilePropertiesDialog",
+    "FolderSizeWorker",
+    "format_file_size",
 ]

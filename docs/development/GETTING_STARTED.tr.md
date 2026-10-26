@@ -1,6 +1,6 @@
 # Artan OS Vitre ile Geliştirmeye Başlarken
 
-Bu hızlı başlangıç kılavuzu, geliştirme ortamınızı kurmanızı ve **Vitre UI** ile **VitreApplication** yaşam döngüsü mimarisini kullanarak **Artan Linux** için ilk yerel masaüstü uygulamanızı oluşturmanızı sağlar.
+Bu hızlı başlangıç kılavuzu, geliştirme ortamınızı kurmanızı ve **Vitre UI** ile **VitreApplication** yaşam döngüsü mimarisini kullanarak **Artan OS** için ilk yerel masaüstü uygulamanızı oluşturmanızı sağlar.
 
 ---
 
@@ -52,7 +52,7 @@ class MerhabaVitreApp(VitreApplication):
         card = VitreCard(win)
         layout = VitreCard.card_layout(card, margin=20, spacing=14)
 
-        lbl_greeting = QLabel("Artan Linux Yerel Masaüstüne Hoş Geldiniz!", win)
+        lbl_greeting = QLabel("Artan OS Yerel Masaüstüne Hoş Geldiniz!", win)
         lbl_greeting.setStyleSheet("color: #ffffff; font-size: 16px; font-weight: 700;")
         layout.addWidget(lbl_greeting)
 
@@ -127,7 +127,7 @@ Uygulamanızı Vitre Shell uygulama menüsüne eklemek için `/usr/share/applica
 ```ini
 [Desktop Entry]
 Name=Merhaba Vitre
-Comment=İlk Yerel Artan Linux Uygulamam
+Comment=İlk Yerel Artan OS Uygulamam
 Exec=python3 /opt/uygulamam/main.py %F
 Icon=app
 Terminal=false

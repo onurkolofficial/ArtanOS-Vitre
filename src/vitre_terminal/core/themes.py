@@ -1,5 +1,6 @@
+# -*- coding: utf-8 -*-
 """
-Vitre Terminal - Color Themes & Palette Definitions
+Vitre Terminal - Core Subsystem: Color Themes & Palette Definitions
 Provides a curated collection of modern, accessible, and high-contrast terminal palettes.
 """
 
@@ -283,3 +284,6 @@ class ThemeResolver:
             "cursor": QColor(theme.get("cursor", "#38bdf8")),
             "selection": QColor(theme.get("selection", "#1e3a8a")),
         }
+
+
+__all__ = ["BUILTIN_THEMES", "ThemeResolver"]

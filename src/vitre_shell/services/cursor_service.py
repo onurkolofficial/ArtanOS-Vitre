@@ -1153,7 +1153,7 @@ class VitreCursorFilter(QObject):
             if isinstance(watched, (QAbstractButton, QComboBox, QToolButton)):
                 watched.setProperty("_vitre_cursor_name", "pointer")
                 self._fix(watched, "pointer", wid)
-            elif isinstance(watched, (QLineEdit, QTextEdit, QPlainTextEdit)) or "terminal" in wtype:
+            elif isinstance(watched, (QLineEdit, QTextEdit, QPlainTextEdit)) or wtype == "terminalwidget":
                 watched.setProperty("_vitre_cursor_name", "ibeam")
                 self._fix(watched, "ibeam", wid)
             else:
@@ -1193,7 +1193,7 @@ class VitreCursorFilter(QObject):
         if isinstance(widget, (QAbstractButton, QComboBox, QToolButton)):
             widget.setProperty("_vitre_cursor_name", "pointer")
             self._fix(widget, "pointer", wid)
-        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)) or "terminal" in wtype:
+        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)) or wtype == "terminalwidget":
             widget.setProperty("_vitre_cursor_name", "ibeam")
             self._fix(widget, "ibeam", wid)
         else:
@@ -1253,7 +1253,7 @@ def _scan_widget_tree(widget):
         if isinstance(widget, (QAbstractButton, QComboBox, QToolButton)):
             name = "pointer"
             widget.setProperty("_vitre_cursor_name", name)
-        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)) or "terminal" in wtype:
+        elif isinstance(widget, (QLineEdit, QTextEdit, QPlainTextEdit)) or wtype == "terminalwidget":
             name = "ibeam"
             widget.setProperty("_vitre_cursor_name", name)
         else:

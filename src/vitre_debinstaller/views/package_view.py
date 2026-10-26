@@ -1,62 +1,70 @@
 # -*- coding: utf-8 -*-
 """
-Vitre Package Installer - Package Details & Action View
-Displays inspected package information, dependencies, file tree,
-and provides asynchronous installation with live log stream.
+Vitre Package Installer - Package Details & Action View (DebPackageDetailsView)
+Powered by Vitre UI components: VitreCard, VitreBadge, VitreButton, and VitreTabWidget.
+Provides metadata overview, dependency inspection, file search, and live execution streaming.
 """
 
 from pathlib import Path
 from typing import Optional, List
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-    QTabWidget, QScrollArea, QPlainTextEdit, QProgressBar, QLineEdit,
-    QListWidget, QListWidgetItem, QSizePolicy
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
+    QProgressBar, QPlainTextEdit, QLineEdit, QListWidget,
+    QListWidgetItem, QSizePolicy, QMessageBox
 )
 from PySide6.QtCore import Qt, Signal, QSize
-from PySide6.QtGui import QIcon, QFont
+from PySide6.QtGui import QIcon, QFont, QCursor
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_debinstaller.models import DebPackage, DebStatus
-from src.vitre_debinstaller.installer import InstallWorker, InstallAction
+from src.vitre_ui import (
+    VitreCard, VitreButton, VitreBadge, VitreTabWidget, SvgIconHelper
+)
+from src.vitre_debinstaller.core.constants import DebStatus, InstallAction
+from src.vitre_debinstaller.data.models.package_model import DebPackage
+from src.vitre_debinstaller.data.storage.installer_storage import deb_installer_storage
 
 
-class PackageDetailsWidget(QWidget):
+class DebPackageDetailsView(QWidget):
     """
     Displays full details of the loaded Debian package and handles install/remove lifecycle.
     """
     installation_completed = Signal(bool, str)  # (success, message)
     open_another_requested = Signal()
+    close_window_requested = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, controller=None, storage=None, parent=None):
         super().__init__(parent)
+        self.controller = controller
+        self.storage = storage or deb_installer_storage
         self.package: Optional[DebPackage] = None
-        self.worker: Optional[InstallWorker] = None
         self._init_ui()
+
+        if self.controller:
+            self._connect_controller()
+
+    def _connect_controller(self):
+        self.controller.package_loaded.connect(self.set_package)
+        self.controller.operation_started.connect(self._on_operation_started)
+        self.controller.operation_progress.connect(self._on_operation_progress)
+        self.controller.operation_log.connect(self._on_operation_log)
+        self.controller.operation_finished.connect(self._on_operation_finished)
 
     def _init_ui(self):
         root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(18, 16, 18, 16)
+        root_layout.setContentsMargins(20, 16, 20, 16)
         root_layout.setSpacing(14)
 
         # -------------------------------------------------------------
         # 1. Header Card (Icon, Name, Version, Status, Actions)
         # -------------------------------------------------------------
-        self.header_card = QFrame(self)
-        self.header_card.setObjectName("headerCard")
-        self.header_card.setStyleSheet("""
-            QFrame#headerCard {
-                background: rgba(15, 23, 42, 0.65);
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 14px;
-            }
-        """)
+        self.header_card = VitreCard(self)
+        self.header_card.setObjectName("debHeaderCard")
         header_layout = QHBoxLayout(self.header_card)
         header_layout.setContentsMargins(18, 16, 18, 16)
         header_layout.setSpacing(16)
 
-        # Big Icon
+        # Big Icon Box
         self.icon_frame = QFrame(self.header_card)
         self.icon_frame.setFixedSize(68, 68)
         self.icon_frame.setStyleSheet("""
@@ -72,45 +80,29 @@ class PackageDetailsWidget(QWidget):
         icon_box_layout.addWidget(self.pkg_icon)
         header_layout.addWidget(self.icon_frame)
 
-        # Middle Details
+        # Metadata Layout (Title + Badges)
         meta_layout = QVBoxLayout()
-        meta_layout.setSpacing(4)
+        meta_layout.setSpacing(6)
 
         self.name_lbl = QLabel(self.header_card)
         self.name_lbl.setStyleSheet("font-size: 20px; font-weight: 700; color: #f8fafc;")
         meta_layout.addWidget(self.name_lbl)
 
-        # Pill Tags Row (Version, Arch, Status)
-        pills_layout = QHBoxLayout()
-        pills_layout.setSpacing(8)
+        # Badges Row
+        badges_layout = QHBoxLayout()
+        badges_layout.setSpacing(8)
 
-        self.version_pill = QLabel(self.header_card)
-        self.version_pill.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.08);
-            color: #cbd5e1;
-            font-size: 11px;
-            font-weight: 600;
-            padding: 3px 8px;
-            border-radius: 6px;
-        """)
-        pills_layout.addWidget(self.version_pill)
+        self.version_badge = VitreBadge("v1.0.0", variant="neutral", parent=self.header_card)
+        badges_layout.addWidget(self.version_badge)
 
-        self.arch_pill = QLabel(self.header_card)
-        self.arch_pill.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.08);
-            color: #94a3b8;
-            font-size: 11px;
-            font-weight: 600;
-            padding: 3px 8px;
-            border-radius: 6px;
-        """)
-        pills_layout.addWidget(self.arch_pill)
+        self.arch_badge = VitreBadge("ALL", variant="neutral", parent=self.header_card)
+        badges_layout.addWidget(self.arch_badge)
 
-        self.status_pill = QLabel(self.header_card)
-        pills_layout.addWidget(self.status_pill)
-        pills_layout.addStretch()
+        self.status_badge = VitreBadge(_("Not Installed"), variant="info", parent=self.header_card)
+        badges_layout.addWidget(self.status_badge)
 
-        meta_layout.addLayout(pills_layout)
+        badges_layout.addStretch()
+        meta_layout.addLayout(badges_layout)
         header_layout.addLayout(meta_layout, 1)
 
         # Right Action Buttons
@@ -118,31 +110,27 @@ class PackageDetailsWidget(QWidget):
         self.actions_layout.setSpacing(6)
         self.actions_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
-        self.primary_btn = QPushButton(self.header_card)
-        self.primary_btn.setCursor(Qt.PointingHandCursor)
-        self.primary_btn.setFixedHeight(38)
-        self.primary_btn.setMinimumWidth(140)
+        self.primary_btn = VitreButton(
+            text=_("Install Package"),
+            icon="download",
+            variant="primary",
+            size="medium",
+            parent=self.header_card
+        )
+        self.primary_btn.setMinimumWidth(150)
+        self.primary_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.primary_btn.clicked.connect(self._on_primary_action)
         self.actions_layout.addWidget(self.primary_btn)
 
-        self.remove_btn = QPushButton(_("Remove Package"), self.header_card)
-        self.remove_btn.setCursor(Qt.PointingHandCursor)
-        self.remove_btn.setFixedHeight(32)
-        self.remove_btn.setStyleSheet("""
-            QPushButton {
-                background: rgba(239, 68, 68, 0.15);
-                color: #f87171;
-                border: 1px solid rgba(239, 68, 68, 0.3);
-                border-radius: 8px;
-                font-size: 12px;
-                font-weight: 600;
-                padding: 0 12px;
-            }
-            QPushButton:hover {
-                background: rgba(239, 68, 68, 0.25);
-                color: #ffffff;
-            }
-        """)
+        self.remove_btn = VitreButton(
+            text=_("Remove Package"),
+            icon="trash",
+            variant="danger",
+            size="small",
+            parent=self.header_card
+        )
+        self.remove_btn.setMinimumWidth(150)
+        self.remove_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.remove_btn.clicked.connect(self._on_remove_action)
         self.actions_layout.addWidget(self.remove_btn)
 
@@ -150,20 +138,13 @@ class PackageDetailsWidget(QWidget):
         root_layout.addWidget(self.header_card)
 
         # -------------------------------------------------------------
-        # 2. Progress / Status Bar Card (Visible during install)
+        # 2. Progress / Status Bar Card (Visible during operation)
         # -------------------------------------------------------------
-        self.progress_card = QFrame(self)
-        self.progress_card.setObjectName("progressCard")
-        self.progress_card.setStyleSheet("""
-            QFrame#progressCard {
-                background: rgba(15, 23, 42, 0.85);
-                border: 1px solid rgba(56, 189, 248, 0.3);
-                border-radius: 12px;
-            }
-        """)
+        self.progress_card = VitreCard(self)
+        self.progress_card.setObjectName("debProgressCard")
         prog_layout = QVBoxLayout(self.progress_card)
-        prog_layout.setContentsMargins(16, 12, 16, 12)
-        prog_layout.setSpacing(8)
+        prog_layout.setContentsMargins(18, 14, 18, 14)
+        prog_layout.setSpacing(10)
 
         prog_head = QHBoxLayout()
         self.prog_msg_lbl = QLabel(_("Preparing installation..."), self.progress_card)
@@ -193,69 +174,46 @@ class PackageDetailsWidget(QWidget):
         """)
         prog_layout.addWidget(self.progress_bar)
 
-        # Result Row (Success / Launch / Done buttons)
+        # Result Action Bar
         self.result_box = QWidget(self.progress_card)
         res_layout = QHBoxLayout(self.result_box)
         res_layout.setContentsMargins(0, 4, 0, 0)
         res_layout.setSpacing(10)
 
-        self.launch_btn = QPushButton(_("Launch Application"), self.result_box)
-        self.launch_btn.setCursor(Qt.PointingHandCursor)
-        self.launch_btn.setFixedHeight(34)
-        self.launch_btn.setStyleSheet("""
-            QPushButton {
-                background: #10b981;
-                color: #ffffff;
-                font-weight: 600;
-                font-size: 13px;
-                border-radius: 8px;
-                padding: 0 16px;
-            }
-            QPushButton:hover { background: #059669; }
-        """)
+        self.launch_btn = VitreButton(
+            text=_("Launch Application"),
+            icon="play",
+            variant="success",
+            size="small",
+            parent=self.result_box
+        )
         self.launch_btn.clicked.connect(self._on_launch_app)
         res_layout.addWidget(self.launch_btn)
 
-        self.done_btn = QPushButton(_("Done"), self.result_box)
-        self.done_btn.setCursor(Qt.PointingHandCursor)
-        self.done_btn.setFixedHeight(34)
-        self.done_btn.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.1);
-                color: #f8fafc;
-                font-weight: 600;
-                font-size: 13px;
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                border-radius: 8px;
-                padding: 0 16px;
-            }
-            QPushButton:hover { background: rgba(255, 255, 255, 0.18); }
-        """)
+        self.done_btn = VitreButton(
+            text=_("Done"),
+            variant="secondary",
+            size="small",
+            parent=self.result_box
+        )
         self.done_btn.clicked.connect(self._on_done_clicked)
         res_layout.addWidget(self.done_btn)
 
-        self.toggle_log_btn = QPushButton(_("Show Details"), self.result_box)
-        self.toggle_log_btn.setCursor(Qt.PointingHandCursor)
-        self.toggle_log_btn.setFixedHeight(34)
-        self.toggle_log_btn.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                color: #94a3b8;
-                font-size: 12px;
-                border: none;
-                padding: 0 8px;
-            }
-            QPushButton:hover { color: #f8fafc; }
-        """)
+        self.toggle_log_btn = VitreButton(
+            text=_("Show Details"),
+            variant="ghost",
+            size="small",
+            parent=self.result_box
+        )
         self.toggle_log_btn.clicked.connect(self._toggle_terminal_log)
         res_layout.addStretch()
         res_layout.addWidget(self.toggle_log_btn)
         prog_layout.addWidget(self.result_box)
 
-        # Collapsible Terminal Log Area
+        # Collapsible Terminal Log
         self.log_edit = QPlainTextEdit(self.progress_card)
         self.log_edit.setReadOnly(True)
-        self.log_edit.setFixedHeight(110)
+        self.log_edit.setFixedHeight(120)
         self.log_edit.setFont(QFont("Monospace", 9))
         self.log_edit.setStyleSheet("""
             QPlainTextEdit {
@@ -273,114 +231,76 @@ class PackageDetailsWidget(QWidget):
         root_layout.addWidget(self.progress_card)
 
         # -------------------------------------------------------------
-        # 3. Tabbed Content (Overview & Included Files)
+        # 3. Tabbed Content: Overview & Included Files
         # -------------------------------------------------------------
-        self.tabs = QTabWidget(self)
-        self.tabs.setStyleSheet("""
-            QTabWidget::pane {
-                background: rgba(15, 23, 42, 0.45);
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 12px;
-                padding: 12px;
-            }
-            QTabBar::tab {
-                background: transparent;
-                color: #94a3b8;
-                font-weight: 600;
-                font-size: 13px;
-                padding: 8px 18px;
-                border-bottom: 2px solid transparent;
-            }
-            QTabBar::tab:selected {
-                color: #38bdf8;
-                border-bottom: 2px solid #38bdf8;
-            }
-            QTabBar::tab:hover {
-                color: #f8fafc;
-            }
-        """)
+        self.tabs = VitreTabWidget(show_new_button=False, parent=self)
 
-        # Tab 1: Overview Tab
+        # Tab 1: Overview
         self.overview_tab = QWidget()
         overview_layout = QVBoxLayout(self.overview_tab)
-        overview_layout.setContentsMargins(8, 8, 8, 8)
+        overview_layout.setContentsMargins(8, 12, 8, 8)
         overview_layout.setSpacing(12)
 
-        # Stats Matrix (Size, Installed Size, Section, Maintainer)
-        self.stats_grid = QFrame(self.overview_tab)
-        self.stats_grid.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.03);
-            border-radius: 8px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        """)
-        sg_layout = QHBoxLayout(self.stats_grid)
-        sg_layout.setContentsMargins(12, 10, 12, 10)
+        # Metrics Card
+        self.metrics_card = VitreCard(self.overview_tab)
+        mc_layout = QHBoxLayout(self.metrics_card)
+        mc_layout.setContentsMargins(16, 12, 16, 12)
 
         self.stat_size = self._create_stat_item(_("Download Size"), "--")
-        sg_layout.addLayout(self.stat_size)
+        mc_layout.addLayout(self.stat_size)
 
         self.stat_inst_size = self._create_stat_item(_("Installed Space"), "--")
-        sg_layout.addLayout(self.stat_inst_size)
+        mc_layout.addLayout(self.stat_inst_size)
 
         self.stat_section = self._create_stat_item(_("Category / Section"), "--")
-        sg_layout.addLayout(self.stat_section)
+        mc_layout.addLayout(self.stat_section)
 
         self.stat_maintainer = self._create_stat_item(_("Maintainer"), "--")
-        sg_layout.addLayout(self.stat_maintainer)
+        mc_layout.addLayout(self.stat_maintainer)
 
-        overview_layout.addWidget(self.stats_grid)
+        overview_layout.addWidget(self.metrics_card)
 
         # Description Card
-        desc_box = QFrame(self.overview_tab)
-        desc_box.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            border-radius: 8px;
-        """)
-        desc_layout = QVBoxLayout(desc_box)
-        desc_layout.setContentsMargins(14, 12, 14, 12)
+        self.desc_card = VitreCard(self.overview_tab)
+        desc_layout = QVBoxLayout(self.desc_card)
+        desc_layout.setContentsMargins(16, 14, 16, 14)
         desc_layout.setSpacing(6)
 
-        self.desc_summary = QLabel(desc_box)
+        self.desc_summary = QLabel(self.desc_card)
         self.desc_summary.setWordWrap(True)
         self.desc_summary.setStyleSheet("font-size: 13px; font-weight: 600; color: #f8fafc;")
         desc_layout.addWidget(self.desc_summary)
 
-        self.desc_body = QLabel(desc_box)
+        self.desc_body = QLabel(self.desc_card)
         self.desc_body.setWordWrap(True)
         self.desc_body.setStyleSheet("font-size: 12px; color: #94a3b8; line-height: 1.4;")
         desc_layout.addWidget(self.desc_body)
-        overview_layout.addWidget(desc_box)
+        overview_layout.addWidget(self.desc_card)
 
         # Dependencies Card
-        self.deps_box = QFrame(self.overview_tab)
-        self.deps_box.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            border-radius: 8px;
-        """)
-        deps_layout = QVBoxLayout(self.deps_box)
-        deps_layout.setContentsMargins(14, 10, 14, 10)
+        self.deps_card = VitreCard(self.overview_tab)
+        deps_layout = QVBoxLayout(self.deps_card)
+        deps_layout.setContentsMargins(16, 12, 16, 12)
         deps_layout.setSpacing(6)
 
-        self.deps_head = QLabel(_("Required Dependencies"), self.deps_box)
+        self.deps_head = QLabel(_("Required Dependencies"), self.deps_card)
         self.deps_head.setStyleSheet("font-size: 12px; font-weight: 700; color: #cbd5e1;")
         deps_layout.addWidget(self.deps_head)
 
-        self.deps_lbl = QLabel(self.deps_box)
+        self.deps_lbl = QLabel(self.deps_card)
         self.deps_lbl.setWordWrap(True)
         self.deps_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
         deps_layout.addWidget(self.deps_lbl)
-        overview_layout.addWidget(self.deps_box)
+        overview_layout.addWidget(self.deps_card)
 
         overview_layout.addStretch()
-        self.tabs.addTab(self.overview_tab, _("Overview"))
+        self.tabs.add_tab(self.overview_tab, _("Overview"), closable=False)
 
-        # Tab 2: Included Files Tab
+        # Tab 2: Included Files
         self.files_tab = QWidget()
         files_layout = QVBoxLayout(self.files_tab)
-        files_layout.setContentsMargins(8, 8, 8, 8)
-        files_layout.setSpacing(8)
+        files_layout.setContentsMargins(8, 12, 8, 8)
+        files_layout.setSpacing(10)
 
         # Search Bar
         search_row = QHBoxLayout()
@@ -428,7 +348,7 @@ class PackageDetailsWidget(QWidget):
             }
         """)
         files_layout.addWidget(self.files_list)
-        self.tabs.addTab(self.files_tab, _("Installed Files"))
+        self.tabs.add_tab(self.files_tab, _("Installed Files"), closable=False)
 
         root_layout.addWidget(self.tabs, 1)
 
@@ -454,13 +374,13 @@ class PackageDetailsWidget(QWidget):
 
         # Header Details
         self.name_lbl.setText(package.package_name)
-        self.version_pill.setText(f"v{package.version}")
-        self.arch_pill.setText(package.architecture.upper())
+        self.version_badge.setText(f"v{package.version}")
+        self.arch_badge.setText(package.architecture.upper())
 
         # Status & Action Buttons
         self._update_status_and_actions()
 
-        # Stats
+        # Metrics
         self.stat_size.itemAt(1).widget().setText(package.formatted_file_size)
         self.stat_inst_size.itemAt(1).widget().setText(package.formatted_installed_size)
         self.stat_section.itemAt(1).widget().setText(package.section.capitalize())
@@ -474,10 +394,10 @@ class PackageDetailsWidget(QWidget):
         # Dependencies
         if package.depends:
             self.deps_lbl.setText(", ".join(package.depends))
-            self.deps_box.show()
+            self.deps_card.show()
         else:
             self.deps_lbl.setText(_("No external dependencies required."))
-            self.deps_box.show()
+            self.deps_card.show()
 
         # File List
         self.files_list.clear()
@@ -526,81 +446,36 @@ class PackageDetailsWidget(QWidget):
             return
 
         if pkg.status == DebStatus.NOT_INSTALLED:
-            self.status_pill.setText(_("Not Installed"))
-            self.status_pill.setStyleSheet("""
-                background: rgba(56, 189, 248, 0.15);
-                color: #38bdf8;
-                font-size: 11px;
-                font-weight: 600;
-                padding: 3px 8px;
-                border-radius: 6px;
-            """)
+            self.status_badge.setText(_("Not Installed"))
+            self.status_badge.set_variant("info")
             self.primary_btn.setText(_("Install Package"))
-            self.primary_btn.setStyleSheet(self._primary_button_style("#0284c7", "#0ea5e9"))
+            self.primary_btn.set_icon("download")
+            self.primary_btn.set_variant("primary")
             self.remove_btn.hide()
 
         elif pkg.status == DebStatus.INSTALLED_SAME:
-            self.status_pill.setText(f"{_('Installed')} (v{pkg.installed_version})")
-            self.status_pill.setStyleSheet("""
-                background: rgba(16, 185, 129, 0.15);
-                color: #34d399;
-                font-size: 11px;
-                font-weight: 600;
-                padding: 3px 8px;
-                border-radius: 6px;
-            """)
+            self.status_badge.setText(f"{_('Installed')} (v{pkg.installed_version})")
+            self.status_badge.set_variant("success")
             self.primary_btn.setText(_("Reinstall"))
-            self.primary_btn.setStyleSheet(self._primary_button_style("#059669", "#10b981"))
+            self.primary_btn.set_icon("refresh_cw")
+            self.primary_btn.set_variant("secondary")
             self.remove_btn.show()
 
         elif pkg.status == DebStatus.INSTALLED_OLDER:
-            self.status_pill.setText(f"{_('Update Available')} ({pkg.installed_version} → {pkg.version})")
-            self.status_pill.setStyleSheet("""
-                background: rgba(16, 185, 129, 0.2);
-                color: #10b981;
-                font-size: 11px;
-                font-weight: 700;
-                padding: 3px 8px;
-                border-radius: 6px;
-            """)
+            self.status_badge.setText(f"{_('Update Available')} ({pkg.installed_version} → {pkg.version})")
+            self.status_badge.set_variant("success")
             self.primary_btn.setText(_("Upgrade Package"))
-            self.primary_btn.setStyleSheet(self._primary_button_style("#059669", "#10b981"))
+            self.primary_btn.set_icon("arrow_up_circle")
+            self.primary_btn.set_variant("primary")
             self.remove_btn.show()
 
         elif pkg.status == DebStatus.INSTALLED_NEWER:
-            self.status_pill.setText(f"{_('Newer Version Installed')} ({pkg.installed_version})")
-            self.status_pill.setStyleSheet("""
-                background: rgba(245, 158, 11, 0.2);
-                color: #fbbf24;
-                font-size: 11px;
-                font-weight: 600;
-                padding: 3px 8px;
-                border-radius: 6px;
-            """)
+            self.status_badge.setText(f"{_('Newer Version Installed')} ({pkg.installed_version})")
+            self.status_badge.set_variant("warning")
             self.primary_btn.setText(_("Downgrade Package"))
-            self.primary_btn.setStyleSheet(self._primary_button_style("#d97706", "#f59e0b"))
+            self.primary_btn.set_icon("arrow_down_circle")
+            self.primary_btn.set_variant("warning")
             self.remove_btn.show()
-
-    def _primary_button_style(self, c1: str, c2: str) -> str:
-        return f"""
-            QPushButton {{
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {c1}, stop:1 {c2});
-                color: #ffffff;
-                font-size: 13px;
-                font-weight: 700;
-                border: 1px solid rgba(255, 255, 255, 0.15);
-                border-radius: 8px;
-                padding: 0 16px;
-            }}
-            QPushButton:hover {{
-                border: 1px solid rgba(255, 255, 255, 0.3);
-            }}
-            QPushButton:disabled {{
-                background: rgba(255, 255, 255, 0.1);
-                color: #64748b;
-                border: none;
-            }}
-        """
 
     def _filter_files(self, query: str):
         q = query.strip().lower()
@@ -611,15 +486,27 @@ class PackageDetailsWidget(QWidget):
     def _on_primary_action(self):
         if not self.package:
             return
-        action = InstallAction.INSTALL if self.package.status == DebStatus.NOT_INSTALLED else InstallAction.REINSTALL
-        self._start_operation(action)
+        if self.controller:
+            self.controller.start_install()
 
     def _on_remove_action(self):
         if not self.package:
             return
-        self._start_operation(InstallAction.REMOVE)
+        if self.storage.get("confirm_removal", True):
+            box = QMessageBox(
+                QMessageBox.Question,
+                _("Confirm Package Removal"),
+                _("Are you sure you want to remove '{name}'?", name=self.package.package_name),
+                QMessageBox.Yes | QMessageBox.No,
+                self
+            )
+            if box.exec() != QMessageBox.Yes:
+                return
 
-    def _start_operation(self, action: str):
+        if self.controller:
+            self.controller.start_remove()
+
+    def _on_operation_started(self, action: str):
         self.primary_btn.setEnabled(False)
         self.remove_btn.setEnabled(False)
         self.progress_card.show()
@@ -629,21 +516,15 @@ class PackageDetailsWidget(QWidget):
         self.prog_msg_lbl.setText(_("Starting operation..."))
         self.log_edit.clear()
 
-        self.worker = InstallWorker(self.package, action=action, parent=self)
-        self.worker.progress_signal.connect(self._on_worker_progress)
-        self.worker.log_signal.connect(self._on_worker_log)
-        self.worker.finished_signal.connect(self._on_worker_finished)
-        self.worker.start()
-
-    def _on_worker_progress(self, pct: int, msg: str):
+    def _on_operation_progress(self, pct: int, msg: str):
         self.progress_bar.setValue(pct)
         self.prog_pct_lbl.setText(f"{pct}%")
         self.prog_msg_lbl.setText(msg)
 
-    def _on_worker_log(self, line: str):
+    def _on_operation_log(self, line: str):
         self.log_edit.appendPlainText(line)
 
-    def _on_worker_finished(self, success: bool, msg: str):
+    def _on_operation_finished(self, success: bool, msg: str):
         self.primary_btn.setEnabled(True)
         self.remove_btn.setEnabled(True)
         self.result_box.show()
@@ -651,24 +532,23 @@ class PackageDetailsWidget(QWidget):
         if success:
             self.prog_msg_lbl.setText(msg)
             self.prog_msg_lbl.setStyleSheet("color: #34d399; font-weight: 700; font-size: 13px;")
-            # Show launch button if desktop entry was detected
-            if self.package.desktop_entry:
+            if self.package and self.package.desktop_entry:
                 self.launch_btn.show()
             else:
                 self.launch_btn.hide()
-            # Update internal status
-            if self.worker and self.worker.action == InstallAction.REMOVE:
-                self.package.status = DebStatus.NOT_INSTALLED
-                self.package.installed_version = None
-            else:
-                self.package.status = DebStatus.INSTALLED_SAME
-                self.package.installed_version = self.package.version
+
             self._update_status_and_actions()
+
+            # Automatic behavior checks
+            if self.storage.get("auto_launch_desktop", False) and self.package and self.package.desktop_entry:
+                self._on_launch_app()
+
+            if self.storage.get("auto_close_on_success", False):
+                self.close_window_requested.emit()
         else:
             self.prog_msg_lbl.setText(msg)
             self.prog_msg_lbl.setStyleSheet("color: #f87171; font-weight: 700; font-size: 13px;")
             self.launch_btn.hide()
-            # Automatically show log on error
             self.log_edit.show()
             self.toggle_log_btn.setText(_("Hide Details"))
 
@@ -683,12 +563,8 @@ class PackageDetailsWidget(QWidget):
             self.toggle_log_btn.setText(_("Hide Details"))
 
     def _on_launch_app(self):
-        if self.package and self.package.desktop_entry:
-            try:
-                from src.vitre_files.operations import FileOperations
-                FileOperations.open_item(Path(self.package.desktop_entry), parent=self)
-            except Exception:
-                pass
+        if self.controller:
+            self.controller.launch_installed_application()
 
     def _on_done_clicked(self):
         self.progress_card.hide()

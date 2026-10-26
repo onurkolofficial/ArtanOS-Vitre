@@ -24,7 +24,6 @@ from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_files.file_model import FileInfo, ViewMode, SortField, SortOrder, IconSize
 from src.vitre_files.operations import FileOperations, clipboard
-from src.vitre_files.dialogs import FilePropertiesDialog
 
 
 _GRID_PIXMAP_CACHE = {}

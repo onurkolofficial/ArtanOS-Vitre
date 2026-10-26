@@ -1,6 +1,6 @@
-# Artan Linux ve Vitre DE Lisansları ve Üçüncü Taraf Bildirimleri
+# Artan OS ve Vitre DE Lisansları ve Üçüncü Taraf Bildirimleri
 
-Bu belge, **Artan Linux** ve **Vitre Masaüstü Ortamı (Vitre DE)** projesini oluşturan yazılımların lisans anlaşmalarını, telif hakkı bildirimlerini ve üçüncü taraf açık kaynak bileşenlerini açıklamaktadır.
+Bu belge, **Artan OS** ve **Vitre Masaüstü Ortamı (Vitre DE)** projesini oluşturan yazılımların lisans anlaşmalarını, telif hakkı bildirimlerini ve üçüncü taraf açık kaynak bileşenlerini açıklamaktadır.
 
 ---
 
@@ -18,18 +18,18 @@ GPL-3.0 lisans metninin tamamı kök dizindeki [LICENSE](file:///c:/Onur/_ArtanO
 
 | Bileşen | Dizin | Lisans | Geliştirici / Kaynak |
 | :--- | :--- | :--- | :--- |
-| **Vitre Shell** | `src/vitre_shell` | GPL-3.0 | Artan Linux Çekirdek Ekibi |
-| **Vitre UI Kütüphanesi** | `src/vitre_ui` | GPL-3.0 | Artan Linux Çekirdek Ekibi |
-| **Yerel Uygulamalar** | `src/vitre_*` | GPL-3.0 | Artan Linux Çekirdek Ekibi |
-| **Arvit Kompozitörü** | `arvit/` | MIT / GPL-3.0 | Artan Linux ve wlroots Katkıcıları |
-| **Paketleme Araçları** | `scripts/`, `build-iso/`| GPL-3.0 | Artan Linux Çekirdek Ekibi |
-| **Yerelleştirme (i18n)** | `po/`, `src/vitre_locales`| GPL-3.0 | Artan Linux Çeviri Ekibi |
+| **Vitre Shell** | `src/vitre_shell` | GPL-3.0 | Artan OS Çekirdek Ekibi |
+| **Vitre UI Kütüphanesi** | `src/vitre_ui` | GPL-3.0 | Artan OS Çekirdek Ekibi |
+| **Yerel Uygulamalar** | `src/vitre_*` | GPL-3.0 | Artan OS Çekirdek Ekibi |
+| **Arvit Kompozitörü** | `arvit/` | MIT / GPL-3.0 | Artan OS ve wlroots Katkıcıları |
+| **Paketleme Araçları** | `scripts/`, `build-iso/`| GPL-3.0 | Artan OS Çekirdek Ekibi |
+| **Yerelleştirme (i18n)** | `po/`, `src/vitre_locales`| GPL-3.0 | Artan OS Çeviri Ekibi |
 
 ---
 
 ## 3. Üçüncü Taraf Kütüphaneler ve Altyapı
 
-Artan Linux, küresel açık kaynak ekosisteminin güçlü temelleri üzerinde inşa edilmiştir:
+Artan OS, küresel açık kaynak ekosisteminin güçlü temelleri üzerinde inşa edilmiştir:
 
 ### 1. wlroots (0.18)
 - **Lisans**: MIT Lisansı
@@ -64,7 +64,7 @@ OFL ve Apache lisansları, fontların özgürce kullanılmasına, gömülmesine 
 
 ## 5. Görsel Varlıklar ve Duvar Kâğıtları
 
-- **Duvar Kâğıtları (`wallpapers/`)**: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0) veya Artan Linux özel görsel lisansı ile sunulur.
+- **Duvar Kâğıtları (`wallpapers/`)**: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0) veya Artan OS özel görsel lisansı ile sunulur.
 - **Vitre İmleç Temaları (`config/cursors/`)**: MIT Lisansı / GPL-3.0 ile lisanslanmıştır.
 - **SVG Sistem Simgeleri (`src/vitre_ui/core/svgicons.py`)**: CC BY 4.0 veya GPL-3.0 kapsamında dağıtılır.
 
@@ -72,7 +72,7 @@ OFL ve Apache lisansları, fontların özgürce kullanılmasına, gömülmesine 
 
 ## 6. Lisans Uyumluluğu
 
-Artan Linux tabanlı türev çalışmalar yaparken veya dağıtırken:
+Artan OS tabanlı türev çalışmalar yaparken veya dağıtırken:
 1. Kaynak dosyalardaki telif hakkı ve lisans üst bilgilerini koruyun.
 2. GPL-3.0 lisans dosyasını dağıtımınıza dahil edin.
 3. Değiştirilmiş kaynak kodları GPL-3.0 şartları gereğince talep eden kullanıcılara sunun.

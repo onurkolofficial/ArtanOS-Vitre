@@ -1,12 +1,12 @@
-# Artan Linux & Vitre Desktop Architecture Specification
+# Artan OS & Vitre Desktop Architecture Specification
 
-This document outlines the complete architectural model of **Artan Linux** and its native desktop environment, **Vitre DE**.
+This document outlines the complete architectural model of **Artan OS** and its native desktop environment, **Vitre DE**.
 
 ---
 
 ## 1. High-Level Architectural Layers
 
-Artan Linux is structured into four decoupled, robust architectural tiers:
+Artan OS is structured into four decoupled, robust architectural tiers:
 
 ```
 +==========================================================================+

@@ -1,5 +1,6 @@
+# -*- coding: utf-8 -*-
 """
-Vitre Terminal - Modern Tab Bar Widget
+Vitre Terminal - Widgets Subsystem: Modern Tab Bar
 Provides sleek tabs with close buttons, '+' new tab trigger, context menus, inline renaming,
 and seamless window dragging through empty tab bar space.
 """
@@ -12,9 +13,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
 from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEvent
 
-from src.vitre_terminal.icon_helper import IconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.menu import VitreMenu
-from src.vitre_locales import _
+from src.vitre_shell.core.i18n import _
 
 
 class TabItemWidget(QFrame):
@@ -46,7 +47,7 @@ class TabItemWidget(QFrame):
 
         # Tab Icon (Vector Terminal icon with fallback to emoji)
         self.icon_lbl = QLabel()
-        self.icon_lbl.setPixmap(IconHelper.pixmap("terminal", "#38bdf8", 13))
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#38bdf8", 13))
         self.icon_lbl.setFixedSize(14, 14)
         self.icon_lbl.setScaledContents(True)
         self.icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -65,7 +66,7 @@ class TabItemWidget(QFrame):
         # Close Button (✕)
         self.close_btn = QPushButton()
         self.close_btn.setFixedSize(18, 18)
-        self.close_btn.setIcon(IconHelper.icon("window_close", "#94a3b8", 10))
+        self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 10))
         self.close_btn.setIconSize(QSize(10, 10))
         self.close_btn.setToolTip(_("Close Tab (Ctrl+Shift+W)"))
         self.close_btn.setStyleSheet("""
@@ -111,7 +112,7 @@ class TabItemWidget(QFrame):
                 }
             """)
             self.title_lbl.setStyleSheet("color: #f8fafc; font-weight: 600; font-size: 11px;")
-            self.icon_lbl.setPixmap(IconHelper.pixmap("terminal", "#38bdf8", 13))
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#38bdf8", 13))
         else:
             self.setStyleSheet("""
                 TabItemWidget {
@@ -129,7 +130,7 @@ class TabItemWidget(QFrame):
                 }
             """)
             self.title_lbl.setStyleSheet("color: #94a3b8; font-weight: 500; font-size: 11px;")
-            self.icon_lbl.setPixmap(IconHelper.pixmap("terminal", "#94a3b8", 13))
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#94a3b8", 13))
 
     def _get_window_handler(self):
         curr = self.parentWidget()
@@ -266,6 +267,10 @@ class VitreTabBar(QWidget):
 
         self._init_ui()
 
+    def count(self) -> int:
+        """Returns the number of active tabs in the tab bar."""
+        return len(self.tabs)
+
     def set_window_handler(self, handler):
         """Sets the parent window manager / titlebar to delegate drag and double-click resize events."""
         self._window_handler = handler
@@ -317,7 +322,7 @@ class VitreTabBar(QWidget):
         # '+' New Tab Button
         self.new_tab_btn = QPushButton(self.tabs_container)
         self.new_tab_btn.setFixedSize(28, 28)
-        self.new_tab_btn.setIcon(IconHelper.icon("plus", "#ffffff", 12))
+        self.new_tab_btn.setIcon(SvgIconHelper.icon("plus", "#ffffff", 12))
         self.new_tab_btn.setIconSize(QSize(12, 12))
         self.new_tab_btn.setToolTip(_("Open New Tab (Ctrl+Shift+T)"))
         self.new_tab_btn.setStyleSheet("""
@@ -349,7 +354,7 @@ class VitreTabBar(QWidget):
         # Search Button (Helper)
         self.search_btn = QPushButton(self)
         self.search_btn.setFixedSize(28, 28)
-        self.search_btn.setIcon(IconHelper.icon("search", "#ffffff", 13))
+        self.search_btn.setIcon(SvgIconHelper.icon("search", "#ffffff", 13))
         self.search_btn.setIconSize(QSize(13, 13))
         self.search_btn.setToolTip(_("Search in Terminal (Ctrl+Shift+F)"))
         self._style_btn(self.search_btn)
@@ -359,7 +364,7 @@ class VitreTabBar(QWidget):
         # Quick Commands Button (Helper)
         self.quick_cmd_btn = QPushButton(self)
         self.quick_cmd_btn.setFixedSize(28, 28)
-        self.quick_cmd_btn.setIcon(IconHelper.icon("zap", "#ffffff", 13))
+        self.quick_cmd_btn.setIcon(SvgIconHelper.icon("zap", "#ffffff", 13))
         self.quick_cmd_btn.setIconSize(QSize(13, 13))
         self.quick_cmd_btn.setToolTip(_("Quick Commands Menu"))
         self._style_btn(self.quick_cmd_btn)
@@ -369,7 +374,7 @@ class VitreTabBar(QWidget):
         # Settings Button (Helper ⚙️)
         self.settings_btn = QPushButton(self)
         self.settings_btn.setFixedSize(28, 28)
-        self.settings_btn.setIcon(IconHelper.icon("settings", "#ffffff", 14))
+        self.settings_btn.setIcon(SvgIconHelper.icon("settings", "#ffffff", 14))
         self.settings_btn.setIconSize(QSize(14, 14))
         self.settings_btn.setToolTip(_("Terminal Settings (Ctrl+,)"))
         self._style_btn(self.settings_btn)
@@ -443,25 +448,25 @@ class VitreTabBar(QWidget):
         menu = VitreMenu(parent=self)
 
         act_new = menu.addAction(_("New Tab (Ctrl+Shift+T)"), self.new_tab_requested.emit)
-        act_new.setIcon(IconHelper.icon("plus", "#38bdf8", 14))
+        act_new.setIcon(SvgIconHelper.icon("plus", "#38bdf8", 14))
 
         act_dup = menu.addAction(_("Duplicate Tab"), lambda: self.duplicate_tab_requested.emit(tab_id))
-        act_dup.setIcon(IconHelper.icon("copy", "#38bdf8", 14))
+        act_dup.setIcon(SvgIconHelper.icon("copy", "#38bdf8", 14))
 
         act_ren = menu.addAction(_("Rename..."), lambda: self._prompt_rename(tab_id))
-        act_ren.setIcon(IconHelper.icon("sliders", "#38bdf8", 14))
+        act_ren.setIcon(SvgIconHelper.icon("sliders", "#38bdf8", 14))
 
         menu.addSeparator()
 
         act_close = menu.addAction(_("Close Tab (Ctrl+Shift+W)"), lambda: self.close_tab_requested.emit(tab_id))
-        act_close.setIcon(IconHelper.icon("window_close", "#ef4444", 14))
+        act_close.setIcon(SvgIconHelper.icon("window_close", "#ef4444", 14))
 
         if len(self.tabs) > 1:
             act_other = menu.addAction(_("Close Other Tabs"), lambda: self.close_other_tabs_requested.emit(tab_id))
-            act_other.setIcon(IconHelper.icon("trash", "#ef4444", 14))
+            act_other.setIcon(SvgIconHelper.icon("trash", "#ef4444", 14))
 
             act_right = menu.addAction(_("Close Tabs to the Right"), lambda: self.close_right_tabs_requested.emit(tab_id))
-            act_right.setIcon(IconHelper.icon("trash", "#ef4444", 14))
+            act_right.setIcon(SvgIconHelper.icon("trash", "#ef4444", 14))
 
         menu.exec(global_pos)
 
@@ -602,3 +607,6 @@ class VitreTabBar(QWidget):
                     top_win.showMaximized()
                 event.accept()
                 return
+
+
+__all__ = ["TabItemWidget", "VitreTabBar"]

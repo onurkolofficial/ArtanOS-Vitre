@@ -10,12 +10,13 @@ def get_theme_mode(theme=None) -> str:
     """Returns 'light' or 'dark' from the theme object, theme string, or global config."""
     if theme:
         if isinstance(theme, str):
-            return theme.lower()
+            return "light" if "light" in theme.lower() else "dark"
         if hasattr(theme, "mode"):
-            return str(theme.mode).lower()
+            val = getattr(theme.mode, "value", str(theme.mode))
+            return "light" if "light" in str(val).lower() else "dark"
     try:
         from src.vitre_shell.core.config import config
-        return str(config.get("theme.mode", "dark")).lower()
+        return "light" if "light" in str(config.get("theme.mode", "dark")).lower() else "dark"
     except Exception:
         return "dark"
 

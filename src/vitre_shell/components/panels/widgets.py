@@ -173,6 +173,8 @@ class StatusPill(QFrame):
         self._airplane_mode = False
         self._hotspot_on = False
         self._bt_on = False
+        self._connection_type = "wifi"
+        self._connected = False
         self._vol = 65
         self._muted = False
         self._bat_present = True
@@ -374,6 +376,16 @@ class StatusPill(QFrame):
                 SvgIconHelper.pixmap("airplane", text_col, 14, fixed=True)
             )
             self.wifi_icon.setToolTip(_("Airplane Mode"))
+        elif getattr(self, "_connection_type", "wifi") == "ethernet" and getattr(self, "_connected", False):
+            self.wifi_icon.setPixmap(
+                SvgIconHelper.pixmap("ethernet", text_col, 14, fixed=True)
+            )
+            self.wifi_icon.setToolTip(_("Ethernet Connected"))
+        elif getattr(self, "_connection_type", "wifi") == "ethernet" and not getattr(self, "_connected", False):
+            self.wifi_icon.setPixmap(
+                SvgIconHelper.pixmap("ethernet_off", sec_col, 14, fixed=True)
+            )
+            self.wifi_icon.setToolTip(_("Ethernet Disconnected"))
         else:
             wifi_color = text_col if self._wifi_on else sec_col
             self.wifi_icon.setPixmap(
@@ -414,6 +426,8 @@ class StatusPill(QFrame):
         wifi_on = net.get("wifi_enabled", True)
         airplane_mode = net.get("airplane_mode", False)
         hotspot_on = net.get("hotspot_enabled", False)
+        conn_type = net.get("type", "wifi")
+        connected = net.get("connected", False)
 
         bt = state.get("bluetooth", {})
         bt_on = bt.get("enabled", False)
@@ -427,7 +441,7 @@ class StatusPill(QFrame):
         bat_pct = bat.get("percentage", 88)
         bat_charging = bat.get("charging", False)
 
-        sig = (wifi_on, airplane_mode, hotspot_on, bt_on, muted, vol, bat_present, bat_pct, bat_charging)
+        sig = (wifi_on, airplane_mode, hotspot_on, bt_on, muted, vol, bat_present, bat_pct, bat_charging, conn_type, connected)
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
@@ -438,6 +452,8 @@ class StatusPill(QFrame):
         self._bt_on = bt_on
         self._muted = muted
         self._vol = vol
+        self._connection_type = conn_type
+        self._connected = connected
 
         self._refresh_icons()
 
