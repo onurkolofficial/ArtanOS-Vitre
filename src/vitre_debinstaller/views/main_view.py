@@ -11,7 +11,7 @@ from typing import Optional, Union
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QFrame, QStackedWidget, QFileDialog
+    QFrame, QStackedWidget
 )
 from PySide6.QtGui import (
     QDragEnterEvent, QDropEvent, QKeySequence, QShortcut, QCursor
@@ -293,21 +293,12 @@ class DebInstallerMainView(QWidget):
         title = _("Select Debian Package")
         directory = str(Path.home() / "Downloads")
         filter_str = _("Debian Packages (*.deb);;All Files (*)")
-        file_path = ""
-        try:
-            file_path, selected_filter = VitreFileDialog.getOpenFileName(
-                self,
-                title,
-                directory,
-                filter_str
-            )
-        except Exception:
-            file_path, selected_filter = QFileDialog.getOpenFileName(
-                self,
-                title,
-                directory,
-                filter_str
-            )
+        file_path, selected_filter = VitreFileDialog.getOpenFileName(
+            self,
+            title,
+            directory,
+            filter_str
+        )
         if file_path:
             self.load_package(Path(file_path))
 

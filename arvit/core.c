@@ -362,6 +362,18 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 			wl_list_insert(&server->views, &view->link);
 			if (view->tree) {
 				wlr_scene_node_raise_to_top(&view->tree->node);
+				/* Keep child/dialog windows raised above their parent window */
+				struct arvit_view *child;
+				wl_list_for_each(child, &server->views, link) {
+					if (child != view && child->mapped && !child->minimized && child->tree
+							&& child->type == ARVIT_VIEW_XDG && child->xdg_toplevel
+							&& view->type == ARVIT_VIEW_XDG && view->xdg_toplevel
+							&& child->xdg_toplevel->parent == view->xdg_toplevel) {
+						wl_list_remove(&child->link);
+						wl_list_insert(&server->views, &child->link);
+						wlr_scene_node_raise_to_top(&child->tree->node);
+					}
+				}
 			}
 		}
 		view_activate(view, true);
@@ -401,6 +413,18 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 							&it->tree->node);
 						break;
 					}
+				}
+			}
+			/* Keep child/dialog windows raised above their parent window */
+			struct arvit_view *child;
+			wl_list_for_each(child, &server->views, link) {
+				if (child != view && child->mapped && !child->minimized && child->tree
+						&& child->type == ARVIT_VIEW_XDG && child->xdg_toplevel
+						&& view->type == ARVIT_VIEW_XDG && view->xdg_toplevel
+						&& child->xdg_toplevel->parent == view->xdg_toplevel) {
+					wl_list_remove(&child->link);
+					wl_list_insert(&server->views, &child->link);
+					wlr_scene_node_raise_to_top(&child->tree->node);
 				}
 			}
 		}

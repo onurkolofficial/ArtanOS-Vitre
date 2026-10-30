@@ -21,6 +21,7 @@ from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.auth_service import auth_service
 from src.vitre_shell.views.lock_screen import UserAvatar
 from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui import VitreMessageBox
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.core.config import config
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
@@ -1335,18 +1336,18 @@ class UsersView(QWidget):
     def _open_change_password(self, username: str, is_current: bool):
         dlg = ChangePasswordDialog(username, is_current_user=is_current, parent=self.window() or self, theme=self.theme)
         if dlg.exec():
-            QMessageBox.information(self, _("Success"), _("Password successfully updated for '{username}'.", username=username))
+            VitreMessageBox.information(self, _("Success"), _("Password successfully updated for '{username}'.", username=username))
             self.reload_users()
 
     def _open_add_user(self):
         dlg = AddUserDialog(parent=self.window() or self, theme=self.theme)
         if dlg.exec():
-            QMessageBox.information(self, _("Success"), _("New user created successfully."))
+            VitreMessageBox.information(self, _("Success"), _("New user created successfully."))
             self.reload_users()
 
     def _change_avatar(self, username: str):
         from src.vitre_ui.dialogs.dialog import VitreFileDialog
-        file_path, _filter = VitreFileDialog.getOpenFileName(
+        file_path, selected_filter = VitreFileDialog.getOpenFileName(
             self, _("Select Avatar Image"), str(Path.home()), f"{_('Image Files')} (*.png *.jpg *.jpeg *.webp)"
         )
         if file_path:
@@ -1354,7 +1355,7 @@ class UsersView(QWidget):
             if ok:
                 self.reload_users()
             else:
-                QMessageBox.warning(self, _("Warning"), msg)
+                VitreMessageBox.warning(self, _("Warning"), msg)
 
     def _delete_user(self, username: str):
         try:
@@ -1367,17 +1368,17 @@ class UsersView(QWidget):
             if dlg.exec() != QDialog.Accepted:
                 return
         except Exception:
-            reply = QMessageBox.question(
+            reply = VitreMessageBox.question(
                 self, _("Delete User"),
                 _("Are you sure you want to delete user '{username}' and their home directory?", username=username),
-                QMessageBox.Yes | QMessageBox.No
+                VitreMessageBox.Yes | VitreMessageBox.No
             )
-            if reply != QMessageBox.Yes:
+            if reply != VitreMessageBox.Yes:
                 return
 
         ok, msg = auth_service.delete_user(username, remove_home=True)
         if ok:
             self.reload_users()
         else:
-            QMessageBox.warning(self, _("Error"), msg)
+            VitreMessageBox.warning(self, _("Error"), msg)
 

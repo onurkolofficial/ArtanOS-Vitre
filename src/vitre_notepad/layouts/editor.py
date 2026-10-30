@@ -116,6 +116,10 @@ class NotepadEditor(QTextEdit):
         fmt_menu.add_action(_("Italic"), lambda: self.set_italic(not self.is_italic()), left_icon="italic", shortcut="Ctrl+I")
         fmt_menu.add_action(_("Underline"), lambda: self.set_underline(not self.is_underline()), left_icon="underline", shortcut="Ctrl+U")
 
+        menu.add_separator()
+        menu.add_action(_("Go to Line..."), self.prompt_goto_line, left_icon="arrow-right", shortcut="Ctrl+G")
+        menu.add_action(_("Insert Link..."), self.prompt_insert_link, left_icon="link", shortcut="Ctrl+K")
+
         menu.exec(event.globalPos())
 
     def _delete_selection(self):
@@ -427,3 +431,45 @@ class NotepadEditor(QTextEdit):
                 event.acceptProposedAction()
                 return
         super().dropEvent(event)
+
+    def prompt_goto_line(self):
+        """Prompts user to jump to a specific line number using VitreInputDialog."""
+        from src.vitre_ui import VitreInputDialog
+        doc = self.document()
+        total_lines = max(1, doc.blockCount())
+        curr_line = self.textCursor().blockNumber() + 1
+
+        target_line, ok = VitreInputDialog.getInt(
+            parent=self.window() or self,
+            title=_("Go to Line"),
+            label=_("Enter line number (1 - {total}):", total=total_lines),
+            value=curr_line,
+            min_val=1,
+            max_val=total_lines,
+        )
+        if ok and 1 <= target_line <= total_lines:
+            self.goto_line(target_line)
+
+    def goto_line(self, line_num: int):
+        """Moves text cursor to the beginning of the specified line (1-indexed)."""
+        doc = self.document()
+        block = doc.findBlockByLineNumber(line_num - 1)
+        if block.isValid():
+            cursor = QTextCursor(block)
+            self.setTextCursor(cursor)
+            self.ensureCursorVisible()
+
+    def prompt_insert_link(self):
+        """Prompts user to insert a Markdown/URL link using VitreInputDialog."""
+        from src.vitre_ui import VitreInputDialog
+        cursor = self.textCursor()
+        sel_text = cursor.selectedText() or _("link text")
+
+        url, ok = VitreInputDialog.getText(
+            parent=self.window() or self,
+            title=_("Insert Link"),
+            label=_("Enter target URL:"),
+            text="https://",
+        )
+        if ok and url.strip():
+            cursor.insertText(f"[{sel_text}]({url.strip()})")

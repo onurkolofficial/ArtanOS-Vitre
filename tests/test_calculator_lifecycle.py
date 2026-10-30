@@ -34,7 +34,7 @@ class TestVitreCalculatorApp(unittest.TestCase):
     def test_calculator_app_instantiation(self):
         calc_app = VitreCalculatorApp()
         self.assertEqual(calc_app.app_id, "vitre-calculator")
-        self.assertTrue(calc_app.single_instance_enabled)
+        self.assertFalse(calc_app.single_instance_enabled)
 
     def test_cli_mode_parsing(self):
         calc_app = VitreCalculatorApp()

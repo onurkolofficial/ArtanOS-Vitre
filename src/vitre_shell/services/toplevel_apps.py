@@ -262,6 +262,12 @@ def launch(app_id: str, args: Optional[List[str]] = None) -> bool:
     an already-running instance. The app quotes it when the user drags its
     title bar, because Wayland clients cannot move themselves.
     """
+    key = _normalize(app_id)
+    if key in ("vitre-settings", "vitre-store", "vitre-sysman", "settings", "store", "sysman") or any(key.startswith(s) for s in ("vitre-settings", "vitre-store", "vitre-sysman")):
+        if focus(key):
+            logger.info("toplevel: focused existing single-instance app %s", app_id)
+            return True
+
     script = entry_point(app_id)
     if not script:
         logger.warning("toplevel: no entry point for %s", app_id)

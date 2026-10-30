@@ -10,7 +10,7 @@ from typing import Optional, List
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-    QFileDialog, QScrollArea, QSizePolicy
+    QScrollArea, QSizePolicy
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent, QCursor
@@ -205,21 +205,12 @@ class DebDropZoneView(QWidget):
         title = _("Select Debian Package")
         directory = str(Path.home() / "Downloads")
         filter_str = _("Debian Packages (*.deb);;All Files (*)")
-        file_path = ""
-        try:
-            file_path, selected_filter = VitreFileDialog.getOpenFileName(
-                self,
-                title,
-                directory,
-                filter_str
-            )
-        except Exception:
-            file_path, selected_filter = QFileDialog.getOpenFileName(
-                self,
-                title,
-                directory,
-                filter_str
-            )
+        file_path, selected_filter = VitreFileDialog.getOpenFileName(
+            self,
+            title,
+            directory,
+            filter_str
+        )
         if file_path:
             self.package_selected.emit(Path(file_path))
 

@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
 """
 Vitre System Manager - System Performance View
-Graphical hardware dashboard showing real-time rolling sparkline charts for
+Graphical hardware dashboard showing real-time rolling telemetry charts for
 Processor (CPU), Memory (RAM), Graphics Driver (GPU), and Storage (Disk).
 """
 
 from typing import Dict, Any, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame,
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QScrollArea
 )
 from PySide6.QtCore import Qt
@@ -16,14 +16,22 @@ from PySide6.QtGui import QFont
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_sysman.widgets.sparkline import MetricGraphWidget
+from src.vitre_ui import (
+    VitreMetricGraph, VitreCard, VitreTheme, VitrePalette,
+    apply_vitre_scrollbar_style
+)
+from src.vitre_sysman.core.constants import (
+    COLOR_CPU, COLOR_RAM, COLOR_GPU, COLOR_DISK
+)
 
 
 class SystemPerformanceView(QWidget):
     """
-    Live graphical hardware dashboard displaying CPU, RAM, GPU, and Disk usages.
+    Live graphical hardware dashboard displaying CPU, RAM, GPU, and Disk metrics.
+    Uses VitreCard and VitreMetricGraph controls with full Vitre theme reactivity.
     """
-    def __init__(self, theme=None, parent=None):
+
+    def __init__(self, theme=None, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("systemPerformanceView")
@@ -37,15 +45,15 @@ class SystemPerformanceView(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # Scroll Area for responsive sizing on smaller screens
+        # Responsive Scroll Area
         self.scroll = QScrollArea(self)
         self.scroll.setObjectName("sysmanScrollArea")
         self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll.setStyleSheet("QScrollArea#sysmanScrollArea { background: transparent; border: none; }")
         self.scroll.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll.viewport().setStyleSheet("background: transparent;")
+        apply_vitre_scrollbar_style(self.scroll)
 
         self.container = QWidget(self.scroll)
         self.container.setObjectName("sysmanContainer")
@@ -62,7 +70,7 @@ class SystemPerformanceView(QWidget):
         self.card_cpu, self.graph_cpu, self.cpu_labels = self._create_metric_card(
             title=_("CPU"),
             icon_name="cpu",
-            accent="#38bdf8",
+            accent=COLOR_CPU,
             subtext="Multi-Core Processor"
         )
         grid.addWidget(self.card_cpu, 0, 0)
@@ -71,7 +79,7 @@ class SystemPerformanceView(QWidget):
         self.card_ram, self.graph_ram, self.ram_labels = self._create_metric_card(
             title=_("Memory"),
             icon_name="layers",
-            accent="#10b981",
+            accent=COLOR_RAM,
             subtext="System Physical RAM"
         )
         grid.addWidget(self.card_ram, 0, 1)
@@ -80,7 +88,7 @@ class SystemPerformanceView(QWidget):
         self.card_gpu, self.graph_gpu, self.gpu_labels = self._create_metric_card(
             title=_("Graphics Driver"),
             icon_name="palette",
-            accent="#a855f7",
+            accent=COLOR_GPU,
             subtext="Graphics Processing Unit"
         )
         grid.addWidget(self.card_gpu, 1, 0)
@@ -89,7 +97,7 @@ class SystemPerformanceView(QWidget):
         self.card_disk, self.graph_disk, self.disk_labels = self._create_metric_card(
             title=_("Disk"),
             icon_name="folder",
-            accent="#f59e0b",
+            accent=COLOR_DISK,
             subtext="Local Filesystem Storage"
         )
         grid.addWidget(self.card_disk, 1, 1)
@@ -98,7 +106,7 @@ class SystemPerformanceView(QWidget):
         root.addWidget(self.scroll)
 
     def _create_metric_card(self, title: str, icon_name: str, accent: str, subtext: str):
-        card = QFrame(self.container)
+        card = VitreCard(parent=self.container, radius=12.0)
         card.setObjectName("metricCard")
         l = QVBoxLayout(card)
         l.setContentsMargins(16, 14, 16, 14)
@@ -135,8 +143,8 @@ class SystemPerformanceView(QWidget):
 
         l.addLayout(head_row)
 
-        # Sparkline Graph Widget
-        graph = MetricGraphWidget(max_points=60, accent_color=accent, theme=self.theme, parent=card)
+        # Modern Vitre UI Metric Graph Widget
+        graph = VitreMetricGraph(max_points=60, accent_color=accent, theme=self.theme, parent=card)
         l.addWidget(graph)
 
         # Bottom Details Grid
@@ -170,7 +178,7 @@ class SystemPerformanceView(QWidget):
         return card, graph, labels
 
     def set_metrics(self, data: Dict[str, Any]):
-        """Refreshes all hardware cards with newly sampled data."""
+        """Refreshes all hardware cards with newly sampled telemetry data."""
         cpu = data.get("cpu", {})
         ram = data.get("ram", {})
         gpu = data.get("gpu", {})
@@ -221,19 +229,12 @@ class SystemPerformanceView(QWidget):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
         is_light = (mode == "light")
 
-        bg_col = "rgba(255, 255, 255, 0.70)" if is_light else "rgba(15, 23, 42, 0.40)"
-        border_col = "rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.10)"
         t_col = "#0f172a" if is_light else "#f8fafc"
         sub_col = "#64748b" if is_light else "#94a3b8"
 
         self.setStyleSheet(f"""
             QWidget#systemPerformanceView {{
                 background: transparent;
-            }}
-            QFrame#metricCard {{
-                background: {bg_col};
-                border: 1px solid {border_col};
-                border-radius: 12px;
             }}
             QLabel#cardTitle {{
                 color: {t_col};
@@ -264,3 +265,7 @@ class SystemPerformanceView(QWidget):
         self.ram_labels["title"].setText(_("Memory"))
         self.gpu_labels["title"].setText(_("Graphics Driver"))
         self.disk_labels["title"].setText(_("Disk"))
+
+
+__all__ = ["SystemPerformanceView"]
+

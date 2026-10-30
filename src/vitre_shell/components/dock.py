@@ -1513,6 +1513,22 @@ class DockAppButton(QPushButton):
             self._preview_visible = False
 
         if event.button() == Qt.LeftButton:
+            if event.modifiers() & Qt.ShiftModifier:
+                shift_app_id = self.app.get("id", "")
+                try:
+                    from src.vitre_shell.window_manager.manager import SINGLE_INSTANCE_APPS
+                    is_single = _normalize_pin_id(shift_app_id) in {_normalize_pin_id(s) for s in SINGLE_INSTANCE_APPS}
+                except Exception:
+                    is_single = False
+                if not is_single:
+                    desktop = self.window()
+                    exec_name = self.app.get("exec", "")
+                    if desktop and hasattr(desktop, "launch_app"):
+                        desktop.launch_app(exec_name, force_new=True)
+                    elif desktop and hasattr(desktop, "bridge"):
+                        desktop.bridge.launch_app(exec_name)
+                    event.accept()
+                    return
             aid = self.app.get("id", "")
             desktop = self.window()
             self._is_active_at_press = bool(getattr(self, "_is_active", False))

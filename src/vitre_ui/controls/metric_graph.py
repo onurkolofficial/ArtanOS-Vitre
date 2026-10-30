@@ -1,56 +1,99 @@
 # -*- coding: utf-8 -*-
 """
-Vitre System Manager - Live Performance Sparkline & History Graph
-Renders smooth, anti-aliased 60-point rolling history curves with gradient underfill,
-gridlines, current value glow indicator, and peak tracking.
+Vitre UI - VitreMetricGraph & VitreSparkline (Hardware Telemetry Chart)
+Hardware-accelerated, anti-aliased rolling history graph with gradient underfill,
+gridlines, glowing current-value indicator, peak tracking, and theme reactivity.
 """
 
 from collections import deque
-from typing import Optional
+from typing import Optional, Union
 
 from PySide6.QtWidgets import QWidget
 from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import (
     QPainter, QColor, QPen, QBrush, QPainterPath, QLinearGradient,
-    QFont, QFontMetrics
+    QFont, QFontMetrics, QPaintEvent
 )
 
+from src.vitre_ui.core.colors import Colors
+from src.vitre_ui.core.theme import theme, VitreTheme, VitrePalette, ThemeMode
+from src.vitre_ui.core.element import VitreElementMixin
 
-class MetricGraphWidget(QWidget):
+
+class VitreMetricGraph(QWidget, VitreElementMixin):
     """
-    Real-time rolling history chart with smooth gradient under-fill and glowing point.
+    Real-time rolling history chart with smooth gradient under-fill, gridlines,
+    and a glowing indicator for hardware telemetry (CPU, RAM, GPU, Disk).
+    Supports unique ID registration and querying via VitreMetricGraph.getId("element_id").
     """
+
     def __init__(
         self,
         max_points: int = 60,
-        accent_color: str = "#38bdf8",
+        accent_color: Optional[str] = None,
         unit: str = "%",
+        parent: Optional[QWidget] = None,
         theme=None,
-        parent=None
+        id: Optional[str] = None,
+        **kwargs,
     ):
         super().__init__(parent)
+        self.init_element(id or kwargs.pop("id", None))
         self.max_points = max(10, int(max_points))
-        self.accent_color_hex = accent_color
+        self._accent_color_hex = accent_color
         self.unit = unit
         self.theme = theme
 
         self._history = deque([0.0] * self.max_points, maxlen=self.max_points)
         self._current_val: float = 0.0
         self._peak_val: float = 0.0
+        self._palette: Optional[VitrePalette] = None
 
         self.setMinimumHeight(110)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
+        self.apply_palette(VitreTheme.current())
+        VitreTheme.subscribe(self.apply_palette)
+
+    @property
+    def current_value(self) -> float:
+        """Returns the most recent metric value pushed to the graph."""
+        return self._current_val
+
+    @property
+    def peak_value(self) -> float:
+        """Returns the highest metric value observed in the current history window."""
+        return self._peak_val
+
+    @property
+    def accent_color(self) -> str:
+        """Returns the current accent color hex string."""
+        if self._accent_color_hex:
+            return self._accent_color_hex
+        pal = self._palette or VitreTheme.current()
+        return getattr(pal, "accent", "#38bdf8")
+
+    @accent_color.setter
+    def accent_color(self, hex_color: str):
+        self.set_accent_color(hex_color)
+
     def set_accent_color(self, hex_color: str):
-        self.accent_color_hex = hex_color
+        """Sets the line and gradient accent color."""
+        self._accent_color_hex = str(hex_color)
         self.update()
 
     def update_theme(self, theme):
+        """Manual theme update method for compatibility."""
         self.theme = theme
         self.update()
 
+    def apply_palette(self, palette: VitrePalette):
+        """Reactivity callback triggered on system theme change."""
+        self._palette = palette
+        self.update()
+
     def push_value(self, val: float):
-        """Pushes a new value (0.0 to 100.0) into the rolling buffer."""
+        """Pushes a new value (0.0 to 100.0) into the rolling history buffer."""
         clean_val = max(0.0, min(100.0, float(val)))
         self._current_val = clean_val
         self._peak_val = max(self._peak_val, clean_val)
@@ -58,12 +101,17 @@ class MetricGraphWidget(QWidget):
         self.update()
 
     def clear(self):
+        """Resets the history buffer and peak tracking."""
         self._history = deque([0.0] * self.max_points, maxlen=self.max_points)
         self._current_val = 0.0
         self._peak_val = 0.0
         self.update()
 
-    def paintEvent(self, event):
+    def closeEvent(self, event):
+        VitreTheme.unsubscribe(self.apply_palette)
+        super().closeEvent(event)
+
+    def paintEvent(self, event: QPaintEvent):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
@@ -73,17 +121,20 @@ class MetricGraphWidget(QWidget):
         if w < 20 or h < 20:
             return
 
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
+        pal = self._palette or VitreTheme.current()
+        is_light = (getattr(pal, "mode", None) == ThemeMode.LIGHT)
+        if self.theme and hasattr(self.theme, "mode"):
+            is_light = (getattr(self.theme, "mode", "dark") == "light")
 
         # Color definitions
-        accent = QColor(self.accent_color_hex)
+        accent_hex = self.accent_color
+        accent = Colors.to_qcolor(accent_hex)
         grid_col = QColor(0, 0, 0, 20) if is_light else QColor(255, 255, 255, 22)
         text_col = QColor(71, 85, 105) if is_light else QColor(148, 163, 184)
         bg_col = QColor(0, 0, 0, 15) if is_light else QColor(15, 23, 42, 60)
         border_col = QColor(0, 0, 0, 25) if is_light else QColor(255, 255, 255, 20)
 
-        # Draw card container
+        # 1. Card Container
         card_rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
         painter.setPen(QPen(border_col, 1))
         painter.setBrush(QBrush(bg_col))
@@ -100,21 +151,25 @@ class MetricGraphWidget(QWidget):
         if plot_w <= 0 or plot_h <= 0:
             return
 
-        # 1. Grid Lines (100%, 75%, 50%, 25%, 0%)
+        # 2. Grid lines & labels (100%, 50%, 0%)
         painter.setPen(QPen(grid_col, 1, Qt.DashLine))
         font = QFont("Inter", 8)
         painter.setFont(font)
 
-        for pct in [100, 50, 0]:
+        for pct in (100, 50, 0):
             y = pad_top + (1.0 - (pct / 100.0)) * plot_h
             painter.drawLine(QPointF(pad_left, y), QPointF(pad_left + plot_w, y))
 
-            # Label on left
+            # Left side label
             painter.setPen(text_col)
-            painter.drawText(QRectF(2, y - 8, pad_left - 6, 16), Qt.AlignRight | Qt.AlignVCenter, f"{pct}%")
+            painter.drawText(
+                QRectF(2, y - 8, pad_left - 6, 16),
+                Qt.AlignRight | Qt.AlignVCenter,
+                f"{pct}{self.unit}"
+            )
             painter.setPen(QPen(grid_col, 1, Qt.DashLine))
 
-        # 2. Build Polyline and Curve Path
+        # 3. Polyline points
         pts = list(self._history)
         n = len(pts)
         if n < 2:
@@ -127,13 +182,11 @@ class MetricGraphWidget(QWidget):
             y = pad_top + (1.0 - (val / 100.0)) * plot_h
             points.append(QPointF(x, y))
 
-        # Create line path
         line_path = QPainterPath()
         line_path.moveTo(points[0])
         for p in points[1:]:
             line_path.lineTo(p)
 
-        # Create filled area path
         fill_path = QPainterPath()
         fill_path.moveTo(QPointF(points[0].x(), pad_top + plot_h))
         fill_path.lineTo(points[0])
@@ -155,7 +208,7 @@ class MetricGraphWidget(QWidget):
         painter.setBrush(QBrush(grad))
         painter.drawPath(fill_path)
 
-        # Draw Stroke Line
+        # Stroke Line
         stroke_pen = QPen(accent, 2.0)
         stroke_pen.setCapStyle(Qt.RoundCap)
         stroke_pen.setJoinStyle(Qt.RoundJoin)
@@ -163,21 +216,30 @@ class MetricGraphWidget(QWidget):
         painter.setBrush(Qt.NoBrush)
         painter.drawPath(line_path)
 
-        # 3. Glowing current-point indicator
+        # 4. Glowing Current-Point Indicator
         last_pt = points[-1]
-        # Outer glow
         glow_col = QColor(accent)
         glow_col.setAlpha(70)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(glow_col))
         painter.drawEllipse(last_pt, 6.0, 6.0)
 
-        # Center dot
         painter.setBrush(QBrush(QColor(255, 255, 255)))
         painter.drawEllipse(last_pt, 3.0, 3.0)
 
-        # 4. Top Header Info (Peak tracking)
+        # 5. Peak Tracking Header Info
         painter.setFont(QFont("Inter", 8))
         painter.setPen(text_col)
-        peak_text = f"60s Peak: {self._peak_val:.1f}%"
-        painter.drawText(QRectF(w - pad_right - 140, 3, 140, 16), Qt.AlignRight | Qt.AlignVCenter, peak_text)
+        peak_text = f"{self.max_points}s Peak: {self._peak_val:.1f}{self.unit}"
+        painter.drawText(
+            QRectF(w - pad_right - 140, 3, 140, 16),
+            Qt.AlignRight | Qt.AlignVCenter,
+            peak_text
+        )
+
+
+# Canonical aliases
+VitreSparkline = VitreMetricGraph
+
+__all__ = ["VitreMetricGraph", "VitreSparkline"]
+

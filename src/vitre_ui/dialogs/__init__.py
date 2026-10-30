@@ -12,6 +12,7 @@ from src.vitre_ui.dialogs.dialog import (
 )
 from src.vitre_ui.dialogs.alert import VitreAlert
 from src.vitre_ui.dialogs.message_box import VitreMessageBox
+from src.vitre_ui.dialogs.prompt import VitrePromptDialog, VitreInputDialog
 from src.vitre_ui.dialogs.popup import VitrePopup
 from src.vitre_ui.dialogs.osd import VitreOSD, VitreLevelBar, OSD
 from src.vitre_ui.dialogs.notification import (
@@ -75,6 +76,8 @@ __all__ = [
     "VitreDialogTitleBar",
     "VitreAlert",
     "VitreMessageBox",
+    "VitrePromptDialog",
+    "VitreInputDialog",
     "VitrePopup",
     "VitreOSD",
     "VitreLevelBar",

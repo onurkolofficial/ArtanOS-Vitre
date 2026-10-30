@@ -7,7 +7,7 @@ and seamless window dragging through empty tab bar space.
 
 from typing import Optional, List
 from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QPushButton, QLabel, QMenu, QInputDialog,
+    QWidget, QHBoxLayout, QPushButton, QLabel, QMenu,
     QFrame, QSizePolicy, QApplication, QScrollArea
 )
 from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
@@ -15,6 +15,7 @@ from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEv
 
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.menu import VitreMenu
+from src.vitre_ui import VitreInputDialog
 from src.vitre_shell.core.i18n import _
 
 
@@ -478,8 +479,11 @@ class VitreTabBar(QWidget):
                 current_title = item._title
                 break
 
-        new_title, ok = QInputDialog.getText(
-            self, _("Rename Tab"), _("New tab name:"), text=current_title
+        new_title, ok = VitreInputDialog.getText(
+            parent=self.window() or self,
+            title=_("Rename Tab"),
+            label=_("New tab name:"),
+            text=current_title
         )
         if ok and new_title.strip():
             self.update_tab_title(tab_id, new_title.strip())

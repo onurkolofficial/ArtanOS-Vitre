@@ -2,23 +2,25 @@
 """
 Vitre System Manager - Processes View
 Displays all running OS processes with PID, user, CPU %, Memory, status,
-column sorting, real-time filtering, and End Process action.
+column sorting, real-time filtering, and End Process confirmation dialog.
+Built with native Vitre UI controls (VitreTableWidget, VitreSearchInput, VitreBadge, VitreButton).
 """
 
 from typing import List, Dict, Any, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
-    QApplication
+    QWidget, QVBoxLayout, QHBoxLayout, QTableWidgetItem,
+    QHeaderView, QAbstractItemView, QApplication
 )
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui.dialogs.alert import VitreAlert
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_shell.services.cursor_service import cursor_service
+from src.vitre_ui import (
+    VitreSearchInput, VitreBadge, VitreButton, VitreTableWidget
+)
+from src.vitre_sysman.dialogs.confirm_dialog import SysmanConfirmDialog
 
 
 class NumericTableWidgetItem(QTableWidgetItem):
@@ -42,7 +44,7 @@ class ProcessesView(QWidget):
     terminate_requested = Signal(int)  # (pid)
     terminate_native_requested = Signal(str)  # (app_id) for native embedded apps
 
-    def __init__(self, theme=None, parent=None):
+    def __init__(self, theme=None, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("processesView")
@@ -64,62 +66,65 @@ class ProcessesView(QWidget):
         top_bar.setSpacing(10)
 
         # Search Bar
-        self.search_input = QLineEdit(self)
-        self.search_input.setObjectName("sysmanSearchInput")
-        self.search_input.setPlaceholderText(_("Search processes..."))
+        self.search_input = VitreSearchInput(
+            placeholder=_("Search processes..."),
+            parent=self,
+            theme=self.theme
+        )
         self.search_input.setFixedHeight(34)
         self.search_input.textChanged.connect(self._on_search_changed)
         top_bar.addWidget(self.search_input, 1)
 
         # Process Count Pill
-        self.count_badge = QLabel("0 " + _("All Processes"), self)
-        self.count_badge.setObjectName("countBadge")
+        self.count_badge = VitreBadge(
+            text=f"0 {_('All Processes')}",
+            variant="secondary",
+            parent=self,
+            theme=self.theme
+        )
+        self.count_badge.setFixedHeight(28)
         top_bar.addWidget(self.count_badge)
 
         # End Process Button
-        self.btn_end_proc = QPushButton(_("End Process"), self)
-        self.btn_end_proc.setObjectName("btnEndTask")
+        self.btn_end_proc = VitreButton(
+            _("End Process"),
+            variant="danger",
+            size="sm",
+            parent=self,
+            theme=self.theme
+        )
         self.btn_end_proc.setFixedHeight(34)
         self.btn_end_proc.setEnabled(False)
-        self.btn_end_proc.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_end_proc.setIcon(SvgIconHelper.icon("window_close", "#ef4444", 12))
         self.btn_end_proc.clicked.connect(self._on_end_process_clicked)
         top_bar.addWidget(self.btn_end_proc)
 
         layout.addLayout(top_bar)
 
-        # 2. Processes Table
-        self.table = QTableWidget(self)
-        self.table.setObjectName("sysmanTable")
-        self.table.setColumnCount(6)
-        self.table.setHorizontalHeaderLabels([
-            "PID", _("Processes"), _("User"), "CPU %", _("Memory"), _("Running")
-        ])
+        # 2. Modern Frosted Processes Table
+        self.table = VitreTableWidget(
+            headers=["PID", _("Processes"), _("User"), "CPU %", _("Memory"), _("Running")],
+            parent=self,
+            theme=self.theme,
+            radius=8.0
+        )
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setShowGrid(False)
         self.table.setSortingEnabled(True)
-        self.table.verticalHeader().setVisible(False)
-        # Dosya yöneticisindeki gibi buzlu cam başlık (şeffaf + stilli arka plan)
-        try:
-            self.table.horizontalHeader().setAttribute(Qt.WA_StyledBackground, True)
-            self.table.horizontalHeader().setAttribute(Qt.WA_TranslucentBackground, True)
-        except Exception:
-            pass
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeToContents)
+
+        header = self.table.horizontalHeader()
+        header.setStretchLastSection(True)
+        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
+
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
-
         layout.addWidget(self.table, 1)
-
-        # NOT: DEL için ayrıca QShortcut kullanılmıyor; keyPressEvent kabarcığı
-        # + VitreWindowContainer iletimi yeterli. İkisi birden çift diyalog açar.
 
     def set_processes(self, processes: List[Dict[str, Any]]):
         self._processes_data = processes
@@ -130,7 +135,7 @@ class ProcessesView(QWidget):
         self._refresh_table()
 
     def _proc_key(self, proc: Dict[str, Any]) -> str:
-        """Stabil seçim anahtarı: native satırlarda app_id, diğerlerinde pid."""
+        """Stable selection key: app_id for native apps, pid for OS processes."""
         app_id = str(proc.get("app_id", "") or "").strip()
         if app_id:
             return f"app:{app_id.lower()}"
@@ -160,8 +165,6 @@ class ProcessesView(QWidget):
 
         self.count_badge.setText(f"{len(filtered)} {_('All Processes')}")
 
-        # Preserve selection (stabil anahtarla; PID tek başına benzersiz
-        # değildir çünkü native satırlar host PID'i paylaşır) + kaydırma konumu
         selected_key = self._selected_key()
         try:
             v_scroll = self.table.verticalScrollBar().value()
@@ -216,20 +219,13 @@ class ProcessesView(QWidget):
                 self.table.setRowHeight(row, 32)
 
             self.table.setSortingEnabled(True)
-            # Sıralama satırların görsel sırasını değiştirebileceğinden,
-            # önceden hesaplanan indeksle değil stabil anahtarla yeniden seç.
+
             if selected_key is not None:
                 for row in range(self.table.rowCount()):
                     item = self.table.item(row, 1)
                     if item is not None and str(item.data(Qt.UserRole) or "") == selected_key:
                         self.table.selectRow(row)
                         break
-                    # Geri uyumluluk: UserRole yoksa PID ile eşleştir
-                    if item is None:
-                        pid_item = self.table.item(row, 0)
-                        if pid_item is not None and f"pid:{pid_item.text()}" == selected_key:
-                            self.table.selectRow(row)
-                            break
         finally:
             self.table.blockSignals(False)
 
@@ -250,6 +246,7 @@ class ProcessesView(QWidget):
             return
         pid_item = self.table.item(curr_row, 0)
         name_item = self.table.item(curr_row, 1)
+        user_item = self.table.item(curr_row, 2)
         if not pid_item or not name_item:
             return
 
@@ -258,8 +255,8 @@ class ProcessesView(QWidget):
         except Exception:
             return
         name = name_item.text()
+        user = user_item.text() if user_item else ""
 
-        # Native satırlar host PID'i paylaşır: pencere kapatma ile sonlandır.
         selected_app_id = None
         try:
             stored = name_item.data(Qt.UserRole)
@@ -267,6 +264,7 @@ class ProcessesView(QWidget):
                 selected_app_id = str(stored)[4:]
         except Exception:
             selected_app_id = None
+
         entry = None
         if selected_app_id:
             for p in self._processes_data:
@@ -277,24 +275,22 @@ class ProcessesView(QWidget):
                 except Exception:
                     continue
 
-        # Shared desktop confirm dialog (hareket ettirilebilir)
-        alert = VitreAlert.question(
-            parent=self,
-            title=_("End Process"),
-            message=f"{name} (PID: {pid}) {_('Do you want to terminate this process?')}",
-            theme=self.theme,
-            ok_text=_("End Process"),
-            danger=True,
-            movable=True,
+        # Use modern VitreDialog confirmation
+        confirmed = SysmanConfirmDialog.confirm_end_process(
+            parent=self.window(),
+            name=name,
+            pid=pid,
+            user=user,
         )
-        if entry is not None and entry.get("native"):
-            app_id = str(entry.get("app_id", "") or name)
-            alert.accepted.connect(lambda app_id=app_id: self.terminate_native_requested.emit(app_id))
-        else:
-            alert.accepted.connect(lambda pid=pid: self.terminate_requested.emit(pid))
+
+        if confirmed:
+            if entry is not None and entry.get("native"):
+                app_id = str(entry.get("app_id", "") or name)
+                self.terminate_native_requested.emit(app_id)
+            else:
+                self.terminate_requested.emit(pid)
 
     def _action_delete(self):
-        """DEL tuşu / pencere kapsayıcısı için: seçili işlemi sonlandırma diyaloğu."""
         try:
             fw = QApplication.focusWidget()
             if fw is not None and hasattr(fw, "hasFocus") and fw.hasFocus():
@@ -306,7 +302,6 @@ class ProcessesView(QWidget):
         if self.table.currentRow() < 0 and not self.table.selectedItems():
             return
         if not self.btn_end_proc.isEnabled():
-            # Seçim yoksa diyalog açma
             if self.table.currentRow() < 0:
                 return
         self._on_end_process_clicked()
@@ -330,94 +325,15 @@ class ProcessesView(QWidget):
 
     def update_theme(self, theme):
         self.theme = theme
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-
-        bg_col = "rgba(255, 255, 255, 0.7)" if is_light else "rgba(15, 23, 42, 0.35)"
-        border_col = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.10)"
-        text_col = "#0f172a" if is_light else "#f8fafc"
-        sel_bg = "rgba(14, 165, 233, 0.20)" if is_light else "rgba(56, 189, 248, 0.22)"
-        # Dosya yöneticisi (FilesListView) başlık paletiyle birebir uyum
-        hdr_bg = "rgba(241, 245, 249, 0.75)" if is_light else "rgba(15, 23, 42, 0.55)"
-        hdr_hover_bg = "rgba(255, 255, 255, 0.90)" if is_light else "rgba(30, 41, 59, 0.70)"
-        hdr_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
-        hdr_col = "rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.70)"
-
-        self.setStyleSheet(f"""
-            QWidget#processesView {{
-                background: transparent;
-            }}
-            QLineEdit#sysmanSearchInput {{
-                background: {bg_col};
-                border: 1px solid {border_col};
-                border-radius: 7px;
-                padding: 4px 10px;
-                color: {text_col};
-                font-size: 12px;
-            }}
-            QLineEdit#sysmanSearchInput:focus {{
-                border: 1px solid #38bdf8;
-            }}
-            QLabel#countBadge {{
-                background: {"rgba(0, 0, 0, 0.06)" if is_light else "rgba(255, 255, 255, 0.08)"};
-                color: {"#0284c7" if is_light else "#38bdf8"};
-                border: 1px solid {border_col};
-                border-radius: 6px;
-                padding: 4px 10px;
-                font-size: 11px;
-                font-weight: 600;
-            }}
-            QPushButton#btnEndTask {{
-                background: rgba(239, 68, 68, 0.15);
-                border: 1px solid rgba(239, 68, 68, 0.35);
-                color: #ef4444;
-                border-radius: 6px;
-                padding: 4px 14px;
-                font-size: 11.5px;
-                font-weight: 600;
-            }}
-            QPushButton#btnEndTask:hover {{
-                background: rgba(239, 68, 68, 0.30);
-                border-color: #ef4444;
-            }}
-            QPushButton#btnEndTask:disabled {{
-                background: transparent;
-                border-color: {border_col};
-                color: rgba(148, 163, 184, 0.5);
-            }}
-            QTableWidget#sysmanTable {{
-                background: {bg_col};
-                border: 1px solid {border_col};
-                border-radius: 8px;
-                color: {text_col};
-                gridline-color: transparent;
-                selection-background-color: {sel_bg};
-                selection-color: {text_col};
-            }}
-            QHeaderView {{
-                background-color: {hdr_bg};
-                border: none;
-                border-bottom: 1px solid {hdr_border};
-            }}
-            QHeaderView::section {{
-                background-color: {hdr_bg};
-                border: none;
-                border-bottom: 1px solid {hdr_border};
-                border-right: 1px solid {hdr_border};
-                padding: 6px 12px;
-                font-weight: 600;
-                font-size: 12px;
-                color: {hdr_col};
-            }}
-            QHeaderView::section:hover {{
-                background-color: {hdr_hover_bg};
-                color: {text_col};
-            }}
-            QTableWidget::item {{
-                padding: 4px 10px;
-                border-bottom: 1px solid {"rgba(0, 0, 0, 0.03)" if is_light else "rgba(255, 255, 255, 0.03)"};
-            }}
-        """)
+        self.setStyleSheet("QWidget#processesView { background: transparent; }")
+        if hasattr(self.search_input, "update_theme"):
+            self.search_input.update_theme(theme)
+        if hasattr(self.count_badge, "update_theme"):
+            self.count_badge.update_theme(theme)
+        if hasattr(self.btn_end_proc, "update_theme"):
+            self.btn_end_proc.update_theme(theme)
+        if hasattr(self.table, "update_theme"):
+            self.table.update_theme(theme)
 
     def retranslate_ui(self):
         self.search_input.setPlaceholderText(_("Search processes..."))
@@ -425,3 +341,7 @@ class ProcessesView(QWidget):
         self.table.setHorizontalHeaderLabels([
             "PID", _("Processes"), _("User"), "CPU %", _("Memory"), _("Running")
         ])
+
+
+__all__ = ["ProcessesView", "NumericTableWidgetItem"]
+

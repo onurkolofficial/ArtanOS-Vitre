@@ -22,7 +22,7 @@ class VitreClockApp(VitreApplication):
     """
     Native Vitre Clock Application Lifecycle Controller.
     Features:
-    - Single-instance enforcement with IPC tab switching
+    - Multi-instance clock support (single_instance=False)
     - State persistence (active tab, clock display mode, timer settings)
     - Automated window geometry management
     """
@@ -33,7 +33,7 @@ class VitreClockApp(VitreApplication):
             app_title=_("Clock"),
             icon="clock",
             version=APP_VERSION,
-            single_instance=True,
+            single_instance=False,
             default_settings={
                 "active_tab": TAB_CLOCK,
                 "clock_display_mode": MODE_BOTH,

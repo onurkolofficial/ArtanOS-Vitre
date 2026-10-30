@@ -185,12 +185,20 @@ class FrostedGlassMixin:
         except Exception:
             pass
 
+    @property
+    def is_active(self) -> bool:
+        return getattr(self, "_frosted_active", False)
+
     def set_frosted_active(self, active: bool):
         """Highlight border reflects focus, matching embedded windows."""
         active = bool(active)
-        if active != self._frosted_active:
-            self._frosted_active = active
+        changed = (active != getattr(self, "_frosted_active", None))
+        self._frosted_active = active
+        if changed:
             self._frosted_repaint(full=True)
+        for dlg in getattr(self, "_child_dialogs", []):
+            if hasattr(dlg, "set_active"):
+                dlg.set_active(active)
 
     # --- geometry / position / maximize ---------------------------
 
@@ -564,6 +572,27 @@ class FrostedGlassMixin:
     def eventFilter(self, watched, event):
         et = event.type()
 
+        # Modal dialog protection: block user interaction and flash dialog
+        if et in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
+            if hasattr(self, "get_modal_dialogs"):
+                modal_dlgs = self.get_modal_dialogs()
+                if modal_dlgs:
+                    top_dlg = modal_dlgs[-1]
+                    try:
+                        self.raise_()
+                        top_dlg.raise_()
+                        if hasattr(top_dlg, "activateWindow"):
+                            top_dlg.activateWindow()
+                        if hasattr(top_dlg, "setFocus"):
+                            top_dlg.setFocus()
+                        if hasattr(top_dlg, "set_active"):
+                            top_dlg.set_active(True)
+                        if et == QEvent.Type.MouseButtonPress and hasattr(top_dlg, "trigger_attention_effect"):
+                            top_dlg.trigger_attention_effect()
+                    except Exception:
+                        pass
+                    return True
+
         # 1. Active resize dragging
         if getattr(self, "_frosted_resizing", False):
             if et == QEvent.Type.MouseMove:
@@ -862,10 +891,20 @@ class FrostedGlassMixin:
     def changeEvent(self, event):
         try:
             if event.type() == QEvent.Type.ActivationChange:
-                # Wayland clients are told about focus through the toplevel's
-                # activate event, which Qt surfaces as an activation change;
-                # nothing else in the process knows which app is in front.
-                self.set_frosted_active(self.isActiveWindow())
+                try:
+                    from PySide6.QtWidgets import QApplication
+                    active_w = QApplication.activeWindow()
+                except Exception:
+                    active_w = None
+                child_dlgs = getattr(self, "_child_dialogs", [])
+                is_active = self.isActiveWindow() or (active_w is not None and active_w in child_dlgs)
+                self.set_frosted_active(is_active)
+                if is_active and hasattr(self, "_raise_child_dialogs"):
+                    try:
+                        from PySide6.QtCore import QTimer
+                        QTimer.singleShot(0, self._raise_child_dialogs)
+                    except Exception:
+                        pass
             elif event.type() == QEvent.Type.WindowStateChange:
                 is_max = bool(self.windowState() & Qt.WindowState.WindowMaximized) or bool(self.isMaximized())
                 self._is_maximized = is_max

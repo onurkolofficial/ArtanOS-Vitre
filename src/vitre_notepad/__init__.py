@@ -5,7 +5,7 @@ Lightweight, modern and elegant tabbed text editor with rich typography and Mark
 """
 
 from .core.constants import APP_ID, APP_TITLE, APP_VERSION
-from .window import VitreNotepadWindow, NotepadContentWidget, create_notepad_widget
+from .window import VitreNotepadWindow, create_notepad_widget
 from .views.main_view import NotepadMainView
 from .controllers.notepad_controller import NotepadController
 from .app import VitreNotepadApp
@@ -23,7 +23,6 @@ __all__ = [
     "APP_TITLE",
     "APP_VERSION",
     "VitreNotepadWindow",
-    "NotepadContentWidget",
     "NotepadMainView",
     "NotepadController",
     "VitreNotepadApp",

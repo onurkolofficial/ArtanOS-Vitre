@@ -1020,6 +1020,10 @@ class VitreWindowContainer(QWidget):
                     top_dlg.activateWindow()
                 if hasattr(top_dlg, "setFocus"):
                     top_dlg.setFocus()
+                if hasattr(top_dlg, "set_active"):
+                    top_dlg.set_active(True)
+                if et == QEvent.Type.MouseButtonPress and hasattr(top_dlg, "trigger_attention_effect"):
+                    top_dlg.trigger_attention_effect()
                 return True
             if not getattr(self, "_is_active", False):
                 self.activate()
@@ -1333,6 +1337,8 @@ class VitreWindowContainer(QWidget):
         # Keep open child dialogs cleanly drawn on top so container's repaint/shadow never overwrites them
         for dlg in list(getattr(self, "child_dialogs", [])):
             if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                if hasattr(dlg, "set_active"):
+                    dlg.set_active(active)
                 dlg.raise_()
                 dlg.update()
 
@@ -1374,6 +1380,8 @@ class VitreWindowContainer(QWidget):
     def _raise_child_dialogs(self):
         for dlg in list(getattr(self, "child_dialogs", [])):
             if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                if hasattr(dlg, "set_active"):
+                    dlg.set_active(getattr(self, "_is_active", True))
                 dlg.raise_()
                 dlg.update()
                 if hasattr(dlg, "activateWindow"):

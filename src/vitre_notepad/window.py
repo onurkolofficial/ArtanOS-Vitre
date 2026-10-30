@@ -38,7 +38,7 @@ class VitreNotepadWindow(VitreWindow):
         self._setup_shortcuts()
 
     def _init_ui(self, initial_path: Optional[Path]):
-        self.content_widget = NotepadContentWidget(initial_path=initial_path, parent=self)
+        self.content_widget = NotepadMainView(initial_path=initial_path, parent=self)
         self.content_widget.title_changed.connect(self._on_title_changed)
         if self.content_widget.current_page:
             cp = self.content_widget.current_page
@@ -66,6 +66,8 @@ class VitreNotepadWindow(VitreWindow):
         QShortcut(QKeySequence("Ctrl+Shift+S"), self, cw.save_file_as)
         QShortcut(QKeySequence("Ctrl+F"), self, cw.show_find_bar)
         QShortcut(QKeySequence("Ctrl+H"), self, cw.show_replace_bar)
+        QShortcut(QKeySequence("Ctrl+G"), self, lambda: cw.current_page.editor.prompt_goto_line() if cw.current_page else None)
+        QShortcut(QKeySequence("Ctrl+K"), self, lambda: cw.current_page.editor.prompt_insert_link() if cw.current_page else None)
 
         # Formatting
         QShortcut(
@@ -113,9 +115,9 @@ class VitreNotepadWindow(VitreWindow):
             event.ignore()
 
 
-def create_notepad_widget(initial_path: Optional[Path] = None, theme=None) -> NotepadContentWidget:
+def create_notepad_widget(initial_path: Optional[Path] = None, theme=None) -> NotepadMainView:
     """Factory creating embedded content widget for Vitre Shell Window Manager."""
-    return NotepadContentWidget(initial_path=initial_path, theme=theme)
+    return NotepadMainView(initial_path=initial_path, theme=theme)
 
 
 __all__ = [

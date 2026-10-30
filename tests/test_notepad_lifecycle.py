@@ -176,7 +176,7 @@ class TestNotepadMainViewAndWindow(unittest.TestCase):
     def test_app_lifecycle(self):
         app = VitreNotepadApp()
         self.assertEqual(app.app_id, "vitre-notepad")
-        self.assertTrue(app.single_instance_enabled)
+        self.assertFalse(app.single_instance_enabled)
 
 
 if __name__ == "__main__":

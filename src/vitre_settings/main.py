@@ -97,6 +97,11 @@ def main():
     app.setApplicationName("vitre-settings")
     app.setDesktopFileName("vitre-settings.desktop")
 
+    from src.vitre_ui.core.application import SingleInstanceGuard
+    guard = SingleInstanceGuard("vitre-settings", app)
+    if not guard.check_and_bind(sys.argv, os.getcwd()):
+        return 0
+
     set_language(config.get("locale", "auto"))
     if is_rtl():
         QApplication.setLayoutDirection(Qt.RightToLeft)
@@ -111,6 +116,28 @@ def main():
     start_tab = "apps" if args.app else args.tab
     window = SettingsWindow(start_tab=start_tab, app_id=args.app)
     window.show()
+
+    def _handle_incoming_settings(forwarded_args, cwd):
+        if window.isMinimized():
+            window.showNormal()
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        if forwarded_args:
+            try:
+                sub_p = argparse.ArgumentParser()
+                sub_p.add_argument("-t", "--tab", default=None)
+                sub_p.add_argument("--app", default=None)
+                p_args, _ = sub_p.parse_known_args(forwarded_args)
+                if p_args.app:
+                    window.open_app_detail(p_args.app)
+                elif p_args.tab:
+                    window.navigate_to(p_args.tab)
+            except Exception:
+                pass
+
+    guard.message_received.connect(_handle_incoming_settings)
+    app.aboutToQuit.connect(guard.close)
 
     return app.exec()
 

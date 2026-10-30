@@ -136,10 +136,23 @@ class NotepadTabItem(QFrame):
         menu.add_action(_("Close Tab"), self.close_requested.emit, left_icon="window_close", shortcut="Ctrl+W")
         menu.add_action(_("Close Other Tabs"), self.close_others_requested.emit, left_icon="x")
         menu.add_action(_("Close Tabs to the Right"), self.close_right_requested.emit, left_icon="arrow-right")
+        menu.add_action(_("Rename Tab..."), self.prompt_rename_tab, left_icon="edit")
         menu.add_separator()
         menu.add_action(_("Duplicate Tab"), self.duplicate_requested.emit, left_icon="copy")
         menu.add_action(_("New Tab"), self.new_tab_requested.emit, left_icon="plus", shortcut="Ctrl+T")
         menu.exec(event.globalPos())
+
+    def prompt_rename_tab(self):
+        """Prompts user to rename the tab title using VitreInputDialog."""
+        from src.vitre_ui import VitreInputDialog
+        new_title, ok = VitreInputDialog.getText(
+            parent=self.window() or self,
+            title=_("Rename Tab"),
+            label=_("Enter new tab title:"),
+            text=self._title,
+        )
+        if ok and new_title.strip():
+            self.set_title(new_title.strip(), self._is_markdown)
 
     def mousePressEvent(self, e: QMouseEvent):
         if e.button() == Qt.LeftButton:

@@ -18,7 +18,7 @@ from PySide6.QtGui import QIcon, QFont, QCursor
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreCard, VitreButton, VitreBadge, VitreTabWidget, SvgIconHelper
+    VitreCard, VitreButton, VitreBadge, VitreTabWidget, VitreMessageBox, SvgIconHelper
 )
 from src.vitre_debinstaller.core.constants import DebStatus, InstallAction
 from src.vitre_debinstaller.data.models.package_model import DebPackage
@@ -493,14 +493,13 @@ class DebPackageDetailsView(QWidget):
         if not self.package:
             return
         if self.storage.get("confirm_removal", True):
-            box = QMessageBox(
-                QMessageBox.Question,
+            reply = VitreMessageBox.question(
+                self,
                 _("Confirm Package Removal"),
                 _("Are you sure you want to remove '{name}'?", name=self.package.package_name),
-                QMessageBox.Yes | QMessageBox.No,
-                self
+                VitreMessageBox.Yes | VitreMessageBox.No
             )
-            if box.exec() != QMessageBox.Yes:
+            if reply != VitreMessageBox.Yes:
                 return
 
         if self.controller:

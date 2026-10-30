@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 Vitre System Manager - Sidebar Navigation
-Provides category selection (Applications, Processes, System, Services) with
-active highlights, dynamic badges, and Artan Linux frosted-glass styling.
+Provides category navigation (Applications, Processes, System, Services, Startup, Settings)
+with active highlights and Artan Linux frosted-glass styling.
 """
 
 from typing import Dict, Optional
@@ -10,37 +10,42 @@ from typing import Dict, Optional
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QHBoxLayout
 )
-from PySide6.QtCore import Qt, Signal, QSize
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui import VitreTheme, VitrePalette
 from src.vitre_shell.services.cursor_service import cursor_service
+from src.vitre_sysman.core.constants import (
+    TAB_APPS, TAB_PROCESSES, TAB_SYSTEM, TAB_SERVICES, TAB_STARTUP, TAB_SETTINGS
+)
 
 
 class SysmanSidebar(QWidget):
     """
-    Sidebar with navigation items for Applications, Processes, System, Services, Startup.
+    Sidebar with navigation items for Applications, Processes, System, Services, Startup, and Settings.
     """
-    category_selected = Signal(str)  # ("apps", "processes", "system", "services", "startup")
+    category_selected = Signal(str)
 
     ITEMS = [
-        ("apps", "Applications", "app"),
-        ("processes", "Processes", "cpu"),
-        ("system", "System", "zap"),
-        ("services", "Services", "settings"),
-        ("startup", "Startup", "clock"),
+        (TAB_APPS, "Applications", "app"),
+        (TAB_PROCESSES, "Processes", "cpu"),
+        (TAB_SYSTEM, "System", "zap"),
+        (TAB_SERVICES, "Services", "layers"),
+        (TAB_STARTUP, "Startup", "clock"),
     ]
 
-    def __init__(self, theme=None, parent=None):
+    SETTINGS_ITEM = (TAB_SETTINGS, "Settings", "settings")
+
+    def __init__(self, theme=None, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("sysmanSidebar")
         self.setFixedWidth(210)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
-        self._current_tab = "apps"
-        self._interval_text = "1s"
+        self._current_tab = TAB_APPS
         self._buttons: Dict[str, QPushButton] = {}
         self._icon_labels: Dict[str, tuple] = {}
         self._text_labels: Dict[str, QLabel] = {}
@@ -61,36 +66,20 @@ class SysmanSidebar(QWidget):
 
         # Navigation Buttons
         for tab_id, label_key, icon_name in self.ITEMS:
-            btn = QPushButton(self)
-            btn.setObjectName("sidebarBtn")
-            btn.setFixedHeight(40)
-            btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-
-            btn_layout = QHBoxLayout(btn)
-            btn_layout.setContentsMargins(12, 0, 12, 0)
-            btn_layout.setSpacing(10)
-
-            # Icon
-            ic_lbl = QLabel(btn)
-            ic_lbl.setFixedSize(18, 18)
-            ic_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, "#38bdf8", 16))
-            ic_lbl.setAlignment(Qt.AlignCenter)
-            btn_layout.addWidget(ic_lbl)
-            self._icon_labels[tab_id] = (ic_lbl, icon_name)
-
-            # Title
-            t_lbl = QLabel(_(label_key), btn)
-            t_lbl.setObjectName("sidebarBtnLabel")
-            btn_layout.addWidget(t_lbl, 1)
-            self._text_labels[tab_id] = t_lbl
-
-            # Click handler
-            btn.clicked.connect(lambda _, tid=tab_id: self.select_tab(tid))
-
+            btn = self._create_nav_button(tab_id, label_key, icon_name)
             layout.addWidget(btn)
             self._buttons[tab_id] = btn
 
         layout.addStretch(1)
+
+        # Settings inline navigation button
+        btn_settings = self._create_nav_button(
+            self.SETTINGS_ITEM[0],
+            self.SETTINGS_ITEM[1],
+            self.SETTINGS_ITEM[2],
+        )
+        layout.addWidget(btn_settings)
+        self._buttons[self.SETTINGS_ITEM[0]] = btn_settings
 
         # Bottom System Info snippet
         self.sys_info_box = QFrame(self)
@@ -105,19 +94,39 @@ class SysmanSidebar(QWidget):
 
         layout.addWidget(self.sys_info_box)
 
+    def _create_nav_button(self, tab_id: str, label_key: str, icon_name: str) -> QPushButton:
+        btn = QPushButton(self)
+        btn.setObjectName("sidebarBtn")
+        btn.setFixedHeight(40)
+        btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
+
+        btn_layout = QHBoxLayout(btn)
+        btn_layout.setContentsMargins(12, 0, 12, 0)
+        btn_layout.setSpacing(10)
+
+        # Icon
+        ic_lbl = QLabel(btn)
+        ic_lbl.setFixedSize(18, 18)
+        ic_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, "#38bdf8", 16))
+        ic_lbl.setAlignment(Qt.AlignCenter)
+        btn_layout.addWidget(ic_lbl)
+        self._icon_labels[tab_id] = (ic_lbl, icon_name)
+
+        # Title
+        t_lbl = QLabel(_(label_key), btn)
+        t_lbl.setObjectName("sidebarBtnLabel")
+        btn_layout.addWidget(t_lbl, 1)
+        self._text_labels[tab_id] = t_lbl
+
+        btn.clicked.connect(lambda _, tid=tab_id: self.select_tab(tid))
+        return btn
+
     def select_tab(self, tab_id: str):
         if tab_id not in self._buttons:
             return
         self._current_tab = tab_id
         self._update_button_states()
         self.category_selected.emit(tab_id)
-
-    def set_badge(self, tab_id: str, text: str):
-        """Kept for backward compatibility; badges were removed from the sidebar."""
-
-    def set_interval_text(self, text: str):
-        """Kept for backward compatibility; the footer interval line was removed."""
-        self._interval_text = str(text)
 
     def _update_icon_colors(self):
         mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
@@ -203,8 +212,11 @@ class SysmanSidebar(QWidget):
 
     def retranslate_ui(self):
         self.lbl_header.setText(_("SYSTEM MANAGER"))
-        # NOT: döngü değişkeni "_" adını kullanmamalı — "_" çeviri
-        # fonksiyonunu gölgeler ve dil değişiminde TypeError'a yol açar.
-        for tab_id, label_key, _icon_name in self.ITEMS:
+        all_items = list(self.ITEMS) + [self.SETTINGS_ITEM]
+        for tab_id, label_key, _icon_name in all_items:
             if tab_id in self._text_labels:
                 self._text_labels[tab_id].setText(_(label_key))
+
+
+__all__ = ["SysmanSidebar"]
+

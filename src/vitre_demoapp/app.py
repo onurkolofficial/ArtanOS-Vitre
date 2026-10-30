@@ -31,7 +31,7 @@ class VitreDemoApp(VitreApplication):
             app_title="Vitre Demo & SDK Showcase",
             icon="app",
             version="1.0.0",
-            single_instance=True,
+            single_instance=False,
             default_settings={
                 "demo_counter": 0,
                 "last_active_tab": 0,

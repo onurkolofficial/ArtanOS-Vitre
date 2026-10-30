@@ -15,7 +15,6 @@ import os
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
-
 USER_DIR_ENV = "VITRE_TEST_AUTOSTART_DIR"
 
 
@@ -49,7 +48,7 @@ def system_autostart_dirs() -> List[Path]:
 
     # Workspace fallback for development / local runs
     try:
-        repo_autostart = Path(__file__).resolve().parent.parent.parent / "config" / "xdg" / "autostart"
+        repo_autostart = Path(__file__).resolve().parents[3] / "config" / "xdg" / "autostart"
         if repo_autostart.is_dir() and repo_autostart not in dirs:
             dirs.append(repo_autostart)
     except Exception:
@@ -197,14 +196,11 @@ def set_enabled(entry_id: str, enabled: bool) -> bool:
     user_file = user_dir / entry_id
 
     if enabled:
-        # If user override disables it, rewrite without Hidden flag.
-        # If no user file but system file exists, copy system content enabled.
         if user_file.is_file():
             data = _parse_desktop(user_file)
             if not _is_hidden(data):
-                return True  # already enabled
+                return True
             return _write_user_override(entry_id, data, True)
-        # Look for system source to copy metadata
         base: Optional[Dict[str, str]] = None
         for d in system_autostart_dirs():
             cand = d / entry_id
@@ -212,17 +208,17 @@ def set_enabled(entry_id: str, enabled: bool) -> bool:
                 base = _parse_desktop(cand)
                 break
         if base is None:
-            return False  # unknown entry
+            return False
         if not _is_hidden(base):
-            return True  # system default already enabled, nothing to do
+            return True
         return _write_user_override(entry_id, base, True)
 
-    # Disable: write Hidden=true override (copy metadata when possible)
+    # Disable
     base: Optional[Dict[str, str]] = None
     if user_file.is_file():
         base = _parse_desktop(user_file)
         if _is_hidden(base):
-            return True  # already disabled
+            return True
     else:
         for d in system_autostart_dirs():
             cand = d / entry_id
@@ -230,7 +226,7 @@ def set_enabled(entry_id: str, enabled: bool) -> bool:
                 base = _parse_desktop(cand)
                 break
     if base is None and not user_file.is_file():
-        return False  # unknown entry
+        return False
     return _write_user_override(entry_id, base or {}, False)
 
 
@@ -244,3 +240,13 @@ def is_enabled(entry_id: str) -> bool:
         if item.get("id") == entry_id:
             return bool(item.get("enabled", True))
     return True
+
+
+__all__ = [
+    "user_autostart_dir",
+    "system_autostart_dirs",
+    "list_entries",
+    "set_enabled",
+    "is_enabled",
+]
+

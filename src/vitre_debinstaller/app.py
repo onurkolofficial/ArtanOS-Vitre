@@ -27,7 +27,7 @@ class VitreDebInstallerApp(VitreApplication):
     """
     Native Vitre Package Installer Application Lifecycle Controller.
     Features:
-    - Single-instance enforcement with IPC file dispatching
+    - Multi-instance package installer support (single_instance=False)
     - CLI argument parsing for .deb package paths and simulation flags
     - Dynamic localization and theme synchronization
     """
@@ -38,7 +38,7 @@ class VitreDebInstallerApp(VitreApplication):
             app_title=_("Package Installer"),
             icon="package",
             version=APP_VERSION,
-            single_instance=True,
+            single_instance=False,
             default_settings=DEFAULT_CONFIG,
             parent=parent
         )

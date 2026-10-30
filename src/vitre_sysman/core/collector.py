@@ -794,7 +794,7 @@ class SystemMetricsCollector(QThread):
     def sample_autostart(self) -> List[Dict[str, Any]]:
         """Collects XDG autostart entries (system boot auto-start apps)."""
         try:
-            from src.vitre_sysman.autostart import list_entries
+            from src.vitre_sysman.core.autostart import list_entries
             return list_entries()
         except Exception:
             return []
@@ -802,7 +802,7 @@ class SystemMetricsCollector(QThread):
     def set_autostart_enabled(self, entry_id: str, enabled: bool) -> bool:
         """Enables or disables an autostart entry, then forces a refresh."""
         try:
-            from src.vitre_sysman.autostart import set_enabled
+            from src.vitre_sysman.core.autostart import set_enabled
             ok = set_enabled(entry_id, bool(enabled))
             if ok:
                 self.trigger_refresh()

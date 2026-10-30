@@ -21,7 +21,7 @@ class VitreNotepadApp(VitreApplication):
     """
     Native Vitre Notepad Application Lifecycle Controller.
     Features:
-    - Single-instance enforcement with IPC file opening
+    - Multi-instance notepad support (single_instance=False)
     - CLI argument parsing for target text / markdown files
     - Tab state and recent file management
     """
@@ -32,7 +32,7 @@ class VitreNotepadApp(VitreApplication):
             app_title=_("Notepad"),
             icon="notepad",
             version=APP_VERSION,
-            single_instance=True,
+            single_instance=False,
             default_settings={
                 "word_wrap": True,
                 "markdown_preview": False,

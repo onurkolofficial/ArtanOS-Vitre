@@ -558,12 +558,13 @@ class NetworkView(QWidget):
     def _on_connect_network(self, ssid: str, security: str):
         pwd = ""
         if security.lower() not in ("open", "açık"):
-            from PySide6.QtWidgets import QInputDialog, QLineEdit
-            pwd, ok = QInputDialog.getText(
-                self,
-                _("Connect to Network"),
-                _("Enter Wi-Fi password for '{ssid}':").format(ssid=ssid),
-                QLineEdit.Password,
+            from src.vitre_ui import VitreInputDialog
+            from PySide6.QtWidgets import QLineEdit
+            pwd, ok = VitreInputDialog.getText(
+                parent=self.window() or self,
+                title=_("Connect to Network"),
+                label=_("Enter Wi-Fi password for '{ssid}':").format(ssid=ssid),
+                echo=QLineEdit.EchoMode.Password,
             )
             if not ok:
                 return

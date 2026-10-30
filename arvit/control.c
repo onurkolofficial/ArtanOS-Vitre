@@ -829,9 +829,16 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		return;
 	}
 
-	/* FOCUS:<id> */
-	if (strncmp(buf, "FOCUS:", 6) == 0) {
+	/* FOCUS:<id|token> or RAISE:<id|token> */
+	if (strncmp(buf, "FOCUS:", 6) == 0 || strncmp(buf, "RAISE:", 6) == 0) {
 		const char *id_str = buf + 6;
+		struct arvit_view *tok_view = move_lookup_token(server, id_str);
+		if (tok_view && tok_view->mapped) {
+			focus_view(tok_view, view_surface(tok_view));
+			ctrl_write(client_fd, "OK\n", 3);
+			return;
+		}
+
 		void *target_ptr = NULL;
 		if (sscanf(id_str, "%p", &target_ptr) == 1 && target_ptr) {
 			struct arvit_view *view;

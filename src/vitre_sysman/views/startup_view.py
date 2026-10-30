@@ -3,29 +3,33 @@
 Vitre System Manager - Startup View (Başlangıç)
 Lists XDG autostart entries (system boot auto-start apps) with search
 filtering and Enable / Disable actions.
+Built with native Vitre UI controls (VitreTableWidget, VitreSearchInput, VitreButton).
 """
 
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-    QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView
+    QWidget, QVBoxLayout, QHBoxLayout, QTableWidgetItem,
+    QHeaderView, QAbstractItemView
 )
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QColor
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_shell.services.cursor_service import cursor_service
+from src.vitre_ui import (
+    VitreSearchInput, VitreButton, VitreTableWidget
+)
 
 
 class StartupView(QWidget):
     """
     Shows autostart entries with enable/disable toggle buttons.
+    Modern Vitre UI architecture.
     """
     startup_action_requested = Signal(str, bool)  # (entry_id, enabled)
 
-    def __init__(self, theme=None, parent=None):
+    def __init__(self, theme=None, parent: Optional[QWidget] = None):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("startupView")
@@ -46,54 +50,59 @@ class StartupView(QWidget):
         top_bar = QHBoxLayout()
         top_bar.setSpacing(10)
 
-        self.search_input = QLineEdit(self)
-        self.search_input.setObjectName("sysmanSearchInput")
-        self.search_input.setPlaceholderText(_("Search startup..."))
+        self.search_input = VitreSearchInput(
+            placeholder=_("Search startup..."),
+            parent=self,
+            theme=self.theme
+        )
         self.search_input.setFixedHeight(34)
         self.search_input.textChanged.connect(self._on_search_changed)
         top_bar.addWidget(self.search_input, 1)
 
-        self.btn_enable = QPushButton(_("Enable"), self)
-        self.btn_enable.setObjectName("btnServiceAction")
+        self.btn_enable = VitreButton(
+            _("Enable"),
+            variant="secondary",
+            size="sm",
+            parent=self,
+            theme=self.theme
+        )
         self.btn_enable.setFixedHeight(34)
         self.btn_enable.setEnabled(False)
-        self.btn_enable.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_enable.setIcon(SvgIconHelper.icon("play", "#10b981", 12))
         self.btn_enable.clicked.connect(lambda: self._on_action_clicked(True))
         top_bar.addWidget(self.btn_enable)
 
-        self.btn_disable = QPushButton(_("Disable"), self)
-        self.btn_disable.setObjectName("btnServiceAction")
+        self.btn_disable = VitreButton(
+            _("Disable"),
+            variant="danger",
+            size="sm",
+            parent=self,
+            theme=self.theme
+        )
         self.btn_disable.setFixedHeight(34)
         self.btn_disable.setEnabled(False)
-        self.btn_disable.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.btn_disable.setIcon(SvgIconHelper.icon("window_close", "#ef4444", 12))
         self.btn_disable.clicked.connect(lambda: self._on_action_clicked(False))
         top_bar.addWidget(self.btn_disable)
 
         layout.addLayout(top_bar)
 
-        # 2. Startup Table
-        self.table = QTableWidget(self)
-        self.table.setObjectName("sysmanTable")
-        self.table.setColumnCount(3)
-        self.table.setHorizontalHeaderLabels([
-            _("Startup"), _("Status"), _("Description")
-        ])
+        # 2. Modern Frosted Startup Table
+        self.table = VitreTableWidget(
+            headers=[_("Startup"), _("Status"), _("Description")],
+            parent=self,
+            theme=self.theme,
+            radius=8.0
+        )
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setShowGrid(False)
-        self.table.verticalHeader().setVisible(False)
-        # Dosya yöneticisindeki gibi buzlu cam başlık (şeffaf + stilli arka plan)
-        try:
-            self.table.horizontalHeader().setAttribute(Qt.WA_StyledBackground, True)
-            self.table.horizontalHeader().setAttribute(Qt.WA_TranslucentBackground, True)
-        except Exception:
-            pass
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.Stretch)
         self.table.itemSelectionChanged.connect(self._on_selection_changed)
 
         layout.addWidget(self.table, 1)
@@ -138,9 +147,8 @@ class StartupView(QWidget):
                 name_item.setIcon(SvgIconHelper.icon(e.get("icon") or "app", "#38bdf8", 14))
                 name_item.setData(Qt.UserRole, e.get("id", ""))
 
-                if e.get("id") == selected_id:
-                    if reselect_row < 0:
-                        reselect_row = row
+                if e.get("id") == selected_id and reselect_row < 0:
+                    reselect_row = row
 
                 is_enabled = bool(e.get("enabled", False))
                 status_text = _("Enabled") if is_enabled else _("Disabled")
@@ -195,85 +203,15 @@ class StartupView(QWidget):
 
     def update_theme(self, theme):
         self.theme = theme
-        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-        is_light = (mode == "light")
-
-        bg_col = "rgba(255, 255, 255, 0.7)" if is_light else "rgba(15, 23, 42, 0.35)"
-        border_col = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.10)"
-        text_col = "#0f172a" if is_light else "#f8fafc"
-        sel_bg = "rgba(14, 165, 233, 0.20)" if is_light else "rgba(56, 189, 248, 0.22)"
-        # Dosya yöneticisi (FilesListView) başlık paletiyle birebir uyum
-        hdr_bg = "rgba(241, 245, 249, 0.75)" if is_light else "rgba(15, 23, 42, 0.55)"
-        hdr_hover_bg = "rgba(255, 255, 255, 0.90)" if is_light else "rgba(30, 41, 59, 0.70)"
-        hdr_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
-        hdr_col = "rgba(15, 23, 42, 0.75)" if is_light else "rgba(255, 255, 255, 0.70)"
-
-        self.setStyleSheet(f"""
-            QWidget#startupView {{
-                background: transparent;
-            }}
-            QLineEdit#sysmanSearchInput {{
-                background: {bg_col};
-                border: 1px solid {border_col};
-                border-radius: 7px;
-                padding: 4px 10px;
-                color: {text_col};
-                font-size: 12px;
-            }}
-            QLineEdit#sysmanSearchInput:focus {{
-                border: 1px solid #38bdf8;
-            }}
-            QPushButton#btnServiceAction {{
-                background: {"rgba(0, 0, 0, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"};
-                border: 1px solid {border_col};
-                color: {text_col};
-                border-radius: 6px;
-                padding: 4px 12px;
-                font-size: 11.5px;
-                font-weight: 600;
-            }}
-            QPushButton#btnServiceAction:hover {{
-                background: {"rgba(0, 0, 0, 0.10)" if is_light else "rgba(255, 255, 255, 0.14)"};
-                border-color: #38bdf8;
-            }}
-            QPushButton#btnServiceAction:disabled {{
-                background: transparent;
-                border-color: {border_col};
-                color: rgba(148, 163, 184, 0.5);
-            }}
-            QTableWidget#sysmanTable {{
-                background: {bg_col};
-                border: 1px solid {border_col};
-                border-radius: 8px;
-                color: {text_col};
-                gridline-color: transparent;
-                selection-background-color: {sel_bg};
-                selection-color: {text_col};
-            }}
-            QHeaderView {{
-                background-color: {hdr_bg};
-                border: none;
-                border-bottom: 1px solid {hdr_border};
-            }}
-            QHeaderView::section {{
-                background-color: {hdr_bg};
-                border: none;
-                border-bottom: 1px solid {hdr_border};
-                border-right: 1px solid {hdr_border};
-                padding: 6px 12px;
-                font-weight: 600;
-                font-size: 12px;
-                color: {hdr_col};
-            }}
-            QHeaderView::section:hover {{
-                background-color: {hdr_hover_bg};
-                color: {text_col};
-            }}
-            QTableWidget::item {{
-                padding: 4px 10px;
-                border-bottom: 1px solid {"rgba(0, 0, 0, 0.03)" if is_light else "rgba(255, 255, 255, 0.03)"};
-            }}
-        """)
+        self.setStyleSheet("QWidget#startupView { background: transparent; }")
+        if hasattr(self.search_input, "update_theme"):
+            self.search_input.update_theme(theme)
+        if hasattr(self.btn_enable, "update_theme"):
+            self.btn_enable.update_theme(theme)
+        if hasattr(self.btn_disable, "update_theme"):
+            self.btn_disable.update_theme(theme)
+        if hasattr(self.table, "update_theme"):
+            self.table.update_theme(theme)
 
     def retranslate_ui(self):
         self.search_input.setPlaceholderText(_("Search startup..."))
@@ -282,3 +220,7 @@ class StartupView(QWidget):
         self.table.setHorizontalHeaderLabels([
             _("Startup"), _("Status"), _("Description")
         ])
+
+
+__all__ = ["StartupView"]
+

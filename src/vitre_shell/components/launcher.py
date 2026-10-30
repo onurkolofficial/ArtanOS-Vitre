@@ -779,6 +779,9 @@ class Launcher(QWidget):
         self._update_container_geometry()
         self.show()
         self.raise_()
+        desktop = self.window() or self.parentWidget()
+        if desktop and hasattr(desktop, "_sync_launcher_panels"):
+            desktop._sync_launcher_panels()
 
         # 1. Animate blur overlay
         self._blur_anim = QPropertyAnimation(self, b"blur_opacity", self)
@@ -1093,6 +1096,9 @@ class Launcher(QWidget):
             self.setGeometry(self.parentWidget().rect())
         self._update_container_geometry()
         super().showEvent(event)
+        desktop = self.window() or self.parentWidget()
+        if desktop and hasattr(desktop, "_sync_launcher_panels"):
+            desktop._sync_launcher_panels()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

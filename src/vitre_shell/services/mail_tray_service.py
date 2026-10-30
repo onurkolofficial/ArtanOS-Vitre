@@ -70,7 +70,7 @@ class MailTrayService(QObject):
 
         # Check if user has explicitly disabled vitre-mail in autostart
         try:
-            from src.vitre_sysman.autostart import is_enabled
+            from src.vitre_sysman.core.autostart import is_enabled
             if not is_enabled("vitre-mail.desktop"):
                 return False
         except Exception:

@@ -244,6 +244,56 @@ class TestVitreShellCodebaseHygiene(unittest.TestCase):
         ]:
             self.assertFalse((shell_root / obsolete).exists(), f"Obsolete file {obsolete} still exists in vitre_shell root!")
 
+    def test_fullscreen_launcher_panels_suppression(self):
+        """Verifies that panels and dock strictly stay hidden when launcher is in fullscreen mode, even during app launch relayouts."""
+        from src.vitre_shell.main import Desktop
+        bridge = ServiceBridge()
+        desktop_theme = Theme(config)
+        desktop = Desktop(bridge, desktop_theme)
+
+        try:
+            # Initially panels are visible
+            if desktop.top_panel:
+                self.assertTrue(desktop.top_panel.isVisible())
+            if desktop.dock:
+                self.assertTrue(desktop.dock.isVisible())
+
+            # Configure launcher in fullscreen mode and open it
+            desktop.launcher._fullscreen = True
+            desktop.launcher._is_opening = True
+            self.assertTrue(desktop.is_fullscreen_launcher_active())
+            desktop._sync_launcher_panels()
+            desktop.launcher._is_opening = False
+            desktop.launcher.show()
+
+            # Verify panels are hidden
+            if desktop.top_panel:
+                self.assertFalse(desktop.top_panel.isVisible())
+            if desktop.dock:
+                self.assertFalse(desktop.dock.isVisible())
+
+            # Simulate an application launching in the background (which calls _layout_floating_widgets)
+            desktop._layout_floating_widgets()
+
+            # Panels must strictly remain hidden while launcher is in fullscreen mode!
+            if desktop.top_panel:
+                self.assertFalse(desktop.top_panel.isVisible(), "Top panel must not become visible during relayout when launcher is fullscreen")
+            if desktop.dock:
+                self.assertFalse(desktop.dock.isVisible(), "Dock must not become visible during relayout when launcher is fullscreen")
+
+            # Close launcher
+            desktop.launcher.hide()
+            self.assertFalse(desktop.is_fullscreen_launcher_active())
+            desktop._sync_launcher_panels()
+
+            # Panels must now be restored
+            if desktop.top_panel:
+                self.assertTrue(desktop.top_panel.isVisible())
+            if desktop.dock:
+                self.assertTrue(desktop.dock.isVisible())
+        finally:
+            desktop.close()
+
 
 if __name__ == "__main__":
     unittest.main()

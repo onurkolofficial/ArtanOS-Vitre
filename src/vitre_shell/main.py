@@ -441,7 +441,7 @@ class Desktop(QWidget):
     def _launch_autostart_apps(self):
         """Launches enabled XDG autostart applications (unless disabled)."""
         try:
-            from src.vitre_sysman.autostart import list_entries
+            from src.vitre_sysman.core.autostart import list_entries
             import subprocess, shutil
 
             BLOCKED_AUTOSTART = {
@@ -522,13 +522,21 @@ class Desktop(QWidget):
             self.dock = None
         self._build_panels()
         self._layout_floating_widgets()
+        is_fs_open = self.is_fullscreen_launcher_active()
         for p in self.panels:
             if p:
-                p.show()
-                p.raise_()
+                if not is_fs_open:
+                    p.show()
+                    p.raise_()
+                else:
+                    p.hide()
         if self.dock:
-            self.dock.show()
-            self.dock.raise_()
+            dock_enabled = self.theme.config.get("dock.enabled", True)
+            if not is_fs_open and dock_enabled:
+                self.dock.show()
+                self.dock.raise_()
+            else:
+                self.dock.hide()
         if hasattr(self.bridge, "snapshot"):
             try:
                 snap = self.bridge.snapshot() if callable(self.bridge.snapshot) else getattr(self.bridge, "snapshot", {})
@@ -1216,15 +1224,26 @@ class Desktop(QWidget):
             if hasattr(self.launcher, "container") and self.launcher.container:
                 self.launcher.container.update()
 
+    def is_fullscreen_launcher_active(self) -> bool:
+        """Returns True if the application launcher is active in fullscreen mode."""
+        launcher = getattr(self, "launcher", None)
+        if not launcher:
+            return False
+        if getattr(launcher, "_is_closing", False):
+            return False
+        is_active = launcher.isVisible() or getattr(launcher, "_is_opening", False)
+        return bool(is_active and getattr(launcher, "_fullscreen", False))
+
     def _sync_launcher_panels(self):
         """Fullscreen launcher açıksa panelleri gizle, değilse göster (tam ekran kart)."""
-        launcher = getattr(self, "launcher", None)
-        is_fs_open = bool(launcher and launcher.isVisible() and getattr(launcher, "_fullscreen", False))
+        is_fs_open = self.is_fullscreen_launcher_active()
         changed = False
         for p in getattr(self, "panels", []):
-            if p and p.isVisible() != (not is_fs_open):
-                p.setVisible(not is_fs_open)
-                changed = True
+            if p:
+                target_vis = not is_fs_open
+                if p.isVisible() != target_vis:
+                    p.setVisible(target_vis)
+                    changed = True
         if getattr(self, "dock", None):
             dock_enabled = self.theme.config.get("dock.enabled", True)
             target_dock_vis = not is_fs_open and dock_enabled
@@ -1234,6 +1253,10 @@ class Desktop(QWidget):
         # Panel gizlendiyse veya geri geldiyse layout'u güncelle
         if changed and not is_fs_open:
             self._layout_floating_widgets()
+        elif is_fs_open:
+            launcher = getattr(self, "launcher", None)
+            if launcher:
+                launcher.raise_()
 
     def _on_backdrop_highlight_changed(self, new_level=None):
         if hasattr(self, "blur_overlay") and self.blur_overlay:
@@ -1306,8 +1329,10 @@ class Desktop(QWidget):
                     self.launcher.hide()
         else:
             self.launcher.resize(self.size())
+            self.launcher._is_opening = True
             self._sync_launcher_panels()
             self.launcher.animate_open()
+            self.launcher._is_opening = False
             self.launcher.lower()
             if hasattr(self, "wallpaper") and self.wallpaper:
                 self.wallpaper.lower()
@@ -1692,13 +1717,21 @@ class Desktop(QWidget):
             self.dock = None
         self._build_panels()
         self._layout_floating_widgets()
+        is_fs_open = self.is_fullscreen_launcher_active()
         for p in self.panels:
             if p:
-                p.show()
-                p.raise_()
+                if not is_fs_open:
+                    p.show()
+                    p.raise_()
+                else:
+                    p.hide()
         if self.dock:
-            self.dock.show()
-            self.dock.raise_()
+            dock_enabled = self.theme.config.get("dock.enabled", True)
+            if not is_fs_open and dock_enabled:
+                self.dock.show()
+                self.dock.raise_()
+            else:
+                self.dock.hide()
         if hasattr(self.bridge, "snapshot"):
             try:
                 snap = self.bridge.snapshot() if callable(self.bridge.snapshot) else getattr(self.bridge, "snapshot", {})
@@ -3089,6 +3122,7 @@ class Desktop(QWidget):
         super().dropEvent(event)
 
     def _layout_floating_widgets(self):
+        is_fs_open = self.is_fullscreen_launcher_active()
         top_floating = bool(self.theme.config.get("panel.topFloating", True))
         dock_floating = bool(self.theme.config.get("panel.dockFloating", True))
         dock_width = self.theme.config.get("panel.dockWidth", "full")
@@ -3101,15 +3135,18 @@ class Desktop(QWidget):
             panel_w = self.width() - (2 * side_m)
             panel_h = self.theme.panel_height
             self.top_panel.setGeometry(side_m, top_m, panel_w, panel_h)
-            self.top_panel.show()
-            self.top_panel.raise_()
+            if not is_fs_open:
+                self.top_panel.show()
+                self.top_panel.raise_()
+            else:
+                self.top_panel.hide()
 
         # 2. Notification stack: top-right, strictly below the top panel
         if hasattr(self, "notif_stack") and self.notif_stack:
             if hasattr(self.notif_stack, "_update_geometry"):
                 self.notif_stack._update_geometry()
             else:
-                top_offset = (self.top_panel.geometry().bottom() + 10) if self.top_panel else 12
+                top_offset = (self.top_panel.geometry().bottom() + 10) if (self.top_panel and not is_fs_open) else 12
                 w = 340
                 self.notif_stack.setGeometry(self.width() - w - 16, top_offset, w, 200)
             qs = getattr(self, "quick_settings", None)
@@ -3139,11 +3176,15 @@ class Desktop(QWidget):
 
             dock_y = self.height() - dock_h - bot_m
             self.dock.setGeometry(dock_x, dock_y, dock_w, dock_h)
-            self.dock.show()
-            self.dock.raise_()
-            popup = getattr(self, "_dock_preview_popup", None)
-            if popup and popup.isVisible():
-                popup.raise_()
+            dock_enabled = self.theme.config.get("dock.enabled", True)
+            if not is_fs_open and dock_enabled:
+                self.dock.show()
+                self.dock.raise_()
+                popup = getattr(self, "_dock_preview_popup", None)
+                if popup and popup.isVisible():
+                    popup.raise_()
+            else:
+                self.dock.hide()
 
         # 4. Single Bottom Panel (if bottom mode active)
         if self.bottom_panel:
@@ -3172,8 +3213,11 @@ class Desktop(QWidget):
                 panel_x = side_m
 
             self.bottom_panel.setGeometry(panel_x, self.height() - panel_h - bot_m, panel_w, panel_h)
-            self.bottom_panel.show()
-            self.bottom_panel.raise_()
+            if not is_fs_open:
+                self.bottom_panel.show()
+                self.bottom_panel.raise_()
+            else:
+                self.bottom_panel.hide()
 
         # 5. OSD: center-bottom, above the dock / bottom panel
         dock_h = self.theme.dock_height if (self.dock or self.bottom_panel) else 0
@@ -3215,6 +3259,9 @@ class Desktop(QWidget):
                 top_m = 6 if top_floating else 0
                 top_reserve = self.theme.panel_height + top_m + 10
             self.shortcuts.set_top_reserve(top_reserve)
+
+        if is_fs_open and hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
+            self.launcher.raise_()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape and getattr(self, "_dragging_app", None):
@@ -3277,6 +3324,9 @@ class Desktop(QWidget):
     def _on_window_layer_changed(self):
         """Called when windows open or change; ensures night light overlay remains on top."""
         self._update_dock_indicators()
+        if self.is_fullscreen_launcher_active():
+            if hasattr(self, "launcher") and self.launcher:
+                self.launcher.raise_()
         if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
             self.night_light_overlay.raise_()
 
@@ -3287,6 +3337,9 @@ class Desktop(QWidget):
         # see, so the compositor decides who is highlighted.
         self._update_dock_indicators(fresh=True)
         self._update_dock_active_app(aid or self._current_active_app_id())
+        if self.is_fullscreen_launcher_active():
+            if hasattr(self, "launcher") and self.launcher:
+                self.launcher.raise_()
         if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
             self.night_light_overlay.raise_()
 

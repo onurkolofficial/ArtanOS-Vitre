@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QWidget, QApplication
 from src.vitre_shell.window_manager.container import VitreWindowContainer, WindowState, WindowAnimationOverlay
 
 # Applications that are restricted to a single window instance (Settings, Store, System Manager, Disk Manager, Package Installer, Quickstart)
-SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitre-sysman", "vitre-diskman", "vitre-clock", "vitre-camera", "vitre-debinstaller", "vitre-quickstart"}
+SINGLE_INSTANCE_APPS = {"vitre-settings", "vitre-store", "vitre-sysman", "settings", "store", "sysman"}
 
 
 class DragHoverActivationFilter(QObject):
@@ -262,6 +262,21 @@ class VitreWindowManager(QObject):
         self.save_workspaces_state()
         return container
 
+    def add_container(self, container: VitreWindowContainer):
+        """Registers an externally created container into the window manager."""
+        if container not in self.containers:
+            container._window_manager = self
+            container.workspace = getattr(container, "workspace", self.active_workspace)
+            try:
+                container.closed.connect(lambda: self._on_window_closed(container))
+                container.activated.connect(lambda: self._on_window_activated(container))
+            except Exception:
+                pass
+            self.containers.append(container)
+            instance_id = getattr(container, "instance_id", container.app_id)
+            self.windows[instance_id] = container
+            self.windows[container.app_id] = container
+
     def activate_window(self, container: Union[VitreWindowContainer, QWidget], *args, animate: Optional[bool] = None):
         """Sets active focus to container or dialog, bringing both to front in correct order."""
         parent_container = getattr(container, "_parent_container", None)
@@ -283,14 +298,28 @@ class VitreWindowManager(QObject):
             self._mru_containers.insert(0, target_container)
             self.active_window_changed.emit(target_container.app_id)
 
-            # Ensure child dialogs stay in front
+            # Ensure child dialogs stay in front and active
             for dlg in getattr(target_container, "child_dialogs", []):
                 if dlg and (dlg.isVisible() or not dlg.isHidden()):
                     dlg.show()
                     dlg.raise_()
                     dlg.update()
+                    if hasattr(dlg, "set_active"):
+                        dlg.set_active(True)
                     if hasattr(dlg, "activateWindow"):
                         dlg.activateWindow()
+
+            # Ensure the topmost modal dialog receives primary keyboard and active focus
+            modal_dlgs = target_container.get_modal_dialogs() if hasattr(target_container, "get_modal_dialogs") else []
+            if modal_dlgs:
+                top_m = modal_dlgs[-1]
+                top_m.raise_()
+                if hasattr(top_m, "set_active"):
+                    top_m.set_active(True)
+                if hasattr(top_m, "activateWindow"):
+                    top_m.activateWindow()
+                if hasattr(top_m, "setFocus"):
+                    top_m.setFocus()
 
         # If a specific child dialog was the target, focus it directly
         if container != target_container and hasattr(container, "raise_"):
@@ -303,6 +332,12 @@ class VitreWindowManager(QObject):
             self.desktop.raise_notifications()
 
         # Keep dock preview popup on top of windows if visible
+        # Keep fullscreen launcher on top if currently active
+        if hasattr(self.desktop, "is_fullscreen_launcher_active") and self.desktop.is_fullscreen_launcher_active():
+            launcher = getattr(self.desktop, "launcher", None)
+            if launcher:
+                launcher.raise_()
+
         popup = getattr(self.desktop, "_dock_preview_popup", None)
         if popup and popup.isVisible():
             popup.raise_()

@@ -69,6 +69,7 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
         self.resize(width, height)
         self.setMinimumSize(min_width, min_height)
 
+        self._child_dialogs = []
         self._init_window_scaffold()
         self.set_maximizable(self._maximizable)
         self.init_frosted_glass()
@@ -246,6 +247,42 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
         except Exception:
             pass
         super().closeEvent(event)
+
+    def register_child_dialog(self, dlg: QWidget, is_modal: bool = True):
+        """Registers a child/modal dialog associated with this window."""
+        if not hasattr(self, "_child_dialogs"):
+            self._child_dialogs = []
+        if dlg:
+            setattr(dlg, "_is_modal", is_modal)
+            setattr(dlg, "_parent_window", self)
+            if dlg not in self._child_dialogs:
+                self._child_dialogs.append(dlg)
+                try:
+                    dlg.destroyed.connect(lambda: self.unregister_child_dialog(dlg))
+                except Exception:
+                    pass
+            dlg.raise_()
+            if hasattr(dlg, "set_active"):
+                dlg.set_active(getattr(self, "_frosted_active", True))
+
+    def unregister_child_dialog(self, dlg: QWidget):
+        """Unregisters a child dialog when closed."""
+        if hasattr(self, "_child_dialogs") and dlg in self._child_dialogs:
+            self._child_dialogs.remove(dlg)
+
+    def get_modal_dialogs(self) -> list:
+        """Returns all visible modal dialogs belonging to this window."""
+        if not hasattr(self, "_child_dialogs"):
+            return []
+        return [d for d in self._child_dialogs if getattr(d, "_is_modal", True) and (d.isVisible() or not d.isHidden())]
+
+    def _raise_child_dialogs(self):
+        """Ensures all child dialogs remain on top of this window."""
+        for dlg in list(getattr(self, "_child_dialogs", [])):
+            if dlg and (dlg.isVisible() or not dlg.isHidden()):
+                dlg.raise_()
+                if hasattr(dlg, "activateWindow"):
+                    dlg.activateWindow()
 
     def retranslate_ui(self, *args):
         """Retranslates header bar and controls."""

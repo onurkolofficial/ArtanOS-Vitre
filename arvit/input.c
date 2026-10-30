@@ -538,7 +538,23 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 	}
 
 	if (view && view->mapped) {
-		focus_view(view, surface ? surface : view_surface(view));
+		struct arvit_view *active_child = NULL;
+		struct arvit_view *cv;
+		wl_list_for_each(cv, &server->views, link) {
+			if (cv != view && cv->mapped && !cv->minimized && cv->tree
+					&& cv->type == ARVIT_VIEW_XDG && cv->xdg_toplevel
+					&& view->type == ARVIT_VIEW_XDG && view->xdg_toplevel
+					&& cv->xdg_toplevel->parent == view->xdg_toplevel) {
+				active_child = cv;
+				break;
+			}
+		}
+		if (active_child) {
+			focus_view(view, surface ? surface : view_surface(view));
+			focus_view(active_child, view_surface(active_child));
+		} else {
+			focus_view(view, surface ? surface : view_surface(view));
+		}
 	}
 
 	wlr_seat_pointer_notify_button(server->seat,

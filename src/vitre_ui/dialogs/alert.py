@@ -3,12 +3,17 @@ VitreAlert — Modal alert / confirm dialog.
 VitreSurface tabanlı, ortada konumlanır, frosted.
 """
 
-from PySide6.QtWidgets import QLabel, QPushButton, QFrame
-from PySide6.QtCore import Qt, Signal, QPoint, QEvent
-from PySide6.QtGui import QMouseEvent, QCursor
+from PySide6.QtWidgets import QLabel, QPushButton, QFrame, QApplication, QWidget
+from PySide6.QtCore import Qt, Signal, QPoint, QEvent, QTimer, QRect, QRectF
+from PySide6.QtGui import (
+    QMouseEvent, QCursor, QPainter, QPainterPath, QColor, QPen,
+    QBrush, QLinearGradient, QRadialGradient
+)
 from src.vitre_ui.surfaces.base import VitreSurface
 from src.vitre_ui.surfaces.layout import VitreRow, VitreColumn
 from src.vitre_ui.core.animation import WidgetAnimator
+from src.vitre_ui.dialogs.dialog import _VitreModalGuardFilter
+from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.core.i18n import _
 
 
@@ -18,19 +23,22 @@ class VitreAlert(VitreSurface):
 
     @staticmethod
     def _find_parent_container(widget):
-        """Walks up to the hosting VitreWindowContainer, if any."""
+        """Walks up to the hosting VitreWindowContainer or VitreWindow, if any."""
         curr = widget
         while curr is not None:
             try:
                 from src.vitre_shell.window_manager.container import VitreWindowContainer
-                if isinstance(curr, VitreWindowContainer):
+                if isinstance(curr, VitreWindowContainer) or hasattr(curr, "register_child_dialog"):
                     return curr
             except Exception:
                 pass
             try:
                 curr = curr.parentWidget()
             except Exception:
-                return None
+                break
+        p_win = widget.window() if widget and hasattr(widget, "window") else None
+        if p_win and hasattr(p_win, "register_child_dialog"):
+            return p_win
         return None
 
     def __init__(self, theme=None, title: str = "", message: str = "", parent=None,
@@ -57,6 +65,13 @@ class VitreAlert(VitreSurface):
             self.setObjectName("vitreAlert")
         self.setFixedSize(380, 160)
         self.animator = WidgetAnimator(self)
+
+        self._is_active = True
+        self._flash_intensity = 0.0
+        self._flash_animating = False
+        self._flash_anim_timer = None
+        self._flash_orig_pos = None
+        self._modal_guard: Optional[_VitreModalGuardFilter] = None
 
         # Drag state (only active when movable=True, e.g. System Manager alerts;
         # Settings alerts stay fixed at their centered position).
@@ -342,10 +357,163 @@ class VitreAlert(VitreSurface):
         inst.show_centered()
         return inst
 
+    @property
+    def is_active(self) -> bool:
+        return getattr(self, "_is_active", True)
+
+    def set_active(self, active: bool):
+        active = bool(active)
+        if active == getattr(self, "_is_active", None):
+            return
+        self._is_active = active
+        self.update()
+
+    def trigger_attention_effect(self):
+        """Triggers the 'renk titremesi' (attention neon flash pulse and micro-shake) effect."""
+        try:
+            self.raise_()
+            self.set_active(True)
+        except Exception:
+            pass
+
+        if not hasattr(self, "_flash_anim_timer") or self._flash_anim_timer is None:
+            self._flash_anim_timer = QTimer(self)
+            self._flash_anim_timer.setInterval(16)
+            self._flash_anim_timer.timeout.connect(self._step_attention_animation)
+
+        if not getattr(self, "_flash_animating", False):
+            self._flash_orig_pos = self.pos()
+
+        self._flash_animating = True
+        self._flash_step = 0
+        self._flash_total_steps = 22
+        self._flash_intensity = 1.0
+        self._flash_anim_timer.start()
+        self.update()
+
+    def _step_attention_animation(self):
+        self._flash_step += 1
+        if self._flash_step > self._flash_total_steps:
+            if hasattr(self, "_flash_anim_timer") and self._flash_anim_timer:
+                self._flash_anim_timer.stop()
+            self._flash_animating = False
+            self._flash_intensity = 0.0
+            if hasattr(self, "_flash_orig_pos") and self._flash_orig_pos is not None:
+                self.move(self._flash_orig_pos)
+            self.update()
+            return
+
+        t = self._flash_step / float(self._flash_total_steps)
+        import math
+        pulse = abs(math.sin(t * math.pi * 3.0)) * (1.0 - t * 0.75)
+        self._flash_intensity = max(0.0, min(1.0, pulse))
+
+        shake_offset = int(round(math.sin(t * math.pi * 6.0) * (3.5 * (1.0 - t))))
+        if hasattr(self, "_flash_orig_pos") and self._flash_orig_pos is not None:
+            self.move(self._flash_orig_pos.x() + shake_offset, self._flash_orig_pos.y())
+
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        theme = self.theme
+        is_light = False
+        accent_hex = "#38bdf8"
+        if theme:
+            mode = getattr(theme, "mode", "dark")
+            if hasattr(mode, "value"):
+                mode = mode.value
+            is_light = (mode == "light")
+            accent_hex = getattr(theme, "accent", "#0284c7" if is_light else "#38bdf8") or ("#0284c7" if is_light else "#38bdf8")
+
+        acc_c = QColor(accent_hex)
+        r = 14.0
+        rect = self.rect()
+        adj_rect = rect.adjusted(0, 0, -1, -1)
+
+        is_active = getattr(self, "_is_active", True)
+        flash_int = getattr(self, "_flash_intensity", 0.0)
+
+        if is_light:
+            bg_col = QColor(255, 255, 255, 240)
+            inactive_border = QColor(0, 0, 0, 36)
+        else:
+            bg_col = QColor(18, 26, 44, 235)
+            inactive_border = QColor(255, 255, 255, 55)
+
+        if is_active:
+            bw = 2.0 + (1.5 * flash_int)
+            if flash_int > 0.0:
+                flash_r = int(acc_c.red() + (255 - acc_c.red()) * 0.5 * flash_int)
+                flash_g = int(acc_c.green() + (255 - acc_c.green()) * 0.5 * flash_int)
+                flash_b = int(acc_c.blue() + (255 - acc_c.blue()) * 0.5 * flash_int)
+                border_color = QColor(min(255, flash_r), min(255, flash_g), min(255, flash_b))
+            else:
+                border_color = acc_c
+        else:
+            bw = 1.0
+            border_color = inactive_border
+
+        # Outer glow ring on attention flash
+        if flash_int > 0.0:
+            glow_pen = QPen(QColor(acc_c.red(), acc_c.green(), acc_c.blue(), int(160 * flash_int)), bw + 3.0)
+            painter.setPen(glow_pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(1, 1, -2, -2), r, r)
+
+        # Clip for interior
+        path = QPainterPath()
+        path.addRoundedRect(adj_rect, r, r)
+        painter.setClipPath(path)
+
+        # Backdrop
+        painter.fillRect(rect, bg_col)
+
+        # Ambient header glow
+        ambient = QRadialGradient(rect.width() * 0.40, 0, rect.width() * 0.70)
+        ambient.setColorAt(0.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 26 if is_active else 10))
+        ambient.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 0))
+        painter.fillRect(QRect(0, 0, rect.width(), min(120, rect.height())), ambient)
+
+        # Specular top edge
+        specular_rect = QRect(rect.x() + int(r), rect.y(), rect.width() - int(r * 2), 2)
+        specular_grad = QLinearGradient(specular_rect.left(), 0, specular_rect.right(), 0)
+        specular_grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+        specular_grad.setColorAt(0.2, QColor(255, 255, 255, 140 if is_light else 60))
+        specular_grad.setColorAt(0.8, QColor(255, 255, 255, 140 if is_light else 60))
+        specular_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+        painter.fillRect(specular_rect, specular_grad)
+
+        # Border
+        painter.setClipping(False)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(border_color, bw))
+        if bw > 1.0:
+            border_offset = int(bw / 2)
+            border_rect = rect.adjusted(border_offset, border_offset, -border_offset - 1, -border_offset - 1)
+        else:
+            border_rect = adj_rect
+        painter.drawRoundedRect(border_rect, r, r)
+
     def _on_accept(self):
+        if hasattr(self, "_flash_anim_timer") and self._flash_anim_timer:
+            self._flash_anim_timer.stop()
+        if hasattr(self, "_modal_guard") and self._modal_guard:
+            self._modal_guard.uninstall()
+        if self._parent_container and hasattr(self._parent_container, "unregister_child_dialog"):
+            self._parent_container.unregister_child_dialog(self)
         self.animator.animate_hide(duration=140, callback=lambda: (self.accepted.emit(), self.deleteLater()))
 
     def _on_reject(self):
+        if hasattr(self, "_flash_anim_timer") and self._flash_anim_timer:
+            self._flash_anim_timer.stop()
+        if hasattr(self, "_modal_guard") and self._modal_guard:
+            self._modal_guard.uninstall()
+        if self._parent_container and hasattr(self._parent_container, "unregister_child_dialog"):
+            self._parent_container.unregister_child_dialog(self)
         self.animator.animate_hide(duration=140, callback=lambda: (self.rejected.emit(), self.deleteLater()))
 
     def show_centered(self, animated: bool = True):
@@ -354,6 +522,14 @@ class VitreAlert(VitreSurface):
         if desktop:
             x = max(0, (desktop.width() - self.width()) // 2)
             y = max(0, (desktop.height() - self.height()) // 2)
+
+        # Install modal interaction guard on parent window
+        p_win = self.parentWidget().window() if self.parentWidget() else None
+        if p_win and p_win is not self:
+            if not hasattr(self, "_modal_guard") or self._modal_guard is None:
+                self._modal_guard = _VitreModalGuardFilter(self, p_win)
+            self._modal_guard.install()
+
         self.raise_()
         if animated:
             start_pos = QPoint(x, max(0, y - 14))

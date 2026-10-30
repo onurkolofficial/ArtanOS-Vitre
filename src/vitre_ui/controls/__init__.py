@@ -41,6 +41,7 @@ from src.vitre_ui.controls.table import VitreTableWidget
 from src.vitre_ui.controls.banner import VitreBanner
 from src.vitre_ui.controls.avatar import VitreAvatar, UserAvatar
 from src.vitre_ui.controls.logo import VitreLogo, VitreSystemLogo, ArtanSystemLogo
+from src.vitre_ui.controls.metric_graph import VitreMetricGraph, VitreSparkline
 
 __all__ = [
     "VitreAvatar",
@@ -85,4 +86,6 @@ __all__ = [
     "VitreAppGridCard",
     "VitreAppListRow",
     "VitreLetterHeader",
+    "VitreMetricGraph",
+    "VitreSparkline",
 ]

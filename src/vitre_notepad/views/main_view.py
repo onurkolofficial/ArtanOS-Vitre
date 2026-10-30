@@ -608,5 +608,6 @@ class NotepadMainView(QWidget):
             self.find_bar.set_match_status(0, 0)
 
 
-# Backward compatibility alias
 NotepadContentWidget = NotepadMainView
+
+__all__ = ["NotepadMainView", "NotepadContentWidget"]

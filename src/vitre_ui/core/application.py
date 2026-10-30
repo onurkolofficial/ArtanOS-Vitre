@@ -220,7 +220,7 @@ class VitreApplication(QObject):
         app_title: str,
         icon: str = "app",
         version: str = "1.0.0",
-        single_instance: bool = True,
+        single_instance: bool = False,
         default_settings: Optional[Dict[str, Any]] = None,
         parent: Optional[QObject] = None
     ):
@@ -231,7 +231,9 @@ class VitreApplication(QObject):
         self.app_title = app_title
         self.icon_name = icon
         self.version = version
-        self.single_instance_enabled = single_instance
+        # Settings, Store, and System Manager are strictly single-instance; others default to multi-instance
+        is_hardcoded_single = self.app_id in ("vitre-settings", "vitre-store", "vitre-sysman", "settings", "store", "sysman")
+        self.single_instance_enabled = single_instance or is_hardcoded_single
         self._default_settings = default_settings or {}
 
         self._state: LifecycleState = LifecycleState.UNINITIALIZED

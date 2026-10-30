@@ -22,14 +22,18 @@ from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect, QApplication, QFileDialog, QComboBox,
     QSlider, QSpinBox
 )
-from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, QEvent, QTimer
+from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, QEvent, QTimer, QObject
 from PySide6.QtGui import (
     QPainter, QColor, QPainterPath, QPen, QBrush, QMouseEvent,
     QCursor, QPixmap, QIcon, QFont, QFontDatabase, QLinearGradient,
     QRadialGradient
 )
 
-from src.vitre_shell.core.blur import SharedBlurProvider
+try:
+    from src.vitre_shell.core.blur import SharedBlurProvider, _get_tiled_noise_pixmap
+except Exception:
+    SharedBlurProvider = None
+    _get_tiled_noise_pixmap = None
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.selectbox import VitreSelectBox
 from src.vitre_ui.controls.button import VitreButton
@@ -105,15 +109,26 @@ class VitreDialogTitleBar(QFrame, VitreElementMixin):
     def set_title(self, title: str):
         self.title_lbl.setText(title)
 
+    def set_active(self, active: bool):
+        self._is_active = bool(active)
+        self.update_theme()
+
     def update_theme(self):
         theme = self.dialog.theme
         mode = getattr(theme, "mode", "dark") if theme else "dark"
         if hasattr(mode, "value"):
             mode = mode.value
         is_light = (mode == "light")
-        icon_col = "#0f172a" if is_light else "#ffffff"
-        text_col = "#0f172a" if is_light else "#f8fafc"
-        lead_icon_col = "#0284c7" if is_light else "#38bdf8"
+        is_active = getattr(self.dialog, "_is_active", True)
+
+        if is_light:
+            icon_col = "#0f172a" if is_active else "#64748b"
+            text_col = "#0f172a" if is_active else "#64748b"
+            lead_icon_col = "#0284c7" if is_active else "#64748b"
+        else:
+            icon_col = "#ffffff" if is_active else "#94a3b8"
+            text_col = "#f8fafc" if is_active else "#94a3b8"
+            lead_icon_col = "#38bdf8" if is_active else "#94a3b8"
 
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap(self.dialog.icon_name, lead_icon_col, 16))
         self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {text_col}; background: transparent; border: none;")
@@ -154,15 +169,35 @@ class VitreDialogTitleBar(QFrame, VitreElementMixin):
                 except Exception:
                     wh = None
 
-            # On Wayland / native compositors, use startSystemMove for top-level windows
-            if self.dialog.isWindow() and wh and hasattr(wh, "startSystemMove"):
+            # Ensure token is bound to arvit compositor before initiating move
+            token = getattr(self.dialog, "_arvit_token", None)
+            if not token and hasattr(self.dialog, "_ensure_compositor_binding"):
+                token = self.dialog._ensure_compositor_binding()
+
+            setattr(self.dialog, "_compositor_centered", True)
+            if hasattr(self.dialog, "_raise_on_compositor"):
+                self.dialog._raise_on_compositor()
+
+            # On Wayland / native compositors, use arvit BEGINMOVE or Qt startSystemMove
+            moved_by_sys = False
+            if token:
                 try:
-                    if wh.startSystemMove():
-                        self._start_sys_move_poll()
-                        event.accept()
-                        return
+                    from src.vitre_shell.core.window_move import _send
+                    if _send(f"BEGINMOVE:{token}\n", timeout=0.08) == "OK":
+                        moved_by_sys = True
                 except Exception:
                     pass
+
+            if not moved_by_sys and self.dialog.isWindow() and wh and hasattr(wh, "startSystemMove"):
+                try:
+                    moved_by_sys = bool(wh.startSystemMove())
+                except Exception:
+                    moved_by_sys = False
+
+            if moved_by_sys:
+                self._start_sys_move_poll()
+                event.accept()
+                return
 
             # Fallback to manual Qt dragging for subwindows or when startSystemMove is not available
             self._is_dragging = True
@@ -176,35 +211,91 @@ class VitreDialogTitleBar(QFrame, VitreElementMixin):
             super().mousePressEvent(event)
 
     def _start_sys_move_poll(self):
+        self._sys_move_active = True
+        self._idle_poll_count = 0
+        self._last_polled_pos = None
         if not hasattr(self, "_sys_move_timer") or self._sys_move_timer is None:
             self._sys_move_timer = QTimer(self)
-            self._sys_move_timer.setInterval(40)
+            self._sys_move_timer.setInterval(33)  # ~30 Hz dynamic blur tracking
             self._sys_move_timer.timeout.connect(self._on_sys_move_poll)
         self._sys_move_timer.start()
-
-    def _on_sys_move_poll(self):
-        if QApplication.mouseButtons() == Qt.MouseButton.NoButton:
-            if hasattr(self, "_sys_move_timer") and self._sys_move_timer:
-                self._sys_move_timer.stop()
-            self._sync_compositor_pos()
-            return
         self._sync_compositor_pos()
 
-    def _sync_compositor_pos(self):
-        title = self.dialog.windowTitle()
+    def _stop_sys_move_poll(self):
+        self._sys_move_active = False
+        if hasattr(self, "_sys_move_timer") and self._sys_move_timer and self._sys_move_timer.isActive():
+            self._sync_compositor_pos()
+            self._sys_move_timer.stop()
+
+    def _on_sys_move_poll(self):
+        if not getattr(self, "_sys_move_active", False):
+            if hasattr(self, "_sys_move_timer") and self._sys_move_timer:
+                self._sys_move_timer.stop()
+            return
+
+        new_pos = self._sync_compositor_pos()
+        if new_pos is not None:
+            if self._last_polled_pos is not None and new_pos == self._last_polled_pos:
+                self._idle_poll_count = getattr(self, "_idle_poll_count", 0) + 1
+            else:
+                self._idle_poll_count = 0
+                self._last_polled_pos = new_pos
+                self.dialog._frosted_set_backdrop_pos(new_pos)
+        else:
+            self._idle_poll_count = getattr(self, "_idle_poll_count", 0) + 1
+
+        # Check whether LeftButton is still held
         try:
-            from src.vitre_shell.core.window_move import _send
-            raw = _send("WINDOWS\n", timeout=0.04)
-            if raw and raw.startswith("["):
-                import json
-                items = json.loads(raw)
-                for it in items:
-                    if it.get("title") == title:
-                        pos = QPoint(int(it.get("x", 0)), int(it.get("y", 0)))
+            buttons = QApplication.mouseButtons()
+            left_down = bool(buttons & Qt.MouseButton.LeftButton)
+        except Exception:
+            left_down = True
+
+        # Stop if LeftButton is released and position settled for ~0.5s (15 frames),
+        # or after 150 frames (~5s) of continuous zero movement as a failsafe
+        if (not left_down and self._idle_poll_count >= 15) or self._idle_poll_count >= 150:
+            self._stop_sys_move_poll()
+
+    def _sync_compositor_pos(self) -> Optional[QPoint]:
+        # 1. Fast path: If token is already bound to arvit, query POS:<token> directly (0.01ms)
+        token = getattr(self.dialog, "_arvit_token", None)
+        if token:
+            try:
+                from src.vitre_shell.core.window_move import _send
+                raw = _send(f"POS:{token}\n", timeout=0.08)
+                if raw and "," in raw:
+                    x_str, y_str = raw.strip().split(",")
+                    pos = QPoint(int(x_str), int(y_str))
+                    self.dialog._frosted_set_backdrop_pos(pos)
+                    return pos
+            except Exception:
+                pass
+
+        # 2. Delegate to dialog's robust compositor token resolver
+        if hasattr(self.dialog, "_ensure_compositor_binding"):
+            token = self.dialog._ensure_compositor_binding()
+            if token:
+                try:
+                    from src.vitre_shell.core.window_move import _send
+                    raw = _send(f"POS:{token}\n", timeout=0.08)
+                    if raw and "," in raw:
+                        x_str, y_str = raw.strip().split(",")
+                        pos = QPoint(int(x_str), int(y_str))
                         self.dialog._frosted_set_backdrop_pos(pos)
-                        return
+                        return pos
+                except Exception:
+                    pass
+
+        # 3. Fallback: mapToGlobal for non-Wayland compositors
+        try:
+            gp = self.dialog.mapToGlobal(QPoint(0, 0))
+            if gp is not None and (gp.x() > 0 or gp.y() > 0):
+                self.dialog._frosted_set_backdrop_pos(gp)
+                return gp
         except Exception:
             pass
+
+        return None
 
     def mouseMoveEvent(self, event: QMouseEvent):
         if getattr(self, "_is_dragging", False) and (event.buttons() & Qt.MouseButton.LeftButton):
@@ -221,26 +312,136 @@ class VitreDialogTitleBar(QFrame, VitreElementMixin):
                 p = self.dialog.parentWidget()
                 new_x = max(0, min(new_pos.x(), max(0, p.width() - 100)))
                 new_y = max(32, min(new_pos.y(), max(32, p.height() - 50)))
-                self.dialog.move(new_x, new_y)
+                target_pos = QPoint(new_x, new_y)
             else:
-                self.dialog.move(new_pos)
+                target_pos = new_pos
 
-            self.dialog._backdrop_pos = self.dialog._get_global_pos()
-            self.dialog.update()
+            self.dialog.move(target_pos)
+            # Instantly update backdrop position in real time as the dialog is moved
+            self.dialog._frosted_set_backdrop_pos(self.dialog._get_global_pos(ignore_cache=True))
             event.accept()
         else:
             self._is_dragging = False
             super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        self._stop_sys_move_poll()
         if getattr(self, "_is_dragging", False):
             self._is_dragging = False
-            self.dialog._backdrop_pos = self.dialog._get_global_pos()
-            self.dialog.update()
+            self.dialog._frosted_set_backdrop_pos(self.dialog._get_global_pos(ignore_cache=True))
             event.accept()
         else:
             super().mouseReleaseEvent(event)
 
+
+
+def _is_valid_widget(widget) -> bool:
+    if widget is None:
+        return False
+    try:
+        from src.vitre_ui.core import is_widget_valid
+        return is_widget_valid(widget)
+    except Exception:
+        pass
+    try:
+        import shiboken6
+        if not shiboken6.isValid(widget):
+            return False
+    except Exception:
+        pass
+    try:
+        _ = widget.parent()
+        return True
+    except RuntimeError:
+        return False
+    except Exception:
+        return False
+
+
+class _VitreModalGuardFilter(QObject):
+    """
+    Modal interaction guard installed on the parent window while a modal VitreDialog is open.
+    Enforces:
+    1. Blocks any user interactions (clicks, keyboard focus) on the parent window until dialog closes.
+    2. Keeps the application window and dialog raised together, with the dialog strictly in front.
+    3. Triggers the 'renk titremesi' (attention flash and micro-shake) effect on the dialog when parent is clicked.
+    4. Synchronizes activation changes between parent window and dialog.
+    """
+    def __init__(self, dialog: 'VitreDialog', parent_window: QWidget):
+        super().__init__(parent_window)
+        self.dialog = dialog
+        self.parent_window = parent_window
+        self._installed_widgets = set()
+
+    def install(self):
+        if not self.parent_window or not _is_valid_widget(self.parent_window):
+            return
+        try:
+            self.parent_window.installEventFilter(self)
+            self._installed_widgets.add(self.parent_window)
+            for child in self.parent_window.findChildren(QWidget):
+                if child.isWindow() or (self.dialog and (child is self.dialog or self.dialog.isAncestorOf(child))):
+                    continue
+                child.installEventFilter(self)
+                self._installed_widgets.add(child)
+        except Exception:
+            pass
+
+    def uninstall(self):
+        for w in list(self._installed_widgets):
+            try:
+                if _is_valid_widget(w):
+                    w.removeEventFilter(self)
+            except Exception:
+                pass
+        self._installed_widgets.clear()
+
+    def eventFilter(self, watched, event):
+        if not self.dialog or not _is_valid_widget(self.dialog) or not self.dialog.isVisible():
+            return False
+
+        et = event.type()
+        if et in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick):
+            # Bring parent window and dialog to front together, with dialog strictly in front
+            try:
+                if hasattr(self.dialog, "_raise_on_compositor"):
+                    self.dialog._raise_on_compositor()
+                else:
+                    if self.parent_window and _is_valid_widget(self.parent_window):
+                        self.parent_window.raise_()
+                    self.dialog.raise_()
+                    if hasattr(self.dialog, "activateWindow"):
+                        self.dialog.activateWindow()
+                if hasattr(self.dialog, "setFocus"):
+                    self.dialog.setFocus()
+                if hasattr(self.dialog, "set_active"):
+                    self.dialog.set_active(True)
+                if hasattr(self.dialog, "trigger_attention_effect"):
+                    self.dialog.trigger_attention_effect()
+            except Exception:
+                pass
+            return True  # Block interaction on parent window!
+
+        elif et in (QEvent.Type.WindowActivate, QEvent.Type.ActivationChange):
+            try:
+                # Ensure dialog stays raised above parent window upon activation
+                QTimer.singleShot(0, self._sync_on_activate)
+            except Exception:
+                pass
+
+        return False
+
+    def _sync_on_activate(self):
+        try:
+            if self.dialog and _is_valid_widget(self.dialog) and self.dialog.isVisible():
+                if hasattr(self.dialog, "_raise_on_compositor"):
+                    self.dialog._raise_on_compositor()
+                else:
+                    self.dialog.raise_()
+                if hasattr(self.dialog, "update_parent_focus_sync"):
+                    self.dialog.update_parent_focus_sync()
+        except Exception:
+            pass
 
 
 class VitreDialog(QDialog, VitreElementMixin):
@@ -309,6 +510,11 @@ class VitreDialog(QDialog, VitreElementMixin):
         self.icon_name = icon_name
         self._is_modal = modal
         self._is_active = True
+        self._flash_intensity = 0.0
+        self._flash_animating = False
+        self._flash_anim_timer = None
+        self._flash_orig_pos = None
+        self._modal_guard: Optional[_VitreModalGuardFilter] = None
         self._cached_preview_pixmap: Optional[QPixmap] = None
         self._initial_positioned = False
         self._backdrop_pos: Optional[QPoint] = None
@@ -318,7 +524,7 @@ class VitreDialog(QDialog, VitreElementMixin):
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.setModal(modal)
 
-        # Drop shadow
+        # Drop shadow: enhanced elevation reflecting elevated glass card above window
         try:
             from src.vitre_shell.core.config import config as _cfg
             self._shadows_enabled: bool = bool(_cfg.get("theme.shadowsEnabled", True))
@@ -326,9 +532,18 @@ class VitreDialog(QDialog, VitreElementMixin):
             self._shadows_enabled: bool = True
 
         self.shadow = QGraphicsDropShadowEffect(self)
-        self.shadow.setOffset(0, 8)
-        self.shadow.setBlurRadius(28)
-        self.shadow.setColor(QColor(0, 0, 0, 100))
+        self.shadow.setOffset(0, 10)
+        self.shadow.setBlurRadius(36)
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        if hasattr(mode, "value"):
+            mode = mode.value
+        is_light = (mode == "light")
+        accent_hex = getattr(self.theme, "accent", "#0284c7" if is_light else "#38bdf8") or ("#0284c7" if is_light else "#38bdf8")
+        acc_c = QColor(accent_hex)
+        if is_light:
+            self.shadow.setColor(QColor(0, 0, 0, 60))
+        else:
+            self.shadow.setColor(QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 75))
         self.shadow.setEnabled(self._shadows_enabled)
         self.setGraphicsEffect(self.shadow)
 
@@ -344,6 +559,14 @@ class VitreDialog(QDialog, VitreElementMixin):
             bus.subscribe("shadows_changed", self.set_shadow_enabled)
         except Exception:
             pass
+
+        # Global focus synchronization
+        app = QApplication.instance()
+        if app:
+            try:
+                app.focusWindowChanged.connect(self._on_global_focus_changed)
+            except Exception:
+                pass
 
         # Layout
         self._root_layout = VitreColumn(self)
@@ -362,21 +585,179 @@ class VitreDialog(QDialog, VitreElementMixin):
         self.content_layout.setSpacing(12)
         self._root_layout.addWidget(self.content_widget, 1)
 
-        # Auto register with parent VitreWindowContainer
-        if not self._parent_container:
-            self._parent_container = self._find_parent_container()
-        if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
-            self._parent_container.register_child_dialog(self, is_modal=modal)
+        # Auto register with parent container or host window
+        parent_host = self._parent_container or self._find_parent_container()
+        if parent_host and hasattr(parent_host, "register_child_dialog"):
+            parent_host.register_child_dialog(self, is_modal=modal)
 
     def _find_parent_container(self):
-        """Finds the VitreWindowContainer hosting this dialog's parent widget."""
+        """Finds the VitreWindowContainer or VitreWindow hosting this dialog's parent widget."""
         curr = self.parentWidget()
         while curr:
             from src.vitre_shell.window_manager.container import VitreWindowContainer
-            if isinstance(curr, VitreWindowContainer):
+            if isinstance(curr, VitreWindowContainer) or hasattr(curr, "register_child_dialog"):
                 return curr
-            curr = curr.parentWidget()
+            curr = curr.parentWidget() if hasattr(curr, "parentWidget") else None
+        p_win = self.parentWidget().window() if self.parentWidget() else None
+        if p_win and hasattr(p_win, "register_child_dialog"):
+            return p_win
         return None
+
+    @property
+    def is_active(self) -> bool:
+        """Returns True if the dialog's application has active focus."""
+        return getattr(self, "_is_active", True)
+
+    def set_active(self, active: bool):
+        """
+        Synchronizes dialog focus state with the application.
+        When focused: paints active accent (blue) border.
+        When focus leaves application: paints normal subtle border.
+        """
+        active = bool(active)
+        if active == getattr(self, "_is_active", None):
+            return
+        self._is_active = active
+
+        # Update shadow elevation according to focus
+        mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        if hasattr(mode, "value"):
+            mode = mode.value
+        is_light = (mode == "light")
+        accent_hex = getattr(self.theme, "accent", "#0284c7" if is_light else "#38bdf8") or ("#0284c7" if is_light else "#38bdf8")
+        acc_c = QColor(accent_hex)
+
+        if hasattr(self, "shadow") and self.shadow:
+            if is_light:
+                self.shadow.setColor(QColor(0, 0, 0, 60 if active else 28))
+                self.shadow.setBlurRadius(36 if active else 20)
+                self.shadow.setOffset(0, 10 if active else 5)
+            else:
+                self.shadow.setColor(QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 75) if active else QColor(0, 0, 0, 120))
+                self.shadow.setBlurRadius(40 if active else 24)
+                self.shadow.setOffset(0, 10 if active else 5)
+            self.shadow.setEnabled(self._shadows_enabled)
+
+        if hasattr(self, "titlebar") and self.titlebar:
+            if hasattr(self.titlebar, "set_active"):
+                self.titlebar.set_active(active)
+            else:
+                self.titlebar.update()
+
+        self.update()
+
+    def _resolve_active_state(self) -> bool:
+        """Determines if this dialog or its application owns active focus."""
+        if self._parent_container and hasattr(self._parent_container, "is_active"):
+            return bool(self._parent_container.is_active)
+        if self.isActiveWindow():
+            return True
+        parent = self.parentWidget()
+        p_win = parent.window() if parent else None
+        if p_win:
+            if hasattr(p_win, "is_active"):
+                return bool(p_win.is_active)
+            if hasattr(p_win, "_frosted_active"):
+                return bool(p_win._frosted_active)
+            if p_win.isActiveWindow():
+                return True
+            active_w = QApplication.activeWindow()
+            if active_w is self or active_w is p_win:
+                return True
+            if hasattr(p_win, "_child_dialogs") and active_w in p_win._child_dialogs:
+                return True
+        return False
+
+    def update_parent_focus_sync(self):
+        """Synchronizes dialog active border state with parent/application focus."""
+        is_active = self._resolve_active_state()
+        self.set_active(is_active)
+
+    def _raise_on_compositor(self):
+        """Raises this dialog above parent windows on the Wayland compositor."""
+        token = getattr(self, "_arvit_token", None)
+        if not token and hasattr(self, "_ensure_compositor_binding"):
+            token = self._ensure_compositor_binding()
+        if token:
+            try:
+                from src.vitre_shell.core.window_move import _send
+                _send(f"FOCUS:{token}\n", timeout=0.08)
+            except Exception:
+                pass
+        self.raise_()
+        if hasattr(self, "activateWindow"):
+            self.activateWindow()
+        if hasattr(self, "setFocus"):
+            self.setFocus()
+
+    def center_on_screen(self):
+        """Positions the dialog in the center of its screen and updates the compositor and frosted glass backdrop."""
+        screen = self.screen() or QApplication.primaryScreen()
+        sg = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+        cx = max(sg.left() + 10, min(sg.x() + (sg.width() - self.width()) // 2, sg.right() - self.width() - 10))
+        cy = max(sg.top() + 30, min(sg.y() + (sg.height() - self.height()) // 2, sg.bottom() - self.height() - 10))
+        self.move(cx, cy)
+        self._frosted_set_backdrop_pos(QPoint(cx, cy))
+        tok = getattr(self, "_arvit_token", None)
+        if tok:
+            try:
+                from src.vitre_shell.core.window_move import _send
+                _send(f"SETPOS:{tok}:{cx}:{cy}\n", timeout=0.08)
+                _send(f"FOCUS:{tok}\n", timeout=0.08)
+            except Exception:
+                pass
+
+    def trigger_attention_effect(self):
+        """
+        Triggers the 'renk titremesi' (attention neon flash pulse and micro-shake)
+        effect when the user attempts to interact with the blocked parent window.
+        """
+        try:
+            self._raise_on_compositor()
+            self.set_active(True)
+        except Exception:
+            pass
+
+        if not hasattr(self, "_flash_anim_timer") or self._flash_anim_timer is None:
+            self._flash_anim_timer = QTimer(self)
+            self._flash_anim_timer.setInterval(16)  # ~60 FPS
+            self._flash_anim_timer.timeout.connect(self._step_attention_animation)
+
+        # Record clean original position for shake oscillation
+        if not getattr(self, "_flash_animating", False):
+            self._flash_orig_pos = self.pos()
+
+        self._flash_animating = True
+        self._flash_step = 0
+        self._flash_total_steps = 22  # ~350ms duration
+        self._flash_intensity = 1.0
+        self._flash_anim_timer.start()
+        self.update()
+
+    def _step_attention_animation(self):
+        self._flash_step += 1
+        if self._flash_step > self._flash_total_steps:
+            if hasattr(self, "_flash_anim_timer") and self._flash_anim_timer:
+                self._flash_anim_timer.stop()
+            self._flash_animating = False
+            self._flash_intensity = 0.0
+            if hasattr(self, "_flash_orig_pos") and self._flash_orig_pos is not None:
+                self.move(self._flash_orig_pos)
+            self.update()
+            return
+
+        t = self._flash_step / float(self._flash_total_steps)
+        import math
+        # 2 distinct bright neon pulses damped over time
+        pulse = abs(math.sin(t * math.pi * 3.0)) * (1.0 - t * 0.75)
+        self._flash_intensity = max(0.0, min(1.0, pulse))
+
+        # Smooth horizontal micro-shake: ±3.5px damped oscillation
+        shake_offset = int(round(math.sin(t * math.pi * 6.0) * (3.5 * (1.0 - t))))
+        if hasattr(self, "_flash_orig_pos") and self._flash_orig_pos is not None:
+            self.move(self._flash_orig_pos.x() + shake_offset, self._flash_orig_pos.y())
+
+        self.update()
 
     def set_title(self, title: str):
         self.setWindowTitle(title)
@@ -397,6 +778,7 @@ class VitreDialog(QDialog, VitreElementMixin):
         self.raise_()
         if hasattr(self, "activateWindow"):
             self.activateWindow()
+        self.set_active(True)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
@@ -407,24 +789,21 @@ class VitreDialog(QDialog, VitreElementMixin):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "_stop_sys_move_poll"):
+            self.titlebar._stop_sys_move_poll()
         if hasattr(self, "titlebar") and getattr(self.titlebar, "_is_dragging", False):
             self.titlebar.mouseReleaseEvent(event)
             if event.isAccepted():
                 return
         super().mouseReleaseEvent(event)
 
-    def _get_global_pos(self) -> QPoint:
-        """Computes the accurate global desktop screen position for blurred wallpaper sampling."""
-        try:
-            gp = self.mapToGlobal(QPoint(0, 0))
-            if gp is not None and (gp.x() != 0 or gp.y() != 0 or not self.parentWidget()):
-                return gp
-        except Exception:
-            pass
-
-        if getattr(self, "_backdrop_pos", None) is not None:
+    def _get_global_pos(self, ignore_cache: bool = False) -> QPoint:
+        """Computes the accurate global desktop screen position for blurred wallpaper sampling.
+        Uses the dialog's own screen coordinates, never sampling from the parent app's position."""
+        if not ignore_cache and getattr(self, "_backdrop_pos", None) is not None:
             return self._backdrop_pos
 
+        # Subwindow inside a VitreWindowContainer on the desktop surface
         if not self.isWindow() and self._parent_container:
             try:
                 cg = self._parent_container.geometry()
@@ -432,7 +811,33 @@ class VitreDialog(QDialog, VitreElementMixin):
             except Exception:
                 pass
 
-        return self.pos()
+        # Subwindow inside parent widget
+        if not self.isWindow() and self.parentWidget():
+            try:
+                gp = self.mapToGlobal(QPoint(0, 0))
+                if gp is not None and (gp.x() > 0 or gp.y() > 0):
+                    return gp
+            except Exception:
+                pass
+
+        # For top-level dialogs, mapToGlobal returns screen coordinates
+        try:
+            gp = self.mapToGlobal(QPoint(0, 0))
+            if gp is not None and (gp.x() > 0 or gp.y() > 0):
+                return gp
+        except Exception:
+            pass
+
+        pos = self.pos()
+        if pos is not None and (pos.x() > 0 or pos.y() > 0):
+            return pos
+
+        # If dialog position is (0, 0) and not yet shown, estimate center on screen
+        screen = self.screen() or QApplication.primaryScreen()
+        sg = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+        cx = sg.x() + (sg.width() - self.width()) // 2
+        cy = sg.y() + (sg.height() - self.height()) // 2
+        return QPoint(max(10, cx), max(30, cy))
 
     def _frosted_set_backdrop_pos(self, pos):
         """Updates the cached backdrop position and triggers a clean frosted glass repaint."""
@@ -445,12 +850,27 @@ class VitreDialog(QDialog, VitreElementMixin):
         if getattr(self, "_backdrop_pos", None) == qp:
             return
         self._backdrop_pos = qp
-        self.update()
+        try:
+            self.repaint()
+        except Exception:
+            self.update()
+
+    def update_backdrop_position(self, pos: Optional[QPoint] = None):
+        """Forces an immediate refresh of the backdrop position and frosted glass slice."""
+        if pos is not None:
+            self._backdrop_pos = pos if isinstance(pos, QPoint) else QPoint(int(pos[0]), int(pos[1]))
+        else:
+            self._backdrop_pos = self._get_global_pos(ignore_cache=True)
+        try:
+            self.repaint()
+        except Exception:
+            self.update()
 
     def moveEvent(self, event):
         super().moveEvent(event)
-        self._backdrop_pos = self._get_global_pos()
-        self.update()
+        if not getattr(self, "_flash_animating", False):
+            self._flash_orig_pos = self.pos()
+        self._frosted_set_backdrop_pos(self._get_global_pos(ignore_cache=True))
 
     def showEvent(self, event):
         if not getattr(self, "_initial_positioned", False):
@@ -464,45 +884,180 @@ class VitreDialog(QDialog, VitreElementMixin):
                 cx = cg.x() + (cg.width() - self.width()) // 2
                 cy = cg.y() + (cg.height() - self.height()) // 2
                 self.move(max(10, cx), max(40, cy))
+                self._backdrop_pos = QPoint(max(10, cx), max(40, cy))
             elif is_subwindow and p:
                 cx = (p.width() - self.width()) // 2
                 cy = (p.height() - self.height()) // 2
                 self.move(max(10, cx), max(40, cy))
+                try:
+                    self._backdrop_pos = p.mapToGlobal(QPoint(max(10, cx), max(40, cy)))
+                except Exception:
+                    self._backdrop_pos = QPoint(max(10, cx), max(40, cy))
             else:
-                # Top-level dialog: center relative to parent window in screen coordinates
+                # Top-level dialog: center on screen as requested
                 pw = p.window() if p else None
                 screen = self.screen() or (pw.screen() if pw and hasattr(pw, "screen") else None) or QApplication.primaryScreen()
                 sg = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
-                if pw and pw.isVisible():
-                    pg = pw.geometry()
-                    cx = pg.x() + (pg.width() - self.width()) // 2
-                    cy = pg.y() + (pg.height() - self.height()) // 2
-                else:
-                    cx = sg.x() + (sg.width() - self.width()) // 2
-                    cy = sg.y() + (sg.height() - self.height()) // 2
+                cx = sg.x() + (sg.width() - self.width()) // 2
+                cy = sg.y() + (sg.height() - self.height()) // 2
                 # Clamp within visible screen boundaries
                 cx = max(sg.left() + 10, min(cx, sg.right() - self.width() - 10))
                 cy = max(sg.top() + 30, min(cy, sg.bottom() - self.height() - 10))
                 self.move(cx, cy)
+                self._backdrop_pos = QPoint(cx, cy)
+
         super().showEvent(event)
         try:
             from src.vitre_shell.core.blur import enable_window_blur
             enable_window_blur(self, "vitre-dialog")
         except Exception:
             pass
+
         self.raise_()
         if hasattr(self, "activateWindow"):
             self.activateWindow()
-        self._frosted_set_backdrop_pos(self._get_global_pos())
+
+        # Install modal interaction guard on parent window
+        if self._is_modal:
+            p_win = self.parentWidget().window() if self.parentWidget() else None
+            if p_win and p_win is not self:
+                if not hasattr(self, "_modal_guard") or self._modal_guard is None:
+                    self._modal_guard = _VitreModalGuardFilter(self, p_win)
+                self._modal_guard.install()
+
+        # Auto register with parent container or host window
+        parent_host = self._parent_container or self._find_parent_container()
+        if parent_host and hasattr(parent_host, "register_child_dialog"):
+            parent_host.register_child_dialog(self, is_modal=self._is_modal)
+
+        self._frosted_set_backdrop_pos(self._backdrop_pos or self._get_global_pos(ignore_cache=True))
+        self.update_parent_focus_sync()
         self.update()
-        QTimer.singleShot(100, self._update_cached_pixmap)
-        if self._parent_container and hasattr(self._parent_container, "register_child_dialog"):
-            self._parent_container.register_child_dialog(self, is_modal=self._is_modal)
+        QTimer.singleShot(30, self._ensure_compositor_binding)
+        QTimer.singleShot(100, self._ensure_compositor_binding)
+        QTimer.singleShot(250, self._ensure_compositor_binding)
+        QTimer.singleShot(60, self._sync_initial_compositor_pos)
+        QTimer.singleShot(120, self._update_cached_pixmap)
+
+    def _ensure_compositor_binding(self) -> Optional[str]:
+        """Pre-binds this dialog window to an arvit compositor token so POS queries during drag are instant (0.01ms)."""
+        if getattr(self, "_arvit_token", None):
+            return self._arvit_token
+        try:
+            from src.vitre_shell.core.window_move import _send
+            raw = _send("WINDOWS\n", timeout=0.15)
+            if not raw or not raw.startswith("["):
+                return None
+
+            import json
+            items = json.loads(raw)
+            if not items:
+                return None
+
+            dw = self.width()
+            dh = self.height()
+            title = (self.windowTitle() or "").strip()
+
+            # Identify parent window dimensions to avoid false matches
+            p = self.parentWidget()
+            pw = p.window() if p else None
+            pw_w = pw.width() if pw and pw is not self else -1
+            pw_h = pw.height() if pw and pw is not self else -1
+
+            best_item = None
+            best_score = -1
+
+            for it in items:
+                it_w = int(it.get("width", 0))
+                it_h = int(it.get("height", 0))
+                it_title = (it.get("title") or "").strip()
+                it_focused = bool(it.get("focused", False))
+
+                # Do not match the parent application window
+                if pw_w > 0 and pw_h > 0 and abs(it_w - pw_w) <= 2 and abs(it_h - pw_h) <= 2:
+                    if abs(dw - pw_w) > 10 or abs(dh - pw_h) > 10:
+                        continue
+
+                score = 0
+
+                # 1. Size match: dialog geometry is unique
+                if abs(it_w - dw) <= 4 and abs(it_h - dh) <= 4:
+                    score += 60
+                elif abs(it_w - dw) <= 16 and abs(it_h - dh) <= 16:
+                    score += 30
+
+                # 2. Title match: exact or substring match
+                if title and it_title == title:
+                    score += 50
+                elif title and (title in it_title or it_title in title):
+                    score += 25
+
+                # 3. Focus match: currently focused surface
+                if it_focused:
+                    score += 20
+
+                if score > best_score:
+                    best_score = score
+                    best_item = it
+
+            if best_item and best_score >= 40:
+                win_id = best_item.get("id")
+                if win_id:
+                    import uuid
+                    new_tok = f"dlg_{uuid.uuid4().hex[:10]}"
+                    if _send(f"BIND:{new_tok}:{win_id}\n", timeout=0.08) == "OK":
+                        self._arvit_token = new_tok
+                        item_x = int(best_item.get("x", 0))
+                        item_y = int(best_item.get("y", 0))
+                        # Position in the screen center on compositor if window is at (0, 0)
+                        if not getattr(self, "_compositor_centered", False) and (item_x <= 0 and item_y <= 0):
+                            screen = self.screen() or QApplication.primaryScreen()
+                            sg = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+                            cx = max(sg.left() + 10, min(sg.x() + (sg.width() - self.width()) // 2, sg.right() - self.width() - 10))
+                            cy = max(sg.top() + 30, min(sg.y() + (sg.height() - self.height()) // 2, sg.bottom() - self.height() - 10))
+                            _send(f"SETPOS:{new_tok}:{cx}:{cy}\n", timeout=0.08)
+                            _send(f"FOCUS:{new_tok}\n", timeout=0.08)
+                            self._compositor_centered = True
+                            self.move(cx, cy)
+                            self._frosted_set_backdrop_pos(QPoint(cx, cy))
+                        else:
+                            cpos = QPoint(item_x, item_y)
+                            self._frosted_set_backdrop_pos(cpos)
+                        return new_tok
+        except Exception:
+            pass
+        return None
+
+    def _sync_initial_compositor_pos(self):
+        try:
+            if hasattr(self, "titlebar") and hasattr(self.titlebar, "_sync_compositor_pos"):
+                cpos = self.titlebar._sync_compositor_pos()
+                if cpos and (cpos.x() > 0 or cpos.y() > 0):
+                    self._frosted_set_backdrop_pos(cpos)
+        except Exception:
+            pass
 
     def hideEvent(self, event):
         super().hideEvent(event)
-        if self._parent_container and hasattr(self._parent_container, "unregister_child_dialog"):
-            self._parent_container.unregister_child_dialog(self)
+        if hasattr(self, "titlebar") and hasattr(self.titlebar, "_sys_move_timer") and self.titlebar._sys_move_timer:
+            self.titlebar._sys_move_timer.stop()
+        if hasattr(self, "_arvit_token") and self._arvit_token:
+            try:
+                from src.vitre_shell.core.window_move import _send
+                _send(f"UNBIND:{self._arvit_token}\n", timeout=0.05)
+            except Exception:
+                pass
+            self._arvit_token = None
+        self._compositor_centered = False
+        self._initial_positioned = False
+        if hasattr(self, "_flash_anim_timer") and self._flash_anim_timer:
+            self._flash_anim_timer.stop()
+            self._flash_animating = False
+        if hasattr(self, "_modal_guard") and self._modal_guard:
+            self._modal_guard.uninstall()
+        parent_host = self._parent_container or self._find_parent_container()
+        if parent_host and hasattr(parent_host, "unregister_child_dialog"):
+            parent_host.unregister_child_dialog(self)
 
     def set_shadow_enabled(self, enabled: bool):
         """Toggles dialog drop shadow on or off in response to system settings."""
@@ -530,6 +1085,11 @@ class VitreDialog(QDialog, VitreElementMixin):
         self.update()
 
     def closeEvent(self, event):
+        if hasattr(self, "_flash_anim_timer") and self._flash_anim_timer:
+            self._flash_anim_timer.stop()
+            self._flash_animating = False
+        if hasattr(self, "_modal_guard") and self._modal_guard:
+            self._modal_guard.uninstall()
         try:
             from src.vitre_ui.core.theme import VitreTheme
             VitreTheme.unsubscribe(self._on_theme_changed)
@@ -541,8 +1101,15 @@ class VitreDialog(QDialog, VitreElementMixin):
             bus.unsubscribe("shadows_changed", self.set_shadow_enabled)
         except Exception:
             pass
-        if self._parent_container and hasattr(self._parent_container, "unregister_child_dialog"):
-            self._parent_container.unregister_child_dialog(self)
+        try:
+            app = QApplication.instance()
+            if app:
+                app.focusWindowChanged.disconnect(self._on_global_focus_changed)
+        except Exception:
+            pass
+        parent_host = self._parent_container or self._find_parent_container()
+        if parent_host and hasattr(parent_host, "unregister_child_dialog"):
+            parent_host.unregister_child_dialog(self)
         super().closeEvent(event)
 
     def _update_cached_pixmap(self):
@@ -554,10 +1121,10 @@ class VitreDialog(QDialog, VitreElementMixin):
 
     def changeEvent(self, event):
         if event.type() == QEvent.Type.ActivationChange:
-            self._is_active = self.isActiveWindow()
-            if hasattr(self, "titlebar") and self.titlebar:
-                self.titlebar.update()
-            self.update()
+            self.update_parent_focus_sync()
+        elif event.type() == QEvent.Type.WindowDeactivate:
+            if hasattr(self, "titlebar") and hasattr(self.titlebar, "_stop_sys_move_poll"):
+                self.titlebar._stop_sys_move_poll()
         super().changeEvent(event)
 
     def paintEvent(self, event):
@@ -585,90 +1152,134 @@ class VitreDialog(QDialog, VitreElementMixin):
             blur_on = True
 
         accent_hex = getattr(theme, "accent", "#0284c7" if is_light else "#38bdf8") or ("#0284c7" if is_light else "#38bdf8")
+        acc_c = QColor(accent_hex)
 
         rect = self.rect()
         adj_rect = rect.adjusted(0, 0, -1, -1)
         r = 14.0
 
-        path = QPainterPath()
-        path.addRoundedRect(adj_rect, r, r)
-        painter.setClipPath(path)
+        is_active = getattr(self, "_is_active", True)
+        flash_int = getattr(self, "_flash_intensity", 0.0)
 
-        # 1. Base Acrylic Frosted Gradient (Vitre Deep Acrylic)
-        grad = QLinearGradient(0, 0, 0, rect.height())
-        if is_light:
-            grad.setColorAt(0.0, QColor(255, 255, 255, 230 if blur_on else 250))
-            grad.setColorAt(0.35, QColor(246, 249, 253, 222 if blur_on else 245))
-            grad.setColorAt(1.0, QColor(238, 243, 250, 235 if blur_on else 252))
-        else:
-            grad.setColorAt(0.0, QColor(24, 32, 53, 225 if blur_on else 250))
-            grad.setColorAt(0.35, QColor(18, 25, 42, 232 if blur_on else 252))
-            grad.setColorAt(1.0, QColor(12, 16, 27, 245 if blur_on else 255))
-        painter.fillRect(rect, grad)
-
-        # 2. Subtle Accent Ambient Glow at Top Header
-        if blur_on:
-            ambient = QRadialGradient(rect.width() * 0.35, 0, rect.width() * 0.65)
-            acc_c = QColor(accent_hex)
-            if is_light:
-                ambient.setColorAt(0.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 18))
-                ambient.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 0))
+        # Resolve active vs inactive border color and width
+        if is_active:
+            bw = 2.0 + (1.5 * flash_int)
+            if flash_int > 0.0:
+                # Interpolate border color towards luminous specular cyan/white
+                flash_r = int(acc_c.red() + (255 - acc_c.red()) * 0.5 * flash_int)
+                flash_g = int(acc_c.green() + (255 - acc_c.green()) * 0.5 * flash_int)
+                flash_b = int(acc_c.blue() + (255 - acc_c.blue()) * 0.5 * flash_int)
+                border_color = QColor(min(255, flash_r), min(255, flash_g), min(255, flash_b))
             else:
-                ambient.setColorAt(0.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 26))
-                ambient.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 0))
-            painter.fillRect(QRect(0, 0, rect.width(), min(160, rect.height())), ambient)
+                border_color = acc_c
+        else:
+            bw = 1.0
+            border_color = QColor(0, 0, 0, 24) if is_light else QColor(255, 255, 255, 36)
 
-            # 3. Monochromatic Noise Grain Texture (Tactile Frosted Glass)
+        # In dark mode: elevated acrylic tint (185 alpha) over real Gaussian blurred wallpaper
+        # In light mode: elevated acrylic tint (155 alpha) over real Gaussian blurred wallpaper
+        if is_light:
+            dialog_tint = QColor(255, 255, 255, 155 if blur_on else 252)
+        else:
+            dialog_tint = QColor(15, 23, 42, 185 if blur_on else 248)
+
+        desktop_pos = self._get_global_pos()
+
+        # Paint outer attention glow ring when flashing
+        if flash_int > 0.0:
+            glow_pen = QPen(QColor(acc_c.red(), acc_c.green(), acc_c.blue(), int(160 * flash_int)), bw + 3.0)
+            painter.setPen(glow_pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(rect.adjusted(1, 1, -2, -2), r, r)
+
+        # 1. Authentic Vitre Frosted Glass & Blur Painting (SharedBlurProvider)
+        painted_blur = False
+        if SharedBlurProvider is not None and blur_on:
             try:
-                from src.vitre_shell.core.blur import _get_tiled_noise_pixmap
-                noise_pm = _get_tiled_noise_pixmap(rect.width(), rect.height())
+                compositor_active = getattr(self, "_compositor_blur_active", False)
+                SharedBlurProvider.paint_frosted_glass(
+                    painter=painter,
+                    rect=rect,
+                    global_pos=desktop_pos,
+                    tint_color=dialog_tint,
+                    border_color=border_color,
+                    corner_radius=r,
+                    blur_enabled=blur_on,
+                    border_width=bw,
+                    compositor_blur=compositor_active,
+                )
+                painted_blur = True
             except Exception:
-                noise_pm = None
+                painted_blur = False
 
-            if noise_pm and not noise_pm.isNull():
-                old_op = painter.compositionMode()
-                if is_light:
-                    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SoftLight)
-                    painter.setOpacity(0.85)
-                else:
-                    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Overlay)
-                    painter.setOpacity(0.95)
-                painter.drawPixmap(rect, noise_pm)
-                painter.setOpacity(1.0)
-                painter.setCompositionMode(old_op)
+        if not painted_blur:
+            # Fallback when blur cache is not available
+            path = QPainterPath()
+            path.addRoundedRect(adj_rect, r, r)
+            painter.setClipPath(path)
 
-            # 4. Specular Top Edge Light Reflection (Inner Glow)
-            specular_rect = QRect(rect.x() + int(r), rect.y(), rect.width() - int(r * 2), 2)
-            specular_grad = QLinearGradient(specular_rect.left(), 0, specular_rect.right(), 0)
+            grad = QLinearGradient(0, 0, 0, rect.height())
             if is_light:
-                specular_grad.setColorAt(0.0, QColor(255, 255, 255, 0))
-                specular_grad.setColorAt(0.2, QColor(255, 255, 255, 140))
-                specular_grad.setColorAt(0.8, QColor(255, 255, 255, 140))
-                specular_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+                grad.setColorAt(0.0, QColor(255, 255, 255, 246))
+                grad.setColorAt(0.35, QColor(248, 250, 254, 238))
+                grad.setColorAt(1.0, QColor(238, 243, 250, 246))
             else:
-                specular_grad.setColorAt(0.0, QColor(255, 255, 255, 0))
-                specular_grad.setColorAt(0.2, QColor(255, 255, 255, 55))
-                specular_grad.setColorAt(0.8, QColor(255, 255, 255, 55))
-                specular_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
-            painter.fillRect(specular_rect, specular_grad)
+                grad.setColorAt(0.0, QColor(26, 36, 58, 240))
+                grad.setColorAt(0.35, QColor(18, 26, 44, 234))
+                grad.setColorAt(1.0, QColor(12, 17, 30, 245))
+            painter.fillRect(rect, grad)
 
-        # 5. Crisp Specular Glass Outline Border
-        painter.setClipping(False)
-        painter.setBrush(Qt.BrushStyle.NoBrush)
+            if _get_tiled_noise_pixmap is not None:
+                try:
+                    noise_pm = _get_tiled_noise_pixmap(rect.width(), rect.height())
+                    if noise_pm and not noise_pm.isNull():
+                        old_op = painter.compositionMode()
+                        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Overlay)
+                        painter.drawPixmap(rect, noise_pm)
+                        painter.setCompositionMode(old_op)
+                except Exception:
+                    pass
 
+            painter.setClipping(False)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(border_color, bw))
+            border_rect = rect.adjusted(int(bw / 2), int(bw / 2), -int(bw / 2) - 1, -int(bw / 2) - 1) if bw > 1.0 else adj_rect
+            painter.drawRoundedRect(border_rect, r, r)
+
+        # 2. Enhanced Inner Window Emphasis: Ambient Light Gradient (Smoothly covers full dialog)
+        ambient = QRadialGradient(rect.width() * 0.45, -20, max(rect.width(), rect.height()) * 0.85)
         if is_light:
-            border_col = QColor(accent_hex) if self._is_active else QColor(0, 0, 0, 32)
-            bw = 1.5 if self._is_active else 1.0
+            ambient.setColorAt(0.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 20 if is_active else 8))
+            ambient.setColorAt(0.35, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 6 if is_active else 2))
+            ambient.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 0))
         else:
-            border_col = QColor(accent_hex) if self._is_active else QColor(255, 255, 255, 36)
-            bw = 1.5 if self._is_active else 1.0
+            ambient.setColorAt(0.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 24 if is_active else 10))
+            ambient.setColorAt(0.35, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 8 if is_active else 3))
+            ambient.setColorAt(1.0, QColor(acc_c.red(), acc_c.green(), acc_c.blue(), 0))
+        painter.fillRect(rect, ambient)
 
-        painter.setPen(QPen(border_col, bw))
-        if bw > 1.0:
-            border_rect = QRect(adj_rect).adjusted(1, 1, -1, -1)
+        # 3. Specular Top Edge Light Reflection (Physical Beveled Glass Edge)
+        specular_rect = QRect(rect.x() + int(r), rect.y(), rect.width() - int(r * 2), 2)
+        specular_grad = QLinearGradient(specular_rect.left(), 0, specular_rect.right(), 0)
+        if is_light:
+            specular_grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+            specular_grad.setColorAt(0.2, QColor(255, 255, 255, 170))
+            specular_grad.setColorAt(0.8, QColor(255, 255, 255, 170))
+            specular_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
         else:
-            border_rect = adj_rect
-        painter.drawRoundedRect(border_rect, r, r)
+            specular_grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+            specular_grad.setColorAt(0.2, QColor(255, 255, 255, 75))
+            specular_grad.setColorAt(0.8, QColor(255, 255, 255, 75))
+            specular_grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+        painter.fillRect(specular_rect, specular_grad)
+
+        # 4. Subtle Inner Contrast Hairline
+        inner_path = QPainterPath()
+        inner_path.addRoundedRect(rect.adjusted(1, 1, -2, -2), r - 1.0, r - 1.0)
+        inner_pen = QPen(QColor(255, 255, 255, 80 if is_light else 18), 1.0)
+        painter.setPen(inner_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(inner_path)
 
 
 class VitreFileDialog(VitreDialog):
@@ -1010,13 +1621,22 @@ class VitreFileDialog(VitreDialog):
         if hasattr(mode, "value"):
             mode = mode.value
         is_light = (mode == "light")
-        bg_card = "rgba(0, 0, 0, 0.04)" if is_light else "rgba(255, 255, 255, 0.04)"
-        border_col = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.10)"
+        bg_card = "rgba(255, 255, 255, 0.65)" if is_light else "rgba(10, 16, 28, 0.55)"
+        bg_sidebar = "rgba(245, 247, 250, 0.55)" if is_light else "rgba(10, 16, 28, 0.35)"
+        border_col = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
         text_main = "#0f172a" if is_light else "#f8fafc"
+        text_muted = "#64748b" if is_light else "#94a3b8"
         accent_color = getattr(self.theme, "accent", "#0284c7" if is_light else "#38bdf8") or ("#0284c7" if is_light else "#38bdf8")
 
         style = f"""
-            QListWidget {{
+            QListWidget#filePlacesList {{
+                background: {bg_sidebar};
+                border: 1px solid {border_col};
+                border-radius: 8px;
+                color: {text_main};
+                padding: 4px;
+            }}
+            QListWidget#fileItemsList {{
                 background: {bg_card};
                 border: 1px solid {border_col};
                 border-radius: 8px;
@@ -1047,7 +1667,7 @@ class VitreFileDialog(VitreDialog):
                 border: 1.5px solid {accent_color};
             }}
             QPushButton#fileDialogUpBtn {{
-                background: {bg_card};
+                background: {bg_sidebar};
                 border: 1px solid {border_col};
                 border-radius: 8px;
                 padding: 0px;
@@ -1064,7 +1684,7 @@ class VitreFileDialog(VitreDialog):
                 background: transparent;
             }}
             QLabel#filePlacesLabel {{
-                color: {"#64748b" if is_light else "#94a3b8"};
+                color: {text_muted};
                 font-size: 11px;
                 font-weight: 700;
                 padding: 2px 6px;
@@ -1100,6 +1720,23 @@ class VitreFileDialog(VitreDialog):
         if dlg.exec() == QDialog.Accepted and dlg.selected_path:
             return (dlg.selected_path, filter_str)
         return ("", "")
+
+    @classmethod
+    def getOpenFileNames(
+        cls,
+        parent: Optional[QWidget] = None,
+        title: str = "",
+        directory: str = "",
+        filter_str: str = ""
+    ) -> Tuple[List[str], str]:
+        """Convenience method matching QFileDialog.getOpenFileNames signature."""
+        theme = getattr(parent, "theme", None)
+        if not theme and parent and hasattr(parent, "window"):
+            theme = getattr(parent.window(), "theme", None)
+        dlg = cls(parent=parent, title=title or _("Select Files"), directory=directory, filter_str=filter_str, save_mode=False, theme=theme)
+        if dlg.exec() == QDialog.Accepted and dlg.selected_path:
+            return ([dlg.selected_path], filter_str)
+        return ([], "")
 
     @classmethod
     def getSaveFileName(

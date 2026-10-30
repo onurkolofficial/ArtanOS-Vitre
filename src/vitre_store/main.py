@@ -20,6 +20,12 @@ def main():
     app.setApplicationName("Vitre Store")
     app.setOrganizationName("Artan Linux")
 
+    import os
+    from src.vitre_ui.core.application import SingleInstanceGuard
+    guard = SingleInstanceGuard("vitre-store", app)
+    if not guard.check_and_bind(sys.argv, os.getcwd()):
+        return 0
+
     try:
         from src.vitre_shell.core.config import config
         from src.vitre_shell.core.i18n import set_language
@@ -36,6 +42,20 @@ def main():
 
     win = VitreStoreWindow(start_app_id=start_app_id)
     win.show()
+
+    def _handle_incoming_store(forwarded_args, cwd):
+        if win.isMinimized():
+            win.showNormal()
+        win.show()
+        win.raise_()
+        win.activateWindow()
+        if forwarded_args and len(forwarded_args) > 0:
+            target_aid = forwarded_args[0]
+            if hasattr(win, "open_app_detail"):
+                win.open_app_detail(target_aid)
+
+    guard.message_received.connect(_handle_incoming_store)
+    app.aboutToQuit.connect(guard.close)
 
     sys.exit(app.exec())
 

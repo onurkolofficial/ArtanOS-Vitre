@@ -21,7 +21,7 @@ class VitreCalculatorApp(VitreApplication):
     """
     Native Vitre Calculator Application Lifecycle Controller.
     Features:
-    - Single-instance enforcement with IPC mode switching
+    - Multi-instance calculator support (single_instance=False)
     - State persistence (Standard vs Scientific mode, Angle unit DEG/RAD, and History panel state)
     - Automated window geometry management
     """
@@ -32,7 +32,7 @@ class VitreCalculatorApp(VitreApplication):
             app_title=_("Calculator"),
             icon="calculator",
             version="1.0.0",
-            single_instance=True,
+            single_instance=False,
             default_settings={
                 "mode": CalcMode.NORMAL,
                 "angle_mode": AngleMode.DEG,

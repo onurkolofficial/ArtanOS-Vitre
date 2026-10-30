@@ -35,7 +35,7 @@ class TestVitreClockApp(unittest.TestCase):
     def test_clock_app_instantiation(self):
         clock_app = VitreClockApp()
         self.assertEqual(clock_app.app_id, "vitre-clock")
-        self.assertTrue(clock_app.single_instance_enabled)
+        self.assertFalse(clock_app.single_instance_enabled)
         self.assertEqual(clock_app.version, "1.0.0")
 
     def test_cli_tab_parsing(self):

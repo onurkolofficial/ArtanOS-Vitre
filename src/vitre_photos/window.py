@@ -20,6 +20,7 @@ from PySide6.QtGui import QPainter, QColor, QKeySequence, QShortcut, QIcon
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui import VitreMessageBox
 from src.vitre_shell.core.blur import enable_window_blur
 from src.vitre_shell.services.cursor_service import cursor_service
 from src.vitre_ui.core.frosted import FrostedGlassMixin
@@ -416,13 +417,13 @@ class PhotosContentWidget(QWidget):
         if not self.loader.current_path:
             return
         target = self.loader.current_path
-        ret = QMessageBox.question(
+        ret = VitreMessageBox.question(
             self,
             _("Delete Image"),
             _("Are you sure you want to move '{name}' to trash?").format(name=target.name),
-            QMessageBox.Yes | QMessageBox.No
+            VitreMessageBox.Yes | VitreMessageBox.No
         )
-        if ret == QMessageBox.Yes:
+        if ret == VitreMessageBox.Yes:
             try:
                 import send2trash
                 send2trash.send2trash(str(target))
@@ -430,7 +431,7 @@ class PhotosContentWidget(QWidget):
                 try:
                     target.unlink()
                 except Exception as e:
-                    QMessageBox.warning(self, _("Error"), str(e))
+                    VitreMessageBox.warning(self, _("Error"), str(e))
                     return
             self.recent_manager.remove_recent(target)
             self.loader.rescan()
@@ -439,7 +440,7 @@ class PhotosContentWidget(QWidget):
         try:
             from src.vitre_shell.services.wallpaper_service import wallpaper_service
             wallpaper_service.set_wallpaper(str(img_path))
-            QMessageBox.information(self, _("Wallpaper"), _("Desktop wallpaper updated successfully."))
+            VitreMessageBox.information(self, _("Wallpaper"), _("Desktop wallpaper updated successfully."))
         except Exception:
             import subprocess
             try:
