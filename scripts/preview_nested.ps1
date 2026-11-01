@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Artan Linux / Vitre Desktop - WSLg Nested Canlı Geliştirme Oturumu Başlatıcı (PowerShell)
+    Artan OS / Vitre Desktop - WSLg Nested Canlı Geliştirme Oturumu Başlatıcı (PowerShell)
 .DESCRIPTION
     Windows 11 üzerinde WSL2 + WSLg kullanarak Arvit Wayland Kompozitörü ve
     Vitre Shell masaüstü ortamını (Dock, Üst Bar, Uygulamalar, Alt+Tab, Frosted Blur)
@@ -16,7 +16,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $ProjectRoot = Split-Path -Parent $ScriptDir
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  ✨ Artan Linux / Vitre Desktop - WSLg Nested Geliştirme" -ForegroundColor Cyan
+Write-Host "  ✨ Artan OS / Vitre Desktop - WSLg Nested Geliştirme" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
 # Check if WSL is available

@@ -10,15 +10,14 @@ Provides an in-window, non-modal settings and 'About' experience:
 
 from typing import Optional
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame
-)
+from PySide6.QtWidgets import QWidget, QScrollArea
 from PySide6.QtGui import QFont
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
     VitreCard, VitreButton, VitreSegmentedControl, VitreTheme, VitrePalette,
-    SvgIconHelper, Colors, AppSettings, VitreApplication, apply_vitre_scrollbar_style
+    SvgIconHelper, Colors, AppSettings, VitreApplication, apply_vitre_scrollbar_style,
+    VitreLayout, VitreText
 )
 
 
@@ -34,7 +33,7 @@ class ClockSettingsView(QWidget):
     clock_view_mode_changed = Signal(str) # "both", "analog", "digital"
 
     APP_ID = "vitre-clock"
-    APP_VERSION = "1.1.0"
+    APP_VERSION = "1.0.0.202611"
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -68,17 +67,13 @@ class ClockSettingsView(QWidget):
             self.apply_palette(palette)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(10, 8, 10, 10)
-        root_layout.setSpacing(8)
+        root_layout = VitreLayout.vertical(self, spacing=8, margins=(10, 8, 10, 10))
 
         # ---------------------------------------------------------------------
         # 1. Top Navigation Bar (Back Button + Title)
         # ---------------------------------------------------------------------
         self.header_bar = QWidget(self)
-        header_layout = QHBoxLayout(self.header_bar)
-        header_layout.setContentsMargins(2, 2, 2, 2)
-        header_layout.setSpacing(10)
+        header_layout = VitreLayout.horizontal(self.header_bar, spacing=10, margins=(2, 2, 2, 2))
 
         self.btn_back = VitreButton(self.header_bar, variant="secondary", size="sm")
         self.btn_back.setText(_("Geri"))
@@ -88,7 +83,7 @@ class ClockSettingsView(QWidget):
         self.btn_back.clicked.connect(self.back_requested.emit)
         header_layout.addWidget(self.btn_back)
 
-        self.lbl_header_title = QLabel(_("Saat Ayarları"), self.header_bar)
+        self.lbl_header_title = VitreText(_("Saat Ayarları"), parent=self.header_bar, variant="primary", size="subtitle", weight="demibold")
         self.lbl_header_title.setFont(QFont("Inter", 13, QFont.Weight.DemiBold))
         header_layout.addWidget(self.lbl_header_title)
         header_layout.addStretch(1)
@@ -100,7 +95,7 @@ class ClockSettingsView(QWidget):
         # ---------------------------------------------------------------------
         self.scroll_area = QScrollArea(self)
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setFrameShape(QFrame.NoFrame)
+        self.scroll_area.setFrameShape(self.scroll_area.Shape.NoFrame)
         self.scroll_area.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll_area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -109,9 +104,7 @@ class ClockSettingsView(QWidget):
         self.scroll_content = QWidget()
         self.scroll_content.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll_content.setStyleSheet("background: transparent;")
-        content_layout = QVBoxLayout(self.scroll_content)
-        content_layout.setContentsMargins(2, 2, 2, 6)
-        content_layout.setSpacing(10)
+        content_layout = VitreLayout.vertical(self.scroll_content, spacing=10, margins=(2, 2, 2, 6))
 
         # ---------------------------------------------------------------------
         # Card 1: Appearance & Theme
@@ -119,15 +112,17 @@ class ClockSettingsView(QWidget):
         self.card_theme = VitreCard(self.scroll_content, radius=12.0)
         theme_card_lay = VitreCard.card_layout(self.card_theme, margin=12, spacing=8)
 
-        self.lbl_theme_title = QLabel(_("Görünüm ve Tema"), self.card_theme)
+        self.lbl_theme_title = VitreText(_("Görünüm ve Tema"), parent=self.card_theme, variant="primary", size="caption", weight="bold")
         self.lbl_theme_title.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         theme_card_lay.addWidget(self.lbl_theme_title)
 
-        self.lbl_theme_desc = QLabel(
+        self.lbl_theme_desc = VitreText(
             _("Uygulama temasını sistem ayarlarından bağımsız olarak belirleyin."),
-            self.card_theme
+            parent=self.card_theme,
+            variant="secondary",
+            size="caption",
+            wrap=True
         )
-        self.lbl_theme_desc.setWordWrap(True)
         theme_card_lay.addWidget(self.lbl_theme_desc)
 
         cur_theme_pref = self._settings.get("appearance.theme_override", "system")
@@ -156,12 +151,12 @@ class ClockSettingsView(QWidget):
         self.card_clock = VitreCard(self.scroll_content, radius=12.0)
         clock_card_lay = VitreCard.card_layout(self.card_clock, margin=12, spacing=8)
 
-        self.lbl_clock_title = QLabel(_("Saat Seçenekleri"), self.card_clock)
+        self.lbl_clock_title = VitreText(_("Saat Seçenekleri"), parent=self.card_clock, variant="primary", size="caption", weight="bold")
         self.lbl_clock_title.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         clock_card_lay.addWidget(self.lbl_clock_title)
 
         # Time Format Row
-        self.lbl_format_sub = QLabel(_("Saat Biçimi:"), self.card_clock)
+        self.lbl_format_sub = VitreText(_("Saat Biçimi:"), parent=self.card_clock, variant="secondary", size="caption")
         clock_card_lay.addWidget(self.lbl_format_sub)
 
         cur_format = self._settings.get("time_format", "24h")
@@ -182,7 +177,7 @@ class ClockSettingsView(QWidget):
         clock_card_lay.addWidget(self.format_switcher)
 
         # Clock View Mode Row
-        self.lbl_mode_sub = QLabel(_("Varsayılan Kadran Görünümü:"), self.card_clock)
+        self.lbl_mode_sub = VitreText(_("Varsayılan Kadran Görünümü:"), parent=self.card_clock, variant="secondary", size="caption")
         clock_card_lay.addWidget(self.lbl_mode_sub)
 
         cur_mode = self._settings.get("clock_view_mode", "both")
@@ -212,21 +207,19 @@ class ClockSettingsView(QWidget):
         about_card_lay = VitreCard.card_layout(self.card_about, margin=14, spacing=10)
 
         # Header with App Icon and Title
-        app_header_row = QHBoxLayout()
-        app_header_row.setSpacing(12)
+        app_header_row = VitreLayout.horizontal(spacing=12)
 
-        self.lbl_app_icon = QLabel(self.card_about)
+        self.lbl_app_icon = VitreText("", parent=self.card_about)
         self.lbl_app_icon.setFixedSize(44, 44)
         self.lbl_app_icon.setAlignment(Qt.AlignCenter)
         app_header_row.addWidget(self.lbl_app_icon)
 
-        app_title_col = QVBoxLayout()
-        app_title_col.setSpacing(2)
-        self.lbl_app_name = QLabel(_("Saat"), self.card_about)
+        app_title_col = VitreLayout.vertical(spacing=2)
+        self.lbl_app_name = VitreText(_("Saat"), parent=self.card_about, variant="primary", size="subtitle", weight="bold")
         self.lbl_app_name.setFont(QFont("Inter", 13, QFont.Weight.Bold))
         app_title_col.addWidget(self.lbl_app_name)
 
-        self.lbl_app_version = QLabel(f"v{self.APP_VERSION} · Vitre Edition", self.card_about)
+        self.lbl_app_version = VitreText(f"v{self.APP_VERSION} · Vitre Edition", parent=self.card_about, variant="secondary", size="small")
         self.lbl_app_version.setFont(QFont("Inter", 9))
         app_title_col.addWidget(self.lbl_app_version)
         app_header_row.addLayout(app_title_col)
@@ -234,19 +227,21 @@ class ClockSettingsView(QWidget):
 
         about_card_lay.addLayout(app_header_row)
 
-        self.lbl_about_desc = QLabel(
+        self.lbl_about_desc = VitreText(
             _("ArtanOS Vitre için hassas dünya saatleri, alarmlar, "
               "tur zamanlayıcılı kronometre ve geri sayım sayacı sunan modern saat uygulaması."),
-            self.card_about
+            parent=self.card_about,
+            variant="secondary",
+            size="caption",
+            wrap=True
         )
-        self.lbl_about_desc.setWordWrap(True)
         about_card_lay.addWidget(self.lbl_about_desc)
 
         # Meta rows
-        self.lbl_about_dev = QLabel("Geliştirici: ArtanOS Team", self.card_about)
+        self.lbl_about_dev = VitreText("Geliştirici: ArtanOS Team", parent=self.card_about, variant="secondary", size="caption")
         about_card_lay.addWidget(self.lbl_about_dev)
 
-        self.lbl_about_license = QLabel("Lisans: GNU GPL-3.0", self.card_about)
+        self.lbl_about_license = VitreText("Lisans: GNU GPL-3.0", parent=self.card_about, variant="secondary", size="caption")
         about_card_lay.addWidget(self.lbl_about_license)
 
         content_layout.addWidget(self.card_about)

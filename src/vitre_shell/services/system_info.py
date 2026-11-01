@@ -32,7 +32,7 @@ class SystemInfoService:
 
         cpu_model = "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)"
         gpu_name = "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)"
-        os_pretty = "Artan Linux 1.0.0.202610 (Vitre DE)"
+        os_pretty = "Artan Linux 1.0.0.202611 (Vitre DE)"
         base_distro = "Debian GNU/Linux 13 (Trixie)"
         developer = "Onur KOL"
         country = "Türkiye"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Artan Linux / Vitre Desktop - WSLg Nested Canlı Geliştirme Oturumu
+# Artan OS / Vitre Desktop - WSLg Nested Canlı Geliştirme Oturumu
 #
 # Windows 11 üzerinde WSL2 + WSLg kullanarak Arvit Wayland Kompozitörü ve
 # Vitre Shell ortamını (Dock, Üst Bar, Uygulamalar, Alt+Tab, Frosted Blur)
@@ -13,7 +13,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_DIR"
 
 echo "============================================================"
-echo "  Artan Linux / Vitre Desktop - WSLg Canlı Test Oturumu"
+echo "  Artan OS / Vitre Desktop - WSLg Canlı Test Oturumu"
 echo "============================================================"
 
 # 1. WSLg Runtime ve Çevre Değişkenleri

@@ -37,7 +37,7 @@ class TestVitreSysmanLifecycle(unittest.TestCase):
         sysman_app = VitreSysmanApp()
         self.assertEqual(sysman_app.app_id, "vitre-sysman")
         self.assertTrue(sysman_app.single_instance_enabled)
-        self.assertEqual(sysman_app.version, "1.0.0")
+        self.assertEqual(sysman_app.version, "1.0.0.202611")
 
     def test_cli_tab_and_interval_parsing(self):
         sysman_app = VitreSysmanApp()

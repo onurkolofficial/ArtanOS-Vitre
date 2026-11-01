@@ -8,13 +8,12 @@ quick preset pills, and custom VitreSpinBox duration selectors.
 from typing import Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel
-)
+from PySide6.QtWidgets import QWidget
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreButton, VitreSpinBox, VitreBanner, VitreTheme, VitrePalette
+    VitreButton, VitreSpinBox, VitreBanner, VitreTheme, VitrePalette,
+    VitreLayout, VitreText
 )
 from src.vitre_clock.core.constants import TIMER_PRESETS
 from src.vitre_clock.controllers.timer_controller import TimerController
@@ -56,13 +55,11 @@ class TimerViewWidget(QWidget):
         super().closeEvent(event)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 12, 14, 12)
-        root_layout.setSpacing(12)
+        root_layout = VitreLayout.vertical(self, spacing=12, margins=(14, 12, 14, 12))
         root_layout.setAlignment(Qt.AlignTop)
 
         # 1. Center Dial Gauge
-        dial_box = QHBoxLayout()
+        dial_box = VitreLayout.horizontal()
         dial_box.addStretch(1)
         self.ring_widget = TimerRingWidget(theme=self.theme, parent=self)
         dial_box.addWidget(self.ring_widget)
@@ -87,8 +84,7 @@ class TimerViewWidget(QWidget):
         root_layout.addWidget(self.finish_banner)
 
         # 3. Control Buttons Row: [Reset]  [Start/Pause]
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(12)
+        btn_row = VitreLayout.horizontal(spacing=12)
         btn_row.addStretch(1)
 
         # Reset button
@@ -109,25 +105,21 @@ class TimerViewWidget(QWidget):
 
         # 4. Setup Section: Quick Presets & Custom Picker Container
         self.setup_container = QWidget(self)
-        setup_layout = QVBoxLayout(self.setup_container)
-        setup_layout.setContentsMargins(0, 4, 0, 0)
-        setup_layout.setSpacing(8)
+        setup_layout = VitreLayout.vertical(self.setup_container, spacing=8, margins=(0, 4, 0, 0))
 
         # Quick Presets Header
-        self.lbl_presets = QLabel(_("Quick Presets"), self.setup_container)
+        self.lbl_presets = VitreText(_("Quick Presets"), parent=self.setup_container, variant="primary", size="caption", weight="bold")
         setup_layout.addWidget(self.lbl_presets)
 
         # Preset Pills Row 1 & 2
-        pills_row1 = QHBoxLayout()
-        pills_row1.setSpacing(6)
+        pills_row1 = VitreLayout.horizontal(spacing=6)
         for label, secs in TIMER_PRESETS[:4]:
             b = VitreButton(label, parent=self.setup_container, variant="secondary", size="sm")
             b.clicked.connect(lambda _, s=secs: self.controller.set_duration(s))
             pills_row1.addWidget(b)
         setup_layout.addLayout(pills_row1)
 
-        pills_row2 = QHBoxLayout()
-        pills_row2.setSpacing(6)
+        pills_row2 = VitreLayout.horizontal(spacing=6)
         for label, secs in TIMER_PRESETS[4:]:
             b = VitreButton(label, parent=self.setup_container, variant="secondary", size="sm")
             b.clicked.connect(lambda _, s=secs: self.controller.set_duration(s))
@@ -135,18 +127,15 @@ class TimerViewWidget(QWidget):
         setup_layout.addLayout(pills_row2)
 
         # Custom Time Picker
-        self.lbl_custom = QLabel(_("Custom Time"), self.setup_container)
+        self.lbl_custom = VitreText(_("Custom Time"), parent=self.setup_container, variant="primary", size="caption", weight="bold")
         setup_layout.addWidget(self.lbl_custom)
 
-        custom_row = QHBoxLayout()
-        custom_row.setSpacing(8)
+        custom_row = VitreLayout.horizontal(spacing=8)
         custom_row.addStretch(1)
 
         # Hours VitreSpinBox
-        v_h = QVBoxLayout()
-        v_h.setSpacing(2)
-        self.lbl_h = QLabel(_("Hours"), self.setup_container)
-        self.lbl_h.setStyleSheet("font-size: 10px; color: #94a3b8;")
+        v_h = VitreLayout.vertical(spacing=2)
+        self.lbl_h = VitreText(_("Hours"), parent=self.setup_container, variant="muted", size="small", align=Qt.AlignCenter)
         v_h.addWidget(self.lbl_h, 0, Qt.AlignCenter)
         self.spin_hrs = VitreSpinBox(
             parent=self.setup_container,
@@ -163,10 +152,8 @@ class TimerViewWidget(QWidget):
         custom_row.addLayout(v_h)
 
         # Minutes VitreSpinBox
-        v_m = QVBoxLayout()
-        v_m.setSpacing(2)
-        self.lbl_m = QLabel(_("Minutes"), self.setup_container)
-        self.lbl_m.setStyleSheet("font-size: 10px; color: #94a3b8;")
+        v_m = VitreLayout.vertical(spacing=2)
+        self.lbl_m = VitreText(_("Minutes"), parent=self.setup_container, variant="muted", size="small", align=Qt.AlignCenter)
         v_m.addWidget(self.lbl_m, 0, Qt.AlignCenter)
         self.spin_mins = VitreSpinBox(
             parent=self.setup_container,
@@ -183,10 +170,8 @@ class TimerViewWidget(QWidget):
         custom_row.addLayout(v_m)
 
         # Seconds VitreSpinBox
-        v_s = QVBoxLayout()
-        v_s.setSpacing(2)
-        self.lbl_s = QLabel(_("Seconds"), self.setup_container)
-        self.lbl_s.setStyleSheet("font-size: 10px; color: #94a3b8;")
+        v_s = VitreLayout.vertical(spacing=2)
+        self.lbl_s = VitreText(_("Seconds"), parent=self.setup_container, variant="muted", size="small", align=Qt.AlignCenter)
         v_s.addWidget(self.lbl_s, 0, Qt.AlignCenter)
         self.spin_secs = VitreSpinBox(
             parent=self.setup_container,

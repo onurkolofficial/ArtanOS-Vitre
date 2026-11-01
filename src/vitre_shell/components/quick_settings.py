@@ -6,8 +6,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QFrame, QSlider, QScrollArea, QApplication, QSizePolicy, QStackedWidget, QLineEdit
+    QWidget, QScrollArea, QApplication, QSizePolicy, QStackedWidget
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, Property, QEasingCurve, QPropertyAnimation
@@ -28,6 +27,11 @@ from src.vitre_ui import (
     Colors,
     SvgIconHelper,
     WidgetAnimator,
+    VitreLayout,
+    VitreCard,
+    VitreLabel,
+    VitreText,
+    VitreInput,
 )
 ToggleSwitch = VitreSwitch
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, ClickableIconLabel
@@ -71,44 +75,38 @@ class SystemTrayFlyout(VitreSurface):
         self.animator = WidgetAnimator(self)
         self.hide()
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(14, 14, 14, 14)
-        root.setSpacing(6)
+        root = VitreLayout.vertical(parent=self, spacing=6, margins=14)
 
         # Header with SVG tray icon & title
-        header_lay = QHBoxLayout()
-        header_lay.setContentsMargins(2, 2, 2, 2)
-        header_lay.setSpacing(8)
+        header_lay = VitreLayout.horizontal(spacing=8, margins=2)
 
-        self.header_icon = QLabel(self)
+        self.header_icon = VitreLabel(parent=self)
         self.header_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.header_icon.setFixedSize(16, 16)
         header_lay.addWidget(self.header_icon)
 
-        self.lbl_title = QLabel(_("System Tray"), self)
+        self.lbl_title = VitreText(_("System Tray"), parent=self)
         self.lbl_title.setStyleSheet("font-weight: 700; font-size: 13.5px; background: transparent;")
         header_lay.addWidget(self.lbl_title)
         header_lay.addStretch(1)
         root.addLayout(header_lay)
 
         # Hairline divider
-        self.divider = QFrame(self)
+        self.divider = VitreCard(parent=self)
         self.divider.setFixedHeight(1)
         root.addWidget(self.divider)
 
         # Empty state container
         self.empty_container = QWidget(self)
         self.empty_container.setStyleSheet("background: transparent;")
-        empty_lay = QVBoxLayout(self.empty_container)
-        empty_lay.setContentsMargins(0, 14, 0, 14)
+        empty_lay = VitreLayout.vertical(parent=self.empty_container, spacing=6, margins=(0, 14, 0, 14))
         empty_lay.setAlignment(Qt.AlignCenter)
-        empty_lay.setSpacing(6)
 
-        self.empty_icon = QLabel(self.empty_container)
+        self.empty_icon = VitreLabel(parent=self.empty_container)
         self.empty_icon.setAlignment(Qt.AlignCenter)
         empty_lay.addWidget(self.empty_icon)
 
-        self.empty_lbl = QLabel(_("No running applications"), self.empty_container)
+        self.empty_lbl = VitreText(_("No running applications"), parent=self.empty_container)
         self.empty_lbl.setAlignment(Qt.AlignCenter)
         self.empty_lbl.setStyleSheet("font-size: 12px; font-weight: 500; background: transparent;")
         empty_lay.addWidget(self.empty_lbl)
@@ -118,9 +116,7 @@ class SystemTrayFlyout(VitreSurface):
         self.grid_container = QWidget(self)
         self.grid_container.setObjectName("trayGridContainer")
         self.grid_container.setStyleSheet("QWidget#trayGridContainer { background: transparent; }")
-        self.grid = QGridLayout(self.grid_container)
-        self.grid.setContentsMargins(0, 6, 0, 0)
-        self.grid.setSpacing(10)
+        self.grid = VitreLayout.grid(parent=self.grid_container, spacing=10, margins=(0, 6, 0, 0))
         self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.grid_container.hide()
         root.addWidget(self.grid_container, 1)
@@ -132,13 +128,13 @@ class SystemTrayFlyout(VitreSurface):
         self.gpu_card = self.grid_container  # backward compat alias
 
         # Keep legacy attrs for external code (title/sub/icon) as hidden no-op labels
-        self.gpu_icon = QLabel(self)
+        self.gpu_icon = VitreLabel(parent=self)
         self.gpu_icon.hide()
-        self.gpu_title = QLabel(_("Graphics Driver"), self)
+        self.gpu_title = VitreText(_("Graphics Driver"), parent=self)
         self.gpu_title.hide()
-        self.gpu_sub = QLabel("", self)
+        self.gpu_sub = VitreText("", parent=self)
         self.gpu_sub.hide()
-        self.gpu_btn = QPushButton(self)
+        self.gpu_btn = VitreButton(parent=self, variant="ghost")
         self.gpu_btn.hide()
         self.gpu_btn.clicked.connect(self._open_gpu_settings)
 
@@ -508,17 +504,20 @@ class SystemTrayFlyout(VitreSurface):
         super().paintEvent(event)
 
 
-class QuickTile(QPushButton):
+class QuickTile(VitreButton):
     long_pressed = Signal()
 
     def __init__(self, icon_name: str, title: str, subtitle: str, active: bool, theme, parent=None, cols: int = 2):
-        super().__init__(parent)
         self.theme = theme
         self.icon_name = icon_name
         self.title = title
         self.subtitle = subtitle
         self.active = active
         self.cols = cols
+        self.icon_lbl = None
+        self.title_lbl = None
+        self.sub_lbl = None
+        super().__init__(text="", parent=parent, variant="ghost")
         self.setCursor(QCursor(Qt.PointingHandCursor))
 
         # Long-press detection setup (450ms hold)
@@ -529,15 +528,15 @@ class QuickTile(QPushButton):
         self._press_pos = QPoint()
         self._long_press_triggered = False
 
-        self.icon_lbl = QLabel()
+        self.icon_lbl = VitreLabel(parent=self)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
-        self.title_lbl = QLabel(title)
+        self.title_lbl = VitreText(title, parent=self)
         self.title_lbl.setObjectName("tileTitle")
         self.title_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
-        self.sub_lbl = QLabel(subtitle)
+        self.sub_lbl = VitreText(subtitle, parent=self)
         self.sub_lbl.setObjectName("tileSub")
         self.sub_lbl.setAttribute(Qt.WA_TransparentForMouseEvents, True)
 
@@ -569,9 +568,7 @@ class QuickTile(QPushButton):
             self.setMaximumWidth(16777215)
             self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
-            layout = QHBoxLayout(self)
-            layout.setContentsMargins(12, 4, 14, 4)
-            layout.setSpacing(10)
+            layout = VitreLayout.horizontal(parent=self, spacing=10, margins=(12, 4, 14, 4))
 
             self.icon_lbl.setFixedSize(22, 22)
             self.icon_lbl.setStyleSheet("background: transparent; border: none;")
@@ -595,9 +592,7 @@ class QuickTile(QPushButton):
             self.setFixedSize(112, 88)
             self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
-            layout = QVBoxLayout(self)
-            layout.setContentsMargins(4, 6, 4, 6)
-            layout.setSpacing(2)
+            layout = VitreLayout.vertical(parent=self, spacing=2, margins=(4, 6, 4, 6))
             layout.setAlignment(Qt.AlignCenter)
 
             self.icon_lbl.setFixedSize(22, 22)
@@ -629,16 +624,13 @@ class QuickTile(QPushButton):
             self.setFixedSize(170, 50)
             self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
-            layout = QHBoxLayout(self)
-            layout.setContentsMargins(10, 4, 10, 4)
-            layout.setSpacing(8)
+            layout = VitreLayout.horizontal(parent=self, spacing=8, margins=(10, 4, 10, 4))
 
             self.icon_lbl.setFixedSize(20, 20)
             self.icon_lbl.setStyleSheet("background: transparent; border: none;")
             layout.addWidget(self.icon_lbl)
 
-            txt_box = QVBoxLayout()
-            txt_box.setSpacing(1)
+            txt_box = VitreLayout.vertical(spacing=1)
             txt_box.setAlignment(Qt.AlignVCenter)
 
             self.title_lbl.setMaximumWidth(16777215)
@@ -685,6 +677,8 @@ class QuickTile(QPushButton):
 
     def apply_palette(self, pal: VitrePalette):
         self._palette = pal
+        if not hasattr(self, "active") or getattr(self, "icon_lbl", None) is None:
+            return
         self._refresh_icon()
         self._apply_style()
 
@@ -767,14 +761,10 @@ class QuickSettingsSubPage(QWidget):
         c_text = getattr(theme, "text", "#ffffff")
         c_border = getattr(theme, "border", "rgba(255, 255, 255, 0.12)")
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout = VitreLayout.vertical(parent=self, spacing=8, margins=0)
 
         # Header bar
-        header = QHBoxLayout()
-        header.setContentsMargins(4, 2, 4, 2)
-        header.setSpacing(8)
+        header = VitreLayout.horizontal(spacing=8, margins=(4, 2, 4, 2))
 
         # Back button
         self.btn_back = VitreButton(variant="ghost", size="icon", parent=self)
@@ -788,7 +778,7 @@ class QuickSettingsSubPage(QWidget):
         header.addWidget(self.btn_back)
 
         # Title
-        self.lbl_title = QLabel(title)
+        self.lbl_title = VitreText(title, parent=self)
         self.lbl_title.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
         header.addWidget(self.lbl_title)
 
@@ -814,7 +804,7 @@ class QuickSettingsSubPage(QWidget):
         layout.addLayout(header)
 
         # Divider line
-        self.div = QFrame(self)
+        self.div = VitreCard(parent=self)
         self.div.setFixedHeight(1)
         self.div.setStyleSheet(f"background: {c_border}; margin-top: 2px; margin-bottom: 2px;")
         layout.addWidget(self.div)
@@ -828,9 +818,7 @@ class QuickSettingsSubPage(QWidget):
 
         self.content_widget = QWidget()
         self.content_widget.setStyleSheet("background: transparent; QLabel { background: transparent; border: none; }")
-        self.content_layout = QVBoxLayout(self.content_widget)
-        self.content_layout.setContentsMargins(2, 4, 2, 4)
-        self.content_layout.setSpacing(8)
+        self.content_layout = VitreLayout.vertical(parent=self.content_widget, spacing=8, margins=(2, 4, 2, 4))
 
         self.scroll.setWidget(self.content_widget)
         layout.addWidget(self.scroll, 1)
@@ -882,23 +870,21 @@ class WifiSubPage(QuickSettingsSubPage):
 
         # 1. Off state view (Wi-Fi Turned Off)
         self.off_widget = QWidget()
-        off_layout = QVBoxLayout(self.off_widget)
-        off_layout.setContentsMargins(16, 28, 16, 20)
-        off_layout.setSpacing(10)
+        off_layout = VitreLayout.vertical(parent=self.off_widget, spacing=10, margins=(16, 28, 16, 20))
         off_layout.setAlignment(Qt.AlignCenter)
 
-        self.off_icon = QLabel()
+        self.off_icon = VitreLabel(parent=self.off_widget)
         self.off_icon.setAlignment(Qt.AlignCenter)
         self.off_icon.setStyleSheet("background: transparent; border: none;")
         self.off_icon.setPixmap(SvgIconHelper.pixmap("wifi_off", c_sec, 44, fixed=True))
         off_layout.addWidget(self.off_icon)
 
-        self.off_title = QLabel(_("Wi-Fi Turned Off"))
+        self.off_title = VitreText(_("Wi-Fi Turned Off"), parent=self.off_widget)
         self.off_title.setAlignment(Qt.AlignCenter)
         self.off_title.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
         off_layout.addWidget(self.off_title)
 
-        self.off_desc = QLabel(_("Search for wireless networks and connect automatically"))
+        self.off_desc = VitreText(_("Search for wireless networks and connect automatically"), parent=self.off_widget, wrap=True)
         self.off_desc.setAlignment(Qt.AlignCenter)
         self.off_desc.setWordWrap(True)
         self.off_desc.setStyleSheet(f"font-size: 12px; color: {c_sec}; background: transparent; border: none;")
@@ -908,12 +894,10 @@ class WifiSubPage(QuickSettingsSubPage):
 
         # 2. On state view (Wi-Fi Turned On)
         self.on_widget = QWidget()
-        self.on_layout = QVBoxLayout(self.on_widget)
-        self.on_layout.setContentsMargins(0, 0, 0, 0)
-        self.on_layout.setSpacing(10)
+        self.on_layout = VitreLayout.vertical(parent=self.on_widget, spacing=10, margins=0)
 
         # Connected Wi-Fi network card
-        self.connected_card = QFrame()
+        self.connected_card = VitreCard(parent=self.on_widget)
         self.connected_card.setObjectName("activeNetCard")
         self.connected_card.setStyleSheet(f"""
             QFrame#activeNetCard {{
@@ -927,32 +911,28 @@ class WifiSubPage(QuickSettingsSubPage):
                 border: none;
             }}
         """)
-        c_layout = QVBoxLayout(self.connected_card)
-        c_layout.setContentsMargins(10, 8, 10, 8)
-        c_layout.setSpacing(6)
+        c_layout = VitreLayout.vertical(parent=self.connected_card, spacing=6, margins=(10, 8, 10, 8))
 
-        c_header = QLabel(_("CONNECTED NETWORK"))
+        c_header = VitreText(_("CONNECTED NETWORK"), parent=self.connected_card)
         c_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
         c_layout.addWidget(c_header)
 
-        c_row = QHBoxLayout()
-        c_row.setSpacing(8)
-        self.active_icon = QLabel()
+        c_row = VitreLayout.horizontal(spacing=8)
+        self.active_icon = VitreLabel(parent=self.connected_card)
         self.active_icon.setStyleSheet("background: transparent; border: none;")
         self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 20, fixed=True))
         c_row.addWidget(self.active_icon)
 
-        text_box = QVBoxLayout()
-        text_box.setSpacing(2)
-        self.active_ssid_lbl = QLabel("")
+        text_box = VitreLayout.vertical(spacing=2)
+        self.active_ssid_lbl = VitreText("", parent=self.connected_card)
         self.active_ssid_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
-        self.active_sub_lbl = QLabel("")
+        self.active_sub_lbl = VitreText("", parent=self.connected_card)
         self.active_sub_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         text_box.addWidget(self.active_ssid_lbl)
         text_box.addWidget(self.active_sub_lbl)
         c_row.addLayout(text_box, 1)
 
-        self.btn_disconnect = QPushButton(_("Disconnect"))
+        self.btn_disconnect = VitreButton(_("Disconnect"), parent=self.connected_card, variant="ghost")
         self.btn_disconnect.setCursor(Qt.PointingHandCursor)
         self.btn_disconnect.setStyleSheet(f"""
             QPushButton {{
@@ -976,14 +956,12 @@ class WifiSubPage(QuickSettingsSubPage):
         self.on_layout.addWidget(self.connected_card)
 
         # Available networks section
-        self.avail_header = QLabel(_("AVAILABLE NETWORKS"))
+        self.avail_header = VitreText(_("AVAILABLE NETWORKS"), parent=self.on_widget)
         self.avail_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; margin-top: 6px; background: transparent; border: none;")
         self.on_layout.addWidget(self.avail_header)
 
         self.nets_list_widget = QWidget()
-        self.nets_list_layout = QVBoxLayout(self.nets_list_widget)
-        self.nets_list_layout.setContentsMargins(0, 0, 0, 0)
-        self.nets_list_layout.setSpacing(6)
+        self.nets_list_layout = VitreLayout.vertical(parent=self.nets_list_widget, spacing=6, margins=0)
         self.on_layout.addWidget(self.nets_list_widget)
 
         self.content_layout.addWidget(self.on_widget)
@@ -992,7 +970,7 @@ class WifiSubPage(QuickSettingsSubPage):
         self.content_layout.addStretch(1)
 
         # 3. Ethernet Connection Card (Positioned at the very bottom, compact spacing)
-        self.ethernet_card = QFrame()
+        self.ethernet_card = VitreCard(parent=self)
         self.ethernet_card.setObjectName("ethernetCard")
         self.ethernet_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.ethernet_card.setStyleSheet(f"""
@@ -1006,29 +984,23 @@ class WifiSubPage(QuickSettingsSubPage):
                 border: none;
             }}
         """)
-        eth_vbox = QVBoxLayout(self.ethernet_card)
-        eth_vbox.setContentsMargins(10, 8, 10, 8)
-        eth_vbox.setSpacing(2)  # Metin ile ethernet bilgisi arasındaki boşluk minimuma indirildi
+        eth_vbox = VitreLayout.vertical(parent=self.ethernet_card, spacing=2, margins=(10, 8, 10, 8))  # Metin ile ethernet bilgisi arasındaki boşluk minimuma indirildi
 
-        self.eth_header = QLabel(_("WIRED CONNECTION (ETHERNET)"))
+        self.eth_header = VitreText(_("WIRED CONNECTION (ETHERNET)"), parent=self.ethernet_card)
         self.eth_header.setStyleSheet(f"font-size: 10px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
         eth_vbox.addWidget(self.eth_header)
 
-        eth_row = QHBoxLayout()
-        eth_row.setContentsMargins(0, 0, 0, 0)
-        eth_row.setSpacing(10)
+        eth_row = VitreLayout.horizontal(spacing=10, margins=0)
 
-        self.eth_icon = QLabel()
+        self.eth_icon = VitreLabel(parent=self.ethernet_card)
         self.eth_icon.setStyleSheet("background: transparent; border: none;")
         self.eth_icon.setPixmap(SvgIconHelper.pixmap("ethernet", c_acc, 20, fixed=True))
         eth_row.addWidget(self.eth_icon)
 
-        eth_textbox = QVBoxLayout()
-        eth_textbox.setContentsMargins(0, 0, 0, 0)
-        eth_textbox.setSpacing(1)
-        self.eth_title_lbl = QLabel(_("Ethernet"))
+        eth_textbox = VitreLayout.vertical(spacing=1, margins=0)
+        self.eth_title_lbl = VitreText(_("Ethernet"), parent=self.ethernet_card)
         self.eth_title_lbl.setStyleSheet(f"font-size: 12.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
-        self.eth_status_lbl = QLabel(_("Connected"))
+        self.eth_status_lbl = VitreText(_("Connected"), parent=self.ethernet_card)
         self.eth_status_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         eth_textbox.addWidget(self.eth_title_lbl)
         eth_textbox.addWidget(self.eth_status_lbl)
@@ -1112,11 +1084,11 @@ class WifiSubPage(QuickSettingsSubPage):
                 item.widget().deleteLater()
 
         if not network_service.has_wifi_hw:
-            empty_hw = QLabel(_("No Wi-Fi adapter detected."))
+            empty_hw = VitreText(_("No Wi-Fi adapter detected."), align=Qt.AlignCenter, parent=self.nets_list_widget)
             empty_hw.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 6px 4px; background: transparent; border: none;")
             self.nets_list_layout.addWidget(empty_hw)
         elif not nets:
-            empty_nets = QLabel(_("No available Wi-Fi networks found."))
+            empty_nets = VitreText(_("No available Wi-Fi networks found."), align=Qt.AlignCenter, parent=self.nets_list_widget)
             empty_nets.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 6px 4px; background: transparent; border: none;")
             self.nets_list_layout.addWidget(empty_nets)
 
@@ -1128,7 +1100,7 @@ class WifiSubPage(QuickSettingsSubPage):
             sec = net.get("security", "WPA2")
             band = net.get("band", "5 GHz")
 
-            row_card = QFrame()
+            row_card = VitreCard(parent=self.nets_list_widget)
             row_card.setObjectName("wifiRowCard")
             row_card.setStyleSheet("""
                 QFrame#wifiRowCard {
@@ -1145,26 +1117,23 @@ class WifiSubPage(QuickSettingsSubPage):
                     border: none;
                 }
             """)
-            rl = QHBoxLayout(row_card)
-            rl.setContentsMargins(10, 8, 10, 8)
-            rl.setSpacing(8)
+            rl = VitreLayout.horizontal(parent=row_card, spacing=8, margins=(10, 8, 10, 8))
 
-            icon = QLabel()
+            icon = VitreLabel(parent=row_card)
             icon.setStyleSheet("background: transparent; border: none;")
             icon.setPixmap(SvgIconHelper.pixmap("wifi", c_text, 16, fixed=True))
             rl.addWidget(icon)
 
-            info_col = QVBoxLayout()
-            info_col.setSpacing(2)
-            lbl_name = QLabel(ssid)
+            info_col = VitreLayout.vertical(spacing=2)
+            lbl_name = VitreText(ssid, parent=row_card)
             lbl_name.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
-            lbl_sub = QLabel(f"{sec} • %{signal} • {band}")
+            lbl_sub = VitreText(f"{sec} • %{signal} • {band}", parent=row_card)
             lbl_sub.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
             info_col.addWidget(lbl_name)
             info_col.addWidget(lbl_sub)
             rl.addLayout(info_col, 1)
 
-            btn_conn = QPushButton(_("Connect"))
+            btn_conn = VitreButton(_("Connect"), parent=row_card, variant="ghost")
             btn_conn.setCursor(Qt.PointingHandCursor)
             btn_conn.setStyleSheet(f"""
                 QPushButton {{
@@ -1282,23 +1251,21 @@ class BluetoothSubPage(QuickSettingsSubPage):
 
         # Off state
         self.off_widget = QWidget()
-        off_layout = QVBoxLayout(self.off_widget)
-        off_layout.setContentsMargins(16, 40, 16, 40)
-        off_layout.setSpacing(10)
+        off_layout = VitreLayout.vertical(parent=self.off_widget, spacing=10, margins=(16, 40, 16, 40))
         off_layout.setAlignment(Qt.AlignCenter)
 
-        self.off_icon = QLabel()
+        self.off_icon = VitreLabel(parent=self.off_widget)
         self.off_icon.setAlignment(Qt.AlignCenter)
         self.off_icon.setStyleSheet("background: transparent; border: none;")
         self.off_icon.setPixmap(SvgIconHelper.pixmap("bluetooth_off", c_sec, 44, fixed=True))
         off_layout.addWidget(self.off_icon)
 
-        self.off_title = QLabel(_("Bluetooth Turned Off"))
+        self.off_title = VitreText(_("Bluetooth Turned Off"), parent=self.off_widget)
         self.off_title.setAlignment(Qt.AlignCenter)
         self.off_title.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
         off_layout.addWidget(self.off_title)
 
-        self.off_desc = QLabel(_("Wireless device pairing, Bluetooth adapter and peripherals"))
+        self.off_desc = VitreText(_("Wireless device pairing, Bluetooth adapter and peripherals"), parent=self.off_widget, wrap=True)
         self.off_desc.setAlignment(Qt.AlignCenter)
         self.off_desc.setWordWrap(True)
         self.off_desc.setStyleSheet(f"font-size: 12px; color: {c_sec}; background: transparent; border: none;")
@@ -1308,30 +1275,24 @@ class BluetoothSubPage(QuickSettingsSubPage):
 
         # On state
         self.on_widget = QWidget()
-        self.on_layout = QVBoxLayout(self.on_widget)
-        self.on_layout.setContentsMargins(0, 0, 0, 0)
-        self.on_layout.setSpacing(10)
+        self.on_layout = VitreLayout.vertical(parent=self.on_widget, spacing=10, margins=0)
 
         # Paired devices header
-        self.paired_header = QLabel(_("Paired Devices"))
+        self.paired_header = VitreText(_("Paired Devices"), parent=self.on_widget)
         self.paired_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
         self.on_layout.addWidget(self.paired_header)
 
         self.paired_container = QWidget()
-        self.paired_layout = QVBoxLayout(self.paired_container)
-        self.paired_layout.setContentsMargins(0, 0, 0, 0)
-        self.paired_layout.setSpacing(6)
+        self.paired_layout = VitreLayout.vertical(parent=self.paired_container, spacing=6, margins=0)
         self.on_layout.addWidget(self.paired_container)
 
         # Discovered nearby devices header
-        self.nearby_header = QLabel(_("Discovered Nearby Devices"))
+        self.nearby_header = VitreText(_("Discovered Nearby Devices"), parent=self.on_widget)
         self.nearby_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; margin-top: 6px; background: transparent; border: none;")
         self.on_layout.addWidget(self.nearby_header)
 
         self.nearby_container = QWidget()
-        self.nearby_layout = QVBoxLayout(self.nearby_container)
-        self.nearby_layout.setContentsMargins(0, 0, 0, 0)
-        self.nearby_layout.setSpacing(6)
+        self.nearby_layout = VitreLayout.vertical(parent=self.nearby_container, spacing=6, margins=0)
         self.on_layout.addWidget(self.nearby_container)
 
         self.on_layout.addStretch(1)
@@ -1364,17 +1325,17 @@ class BluetoothSubPage(QuickSettingsSubPage):
                 it.widget().deleteLater()
 
         if not bluetooth_service.has_hardware:
-            empty_hw = QLabel(_("No Bluetooth adapter detected."))
+            empty_hw = VitreText(_("No Bluetooth adapter detected."), align=Qt.AlignCenter, parent=self.on_widget)
             empty_hw.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
             self.paired_layout.addWidget(empty_hw)
-            empty_near = QLabel(_("No nearby Bluetooth devices found."))
+            empty_near = VitreText(_("No nearby Bluetooth devices found."), align=Qt.AlignCenter, parent=self.on_widget)
             empty_near.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
             self.nearby_layout.addWidget(empty_near)
             return
 
         devs = bluetooth_service.devices
         if not devs:
-            empty_lbl = QLabel(_("No paired or saved Bluetooth devices found."))
+            empty_lbl = VitreText(_("No paired or saved Bluetooth devices found."), align=Qt.AlignCenter, parent=self.paired_container)
             empty_lbl.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
             self.paired_layout.addWidget(empty_lbl)
         else:
@@ -1384,7 +1345,7 @@ class BluetoothSubPage(QuickSettingsSubPage):
 
         nearby = bluetooth_service.nearby_devices or bluetooth_service.scan_devices()
         if not nearby:
-            empty_near = QLabel(_("No nearby Bluetooth devices found."))
+            empty_near = VitreText(_("No nearby Bluetooth devices found."), align=Qt.AlignCenter, parent=self.on_widget)
             empty_near.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
             self.nearby_layout.addWidget(empty_near)
         else:
@@ -1392,7 +1353,7 @@ class BluetoothSubPage(QuickSettingsSubPage):
                 card = self._create_device_card(dev, is_paired=False)
                 self.nearby_layout.addWidget(card)
 
-    def _create_device_card(self, dev: dict, is_paired: bool) -> QFrame:
+    def _create_device_card(self, dev: dict, is_paired: bool) -> VitreCard:
         c_text = getattr(self.theme, "text", "#ffffff")
         c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
         c_acc = getattr(self.theme, "accent", "#38bdf8")
@@ -1404,7 +1365,7 @@ class BluetoothSubPage(QuickSettingsSubPage):
         is_conn = dev.get("connected", False)
         bat = dev.get("battery", None)
 
-        card = QFrame()
+        card = VitreCard()
         card.setObjectName("btDevCard")
         card.setStyleSheet("""
             QFrame#btDevCard {
@@ -1421,29 +1382,26 @@ class BluetoothSubPage(QuickSettingsSubPage):
                 border: none;
             }
         """)
-        cl = QHBoxLayout(card)
-        cl.setContentsMargins(10, 8, 10, 8)
-        cl.setSpacing(8)
+        cl = VitreLayout.horizontal(parent=card, spacing=8, margins=(10, 8, 10, 8))
 
-        icon_lbl = QLabel(icon_str)
+        icon_lbl = VitreLabel(icon_str, parent=card)
         icon_lbl.setStyleSheet("font-size: 16px; background: transparent; border: none;")
         cl.addWidget(icon_lbl)
 
-        info_box = QVBoxLayout()
-        info_box.setSpacing(2)
-        lbl_name = QLabel(name)
+        info_box = VitreLayout.vertical(spacing=2)
+        lbl_name = VitreText(name, parent=card)
         lbl_name.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
 
         status_text = _("Connected") if is_conn else _("Disconnected")
         if bat is not None:
             status_text += f" • %{bat}"
-        lbl_status = QLabel(status_text)
+        lbl_status = VitreText(status_text, parent=card)
         lbl_status.setStyleSheet(f"font-size: 10.5px; color: {c_acc if is_conn else c_sec}; background: transparent; border: none;")
         info_box.addWidget(lbl_name)
         info_box.addWidget(lbl_status)
         cl.addLayout(info_box, 1)
 
-        btn_action = QPushButton(_("Disconnect") if is_conn else _("Connect"))
+        btn_action = VitreButton(_("Disconnect") if is_conn else _("Connect"), parent=card, variant="ghost")
         btn_action.setCursor(Qt.PointingHandCursor)
         if is_conn:
             btn_action.setStyleSheet(f"""
@@ -1558,7 +1516,7 @@ class HotspotSubPage(QuickSettingsSubPage):
         c_acc_hover = getattr(self.theme, "accent_start", c_acc)
 
         # 1. Status card
-        self.status_card = QFrame()
+        self.status_card = VitreCard()
         self.status_card.setObjectName("hotspotStatusCard")
         self.status_card.setStyleSheet(f"""
             QFrame#hotspotStatusCard {{
@@ -1572,40 +1530,36 @@ class HotspotSubPage(QuickSettingsSubPage):
                 border: none;
             }}
         """)
-        sc_layout = QVBoxLayout(self.status_card)
-        sc_layout.setContentsMargins(10, 8, 10, 8)
-        sc_layout.setSpacing(6)
+        sc_layout = VitreLayout.vertical(parent=self.status_card, spacing=6, margins=(10, 8, 10, 8))
 
-        sc_row = QHBoxLayout()
-        sc_row.setSpacing(8)
-        self.status_icon = QLabel()
+        sc_row = VitreLayout.horizontal(spacing=8)
+        self.status_icon = VitreLabel(parent=self.status_card)
         self.status_icon.setStyleSheet("background: transparent; border: none;")
         self.status_icon.setPixmap(SvgIconHelper.pixmap("hotspot", c_acc, 22, fixed=True))
         sc_row.addWidget(self.status_icon)
 
-        status_text_box = QVBoxLayout()
-        status_text_box.setSpacing(2)
-        self.status_title = QLabel(_("Mobile Hotspot"))
+        status_text_box = VitreLayout.vertical(spacing=2)
+        self.status_title = VitreText(_("Mobile Hotspot"), parent=self.status_card)
         self.status_title.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
-        self.status_sub = QLabel(_("Off"))
+        self.status_sub = VitreText(_("Off"), parent=self.status_card)
         self.status_sub.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         status_text_box.addWidget(self.status_title)
         status_text_box.addWidget(self.status_sub)
         sc_row.addLayout(status_text_box, 1)
 
-        self.status_badge = QLabel("● " + _("Off"))
+        self.status_badge = VitreText("● " + _("Off"), parent=self.status_card)
         self.status_badge.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_muted}; background: transparent; border: none;")
         sc_row.addWidget(self.status_badge)
         sc_layout.addLayout(sc_row)
 
-        self.device_count_lbl = QLabel(f"{_('Total Devices')}: 0  •  2.4 GHz / 5 GHz")
+        self.device_count_lbl = VitreText(f"{_('Total Devices')}: 0  •  2.4 GHz / 5 GHz", parent=self.status_card)
         self.device_count_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; padding-top: 2px; background: transparent; border: none;")
         sc_layout.addWidget(self.device_count_lbl)
 
         self.content_layout.addWidget(self.status_card)
 
         # 2. Configuration card
-        self.config_card = QFrame()
+        self.config_card = VitreCard()
         self.config_card.setObjectName("hotspotConfigCard")
         self.config_card.setStyleSheet(f"""
             QFrame#hotspotConfigCard {{
@@ -1619,20 +1573,18 @@ class HotspotSubPage(QuickSettingsSubPage):
                 border: none;
             }}
         """)
-        cc_layout = QVBoxLayout(self.config_card)
-        cc_layout.setContentsMargins(10, 10, 10, 10)
-        cc_layout.setSpacing(8)
+        cc_layout = VitreLayout.vertical(parent=self.config_card, spacing=8, margins=10)
 
-        self.cfg_header = QLabel(_("Configure Hotspot"))
+        self.cfg_header = VitreText(_("Configure Hotspot"), parent=self.config_card)
         self.cfg_header.setStyleSheet(f"font-size: 12px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
         cc_layout.addWidget(self.cfg_header)
 
         # SSID input
-        self.lbl_ssid = QLabel(_("Hotspot Name (SSID)"))
+        self.lbl_ssid = VitreText(_("Hotspot Name (SSID)"), parent=self.config_card)
         self.lbl_ssid.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         cc_layout.addWidget(self.lbl_ssid)
 
-        self.txt_ssid = QLineEdit()
+        self.txt_ssid = VitreInput(parent=self.config_card)
         self.txt_ssid.setStyleSheet(f"""
             QLineEdit {{
                 background: rgba(0, 0, 0, 0.20);
@@ -1649,11 +1601,11 @@ class HotspotSubPage(QuickSettingsSubPage):
         cc_layout.addWidget(self.txt_ssid)
 
         # Password input
-        self.lbl_pwd = QLabel(_("Hotspot Password"))
+        self.lbl_pwd = VitreText(_("Hotspot Password"), parent=self.config_card)
         self.lbl_pwd.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         cc_layout.addWidget(self.lbl_pwd)
 
-        self.txt_pwd = QLineEdit()
+        self.txt_pwd = VitreInput(parent=self.config_card, password=True)
         self.txt_pwd.setStyleSheet(f"""
             QLineEdit {{
                 background: rgba(0, 0, 0, 0.20);
@@ -1669,14 +1621,14 @@ class HotspotSubPage(QuickSettingsSubPage):
         """)
         cc_layout.addWidget(self.txt_pwd)
 
-        self.lbl_feedback = QLabel()
+        self.lbl_feedback = VitreText("", parent=self.config_card)
         self.lbl_feedback.setStyleSheet("font-size: 11px; color: #ef4444; background: transparent; border: none;")
         self.lbl_feedback.hide()
         cc_layout.addWidget(self.lbl_feedback)
 
-        btn_row = QHBoxLayout()
+        btn_row = VitreLayout.horizontal()
         btn_row.addStretch(1)
-        self.btn_save = QPushButton(_("Save"))
+        self.btn_save = VitreButton(_("Save"), parent=self.config_card)
         self.btn_save.setCursor(Qt.PointingHandCursor)
         self.btn_save.setStyleSheet(f"""
             QPushButton {{
@@ -1816,7 +1768,7 @@ class MirrorSubPage(QuickSettingsSubPage):
         c_acc_hover = getattr(self.theme, "accent_start", c_acc)
 
         # 1. Status card
-        self.status_card = QFrame()
+        self.status_card = VitreCard()
         self.status_card.setObjectName("mirrorStatusCard")
         self.status_card.setStyleSheet(f"""
             QFrame#mirrorStatusCard {{
@@ -1830,28 +1782,24 @@ class MirrorSubPage(QuickSettingsSubPage):
                 border: none;
             }}
         """)
-        sc_layout = QVBoxLayout(self.status_card)
-        sc_layout.setContentsMargins(10, 8, 10, 8)
-        sc_layout.setSpacing(6)
+        sc_layout = VitreLayout.vertical(parent=self.status_card, spacing=6, margins=(10, 8, 10, 8))
 
-        sc_row = QHBoxLayout()
-        sc_row.setSpacing(8)
-        self.status_icon = QLabel()
+        sc_row = VitreLayout.horizontal(spacing=8)
+        self.status_icon = VitreLabel(parent=self.status_card)
         self.status_icon.setStyleSheet("background: transparent; border: none;")
         self.status_icon.setPixmap(SvgIconHelper.pixmap("screen_mirror", c_acc, 22, fixed=True))
         sc_row.addWidget(self.status_icon)
 
-        text_box = QVBoxLayout()
-        text_box.setSpacing(2)
-        self.status_title = QLabel(_("Screen Mirroring"))
+        text_box = VitreLayout.vertical(spacing=2)
+        self.status_title = VitreText(_("Screen Mirroring"), parent=self.status_card)
         self.status_title.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
-        self.status_sub = QLabel(_("Off"))
+        self.status_sub = VitreText(_("Off"), parent=self.status_card)
         self.status_sub.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         text_box.addWidget(self.status_title)
         text_box.addWidget(self.status_sub)
         sc_row.addLayout(text_box, 1)
 
-        self.status_badge = QLabel("● " + _("Off"))
+        self.status_badge = VitreText("● " + _("Off"), parent=self.status_card)
         self.status_badge.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_muted}; background: transparent; border: none;")
         sc_row.addWidget(self.status_badge)
         sc_layout.addLayout(sc_row)
@@ -1859,7 +1807,7 @@ class MirrorSubPage(QuickSettingsSubPage):
         self.content_layout.addWidget(self.status_card)
 
         # Broadcast Stream Details card
-        self.stream_card = QFrame()
+        self.stream_card = VitreCard()
         self.stream_card.setObjectName("streamCard")
         self.stream_card.setStyleSheet(f"""
             QFrame#streamCard {{
@@ -1873,17 +1821,14 @@ class MirrorSubPage(QuickSettingsSubPage):
                 border: none;
             }}
         """)
-        stream_layout = QVBoxLayout(self.stream_card)
-        stream_layout.setContentsMargins(10, 10, 10, 10)
-        stream_layout.setSpacing(8)
+        stream_layout = VitreLayout.vertical(parent=self.stream_card, spacing=8, margins=10)
 
-        self.lbl_url_title = QLabel(_("Name broadcasted to other devices"))
+        self.lbl_url_title = VitreText(_("Name broadcasted to other devices"), parent=self.stream_card)
         self.lbl_url_title.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
         stream_layout.addWidget(self.lbl_url_title)
 
-        url_row = QHBoxLayout()
-        url_row.setSpacing(6)
-        self.txt_url = QLineEdit("http://artan-desktop.local:8080")
+        url_row = VitreLayout.horizontal(spacing=6)
+        self.txt_url = VitreInput("http://artan-desktop.local:8080", parent=self.stream_card)
         self.txt_url.setReadOnly(True)
         self.txt_url.setStyleSheet(f"""
             QLineEdit {{
@@ -1897,7 +1842,7 @@ class MirrorSubPage(QuickSettingsSubPage):
         """)
         url_row.addWidget(self.txt_url, 1)
 
-        self.btn_copy = QPushButton(_("Copy Output"))
+        self.btn_copy = VitreButton(_("Copy Output"), parent=self.stream_card, variant="ghost")
         self.btn_copy.setCursor(Qt.PointingHandCursor)
         self.btn_copy.setStyleSheet(f"""
             QPushButton {{
@@ -1916,7 +1861,7 @@ class MirrorSubPage(QuickSettingsSubPage):
         self.btn_copy.clicked.connect(self._on_copy_url)
         url_row.addWidget(self.btn_copy)
 
-        self.btn_open = QPushButton(_("Open in Browser"))
+        self.btn_open = VitreButton(_("Open in Browser"), parent=self.stream_card)
         self.btn_open.setCursor(Qt.PointingHandCursor)
         self.btn_open.setStyleSheet(f"""
             QPushButton {{
@@ -1937,14 +1882,14 @@ class MirrorSubPage(QuickSettingsSubPage):
 
         stream_layout.addLayout(url_row)
 
-        self.stream_info = QLabel("MJPEG / WebRTC • 30 FPS • 1920x1080")
+        self.stream_info = VitreText("MJPEG / WebRTC • 30 FPS • 1920x1080", parent=self.stream_card)
         self.stream_info.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
         stream_layout.addWidget(self.stream_info)
 
         self.content_layout.addWidget(self.stream_card)
 
         # Receivers card
-        self.receivers_card = QFrame()
+        self.receivers_card = VitreCard()
         self.receivers_card.setObjectName("receiversCard")
         self.receivers_card.setStyleSheet(f"""
             QFrame#receiversCard {{
@@ -1958,11 +1903,8 @@ class MirrorSubPage(QuickSettingsSubPage):
                 border: none;
             }}
         """)
-        rec_layout = QVBoxLayout(self.receivers_card)
-        rec_layout.setContentsMargins(10, 10, 10, 10)
-        rec_layout.setSpacing(6)
-
-        self.rec_header = QLabel(_("Other Devices"))
+        rec_layout = VitreLayout.vertical(parent=self.receivers_card, spacing=6, margins=10)
+        self.rec_header = VitreText(_("Other Devices"), parent=self.receivers_card)
         self.rec_header.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; background: transparent; border: none;")
         rec_layout.addWidget(self.rec_header)
 
@@ -1972,7 +1914,7 @@ class MirrorSubPage(QuickSettingsSubPage):
             ("Ofis Projeksiyon Cihazı", "Google Cast", "display"),
         ]
         for name, proto, ic in receivers:
-            r_row = QFrame()
+            r_row = VitreCard(parent=self.receivers_card)
             r_row.setObjectName("mirrorDevCard")
             r_row.setStyleSheet("""
                 QFrame#mirrorDevCard {
@@ -1988,26 +1930,24 @@ class MirrorSubPage(QuickSettingsSubPage):
                     border: none;
                 }
             """)
-            rl = QHBoxLayout(r_row)
-            rl.setContentsMargins(8, 6, 8, 6)
-            rl.setSpacing(8)
+            rl = VitreLayout.horizontal(parent=r_row, spacing=8, margins=(8, 6, 8, 6))
 
-            ricon = QLabel()
+            ricon = VitreLabel(parent=r_row)
             ricon.setStyleSheet("background: transparent; border: none;")
             ricon.setPixmap(SvgIconHelper.pixmap(ic, c_text, 16, fixed=True))
             rl.addWidget(ricon)
 
-            r_info = QVBoxLayout()
+            r_info = VitreLayout.vertical(spacing=1)
             r_info.setSpacing(1)
-            r_lbl = QLabel(name)
+            r_lbl = VitreText(name, parent=r_row)
             r_lbl.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
-            r_sub = QLabel(proto)
+            r_sub = VitreText(proto, parent=r_row)
             r_sub.setStyleSheet(f"font-size: 10px; color: {c_sec}; background: transparent; border: none;")
             r_info.addWidget(r_lbl)
             r_info.addWidget(r_sub)
             rl.addLayout(r_info, 1)
 
-            btn_cast = QPushButton(_("Connect"))
+            btn_cast = VitreButton(_("Connect"), parent=r_row, variant="ghost")
             btn_cast.setCursor(Qt.PointingHandCursor)
             btn_cast.setStyleSheet(f"""
                 QPushButton {{
@@ -2167,9 +2107,7 @@ class QuickSettingsFlyout(VitreSurface):
         self.animator = WidgetAnimator(self)
         self.hide()
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(10)
+        root = VitreLayout.vertical(parent=self, spacing=10, margins=(14, 12, 14, 12))
 
         # 1. Scroll area containing the grid of tiles
         self.scroll = QScrollArea()
@@ -2185,17 +2123,13 @@ class QuickSettingsFlyout(VitreSurface):
         self.tiles_container.setStyleSheet("QWidget#tilesContainer { background: transparent; }")
 
         # Container vertical layout: stretch at top pushes grid to the bottom (alt kısıma yaslı)
-        container_vbox = QVBoxLayout(self.tiles_container)
-        container_vbox.setContentsMargins(0, 0, 0, 0)
-        container_vbox.setSpacing(0)
+        container_vbox = VitreLayout.vertical(parent=self.tiles_container, spacing=0, margins=0)
         self.top_spacer = container_vbox.addStretch(1)
 
         self.grid_widget = QWidget()
         self.grid_widget.setObjectName("gridWidget")
         self.grid_widget.setStyleSheet("QWidget#gridWidget { background: transparent; }")
-        self.grid = QGridLayout(self.grid_widget)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setSpacing(8)
+        self.grid = VitreLayout.grid(parent=self.grid_widget, spacing=8, margins=0)
         container_vbox.addWidget(self.grid_widget, 0)
 
         self.scroll.setWidget(self.tiles_container)
@@ -2258,17 +2192,14 @@ class QuickSettingsFlyout(VitreSurface):
         self.set_columns(init_cols)
 
         # 2. Volume & Brightness Sliders Capsule (Alt kısımdaki ses ve parlaklık kaydırmalarını bir kapsül içine aldık)
-        self.sliders_capsule = QFrame()
+        self.sliders_capsule = VitreCard()
         self.sliders_capsule.setObjectName("slidersCapsule")
-        capsule_layout = QVBoxLayout(self.sliders_capsule)
-        capsule_layout.setContentsMargins(10, 8, 12, 8)
-        capsule_layout.setSpacing(4)  # Mesafeyi düşürdük
+        capsule_layout = VitreLayout.vertical(parent=self.sliders_capsule, spacing=4, margins=(10, 8, 12, 8))  # Mesafeyi düşürdük
 
         self._muted = False
 
         # Volume row
-        vol_box = QHBoxLayout()
-        vol_box.setSpacing(8)
+        vol_box = VitreLayout.horizontal(spacing=8)
         self.vol_icon = ClickableIconLabel()
         self.vol_icon.setObjectName("volMuteBtn")
         self.vol_icon.setFixedSize(26, 26)
@@ -2290,7 +2221,7 @@ class QuickSettingsFlyout(VitreSurface):
         self.vol_slider = VitreSlider(Qt.Horizontal, theme=theme)
         self.vol_slider.setRange(0, 100)
         self.vol_slider.setValue(65)
-        self.vol_label = QLabel("%65")
+        self.vol_label = VitreText("%65", parent=self.sliders_capsule)
         self.vol_label.setStyleSheet("font-weight: 600; min-width: 34px;")
         self.vol_slider.valueChanged.connect(self._on_vol_changed)
         vol_box.addWidget(self.vol_icon)
@@ -2299,9 +2230,8 @@ class QuickSettingsFlyout(VitreSurface):
         capsule_layout.addLayout(vol_box)
 
         # Brightness row
-        bright_box = QHBoxLayout()
-        bright_box.setSpacing(8)
-        self.bright_icon = QLabel()
+        bright_box = VitreLayout.horizontal(spacing=8)
+        self.bright_icon = VitreLabel(parent=self.sliders_capsule)
         self.bright_icon.setFixedSize(26, 26)
         self.bright_icon.setAlignment(Qt.AlignCenter)
         c_theme_text = getattr(theme, "text_primary", getattr(theme, "text", "#ffffff"))
@@ -2309,7 +2239,7 @@ class QuickSettingsFlyout(VitreSurface):
         self.bright_slider = VitreSlider(Qt.Horizontal, theme=theme)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(80)
-        self.bright_label = QLabel("%80")
+        self.bright_label = VitreText("%80", parent=self.sliders_capsule)
         self.bright_label.setStyleSheet("font-weight: 600; min-width: 34px;")
         self.bright_slider.valueChanged.connect(self._on_bright_changed)
         bright_box.addWidget(self.bright_icon)
@@ -2326,9 +2256,7 @@ class QuickSettingsFlyout(VitreSurface):
         self.main_page = QWidget()
         self.main_page.setObjectName("qsMainPage")
         self.main_page.setStyleSheet("QWidget#qsMainPage { background: transparent; }")
-        main_layout = QVBoxLayout(self.main_page)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(10)
+        main_layout = VitreLayout.vertical(parent=self.main_page, spacing=10, margins=0)
         main_layout.addWidget(self.scroll, 1)
         main_layout.addWidget(self.sliders_capsule, 0)
         self.stack.addWidget(self.main_page)
@@ -2488,9 +2416,7 @@ class QuickSettingsFlyout(VitreSurface):
         dummy.setLayout(self.grid_widget.layout())
         del dummy
 
-        self.grid = QGridLayout(self.grid_widget)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setSpacing(8)
+        self.grid = VitreLayout.grid(parent=self.grid_widget, spacing=8, margins=0)
 
         for idx, tile in enumerate(self.tiles):
             tile.set_columns(cols)

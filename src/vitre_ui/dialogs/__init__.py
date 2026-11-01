@@ -1,3 +1,8 @@
+from src.vitre_ui.dialogs.system_dialog import (
+    resolve_dialog_host,
+    VitreSystemDialog,
+    VitreSystemDialogs,
+)
 # -*- coding: utf-8 -*-
 """
 Vitre UI - Dialogs & Overlays Subsystem
@@ -13,6 +18,8 @@ from src.vitre_ui.dialogs.dialog import (
 from src.vitre_ui.dialogs.alert import VitreAlert
 from src.vitre_ui.dialogs.message_box import VitreMessageBox
 from src.vitre_ui.dialogs.prompt import VitrePromptDialog, VitreInputDialog
+from src.vitre_ui.dialogs.progress_dialog import VitreProgressDialog
+from src.vitre_ui.dialogs.password_dialog import VitrePasswordDialog
 from src.vitre_ui.dialogs.popup import VitrePopup
 from src.vitre_ui.dialogs.osd import VitreOSD, VitreLevelBar, OSD
 from src.vitre_ui.dialogs.notification import (
@@ -52,6 +59,18 @@ from src.vitre_ui.dialogs.dialog_auth import (
     VitreDeleteConfirmDialog,
     ProtectedFolderDialog,
     VitreProtectedFolderDialog,
+    AdminAuthDialog,
+    VitreAdminAuthDialog,
+    AppActionConfirmDialog,
+    VitreAppActionConfirmDialog,
+)
+from src.vitre_ui.dialogs.open_with import (
+    OpenWithDialog,
+    VitreOpenWithDialog,
+)
+from src.vitre_ui.dialogs.new_item import (
+    NewItemDialog,
+    VitreNewItemDialog,
 )
 from src.vitre_ui.dialogs.properties import (
     VitrePropertiesDialog,
@@ -61,14 +80,10 @@ from src.vitre_ui.dialogs.properties import (
 )
 
 
-def __getattr__(name):
-    if name in ("AdminAuthDialog", "AppActionConfirmDialog", "OpenWithDialog"):
-        import src.vitre_ui.dialogs.dialog_auth as _ca
-        return getattr(_ca, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 __all__ = [
+    "resolve_dialog_host",
+    "VitreSystemDialog",
+    "VitreSystemDialogs",
     "VitreDialog",
     "VitreFileDialog",
     "VitreColorDialog",
@@ -78,6 +93,8 @@ __all__ = [
     "VitreMessageBox",
     "VitrePromptDialog",
     "VitreInputDialog",
+    "VitreProgressDialog",
+    "VitrePasswordDialog",
     "VitrePopup",
     "VitreOSD",
     "VitreLevelBar",
@@ -113,8 +130,13 @@ __all__ = [
     "ProtectedFolderDialog",
     "VitreProtectedFolderDialog",
     "AdminAuthDialog",
+    "VitreAdminAuthDialog",
     "AppActionConfirmDialog",
+    "VitreAppActionConfirmDialog",
     "OpenWithDialog",
+    "VitreOpenWithDialog",
+    "NewItemDialog",
+    "VitreNewItemDialog",
     "VitrePropertiesDialog",
     "FilePropertiesDialog",
     "FolderSizeWorker",

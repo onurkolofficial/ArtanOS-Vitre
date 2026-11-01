@@ -9,15 +9,15 @@ from pathlib import Path
 from typing import Optional, List
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-    QScrollArea, QSizePolicy
+    QWidget, QScrollArea, QSizePolicy
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent, QCursor
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreCard, VitreButton, VitreBadge, VitreFileDialog, SvgIconHelper
+    VitreCard, VitreButton, VitreBadge, VitreFileDialog, SvgIconHelper,
+    VitreLayout, VitreText
 )
 from src.vitre_debinstaller.data.storage.installer_storage import deb_installer_storage
 
@@ -35,41 +35,36 @@ class DebDropZoneView(QWidget):
         self._init_ui()
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(28, 24, 28, 24)
-        root_layout.setSpacing(18)
+        root_layout = VitreLayout.vertical(self, spacing=18, margins=(28, 24, 28, 24))
         root_layout.setAlignment(Qt.AlignCenter)
 
         # -------------------------------------------------------------
         # 1. Main Drop Zone Card
         # -------------------------------------------------------------
-        self.drop_card = QFrame(self)
+        self.drop_card = VitreCard(self, radius=16.0)
         self.drop_card.setObjectName("debDropCard")
         self.drop_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.drop_card.setMinimumHeight(280)
         self.drop_card.setMaximumWidth(680)
 
-        card_layout = QVBoxLayout(self.drop_card)
+        card_layout = VitreLayout.vertical(self.drop_card, spacing=16, margins=(36, 36, 36, 36))
         card_layout.setAlignment(Qt.AlignCenter)
-        card_layout.setContentsMargins(36, 36, 36, 36)
-        card_layout.setSpacing(16)
 
         # Circular Icon Frame
-        self.icon_frame = QFrame(self.drop_card)
+        self.icon_frame = VitreCard(self.drop_card, radius=44.0)
         self.icon_frame.setFixedSize(88, 88)
         self.icon_frame.setObjectName("dropIconContainer")
-        icon_box = QVBoxLayout(self.icon_frame)
+        icon_box = VitreLayout.vertical(self.icon_frame, spacing=0, margins=(0, 0, 0, 0))
         icon_box.setAlignment(Qt.AlignCenter)
-        icon_box.setContentsMargins(0, 0, 0, 0)
 
-        self.icon_lbl = QLabel(self.icon_frame)
+        self.icon_lbl = VitreText(parent=self.icon_frame)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("package", color="#38bdf8", size=44))
         icon_box.addWidget(self.icon_lbl)
         card_layout.addWidget(self.icon_frame, 0, Qt.AlignCenter)
 
         # Main Title
-        self.title_lbl = QLabel(_("Drop a .deb package here"), self.drop_card)
+        self.title_lbl = VitreText(_("Drop a .deb package here"), parent=self.drop_card, size="title", weight="bold")
         self.title_lbl.setAlignment(Qt.AlignCenter)
         self.title_lbl.setStyleSheet("""
             font-size: 20px;
@@ -80,7 +75,7 @@ class DebDropZoneView(QWidget):
         card_layout.addWidget(self.title_lbl)
 
         # Subtitle
-        self.subtitle_lbl = QLabel(_("or click the button below to browse your computer"), self.drop_card)
+        self.subtitle_lbl = VitreText(_("or click the button below to browse your computer"), parent=self.drop_card, variant="muted", size="body")
         self.subtitle_lbl.setAlignment(Qt.AlignCenter)
         self.subtitle_lbl.setStyleSheet("""
             font-size: 13px;
@@ -109,12 +104,10 @@ class DebDropZoneView(QWidget):
         # -------------------------------------------------------------
         self.recent_container = QWidget(self)
         self.recent_container.setMaximumWidth(680)
-        recent_layout = QVBoxLayout(self.recent_container)
-        recent_layout.setContentsMargins(0, 8, 0, 0)
-        recent_layout.setSpacing(8)
+        recent_layout = VitreLayout.vertical(self.recent_container, spacing=8, margins=(0, 8, 0, 0))
 
-        recent_header = QHBoxLayout()
-        self.recent_title_lbl = QLabel(_("Recent Packages"), self.recent_container)
+        recent_header = VitreLayout.horizontal()
+        self.recent_title_lbl = VitreText(_("Recent Packages"), parent=self.recent_container, variant="muted", size="caption", weight="bold")
         self.recent_title_lbl.setStyleSheet("font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase;")
         recent_header.addWidget(self.recent_title_lbl)
         recent_header.addStretch()
@@ -129,8 +122,7 @@ class DebDropZoneView(QWidget):
         recent_header.addWidget(self.clear_recent_btn)
         recent_layout.addLayout(recent_header)
 
-        self.recent_list_layout = QVBoxLayout()
-        self.recent_list_layout.setSpacing(6)
+        self.recent_list_layout = VitreLayout.vertical(spacing=6)
         recent_layout.addLayout(self.recent_list_layout)
 
         root_layout.addWidget(self.recent_container, 0, Qt.AlignCenter)
@@ -142,12 +134,12 @@ class DebDropZoneView(QWidget):
         border_color = "#38bdf8" if self._drag_over else "rgba(255, 255, 255, 0.12)"
         bg_color = "rgba(56, 189, 248, 0.08)" if self._drag_over else "rgba(15, 23, 42, 0.45)"
         self.drop_card.setStyleSheet(f"""
-            QFrame#debDropCard {{
+            #debDropCard {{
                 background: {bg_color};
                 border: 2px dashed {border_color};
                 border-radius: 16px;
             }}
-            QFrame#dropIconContainer {{
+            #dropIconContainer {{
                 background: rgba(56, 189, 248, 0.12);
                 border: 1px solid rgba(56, 189, 248, 0.25);
                 border-radius: 44px;

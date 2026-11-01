@@ -176,7 +176,28 @@ settings.setting_changed.connect(lambda key, val: print(f"Setting updated: {key}
 
 ## 5. Command-Line Interface (CLI) Parameters & Subcommands
 
-Every `VitreApplication` inherits standard flags (`--help`, `--version`, `--theme`, `--locale`, `--debug`).
+Every `VitreApplication` supports the following standard parameters:
+- `-v`, `--version`: Prints application version.
+- `--theme <dark|light>`: Forces specific UI theme mode.
+- `--locale <code>`: Sets language code (e.g. `tr`, `en`).
+- `--debug`: Enables verbose logging output.
+- `--as-admin`, `--admin`: Launches application with elevated administrator session and badge.
 
 To define custom arguments, handle incoming CLI commands in single-instance mode, or build headless terminal commands:
 👉 See the comprehensive [CLI Parameters & Commands Guide](CLI_COMMANDS.md).
+
+---
+
+## 6. Single-Instance Management & Admin Isolation (`SingleInstanceGuard`)
+
+Applications configured with `single_instance=True` serialize multiple process invocations via local domain sockets:
+- The standard user process listens on `artan_app_<app_id>`. Secondary process launches forward arguments to the primary instance (`on_handle_arguments`).
+- **Administrator Elevation Isolation (`--as-admin` / `VITRE_ADMIN=1`)**: When launched elevated, the socket name is isolated as `artan_app_<app_id>_admin`. This ensures that an administrator instance opens a dedicated elevated window rather than forwarding to an unprivileged window.
+- In-app elevation check:
+  ```python
+  from src.vitre_shell.services.auth_service import is_running_as_admin
+
+  if is_running_as_admin():
+      # Elevated UI state and privileged file operations
+      pass
+  ```

@@ -75,7 +75,7 @@ class VitreDebInstallerApp(VitreApplication):
                 or (self._parsed_args.files[0] if getattr(self._parsed_args, "files", None) else None)
             )
             if raw_file:
-                clean_path = str(raw_file).strip()
+                clean_path = str(raw_file).strip().strip("'\"")
                 if clean_path.startswith("file://"):
                     clean_path = clean_path[7:]
                 p = Path(clean_path).resolve()

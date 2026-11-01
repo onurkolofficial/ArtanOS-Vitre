@@ -22,7 +22,8 @@ def main():
     parser = argparse.ArgumentParser(description=_("Vitre Videos - Video Player & Media Library"))
     parser.add_argument("path", nargs="?", default=None, help=_("Video file or directory to open"))
     parser.add_argument("--fullscreen", action="store_true", help=_("Start directly in fullscreen mode"))
-    args = parser.parse_args()
+    parser.add_argument("--as-admin", "--admin", dest="as_admin", action="store_true", default=False)
+    args, _extra = parser.parse_known_args()
 
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("vitre-videos")
@@ -41,7 +42,7 @@ def main():
 
     install_global_cursor_filter(app)
 
-    target_path = Path(args.path) if args.path else None
+    target_path = Path(str(args.path).strip("'\"")).resolve() if args.path else None
     win = VitreVideosWindow(initial_path=target_path)
 
     if args.fullscreen:

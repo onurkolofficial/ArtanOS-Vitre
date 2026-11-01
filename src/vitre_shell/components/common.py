@@ -7,9 +7,8 @@ from pathlib import Path
 from typing import Union, Optional, List, Dict, Any, Callable, Tuple
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLineEdit, QMenu, QToolButton, QFrame, QSlider, QScrollArea, QApplication,
-    QGraphicsOpacityEffect, QToolTip, QStackedWidget, QSizePolicy, QProgressBar
+    QWidget, QMenu, QToolButton, QScrollArea, QApplication,
+    QGraphicsOpacityEffect, QToolTip, QStackedWidget, QSizePolicy
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QPointF,
@@ -23,6 +22,7 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_shell.core.i18n import _, get_language
+from src.vitre_ui import VitreLabel
 from src.vitre_ui.core.svgicons import SvgIconHelper, HAS_SVG, get_icon_for_file
 from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
 
@@ -50,11 +50,11 @@ def _extract_drag_paths(mime: QMimeData) -> List[Path]:
     return [p for p in paths if p.exists()]
 
 
-class ClickableIconLabel(QLabel):
+class ClickableIconLabel(VitreLabel):
     clicked = Signal()
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__("", parent=parent)
         self.setCursor(Qt.PointingHandCursor)
 
     def mousePressEvent(self, event):
@@ -282,7 +282,23 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
         launcher = _get_launcher()
         if launcher and hasattr(launcher, "animate_close"):
             launcher.animate_close()
-        apps_manager.launch(exec_cmd, as_admin=True)
+        try:
+            from src.vitre_shell.services.auth_service import is_running_as_admin
+            if not is_running_as_admin():
+                from src.vitre_ui import AdminAuthDialog
+                from PySide6.QtWidgets import QDialog as _QDialog
+                win = widget.window() or widget
+                dlg = AdminAuthDialog(parent=win, action_text=_("Enter password to run as administrator"))
+                if dlg.exec() != _QDialog.Accepted or not dlg.is_authenticated():
+                    return
+        except Exception:
+            pass
+        win = widget.window()
+        bridge = getattr(win, "bridge", None)
+        if bridge and hasattr(bridge, "launch_app"):
+            bridge.launch_app(exec_cmd, as_admin=True)
+        else:
+            apps_manager.launch(exec_cmd, as_admin=True)
 
     menu.add_action(_("Open as Administrator"), _action_open_admin, icon_name="shield")
 

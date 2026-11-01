@@ -13,7 +13,7 @@ from .window import (
     create_clock_widget,
 )
 
-__version__ = "1.0.0.202610"
+__version__ = "1.0.0.202611"
 
 __all__ = [
     "VitreClockApp",

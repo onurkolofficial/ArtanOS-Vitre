@@ -239,7 +239,7 @@ class NeofetchCard(QFrame):
         self.logo_widget = ArtanPrismLogoWidget(110)
         left_col.addWidget(self.logo_widget, 0, Qt.AlignHCenter)
 
-        self.lbl_brand_name = QLabel("Artan Linux 1.0.0.202610")
+        self.lbl_brand_name = QLabel("Artan Linux 1.0.0.202611")
         self.lbl_brand_name.setWordWrap(True)
         self.lbl_brand_name.setMinimumWidth(0)
         self.lbl_brand_name.setAlignment(Qt.AlignCenter)
@@ -380,7 +380,7 @@ class NeofetchCard(QFrame):
 
         # Update spec values
         if "os" in self.spec_labels:
-            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0.0.202610 (Vitre DE)"))
+            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0.0.202611 (Vitre DE)"))
         if "developer" in self.spec_labels:
             self.spec_labels["developer"].setText(info.get("dev_developer", "Onur KOL"))
         if "country" in self.spec_labels:
@@ -571,7 +571,7 @@ class AboutView(QWidget):
         os_grid.setColumnStretch(3, 1)
         self.os_labels = {}
         os_raw = [
-            ("Operating System:", stats.get("os_name", "Artan Linux 1.0.0.202610 (Vitre DE)")),
+            ("Operating System:", stats.get("os_name", "Artan Linux 1.0.0.202611 (Vitre DE)")),
             ("Base Distribution:", stats.get("base_distro", "Debian GNU/Linux 13 (Trixie)")),
             ("Developer:", stats.get("developer", "Onur KOL")),
             ("Country:", stats.get("country", "Türkiye")),

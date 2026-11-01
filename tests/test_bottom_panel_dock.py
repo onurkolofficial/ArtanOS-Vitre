@@ -377,6 +377,81 @@ class TestBottomPanelDock(unittest.TestCase):
         self.assertGreaterEqual(slack, 14)
 
 
+    def test_dock_button_smooth_sliding_and_settle(self):
+        """Dragged dock button tracks mouse horizontally in real-time, neighbor glides smoothly, and settles cleanly on release."""
+        self.panel.resize(800, 52)
+        self.panel.show()
+        QApplication.processEvents()
+
+        container = self.panel.dock_container
+        lay = container.dock_layout
+        btn_term = self.panel._find_button("terminal")
+        btn_files = self.panel._find_button("files")
+        self.assertIsNotNone(btn_term)
+        self.assertIsNotNone(btn_files)
+
+        orig_term_pos = btn_term.pos()
+        orig_files_pos = btn_files.pos()
+        self.assertEqual(lay.indexOf(btn_term), 0)
+        self.assertEqual(lay.indexOf(btn_files), 1)
+
+        # 1. Start drag on terminal button
+        press_ev = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(20, 20), QPointF(container.mapToGlobal(QPoint(20, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn_term.mousePressEvent(press_ev)
+
+        # Move mouse partially to the right (x=45 in container, within deadband)
+        move_ev1 = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(45, 20), QPointF(container.mapToGlobal(QPoint(45, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn_term.mouseMoveEvent(move_ev1)
+
+        # Terminal button physically moved along X axis, Y stays locked
+        self.assertGreater(btn_term.pos().x(), orig_term_pos.x())
+        self.assertEqual(btn_term.pos().y(), orig_term_pos.y())
+
+        # Move mouse to slot 1 (x=75 in container)
+        move_ev2 = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(75, 20), QPointF(container.mapToGlobal(QPoint(75, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn_term.mouseMoveEvent(move_ev2)
+
+        # Coordinator must be active with animation targeting slot 0 for files button
+        coord = getattr(container, "drag_coordinator", None)
+        self.assertIsNotNone(coord)
+        self.assertTrue(coord.is_dragging())
+        self.assertEqual(coord._drag_state["target_idx"], 1)
+        self.assertIn(btn_files, coord._drag_state["anims"])
+        anim = coord._drag_state["anims"][btn_files]
+        self.assertEqual(anim.endValue().x(), orig_term_pos.x(), "Neighbor files button must animate towards slot 0")
+
+        # 3. Release mouse to commit new order
+        release_ev = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(75, 20), QPointF(container.mapToGlobal(QPoint(75, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        btn_term.mouseReleaseEvent(release_ev)
+
+        self.assertFalse(coord.is_dragging())
+        self.assertEqual(lay.indexOf(btn_files), 0, "Files should now occupy slot 0")
+        self.assertEqual(lay.indexOf(btn_term), 1, "Terminal should now occupy slot 1")
+
+    def test_dock_button_drag_cancel_escape(self):
+        """Pressing Escape cancels sliding and returns all buttons to original slot positions."""
+        from PySide6.QtGui import QKeyEvent
+        container = self.panel.dock_container
+        lay = container.dock_layout
+        btn_0 = lay.itemAt(0).widget()
+        orig_p0 = btn_0.pos()
+
+        # Start sliding
+        press_ev = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(20, 20), QPointF(btn_0.mapToGlobal(QPoint(20, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn_0.mousePressEvent(press_ev)
+        move_ev = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(60, 20), QPointF(btn_0.mapToGlobal(QPoint(60, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn_0.mouseMoveEvent(move_ev)
+        self.assertTrue(getattr(btn_0, "_is_sliding", False))
+
+        # Press Escape
+        esc_ev = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+        btn_0.keyPressEvent(esc_ev)
+
+        self.assertFalse(getattr(btn_0, "_is_sliding", False))
+        self.assertFalse(getattr(container.drag_coordinator, "is_dragging", lambda: False)())
+        self.assertEqual(btn_0.pos(), orig_p0, "Button 0 should return to original slot position on Escape")
+
+
 if __name__ == "__main__":
     unittest.main()
 

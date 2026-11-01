@@ -164,6 +164,7 @@ class TestClockSettingsView(unittest.TestCase):
 
     def setUp(self):
         self.clock_view = ClockMainView()
+        self.clock_view.set_tab(TAB_CLOCK)
         self.settings = self.clock_view.view_settings
 
     def tearDown(self):

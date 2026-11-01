@@ -7,9 +7,12 @@ Displays international city time, day/night emoji, relative difference, and remo
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel
+from PySide6.QtWidgets import QWidget
 
-from src.vitre_ui import VitreCard, VitreButton, VitreTheme, VitrePalette
+from src.vitre_ui import (
+    VitreCard, VitreButton, VitreTheme, VitrePalette,
+    VitreLayout, VitreText
+)
 from src.vitre_clock.data.models.world_city import WorldCity
 
 
@@ -24,38 +27,33 @@ class WorldCityCard(VitreCard):
         super().__init__(parent=parent, hoverable=True, radius=10.0, theme=theme)
         self.setObjectName("worldCityCard")
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(10)
+        layout = VitreLayout.horizontal(self, spacing=10, margins=(12, 8, 12, 8))
 
         # 1. Left Information: City Icon, Name & Country with relative diff
-        left_box = QVBoxLayout()
-        left_box.setSpacing(2)
+        left_box = VitreLayout.vertical(spacing=2)
 
-        name_row = QHBoxLayout()
-        name_row.setSpacing(6)
-        lbl_icon = QLabel(city.icon, self)
+        name_row = VitreLayout.horizontal(spacing=6)
+        lbl_icon = VitreText(city.icon, parent=self)
         lbl_icon.setStyleSheet("font-size: 14px; background: transparent;")
         name_row.addWidget(lbl_icon)
 
-        self.lbl_name = QLabel(city.name, self)
+        self.lbl_name = VitreText(city.name, parent=self)
         name_row.addWidget(self.lbl_name)
         name_row.addStretch(1)
         left_box.addLayout(name_row)
 
-        self.lbl_sub = QLabel(f"{city.country}  ·  {city.get_diff_str()}", self)
+        self.lbl_sub = VitreText(f"{city.country}  ·  {city.get_diff_str()}", parent=self)
         left_box.addWidget(self.lbl_sub)
         layout.addLayout(left_box, 1)
 
         # 2. Right Information: Day/Night indicator, Time, Remove Button
-        right_box = QHBoxLayout()
-        right_box.setSpacing(8)
+        right_box = VitreLayout.horizontal(spacing=8)
 
-        self.lbl_dn = QLabel("☀️", self)
+        self.lbl_dn = VitreText("☀️", parent=self)
         self.lbl_dn.setStyleSheet("font-size: 15px; background: transparent;")
         right_box.addWidget(self.lbl_dn)
 
-        self.lbl_time = QLabel("00:00", self)
+        self.lbl_time = VitreText("00:00", parent=self)
         right_box.addWidget(self.lbl_time)
 
         # Remove button

@@ -9,7 +9,7 @@
 [![Display Server](https://img.shields.io/badge/Display%20Server-Wayland%20(Arvit)%20%2F%20X11-ffbc00?logo=wayland&logoColor=white)](https://wayland.freedesktop.org)
 [![UI Toolkit](https://img.shields.io/badge/Toolkit-Vitre%20UI%20Core-0ea5e9)](src/vitre_ui/)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.0.0.202610-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
+[![Version](https://img.shields.io/badge/Version-1.0.0.202611-brightgreen)](https://github.com/onurkolofficial/ArtanOS-Vitre)
 [![Tests](https://img.shields.io/badge/Tests-100%25%20Passing-success)](tests/)
 
 <br>

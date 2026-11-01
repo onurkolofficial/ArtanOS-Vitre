@@ -8,13 +8,12 @@ VitreInput, VitreCheckbox, and VitreButton.
 from typing import List, Optional
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QVBoxLayout, QLabel, QFrame
-)
+from PySide6.QtWidgets import QWidget
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreDialog, VitreSpinBox, VitreInput, VitreCheckbox, VitreButton, VitreTheme
+    VitreDialog, VitreSpinBox, VitreInput, VitreCheckbox, VitreButton, VitreTheme,
+    VitreLayout, VitreText, VitreCard
 )
 from src.vitre_clock.data.models.alarm_item import AlarmItem
 
@@ -39,11 +38,10 @@ class AlarmEditDialog(VitreDialog):
         self.setFixedSize(360, 480)
 
         # 1. Time Picker Row (VitreSpinBox for Hour : Minute)
-        time_container = QFrame(self)
+        time_container = VitreCard(self, radius=12.0)
         time_container.setStyleSheet("background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 12px; padding: 6px;")
-        time_layout = QHBoxLayout(time_container)
+        time_layout = VitreLayout.horizontal(time_container, spacing=8)
         time_layout.setAlignment(Qt.AlignCenter)
-        time_layout.setSpacing(8)
 
         self.spin_hour = VitreSpinBox(
             parent=time_container,
@@ -62,7 +60,7 @@ class AlarmEditDialog(VitreDialog):
         self.spin_hour.setFont(font)
         time_layout.addWidget(self.spin_hour)
 
-        lbl_colon = QLabel(":", time_container)
+        lbl_colon = VitreText(":", parent=time_container)
         lbl_colon.setStyleSheet("font-size: 28px; font-weight: 800; color: #94a3b8; background: transparent;")
         time_layout.addWidget(lbl_colon)
 
@@ -83,7 +81,7 @@ class AlarmEditDialog(VitreDialog):
         self.content_layout.addWidget(time_container)
 
         # 2. Alarm Label Input
-        lbl_name = QLabel(_("Alarm Label"), self)
+        lbl_name = VitreText(_("Alarm Label"), parent=self, variant="muted", size="caption", weight="demibold")
         lbl_name.setStyleSheet("font-size: 12px; font-weight: 600; color: #94a3b8;")
         self.content_layout.addWidget(lbl_name)
 
@@ -91,13 +89,12 @@ class AlarmEditDialog(VitreDialog):
         self.content_layout.addWidget(self.txt_label)
 
         # 3. Repeat Days (7 pill toggles)
-        lbl_rep = QLabel(_("Repeat"), self)
+        lbl_rep = VitreText(_("Repeat"), parent=self, variant="muted", size="caption", weight="demibold")
         lbl_rep.setStyleSheet("font-size: 12px; font-weight: 600; color: #94a3b8;")
         self.content_layout.addWidget(lbl_rep)
 
         self.day_pills: List[VitreButton] = []
-        pills_layout = QHBoxLayout()
-        pills_layout.setSpacing(4)
+        pills_layout = VitreLayout.horizontal(spacing=4)
 
         day_labels = [_("Mon"), _("Tue"), _("Wed"), _("Thu"), _("Fri"), _("Sat"), _("Sun")]
         for i, dname in enumerate(day_labels):
@@ -110,8 +107,7 @@ class AlarmEditDialog(VitreDialog):
         self.content_layout.addLayout(pills_layout)
 
         # Quick Repeat Presets
-        preset_row = QHBoxLayout()
-        preset_row.setSpacing(6)
+        preset_row = VitreLayout.horizontal(spacing=6)
         presets = [
             (_("Every Day"), [0, 1, 2, 3, 4, 5, 6]),
             (_("Weekdays"), [0, 1, 2, 3, 4]),
@@ -130,8 +126,7 @@ class AlarmEditDialog(VitreDialog):
         self.content_layout.addStretch(1)
 
         # 5. Bottom Action Buttons: Cancel, Save
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(8)
+        btn_row = VitreLayout.horizontal(spacing=8)
         btn_row.addStretch(1)
 
         self.btn_cancel = VitreButton(_("Cancel"), parent=self, variant="secondary", size="sm")

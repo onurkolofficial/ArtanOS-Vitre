@@ -11,12 +11,14 @@ Supports:
 from typing import Optional, Callable
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QGridLayout, QHBoxLayout, QVBoxLayout, QPushButton, QFrame, QSizePolicy
+    QWidget, QSizePolicy
 )
 from PySide6.QtGui import QFont, QColor
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui import VitreButton, SvgIconHelper
+from src.vitre_ui import (
+    VitreCard, VitreButton, VitreLayout, VitreGrid, SvgIconHelper
+)
 from ..core.calc_engine import CalcEngine, CalcMode
 
 
@@ -57,7 +59,7 @@ class CalcButton(VitreButton):
         self.setMinimumSize(min_w, 36)
 
 
-class MemoryToolbar(QFrame):
+class MemoryToolbar(VitreCard):
     """Compact acrylic toolbar for MC, MR, M+, M-, MS memory operations."""
     mc_clicked = Signal()
     mr_clicked = Signal()
@@ -66,14 +68,12 @@ class MemoryToolbar(QFrame):
     ms_clicked = Signal()
 
     def __init__(self, is_dark: bool = True, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent, hoverable=False, radius=6.0)
         self._is_dark = is_dark
         self.setObjectName("calculatorMemoryToolbar")
         self.setFixedHeight(34)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(4, 0, 4, 0)
-        layout.setSpacing(6)
+        layout = VitreLayout.horizontal(self, spacing=6, margins=(4, 0, 4, 0))
 
         self.btn_mc = VitreButton("MC", self, variant="ghost", size="sm")
         self.btn_mc.setToolTip(_("Clear Memory (MC)"))
@@ -113,7 +113,7 @@ class MemoryToolbar(QFrame):
         self._is_dark = is_dark
         if is_dark:
             self.setStyleSheet("""
-                QFrame#calculatorMemoryToolbar {
+                #calculatorMemoryToolbar {
                     background: transparent;
                 }
                 QPushButton#calcMemBtn {
@@ -139,7 +139,7 @@ class MemoryToolbar(QFrame):
             """)
         else:
             self.setStyleSheet("""
-                QFrame#calculatorMemoryToolbar {
+                #calculatorMemoryToolbar {
                     background: transparent;
                 }
                 QPushButton#calcMemBtn {
@@ -179,9 +179,7 @@ class CalculatorKeypad(QWidget):
         self.set_theme(self._is_dark)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(6)
+        root_layout = VitreLayout.vertical(self, spacing=6, margins=(0, 0, 0, 0))
 
         # 1. Memory Toolbar
         self.mem_bar = MemoryToolbar(is_dark=self._is_dark, parent=self)
@@ -196,25 +194,19 @@ class CalculatorKeypad(QWidget):
         # 2. Keypad container (holds Scientific pane on left, Standard pane on right)
         self.panes_container = QWidget(self)
         self.panes_container.setObjectName("keypadPanesContainer")
-        self.panes_layout = QHBoxLayout(self.panes_container)
-        self.panes_layout.setContentsMargins(0, 0, 0, 0)
-        self.panes_layout.setSpacing(8)
+        self.panes_layout = VitreLayout.horizontal(self.panes_container, spacing=8, margins=(0, 0, 0, 0))
 
         # Scientific Pane (visible only in Advanced Mode)
         self.sci_pane = QWidget(self.panes_container)
         self.sci_pane.setObjectName("scientificPane")
-        self.sci_layout = QGridLayout(self.sci_pane)
-        self.sci_layout.setContentsMargins(0, 0, 0, 0)
-        self.sci_layout.setSpacing(6)
+        self.sci_layout = VitreLayout.grid(self.sci_pane, spacing=6, margins=(0, 0, 0, 0))
         self._build_scientific_grid()
         self.panes_layout.addWidget(self.sci_pane, 5)
 
         # Standard Numpad Pane (always visible)
         self.standard_pane = QWidget(self.panes_container)
         self.standard_pane.setObjectName("standardPane")
-        self.std_layout = QGridLayout(self.standard_pane)
-        self.std_layout.setContentsMargins(0, 0, 0, 0)
-        self.std_layout.setSpacing(6)
+        self.std_layout = VitreLayout.grid(self.standard_pane, spacing=6, margins=(0, 0, 0, 0))
         self._build_standard_grid()
         self.panes_layout.addWidget(self.standard_pane, 4)
 
@@ -309,7 +301,7 @@ class CalculatorKeypad(QWidget):
         self._add_button(self.sci_layout, "EXP", "sci", 5, 3, lambda: self._input_scientific_exp())
         self._add_button(self.sci_layout, "00", "digit", 5, 4, lambda: self._input_double_zero())
 
-    def _add_button(self, layout: QGridLayout, text: str, btn_type: str, row: int, col: int, callback: Callable) -> CalcButton:
+    def _add_button(self, layout: VitreGrid, text: str, btn_type: str, row: int, col: int, callback: Callable) -> CalcButton:
         btn = CalcButton(text, btn_type=btn_type, parent=self)
         btn.clicked.connect(callback)
         layout.addWidget(btn, row, col)

@@ -60,39 +60,44 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 		size_view_to_output(view);
 	} else if (view->xdg_toplevel->parent != NULL) {
 		/* Center child/dialog views relative to parent or screen */
-		struct arvit_view *pv;
-		bool positioned = false;
-		wl_list_for_each(pv, &view->server->views, link) {
-			if (pv->type == ARVIT_VIEW_XDG && pv->xdg_toplevel == view->xdg_toplevel->parent && pv->mapped) {
-				struct wlr_box pbox = {0}, cbox = {0};
-				wlr_xdg_surface_get_geometry(pv->xdg_toplevel->base, &pbox);
-				wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &cbox);
-				int pw = pbox.width > 0 ? pbox.width : 800;
-				int ph = pbox.height > 0 ? pbox.height : 600;
-				int cw = cbox.width > 0 ? cbox.width : 450;
-				int ch = cbox.height > 0 ? cbox.height : 260;
-				int cx = pv->x + (pw - cw) / 2;
-				int cy = pv->y + (ph - ch) / 2;
-				if (cx < 10) cx = 10;
-				if (cy < 30) cy = 30;
-				view_set_position(view, cx, cy);
-				positioned = true;
-				break;
-			}
+		struct wlr_output *wlr_output = first_output(view->server);
+		int out_w = 1920, out_h = 1080;
+		if (wlr_output) {
+			wlr_output_effective_resolution(wlr_output, &out_w, &out_h);
 		}
-		if (!positioned) {
-			struct wlr_output *wlr_output = first_output(view->server);
-			if (wlr_output) {
-				int out_w = 1920, out_h = 1080;
-				wlr_output_effective_resolution(wlr_output, &out_w, &out_h);
-				struct wlr_box cbox = {0};
-				wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &cbox);
-				int cw = cbox.width > 0 ? cbox.width : 450;
-				int ch = cbox.height > 0 ? cbox.height : 260;
+		struct wlr_box cbox = {0};
+		if (view->xdg_toplevel && view->xdg_toplevel->base) {
+			wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &cbox);
+		}
+		int cw = cbox.width > 0 ? cbox.width : 450;
+		int ch = cbox.height > 0 ? cbox.height : 260;
+
+		/* Fullscreen or lightbox dialog covering display must align at (0, 0) without padding */
+		if (cw >= out_w - 40 && ch >= out_h - 60) {
+			view_set_position(view, 0, 0);
+		} else {
+			struct arvit_view *pv;
+			bool positioned = false;
+			wl_list_for_each(pv, &view->server->views, link) {
+				if (pv->type == ARVIT_VIEW_XDG && pv->xdg_toplevel == view->xdg_toplevel->parent && pv->mapped) {
+					struct wlr_box pbox = {0};
+					wlr_xdg_surface_get_geometry(pv->xdg_toplevel->base, &pbox);
+					int pw = pbox.width > 0 ? pbox.width : 800;
+					int ph = pbox.height > 0 ? pbox.height : 600;
+					int cx = pv->x + (pw - cw) / 2;
+					int cy = pv->y + (ph - ch) / 2;
+					if (cw < pw - 40 && cx < 10) cx = 10;
+					if (ch < ph - 40 && cy < 30) cy = 30;
+					view_set_position(view, cx, cy);
+					positioned = true;
+					break;
+				}
+			}
+			if (!positioned) {
 				int cx = (out_w - cw) / 2;
 				int cy = (out_h - ch) / 2;
-				if (cx < 10) cx = 10;
-				if (cy < 30) cy = 30;
+				if (cw < out_w - 40 && cx < 10) cx = 10;
+				if (ch < out_h - 40 && cy < 30) cy = 30;
 				view_set_position(view, cx, cy);
 			}
 		}
@@ -100,13 +105,39 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	/* F3: auto-enable GPU blur for Vitre apps and blur-enabled toplevels */
 	const char *aid = view->xdg_toplevel->app_id;
 	const char *title = view->xdg_toplevel->title;
+	bool is_screcorder = is_screcorder_hud_identifier(aid) || is_screcorder_hud_identifier(title);
+	if (is_screcorder) {
+		view->is_system_dialog = true;
+		if (view->server->layer_top && view->tree) {
+			wlr_scene_node_reparent(&view->tree->node, view->server->layer_top);
+		}
+		struct wlr_output *wlr_output = first_output(view->server);
+		int out_w = 1920, out_h = 1080;
+		if (wlr_output) {
+			wlr_output_effective_resolution(wlr_output, &out_w, &out_h);
+		}
+		struct wlr_box cbox = {0};
+		if (view->xdg_toplevel && view->xdg_toplevel->base) {
+			wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &cbox);
+		}
+		int cw = cbox.width > 0 ? cbox.width : 680;
+		int cx = (out_w - cw) / 2;
+		int cy = 60;
+		view_set_position(view, cx, cy);
+	}
 	if (!view->is_preview && (is_preview_identifier(aid) || is_preview_identifier(title))) {
 		view->is_preview = true;
 		if (view->server->layer_top && view->tree) {
 			wlr_scene_node_reparent(&view->tree->node, view->server->layer_top);
 		}
 	}
-	if (aid && (strncmp(aid, "vitre-", 6) == 0 || strstr(aid, "vitre") != NULL)) {
+	if (!view->is_system_dialog && (is_system_dialog_identifier(aid) || is_system_dialog_identifier(title))) {
+		view->is_system_dialog = true;
+		if (view->server->layer_top && view->tree) {
+			wlr_scene_node_reparent(&view->tree->node, view->server->layer_top);
+		}
+	}
+	if (is_screcorder || (aid && (strncmp(aid, "vitre-", 6) == 0 || strstr(aid, "vitre") != NULL))) {
 		view->blur_enabled = true;
 	}
 	animation_start_open(view);
@@ -117,8 +148,8 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	/* A window that maps while a shell overlay is up (the launcher can
 	 * start an app before its menu has finished animating out) must not
 	 * punch through the desktop surface. It is tagged so that closing the
-	 * overlay brings it back. */
-	if (view->server->shell_overlay && !view_is_desktop(view)) {
+	 * overlay brings it back. System dialogs always stay visible. */
+	if (view->server->shell_overlay && !view_is_desktop(view) && !view->is_system_dialog) {
 		view->overlay_hidden = true;
 		view_set_minimized(view, true);
 		return;
@@ -169,6 +200,7 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&view->request_maximize.link);
 	wl_list_remove(&view->request_fullscreen.link);
 	wl_list_remove(&view->request_minimize.link);
+	move_unbind_view(view->server, view);
 	if (view->tree) {
 		wlr_scene_node_destroy(&view->tree->node);
 	}
@@ -352,8 +384,10 @@ void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	const char *title = xdg_toplevel->title;
 	bool is_preview = is_preview_identifier(aid) || is_preview_identifier(title);
 	view->is_preview = is_preview;
+	bool is_dialog = is_system_dialog_identifier(aid) || is_system_dialog_identifier(title);
+	view->is_system_dialog = is_dialog;
 
-	struct wlr_scene_tree *target_parent = (is_preview && server->layer_top)
+	struct wlr_scene_tree *target_parent = ((is_preview || is_dialog) && server->layer_top)
 		? server->layer_top
 		: (server->views_tree ? server->views_tree : &server->scene->tree);
 

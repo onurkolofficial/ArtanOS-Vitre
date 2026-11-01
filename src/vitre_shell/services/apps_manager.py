@@ -781,6 +781,12 @@ class AppsManager:
         if not target_exec:
             return False
 
+        try:
+            from src.vitre_shell.services.cursor_service import cursor_service
+            cursor_service.start_app_launch_animation(duration_ms=6000, app_name=str(app_id_or_exec))
+        except Exception:
+            pass
+
         # Normalize for prefix checks (handle "vitre-terminal --working-directory ...")
         if isinstance(target_exec, str):
             target_exec = re.sub(r"%[a-zA-Z]", "", target_exec).strip()
@@ -791,11 +797,17 @@ class AppsManager:
             script_path = PROJECT_ROOT / script_rel
             if script_path.exists():
                 try:
-                    base_cmd = [sys.executable, str(script_path)] + extra_args
+                    args = list(extra_args)
+                    env = os.environ.copy()
                     if elevated:
-                        return self._launch_elevated(base_cmd)
+                        if "--as-admin" not in args and "--admin" not in args:
+                            args.append("--as-admin")
+                        env["VITRE_ADMIN"] = "1"
+                        env["ARTAN_ADMIN"] = "1"
+                    base_cmd = [sys.executable, str(script_path)] + args
                     subprocess.Popen(
                         base_cmd,
+                        env=env,
                         start_new_session=True,
                     )
                     return True
@@ -890,6 +902,7 @@ class AppsManager:
                     extra = [raw_arg] if raw_arg else []
                 else:
                     extra = []
+            extra = [p.strip("'\"") for p in extra if not p.startswith("%")]
             if _launch_python_script("src/vitre_notepad/main.py", extra, elevated=as_admin):
                 return True
             if as_admin:
@@ -907,6 +920,7 @@ class AppsManager:
                     extra = [raw_arg] if raw_arg else []
                 else:
                     extra = []
+            extra = [p.strip("'\"") for p in extra if not p.startswith("%")]
             if _launch_python_script("src/vitre_photos/main.py", extra, elevated=as_admin):
                 return True
             if as_admin:
@@ -924,6 +938,7 @@ class AppsManager:
                     extra = [raw_arg] if raw_arg else []
                 else:
                     extra = []
+            extra = [p.strip("'\"") for p in extra if not p.startswith("%")]
             if _launch_python_script("src/vitre_videos/main.py", extra, elevated=as_admin):
                 return True
             if as_admin:
@@ -934,9 +949,9 @@ class AppsManager:
             import shlex
 
             try:
-                parts = shlex.split(target_exec, posix=True)
+                parts = shlex.split(target_exec, posix=(sys.platform != "win32"))
                 app_name = parts[0] if parts else ""
-                extra = parts[1:] if len(parts) > 1 else []
+                extra = [p.strip("'\"") for p in parts[1:] if not p.startswith("%")] if len(parts) > 1 else []
                 if app_name == "vitre-sysman" or app_name.startswith("vitre-sysman"):
                     script_rel = "src/vitre_sysman/main.py"
                     if _launch_python_script(script_rel, extra, elevated=as_admin):
@@ -966,6 +981,9 @@ class AppsManager:
                     if "--ozone-platform" not in target_stripped:
                         target_exec = f"{target_stripped} --ozone-platform=wayland --enable-features=WaylandWindowDecorations"
 
+        if as_admin:
+            return self._launch_elevated(target_exec, env=env)
+
         try:
             subprocess.Popen(target_exec, shell=True, env=env, start_new_session=True)
             return True
@@ -973,8 +991,8 @@ class AppsManager:
             logger.error(f"Failed to launch '{target_exec}': {e}")
             return False
 
-    def _launch_elevated(self, command) -> bool:
-        """Launches command with elevated privileges (pkexec on Linux, runas on Windows)."""
+    def _launch_elevated(self, command, env: dict = None) -> bool:
+        """Launches command with elevated privileges (sudo/pkexec on Linux, runas on Windows)."""
         try:
             if sys.platform.startswith("win"):
                 # Windows: use ShellExecuteW with runas verb
@@ -992,48 +1010,80 @@ class AppsManager:
                     ret = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", f'/c {command}', None, 1)
                     return int(ret) > 32
             else:
-                # Linux: try pkexec, then sudo
+                # Linux: try sudo -E or pkexec, specialized for terminal emulators and GUI apps
                 import shutil
+                import shlex
 
+                launch_env = dict(env or os.environ)
+                launch_env["VITRE_ADMIN"] = "1"
+                launch_env["ARTAN_ADMIN"] = "1"
+
+                # Parse binary name to identify terminal emulators
                 if isinstance(command, list):
+                    cmd_parts = list(command)
                     cmd_str = " ".join(command)
                 else:
                     cmd_str = command
-
-                # Prefer pkexec for GUI polkit dialog
-                if shutil.which("pkexec"):
-                    # Preserve display env for GUI
-                    env_prefix = ""
-                    # pkexec already handles env, but we ensure DISPLAY/XAUTHORITY
                     try:
-                        # Use pkexec with env preservation
+                        cmd_parts = shlex.split(cmd_str, posix=True)
+                    except Exception:
+                        cmd_parts = cmd_str.split()
+
+                bin_name = Path(cmd_parts[0]).name.lower() if cmd_parts else ""
+
+                # Terminal emulators: launch with interactive root shell
+                terminals_e = {"foot", "alacritty", "xterm", "kitty", "konsole", "rxvt", "urxvt"}
+                terminals_dash_dash = {"gnome-terminal", "mate-terminal"}
+                terminals_e_quoted = {"xfce4-terminal", "terminator", "tilix"}
+
+                if bin_name in terminals_e:
+                    elevated_cmd = [cmd_parts[0]] + cmd_parts[1:] + ["-e", "sudo", "-s"]
+                    subprocess.Popen(elevated_cmd, env=launch_env, start_new_session=True)
+                    return True
+                elif bin_name in terminals_dash_dash:
+                    elevated_cmd = [cmd_parts[0]] + cmd_parts[1:] + ["--", "sudo", "-s"]
+                    subprocess.Popen(elevated_cmd, env=launch_env, start_new_session=True)
+                    return True
+                elif bin_name in terminals_e_quoted:
+                    elevated_cmd = [cmd_parts[0]] + cmd_parts[1:] + ["-e", "sudo -s"]
+                    subprocess.Popen(elevated_cmd, env=launch_env, start_new_session=True)
+                    return True
+                elif bin_name == "wezterm":
+                    elevated_cmd = ["wezterm", "start", "--", "sudo", "-s"]
+                    subprocess.Popen(elevated_cmd, env=launch_env, start_new_session=True)
+                    return True
+
+                # General Linux GUI & CLI applications:
+                # Use sudo -E to preserve Wayland/X11 environment and display variables
+                if shutil.which("sudo"):
+                    try:
+                        if isinstance(command, list):
+                            sudo_cmd = ["sudo", "-E"] + command
+                            subprocess.Popen(sudo_cmd, env=launch_env, start_new_session=True)
+                        else:
+                            sudo_cmd = f"sudo -E {cmd_str}"
+                            subprocess.Popen(sudo_cmd, shell=True, env=launch_env, start_new_session=True)
+                        return True
+                    except Exception as e:
+                        logger.warning(f"sudo -E launch failed: {e}")
+
+                # Prefer pkexec for GUI polkit dialog fallback
+                if shutil.which("pkexec"):
+                    try:
                         if isinstance(command, list):
                             pk_cmd = ["pkexec"] + command
                         else:
-                            # For string, use shell
                             pk_cmd = f"pkexec {cmd_str}"
-                            return subprocess.Popen(pk_cmd, shell=True, start_new_session=True) is not None
-                        subprocess.Popen(pk_cmd, start_new_session=True)
+                        subprocess.Popen(pk_cmd, shell=isinstance(command, str), env=launch_env, start_new_session=True)
                         return True
                     except Exception:
                         pass
-                if shutil.which("sudo"):
-                    # Fallback to sudo - will prompt in terminal if needed, but try pkttyagent
-                    try:
-                        if isinstance(command, list):
-                            sudo_cmd = ["sudo", "-H"] + command
-                        else:
-                            sudo_cmd = f"sudo -H {cmd_str}"
-                            return subprocess.Popen(sudo_cmd, shell=True, start_new_session=True) is not None
-                        subprocess.Popen(sudo_cmd, start_new_session=True)
-                        return True
-                    except Exception:
-                        pass
+
                 # Last resort: try direct
                 if isinstance(command, list):
-                    subprocess.Popen(command, shell=False, start_new_session=True)
+                    subprocess.Popen(command, shell=False, env=launch_env, start_new_session=True)
                 else:
-                    subprocess.Popen(command, shell=True, start_new_session=True)
+                    subprocess.Popen(command, shell=True, env=launch_env, start_new_session=True)
                 return True
         except Exception as e:
             logger.error(f"Elevated launch failed for '{command}': {e}")

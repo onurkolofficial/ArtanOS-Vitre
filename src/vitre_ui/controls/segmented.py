@@ -99,6 +99,11 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         self._palette = palette
         self.update()
 
+
+    def add_item(self, key: str, text: str, icon: Optional[str] = None):
+        """Convenience alias for add_segment."""
+        return self.add_segment(key, text, icon_name=icon)
+
     def add_segment(self, key: str, text: str, icon_name: Optional[str] = None) -> VitreButton:
         """Adds a new segment option to the control."""
         if key in self._buttons:
@@ -122,11 +127,14 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         btn.setToolTip(text)
 
-        if not self._equal_widths and self._min_item_width > 0:
-            fm = QFontMetrics(font)
-            tw = fm.horizontalAdvance(text) if text else 0
-            btn_w = max(self._min_item_width, tw + (self._item_padding * 2))
-            btn.setMinimumWidth(btn_w)
+        if self._min_item_width > 0:
+            if not self._equal_widths:
+                fm = QFontMetrics(font)
+                tw = fm.horizontalAdvance(text) if text else 0
+                btn_w = max(self._min_item_width, tw + (self._item_padding * 2))
+                btn.setMinimumWidth(btn_w)
+            else:
+                btn.setMinimumWidth(self._min_item_width)
         else:
             btn.setMinimumWidth(0)
 

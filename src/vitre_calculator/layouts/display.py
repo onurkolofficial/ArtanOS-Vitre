@@ -11,12 +11,19 @@ Features:
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QApplication
+    QWidget, QApplication
 )
 from PySide6.QtGui import QFont, QColor
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui import VitreCard, VitreBadge, VitreButton, SvgIconHelper
+from src.vitre_ui import (
+    VitreCard,
+    VitreBadge,
+    VitreButton,
+    SvgIconHelper,
+    VitreLayout,
+    VitreText,
+)
 from ..core.calc_engine import AngleMode, CalcMode
 
 
@@ -37,15 +44,12 @@ class CalculatorDisplayWidget(VitreCard):
         self.set_theme(self._is_dark)
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 10, 16, 12)
-        layout.setSpacing(4)
+        layout = VitreLayout.vertical(self, spacing=4, margins=(16, 10, 16, 12))
 
         # ---------------------------------------------------------------------
         # Top Badge Row (Mode, Angle, Memory, Copy)
         # ---------------------------------------------------------------------
-        self.top_row = QHBoxLayout()
-        self.top_row.setSpacing(6)
+        self.top_row = VitreLayout.horizontal(spacing=6)
 
         # Mode Badge Pill (VitreBadge)
         self.mode_badge = VitreBadge(_("Standard"), variant="secondary", parent=self)
@@ -87,7 +91,7 @@ class CalculatorDisplayWidget(VitreCard):
         # ---------------------------------------------------------------------
         # Secondary Expression History Tape
         # ---------------------------------------------------------------------
-        self.expression_lbl = QLabel("", self)
+        self.expression_lbl = VitreText("", parent=self, variant="muted", size="body", weight="medium")
         self.expression_lbl.setObjectName("displayExpressionLabel")
         self.expression_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.expression_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -96,7 +100,7 @@ class CalculatorDisplayWidget(VitreCard):
         # ---------------------------------------------------------------------
         # Primary Current Input / Result
         # ---------------------------------------------------------------------
-        self.result_lbl = QLabel("0", self)
+        self.result_lbl = VitreText("0", parent=self, size="display", weight="bold")
         self.result_lbl.setObjectName("displayResultLabel")
         self.result_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.result_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -171,13 +175,13 @@ class CalculatorDisplayWidget(VitreCard):
 
         if is_dark:
             self.setStyleSheet("""
-                QLabel#displayExpressionLabel {
+                #displayExpressionLabel {
                     color: #94a3b8;
                     font-size: 13px;
                     font-weight: 500;
                     font-family: 'Segoe UI', 'Inter', monospace;
                 }
-                QLabel#displayResultLabel {
+                #displayResultLabel {
                     color: #f8fafc;
                     font-weight: 700;
                     font-family: 'Segoe UI', 'Inter', sans-serif;
@@ -185,13 +189,13 @@ class CalculatorDisplayWidget(VitreCard):
             """)
         else:
             self.setStyleSheet("""
-                QLabel#displayExpressionLabel {
+                #displayExpressionLabel {
                     color: #64748b;
                     font-size: 13px;
                     font-weight: 500;
                     font-family: 'Segoe UI', 'Inter', monospace;
                 }
-                QLabel#displayResultLabel {
+                #displayResultLabel {
                     color: #0f172a;
                     font-weight: 700;
                     font-family: 'Segoe UI', 'Inter', sans-serif;

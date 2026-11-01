@@ -8,15 +8,14 @@ clear history, and responsive theme support built on Vitre UI components.
 from typing import List, Dict, Any
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QScrollArea, QFrame, QSizePolicy
+    QWidget, QScrollArea, QSizePolicy
 )
 from PySide6.QtGui import QCursor
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
     VitreCard, VitreButton, VitreBadge, VitreList, SvgIconHelper, enable_drag_scroll,
-    theme, VitreTheme
+    theme, VitreTheme, VitreLayout, VitreText
 )
 
 
@@ -33,15 +32,12 @@ class HistoryItemWidget(VitreCard):
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setFixedHeight(76)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(2)
+        layout = VitreLayout.vertical(self, spacing=2, margins=(12, 8, 12, 8))
 
         # Header: Timestamp & Mode
-        top_row = QHBoxLayout()
-        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row = VitreLayout.horizontal(margins=(0, 0, 0, 0))
 
-        self.time_lbl = QLabel(item.get("timestamp", ""), self)
+        self.time_lbl = VitreText(item.get("timestamp", ""), parent=self, variant="muted", size="small", weight="medium")
         self.time_lbl.setObjectName("historyItemTime")
         top_row.addWidget(self.time_lbl)
 
@@ -58,13 +54,13 @@ class HistoryItemWidget(VitreCard):
         layout.addLayout(top_row)
 
         # Expression
-        self.expr_lbl = QLabel(item.get("expression", ""), self)
+        self.expr_lbl = VitreText(item.get("expression", ""), parent=self, variant="secondary", size="code", weight="medium")
         self.expr_lbl.setObjectName("historyItemExpr")
         self.expr_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         layout.addWidget(self.expr_lbl)
 
         # Result
-        self.res_lbl = QLabel(item.get("result", ""), self)
+        self.res_lbl = VitreText(item.get("result", ""), parent=self, variant="primary", size="subtitle", weight="bold")
         self.res_lbl.setObjectName("historyItemResult")
         self.res_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         layout.addWidget(self.res_lbl)
@@ -76,18 +72,18 @@ class HistoryItemWidget(VitreCard):
         self._is_dark = is_dark
         pal = VitreTheme.palette(is_dark=is_dark)
         self.setStyleSheet(f"""
-            QLabel#historyItemTime {{
+            #historyItemTime {{
                 color: {pal.text_muted};
                 font-size: 10px;
                 font-weight: 500;
             }}
-            QLabel#historyItemExpr {{
+            #historyItemExpr {{
                 color: {pal.text_secondary};
                 font-size: 12px;
                 font-weight: 500;
                 font-family: 'Segoe UI', 'Inter', monospace;
             }}
-            QLabel#historyItemResult {{
+            #historyItemResult {{
                 color: {pal.text_primary};
                 font-size: 16px;
                 font-weight: 700;
@@ -114,15 +110,12 @@ class CalculatorHistoryPanel(VitreCard):
         self.set_theme(self._is_dark)
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout = VitreLayout.vertical(self, spacing=8, margins=(10, 10, 10, 10))
 
         # Header Row
-        header_row = QHBoxLayout()
-        header_row.setContentsMargins(4, 0, 4, 0)
+        header_row = VitreLayout.horizontal(margins=(4, 0, 4, 0))
 
-        title_lbl = QLabel(_("History"), self)
+        title_lbl = VitreText(_("History"), parent=self, size="subtitle", weight="bold")
         title_lbl.setObjectName("historyTitleLabel")
         header_row.addWidget(title_lbl)
 
@@ -196,7 +189,7 @@ class CalculatorHistoryPanel(VitreCard):
 
         pal = VitreTheme.palette(is_dark=is_dark)
         self.setStyleSheet(f"""
-            QLabel#historyTitleLabel {{
+            #historyTitleLabel {{
                 color: {pal.text_primary};
                 font-size: 14px;
                 font-weight: 700;

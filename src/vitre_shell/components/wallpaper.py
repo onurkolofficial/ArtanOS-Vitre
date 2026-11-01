@@ -4,16 +4,17 @@ Wallpaper Layer for Vitre Desktop Environment.
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtWidgets import QWidget, QLabel
+from PySide6.QtWidgets import QWidget
 from PySide6.QtCore import Qt, QSize, Signal, QPoint
 from PySide6.QtGui import QPixmap, QPainter, QColor, QContextMenuEvent
 
+from src.vitre_ui import VitreLabel
 from src.vitre_shell.core.config import config
 from src.vitre_shell.components.common import _rgba_to_qcolor
 
-class WallpaperLayer(QLabel):
+class WallpaperLayer(VitreLabel):
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
+        super().__init__("", parent=parent)
         self.theme = theme
         self._path = ""
         self.setAlignment(Qt.AlignCenter)

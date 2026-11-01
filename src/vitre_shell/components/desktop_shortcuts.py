@@ -13,7 +13,7 @@ from typing import Optional, List, Dict, Any, Tuple
 logger = logging.getLogger("Artan Linux.Desktop")
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QToolButton, QLineEdit, QMenu, QApplication,
+    QWidget, QToolButton, QMenu, QApplication,
     QGraphicsDropShadowEffect, QSizePolicy, QToolTip,
 )
 from PySide6.QtCore import (
@@ -472,7 +472,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         if self._can_accept_drop(event.mimeData()):
             sources = _extract_drag_paths(event.mimeData())
             if getattr(self, "special_id", None) == "trash":
-                from src.vitre_files.operations import FileOperations
+                from src.vitre_files.core import FileOperations
                 ok = FileOperations.trash_or_delete_items(sources, is_async=True)
                 if ok:
                     if self.layer:
@@ -493,7 +493,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 and s.resolve().parent != target_res
             ]
             if valid_sources:
-                from src.vitre_files.operations import FileOperations
+                from src.vitre_files.core import FileOperations
                 ok = FileOperations.move_items(valid_sources, self.file_path, is_async=True)
                 if ok:
                     if self.layer:
@@ -629,12 +629,12 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 if drop_target:
                     sources = [b.file_path for b in dragged_buttons if b.file_path and b.file_path.exists()]
                     if getattr(drop_target, "special_id", None) == "trash":
-                        from src.vitre_files.operations import FileOperations
+                        from src.vitre_files.core import FileOperations
                         FileOperations.trash_or_delete_items(sources, is_async=True)
                         if layer and hasattr(layer, "load_desktop_items"):
                             layer.load_desktop_items()
                     elif drop_target.file_path and drop_target.file_path.is_dir():
-                        from src.vitre_files.operations import FileOperations
+                        from src.vitre_files.core import FileOperations
                         FileOperations.move_items(sources, drop_target.file_path, is_async=True)
                         if layer and hasattr(layer, "load_desktop_items"):
                             layer.load_desktop_items()
@@ -676,7 +676,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
             if self.bridge:
                 self.bridge.launch_app(self.exec_cmd)
         elif self.file_path and self.file_path.is_file():
-            from src.vitre_files.operations import FileOperations
+            from src.vitre_files.core import FileOperations
             FileOperations.open_item(self.file_path, bridge=self.bridge, parent=self.window() or self)
         else:
             if self.bridge:
@@ -691,7 +691,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         except Exception:
             pass
         try:
-            from src.vitre_files.dialogs import AdminAuthDialog
+            from src.vitre_ui import AdminAuthDialog
             dlg = AdminAuthDialog(theme=self.theme, parent=self.window() or self, action_text=action_text or _("Enter password to run as administrator"))
             from PySide6.QtWidgets import QDialog as _QDialog
             return dlg.exec() == _QDialog.Accepted and dlg.is_authenticated()
@@ -741,8 +741,9 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 pass
             return
         elif self.file_path and self.file_path.is_file():
-            # For regular files, open parent folder as admin or file with admin handler?
-            # Fallback: open parent folder in admin file manager
+            from src.vitre_files.core import FileOperations
+            if FileOperations.open_item(self.file_path, bridge=self.bridge, parent=self.window() or self, as_admin=True):
+                return
             parent = str(self.file_path.parent) if self.file_path else ""
             target = f"vitre-files '{parent}'" if parent else "vitre-files"
             if self.bridge and hasattr(self.bridge, "launch_app"):
@@ -774,7 +775,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
     def _action_open_with(self):
         if not self.file_path or not self.file_path.is_file():
             return
-        from src.vitre_files.operations import FileOperations
+        from src.vitre_files.core import FileOperations
         FileOperations.open_with(self.file_path, parent=self.window() or self, bridge=self.bridge)
 
     def _sync_rename_geometry(self):
@@ -885,7 +886,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 target_filename = f"{clean_display_name}.desktop"
                 old_filename = self.file_path.name
                 if target_filename != old_filename:
-                    from src.vitre_files.operations import FileOperations
+                    from src.vitre_files.core import FileOperations
                     dest_path = self.file_path.parent / target_filename
                     if dest_path.exists() and dest_path != self.file_path:
                         target_filename = FileOperations.get_unique_name(self.file_path.parent, target_filename).name
@@ -922,7 +923,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 old_name = self.file_path.name
                 dest_path = self.file_path.parent / new_name
                 if dest_path.exists() and dest_path != self.file_path:
-                    from src.vitre_files.operations import FileOperations
+                    from src.vitre_files.core import FileOperations
                     new_name = FileOperations.get_unique_name(self.file_path.parent, new_name).name
                     dest_path = self.file_path.parent / new_name
 
@@ -943,7 +944,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                     self.layer.set_pending_position(dest_path, current_pos, exclude_btn=self)
 
                 # 3. Rename file on disk
-                from src.vitre_files.operations import FileOperations
+                from src.vitre_files.core import FileOperations
                 ok = FileOperations.rename_item(self.file_path, new_name)
                 if ok:
                     self.file_path = dest_path
@@ -1027,7 +1028,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
             menu.add_action(_("Open With..."), self._action_open_with, icon_name="grid")
         # Vitre Archive Manager: archives + compress actions for desktop shortcuts, files, and folders
         try:
-            from src.vitre_archive.integration import is_archive_file as _is_arch
+            from src.vitre_archive.core.integration import is_archive_file as _is_arch
             _fp = self.file_path
             if _fp is not None and _fp.exists() and not getattr(self, "is_special", False):
                 targets = self._archive_targets()
@@ -1089,7 +1090,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 menu.add_action(_("Copy (Ctrl+C)"), lambda: self.layer._action_copy(self), icon_name="copy")
                 menu.add_action(_("Cut (Ctrl+X)"), lambda: self.layer._action_cut(self), icon_name="split_horizontal")
                 try:
-                    from src.vitre_files.operations import clipboard
+                    from src.vitre_files.core import clipboard
                     if self.file_path.is_dir() and clipboard.has_items():
                         menu.add_action(_("Paste into Folder"), self._paste_into_folder, icon_name="clipboard")
                 except Exception:
@@ -1111,7 +1112,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
         if not self.file_path or not self.file_path.is_dir():
             return
         try:
-            from src.vitre_files.operations import FileOperations, clipboard
+            from src.vitre_files.core import FileOperations, clipboard
             if not clipboard.has_items():
                 return
             ok = FileOperations.paste_from_clipboard(self.file_path, is_async=True)
@@ -1147,7 +1148,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
 
     def _archive_open(self):
         try:
-            from src.vitre_archive.integration import open_archive
+            from src.vitre_archive.core.integration import open_archive
             targets = self._archive_targets()
             if targets:
                 open_archive(targets[0])
@@ -1156,9 +1157,9 @@ class DesktopShortcutItem(VitreDesktopShortcut):
 
     def _archive_extract_here(self, password: Optional[str] = None):
         try:
-            from src.vitre_archive.integration import quick_extract_here, is_archive_password_protected
+            from src.vitre_archive.core.integration import quick_extract_here, is_archive_password_protected
             from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog, VitrePasswordDialog
-            from src.vitre_archive.engine import is_password_error
+            from src.vitre_archive.core.engine import is_password_error
             targets = self._archive_targets()
             if not targets:
                 return
@@ -1215,9 +1216,9 @@ class DesktopShortcutItem(VitreDesktopShortcut):
 
     def _archive_extract_to_folder(self, password: Optional[str] = None):
         try:
-            from src.vitre_archive.integration import quick_extract_to_folder, is_archive_password_protected
+            from src.vitre_archive.core.integration import quick_extract_to_folder, is_archive_password_protected
             from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog, VitrePasswordDialog
-            from src.vitre_archive.engine import is_password_error
+            from src.vitre_archive.core.engine import is_password_error
             targets = self._archive_targets()
             if not targets:
                 return
@@ -1274,7 +1275,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
 
     def _archive_compress(self, fmt: str):
         try:
-            from src.vitre_archive.integration import is_archive_file, quick_compress
+            from src.vitre_archive.core.integration import is_archive_file, quick_compress
             from src.vitre_archive.dialogs import VitreArchiveMessageBox, ArchiveProgressDialog
             targets = [p for p in self._archive_targets() if not is_archive_file(p)]
             if not targets:
@@ -1317,7 +1318,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
 
     def _archive_compress_custom(self):
         try:
-            from src.vitre_archive.integration import is_archive_file, launch_manager
+            from src.vitre_archive.core.integration import is_archive_file, launch_manager
             targets = [Path(p) for p in self._archive_targets() if not is_archive_file(p)]
             if not targets:
                 targets = [Path(p) for p in self._archive_targets()]
@@ -1325,7 +1326,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 launch_manager()
                 return
             from src.vitre_archive.dialogs import NewArchiveDialog, VitreArchiveMessageBox, ArchiveProgressDialog
-            from src.vitre_archive.engine import create_archive
+            from src.vitre_archive.core.engine import create_archive
             from PySide6.QtWidgets import QDialog
             dlg = NewArchiveDialog(targets, self.window() or None)
             if dlg.exec() != QDialog.Accepted:
@@ -1507,13 +1508,13 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         if reserve != getattr(self, "_top_reserve", None):
             self._top_reserve = reserve
             if getattr(self, "_initial_placed", False):
-                self.arrange_default_grid()
+                self.snap_buttons_to_grid()
 
     def set_bottom_reserve(self, reserve: int):
         if reserve != self._bottom_reserve:
             self._bottom_reserve = reserve
             if self._initial_placed:
-                self.arrange_default_grid()
+                self.snap_buttons_to_grid()
 
     def __init__(self, bridge, theme, parent=None, desktop_dir: Optional[Path] = None):
         super().__init__(theme=theme, parent=parent)
@@ -1693,7 +1694,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         for btn in self.buttons:
             if hasattr(btn, "set_icon_size"):
                 btn.set_icon_size(size)
-        self.arrange_default_grid()
+        self.snap_buttons_to_grid()
         self.update()
 
     def _on_show_home_changed(self, show: bool):
@@ -1712,7 +1713,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             self.sync_special_shortcuts()
         elif key_path == "panel.mode":
             self._top_reserve = None
-            self.arrange_default_grid()
+            self.snap_buttons_to_grid()
 
     def sync_special_shortcuts(self):
         """Synchronizes virtual system desktop shortcuts (Home, Trash) with config."""
@@ -1789,7 +1790,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
 
         if needs_layout:
             if self._initial_placed:
-                self.arrange_default_grid()
+                self.snap_buttons_to_grid()
         self.update()
 
     def _handle_delete_key(self):
@@ -1814,7 +1815,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             QTimer.singleShot(0, self, lambda: self._update_cut_state(notify_bus=notify_bus))
             return
         try:
-            from src.vitre_files.operations import clipboard
+            from src.vitre_files.core import clipboard
             cut_paths = {p.resolve() for p in clipboard.items} if (clipboard.is_cut and clipboard.has_items()) else set()
         except Exception:
             cut_paths = set()
@@ -1831,7 +1832,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         if notify_bus:
             try:
                 from src.vitre_shell.core.event_bus import bus
-                from src.vitre_files.operations import clipboard
+                from src.vitre_files.core import clipboard
                 bus.emit("clipboard_changed", {"is_cut": clipboard.is_cut, "items": list(cut_paths)})
             except Exception:
                 pass
@@ -1843,7 +1844,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         paths = [b.file_path for b in sel if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
         if paths:
             try:
-                from src.vitre_files.operations import clipboard
+                from src.vitre_files.core import clipboard
                 clipboard.set_cut(paths)
                 self._update_cut_state(notify_bus=True)
             except Exception:
@@ -1856,7 +1857,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         paths = [b.file_path for b in sel if b.file_path and b.file_path.exists() and not getattr(b, "is_special", False)]
         if paths:
             try:
-                from src.vitre_files.operations import clipboard
+                from src.vitre_files.core import clipboard
                 clipboard.set_copy(paths)
                 self._update_cut_state(notify_bus=True)
             except Exception:
@@ -1864,7 +1865,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
 
     def _action_paste(self, target_pos: Optional[QPoint] = None):
         try:
-            from src.vitre_files.operations import FileOperations, clipboard
+            from src.vitre_files.core import FileOperations, clipboard
             if not clipboard.has_items():
                 return
             pos = target_pos or getattr(self, "_last_context_pos", None)
@@ -1887,7 +1888,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
 
     def _action_cancel_cut(self):
         try:
-            from src.vitre_files.operations import clipboard
+            from src.vitre_files.core import clipboard
             if clipboard.is_cut:
                 clipboard.clear()
                 self._update_cut_state(notify_bus=True)
@@ -2585,6 +2586,11 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             self.save_shortcut_positions()
 
     def snap_buttons_to_grid(self, moved_buttons=None):
+        """
+        Snaps buttons to nearest grid cells avoiding collisions and clamping
+        strictly within the visible desktop bounds (avoiding panels/dock overlap).
+        """
+        is_all_snap = (moved_buttons is None)
         if not moved_buttons:
             moved_buttons = self.buttons
 
@@ -2594,21 +2600,50 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
         btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
 
-        max_w = max(100, self.width())
-        usable_h = max(100, self.height() - self._bottom_reserve)
-        max_cols = max(1, (max_w - self.GRID_START_X - btn_w) // cw + 1)
+        avail_h = 0
+        if self.height() > 200:
+            avail_h = self.height()
+        elif self.parentWidget() and self.parentWidget().height() > 200:
+            avail_h = self.parentWidget().height()
+
+        if avail_h <= 200:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            avail_h = screen.geometry().height() if screen else 768
+
+        avail_w = 0
+        if self.width() > 200:
+            avail_w = self.width()
+        elif self.parentWidget() and self.parentWidget().width() > 200:
+            avail_w = self.parentWidget().width()
+
+        if avail_w <= 200:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            avail_w = screen.geometry().width() if screen else 1024
+
+        usable_h = max(100, avail_h - self._bottom_reserve)
+        max_cols = max(1, (avail_w - self.GRID_START_X - btn_w) // cw + 1)
         max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
 
         occupied = {}
         for btn in self.buttons:
             if btn not in moved_buttons:
-                col = max(0, round((btn.x() - self.GRID_START_X) / cw))
-                row = max(0, round((btn.y() - gy) / ch))
+                col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / cw)))
+                row = max(0, min(max_rows - 1, round((btn.y() - gy) / ch)))
                 occupied[(col, row)] = btn
 
+        from src.vitre_shell.core.config import config
+        saved_positions = config.get("desktop.shortcut_positions", {}) or {}
+
         for btn in moved_buttons:
-            ideal_col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / cw)))
-            ideal_row = max(0, min(max_rows - 1, round((btn.y() - gy) / ch)))
+            sid = self._get_shortcut_id(btn)
+            pos_info = saved_positions.get(sid)
+
+            if is_all_snap and pos_info and "col" in pos_info and "row" in pos_info:
+                ideal_col = max(0, min(max_cols - 1, int(pos_info["col"])))
+                ideal_row = max(0, min(max_rows - 1, int(pos_info["row"])))
+            else:
+                ideal_col = max(0, min(max_cols - 1, round((btn.x() - self.GRID_START_X) / cw)))
+                ideal_row = max(0, min(max_rows - 1, round((btn.y() - gy) / ch)))
 
             if (ideal_col, ideal_row) not in occupied:
                 occupied[(ideal_col, ideal_row)] = btn
@@ -2636,6 +2671,107 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                     btn.move(target_x, target_y)
 
         self.save_shortcut_positions()
+        self.update()
+
+    def sort_shortcuts(self, mode: str = "name"):
+        """
+        Sorts desktop shortcuts by 'name' (alphabetical), 'size' (file size),
+        or 'date' (modification time), and arranges them sequentially in columns.
+        """
+        from src.vitre_shell.core.config import config
+        config.set("desktop.sort_mode", mode)
+        config.save()
+
+        def _turkish_sort_key(s: str) -> str:
+            tr_map = {
+                'a': 'a', 'b': 'b', 'c': 'c', 'ç': 'c\uffff',
+                'd': 'd', 'e': 'e', 'f': 'f', 'g': 'g', 'ğ': 'g\uffff',
+                'h': 'h', 'ı': 'h\uffff', 'i': 'i', 'j': 'j', 'k': 'k',
+                'l': 'l', 'm': 'm', 'n': 'n', 'o': 'o', 'ö': 'o\uffff',
+                'p': 'p', 'r': 'r', 's': 's', 'ş': 's\uffff',
+                't': 't', 'u': 'u', 'ü': 'u\uffff', 'v': 'v', 'y': 'y', 'z': 'z'
+            }
+            s_clean = (s or "").replace("İ", "i").replace("I", "ı").lower()
+            return "".join(tr_map.get(ch, ch) for ch in s_clean)
+
+        def _sort_key(btn):
+            is_special = getattr(btn, "is_special", False)
+            special_id = getattr(btn, "special_id", "")
+            special_order = 0 if special_id == "home" else (1 if special_id == "trash" else 2)
+            name_key = _turkish_sort_key(btn.text())
+            fp = getattr(btn, "file_path", None)
+
+            if mode == "name":
+                return (0 if is_special else 1, special_order if is_special else 0, name_key)
+
+            elif mode == "size":
+                size_val = -1
+                is_dir = False
+                if fp and fp.exists():
+                    try:
+                        if fp.is_file():
+                            size_val = fp.stat().st_size
+                        elif fp.is_dir():
+                            is_dir = True
+                    except Exception:
+                        pass
+                if is_special:
+                    return (0, special_order, name_key)
+                if is_dir:
+                    return (1, 0, name_key)
+                return (2, -size_val, name_key)
+
+            elif mode == "date":
+                mtime_val = 0.0
+                if fp and fp.exists():
+                    try:
+                        mtime_val = fp.stat().st_mtime
+                    except Exception:
+                        pass
+                if is_special:
+                    return (0, special_order, name_key)
+                return (1, -mtime_val, name_key)
+
+            return (0 if is_special else 1, name_key)
+
+        self.buttons.sort(key=_sort_key)
+
+        cw = self.cell_width
+        ch = self.cell_height
+        gy = self.grid_start_y
+        btn_w = 76 if self.current_icon_size <= 36 else (104 if self.current_icon_size >= 56 else 88)
+        btn_h = 72 if self.current_icon_size <= 36 else (96 if self.current_icon_size >= 56 else 82)
+
+        avail_h = 0
+        if self.height() > 200:
+            avail_h = self.height()
+        elif self.parentWidget() and self.parentWidget().height() > 200:
+            avail_h = self.parentWidget().height()
+
+        if avail_h <= 200:
+            screen = self.screen() or (QGuiApplication.primaryScreen() if QGuiApplication.instance() else None)
+            avail_h = screen.geometry().height() if screen else 768
+
+        usable_h = max(100, avail_h - self._bottom_reserve)
+        max_rows = max(1, int((usable_h - gy - btn_h) // ch) + 1) if usable_h - gy >= btn_h else 1
+
+        cur_col = 0
+        cur_row = 0
+        positions = {}
+        for btn in self.buttons:
+            target_x = self.GRID_START_X + cur_col * cw
+            target_y = gy + cur_row * ch
+            btn.move(target_x, target_y)
+            sid = self._get_shortcut_id(btn)
+            positions[sid] = {"col": cur_col, "row": cur_row}
+            cur_row += 1
+            if cur_row >= max_rows:
+                cur_row = 0
+                cur_col += 1
+
+        config.set("desktop.shortcut_positions", positions)
+        config.save()
+        self.update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -2877,7 +3013,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                     for s in valid_sources:
                         target = (self.desktop_dir / s.name).resolve()
                         self.set_pending_position(target, pos)
-                    from src.vitre_files.operations import FileOperations
+                    from src.vitre_files.core import FileOperations
                     ok = FileOperations.move_items(valid_sources, self.desktop_dir, is_async=True)
                     if ok:
                         self.load_desktop_items()
@@ -3052,7 +3188,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             try:
                 from PySide6.QtWidgets import QDialog as _QDialog
                 from src.vitre_ui.dialogs import DeleteConfirmDialog, ProtectedFolderDialog
-                from src.vitre_files.operations import FileOperations
+                from src.vitre_files.core import FileOperations
 
                 protected_items = [t for t in targets if FileOperations.is_protected_folder(t)]
                 if len(protected_items) == len(targets):
@@ -3113,7 +3249,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             b.deleteLater()
 
         self.save_shortcut_positions()
-        self.arrange_default_grid()
+        self.snap_buttons_to_grid()
         self.update()
 
     def update_theme(self):

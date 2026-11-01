@@ -51,6 +51,7 @@ def _send(command: str, timeout: float = 0.25) -> Optional[str]:
     path = socket_path()
     if not os.path.exists(path):
         return None
+    s = None
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(timeout)
@@ -62,10 +63,15 @@ def _send(command: str, timeout: float = 0.25) -> Optional[str]:
             if not chunk:
                 break
             buf += chunk
-        s.close()
         return buf.decode("utf-8", errors="ignore").strip()
     except Exception:
         return None
+    finally:
+        if s is not None:
+            try:
+                s.close()
+            except Exception:
+                pass
 
 
 def token() -> str:
@@ -329,12 +335,14 @@ def install_titlebar_drag(widget):
             elif etype == QEvent.Type.MouseButtonRelease:
                 if controller.dragging:
                     controller.stop()
-                    return True
+                    if obj == widget:
+                        return True
             elif etype in (QEvent.Type.WindowDeactivate, QEvent.Type.FocusOut, QEvent.Type.Leave):
                 if controller.dragging:
                     controller.stop()
             elif etype == QEvent.Type.MouseMove and controller.dragging:
-                return True
+                if obj == widget:
+                    return True
             return False
 
     filt = _Filter(widget)

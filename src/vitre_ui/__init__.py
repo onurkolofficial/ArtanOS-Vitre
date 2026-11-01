@@ -132,14 +132,21 @@ from src.vitre_ui.controls import (
     ClockWidget,
     VitreSpinBox,
     VitreDoubleSpinBox,
+    VitreProgressBar,
     VitreMetricGraph,
     VitreSparkline,
     VitreTableWidget,
     VitreBanner,
+    VitreBreadcrumbBar,
+    BreadcrumbBar,
+    PathLineEdit,
 )
 
 # Dialogs Subsystem
 from src.vitre_ui.dialogs import (
+    resolve_dialog_host,
+    VitreSystemDialog,
+    VitreSystemDialogs,
     VitreDialog,
     VitreFileDialog,
     VitreColorDialog,
@@ -149,6 +156,8 @@ from src.vitre_ui.dialogs import (
     VitreMessageBox,
     VitrePromptDialog,
     VitreInputDialog,
+    VitreProgressDialog,
+    VitrePasswordDialog,
     VitrePopup,
     VitreOSD,
     VitreLevelBar,
@@ -184,14 +193,15 @@ from src.vitre_ui.dialogs import (
     FilePropertiesDialog,
     FolderSizeWorker,
     format_file_size,
+    AdminAuthDialog,
+    VitreAdminAuthDialog,
+    AppActionConfirmDialog,
+    VitreAppActionConfirmDialog,
+    OpenWithDialog,
+    VitreOpenWithDialog,
+    NewItemDialog,
+    VitreNewItemDialog,
 )
-
-
-def __getattr__(name):
-    if name in ("AdminAuthDialog", "AppActionConfirmDialog", "OpenWithDialog"):
-        import src.vitre_ui.dialogs as _d
-        return getattr(_d, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # Styles Subsystem
 from src.vitre_ui.styles import (
@@ -201,6 +211,9 @@ from src.vitre_ui.styles import (
 )
 
 __all__ = [
+    "resolve_dialog_host",
+    "VitreSystemDialog",
+    "VitreSystemDialogs",
     # Theme & Design Tokens
     "ThemeMode",
     "Colors",
@@ -316,6 +329,9 @@ __all__ = [
     "VitreSparkline",
     "VitreTableWidget",
     "VitreBanner",
+    "VitreBreadcrumbBar",
+    "BreadcrumbBar",
+    "PathLineEdit",
 
     # Dialogs & Overlays
     "VitreDialog",

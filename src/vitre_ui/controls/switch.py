@@ -37,13 +37,18 @@ class VitreSwitch(QAbstractButton, VitreElementMixin):
 
     def __init__(
         self,
-        text: str = "",
+        text_or_parent: Union[str, QWidget] = "",
         checked: bool = False,
         parent: Optional[QWidget] = None,
         theme=None,
         id: Optional[str] = None,
         **kwargs,
     ):
+        if isinstance(text_or_parent, QWidget):
+            parent = text_or_parent
+            text = ""
+        else:
+            text = str(text_or_parent) if text_or_parent is not None else ""
         super().__init__(parent)
         self.init_element(id or kwargs.pop("id", None))
         self.setText(text)

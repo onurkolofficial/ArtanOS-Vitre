@@ -265,6 +265,32 @@ toast.show_toast()
 ### System Dialogs (`VitreFileDialog`, `VitreColorDialog`, `VitreFontDialog`)
 Modern frosted dialogs replacing legacy desktop choosers.
 
+### System Lightbox Dialogs (`VitreSystemDialog` & `VitreSystemDialogs`)
+Frameless, fullscreen-dimmed frosted glass (acrylic lightbox) modal dialogs across Artan OS:
+- **`DeleteConfirmDialog`**: Item deletion confirmation with red trash badge and file item previews.
+- **`AdminAuthDialog`**: "Open as Administrator" elevation with shield badge, local Linux PAM authentication, password eye toggle, and card shake animation.
+- **`OpenWithDialog`**: Associates file extensions with desktop applications or custom shell commands.
+- **`ProtectedFolderDialog`**: Warning modal preventing accidental deletion of core XDG user folders.
+
+```python
+from src.vitre_ui import (
+    VitreSystemDialogs,
+    DeleteConfirmDialog,
+    AdminAuthDialog,
+    OpenWithDialog,
+)
+
+# File deletion confirmation lightbox
+if VitreSystemDialogs.confirm_delete(["note.txt", "report.pdf"], parent=self):
+    delete_files()
+
+# Administrator authentication check
+if AdminAuthDialog.request_auth(parent=self, action_text="Enter password to run as administrator"):
+    launch_app_as_admin()
+```
+
+For detailed guides, see: [System Dialogs Reference](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/dialogs.md) and [System Dialogs & Privilege Elevation Architecture](file:///c:/Onur/_ArtanOS_Vitre/docs/development/SYSTEM_DIALOGS_AND_SECURITY.md).
+
 ---
 
 ## 7. Vector Icons (`SvgIconHelper`)

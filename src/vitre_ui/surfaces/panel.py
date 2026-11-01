@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 VitrePanel — Standard frosted glass desktop panel for Vitre Desktop Environment.
 Provides top and bottom panel configurations, dock app management, system tray,
@@ -6,10 +7,179 @@ status indicators, and full-height button normalization.
 
 from typing import Optional
 from PySide6.QtWidgets import QWidget, QPushButton, QSizePolicy, QScrollArea, QFrame
-from PySide6.QtCore import Qt, QSize, Signal
+from PySide6.QtCore import Qt, QSize, Signal, QPoint, QPropertyAnimation, QEasingCurve
 from src.vitre_ui.surfaces.base import VitreSurface
 from src.vitre_ui.surfaces.layout import VitreRow
 from src.vitre_ui.core.element import VitreElementMixin, is_widget_valid
+
+
+class DockDragCoordinator:
+    """
+    Manages smooth, interactive horizontal drag-reordering of dock buttons.
+    - The dragged button physically follows the cursor along the X axis in real-time.
+    - Neighboring buttons smoothly glide out of the way via QPropertyAnimation to open the target slot.
+    - On release, the dragged button settles into the open slot and the layout order is committed.
+    """
+    def __init__(self):
+        self._drag_state = None
+
+    def is_dragging(self) -> bool:
+        return self._drag_state is not None
+
+    def start_drag(self, container, lay, dragged_btn, cur_pos_in_c: QPoint, grab_offset: int = -1):
+        if not container or not lay or not dragged_btn:
+            return
+        buttons = []
+        for i in range(lay.count()):
+            item = lay.itemAt(i)
+            w = item.widget() if item else None
+            if w is not None and isinstance(w, QPushButton):
+                buttons.append(w)
+        if dragged_btn not in buttons or len(buttons) <= 1:
+            return
+
+        slot_positions = sorted([b.pos() for b in buttons], key=lambda p: p.x())
+        orig_idx = buttons.index(dragged_btn)
+        btn_w = dragged_btn.width() if dragged_btn.width() > 0 else 46
+        if grab_offset < 0:
+            grab_offset = getattr(dragged_btn, "_drag_start_pos", None)
+            if grab_offset is not None and hasattr(grab_offset, "x"):
+                grab_offset = grab_offset.x()
+            else:
+                grab_offset = btn_w // 2
+
+        self._drag_state = {
+            'container': container,
+            'lay': lay,
+            'dragged_btn': dragged_btn,
+            'buttons': buttons,
+            'slot_positions': slot_positions,
+            'orig_idx': orig_idx,
+            'target_idx': orig_idx,
+            'grab_offset': grab_offset,
+            'y': dragged_btn.y(),
+            'anims': {},
+        }
+        dragged_btn.raise_()
+
+    def update_drag(self, container, lay, dragged_btn, cur_pos_in_c: QPoint, grab_offset: int = -1):
+        if not self._drag_state or self._drag_state.get('dragged_btn') is not dragged_btn:
+            self.start_drag(container, lay, dragged_btn, cur_pos_in_c, grab_offset)
+        if not self._drag_state:
+            return
+
+        st = self._drag_state
+        slots = st['slot_positions']
+        btn_w = dragged_btn.width() if dragged_btn.width() > 0 else 46
+
+        # 1. Physically follow the mouse horizontally (X axis only, locked Y)
+        raw_nx = cur_pos_in_c.x() - st['grab_offset']
+        min_x = max(0, slots[0].x() - 10)
+        max_x = max(slots[-1].x() + 10, min_x)
+        nx = max(min_x, min(max_x, raw_nx))
+        dragged_btn.move(nx, st['y'])
+
+        # 2. Determine target slot with directional hysteresis
+        btn_center_x = nx + (btn_w // 2)
+        count = len(slots)
+        old_target = st['target_idx']
+        target_idx = old_target
+
+        slot_centers = [slots[k].x() + (btn_w // 2) for k in range(count)]
+        while target_idx < count - 1:
+            c_cur = slot_centers[target_idx]
+            c_next = slot_centers[target_idx + 1]
+            thresh_right = c_cur + (c_next - c_cur) * 0.60
+            if btn_center_x > thresh_right:
+                target_idx += 1
+            else:
+                break
+        while target_idx > 0:
+            c_cur = slot_centers[target_idx]
+            c_prev = slot_centers[target_idx - 1]
+            thresh_left = c_cur - (c_cur - c_prev) * 0.60
+            if btn_center_x < thresh_left:
+                target_idx -= 1
+            else:
+                break
+        target_idx = max(0, min(count - 1, target_idx))
+
+        # 3. Slide other buttons smoothly into place
+        if target_idx != old_target or (not st['anims'] and target_idx != st['orig_idx']):
+            st['target_idx'] = target_idx
+            orig_idx = st['orig_idx']
+            anims = st['anims']
+
+            for i, b in enumerate(st['buttons']):
+                if b is dragged_btn:
+                    continue
+                if orig_idx < target_idx:
+                    desired_slot = i - 1 if (orig_idx < i <= target_idx) else i
+                elif orig_idx > target_idx:
+                    desired_slot = i + 1 if (target_idx <= i < orig_idx) else i
+                else:
+                    desired_slot = i
+
+                dest_pos = QPoint(slots[desired_slot].x(), st['y'])
+
+                if b in anims:
+                    if anims[b].endValue() == dest_pos:
+                        continue
+                    anims[b].stop()
+
+                if b.pos() != dest_pos:
+                    anim = QPropertyAnimation(b, b"pos", container)
+                    anim.setDuration(130)
+                    anim.setStartValue(b.pos())
+                    anim.setEndValue(dest_pos)
+                    anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+                    anim.start()
+                    anims[b] = anim
+
+    def finish_drag(self, container, lay, dragged_btn) -> int:
+        if not self._drag_state:
+            return -1
+        st = self._drag_state
+        for anim in list(st['anims'].values()):
+            try:
+                anim.stop()
+            except Exception:
+                pass
+        st['anims'].clear()
+
+        target_idx = st['target_idx']
+        orig_idx = st['orig_idx']
+
+        if target_idx != orig_idx:
+            lay.removeWidget(dragged_btn)
+            lay.insertWidget(target_idx, dragged_btn)
+
+        for i in range(lay.count()):
+            item = lay.itemAt(i)
+            w = item.widget() if item else None
+            if w is not None:
+                final_p = QPoint(st['slot_positions'][i].x(), st['y'])
+                w.move(final_p)
+
+        self._drag_state = None
+        return target_idx
+
+    def cancel_drag(self, container, lay, dragged_btn):
+        if not self._drag_state:
+            return
+        st = self._drag_state
+        for anim in list(st['anims'].values()):
+            try:
+                anim.stop()
+            except Exception:
+                pass
+        st['anims'].clear()
+        slots = st['slot_positions']
+        for i, b in enumerate(st['buttons']):
+            orig_p = QPoint(slots[i].x(), st['y'])
+            if b.pos() != orig_p:
+                b.move(orig_p)
+        self._drag_state = None
 
 
 class DockContainer(QWidget, VitreElementMixin):
@@ -22,6 +192,7 @@ class DockContainer(QWidget, VitreElementMixin):
         self.dock_layout = VitreRow(self)
         self.dock_layout.setContentsMargins(0, 0, 0, 0)
         self.dock_layout.setSpacing(6)
+        self.drag_coordinator = DockDragCoordinator()
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasFormat("application/x-vitre-shortcut"):
@@ -61,6 +232,20 @@ class DockContainer(QWidget, VitreElementMixin):
             event.acceptProposedAction()
             return
         super().dropEvent(event)
+
+    def handle_drag_move(self, dragged_btn, pos_in_c: QPoint, grab_offset: int = -1):
+        if not hasattr(self, "drag_coordinator"):
+            self.drag_coordinator = DockDragCoordinator()
+        self.drag_coordinator.update_drag(self, self.dock_layout, dragged_btn, pos_in_c, grab_offset)
+
+    def handle_drag_release(self, dragged_btn):
+        if hasattr(self, "drag_coordinator"):
+            self.drag_coordinator.finish_drag(self, self.dock_layout, dragged_btn)
+        self._save_dock_order()
+
+    def handle_drag_cancel(self, dragged_btn):
+        if hasattr(self, "drag_coordinator"):
+            self.drag_coordinator.cancel_drag(self, self.dock_layout, dragged_btn)
 
     def reorder_app_button(self, app_id: str, drop_x: int):
         dragged_btn = self.app_buttons.get(app_id)
@@ -585,6 +770,18 @@ class VitrePanel(VitreSurface):
                     self._remove_button(btn.app.get("id", ""))
             except Exception:
                 continue
+
+    def handle_drag_move(self, dragged_btn, pos_in_c: QPoint, grab_offset: int = -1):
+        if hasattr(self, "dock_container"):
+            self.dock_container.handle_drag_move(dragged_btn, pos_in_c, grab_offset)
+
+    def handle_drag_release(self, dragged_btn):
+        if hasattr(self, "dock_container"):
+            self.dock_container.handle_drag_release(dragged_btn)
+
+    def handle_drag_cancel(self, dragged_btn):
+        if hasattr(self, "dock_container"):
+            self.dock_container.handle_drag_cancel(dragged_btn)
 
     def reorder_app_button(self, app_id: str, drop_x: int):
         if hasattr(self, "dock_container"):

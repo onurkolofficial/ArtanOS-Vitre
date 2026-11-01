@@ -7,8 +7,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any, Union
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
-    QFrame, QApplication, QSizePolicy, QGraphicsDropShadowEffect, QToolTip
+    QWidget, QApplication, QSizePolicy, QGraphicsDropShadowEffect, QToolTip
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QRect, QRectF, QPoint, QEvent, QPointF, QMimeData,
@@ -21,6 +20,9 @@ from PySide6.QtGui import (
 
 from src.vitre_shell.core.i18n import _, get_language
 from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui import (
+    VitreLayout, VitreCard, VitreLabel, VitreText, VitreButton
+)
 from src.vitre_shell.components.common import (
     paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id, create_app_drag_pixmap
 )
@@ -194,13 +196,13 @@ def thumbnail_loader() -> ThumbnailLoader:
     return _thumbnail_loader
 
 
-class _PreviewCard(QFrame):
+class _PreviewCard(VitreCard):
     """Clickable, hoverable card inside the window preview popup."""
     clicked = Signal(object)
     closed = Signal(object)
 
     def __init__(self, container, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
         self.container = container
         self.theme = theme
         self.setObjectName("previewCard")
@@ -216,30 +218,26 @@ class _PreviewCard(QFrame):
             except Exception:
                 pass
 
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(8, 6, 8, 8)
-        lay.setSpacing(4)
+        lay = VitreLayout.vertical(parent=self, spacing=4, margins=(8, 6, 8, 8))
 
         # Header: Mini Icon + Title + Close Button
-        header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(4)
+        header = VitreLayout.horizontal(spacing=4, margins=(0, 0, 0, 0))
 
         icon_name = getattr(container, "icon_name", "") or getattr(container, "app_id", "app")
-        mini_icon = QLabel(self)
+        mini_icon = VitreLabel(parent=self)
         mini_icon.setFixedSize(14, 14)
         mini_icon.setPixmap(SvgIconHelper.icon(icon_name, "#38bdf8", 14).pixmap(14, 14))
         header.addWidget(mini_icon)
 
         card_title = getattr(container, "title", None) or container.windowTitle() or getattr(container, "app_id", "Window")
-        title_lbl = QLabel(card_title, self)
+        title_lbl = VitreText(card_title, parent=self)
         title_lbl.setObjectName("previewTitle")
         title_lbl.setStyleSheet("color: #f1f5f9; font-size: 11px; font-weight: 600;")
         fm = title_lbl.fontMetrics()
         title_lbl.setText(fm.elidedText(title_lbl.text(), Qt.ElideRight, 130))
         header.addWidget(title_lbl, 1)
 
-        self.max_btn = QPushButton("□", self)
+        self.max_btn = VitreButton("□", parent=self, variant="ghost")
         self.max_btn.setFixedSize(18, 18)
         self.max_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.max_btn.setToolTip(_("Maximize / Restore") if "_" in globals() else "Maximize / Restore")
@@ -260,7 +258,7 @@ class _PreviewCard(QFrame):
         self.max_btn.clicked.connect(self._on_maximize_clicked)
         header.addWidget(self.max_btn)
 
-        self.close_btn = QPushButton("✕", self)
+        self.close_btn = VitreButton("✕", parent=self, variant="ghost")
         self.close_btn.setFixedSize(18, 18)
         self.close_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self.close_btn.setToolTip(_("Close Window") if "_" in globals() else "Close Window")
@@ -285,7 +283,7 @@ class _PreviewCard(QFrame):
         lay.addLayout(header)
 
         # Thumbnail preview
-        self._thumb = QLabel(self)
+        self._thumb = VitreLabel(parent=self)
         self._thumb.setFixedSize(168, 104)
         self._thumb.setAlignment(Qt.AlignCenter)
         self._thumb.setStyleSheet("background: rgba(0, 0, 0, 0.25); border-radius: 6px;")
@@ -491,12 +489,12 @@ class _PreviewCard(QFrame):
         super().mouseReleaseEvent(event)
 
 
-class WindowPreviewPopup(QFrame):
+class WindowPreviewPopup(VitreCard):
     """Floating popup that shows live window previews positioned directly above the dockbar icon."""
     window_clicked = Signal(object)
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
         self.theme = theme
         self.setObjectName("dock-preview")
         self.setWindowTitle("dock-preview")
@@ -525,9 +523,7 @@ class WindowPreviewPopup(QFrame):
         self._hide_timer.setSingleShot(True)
         self._hide_timer.timeout.connect(self._check_hide)
 
-        self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(10, 10, 10, 10)
-        self._layout.setSpacing(8)
+        self._layout = VitreLayout.horizontal(parent=self, spacing=8, margins=(10, 10, 10, 10))
         self.hide()
 
     def _should_animate(self) -> bool:
@@ -1180,11 +1176,14 @@ class WindowPreviewPopup(QFrame):
         painter.end()
 
 
-class DockAppButton(QPushButton):
+from src.vitre_ui.surfaces.panel import DockDragCoordinator
+
+
+class DockAppButton(VitreButton):
     _active_drag = False
 
     def __init__(self, app: dict, theme=None, parent=None, icon_size: int = 28):
-        super().__init__(parent)
+        super().__init__(text="", parent=parent, variant="ghost")
         self.app = app
         if theme is None:
             from src.vitre_shell.core.theme import Theme
@@ -1558,7 +1557,63 @@ class DockAppButton(QPushButton):
             return
         super().mousePressEvent(event)
 
+    def _safe_grab_mouse(self):
+        try:
+            if self.mouseGrabber() is None:
+                self.grabMouse()
+        except Exception:
+            pass
+
+    def _safe_release_mouse(self):
+        try:
+            if self.mouseGrabber() == self:
+                self.releaseMouse()
+        except Exception:
+            pass
+
+    def _cancel_slide(self):
+        was_sliding = getattr(self, "_is_sliding", False)
+        self._is_sliding = False
+        self._is_dragging = False
+        self._drag_start_pos = None
+        DockAppButton._active_drag = False
+        self._safe_release_mouse()
+        if was_sliding:
+            owner = self._owning_dock()
+            if owner is not None:
+                target_dock = getattr(owner, "dock_container", None) or owner
+                if hasattr(target_dock, "handle_drag_cancel"):
+                    target_dock.handle_drag_cancel(self)
+        try:
+            self.setDown(False)
+            self.update()
+        except Exception:
+            pass
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape and getattr(self, "_is_sliding", False):
+            self._cancel_slide()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusOutEvent(self, event):
+        if getattr(self, "_is_sliding", False):
+            self._cancel_slide()
+        super().focusOutEvent(event)
+
+    def changeEvent(self, event):
+        if event.type() in (QEvent.Type.ActivationChange, QEvent.Type.FocusOut):
+            if getattr(self, "_is_sliding", False):
+                self._cancel_slide()
+        super().changeEvent(event)
+
     def mouseMoveEvent(self, event):
+        if getattr(self, "_is_sliding", False) and not (event.buttons() & Qt.LeftButton):
+            self._cancel_slide()
+            event.accept()
+            return
+
         if (event.buttons() & Qt.LeftButton) and getattr(self, "_drag_start_pos", None) is not None:
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
             delta = (pos - self._drag_start_pos).manhattanLength()
@@ -1566,6 +1621,7 @@ class DockAppButton(QPushButton):
                 self._is_sliding = True
                 self._is_dragging = True
                 DockAppButton._active_drag = True
+                self._safe_grab_mouse()
                 if hasattr(self, "_show_timer"):
                     try:
                         self._show_timer.stop()
@@ -1581,7 +1637,8 @@ class DockAppButton(QPushButton):
 
                 owner = self._owning_dock()
                 if owner is not None:
-                    container = getattr(owner, "container", None) or getattr(owner, "dock_container", None)
+                    target_dock = getattr(owner, "dock_container", None) or owner
+                    container = getattr(target_dock, "container", None) or getattr(target_dock, "dock_container", None) or target_dock
                     if container is not None:
                         if hasattr(event, "globalPosition"):
                             g_pos = event.globalPosition().toPoint()
@@ -1590,8 +1647,11 @@ class DockAppButton(QPushButton):
                         else:
                             g_pos = self.mapToGlobal(pos)
                         pos_in_c = container.mapFromGlobal(g_pos)
-                        if hasattr(owner, "reorder_app_button"):
-                            owner.reorder_app_button(self.app.get("id", ""), pos_in_c.x())
+                        grab_offset = self._drag_start_pos.x() if getattr(self, "_drag_start_pos", None) is not None else -1
+                        if hasattr(target_dock, "handle_drag_move"):
+                            target_dock.handle_drag_move(self, pos_in_c, grab_offset)
+                        elif hasattr(target_dock, "reorder_app_button"):
+                            target_dock.reorder_app_button(self.app.get("id", ""), pos_in_c.x())
 
                 try:
                     self.setDown(True)
@@ -1608,14 +1668,19 @@ class DockAppButton(QPushButton):
         self._is_dragging = False
         self._drag_start_pos = None
         DockAppButton._active_drag = False
+        self._safe_release_mouse()
 
         if was_sliding:
             owner = self._owning_dock()
-            if owner is not None and hasattr(owner, "_save_dock_order"):
-                try:
-                    owner._save_dock_order()
-                except Exception:
-                    pass
+            if owner is not None:
+                target_dock = getattr(owner, "dock_container", None) or owner
+                if hasattr(target_dock, "handle_drag_release"):
+                    target_dock.handle_drag_release(self)
+                elif hasattr(target_dock, "_save_dock_order"):
+                    try:
+                        target_dock._save_dock_order()
+                    except Exception:
+                        pass
             try:
                 self.setDown(False)
                 self.update()
@@ -1887,9 +1952,9 @@ class DockAppButton(QPushButton):
         painter.end()
 
 
-class Dock(QFrame):
+class Dock(VitreCard):
     def __init__(self, bridge, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
         self.bridge = bridge
         self.theme = theme
         self.setObjectName("bottomDock")
@@ -1898,16 +1963,13 @@ class Dock(QFrame):
         self.size_hint = theme.dock_height
         self.setFixedHeight(self.size_hint)
 
-        self.main_layout = QHBoxLayout(self)
-        self.main_layout.setContentsMargins(8, 4, 8, 4)
-        self.main_layout.setSpacing(0)
+        self.main_layout = VitreLayout.horizontal(parent=self, spacing=0, margins=(8, 4, 8, 4))
 
         self.container = QWidget(self)
         self.container.setAcceptDrops(True)
         self.container.installEventFilter(self)
-        self.dock_layout = QHBoxLayout(self.container)
-        self.dock_layout.setContentsMargins(0, 0, 0, 0)
-        self.dock_layout.setSpacing(6)
+        self.dock_layout = VitreLayout.horizontal(parent=self.container, spacing=6, margins=(0, 0, 0, 0))
+        self.drag_coordinator = DockDragCoordinator()
 
         self.app_buttons = {}
         for app in self._all_apps():
@@ -2073,6 +2135,20 @@ class Dock(QFrame):
             event.acceptProposedAction()
             return
         super().dropEvent(event)
+
+    def handle_drag_move(self, dragged_btn, pos_in_c: QPoint, grab_offset: int = -1):
+        if not hasattr(self, "drag_coordinator"):
+            self.drag_coordinator = DockDragCoordinator()
+        self.drag_coordinator.update_drag(self.container, self.dock_layout, dragged_btn, pos_in_c, grab_offset)
+
+    def handle_drag_release(self, dragged_btn):
+        if hasattr(self, "drag_coordinator"):
+            self.drag_coordinator.finish_drag(self.container, self.dock_layout, dragged_btn)
+        self._save_dock_order()
+
+    def handle_drag_cancel(self, dragged_btn):
+        if hasattr(self, "drag_coordinator"):
+            self.drag_coordinator.cancel_drag(self.container, self.dock_layout, dragged_btn)
 
     def reorder_app_button(self, app_id: str, drop_x: int):
         dragged_btn = self.app_buttons.get(app_id)

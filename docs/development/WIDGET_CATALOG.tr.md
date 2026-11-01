@@ -265,6 +265,32 @@ toast.show_toast()
 ### Sistem Seçicileri (`VitreFileDialog`, `VitreColorDialog`, `VitreFontDialog`)
 Eski Qt diyalogları yerine geçen akrilik dosya, renk ve font seçicileri.
 
+### Sistem Işık Kutusu Diyalogları (`VitreSystemDialog` & `VitreSystemDialogs`)
+Artan OS genelinde çerçevesiz, tam ekran karartmalı buzlu cam (acrylic lightbox) modal pencereler:
+- **`DeleteConfirmDialog`**: Masaüstü veya `vitre-files` için kırmızı çöp kutusu rozetli, öğe listeli dosya silme onay diyaloğu.
+- **`AdminAuthDialog`**: "Yönetici olarak aç" seçeneği için kalkan rozetli, Linux PAM doğrulamalı, kilitli şifre kutulu ve hata anında kart sallama animasyonlu yetkilendirme diyaloğu.
+- **`OpenWithDialog`**: Dosya uzantısına göre yüklü uygulamaları arayan, listeleyen veya özel uçbirim komutu girişi sağlayan uygulama eşleme diyaloğu.
+- **`ProtectedFolderDialog`**: Temel sistem kullanıcı klasörlerinin silinmesini engelleyen koruma uyarısı.
+
+```python
+from src.vitre_ui import (
+    VitreSystemDialogs,
+    DeleteConfirmDialog,
+    AdminAuthDialog,
+    OpenWithDialog,
+)
+
+# Dosya silme onay ışık kutusu
+if VitreSystemDialogs.confirm_delete(["not.txt", "rapor.pdf"], parent=self):
+    dosyalari_sil()
+
+# Yönetici yetkisi sorgusu
+if AdminAuthDialog.request_auth(parent=self, action_text="Yönetici olarak açmak için şifre girin"):
+    uygulamayi_yonetici_olarak_baslat()
+```
+
+Detaylı başvuru kılavuzu için: [Sistem Diyalogları Belgesi](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/dialogs.tr.md) ve [Yönetici Yetki Yükseltme Mimarisi](file:///c:/Onur/_ArtanOS_Vitre/docs/development/SYSTEM_DIALOGS_AND_SECURITY.tr.md).
+
 ---
 
 ## 7. Vektör İkonlar (`SvgIconHelper`)

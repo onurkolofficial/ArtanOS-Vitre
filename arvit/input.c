@@ -277,10 +277,19 @@ static struct arvit_view *desktop_view_at(struct arvit_server *server,
 		}
 	}
 
+	/* 1. Prioritize system dialogs, floating HUD islands, and top previews */
 	wl_list_for_each(view, &server->views, link) {
-		/* Hit-testing bypasses the scene graph, so views hidden on
-		 * another workspace must be skipped explicitly. */
-		if (!view_is_visible(view)) {
+		if (!view_is_visible(view) || (!view->is_system_dialog && !view->is_preview)) {
+			continue;
+		}
+		if (view_at(view, lx, ly, surface, sx, sy)) {
+			return view;
+		}
+	}
+
+	/* 2. Normal application views (including fullscreen backdrops/overlays) */
+	wl_list_for_each(view, &server->views, link) {
+		if (!view_is_visible(view) || view->is_system_dialog || view->is_preview) {
 			continue;
 		}
 		if (view_at(view, lx, ly, surface, sx, sy)) {
@@ -688,12 +697,24 @@ void server_cursor_touch_down(struct wl_listener *listener, void *data) {
 	}
 	if (!surface) {
 		struct arvit_view *view;
+		/* 1. Prioritize system dialogs / HUDs */
 		wl_list_for_each(view, &server->views, link) {
-			if (!view_is_visible(view)) {
+			if (!view_is_visible(view) || (!view->is_system_dialog && !view->is_preview)) {
 				continue;
 			}
 			if (view_at_touch(view, lx, ly, &surface, &sx, &sy)) {
 				break;
+			}
+		}
+		/* 2. Normal application views */
+		if (!surface) {
+			wl_list_for_each(view, &server->views, link) {
+				if (!view_is_visible(view) || view->is_system_dialog || view->is_preview) {
+					continue;
+				}
+				if (view_at_touch(view, lx, ly, &surface, &sx, &sy)) {
+					break;
+				}
 			}
 		}
 	}
@@ -726,12 +747,24 @@ void server_cursor_touch_motion(struct wl_listener *listener, void *data) {
 	struct wlr_surface *surface = NULL;
 
 	struct arvit_view *view;
+	/* 1. Prioritize system dialogs / HUDs */
 	wl_list_for_each(view, &server->views, link) {
-		if (!view_is_visible(view)) {
+		if (!view_is_visible(view) || (!view->is_system_dialog && !view->is_preview)) {
 			continue;
 		}
 		if (view_at_touch(view, lx, ly, &surface, &sx, &sy)) {
 			break;
+		}
+	}
+	/* 2. Normal application views */
+	if (!surface) {
+		wl_list_for_each(view, &server->views, link) {
+			if (!view_is_visible(view) || view->is_system_dialog || view->is_preview) {
+				continue;
+			}
+			if (view_at_touch(view, lx, ly, &surface, &sx, &sy)) {
+				break;
+			}
 		}
 	}
 

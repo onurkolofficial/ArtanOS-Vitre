@@ -290,6 +290,39 @@ bool is_preview_identifier(const char *s) {
 	return false;
 }
 
+bool is_system_dialog_identifier(const char *s) {
+	if (!s || !s[0]) {
+		return false;
+	}
+	if (strcasecmp(s, "vitre-system-dialog") == 0 ||
+	    strcasecmp(s, "vitre_system_dialog") == 0 ||
+	    strstr(s, "vitre-system-dialog") != NULL ||
+	    strstr(s, "vitre_system_dialog") != NULL ||
+	    strstr(s, "vitre-dialog") != NULL ||
+	    strstr(s, "system-dialog") != NULL ||
+	    strstr(s, "screcorder-hud") != NULL ||
+	    strstr(s, "recorder-hud") != NULL ||
+	    strstr(s, "[Vitre System Dialog]") != NULL) {
+		return true;
+	}
+	return false;
+}
+
+bool is_screcorder_hud_identifier(const char *s) {
+	if (!s || !s[0]) {
+		return false;
+	}
+	if (strcasecmp(s, "screcorder-hud") == 0 ||
+	    strcasecmp(s, "recorder-hud") == 0 ||
+	    strstr(s, "screcorder-hud") != NULL ||
+	    strstr(s, "recorder-hud") != NULL ||
+	    strstr(s, "Vitre Recorder HUD") != NULL ||
+	    strstr(s, "vitre_recorder_bar") != NULL) {
+		return true;
+	}
+	return false;
+}
+
 bool view_is_desktop(struct arvit_view *view) {
 	if (!view) {
 		return false;
@@ -345,6 +378,15 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 		return;
 	}
 	struct arvit_server *server = view->server;
+	/* If a modal system dialog is active, prevent regular views from stealing focus */
+	if (!view->is_system_dialog) {
+		struct arvit_view *dlg;
+		wl_list_for_each(dlg, &server->views, link) {
+			if (dlg != view && dlg->mapped && !dlg->minimized && dlg->is_system_dialog) {
+				return;
+			}
+		}
+	}
 	if (!view_is_desktop(view) && view->workspace != server->active_workspace) {
 		view->workspace = server->active_workspace;
 		if (view->tree) {

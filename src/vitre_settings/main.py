@@ -79,7 +79,7 @@ def main():
     parser.add_argument(
         "-v", "--version",
         action="version",
-        version="Vitre Settings 1.0.0.202610 (Karakurt)"
+        version="Vitre Settings 1.0.0.202611 (Karakurt)"
     )
 
     args = parser.parse_args()

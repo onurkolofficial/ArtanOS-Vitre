@@ -58,7 +58,7 @@ def build_deb() -> Path:
         "name": "arvit",
         "section": "x11",
         "arch": "amd64",
-        "summary": "Arvit Wayland Compositor for Artan Linux",
+        "summary": "Arvit Wayland Compositor for Artan OS",
         "body": "Minimal wlroots-based display server / compositor (F1 MVP) "
                 "that hosts the Vitre desktop shell.",
         "depends": "libwlroots-0.18 | libwlroots, libwayland-server0, "

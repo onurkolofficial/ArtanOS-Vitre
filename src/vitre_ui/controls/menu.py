@@ -213,6 +213,16 @@ class VitreMenu(QMenu, VitreElementMixin):
             pass
 
         target_pos = self.pos()
+        screen = self.screen() or QApplication.screenAt(target_pos) or QApplication.primaryScreen()
+        if screen:
+            avail = screen.availableGeometry()
+            m_w = self.width() if self.width() > 0 else self._menu_width
+            m_h = self.sizeHint().height() if hasattr(self, 'sizeHint') else self.height()
+            cx = max(avail.left() + 4, min(target_pos.x(), avail.right() - m_w - 4))
+            cy = max(avail.top() + 4, min(target_pos.y(), avail.bottom() - m_h - 4))
+            target_pos = QPoint(int(cx), int(cy))
+            self.move(target_pos)
+
         start_pos = QPoint(target_pos.x(), target_pos.y() - 6)
         self.move(start_pos)
         self._opacity_effect.setOpacity(0.0)

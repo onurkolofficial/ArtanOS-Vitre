@@ -9,7 +9,7 @@ from typing import Dict, Any
 
 APP_ID = "vitre-debinstaller"
 APP_TITLE = "Paket Yükleyici"
-APP_VERSION = "2.1.0"
+APP_VERSION = "1.0.0.202611"
 
 DEFAULT_WIDTH = 780
 DEFAULT_HEIGHT = 600

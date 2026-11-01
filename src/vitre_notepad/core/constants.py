@@ -9,7 +9,7 @@ from src.vitre_shell.core.i18n import _
 
 APP_ID = "vitre-notepad"
 APP_TITLE = _("Notepad")
-APP_VERSION = "2.0.0"
+APP_VERSION = "1.0.0.202611"
 
 # Window Geometry Metrics
 DEFAULT_WIDTH = 900

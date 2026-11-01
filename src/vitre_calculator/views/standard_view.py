@@ -6,8 +6,9 @@ Screen dedicated to normal 4-operation calculations with memory toolbar.
 
 from typing import Optional
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget, QVBoxLayout
+from PySide6.QtWidgets import QWidget
 
+from src.vitre_ui import VitreLayout
 from ..core.constants import CalcMode
 from ..core.calc_engine import CalcEngine
 from ..controllers.calc_controller import CalculatorController
@@ -29,9 +30,7 @@ class StandardCalculatorView(QWidget):
         self._connect_signals()
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout = VitreLayout.vertical(self, spacing=8, margins=(0, 0, 0, 0))
 
         # 1. Display
         self.display = CalculatorDisplayWidget(is_dark=self._is_dark, parent=self)

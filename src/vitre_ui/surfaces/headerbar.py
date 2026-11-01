@@ -235,9 +235,18 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
 
     def mousePressEvent(self, e: QMouseEvent):
         if e.button() == Qt.RightButton:
-            gp = e.globalPosition().toPoint() if hasattr(e, "globalPosition") else e.globalPos()
-            self.handle_titlebar_context_menu(gp)
+            # Let contextMenuEvent be the single source of truth for the context menu.
+            # Consuming it here without opening the menu prevents Qt from firing a 2nd
+            # context menu event when the nested modal exec loop returns.
             e.accept()
+            return
+        elif e.button() == Qt.LeftButton:
+            win = self._resolve_window()
+            wh = win.windowHandle() if win and hasattr(win, "windowHandle") else None
+            if wh and hasattr(wh, "startSystemMove") and wh.startSystemMove():
+                e.accept()
+                return
+            super().mousePressEvent(e)
         else:
             super().mousePressEvent(e)
 

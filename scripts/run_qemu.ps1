@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Artan Linux - QEMU ISO Test Runner for Windows (PowerShell)
+    Artan OS - QEMU ISO Test Runner for Windows (PowerShell)
 .DESCRIPTION
-    Runs the compiled Artan Linux Live ISO in QEMU on Windows with WHPX / TCG acceleration,
+    Runs the compiled Artan OS Live ISO in QEMU on Windows with WHPX / TCG acceleration,
     standard VGA display, USB tablet mouse integration, audio, and network.
 #>
 
@@ -29,7 +29,7 @@ if (-not $Vga) {
     }
 }
 
-$DistroVersion = "1.0.0.202610"
+$DistroVersion = "1.0.0.202611"
 
 # Locate ISO (argument > versioned default name > first ISO in output/)
 if (-not $IsoPath) {
@@ -47,7 +47,7 @@ if (-not $IsoPath) {
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  🖥️  Artan Linux QEMU Windows Test Başlatıcı" -ForegroundColor Cyan
+Write-Host "  🖥️  Artan OS QEMU Windows Test Başlatıcı" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
 # Locate QEMU executable
@@ -82,7 +82,7 @@ if (-not $QemuExe) {
 if (-not (Test-Path $IsoPath)) {
     Write-Host "[-] Hata: ISO dosyası bulunamadı: $IsoPath" -ForegroundColor Red
     Write-Host "    Lütfen önce ISO dosyasını WSL veya Linux ortamında derleyin:" -ForegroundColor Yellow
-    Write-Host "    wsl -d Debian -e bash -c 'cd /mnt/c/Onur/_Artan Linux_Linux/build-iso && sudo ./build.sh'" -ForegroundColor White
+    Write-Host "    wsl -d Debian -e bash -c 'cd /mnt/c/Onur/_Artan OS_Linux/build-iso && sudo ./build.sh'" -ForegroundColor White
     exit 1
 }
 

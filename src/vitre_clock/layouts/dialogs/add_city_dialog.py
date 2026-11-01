@@ -8,12 +8,13 @@ from typing import List, Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QListWidget, QListWidgetItem
+    QWidget, QListWidget, QListWidgetItem
 )
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreDialog, VitreSearchInput, VitreButton, VitreTheme, VitrePalette
+    VitreDialog, VitreSearchInput, VitreButton, VitreTheme, VitrePalette,
+    VitreLayout
 )
 from src.vitre_clock.data.models.world_city import WorldCity, POPULAR_CITIES
 
@@ -46,8 +47,7 @@ class AddCityDialog(VitreDialog):
         self.content_layout.addWidget(self.list_widget, 1)
 
         # 3. Action Buttons: Cancel, Add
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(8)
+        btn_row = VitreLayout.horizontal(spacing=8)
         btn_row.addStretch(1)
 
         self.btn_cancel = VitreButton(_("Cancel"), parent=self, variant="secondary", size="sm")

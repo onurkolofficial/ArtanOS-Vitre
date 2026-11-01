@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtWidgets import QWidget, QApplication, QLabel, QVBoxLayout
+from PySide6.QtWidgets import QWidget, QApplication
 from PySide6.QtCore import Qt, QTimer, QTimeLine, Signal, QRectF, QPointF
 from PySide6.QtGui import (
     QPainter, QColor, QFont, QPixmap, QImage, QPaintEvent,

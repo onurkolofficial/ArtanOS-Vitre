@@ -10,8 +10,7 @@ from typing import Optional, Union
 
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QFrame, QStackedWidget
+    QWidget, QStackedWidget
 )
 from PySide6.QtGui import (
     QDragEnterEvent, QDropEvent, QKeySequence, QShortcut, QCursor
@@ -19,7 +18,8 @@ from PySide6.QtGui import (
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreCard, VitreButton, VitreTheme, VitrePalette, VitreFileDialog, SvgIconHelper
+    VitreCard, VitreButton, VitreTheme, VitrePalette, VitreFileDialog, SvgIconHelper,
+    VitreLayout, VitreText
 )
 from src.vitre_debinstaller.core.constants import (
     DEFAULT_WIDTH, DEFAULT_HEIGHT, APP_TITLE
@@ -89,25 +89,21 @@ class DebInstallerMainView(QWidget):
         self._update_container_title()
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(0, 0, 0, 0)
-        root_layout.setSpacing(0)
+        root_layout = VitreLayout.vertical(self, spacing=0, margins=(0, 0, 0, 0))
 
         # -------------------------------------------------------------
         # 1. Subtle Action Toolbar
         # -------------------------------------------------------------
-        self.toolbar = QFrame(self)
+        self.toolbar = VitreCard(self, radius=0.0)
         self.toolbar.setFixedHeight(44)
         self.toolbar.setObjectName("debInstallerToolbar")
         self.toolbar.setStyleSheet("""
-            QFrame#debInstallerToolbar {
+            #debInstallerToolbar {
                 background: rgba(15, 23, 42, 0.50);
                 border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             }
         """)
-        tb_layout = QHBoxLayout(self.toolbar)
-        tb_layout.setContentsMargins(16, 0, 16, 0)
-        tb_layout.setSpacing(10)
+        tb_layout = VitreLayout.horizontal(self.toolbar, spacing=10, margins=(16, 0, 16, 0))
 
         # Left: Back to Drop Zone button
         self.btn_back_dropzone = VitreButton(
@@ -153,19 +149,18 @@ class DebInstallerMainView(QWidget):
         # -------------------------------------------------------------
         # 2. Dismissible Error Banner
         # -------------------------------------------------------------
-        self.error_banner = QFrame(self)
+        self.error_banner = VitreCard(self, radius=0.0)
+        self.error_banner.setObjectName("debErrorBanner")
         self.error_banner.setStyleSheet("""
-            QFrame {
+            #debErrorBanner {
                 background: rgba(239, 68, 68, 0.2);
                 border-bottom: 1px solid rgba(239, 68, 68, 0.4);
                 padding: 8px 16px;
             }
         """)
-        err_layout = QHBoxLayout(self.error_banner)
-        err_layout.setContentsMargins(16, 8, 16, 8)
-        err_layout.setSpacing(10)
+        err_layout = VitreLayout.horizontal(self.error_banner, spacing=10, margins=(16, 8, 16, 8))
 
-        self.err_lbl = QLabel(self.error_banner)
+        self.err_lbl = VitreText("", parent=self.error_banner, variant="danger", size="body", weight="medium")
         self.err_lbl.setStyleSheet("color: #fca5a5; font-size: 13px; font-weight: 500;")
         err_layout.addWidget(self.err_lbl, 1)
 

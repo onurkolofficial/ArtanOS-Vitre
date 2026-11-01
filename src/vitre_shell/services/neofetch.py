@@ -54,7 +54,7 @@ class NeofetchService:
         arch = platform.machine() or "x86_64"
 
         # OS
-        os_name = "Artan Linux 1.0.0.202610 (Vitre DE) x86_64"
+        os_name = "Artan Linux 1.0.0.202611 (Vitre DE) x86_64"
         os_release_paths = ["/etc/os-release", "/usr/lib/os-release"]
         for p in os_release_paths:
             if os.path.exists(p):

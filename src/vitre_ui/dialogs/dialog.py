@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QDialog, QWidget, QLabel, QPushButton,
     QFrame, QLineEdit, QListWidget, QListWidgetItem, QSplitter,
     QGraphicsDropShadowEffect, QApplication, QFileDialog, QComboBox,
-    QSlider, QSpinBox
+    QSlider, QSpinBox, QAbstractItemView
 )
 from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, QEvent, QTimer, QObject
 from PySide6.QtGui import (
@@ -1296,6 +1296,7 @@ class VitreFileDialog(VitreDialog):
         filter_str: str = "",
         save_mode: bool = False,
         select_folder: bool = False,
+        multiple_files: bool = False,
         theme=None
     ):
         if title:
@@ -1307,7 +1308,9 @@ class VitreFileDialog(VitreDialog):
         self.setMinimumSize(620, 420)
         self.save_mode = save_mode
         self.select_folder = select_folder
+        self.multiple_files = multiple_files
         self.selected_path: Optional[str] = None
+        self.selected_paths: List[str] = []
 
         # Parse directory and optional pre-selected filename
         self._init_filename = ""
@@ -1389,6 +1392,8 @@ class VitreFileDialog(VitreDialog):
         # File List
         self.file_list = QListWidget(right_pane)
         self.file_list.setObjectName("fileItemsList")
+        if self.multiple_files:
+            self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.file_list.itemDoubleClicked.connect(self._on_file_double_clicked)
         self.file_list.itemSelectionChanged.connect(self._on_selection_changed)
         right_layout.addWidget(self.file_list, 1)
@@ -1554,7 +1559,19 @@ class VitreFileDialog(VitreDialog):
 
     def _on_selection_changed(self):
         items = self.file_list.selectedItems()
-        if items:
+        if not items:
+            return
+        if self.multiple_files and len(items) > 1:
+            valid_names = []
+            for item in items:
+                path_str = item.data(Qt.UserRole)
+                if path_str:
+                    p = Path(path_str)
+                    if not p.is_dir():
+                        valid_names.append(f'"{p.name}"')
+            if valid_names:
+                self.fn_edit.setText(" ".join(valid_names))
+        else:
             item = items[0]
             path_str = item.data(Qt.UserRole)
             if path_str:
@@ -1596,19 +1613,54 @@ class VitreFileDialog(VitreDialog):
             self.accept()
             return
 
+        if self.multiple_files:
+            selected_items = self.file_list.selectedItems()
+            valid_paths = [
+                str(item.data(Qt.UserRole))
+                for item in selected_items
+                if item.data(Qt.UserRole) and not Path(item.data(Qt.UserRole)).is_dir()
+            ]
+            if valid_paths:
+                self.selected_paths = valid_paths
+                self.selected_path = valid_paths[0]
+                self.file_selected.emit(self.selected_path)
+                self.accept()
+                return
+
         fn = self.fn_edit.text().strip()
         if not fn:
             return
+
+        if self.multiple_files:
+            import shlex
+            try:
+                tokens = shlex.split(fn)
+            except Exception:
+                tokens = [fn]
+            found = []
+            for tok in tokens:
+                target = self.current_dir / tok
+                if target.exists() and not target.is_dir():
+                    found.append(str(target))
+            if found:
+                self.selected_paths = found
+                self.selected_path = found[0]
+                self.file_selected.emit(self.selected_path)
+                self.accept()
+                return
+
         target = self.current_dir / fn
         if self.save_mode:
             if not target.suffix and self._parsed_exts:
                 target = target.with_suffix(self._parsed_exts[0])
             self.selected_path = str(target)
+            self.selected_paths = [self.selected_path]
             self.file_selected.emit(self.selected_path)
             self.accept()
             return
         elif target.exists():
             self.selected_path = str(target)
+            self.selected_paths = [self.selected_path]
             self.file_selected.emit(self.selected_path)
             self.accept()
 
@@ -1690,6 +1742,48 @@ class VitreFileDialog(VitreDialog):
                 padding: 2px 6px;
                 background: transparent;
             }}
+            QScrollBar:vertical {{
+                border: none;
+                background: transparent;
+                width: 6px;
+                margin: 0px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: rgba(148, 163, 184, 0.35);
+                min-height: 24px;
+                border-radius: 3px;
+            }}
+            QScrollBar::handle:vertical:hover {{
+                background: rgba(56, 189, 248, 0.65);
+            }}
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
+                height: 0px;
+                background: transparent;
+            }}
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
+                background: transparent;
+            }}
+            QScrollBar:horizontal {{
+                border: none;
+                background: transparent;
+                height: 6px;
+                margin: 0px;
+            }}
+            QScrollBar::handle:horizontal {{
+                background: rgba(148, 163, 184, 0.35);
+                min-width: 24px;
+                border-radius: 3px;
+            }}
+            QScrollBar::handle:horizontal:hover {{
+                background: rgba(56, 189, 248, 0.65);
+            }}
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
+                width: 0px;
+                background: transparent;
+            }}
+            QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
+                background: transparent;
+            }}
         """
         self.setStyleSheet(style)
         if hasattr(self, "btn_up") and self.btn_up:
@@ -1733,9 +1827,20 @@ class VitreFileDialog(VitreDialog):
         theme = getattr(parent, "theme", None)
         if not theme and parent and hasattr(parent, "window"):
             theme = getattr(parent.window(), "theme", None)
-        dlg = cls(parent=parent, title=title or _("Select Files"), directory=directory, filter_str=filter_str, save_mode=False, theme=theme)
-        if dlg.exec() == QDialog.Accepted and dlg.selected_path:
-            return ([dlg.selected_path], filter_str)
+        dlg = cls(
+            parent=parent,
+            title=title or _("Select Files"),
+            directory=directory,
+            filter_str=filter_str,
+            save_mode=False,
+            multiple_files=True,
+            theme=theme,
+        )
+        if dlg.exec() == QDialog.Accepted:
+            if getattr(dlg, "selected_paths", None):
+                return (dlg.selected_paths, filter_str)
+            elif dlg.selected_path:
+                return ([dlg.selected_path], filter_str)
         return ([], "")
 
     @classmethod

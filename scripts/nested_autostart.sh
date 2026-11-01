@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Artan Linux / Vitre Desktop - Nested Autostart inside Arvit
+# Artan OS / Vitre Desktop - Nested Autostart inside Arvit
 set -e
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -24,10 +24,13 @@ from src.vitre_debinstaller.window import (
 )
 from src.vitre_debinstaller.app import VitreDebInstallerApp
 
+__version__ = APP_VERSION
+
 __all__ = [
     "APP_ID",
     "APP_TITLE",
     "APP_VERSION",
+    "__version__",
     "DEFAULT_WIDTH",
     "DEFAULT_HEIGHT",
     "DebStatus",

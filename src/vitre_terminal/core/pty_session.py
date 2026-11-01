@@ -107,9 +107,28 @@ class PtySession(QObject):
                     pass
 
                 # Execute shell
-                shell_args = [shell_cmd]
-                if "bash" in shell_cmd or "zsh" in shell_cmd:
-                    shell_args.append("-i")
+                is_admin = False
+                try:
+                    from src.vitre_shell.services.auth_service import is_running_as_admin
+                    is_admin = is_running_as_admin()
+                except Exception:
+                    is_admin = (os.environ.get("VITRE_ADMIN") == "1" or os.environ.get("ARTAN_ADMIN") == "1")
+
+                if is_admin and os.geteuid() != 0:
+                    import shutil
+                    sudo_path = shutil.which("sudo") or "/usr/bin/sudo"
+                    if os.path.exists(sudo_path):
+                        shell_cmd = sudo_path
+                        shell_args = [sudo_path, "-s"]
+                    else:
+                        shell_args = [shell_cmd]
+                        if "bash" in shell_cmd or "zsh" in shell_cmd:
+                            shell_args.append("-i")
+                else:
+                    shell_args = [shell_cmd]
+                    if "bash" in shell_cmd or "zsh" in shell_cmd:
+                        shell_args.append("-i")
+
                 os.execvpe(shell_cmd, shell_args, env)
                 os._exit(1)
 

@@ -8,13 +8,14 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea
+    QWidget, QScrollArea
 )
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
     VitreButton, VitreBanner, VitreTheme, VitrePalette,
-    apply_vitre_scrollbar_style, enable_drag_scroll
+    apply_vitre_scrollbar_style, enable_drag_scroll,
+    VitreLayout, VitreText
 )
 from src.vitre_clock.controllers.alarm_controller import AlarmController
 from src.vitre_clock.data.models.alarm_item import AlarmItem
@@ -56,20 +57,16 @@ class AlarmViewWidget(QWidget):
         super().closeEvent(event)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 10, 14, 10)
-        root_layout.setSpacing(10)
+        root_layout = VitreLayout.vertical(self, spacing=10, margins=(14, 10, 14, 10))
 
         # 1. Header Bar
-        hdr_row = QHBoxLayout()
-        hdr_row.setContentsMargins(2, 0, 2, 0)
+        hdr_row = VitreLayout.horizontal(margins=(2, 0, 2, 0))
 
-        left_hdr = QVBoxLayout()
-        left_hdr.setSpacing(1)
-        self.lbl_title = QLabel(_("Alarms"), self)
+        left_hdr = VitreLayout.vertical(spacing=1)
+        self.lbl_title = VitreText(_("Alarms"), parent=self, size="subtitle", weight="bold")
         left_hdr.addWidget(self.lbl_title)
 
-        self.lbl_sub = QLabel(self)
+        self.lbl_sub = VitreText("", parent=self, variant="muted", size="caption")
         left_hdr.addWidget(self.lbl_sub)
         hdr_row.addLayout(left_hdr)
         hdr_row.addStretch(1)
@@ -110,9 +107,7 @@ class AlarmViewWidget(QWidget):
 
         self.scroll_content = QWidget(self.scroll)
         self.scroll_content.setStyleSheet("background: transparent;")
-        self.alarms_layout = QVBoxLayout(self.scroll_content)
-        self.alarms_layout.setContentsMargins(0, 2, 0, 2)
-        self.alarms_layout.setSpacing(8)
+        self.alarms_layout = VitreLayout.vertical(self.scroll_content, spacing=8, margins=(0, 2, 0, 2))
         self.scroll.setWidget(self.scroll_content)
         root_layout.addWidget(self.scroll, 1)
 
@@ -128,8 +123,7 @@ class AlarmViewWidget(QWidget):
 
         alarms = self.controller.alarms
         if not alarms:
-            self.lbl_empty = QLabel(_("No alarms set"), self.scroll_content)
-            self.lbl_empty.setAlignment(Qt.AlignCenter)
+            self.lbl_empty = VitreText(_("No alarms set"), parent=self.scroll_content, variant="muted", size="body", align=Qt.AlignCenter)
             self.lbl_empty.setStyleSheet("font-size: 13px; color: #64748b; margin-top: 40px;")
             self.alarms_layout.addWidget(self.lbl_empty)
             self.lbl_sub.setText("0 " + _("Alarms"))

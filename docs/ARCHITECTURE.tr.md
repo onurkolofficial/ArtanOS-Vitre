@@ -80,7 +80,7 @@ Her uygulama kendi bağımsız Wayland istemci sürecinde çalışır:
 - `vitre_debinstaller`: `.deb` dosyalarını tek tıkla kuran paket yükleyici.
 - `vitre_diskman`: Disk bölümleme, biçimlendirme ve SMART izleme aracı.
 - `vitre_drivers`: Ekran kartı ve donanım sürücüsü yapılandırma aracı.
-- `vitre_screcorder`: Ekran ve ses kayıt arayüzü.
+- `vitre_screcorder`: Ekranın üst ortasında sabit yatay akrilik ada paneli tipi ekran görüntüsü (tam ekran/alan seçimi) ve video kayıt aracı.
 - `vitre_sysman`: Canlı CPU/RAM/Disk performans grafikli görev yöneticisi.
 - `vitre_clock`: Dünya saati, kronometre, zamanlayıcı ve alarmlar.
 
@@ -99,6 +99,14 @@ Her uygulama kendi bağımsız Wayland istemci sürecinde çalışır:
                                                               İlgili sekmeyi aç
 ```
 
-1. **`SingleInstanceGuard`**: Uygulama kimliği (`app_id`) bazında yalnızca tek bir sürecin çalışmasını güvenceye alır.
+1. **`SingleInstanceGuard`**: Uygulama kimliği (`app_id`) bazında yalnızca tek bir sürecin çalışmasını güvenceye alır. Yönetici kipinde (`--as-admin`) soket adı `_admin` son ekiyle izole edilerek kısıtlı kullanıcı oturumlarıyla karışması engellenir.
 2. **Soket İletişimi**: Uygulama tekrar çalıştırıldığında argümanlar yerel domain soketleri üzerinden birincil pencereye aktarılır.
 3. **Masaüstü Olay Yayını**: Tema, dil veya ekran modu değişiklikleri Vitre Shell tarafından anında tüm açık pencerelere iletilir.
+
+---
+
+## 4. Sistem Işık Kutusu (Lightbox) ve Yönetici Yetkilendirmesi
+
+1. **`VitreSystemDialog`**: Tüm sistem seviyesi modal etkileşimler (dosya silme, yönetici kimlik doğrulama, uygulama eşleştirme) çerçevesiz, tam ekran GPU karartmalı ışık kutuları (lightbox) olarak sunulur.
+2. **Kompozitör Hizalaması (`arvit/xdg.c`)**: Tam ekran sistem diyalogları kompozitör düzeyinde doğrudan `(0, 0)` koordinatına yerleştirilerek panel veya pencere kenar boşlukları önlenir.
+3. **Güvenli Yönetici Yetki Yükseltme**: Kullanıcı şifresi `ctypes` üzerinden doğrudan Linux PAM (`libpam.so.0`) ile yerel olarak doğrulanır. Başarılı doğrulamanın ardından süreç `--as-admin` ve `VITRE_ADMIN=1` bayraklarıyla grafiksel Wayland oturumunda başlatılır.

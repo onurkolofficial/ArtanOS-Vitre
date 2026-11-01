@@ -177,9 +177,9 @@ class DocumentPage(QWidget):
         return False
 
     def _write_to_disk(self, path: Path) -> bool:
+        content = self.editor.toPlainText()
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            content = self.editor.toPlainText()
             with open(path, "w", encoding=self._encoding, errors="replace") as f:
                 f.write(content)
             self.editor.document().setModified(False)
@@ -189,6 +189,27 @@ class DocumentPage(QWidget):
             self.modified_changed.emit(False)
             self._update_title()
             return True
+        except PermissionError:
+            try:
+                import subprocess, sys
+                if sys.platform != "win32":
+                    proc = subprocess.run(
+                        ["pkexec", "tee", str(path)],
+                        input=content.encode(self._encoding, errors="replace"),
+                        stdout=subprocess.DEVNULL,
+                        check=True
+                    )
+                    self.editor.document().setModified(False)
+                    self._current_path = path
+                    self._is_modified = False
+                    self.document_item.mark_saved(path)
+                    self.modified_changed.emit(False)
+                    self._update_title()
+                    return True
+            except Exception:
+                pass
+            VitreMessageBox.critical(self, _("Error"), f"{_('Failed to save file')}:\n{_('Permission denied')}")
+            return False
         except Exception as e:
             VitreMessageBox.critical(self, _("Error"), f"{_('Failed to save file')}:\n{e}")
             return False

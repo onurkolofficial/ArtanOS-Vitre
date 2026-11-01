@@ -198,6 +198,8 @@ class CursorService(QObject):
         self._cursors_cache["openhand"] = self._render_openhand_cursor()
         self._cursors_cache["closedhand"] = self._render_closedhand_cursor()
         self._cursors_cache["uparrow"] = self._render_uparrow_cursor()
+        self._cursors_cache["split_h"] = self._render_split_h_cursor()
+        self._cursors_cache["split_v"] = self._render_split_v_cursor()
 
         for i in range(self.NUM_FRAMES):
             angle = (360.0 / self.NUM_FRAMES) * i
@@ -325,6 +327,13 @@ class CursorService(QObject):
                         new_theme = parts[1]
                         new_size = int(parts[2])
                         QTimer.singleShot(0, lambda t=new_theme, s=new_size: self._apply_external_change(t, s))
+                elif data.startswith("ANIM_START:"):
+                    parts = data.split(":", 2)
+                    dur = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 6000
+                    name = parts[2] if len(parts) > 2 else ""
+                    QTimer.singleShot(0, lambda d=dur, n=name: self.start_app_launch_animation(d, n, broadcast=False))
+                elif data.startswith("ANIM_STOP"):
+                    QTimer.singleShot(0, lambda: self.stop_app_launch_animation(broadcast=False))
             except (socket.timeout, OSError):
                 continue
             except Exception:
@@ -735,6 +744,130 @@ class CursorService(QObject):
         painter.end()
         return QCursor(pix, int(cx), int(cy))
 
+    def _render_split_h_cursor(self) -> QCursor:
+        """
+        Horizontal splitter / column resize cursor: <|>
+        A vertical divider line flanked by left and right arrowheads.
+        """
+        s = self._size
+        canvas_size = int(s * 2.0)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+
+        cx = canvas_size / 2.0
+        cy = canvas_size / 2.0
+        bw = cols.get("border_width", 1.4)
+
+        # 1. Center vertical divider bar
+        bar_w = 2.4 * scale
+        bar_h = 20.0 * scale
+        bar_path = QPainterPath()
+        bar_path.addRoundedRect(QRectF(cx - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h), 1.0 * scale, 1.0 * scale)
+
+        # 2. Left and right arrows
+        def _arrow_h(dx: int) -> QPainterPath:
+            pa = QPainterPath()
+            pa.moveTo(cx + dx * 13.5 * scale, cy)
+            pa.lineTo(cx + dx * 7.0 * scale, cy - 5.5 * scale)
+            pa.lineTo(cx + dx * 7.0 * scale, cy - 2.2 * scale)
+            pa.lineTo(cx + dx * 3.2 * scale, cy - 2.2 * scale)
+            pa.lineTo(cx + dx * 3.2 * scale, cy + 2.2 * scale)
+            pa.lineTo(cx + dx * 7.0 * scale, cy + 2.2 * scale)
+            pa.lineTo(cx + dx * 7.0 * scale, cy + 5.5 * scale)
+            pa.closeSubpath()
+            return pa
+
+        full_path = QPainterPath(bar_path)
+        full_path.addPath(_arrow_h(-1))
+        full_path.addPath(_arrow_h(1))
+
+        # Shadow
+        shadow_path = QPainterPath(full_path)
+        shadow_path.translate(1.2, 1.5)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(cols["shadow"]))
+        painter.drawPath(shadow_path)
+
+        # Body Gradient
+        grad = QLinearGradient(0, cy - 10 * scale, 0, cy + 10 * scale)
+        grad.setColorAt(0.0, cols["body_start"])
+        grad.setColorAt(1.0, cols["body_end"])
+
+        # Border & Fill
+        painter.setPen(QPen(cols["border"], max(1.0, bw * scale),
+                            Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(QBrush(grad))
+        painter.drawPath(full_path)
+        painter.end()
+
+        return QCursor(pix, int(cx), int(cy))
+
+    def _render_split_v_cursor(self) -> QCursor:
+        """
+        Vertical splitter / row resize cursor:
+        A horizontal divider line flanked by top and bottom arrowheads.
+        """
+        s = self._size
+        canvas_size = int(s * 2.0)
+        pix = QPixmap(canvas_size, canvas_size)
+        pix.fill(Qt.transparent)
+        painter = QPainter(pix)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        scale = s / 28.0
+        cols = self._get_theme_colors()
+
+        cx = canvas_size / 2.0
+        cy = canvas_size / 2.0
+        bw = cols.get("border_width", 1.4)
+
+        # 1. Center horizontal divider bar
+        bar_w = 20.0 * scale
+        bar_h = 2.4 * scale
+        bar_path = QPainterPath()
+        bar_path.addRoundedRect(QRectF(cx - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h), 1.0 * scale, 1.0 * scale)
+
+        # 2. Top and bottom arrows
+        def _arrow_v(dy: int) -> QPainterPath:
+            pa = QPainterPath()
+            pa.moveTo(cx, cy + dy * 13.5 * scale)
+            pa.lineTo(cx - 5.5 * scale, cy + dy * 7.0 * scale)
+            pa.lineTo(cx - 2.2 * scale, cy + dy * 7.0 * scale)
+            pa.lineTo(cx - 2.2 * scale, cy + dy * 3.2 * scale)
+            pa.lineTo(cx + 2.2 * scale, cy + dy * 3.2 * scale)
+            pa.lineTo(cx + 2.2 * scale, cy + dy * 7.0 * scale)
+            pa.lineTo(cx + 5.5 * scale, cy + dy * 7.0 * scale)
+            pa.closeSubpath()
+            return pa
+
+        full_path = QPainterPath(bar_path)
+        full_path.addPath(_arrow_v(-1))
+        full_path.addPath(_arrow_v(1))
+
+        # Shadow
+        shadow_path = QPainterPath(full_path)
+        shadow_path.translate(1.2, 1.5)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(cols["shadow"]))
+        painter.drawPath(shadow_path)
+
+        # Body Gradient
+        grad = QLinearGradient(cx - 10 * scale, 0, cx + 10 * scale, 0)
+        grad.setColorAt(0.0, cols["body_start"])
+        grad.setColorAt(1.0, cols["body_end"])
+
+        # Border & Fill
+        painter.setPen(QPen(cols["border"], max(1.0, bw * scale),
+                            Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        painter.setBrush(QBrush(grad))
+        painter.drawPath(full_path)
+        painter.end()
+
+        return QCursor(pix, int(cx), int(cy))
+
     def _render_forbidden_cursor(self) -> QCursor:
         s = self._size
         canvas_size = int(s * 1.5)
@@ -906,7 +1039,7 @@ class CursorService(QObject):
     # ------------------------------------------------------------------ #
     # Animated App Launching Controller                                    #
     # ------------------------------------------------------------------ #
-    def start_app_launch_animation(self, duration_ms: int = 6000, app_name: str = ""):
+    def start_app_launch_animation(self, duration_ms: int = 6000, app_name: str = "", broadcast: bool = True):
         try:
             from PySide6.QtCore import QThread
             app = QApplication.instance()
@@ -917,7 +1050,10 @@ class CursorService(QObject):
         except (RuntimeError, Exception):
             pass
 
-    def stop_app_launch_animation(self):
+        if broadcast and getattr(self, "_listener_socket", None) is None:
+            self._broadcast_anim_cmd(f"ANIM_START:{duration_ms}:{app_name}")
+
+    def stop_app_launch_animation(self, broadcast: bool = True):
         try:
             from PySide6.QtCore import QThread
             app = QApplication.instance()
@@ -926,6 +1062,22 @@ class CursorService(QObject):
             else:
                 self._req_stop_anim.emit()
         except (RuntimeError, Exception):
+            pass
+
+        if broadcast and getattr(self, "_listener_socket", None) is None:
+            self._broadcast_anim_cmd("ANIM_STOP")
+
+    def _broadcast_anim_cmd(self, cmd: str):
+        try:
+            runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+            sock_path = os.path.join(runtime, "vitre-cursor.sock")
+            if os.path.exists(sock_path):
+                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                sock.settimeout(0.2)
+                sock.connect(sock_path)
+                sock.sendall((cmd + "\n").encode("utf-8"))
+                sock.close()
+        except Exception:
             pass
 
     def _do_start_animation(self, duration_ms: int = 6000, app_name: str = ""):
@@ -1011,6 +1163,8 @@ class CursorService(QObject):
                 "drag": "drag_move",
                 "grab": "openhand",
                 "grabbing": "closedhand",
+                "col_resize": "split_h",
+                "row_resize": "split_v",
             }
             name = aliases.get(name, name)
             if name in self._cursors_cache:
@@ -1032,6 +1186,8 @@ class CursorService(QObject):
                 Qt.CursorShape.ClosedHandCursor: "closedhand",
                 Qt.CursorShape.ForbiddenCursor: "forbidden",
                 Qt.CursorShape.CrossCursor: "cross",
+                Qt.CursorShape.SplitHCursor: "split_h",
+                Qt.CursorShape.SplitVCursor: "split_v",
             }
             key = mapping.get(shape_or_name)
             if key and key in self._cursors_cache:
@@ -1052,7 +1208,7 @@ class CursorService(QObject):
         pix = cur.pixmap()
         if not pix.isNull():
             key = pix.cacheKey()
-            for rname in ("size_hor", "size_ver", "size_fdiag", "size_bdiag", "size_all"):
+            for rname in ("size_hor", "size_ver", "size_fdiag", "size_bdiag", "size_all", "split_h", "split_v"):
                 rc = self._cursors_cache.get(rname)
                 if rc is not None and not rc.pixmap().isNull() and rc.pixmap().cacheKey() == key:
                     return True
@@ -1163,23 +1319,20 @@ class VitreCursorFilter(QObject):
         return super().eventFilter(watched, event)
 
     def _fix(self, widget, name, wid):
+        target = self._service.cursor(name)
+        cur = widget.cursor()
+        if (not cur.pixmap().isNull() and not target.pixmap().isNull() and
+                cur.pixmap().cacheKey() == target.pixmap().cacheKey()):
+            return
         self._fixing.add(wid)
         try:
-            widget.setCursor(self._service.cursor(name))
+            widget.setCursor(target)
         except Exception:
             pass
         finally:
             self._fixing.discard(wid)
 
     def _fix_cursor(self, widget, wid):
-        name = widget.property("_vitre_cursor_name")
-        if name in _RESIZE_CURSOR_NAMES:
-            widget.setProperty("_vitre_cursor_name", None)
-            name = None
-        if name:
-            self._fix(widget, name, wid)
-            return
-
         cur = widget.cursor()
         shape = cur.shape()
         shape_name = _SHAPE_TO_NAME.get(shape)
@@ -1187,6 +1340,14 @@ class VitreCursorFilter(QObject):
             # Temporary resize feedback, never permanently stored in property
             if shape_name in _RESIZE_CURSOR_NAMES:
                 self._fix(widget, shape_name, wid)
+            return
+
+        name = widget.property("_vitre_cursor_name")
+        if name in _RESIZE_CURSOR_NAMES:
+            widget.setProperty("_vitre_cursor_name", None)
+            name = None
+        if name:
+            self._fix(widget, name, wid)
             return
 
         wtype = type(widget).__name__.lower()

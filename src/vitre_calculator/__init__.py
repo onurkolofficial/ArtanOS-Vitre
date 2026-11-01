@@ -21,7 +21,7 @@ from .layouts import (
     CalculatorDisplayWidget, CalculatorKeypad, CalculatorHistoryPanel
 )
 
-__version__ = "1.1.0.202610"
+__version__ = "1.0.0.202611"
 __app_name__ = "vitre-calculator"
 
 __all__ = [

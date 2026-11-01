@@ -7,8 +7,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any, Callable
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QLineEdit, QFrame, QScrollArea, QApplication, QSizePolicy, QToolTip,
+    QWidget, QScrollArea, QApplication, QSizePolicy, QToolTip,
     QGraphicsOpacityEffect, QToolButton, QMenu, QStackedWidget
 )
 from PySide6.QtCore import (
@@ -28,11 +27,16 @@ from src.vitre_ui import (
     VitreDialog,
     VitreButton,
     VitreSearchInput,
+    VitreInput,
     VitreBadge,
     VitreLauncherSurface,
     VitreAppGridCard,
     VitreAppListRow,
     VitreLetterHeader,
+    VitreLayout,
+    VitreCard,
+    VitreLabel,
+    VitreText,
     WidgetAnimator,
     enable_drag_scroll,
     apply_vitre_scrollbar_style,
@@ -67,25 +71,22 @@ class AppPropertiesDialog(VitreDialog):
         is_system = app_id.lower() in ("vitre-files", "vitre-terminal", "vitre-settings", "vitre-store", "vitre-sysman", "vitre-photos", "vitre-notepad", "vitre-clock", "vitre-camera")
 
         # Header with App Icon, Name, and Comment
-        header = QHBoxLayout()
-        header.setSpacing(14)
+        header = VitreLayout.horizontal(spacing=14)
 
-        icon_lbl = QLabel()
+        icon_lbl = VitreLabel(parent=self)
         icon_lbl.setFixedSize(54, 54)
         icon_lbl.setAlignment(Qt.AlignCenter)
         pal_accent = getattr(theme, "accent", "#38bdf8")
         icon_lbl.setPixmap(SvgIconHelper.pixmap(icon_src, pal_accent, 48))
         header.addWidget(icon_lbl)
 
-        txt_col = QVBoxLayout()
-        txt_col.setSpacing(3)
-        lbl_title = QLabel(app_name)
+        txt_col = VitreLayout.vertical(spacing=3)
+        lbl_title = VitreText(app_name, parent=self)
         lbl_title.setStyleSheet(f"color: {theme.text}; font-size: 16px; font-weight: 700; background: transparent;")
         txt_col.addWidget(lbl_title)
 
         if comment:
-            lbl_desc = QLabel(comment)
-            lbl_desc.setWordWrap(True)
+            lbl_desc = VitreText(comment, parent=self, wrap=True)
             lbl_desc.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; background: transparent;")
             txt_col.addWidget(lbl_desc)
 
@@ -93,20 +94,17 @@ class AppPropertiesDialog(VitreDialog):
         self.content_layout.addLayout(header)
 
         # Separator line
-        sep = QFrame()
-        sep.setFrameShape(QFrame.HLine)
+        sep = VitreCard(parent=self)
         border_col = getattr(theme, "border", "rgba(255, 255, 255, 0.12)")
         sep.setStyleSheet(f"background: {border_col}; max-height: 1px;")
         self.content_layout.addWidget(sep)
 
         # Details list
-        details_layout = QVBoxLayout()
-        details_layout.setSpacing(10)
+        details_layout = VitreLayout.vertical(spacing=10)
 
         def _make_row(key_text: str, val_widget: QWidget):
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            k = QLabel(key_text)
+            row = VitreLayout.horizontal(spacing=8)
+            k = VitreText(key_text, parent=self)
             k.setFixedWidth(120)
             k.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12px; font-weight: 600; background: transparent;")
             row.addWidget(k)
@@ -114,8 +112,7 @@ class AppPropertiesDialog(VitreDialog):
             return row
 
         def _make_text_val(val_text: str):
-            v = QLabel(val_text)
-            v.setWordWrap(True)
+            v = VitreText(val_text, parent=self, wrap=True)
             v.setTextInteractionFlags(Qt.TextSelectableByMouse)
             v.setStyleSheet(f"color: {theme.text}; font-size: 12px; background: transparent;")
             return v
@@ -136,7 +133,7 @@ class AppPropertiesDialog(VitreDialog):
         self.content_layout.addStretch(1)
 
         # Footer close button
-        btn_bar = QHBoxLayout()
+        btn_bar = VitreLayout.horizontal()
         btn_bar.addStretch(1)
         btn_close = VitreButton(_("Close"), variant="secondary", size="md", parent=self)
         btn_close.setMinimumWidth(90)
@@ -215,17 +212,14 @@ class Launcher(QWidget):
         self._target_container_pos = QPoint(16, 54)
 
         # --- root overlay layout ---
-        self._root = QVBoxLayout(self)
-        self._root.setContentsMargins(0, 0, 0, 0)
-        self._root.setSpacing(0)
+        self._root = VitreLayout.vertical(parent=self, spacing=0, margins=(0, 0, 0, 0))
 
         # Center wrapper that will be stretched / centered (panel mode: anchored to bottom/top panel)
         self._center_wrap = QWidget(self)
         self._center_wrap.setObjectName("launcherWrap")
         self._center_wrap.setStyleSheet("background: transparent;")
         self._center_wrap.mousePressEvent = self.mousePressEvent
-        self._wrap_lay = QVBoxLayout(self._center_wrap)
-        self._wrap_lay.setContentsMargins(0, 0, 0, 0)
+        self._wrap_lay = VitreLayout.vertical(parent=self._center_wrap, spacing=0, margins=(0, 0, 0, 0))
         self._wrap_lay.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         wrap_lay = self._wrap_lay
 
@@ -233,9 +227,7 @@ class Launcher(QWidget):
         self.container = VitreLauncherSurface(self, self.theme, parent=self._center_wrap)
         self.container.setObjectName("launcherContainer")
         self.container.set_fullscreen(self._fullscreen)
-        c_lay = QVBoxLayout(self.container)
-        c_lay.setContentsMargins(16, 14, 16, 12)
-        c_lay.setSpacing(10)
+        c_lay = VitreLayout.vertical(parent=self.container, spacing=10, margins=(16, 14, 16, 12))
         self._c_lay = c_lay
 
         # ---- Search (VitreSearchInput) ----
@@ -251,9 +243,7 @@ class Launcher(QWidget):
         c_lay.addWidget(self.search)
 
         # ---- Control bar (VitreButtons) ----
-        ctrl = QHBoxLayout()
-        ctrl.setSpacing(8)
-        ctrl.setContentsMargins(0, 2, 0, 2)
+        ctrl = VitreLayout.horizontal(spacing=8, margins=(0, 2, 0, 2))
 
         self.btn_fullscreen = VitreButton(variant="ghost", size="sm", parent=self.container)
         self.btn_fullscreen.setObjectName("launcherCtrlBtn")
@@ -330,22 +320,19 @@ class Launcher(QWidget):
         c_lay.addWidget(self.scroll, 1)
 
         # ---- Footer (user + power) ----
-        self.footer = QFrame()
+        self.footer = VitreCard(parent=self.container)
         self.footer.setObjectName("launcherFooter")
         self.footer.setFixedHeight(56)
-        fl = QHBoxLayout(self.footer)
-        fl.setContentsMargins(6, 8, 6, 6)
-        fl.setSpacing(12)
+        fl = VitreLayout.horizontal(parent=self.footer, spacing=12, margins=(6, 8, 6, 6))
 
         # Avatar + names
-        self.avatar = QLabel("O")
+        self.avatar = VitreLabel("O", parent=self.footer)
         self.avatar.setFixedSize(34, 34)
         self.avatar.setAlignment(Qt.AlignCenter)
         self.avatar.setStyleSheet("background: #3b82f6; color: white; font-weight: 800; font-size: 14px; border-radius: 8px;")
         fl.addWidget(self.avatar)
 
-        name_col = QVBoxLayout()
-        name_col.setSpacing(1)
+        name_col = VitreLayout.vertical(spacing=1)
         # Try to resolve real user name
         try:
             import getpass
@@ -353,10 +340,10 @@ class Launcher(QWidget):
         except Exception:
             _u = "Onur"
         _display = _u.capitalize() if _u else "Onur"
-        self.lbl_user = QLabel(_display)
+        self.lbl_user = VitreText(_display, parent=self.footer)
         self.lbl_user.setStyleSheet(f"color: {self.theme.text}; font-weight: 700; font-size: 13px; background: transparent;")
         name_col.addWidget(self.lbl_user)
-        self.lbl_role = QLabel(_("Artan Linux Administrator"))
+        self.lbl_role = VitreText(_("Artan Linux Administrator"), parent=self.footer)
         self.lbl_role.setStyleSheet(f"color: {self.theme.text_secondary}; font-size: 11px; background: transparent;")
         name_col.addWidget(self.lbl_role)
         fl.addLayout(name_col)
@@ -447,7 +434,7 @@ class Launcher(QWidget):
         if hasattr(self, "lbl_role"):
             self.lbl_role.setStyleSheet(f"color: {role_col}; font-size: 11px; background: transparent;")
         if hasattr(self, "footer"):
-            self.footer.setStyleSheet(f"QFrame#launcherFooter {{ background: transparent; border-top: 1px solid {border_col}; }}")
+            self.footer.setStyleSheet(f"#launcherFooter {{ background: transparent; border-top: 1px solid {border_col}; }}")
 
         if hasattr(self, "power_btn"):
             self.power_btn.variant = "danger_solid"
@@ -655,10 +642,7 @@ class Launcher(QWidget):
         self.scroll.update()
 
     def _build_grid(self, apps):
-        from PySide6.QtWidgets import QGridLayout as _GL
-        lay = _GL(self.content)
-        lay.setContentsMargins(8, 6, 8, 6)
-        lay.setSpacing(14)
+        lay = VitreLayout.grid(parent=self.content, spacing=14, margins=(8, 6, 8, 6))
         lay.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
         self._grid_layout = lay
 
@@ -692,14 +676,12 @@ class Launcher(QWidget):
         lay.setRowStretch((len(apps) // cols) + 1, 1)
 
         if not apps:
-            empty = QLabel(_("No results found"), alignment=Qt.AlignCenter)
+            empty = VitreText(_("No results found"), align=Qt.AlignCenter, parent=self.content)
             empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
             lay.addWidget(empty, 0, 0, 1, cols)
 
     def _build_list_flat(self, apps):
-        lay = QVBoxLayout(self.content)
-        lay.setContentsMargins(2, 4, 6, 4)
-        lay.setSpacing(2)
+        lay = VitreLayout.vertical(parent=self.content, spacing=2, margins=(2, 4, 6, 4))
         lay.setAlignment(Qt.AlignTop)
         self._list_layout = lay
 
@@ -712,15 +694,13 @@ class Launcher(QWidget):
             self._current_cards.append(row)
 
         if not apps:
-            empty = QLabel(_("No results found"), alignment=Qt.AlignCenter)
+            empty = VitreText(_("No results found"), align=Qt.AlignCenter, parent=self.content)
             empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
             lay.addWidget(empty)
         lay.addStretch(1)
 
     def _build_list_grouped(self, apps):
-        lay = QVBoxLayout(self.content)
-        lay.setContentsMargins(2, 4, 6, 4)
-        lay.setSpacing(0)
+        lay = VitreLayout.vertical(parent=self.content, spacing=0, margins=(2, 4, 6, 4))
         lay.setAlignment(Qt.AlignTop)
         self._list_layout = lay
 
@@ -748,7 +728,7 @@ class Launcher(QWidget):
                 self._current_cards.append(row)
 
         if not groups:
-            empty = QLabel(_("No results found"), alignment=Qt.AlignCenter)
+            empty = VitreText(_("No results found"), align=Qt.AlignCenter, parent=self.content)
             empty.setStyleSheet(f"color: {self.theme.text_muted}; font-size: 13px; padding: 32px; background: transparent;")
             lay.addWidget(empty)
         lay.addStretch(1)
@@ -933,7 +913,7 @@ class Launcher(QWidget):
         while cur is not None and cur is not self:
             if isinstance(cur, (_AppGridCard, _AppListRow, _LetterHeader)):
                 return False
-            if isinstance(cur, (QPushButton, QToolButton, QLineEdit)):
+            if isinstance(cur, (VitreButton, QToolButton, VitreInput)):
                 return False
             from PySide6.QtWidgets import QScrollBar
             if isinstance(cur, QScrollBar):

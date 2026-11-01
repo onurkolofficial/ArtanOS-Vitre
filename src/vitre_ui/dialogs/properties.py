@@ -38,7 +38,7 @@ from src.vitre_ui.core.theme import theme as current_theme, VitreTheme, VitrePal
 from src.vitre_shell.core.i18n import _, get_current_language
 
 try:
-    from src.vitre_files.file_model import FileInfo
+    from src.vitre_files.core import FileInfo
 except Exception:
     FileInfo = None
 
@@ -221,7 +221,12 @@ class VitrePropertiesDialog(VitreDialog):
         if self.item_path is None and isinstance(self.primary_item, Path):
             self.item_path = self.primary_item
 
-        self.is_dir = getattr(self.primary_item, "is_dir", False)
+        is_dir_attr = getattr(self.primary_item, "is_dir", False)
+        if callable(is_dir_attr):
+            self.is_dir = bool(is_dir_attr())
+        else:
+            self.is_dir = bool(is_dir_attr)
+
         if not self.is_dir and self.item_path:
             try:
                 self.is_dir = self.item_path.is_dir()
@@ -234,7 +239,13 @@ class VitrePropertiesDialog(VitreDialog):
         self.desktop_meta = parse_desktop_file_metadata(self.item_path) if self.is_desktop_file else {}
 
         # Multi-selection counts
-        self.folder_count = sum(1 for it in self.items if getattr(it, "is_dir", False) or (isinstance(it, Path) and it.is_dir()))
+        def _check_item_dir(it):
+            attr = getattr(it, "is_dir", False)
+            if callable(attr):
+                return bool(attr())
+            return bool(attr)
+
+        self.folder_count = sum(1 for it in self.items if _check_item_dir(it))
         self.file_count = len(self.items) - self.folder_count
 
         # Dialog Title & Icon

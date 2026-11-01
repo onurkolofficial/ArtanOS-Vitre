@@ -44,9 +44,9 @@ TOPLEVEL_APPS: Dict[str, Dict[str, str]] = {
     "vitre-notepad": {"module": "vitre_notepad", "match": "notepad"},
     "vitre-photos": {"module": "vitre_photos", "match": "photos"},
     "vitre-quickstart": {"module": "vitre_quickstart", "match": "quickstart"},
-    "vitre-screcorder": {"module": "vitre_screcorder", "match": "scsaver"},
+    "vitre-screcorder": {"module": "vitre_screcorder", "match": "recorder"},
     # The recorder is registered under two ids; both launch the same binary.
-    "vitre-scsaver": {"module": "vitre_screcorder", "match": "scsaver"},
+    "vitre-scsaver": {"module": "vitre_screcorder", "match": "recorder"},
     "vitre-settings": {"module": "vitre_settings", "match": "settings"},
     "vitre-store": {"module": "vitre_store", "match": "store"},
     "vitre-sysman": {"module": "vitre_sysman", "match": "sysman"},
@@ -255,7 +255,7 @@ def _bind_token(token: str, win_id: str) -> bool:
         return False
 
 
-def launch(app_id: str, args: Optional[List[str]] = None) -> bool:
+def launch(app_id: str, args: Optional[List[str]] = None, as_admin: bool = False) -> bool:
     """Spawns the app as its own process, inheriting the compositor env.
 
     Each launch gets a unique token so the new window can be told apart from
@@ -263,7 +263,7 @@ def launch(app_id: str, args: Optional[List[str]] = None) -> bool:
     title bar, because Wayland clients cannot move themselves.
     """
     key = _normalize(app_id)
-    if key in ("vitre-settings", "vitre-store", "vitre-sysman", "settings", "store", "sysman") or any(key.startswith(s) for s in ("vitre-settings", "vitre-store", "vitre-sysman")):
+    if not as_admin and (key in ("vitre-settings", "vitre-store", "vitre-sysman", "settings", "store", "sysman") or any(key.startswith(s) for s in ("vitre-settings", "vitre-store", "vitre-sysman"))):
         if focus(key):
             logger.info("toplevel: focused existing single-instance app %s", app_id)
             return True
@@ -285,13 +285,30 @@ def launch(app_id: str, args: Optional[List[str]] = None) -> bool:
     if root not in existing.split(os.pathsep):
         env["PYTHONPATH"] = f"{root}{os.pathsep}{existing}" if existing else root
 
+    if as_admin:
+        env["VITRE_ADMIN"] = "1"
+        env["ARTAN_ADMIN"] = "1"
+
     token = _new_token()
     env[TOKEN_ENV_VAR] = token
 
-    cmd = [sys.executable, str(script)] + list(args or [])
+    if args is None:
+        import shlex
+        try:
+            tokens = shlex.split(str(app_id), posix=(sys.platform != "win32"))
+        except Exception:
+            tokens = str(app_id).split()
+        if len(tokens) > 1:
+            args = [t.strip("'\"") for t in tokens[1:] if not t.startswith("%")]
+
+    cmd_args = [str(a).strip("'\"") for a in (args or [])]
+    if as_admin and "--as-admin" not in cmd_args and "--admin" not in cmd_args:
+        cmd_args.append("--as-admin")
+
+    cmd = [sys.executable, str(script)] + cmd_args
     try:
         proc = subprocess.Popen(cmd, env=env, start_new_session=True)
-        logger.info("toplevel: launched %s (token %s)", app_id, token)
+        logger.info("toplevel: launched %s (token %s, as_admin=%s)", app_id, token, as_admin)
         _bind_when_mapped(token, app_id, proc)
         return True
     except Exception as exc:

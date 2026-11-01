@@ -269,13 +269,13 @@ class VitreDesktopSurface(QWidget, VitreElementMixin):
         if reserve != getattr(self, "_top_reserve", None):
             self._top_reserve = reserve
             if getattr(self, "_initial_placed", False):
-                self.arrange_default_grid()
+                self.snap_buttons_to_grid()
 
     def set_bottom_reserve(self, reserve: int):
         if reserve != self._bottom_reserve:
             self._bottom_reserve = reserve
             if getattr(self, "_initial_placed", False):
-                self.arrange_default_grid()
+                self.snap_buttons_to_grid()
 
     def get_grid_cell_for_point(self, pt: QPoint) -> Tuple[int, int]:
         """

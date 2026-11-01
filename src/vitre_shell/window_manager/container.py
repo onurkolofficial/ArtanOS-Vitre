@@ -16,9 +16,8 @@ from enum import Enum
 from typing import Optional, Callable
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QFrame,
-    QGraphicsDropShadowEffect, QApplication, QSizePolicy, QScrollArea,
-    QLineEdit, QTextEdit, QPlainTextEdit, QAbstractScrollArea
+    QWidget, QFrame, QGraphicsDropShadowEffect, QApplication, QSizePolicy, QScrollArea,
+    QTextEdit, QPlainTextEdit, QAbstractScrollArea
 )
 from PySide6.QtCore import (
     Qt, QPoint, QSize, QRect, QRectF, Signal, QEvent,
@@ -33,6 +32,10 @@ from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.scroll import enable_drag_scroll, enable_window_drag_scroll
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_shell.services.cursor_service import cursor_service
+from src.vitre_ui.core.element import VitreElementMixin
+from src.vitre_ui import (
+    VitreLayout, VitreCard, VitreLabel, VitreText, VitreButton
+)
 from src.vitre_shell.core.i18n import _
 
 RESIZE_MARGIN = 8
@@ -174,7 +177,7 @@ class WindowAnimationOverlay(QWidget):
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), r, r)
 
 
-class VitreTitleBar(QFrame):
+class VitreTitleBar(QFrame, VitreElementMixin):
     """
     Drag-enabled TitleBar for Artan Linux embedded window container.
     """
@@ -191,37 +194,33 @@ class VitreTitleBar(QFrame):
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
 
-        layout = QHBoxLayout(self)
+        layout = VitreLayout.horizontal(parent=self, spacing=6, margins=(12, 0, 8, 0))
         self.main_layout = layout
-        layout.setContentsMargins(12, 0, 8, 0)
-        layout.setSpacing(6)
 
         # App Icon
-        self.icon_lbl = QLabel()
+        self.icon_lbl = VitreLabel(parent=self)
         self.icon_lbl.setFixedSize(18, 18)
         self.icon_lbl.setScaledContents(True)
         self.icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.icon_lbl)
 
         # App Title
-        self.title_lbl = QLabel(container.title)
+        self.title_lbl = VitreText(container.title, parent=self)
         self.title_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.title_lbl)
 
         # Optional Badge Pill
-        self.badge_lbl = QLabel()
+        self.badge_lbl = VitreText("", parent=self)
         self.badge_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.badge_lbl.hide()
         layout.addWidget(self.badge_lbl)
 
         # Center Stretch / Header custom actions container
-        self.header_actions_layout = QHBoxLayout()
-        self.header_actions_layout.setContentsMargins(0, 0, 0, 0)
-        self.header_actions_layout.setSpacing(4)
+        self.header_actions_layout = VitreLayout.horizontal(spacing=4, margins=0)
         layout.addLayout(self.header_actions_layout, 1)
 
         # Window Controls (—, □, ✕)
-        self.btn_min = QPushButton()
+        self.btn_min = VitreButton(parent=self, variant="ghost")
         self.btn_min.setObjectName("windowMinBtn")
         self.btn_min.setFixedSize(28, 28)
         self.btn_min.setIconSize(QSize(12, 12))
@@ -230,7 +229,7 @@ class VitreTitleBar(QFrame):
         self.btn_min.clicked.connect(lambda _=False: self.container.minimize())
         layout.addWidget(self.btn_min, 0, Qt.AlignVCenter)
 
-        self.btn_max = QPushButton()
+        self.btn_max = VitreButton(parent=self, variant="ghost")
         self.btn_max.setObjectName("windowMaxBtn")
         self.btn_max.setFixedSize(28, 28)
         self.btn_max.setIconSize(QSize(12, 12))
@@ -239,7 +238,7 @@ class VitreTitleBar(QFrame):
         self.btn_max.clicked.connect(lambda _=False: self.container.toggle_maximize() if getattr(self.container, "_maximizable", True) else None)
         layout.addWidget(self.btn_max, 0, Qt.AlignVCenter)
 
-        self.btn_close = QPushButton()
+        self.btn_close = VitreButton(parent=self, variant="ghost")
         self.btn_close.setObjectName("windowCloseBtn")
         self.btn_close.setFixedSize(28, 28)
         self.btn_close.setIconSize(QSize(12, 12))
@@ -275,7 +274,7 @@ class VitreTitleBar(QFrame):
         self.main_layout.setContentsMargins(8, 0, 8, 0)
         self.main_layout.setSpacing(6)
 
-    def setup_store_header(self, nav_widget: QWidget, title_widget: QWidget, refresh_btn: QPushButton):
+    def setup_store_header(self, nav_widget: QWidget, title_widget: QWidget, refresh_btn: VitreButton):
         """
         Reconfigures titlebar for Vitre Store:
         [Icon] [Back/Forward] [Title] [Stretch] [Refresh] [Min] [Max] [Close]
@@ -347,7 +346,7 @@ class VitreTitleBar(QFrame):
         self.store_refresh_btn.setIcon(SvgIconHelper.icon("refresh", icon_col, 13))
 
         if hasattr(self, "store_nav_widget") and self.store_nav_widget:
-            for btn in self.store_nav_widget.findChildren(QPushButton):
+            for btn in self.store_nav_widget.findChildren(VitreButton):
                 btn.setObjectName("storeToolbarBtn")
                 btn.setStyleSheet(store_btn_style)
 
@@ -391,7 +390,7 @@ class VitreTitleBar(QFrame):
         if hasattr(self, "store_refresh_btn") and self.store_refresh_btn:
             self.store_refresh_btn.setToolTip(_("Refresh Catalog"))
         if hasattr(self, "store_nav_widget") and self.store_nav_widget:
-            nav_btns = self.store_nav_widget.findChildren(QPushButton)
+            nav_btns = self.store_nav_widget.findChildren(VitreButton)
             if len(nav_btns) >= 2:
                 nav_btns[0].setToolTip(_("Back"))
                 nav_btns[1].setToolTip(_("Forward"))
@@ -858,9 +857,7 @@ class VitreWindowContainer(QWidget):
                 self.titlebar.btn_max.setVisible(self._maximizable)
 
     def _init_ui(self):
-        self.root_layout = QVBoxLayout(self)
-        self.root_layout.setContentsMargins(1, 1, 1, 1)
-        self.root_layout.setSpacing(0)
+        self.root_layout = VitreLayout.vertical(parent=self, spacing=0, margins=1)
 
         # 1. TitleBar
         self.titlebar = VitreTitleBar(self, self, theme=self.theme)
@@ -871,16 +868,14 @@ class VitreWindowContainer(QWidget):
         self.scroll_area = QScrollArea(self)
         self.scroll_area.setObjectName("vitreWindowScrollArea")
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setFrameShape(self.scroll_area.Shape.NoFrame)
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.scroll_area.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
         self.content_area = QWidget(self.scroll_area)
         self.content_area.setObjectName("vitreWindowContentArea")
-        self.content_layout = QVBoxLayout(self.content_area)
-        self.content_layout.setContentsMargins(0, 0, 0, 0)
-        self.content_layout.setSpacing(0)
+        self.content_layout = VitreLayout.vertical(parent=self.content_area, spacing=0, margins=0)
         self.scroll_area.setWidget(self.content_area)
 
         self.root_layout.addWidget(self.scroll_area, 1)

@@ -250,6 +250,7 @@ class TestVitreShellCodebaseHygiene(unittest.TestCase):
         bridge = ServiceBridge()
         desktop_theme = Theme(config)
         desktop = Desktop(bridge, desktop_theme)
+        desktop.show()
 
         try:
             # Initially panels are visible

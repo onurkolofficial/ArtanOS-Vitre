@@ -5,8 +5,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
-    QFrame, QScrollArea, QApplication, QSizePolicy
+    QWidget, QScrollArea, QApplication, QSizePolicy
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, Property, QEasingCurve, QPropertyAnimation
@@ -22,6 +21,9 @@ from src.vitre_ui.core.animation import WidgetAnimator
 from src.vitre_ui.controls.scroll import enable_drag_scroll
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor
 
+from src.vitre_ui import (
+    VitreLayout, VitreCard, VitreText, VitreButton
+)
 from src.vitre_ui.dialogs.notification import VitreNotificationItem
 
 
@@ -35,11 +37,11 @@ class NotifCardItem(VitreNotificationItem):
         super().__init__(notif=notif, theme=theme, parent=parent, **kwargs)
 
 
-class NotificationCenterFlyout(QFrame):
+class NotificationCenterFlyout(VitreCard):
     content_changed = Signal()
 
     def __init__(self, bridge, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
         self.bridge = bridge
         self.theme = theme
         self.setObjectName("notifCenterPanel")
@@ -49,18 +51,16 @@ class NotificationCenterFlyout(QFrame):
         self.animator = WidgetAnimator(self)
         self.hide()
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(8)
+        root = VitreLayout.vertical(parent=self, spacing=8, margins=(14, 12, 14, 12))
 
         # Header with Clear All button
-        hdr = QHBoxLayout()
-        self.lbl_title = QLabel(_("Notifications"))
+        hdr = VitreLayout.horizontal()
+        self.lbl_title = VitreText(_("Notifications"), parent=self)
         self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 14px; color: {theme.text};")
         hdr.addWidget(self.lbl_title)
         hdr.addStretch(1)
 
-        self.btn_clear = QPushButton(_("Clear All"))
+        self.btn_clear = VitreButton(_("Clear All"), parent=self, variant="ghost")
         self.btn_clear.setStyleSheet(f"""
             QPushButton {{
                 background: transparent;
@@ -80,7 +80,7 @@ class NotificationCenterFlyout(QFrame):
         root.addLayout(hdr)
 
         # Divider line
-        self.div = QFrame()
+        self.div = VitreCard(parent=self)
         self.div.setFixedHeight(1)
         self.div.setStyleSheet(f"background: {theme.border}; margin-bottom: 4px;")
         root.addWidget(self.div)
@@ -93,18 +93,13 @@ class NotificationCenterFlyout(QFrame):
         self.scroll.setStyleSheet("background: transparent; border: none;")
         self.container = QWidget()
         self.container.setStyleSheet("background: transparent;")
-        self.list_layout = QVBoxLayout(self.container)
-        self.list_layout.setContentsMargins(0, 0, 0, 0)
-        self.list_layout.setSpacing(8)
+        self.list_layout = VitreLayout.vertical(parent=self.container, spacing=8, margins=0)
         self.list_layout.addStretch(1)
         self.scroll.setWidget(self.container)
 
         # Boş durum etiketi — panelin tam ortasında, taşma yok (wordWrap + Expanding)
-        self._empty_label = QLabel(_("No new notifications"), alignment=Qt.AlignCenter)
-        self._empty_label.setWordWrap(True)
-        self._empty_label.setAlignment(Qt.AlignCenter)
+        self._empty_label = VitreText(_("No new notifications"), align=Qt.AlignCenter, parent=self, wrap=True)
         self._empty_label.setStyleSheet(f"color: {theme.text_secondary}; font-size: 12.5px; padding: 20px 16px;")
-        from PySide6.QtWidgets import QSizePolicy
         self._empty_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         root.addWidget(self._empty_label, 1, Qt.AlignCenter)
         root.addWidget(self.scroll, 1)

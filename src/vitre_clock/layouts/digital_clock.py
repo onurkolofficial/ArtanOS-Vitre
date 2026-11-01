@@ -9,10 +9,11 @@ from datetime import datetime
 from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel
+from PySide6.QtWidgets import QWidget
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.theme import VitreTheme, VitrePalette
+from src.vitre_ui import VitreLayout, VitreText
 from src.vitre_clock.core.time_utils import format_clock_date, get_local_utc_offset
 
 
@@ -28,23 +29,21 @@ class DigitalClockWidget(QWidget):
         self._time_format = time_format
         self.setObjectName("digitalClockWidget")
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(4)
+        layout = VitreLayout.vertical(self, spacing=4, margins=(10, 8, 10, 8))
         layout.setAlignment(Qt.AlignCenter)
 
         # Large Digital Time Display
-        self.lbl_time = QLabel(self)
+        self.lbl_time = VitreText("", parent=self)
         self.lbl_time.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_time)
 
         # Full Localized Date
-        self.lbl_date = QLabel(self)
+        self.lbl_date = VitreText("", parent=self)
         self.lbl_date.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_date)
 
         # Timezone / Location Badge
-        self.lbl_tz = QLabel(self)
+        self.lbl_tz = VitreText("", parent=self)
         self.lbl_tz.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_tz, 0, Qt.AlignCenter)
 

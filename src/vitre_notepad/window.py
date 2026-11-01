@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui import VitreWindow
+from src.vitre_ui import VitreWindow, VitreBadge
 from src.vitre_notepad.core.constants import APP_ID, APP_TITLE, DEFAULT_WIDTH, DEFAULT_HEIGHT, MIN_WIDTH, MIN_HEIGHT
 from src.vitre_notepad.views.main_view import NotepadMainView, NotepadContentWidget
 
@@ -20,7 +20,7 @@ class VitreNotepadWindow(VitreWindow):
     """
     Standalone desktop window for Vitre Notepad powered by standard Vitre UI.
     """
-    def __init__(self, initial_path: Optional[Path] = None, parent=None):
+    def __init__(self, initial_path: Optional[Path] = None, as_admin: Optional[bool] = None, parent=None):
         super().__init__(
             title=_("Notepad"),
             app_id=APP_ID,
@@ -34,6 +34,24 @@ class VitreNotepadWindow(VitreWindow):
         )
         self.setAcceptDrops(True)
 
+        if as_admin is not None:
+            self.is_admin = bool(as_admin)
+        else:
+            try:
+                from src.vitre_shell.services.auth_service import is_running_as_admin
+                self.is_admin = bool(is_running_as_admin())
+            except ImportError:
+                import os, sys
+                if sys.platform.startswith("win"):
+                    try:
+                        import ctypes
+                        self.is_admin = bool(ctypes.windll.shell32.IsUserAnAdmin() != 0)
+                    except Exception:
+                        self.is_admin = False
+                else:
+                    self.is_admin = bool(os.geteuid() == 0 if hasattr(os, "geteuid") else False)
+
+        self.admin_badge: Optional[VitreBadge] = None
         self._init_ui(initial_path)
         self._setup_shortcuts()
 
@@ -47,6 +65,17 @@ class VitreNotepadWindow(VitreWindow):
 
         # Attach tab bar directly to header bar (center slot)
         self.content_widget.attach_to_titlebar(self.header_bar)
+
+        # Administrator mode badge in header bar left container
+        if self.is_admin:
+            self.admin_badge = VitreBadge(
+                text=_("Administrator"),
+                variant="danger",
+                dot=True,
+                parent=self.header_bar
+            )
+            self.admin_badge.setObjectName("headerAdminBadge")
+            self.header_bar.left_layout.addWidget(self.admin_badge, 0, Qt.AlignVCenter)
 
     def _setup_shortcuts(self):
         cw = self.content_widget
@@ -95,10 +124,19 @@ class VitreNotepadWindow(VitreWindow):
 
     def _on_title_changed(self, app_title: str, file_name: str, is_modified: bool):
         mod_prefix = "* " if is_modified else ""
+        admin_suffix = f"  [{_('Administrator')}]" if getattr(self, "is_admin", False) else ""
         if file_name:
-            self.setWindowTitle(f"{mod_prefix}{file_name} - {app_title} - Artan Linux")
+            self.setWindowTitle(f"{mod_prefix}{file_name} - {app_title}{admin_suffix} - Artan Linux")
         else:
-            self.setWindowTitle(f"{app_title} - Artan Linux")
+            self.setWindowTitle(f"{app_title}{admin_suffix} - Artan Linux")
+
+    def retranslate_ui(self, *args):
+        super().retranslate_ui(*args)
+        if hasattr(self, "admin_badge") and self.admin_badge:
+            self.admin_badge.setText(_("Administrator"))
+        if hasattr(self, "content_widget") and self.content_widget:
+            if hasattr(self.content_widget, "retranslate_ui"):
+                self.content_widget.retranslate_ui()
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():
@@ -115,9 +153,9 @@ class VitreNotepadWindow(VitreWindow):
             event.ignore()
 
 
-def create_notepad_widget(initial_path: Optional[Path] = None, theme=None) -> NotepadMainView:
+def create_notepad_widget(initial_path: Optional[Path] = None, theme=None, as_admin: Optional[bool] = None) -> NotepadMainView:
     """Factory creating embedded content widget for Vitre Shell Window Manager."""
-    return NotepadMainView(initial_path=initial_path, theme=theme)
+    return NotepadMainView(initial_path=initial_path, theme=theme, as_admin=as_admin)
 
 
 __all__ = [

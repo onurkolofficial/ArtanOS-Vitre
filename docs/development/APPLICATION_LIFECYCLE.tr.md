@@ -176,7 +176,28 @@ settings.setting_changed.connect(lambda key, val: print(f"Ayar güncellendi: {ke
 
 ## 5. Komut Satırı (CLI) Parametreleri ve Alt Komutlar
 
-Her `VitreApplication` uygulaması `--help`, `--version`, `--theme`, `--locale` gibi temel parametreleri otomatik olarak destekler.
+Her `VitreApplication` uygulaması varsayılan olarak şu parametreleri destekler:
+- `-v`, `--version`: Uygulama sürümünü basar.
+- `--theme <dark|light>`: Arayüz temasını zorlar.
+- `--locale <code>`: Dil kodunu zorlar (örn. `tr`, `en`).
+- `--debug`: Ayrıntılı hata ayıklama çıktılarını açar.
+- `--as-admin`, `--admin`: Uygulamayı yönetici hakları ve kırmızı başlık rozetiyle başlatır.
 
 Özel seçenekler ve arayüzü açmadan doğrudan terminalde çalışan başsız (headless) komutlar eklemek için:
 👉 Ayrıntılı rehber için [CLI Parametre ve Komut Oluşturma Rehberi](CLI_COMMANDS.tr.md)'ne bakın.
+
+---
+
+## 6. Tekil Örneklem ve Yönetici Yetki İzolasyonu (`SingleInstanceGuard`)
+
+`single_instance=True` ile başlatılan uygulamalar yerel etki alanı soketleri (local domain sockets) üzerinden ikinci kez açılma durumlarını tek bir pencerede toplar:
+- Normal kullanıcı oturumu `artan_app_<app_id>` soketini dinler. İkinci bir dosya veya argüman açıldığında bu argümanlar ana pencereye iletilir (`on_handle_arguments`).
+- **Yönetici Kipi (`--as-admin` / `VITRE_ADMIN=1`)**: Yönetici oturumu başlatıldığında soket adı `artan_app_<app_id>_admin` olarak ayrıştırılır. Böylece yönetici olarak açılan uygulama, var olan kısıtlı kullanıcı penceresine yönlenip yutulmaz; ayrı bir yükseltilmiş pencere olarak başlar.
+- Uygulama içinde yönetici denetimi:
+  ```python
+  from src.vitre_shell.services.auth_service import is_running_as_admin
+
+  if is_running_as_admin():
+      # Yöneticiye özel arayüz ve yetkili dosya işlemleri
+      pass
+  ```

@@ -80,7 +80,7 @@ Every application is structured as an isolated, standalone client process:
 - `vitre_debinstaller`: Graphical single-package installer for `.deb` binaries.
 - `vitre_diskman`: Partition and storage management utility.
 - `vitre_drivers`: Proprietary GPU and hardware driver configuration tool.
-- `vitre_screcorder`: Desktop screen and audio recorder HUD.
+- `vitre_screcorder`: Top-center fixed horizontal acrylic island panel for screenshots (full screen/area selection) and screen video recording.
 - `vitre_sysman`: Task manager with live CPU/RAM/Disk performance graphs.
 - `vitre_clock`: World clock, stopwatch, timer, and alarms.
 
@@ -99,6 +99,14 @@ Every application is structured as an isolated, standalone client process:
                                                               Opens requested tab
 ```
 
-1. **`SingleInstanceGuard`**: Ensures only one process instance runs per application ID (`app_id`).
+1. **`SingleInstanceGuard`**: Ensures only one process instance runs per application ID (`app_id`). In administrator mode (`--as-admin`), domain sockets are isolated via `_admin` suffix to prevent collisions with unprivileged sessions.
 2. **Socket Communication**: Subsequent launches stream their command-line arguments (e.g. file paths to open) over local domain sockets to the primary instance.
 3. **Global Event Broadcasts**: Vitre Shell broadcasts desktop-wide events (such as palette changes, dark/light toggle, and language switching) to all active client windows in real time.
+
+---
+
+## 4. System Lightbox Architecture & Administrator Elevation
+
+1. **`VitreSystemDialog`**: All system-level modal operations (file deletion confirmation, administrator authentication, open with application) render as frameless, fullscreen GPU-dimmed frosted acrylic lightbox overlays.
+2. **Compositor Alignment (`arvit/xdg.c`)**: Fullscreen system dialogs are explicitly clamped to `(0, 0)` coordinates without desktop margins or top panel offsets.
+3. **Secure Privilege Elevation**: Passwords are authenticated locally through Linux PAM (`libpam.so.0`) via Python `ctypes`. Validated processes launch under Wayland session environment with `--as-admin` and `VITRE_ADMIN=1` flags.

@@ -12,12 +12,12 @@ Assembled primary calculator interface containing:
 
 from typing import Optional
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QApplication, QStackedWidget
+from PySide6.QtWidgets import QWidget, QApplication, QStackedWidget
 from PySide6.QtGui import QKeyEvent
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreButton, VitreSegmentedControl, SvgIconHelper, VitreTheme, VitrePalette
+    VitreButton, VitreSegmentedControl, SvgIconHelper, VitreTheme, VitrePalette, VitreLayout
 )
 
 from ..core.constants import (
@@ -80,9 +80,7 @@ class CalculatorMainView(QWidget):
             self._is_dark = True
 
     def _init_ui(self):
-        self.root_layout = QVBoxLayout(self)
-        self.root_layout.setContentsMargins(0, 0, 0, 0)
-        self.root_layout.setSpacing(0)
+        self.root_layout = VitreLayout.vertical(self, spacing=0, margins=(0, 0, 0, 0))
 
         self.view_stack = QStackedWidget(self)
         self.view_stack.setObjectName("calcViewStack")
@@ -94,23 +92,17 @@ class CalculatorMainView(QWidget):
         # ---------------------------------------------------------------------
         self.calc_page = QWidget(self.view_stack)
         self.calc_page.setObjectName("calcMainPage")
-        self.calc_layout = QHBoxLayout(self.calc_page)
-        self.calc_layout.setContentsMargins(10, 8, 10, 10)
-        self.calc_layout.setSpacing(8)
+        self.calc_layout = VitreLayout.horizontal(self.calc_page, spacing=8, margins=(10, 8, 10, 10))
 
         # Left/Main Calculation Column
         self.main_col = QWidget(self.calc_page)
         self.main_col.setObjectName("calculatorMainCol")
-        self.main_col_layout = QVBoxLayout(self.main_col)
-        self.main_col_layout.setContentsMargins(0, 0, 0, 0)
-        self.main_col_layout.setSpacing(8)
+        self.main_col_layout = VitreLayout.vertical(self.main_col, spacing=8, margins=(0, 0, 0, 0))
 
         # 1. Top Header Bar (Segmented Mode Switcher, History Toggle, Settings)
         self.header_bar = QWidget(self.main_col)
         self.header_bar.setObjectName("calculatorHeaderBar")
-        header_layout = QHBoxLayout(self.header_bar)
-        header_layout.setContentsMargins(4, 2, 4, 2)
-        header_layout.setSpacing(6)
+        header_layout = VitreLayout.horizontal(self.header_bar, spacing=6, margins=(4, 2, 4, 2))
 
         # Segmented Mode Switcher (VitreSegmentedControl)
         self.mode_switcher = VitreSegmentedControl(

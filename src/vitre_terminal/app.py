@@ -84,6 +84,8 @@ class VitreTerminalApp(VitreApplication):
         if self._parsed_args:
             cmd = getattr(self._parsed_args, "command", "") or ""
             wdir = getattr(self._parsed_args, "working_dir", "") or ""
+            if wdir:
+                wdir = str(wdir).strip("'\"")
             title = getattr(self._parsed_args, "title", "") or ""
             # If extra files passed without -e, treat as start command
             if not cmd and self._parsed_args.files:

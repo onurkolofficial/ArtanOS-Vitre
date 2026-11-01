@@ -9,12 +9,14 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget
+    QWidget, QStackedWidget
 )
 from PySide6.QtGui import QKeyEvent
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui import VitreSegmentedControl, VitreButton, VitreTheme, VitrePalette
+from src.vitre_ui import (
+    VitreSegmentedControl, VitreButton, VitreTheme, VitrePalette, VitreLayout
+)
 from src.vitre_clock.core.constants import (
     TAB_CLOCK, TAB_ALARM, TAB_STOPWATCH, TAB_TIMER,
     DEFAULT_WIDTH, DEFAULT_HEIGHT
@@ -98,15 +100,11 @@ class ClockMainView(QWidget):
         super().closeEvent(event)
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(8)
+        layout = VitreLayout.vertical(self, spacing=8, margins=(8, 8, 8, 8))
 
         # 1. Top Navigation Bar (Segmented Switcher + Settings Trigger)
         self.nav_bar = QWidget(self)
-        nav_bar_layout = QHBoxLayout(self.nav_bar)
-        nav_bar_layout.setContentsMargins(0, 0, 0, 0)
-        nav_bar_layout.setSpacing(6)
+        nav_bar_layout = VitreLayout.horizontal(self.nav_bar, spacing=6, margins=(0, 0, 0, 0))
 
         self.nav_switcher = VitreSegmentedControl(
             parent=self.nav_bar,

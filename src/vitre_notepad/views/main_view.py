@@ -6,7 +6,7 @@ stacked document pages, and status bar into a cohesive MVVM view.
 """
 
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional, List, Union
 import uuid
 
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
@@ -38,14 +38,16 @@ class NotepadMainView(QWidget):
 
     def __init__(
         self,
-        initial_path: Optional[Path] = None,
+        initial_path: Optional[Union[Path, str]] = None,
         theme=None,
         parent=None,
-        controller: Optional[NotepadController] = None
+        controller: Optional[NotepadController] = None,
+        as_admin: Optional[bool] = None,
     ):
         super().__init__(parent)
         self.theme = theme or VitreTheme.current()
         self.controller = controller or NotepadController(self)
+        self.is_admin = bool(as_admin)
         self.setObjectName("notepadContentWidget")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("QWidget#notepadContentWidget { background: transparent; }")
@@ -68,7 +70,7 @@ class NotepadMainView(QWidget):
 
         if initial_path:
             self.open_file(initial_path)
-        else:
+        if self.stack.count() == 0:
             self.new_tab()
 
     def apply_palette(self, palette):
@@ -493,10 +495,13 @@ class NotepadMainView(QWidget):
             _("All Supported Files (*.txt *.md *.markdown *.log *.note);;Text Files (*.txt);;Markdown Files (*.md *.markdown);;All Files (*)")
         )
         if file_path:
-            self.open_file(Path(file_path))
+            self.open_file(file_path)
 
-    def open_file(self, path: Path):
-        p = Path(path).resolve()
+    def open_file(self, path: Union[Path, str]):
+        if not path:
+            return
+        clean_path = str(path).strip("'\"")
+        p = Path(clean_path).resolve()
         if not p.exists() or not p.is_file():
             return
 
@@ -518,6 +523,22 @@ class NotepadMainView(QWidget):
         # Open in new tab
         new_p = self.new_tab(file_path=p)
         self._recent_storage.add_file(p)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dropEvent(self, event):
+        if event.mimeData().hasUrls():
+            for url in event.mimeData().urls():
+                p = Path(url.toLocalFile())
+                if p.is_file():
+                    self.open_file(p)
+            event.acceptProposedAction()
+        else:
+            super().dropEvent(event)
 
     def save_file(self) -> bool:
         if self.current_page:

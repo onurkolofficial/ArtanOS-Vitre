@@ -51,7 +51,25 @@ struct arvit_view *move_lookup_token(struct arvit_server *server,
 	}
 	for (int i = 0; i < ARVIT_MOVE_TOKEN_MAX; i++) {
 		if (strcmp(server->move_bindings[i].token, token) == 0) {
-			return server->move_bindings[i].view;
+			struct arvit_view *target = server->move_bindings[i].view;
+			if (!target) {
+				return NULL;
+			}
+			/* Safety guard: verify target is still present in active server->views */
+			struct arvit_view *v;
+			bool alive = false;
+			wl_list_for_each(v, &server->views, link) {
+				if (v == target) {
+					alive = true;
+					break;
+				}
+			}
+			if (!alive) {
+				server->move_bindings[i].token[0] = '\0';
+				server->move_bindings[i].view = NULL;
+				return NULL;
+			}
+			return target;
 		}
 	}
 	return NULL;
@@ -66,6 +84,18 @@ void move_unbind_token(struct arvit_server *server, const char *token) {
 			server->move_bindings[i].token[0] = '\0';
 			server->move_bindings[i].view = NULL;
 			return;
+		}
+	}
+}
+
+void move_unbind_view(struct arvit_server *server, struct arvit_view *view) {
+	if (!server || !view) {
+		return;
+	}
+	for (int i = 0; i < ARVIT_MOVE_TOKEN_MAX; i++) {
+		if (server->move_bindings[i].view == view) {
+			server->move_bindings[i].token[0] = '\0';
+			server->move_bindings[i].view = NULL;
 		}
 	}
 }

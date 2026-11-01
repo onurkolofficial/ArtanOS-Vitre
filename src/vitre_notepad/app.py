@@ -5,6 +5,7 @@ Standardized native Artan OS text editor and markdown viewer powered by VitreApp
 """
 
 import argparse
+import os
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
@@ -45,12 +46,6 @@ class VitreNotepadApp(VitreApplication):
         """Adds positional and named file path argument."""
         parser = super()._create_arg_parser()
         parser.add_argument(
-            "file_path",
-            nargs="?",
-            default=None,
-            help=_("Text or Markdown file to open")
-        )
-        parser.add_argument(
             "--path",
             dest="named_path",
             default=None,
@@ -61,11 +56,47 @@ class VitreNotepadApp(VitreApplication):
     def create_main_window(self) -> QWidget:
         """Instantiates the standalone frameless VitreNotepadWindow."""
         target_path = None
+        other_paths: List[str] = []
+
         if self._parsed_args:
-            path_str = self._parsed_args.file_path or self._parsed_args.named_path
-            if path_str:
-                target_path = Path(path_str).resolve()
-        return VitreNotepadWindow(initial_path=target_path)
+            raw_path = None
+            if getattr(self._parsed_args, "named_path", None):
+                raw_path = self._parsed_args.named_path
+            elif getattr(self._parsed_args, "files", None) and len(self._parsed_args.files) > 0:
+                raw_path = self._parsed_args.files[0]
+                other_paths = self._parsed_args.files[1:]
+            elif getattr(self._parsed_args, "file_path", None):
+                raw_path = self._parsed_args.file_path
+
+            if raw_path:
+                cleaned = str(raw_path).strip("'\"")
+                target_path = Path(cleaned).resolve()
+
+        is_admin = None
+        if (
+            (self._parsed_args and getattr(self._parsed_args, "as_admin", False))
+            or os.environ.get("VITRE_ADMIN") == "1"
+            or os.environ.get("ARTAN_ADMIN") == "1"
+        ):
+            is_admin = True
+
+        win = VitreNotepadWindow(initial_path=target_path, as_admin=is_admin)
+
+        for op in other_paths:
+            cleaned_op = str(op).strip("'\"")
+            p = Path(cleaned_op).resolve()
+            if p.exists() and p.is_file():
+                win.content_widget.open_file(p)
+
+        return win
+
+    def on_open_file(self, file_path: str) -> None:
+        """Brings window to front and loads the specified document."""
+        super().on_open_file(file_path)
+        if isinstance(self.main_window, VitreNotepadWindow):
+            p = Path(str(file_path).strip("'\"")).resolve()
+            if p.exists() and p.is_file():
+                self.main_window.content_widget.open_file(p)
 
     def on_new_instance(self, args: List[str], cwd: str) -> None:
         """Brings window to front and opens the specified file in a new tab."""
@@ -75,17 +106,19 @@ class VitreNotepadApp(VitreApplication):
 
         cw = self.main_window.content_widget
         for i, arg in enumerate(args):
-            if arg.startswith("-"):
-                if arg in ("--path", "-p") and i + 1 < len(args):
-                    p = Path(cwd) / args[i + 1] if not Path(args[i + 1]).is_absolute() else Path(args[i + 1])
+            clean_arg = str(arg).strip("'\"")
+            if clean_arg.startswith("-"):
+                if clean_arg in ("--path", "-p") and i + 1 < len(args):
+                    p_val = str(args[i + 1]).strip("'\"")
+                    p = Path(cwd) / p_val if not Path(p_val).is_absolute() else Path(p_val)
                     if p.exists() and p.is_file():
-                        cw.open_file(p)
+                        cw.open_file(p.resolve())
                 continue
 
             # Positional argument candidate
-            candidate = Path(cwd) / arg if not Path(arg).is_absolute() else Path(arg)
+            candidate = Path(cwd) / clean_arg if not Path(clean_arg).is_absolute() else Path(clean_arg)
             if candidate.exists() and candidate.is_file():
-                cw.open_file(candidate)
+                cw.open_file(candidate.resolve())
 
     def on_save_state(self, state_dict: Dict[str, Any]) -> None:
         """Persists editor preferences."""

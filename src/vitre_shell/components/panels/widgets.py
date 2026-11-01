@@ -16,8 +16,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout,
-    QFrame, QApplication, QSizePolicy
+    QWidget, QApplication, QSizePolicy
 )
 from PySide6.QtCore import (
     Qt, QTimer, QSize, Signal, QDateTime, QDate, QRect, QRectF, QPoint, QEvent
@@ -36,13 +35,17 @@ from src.vitre_ui import (
     Colors,
     VitreNotifBadgeButton,
     VitreClockWidget,
+    VitreLayout,
+    VitreCard,
+    VitreLabel,
+    VitreText,
 )
 from src.vitre_shell.components.common import paint_frosted_glass, _rgba_to_qcolor, _normalize_pin_id
 from src.vitre_shell.components.dock import DockAppButton, is_widget_valid
 
-class BrandButton(QPushButton):
+class BrandButton(VitreButton):
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(text="Artan", parent=parent, variant="ghost")
         self.theme = theme
         self.setObjectName("brandBtn")
         self.setText("Artan")
@@ -70,11 +73,11 @@ class BrandButton(QPushButton):
         self.update()
 
 
-class WorkspaceBar(QFrame):
+class WorkspaceBar(VitreCard):
     workspace_changed = Signal(int)
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
         self.theme = theme
         self.setObjectName("workspaceBar")
         try:
@@ -91,9 +94,7 @@ class WorkspaceBar(QFrame):
         self._active_ws = active
         self.buttons = []
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(3, 3, 3, 3)
-        layout.setSpacing(4)
+        layout = VitreLayout.horizontal(parent=self, spacing=4, margins=3)
 
         try:
             from src.vitre_shell.services.workspace_service import workspace_service
@@ -102,7 +103,7 @@ class WorkspaceBar(QFrame):
             indices = list(range(4))
 
         for i in indices:
-            btn = QPushButton(str(i + 1))
+            btn = VitreButton(str(i + 1), parent=self, variant="ghost")
             btn.setCursor(QCursor(Qt.PointingHandCursor))
             btn.clicked.connect(lambda _=False, idx=i: self.set_workspace(idx))
             layout.addWidget(btn)
@@ -153,22 +154,13 @@ class ClockWidget(VitreClockWidget):
         super().__init__(theme=theme, parent=parent)
 
 
-class StatusPill(QFrame):
+class StatusPill(VitreCard):
     clicked = Signal()
 
     def __init__(self, theme, bridge, parent=None):
-        super().__init__(parent)
         self.theme = theme
         self.bridge = bridge
-        self.setObjectName("statusPill")
         self.is_open = False
-        self.setCursor(QCursor(Qt.PointingHandCursor))
-        self.setToolTip(_("Quick Settings & Control Center"))
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 2, 10, 2)
-        layout.setSpacing(8)
-
         self._wifi_on = True
         self._airplane_mode = False
         self._hotspot_on = False
@@ -180,40 +172,54 @@ class StatusPill(QFrame):
         self._bat_present = True
         self._bat_pct = 88
         self._bat_charging = False
+        self.alarm_icon = None
+        self.wifi_icon = None
+        self.hotspot_icon = None
+        self.bt_icon = None
+        self.vol_icon = None
+        self.bat_icon = None
+        self.bat_label = None
+
+        super().__init__(parent=parent)
+        self.setObjectName("statusPill")
+        self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setToolTip(_("Quick Settings & Control Center"))
+
+        layout = VitreLayout.horizontal(parent=self, spacing=8, margins=(10, 2, 10, 2))
 
         # Alarm active icon (positioned at index 0, on the far left of Quick Settings)
-        self.alarm_icon = QLabel()
+        self.alarm_icon = VitreLabel(parent=self)
         self.alarm_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.alarm_icon.hide()
         layout.addWidget(self.alarm_icon)
 
         # Wi-Fi icon
-        self.wifi_icon = QLabel()
+        self.wifi_icon = VitreLabel(parent=self)
         self.wifi_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.wifi_icon)
 
         # Hotspot icon (visible only when mobile hotspot is active)
-        self.hotspot_icon = QLabel()
+        self.hotspot_icon = VitreLabel(parent=self)
         self.hotspot_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.hotspot_icon.hide()
         layout.addWidget(self.hotspot_icon)
 
         # Bluetooth icon
-        self.bt_icon = QLabel()
+        self.bt_icon = VitreLabel(parent=self)
         self.bt_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.bt_icon)
 
         # Volume icon
-        self.vol_icon = QLabel()
+        self.vol_icon = VitreLabel(parent=self)
         self.vol_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.vol_icon)
 
         # Battery icon + percentage text
-        self.bat_icon = QLabel()
+        self.bat_icon = VitreLabel(parent=self)
         self.bat_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.bat_icon)
 
-        self.bat_label = QLabel("%88")
+        self.bat_label = VitreText("%88", parent=self)
         self.bat_label.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.bat_label)
 
@@ -337,6 +343,8 @@ class StatusPill(QFrame):
 
     def apply_palette(self, palette: VitrePalette):
         self._palette = palette
+        if getattr(self, "bat_label", None) is None or getattr(self, "wifi_icon", None) is None:
+            return
         col = getattr(palette, "text_primary", getattr(self.theme, "text", "#ffffff"))
         try:
             self.bat_label.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {col};")
@@ -531,7 +539,7 @@ class NotifBadgeButton(VitreNotifBadgeButton):
         super().__init__(theme=theme, parent=parent)
 
 
-class GpuPill(QFrame):
+class GpuPill(VitreCard):
     """
     Panel GPU indicator: vendor logo (nvidia/intel/amd) + live % / °C.
     Click → opens GPU settings window; right-click → driver manager.
@@ -541,7 +549,7 @@ class GpuPill(QFrame):
     rightClicked = Signal()
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
         self.theme = theme
         self.setObjectName("gpuPill")
         self.setCursor(QCursor(Qt.PointingHandCursor))
@@ -551,16 +559,14 @@ class GpuPill(QFrame):
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         self.hide()
 
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 2, 8, 2)
-        lay.setSpacing(5)
+        lay = VitreLayout.horizontal(parent=self, spacing=5, margins=(6, 2, 8, 2))
 
-        self.icon_lbl = QLabel(self)
+        self.icon_lbl = VitreLabel(parent=self)
         self.icon_lbl.setFixedSize(16, 16)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.icon_lbl)
 
-        self.text_lbl = QLabel("--%", self)
+        self.text_lbl = VitreText("--%", parent=self)
         self.text_lbl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {theme.text};")
         lay.addWidget(self.text_lbl)
 
@@ -718,7 +724,7 @@ class GpuPill(QFrame):
             super().mouseReleaseEvent(event)
 
     def apply_palette(self, palette: VitrePalette):
-        if not palette:
+        if not palette or getattr(self, "text_lbl", None) is None:
             return
         col = getattr(palette, "text_primary", getattr(self.theme, "text", "#ffffff"))
         try:
@@ -759,7 +765,7 @@ class GpuPill(QFrame):
         super().closeEvent(event)
 
 
-class MailPill(QFrame):
+class MailPill(VitreCard):
     """
     Panel Mail indicator: mail icon + unread count badge.
     Left-click -> opens Vitre Mail.
@@ -770,7 +776,7 @@ class MailPill(QFrame):
     rightClicked = Signal()
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent)
+        super().__init__(parent=parent)
         self.theme = theme
         self.setObjectName("mailPill")
         self.setCursor(QCursor(Qt.PointingHandCursor))
@@ -778,16 +784,14 @@ class MailPill(QFrame):
         self.setFixedHeight(26)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 2, 8, 2)
-        lay.setSpacing(5)
+        lay = VitreLayout.horizontal(parent=self, spacing=5, margins=(6, 2, 8, 2))
 
-        self.icon_lbl = QLabel(self)
+        self.icon_lbl = VitreLabel(parent=self)
         self.icon_lbl.setFixedSize(16, 16)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.icon_lbl)
 
-        self.text_lbl = QLabel("", self)
+        self.text_lbl = VitreText("", parent=self)
         self.text_lbl.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {theme.text};")
         self.text_lbl.hide()
         lay.addWidget(self.text_lbl)
@@ -955,7 +959,7 @@ class MailPill(QFrame):
             super().mouseReleaseEvent(event)
 
     def apply_palette(self, palette: VitrePalette):
-        if not palette:
+        if not palette or getattr(self, "text_lbl", None) is None:
             return
         col = getattr(palette, "text_primary", getattr(self.theme, "text", "#ffffff"))
         try:

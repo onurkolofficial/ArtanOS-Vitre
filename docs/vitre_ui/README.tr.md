@@ -41,6 +41,9 @@ src/vitre_ui/
 │   └── menu.py             # VitreMenu (buzlu cam sağ tık menüleri)
 │
 └── dialogs/                # Modallar, uyarılar ve bildirimler
+    ├── system_dialog.py    # VitreSystemDialog, VitreSystemDialogs, DeleteConfirmDialog, ProtectedFolderDialog
+    ├── dialog_auth.py      # AdminAuthDialog, AppActionConfirmDialog, PAM doğrulaması
+    ├── open_with.py        # OpenWithDialog (Uygulama eşleştirme ve özel komutlar)
     ├── dialog.py           # VitreDialog, VitreFileDialog, VitreColorDialog
     ├── alert.py            # VitreAlert (bilgi, uyarı, hata, onay diyalogları)
     ├── notification.py     # Uygulama içi akrilik toast bildirim şeritleri
@@ -136,3 +139,4 @@ sys.exit(app.exec())
   - [VitreText (Tipografi) (text.md)](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/text.md)
   - [VitreCard (Akrilik Kart) (card.md)](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/card.md)
   - [Diğer Form & Kontrol Bileşenleri (controls.md)](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/controls.md)
+  - [Sistem Diyalogları & Işık Kutusu (dialogs.tr.md)](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/dialogs.tr.md)

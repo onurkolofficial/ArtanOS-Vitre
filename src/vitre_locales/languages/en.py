@@ -4,6 +4,13 @@ ArtanOS Vitre Localization - EN
 """
 
 CATALOG = {
+    'Single / Dual Panel Mode': 'Single / Dual Panel Mode',
+    'Light / Dark Theme': 'Light / Dark Theme',
+    'Reset Desktop Layout': 'Reset Desktop Layout',
+    'Align to Grid': 'Align to Grid',
+    'Alphabetical': 'Alphabetical',
+    'Sort': 'Sort',
+    'Appearance': 'Appearance',
     "'{device}' connected successfully": "'{device}' connected successfully",
     "'{device}' disconnected": "'{device}' disconnected",
     "'{name}' is a protected system folder and cannot be deleted.": "'{name}' is a protected system folder and cannot be deleted.",

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional, List
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
+    QWidget,
     QProgressBar, QPlainTextEdit, QLineEdit, QListWidget,
     QListWidgetItem, QSizePolicy, QMessageBox
 )
@@ -18,7 +18,8 @@ from PySide6.QtGui import QIcon, QFont, QCursor
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
-    VitreCard, VitreButton, VitreBadge, VitreTabWidget, VitreMessageBox, SvgIconHelper
+    VitreCard, VitreButton, VitreBadge, VitreTabWidget, VitreMessageBox, SvgIconHelper,
+    VitreLayout, VitreText
 )
 from src.vitre_debinstaller.core.constants import DebStatus, InstallAction
 from src.vitre_debinstaller.data.models.package_model import DebPackage
@@ -51,46 +52,39 @@ class DebPackageDetailsView(QWidget):
         self.controller.operation_finished.connect(self._on_operation_finished)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(20, 16, 20, 16)
-        root_layout.setSpacing(14)
+        root_layout = VitreLayout.vertical(self, spacing=14, margins=(20, 16, 20, 16))
 
         # -------------------------------------------------------------
         # 1. Header Card (Icon, Name, Version, Status, Actions)
         # -------------------------------------------------------------
         self.header_card = VitreCard(self)
         self.header_card.setObjectName("debHeaderCard")
-        header_layout = QHBoxLayout(self.header_card)
-        header_layout.setContentsMargins(18, 16, 18, 16)
-        header_layout.setSpacing(16)
+        header_layout = VitreLayout.horizontal(self.header_card, spacing=16, margins=(18, 16, 18, 16))
 
         # Big Icon Box
-        self.icon_frame = QFrame(self.header_card)
+        self.icon_frame = VitreCard(self.header_card, radius=14.0)
         self.icon_frame.setFixedSize(68, 68)
         self.icon_frame.setStyleSheet("""
             background: rgba(56, 189, 248, 0.12);
             border: 1px solid rgba(56, 189, 248, 0.25);
             border-radius: 14px;
         """)
-        icon_box_layout = QVBoxLayout(self.icon_frame)
+        icon_box_layout = VitreLayout.vertical(self.icon_frame, spacing=0, margins=(0, 0, 0, 0))
         icon_box_layout.setAlignment(Qt.AlignCenter)
-        icon_box_layout.setContentsMargins(0, 0, 0, 0)
-        self.pkg_icon = QLabel(self.icon_frame)
+        self.pkg_icon = VitreText(parent=self.icon_frame)
         self.pkg_icon.setPixmap(SvgIconHelper.pixmap("package", color="#38bdf8", size=36))
         icon_box_layout.addWidget(self.pkg_icon)
         header_layout.addWidget(self.icon_frame)
 
         # Metadata Layout (Title + Badges)
-        meta_layout = QVBoxLayout()
-        meta_layout.setSpacing(6)
+        meta_layout = VitreLayout.vertical(spacing=6)
 
-        self.name_lbl = QLabel(self.header_card)
+        self.name_lbl = VitreText(parent=self.header_card, size="title", weight="bold")
         self.name_lbl.setStyleSheet("font-size: 20px; font-weight: 700; color: #f8fafc;")
         meta_layout.addWidget(self.name_lbl)
 
         # Badges Row
-        badges_layout = QHBoxLayout()
-        badges_layout.setSpacing(8)
+        badges_layout = VitreLayout.horizontal(spacing=8)
 
         self.version_badge = VitreBadge("v1.0.0", variant="neutral", parent=self.header_card)
         badges_layout.addWidget(self.version_badge)
@@ -106,8 +100,7 @@ class DebPackageDetailsView(QWidget):
         header_layout.addLayout(meta_layout, 1)
 
         # Right Action Buttons
-        self.actions_layout = QVBoxLayout()
-        self.actions_layout.setSpacing(6)
+        self.actions_layout = VitreLayout.vertical(spacing=6)
         self.actions_layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
         self.primary_btn = VitreButton(
@@ -142,16 +135,14 @@ class DebPackageDetailsView(QWidget):
         # -------------------------------------------------------------
         self.progress_card = VitreCard(self)
         self.progress_card.setObjectName("debProgressCard")
-        prog_layout = QVBoxLayout(self.progress_card)
-        prog_layout.setContentsMargins(18, 14, 18, 14)
-        prog_layout.setSpacing(10)
+        prog_layout = VitreLayout.vertical(self.progress_card, spacing=10, margins=(18, 14, 18, 14))
 
-        prog_head = QHBoxLayout()
-        self.prog_msg_lbl = QLabel(_("Preparing installation..."), self.progress_card)
+        prog_head = VitreLayout.horizontal()
+        self.prog_msg_lbl = VitreText(_("Preparing installation..."), parent=self.progress_card, size="body", weight="semibold")
         self.prog_msg_lbl.setStyleSheet("color: #f8fafc; font-weight: 600; font-size: 13px;")
         prog_head.addWidget(self.prog_msg_lbl)
 
-        self.prog_pct_lbl = QLabel("0%", self.progress_card)
+        self.prog_pct_lbl = VitreText("0%", parent=self.progress_card, variant="accent", size="body", weight="bold")
         self.prog_pct_lbl.setStyleSheet("color: #38bdf8; font-weight: 700; font-size: 13px;")
         prog_head.addWidget(self.prog_pct_lbl)
         prog_layout.addLayout(prog_head)
@@ -176,9 +167,7 @@ class DebPackageDetailsView(QWidget):
 
         # Result Action Bar
         self.result_box = QWidget(self.progress_card)
-        res_layout = QHBoxLayout(self.result_box)
-        res_layout.setContentsMargins(0, 4, 0, 0)
-        res_layout.setSpacing(10)
+        res_layout = VitreLayout.horizontal(self.result_box, spacing=10, margins=(0, 4, 0, 0))
 
         self.launch_btn = VitreButton(
             text=_("Launch Application"),
@@ -237,14 +226,11 @@ class DebPackageDetailsView(QWidget):
 
         # Tab 1: Overview
         self.overview_tab = QWidget()
-        overview_layout = QVBoxLayout(self.overview_tab)
-        overview_layout.setContentsMargins(8, 12, 8, 8)
-        overview_layout.setSpacing(12)
+        overview_layout = VitreLayout.vertical(self.overview_tab, spacing=12, margins=(8, 12, 8, 8))
 
         # Metrics Card
         self.metrics_card = VitreCard(self.overview_tab)
-        mc_layout = QHBoxLayout(self.metrics_card)
-        mc_layout.setContentsMargins(16, 12, 16, 12)
+        mc_layout = VitreLayout.horizontal(self.metrics_card, margins=(16, 12, 16, 12))
 
         self.stat_size = self._create_stat_item(_("Download Size"), "--")
         mc_layout.addLayout(self.stat_size)
@@ -262,33 +248,26 @@ class DebPackageDetailsView(QWidget):
 
         # Description Card
         self.desc_card = VitreCard(self.overview_tab)
-        desc_layout = QVBoxLayout(self.desc_card)
-        desc_layout.setContentsMargins(16, 14, 16, 14)
-        desc_layout.setSpacing(6)
+        desc_layout = VitreLayout.vertical(self.desc_card, spacing=6, margins=(16, 14, 16, 14))
 
-        self.desc_summary = QLabel(self.desc_card)
-        self.desc_summary.setWordWrap(True)
+        self.desc_summary = VitreText("", parent=self.desc_card, size="body", weight="semibold", wrap=True)
         self.desc_summary.setStyleSheet("font-size: 13px; font-weight: 600; color: #f8fafc;")
         desc_layout.addWidget(self.desc_summary)
 
-        self.desc_body = QLabel(self.desc_card)
-        self.desc_body.setWordWrap(True)
+        self.desc_body = VitreText("", parent=self.desc_card, variant="secondary", size="caption", wrap=True)
         self.desc_body.setStyleSheet("font-size: 12px; color: #94a3b8; line-height: 1.4;")
         desc_layout.addWidget(self.desc_body)
         overview_layout.addWidget(self.desc_card)
 
         # Dependencies Card
         self.deps_card = VitreCard(self.overview_tab)
-        deps_layout = QVBoxLayout(self.deps_card)
-        deps_layout.setContentsMargins(16, 12, 16, 12)
-        deps_layout.setSpacing(6)
+        deps_layout = VitreLayout.vertical(self.deps_card, spacing=6, margins=(16, 12, 16, 12))
 
-        self.deps_head = QLabel(_("Required Dependencies"), self.deps_card)
+        self.deps_head = VitreText(_("Required Dependencies"), parent=self.deps_card, size="caption", weight="bold")
         self.deps_head.setStyleSheet("font-size: 12px; font-weight: 700; color: #cbd5e1;")
         deps_layout.addWidget(self.deps_head)
 
-        self.deps_lbl = QLabel(self.deps_card)
-        self.deps_lbl.setWordWrap(True)
+        self.deps_lbl = VitreText("", parent=self.deps_card, variant="secondary", size="caption", wrap=True)
         self.deps_lbl.setStyleSheet("font-size: 11px; color: #94a3b8;")
         deps_layout.addWidget(self.deps_lbl)
         overview_layout.addWidget(self.deps_card)
@@ -298,12 +277,10 @@ class DebPackageDetailsView(QWidget):
 
         # Tab 2: Included Files
         self.files_tab = QWidget()
-        files_layout = QVBoxLayout(self.files_tab)
-        files_layout.setContentsMargins(8, 12, 8, 8)
-        files_layout.setSpacing(10)
+        files_layout = VitreLayout.vertical(self.files_tab, spacing=10, margins=(8, 12, 8, 8))
 
         # Search Bar
-        search_row = QHBoxLayout()
+        search_row = VitreLayout.horizontal()
         self.file_search = QLineEdit(self.files_tab)
         self.file_search.setPlaceholderText(_("Search installed files..."))
         self.file_search.setFixedHeight(34)
@@ -323,7 +300,7 @@ class DebPackageDetailsView(QWidget):
         self.file_search.textChanged.connect(self._filter_files)
         search_row.addWidget(self.file_search)
 
-        self.file_count_lbl = QLabel(_("{n} files").format(n=0), self.files_tab)
+        self.file_count_lbl = VitreText(_("{n} files").format(n=0), parent=self.files_tab, variant="secondary", size="caption")
         self.file_count_lbl.setStyleSheet("color: #94a3b8; font-size: 12px;")
         search_row.addWidget(self.file_count_lbl)
         files_layout.addLayout(search_row)
@@ -352,12 +329,11 @@ class DebPackageDetailsView(QWidget):
 
         root_layout.addWidget(self.tabs, 1)
 
-    def _create_stat_item(self, title: str, initial_value: str) -> QVBoxLayout:
-        l = QVBoxLayout()
-        l.setSpacing(2)
-        lbl_t = QLabel(title)
+    def _create_stat_item(self, title: str, initial_value: str) -> VitreLayout:
+        l = VitreLayout.vertical(spacing=2)
+        lbl_t = VitreText(title, variant="muted", size="small", weight="semibold")
         lbl_t.setStyleSheet("font-size: 10px; font-weight: 600; color: #64748b; text-transform: uppercase;")
-        lbl_v = QLabel(initial_value)
+        lbl_v = VitreText(initial_value, size="body", weight="bold")
         lbl_v.setStyleSheet("font-size: 13px; font-weight: 700; color: #f8fafc;")
         l.addWidget(lbl_t)
         l.addWidget(lbl_v)

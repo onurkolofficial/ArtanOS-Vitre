@@ -60,8 +60,14 @@ class SingleInstanceGuard(QObject):
         super().__init__(parent)
         self.app_id = app_id
         # Normalize socket name for platform compatibility
+        is_admin_mode = (
+            os.environ.get("VITRE_ADMIN") == "1"
+            or os.environ.get("ARTAN_ADMIN") == "1"
+            or any(a in sys.argv for a in ("--as-admin", "--admin"))
+        )
         safe_id = "".join(c if c.isalnum() or c in "-_" else "_" for c in app_id)
-        self.server_name = f"artan_app_{safe_id}"
+        suffix = "_admin" if is_admin_mode else ""
+        self.server_name = f"artan_app_{safe_id}{suffix}"
         self._server: Optional[QLocalServer] = None
         self._is_primary: bool = False
 
@@ -419,6 +425,13 @@ class VitreApplication(QObject):
             help="Enable verbose debug logging"
         )
         parser.add_argument(
+            "--admin", "--as-admin",
+            dest="as_admin",
+            action="store_true",
+            default=False,
+            help="Run application with administrative privileges"
+        )
+        parser.add_argument(
             "files",
             nargs="*",
             default=[],
@@ -536,6 +549,9 @@ class VitreApplication(QObject):
         7. qapp.exec()
         """
         args = self.parse_arguments(argv)
+        if getattr(args, "as_admin", False) or os.environ.get("VITRE_ADMIN") == "1" or os.environ.get("ARTAN_ADMIN") == "1":
+            os.environ["VITRE_ADMIN"] = "1"
+            os.environ["ARTAN_ADMIN"] = "1"
 
         # Check Single Instance
         if self.single_instance_enabled:
@@ -579,7 +595,7 @@ class VitreApplication(QObject):
             # Process initial file arguments
             if args and args.files:
                 for file_arg in args.files:
-                    resolved = Path(file_arg).resolve()
+                    resolved = Path(str(file_arg).strip("'\"")).resolve()
                     if resolved.exists():
                         try:
                             self.on_open_file(str(resolved))

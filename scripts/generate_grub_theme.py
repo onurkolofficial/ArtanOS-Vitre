@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Artan Linux GRUB2 Theme Asset Generator
+Artan OS GRUB2 Theme Asset Generator
 Generates pixel-perfect 9-slice translucent glass graphics, icons, and theme.txt for GRUB.
 Uses PySide6 QPainter for vector rendering.
 """
@@ -83,7 +83,7 @@ def generate_9slice_box(prefix: str, output_dir: Path, bg_color: QColor, border_
 
 
 def generate_logo(output_path: Path):
-    """Generates modern glowing Artan Linux branding badge."""
+    """Generates modern glowing Artan OS branding badge."""
     img = QImage(214, 64, QImage.Format_ARGB32_Premultiplied)
     img.fill(Qt.transparent)
 
@@ -95,7 +95,7 @@ def generate_logo(output_path: Path):
     icon_pix = SvgIconHelper.pixmap("artan", "#38bdf8", 40)
     painter.drawPixmap(8, 12, icon_pix)
 
-    # Text "Artan Linux"
+    # Text "Artan OS"
     font = QFont("Inter", 24, QFont.Bold)
     font.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font)
@@ -329,7 +329,7 @@ def build_grub_theme():
 
     # 6. Generate theme.txt matching centered frosted acrylic glass card layout
     theme_txt_content = """# ===========================================================================
-# Artan Linux Modern Frosted Acrylic Glass GRUB2 Boot Theme
+# Artan OS Modern Frosted Acrylic Glass GRUB2 Boot Theme
 # ===========================================================================
 
 # Canvas Settings
@@ -381,7 +381,7 @@ title-text: ""
     print("[OK] theme.txt written successfully")
 
     # 7. Generate /etc/default/grub.d/artan-theme.cfg
-    grub_cfg_content = """# Artan Linux GRUB Theme Configuration
+    grub_cfg_content = """# Artan OS GRUB Theme Configuration
 GRUB_THEME="/boot/grub/themes/artan/theme.txt"
 GRUB_GFXMODE="1920x1080,1366x768,1024x768,800x600,auto"
 GRUB_GFXPAYLOAD_LINUX="keep"
@@ -395,7 +395,7 @@ GRUB_RECORDFAIL_TIMEOUT=10
 
     # 8. Generate install_theme.sh
     install_sh = """#!/bin/bash
-# Artan Linux GRUB Theme Installer Script
+# Artan OS GRUB Theme Installer Script
 set -e
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -403,7 +403,7 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-echo "[+] Installing Artan Linux GRUB theme..."
+echo "[+] Installing Artan OS GRUB theme..."
 THEME_DIR="/boot/grub/themes/artan"
 mkdir -p "$THEME_DIR"
 cp -r "$(dirname "$0")/themes/artan"/* "$THEME_DIR/"
@@ -419,7 +419,7 @@ elif command -v grub-mkconfig >/dev/null 2>&1; then
     grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
-echo "[OK] Artan Linux GRUB theme installed successfully!"
+echo "[OK] Artan OS GRUB theme installed successfully!"
 """
     install_sh_path = PROJECT_ROOT / "config" / "grub" / "install_theme.sh"
     install_sh_path.write_text(install_sh, encoding="utf-8")
@@ -442,7 +442,7 @@ echo "[OK] Artan Linux GRUB theme installed successfully!"
         print("[OK] unicode.pf2 copied to bootloaders (grub-efi & grub-pc)")
 
     # 10. Generate Live ISO Unified GRUB2 Bootloaders (grub-efi & grub-pc)
-    grub_live_cfg = """# Artan Linux Unified GRUB2 Bootloader Configuration
+    grub_live_cfg = """# Artan OS Unified GRUB2 Bootloader Configuration
 set default="0"
 set timeout=10
 
@@ -486,7 +486,7 @@ set gfxmode=1920x1080,1366x768,1024x768,800x600,auto
 set gfxpayload=keep
 terminal_output gfxterm
 
-# 4. Artan Linux Frosted Acrylic Glass Theme
+# 4. Artan OS Frosted Acrylic Glass Theme
 set theme=/boot/grub/themes/artan/theme.txt
 export theme
 
@@ -513,12 +513,12 @@ if [ -z "$live_initrd" ]; then
 fi
 
 # 6. Boot Menu Entries
-menuentry "Artan Linux 1.0.0.202610 Live (amd64)" --class artan --class gnu-linux --class os {
+menuentry "Artan OS 1.0.0.202611 Live (amd64)" --class artan --class gnu-linux --class os {
     linux $live_kernel boot=live components quiet splash username=artan hostname=artan
     initrd $live_initrd
 }
 
-menuentry "Artan Linux 1.0.0.202610 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
+menuentry "Artan OS 1.0.0.202611 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
     linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=artan hostname=artan
     initrd $live_initrd
 }
@@ -558,12 +558,12 @@ fi
     system_dir = PROJECT_ROOT / "config" / "system"
     system_dir.mkdir(parents=True, exist_ok=True)
 
-    os_release = """NAME="Artan Linux"
-PRETTY_NAME="Artan Linux 1.0.0.202610 (Vitre DE)"
+    os_release = """NAME="Artan OS"
+PRETTY_NAME="Artan OS 1.0.0.202611 (Vitre DE)"
 ID=artan
 ID_LIKE=debian
-VERSION_ID="1.0.0.202610"
-VERSION="1.0.0.202610"
+VERSION_ID="1.0.0.202611"
+VERSION="1.0.0.202611"
 VERSION_CODENAME="rolling"
 HOME_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
 SUPPORT_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
@@ -573,13 +573,13 @@ LOGO="artan"
     (system_dir / "os-release").write_text(os_release, encoding="utf-8")
 
     lsb_release = """DISTRIB_ID=Artan
-DISTRIB_RELEASE=1.0.0.202610
+DISTRIB_RELEASE=1.0.0.202611
 DISTRIB_CODENAME=rolling
-DISTRIB_DESCRIPTION="Artan Linux 1.0 (Vitre Edition)"
+DISTRIB_DESCRIPTION="Artan OS 1.0 (Vitre Edition)"
 """
     (system_dir / "lsb-release").write_text(lsb_release, encoding="utf-8")
 
-    issue = "Artan Linux 1.0.0.202610 (Vitre DE) \\n \\l\n\n"
+    issue = "Artan OS 1.0.0.202611 (Vitre DE) \\n \\l\n\n"
     (system_dir / "issue").write_text(issue, encoding="utf-8")
     (system_dir / "issue.net").write_text(issue, encoding="utf-8")
     (system_dir / "hostname").write_text("artan\n", encoding="utf-8")
@@ -591,7 +591,7 @@ DISTRIB_DESCRIPTION="Artan Linux 1.0 (Vitre Edition)"
     generate_grub_screenshot(dest_wp_png, screenshot_path, menu_overlay)
 
     print("============================================================")
-    print("  [OK] Artan Linux GRUB2 Theme, Bootloaders, and System IDs Generated Successfully!")
+    print("  [OK] Artan OS GRUB2 Theme, Bootloaders, and System IDs Generated Successfully!")
     print("============================================================")
 
 

@@ -15,7 +15,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUTPUT_DIR="$SCRIPT_DIR/output"
 
-DISTRO_VERSION="${DISTRO_VERSION:-1.0.0.202610}"
+DISTRO_VERSION="${DISTRO_VERSION:-1.0.0.202611}"
 
 echo "============================================================"
 echo "  🚀 $DISTRO_NAME $DISTRO_VERSION Live ISO İnşa Süreci Başlatılıyor"

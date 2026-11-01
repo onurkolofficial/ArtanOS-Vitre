@@ -1,7 +1,7 @@
 project(
   'arvit',
   'c',
-  version : '1.0.0.202610',
+  version : '1.0.0.202611',
 
   license : 'GPL-3.0-only',
   meson_version : '>= 0.60.0',

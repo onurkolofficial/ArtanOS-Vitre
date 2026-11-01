@@ -1,6 +1,6 @@
 # Maintainer: Artan Linux Core Team <dev@artanlinux.org>
 pkgname=arvit
-pkgver=1.0.0.202610
+pkgver=1.0.0.202611
 pkgrel=1
 pkgdesc="Minimal, high-performance wlroots-based Wayland compositor"
 arch=('x86_64' 'aarch64')

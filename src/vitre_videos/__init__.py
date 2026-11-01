@@ -3,5 +3,5 @@
 Vitre Videos (vitre-videos) - Media Player & Video Library for ArtanOS
 """
 
-__version__ = "1.0.0.202610"
+__version__ = "1.0.0.202611"
 

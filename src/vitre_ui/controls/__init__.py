@@ -38,7 +38,9 @@ from src.vitre_ui.controls.clock import (
 )
 from src.vitre_ui.controls.spinbox import VitreSpinBox, VitreDoubleSpinBox
 from src.vitre_ui.controls.table import VitreTableWidget
+from src.vitre_ui.controls.progressbar import VitreProgressBar
 from src.vitre_ui.controls.banner import VitreBanner
+from src.vitre_ui.controls.breadcrumb import VitreBreadcrumbBar, BreadcrumbBar, PathLineEdit
 from src.vitre_ui.controls.avatar import VitreAvatar, UserAvatar
 from src.vitre_ui.controls.logo import VitreLogo, VitreSystemLogo, ArtanSystemLogo
 from src.vitre_ui.controls.metric_graph import VitreMetricGraph, VitreSparkline
@@ -74,7 +76,11 @@ __all__ = [
     "VitreSpinBox",
     "VitreDoubleSpinBox",
     "VitreTableWidget",
+    "VitreProgressBar",
     "VitreBanner",
+    "VitreBreadcrumbBar",
+    "BreadcrumbBar",
+    "PathLineEdit",
     "enable_drag_scroll",
     "enable_window_drag_scroll",
     "DragScrollFilter",

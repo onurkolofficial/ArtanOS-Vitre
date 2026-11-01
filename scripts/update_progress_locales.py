@@ -722,7 +722,7 @@ def update_catalogs():
         lines = [
             "# -*- coding: utf-8 -*-",
             '"""',
-            f"Artan Linux localization catalog for {lang}.",
+            f"Artan OS localization catalog for {lang}.",
             '"""',
             "",
             "CATALOG = {"

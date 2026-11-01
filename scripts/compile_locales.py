@@ -30,7 +30,7 @@ def generate_pot_file(pot_path: Path):
     pot_path.parent.mkdir(parents=True, exist_ok=True)
 
     header = '''# SOME DESCRIPTIVE TITLE.
-# Copyright (C) 2026 Artan Linux Core Team
+# Copyright (C) 2026 Artan OS Core Team
 # This file is distributed under the same license as the Vitre package.
 # FIRST AUTHOR <dev@artanlinux.org>, 2026.
 #
@@ -71,7 +71,7 @@ def generate_po_file(lang: str, po_path: Path):
     all_keys.update(table.keys())
 
     header = f'''# Vitre Desktop Environment - {lang.upper()} Translation
-# Copyright (C) 2026 Artan Linux Core Team
+# Copyright (C) 2026 Artan OS Core Team
 # This file is distributed under the same license as the Vitre package.
 #
 msgid ""
@@ -80,7 +80,7 @@ msgstr ""
 "Report-Msgid-Bugs-To: dev@artanlinux.org\\n"
 "POT-Creation-Date: 2026-09-11 00:00+0300\\n"
 "PO-Revision-Date: 2026-09-11 00:00+0300\\n"
-"Last-Translator: Artan Linux Team <dev@artanlinux.org>\\n"
+"Last-Translator: Artan OS Team <dev@artanlinux.org>\\n"
 "Language-Team: {lang} <dev@artanlinux.org>\\n"
 "Language: {lang}\\n"
 "MIME-Version: 1.0\\n"

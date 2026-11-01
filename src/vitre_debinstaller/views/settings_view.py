@@ -13,15 +13,15 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame,
-    QGridLayout, QSizePolicy
+    QWidget, QScrollArea, QSizePolicy
 )
 from PySide6.QtGui import QFont, QKeySequence, QShortcut, QCursor
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
     VitreCard, VitreSettingCard, VitreSettingRow, VitreButton, VitreSwitch,
-    VitreBadge, VitreTheme, VitrePalette, SvgIconHelper, Colors, apply_vitre_scrollbar_style
+    VitreBadge, VitreTheme, VitrePalette, SvgIconHelper, Colors, apply_vitre_scrollbar_style,
+    VitreLayout, VitreText
 )
 from src.vitre_debinstaller.core.constants import APP_ID, APP_VERSION
 from src.vitre_debinstaller.data.storage.installer_storage import (
@@ -57,17 +57,13 @@ class DebInstallerSettingsView(QWidget):
         self.apply_palette(palette)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(16, 12, 16, 16)
-        root_layout.setSpacing(10)
+        root_layout = VitreLayout.vertical(self, spacing=10, margins=(16, 12, 16, 16))
 
         # ---------------------------------------------------------------------
         # 1. Header Navigation Bar
         # ---------------------------------------------------------------------
         self.header_bar = QWidget(self)
-        header_layout = QHBoxLayout(self.header_bar)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(12)
+        header_layout = VitreLayout.horizontal(self.header_bar, spacing=12, margins=(0, 0, 0, 0))
 
         self.btn_back = VitreButton(
             text=_("Back"),
@@ -80,8 +76,7 @@ class DebInstallerSettingsView(QWidget):
         self.btn_back.clicked.connect(self.back_requested.emit)
         header_layout.addWidget(self.btn_back)
 
-        self.lbl_header_title = QLabel(_("Package Installer Settings"), self.header_bar)
-        self.lbl_header_title.setFont(QFont("Inter", 14, QFont.Weight.DemiBold))
+        self.lbl_header_title = VitreText(_("Package Installer Settings"), parent=self.header_bar, size="title", weight="semibold")
         self.lbl_header_title.setStyleSheet("color: #f8fafc;")
         header_layout.addWidget(self.lbl_header_title)
         header_layout.addStretch(1)
@@ -104,7 +99,7 @@ class DebInstallerSettingsView(QWidget):
         # ---------------------------------------------------------------------
         self.scroll_area = QScrollArea(self)
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setFrameShape(QFrame.NoFrame)
+        self.scroll_area.setFrameShape(self.scroll_area.Shape.NoFrame)
         self.scroll_area.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll_area.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -113,9 +108,7 @@ class DebInstallerSettingsView(QWidget):
         self.scroll_content = QWidget()
         self.scroll_content.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll_content.setStyleSheet("background: transparent;")
-        content_layout = QVBoxLayout(self.scroll_content)
-        content_layout.setContentsMargins(0, 4, 0, 8)
-        content_layout.setSpacing(14)
+        content_layout = VitreLayout.vertical(self.scroll_content, spacing=14, margins=(0, 4, 0, 8))
 
         # ---------------------------------------------------------------------
         # Card 1: Operation & Automation Preferences
@@ -208,15 +201,13 @@ class DebInstallerSettingsView(QWidget):
         # Card 3: Keyboard Shortcuts Guide
         # ---------------------------------------------------------------------
         self.card_shortcuts = VitreCard(self.scroll_content)
-        sc_layout = QVBoxLayout(self.card_shortcuts)
-        sc_layout.setContentsMargins(16, 14, 16, 14)
-        sc_layout.setSpacing(10)
+        sc_layout = VitreLayout.vertical(self.card_shortcuts, spacing=10, margins=(16, 14, 16, 14))
 
-        sc_title_box = QHBoxLayout()
-        sc_icon = QLabel(self.card_shortcuts)
+        sc_title_box = VitreLayout.horizontal()
+        sc_icon = VitreText(parent=self.card_shortcuts)
         sc_icon.setPixmap(SvgIconHelper.pixmap("keyboard", color="#38bdf8", size=18))
         sc_title_box.addWidget(sc_icon)
-        sc_title = QLabel(_("Keyboard Shortcuts"), self.card_shortcuts)
+        sc_title = VitreText(_("Keyboard Shortcuts"), parent=self.card_shortcuts, size="subtitle", weight="bold")
         sc_title.setStyleSheet("font-size: 14px; font-weight: 700; color: #f8fafc;")
         sc_title_box.addWidget(sc_title)
         sc_title_box.addStretch()
@@ -228,11 +219,10 @@ class DebInstallerSettingsView(QWidget):
             ("Ctrl+I", _("Install / Reinstall Active Package")),
             ("Esc", _("Return to Drop Zone / Dismiss Settings")),
         ]
-        grid = QGridLayout()
-        grid.setSpacing(8)
+        grid = VitreLayout.grid(spacing=8)
         for row_idx, (key, desc) in enumerate(shortcuts):
             badge = VitreBadge(key, variant="neutral", parent=self.card_shortcuts)
-            desc_lbl = QLabel(desc, self.card_shortcuts)
+            desc_lbl = VitreText(desc, parent=self.card_shortcuts, variant="secondary", size="caption")
             desc_lbl.setStyleSheet("color: #cbd5e1; font-size: 12px;")
             grid.addWidget(badge, row_idx, 0, Qt.AlignLeft)
             grid.addWidget(desc_lbl, row_idx, 1, Qt.AlignLeft)
@@ -243,36 +233,32 @@ class DebInstallerSettingsView(QWidget):
         # Card 4: About Vitre Package Installer
         # ---------------------------------------------------------------------
         self.card_about = VitreCard(self.scroll_content)
-        about_layout = QHBoxLayout(self.card_about)
-        about_layout.setContentsMargins(18, 16, 18, 16)
-        about_layout.setSpacing(16)
+        about_layout = VitreLayout.horizontal(self.card_about, spacing=16, margins=(18, 16, 18, 16))
 
-        about_icon_frame = QFrame(self.card_about)
+        about_icon_frame = VitreCard(self.card_about, radius=12.0)
         about_icon_frame.setFixedSize(56, 56)
         about_icon_frame.setStyleSheet("""
             background: rgba(56, 189, 248, 0.12);
             border: 1px solid rgba(56, 189, 248, 0.25);
             border-radius: 12px;
         """)
-        about_icon_box = QVBoxLayout(about_icon_frame)
+        about_icon_box = VitreLayout.vertical(about_icon_frame, spacing=0, margins=(0, 0, 0, 0))
         about_icon_box.setAlignment(Qt.AlignCenter)
-        about_icon_box.setContentsMargins(0, 0, 0, 0)
-        about_icon_lbl = QLabel(about_icon_frame)
+        about_icon_lbl = VitreText(parent=about_icon_frame)
         about_icon_lbl.setPixmap(SvgIconHelper.pixmap("package", color="#38bdf8", size=32))
         about_icon_box.addWidget(about_icon_lbl)
         about_layout.addWidget(about_icon_frame)
 
-        about_info = QVBoxLayout()
-        about_info.setSpacing(4)
-        about_name = QLabel(f"{_('Vitre Package Installer')} (vitre-debinstaller)", self.card_about)
+        about_info = VitreLayout.vertical(spacing=4)
+        about_name = VitreText(f"{_('Vitre Package Installer')} (vitre-debinstaller)", parent=self.card_about, size="subtitle", weight="bold")
         about_name.setStyleSheet("font-size: 14px; font-weight: 700; color: #f8fafc;")
         about_info.addWidget(about_name)
 
-        about_desc = QLabel(_("Modern graphical Debian package installer for Artan Linux."), self.card_about)
+        about_desc = VitreText(_("Modern graphical Debian package installer for Artan Linux."), parent=self.card_about, variant="secondary", size="caption")
         about_desc.setStyleSheet("font-size: 12px; color: #94a3b8;")
         about_info.addWidget(about_desc)
 
-        about_meta = QLabel(f"v{APP_VERSION} • Vitre Architecture • Artan Linux OS", self.card_about)
+        about_meta = VitreText(f"v{APP_VERSION} • Vitre Architecture • Artan Linux OS", parent=self.card_about, variant="muted", size="small", weight="semibold")
         about_meta.setStyleSheet("font-size: 11px; color: #64748b; font-weight: 600;")
         about_info.addWidget(about_meta)
 

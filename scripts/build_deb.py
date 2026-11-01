@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Artan Linux Debian Multi-Package (.deb) Generator
+Artan OS Debian Multi-Package (.deb) Generator
 Cross-platform builder for generating compliant Debian (.deb) packages
 using pure Python ar/tar/gzip implementation.
 
@@ -26,7 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
 BUILD_ROOT = PROJECT_ROOT / "build" / "deb"
 DIST_DIR = PROJECT_ROOT / "dist"
 
-VERSION = "1.0.0.202610"
+VERSION = "1.0.0.202611"
 DEB_VERSION = f"{VERSION}-1"
 
 DESKTOP_DEPENDS = ", ".join(
@@ -78,7 +78,7 @@ PACKAGES = [
         "name": "vitre-locales",
         "section": "localization",
         "summary": "Vitre Desktop Environment - Localization and Translation Catalogs",
-        "body": "Internationalization and localization package for Artan Linux Vitre desktop. "
+        "body": "Internationalization and localization package for Artan OS Vitre desktop. "
                 "Provides GNU gettext binary catalogs, Debian system locale integration, "
                 "and Python localization runtime for all native Artan applications.",
         "depends": "python3",
@@ -91,9 +91,9 @@ PACKAGES = [
     {
         "name": "vitre-desktop",
         "section": "x11",
-        "summary": "Artan Linux Native Desktop Environment (PySide6 Shell)",
+        "summary": "Artan OS Native Desktop Environment (PySide6 Shell)",
         "body": "A modern, modular, and lightweight Wayland-based desktop environment "
-                "with a native PySide6 shell for the Debian-based Artan Linux distribution.",
+                "with a native PySide6 shell for the Debian-based Artan OS distribution.",
         "depends": DESKTOP_DEPENDS,
         "replaces": "linos-desktop, linos-shell, linos-settings",
         "conflicts": "linos-desktop, linos-shell, linos-settings",
@@ -158,7 +158,7 @@ PACKAGES = [
         "name": "vitre-settings",
         "section": "utils",
         "summary": "Vitre Settings - Native Control Center Application",
-        "body": "Comprehensive native PySide6 system control center for Artan Linux. "
+        "body": "Comprehensive native PySide6 system control center for Artan OS. "
                 "Provides hardware configuration, network, audio, multi-monitor display, "
                 "theming, keyboard layouts, power profiles, and system preferences.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, python3-psutil, vitre-desktop",
@@ -174,7 +174,7 @@ PACKAGES = [
         "name": "vitre-terminal",
         "section": "utils",
         "summary": "Vitre Terminal - Native Terminal Emulator",
-        "body": "Modern, fast, tabbed PySide6 terminal emulator for Artan Linux. "
+        "body": "Modern, fast, tabbed PySide6 terminal emulator for Artan OS. "
                 "Provides tabs, split panes, ANSI TrueColor palettes, customizable font sizes, "
                 "acrylic frosted glass themes, search, and integrated shortcuts.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
@@ -188,7 +188,7 @@ PACKAGES = [
         "name": "vitre-files",
         "section": "utils",
         "summary": "Vitre Files - Native Desktop File Manager",
-        "body": "Modern, fast, and feature-rich PySide6 file manager for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 file manager for Artan OS. "
                 "Provides places sidebar, breadcrumbs navigation, grid and list views, "
                 "acrylic frosted glass styling, search filtering, and comprehensive file operations.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
@@ -202,7 +202,7 @@ PACKAGES = [
         "name": "vitre-store",
         "section": "utils",
         "summary": "Vitre Store - Native Application Store & Software Center",
-        "body": "Modern, fast, and curated software center and application store for Artan Linux. "
+        "body": "Modern, fast, and curated software center and application store for Artan OS. "
                 "Provides discover showcase, category explorer, app reviews, screenshot previews, "
                 "and seamless background package installation and updates.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
@@ -216,7 +216,7 @@ PACKAGES = [
         "name": "vitre-sysman",
         "section": "utils",
         "summary": "Vitre System Manager - Native Task & Resource Monitor",
-        "body": "Modern, fast, and feature-rich PySide6 system manager for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 system manager for Artan OS. "
                 "Provides live CPU/RAM dashboards, application and process tables, "
                 "system services control, and startup (autostart) management.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
@@ -230,7 +230,7 @@ PACKAGES = [
         "name": "vitre-diskman",
         "section": "utils",
         "summary": "Vitre Disk Manager - Advanced Partition & Storage Manager",
-        "body": "Modern, fast, and feature-rich PySide6 disk management utility for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 disk management utility for Artan OS. "
                 "Provides partition creation, deletion, formatting (ext4, NTFS, FAT32, Btrfs), "
                 "resizing, mount/unmount controls, and bootable USB flashing.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
@@ -245,7 +245,7 @@ PACKAGES = [
         "section": "utils",
         "summary": "Vitre Screen Recorder - Native Recording & Screenshot Tool",
         "body": "Modern, fast, and feature-rich PySide6 screen video recorder and screenshot tool "
-                "for Artan Linux. Provides full-screen and area capture, fixed top HUD control bar, "
+                "for Artan OS. Provides full-screen and area capture, fixed top HUD control bar, "
                 "dimming overlay, and integration with system shortcut keys.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
         "files": [
@@ -258,7 +258,7 @@ PACKAGES = [
         "name": "vitre-drivers",
         "section": "utils",
         "summary": "Vitre Drivers - Native Driver Manager & GPU Control Center",
-        "body": "Modern PySide6 driver manager for Artan Linux. Provides hardware driver "
+        "body": "Modern PySide6 driver manager for Artan OS. Provides hardware driver "
                 "installation, removal and update (APT/pkexec), categorized device views "
                 "(graphics, network, audio), live GPU metrics (NVIDIA/Intel/AMD), "
                 "system tray vendor logo, and dedicated GPU settings window.",
@@ -274,7 +274,7 @@ PACKAGES = [
         "section": "graphics",
         "summary": "Vitre Photos - Native Photo Viewer & Image Editor",
         "body": "Modern, fast, and feature-rich PySide6 photo viewer and image editor "
-                "for Artan Linux. Provides image viewing with smooth sub-pixel zoom, "
+                "for Artan OS. Provides image viewing with smooth sub-pixel zoom, "
                 "filmstrip thumbnail browsing, slideshow, EXIF inspection, cropping, "
                 "color adjustments, creative filters, markups, and format conversion.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtsvg, vitre-desktop",
@@ -289,7 +289,7 @@ PACKAGES = [
         "section": "video",
         "summary": "Vitre Videos - Native Media Player & Video Library",
         "body": "Modern, fast, and feature-rich PySide6 video player and media library "
-                "for Artan Linux. Provides hardware-accelerated video playback, "
+                "for Artan OS. Provides hardware-accelerated video playback, "
                 "playlist navigation, speed control, audio/subtitle track selection, "
                 "aspect ratio controls, snapshots, and recent videos management.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtmultimedia, python3-pyside6.qtmultimediawidgets, vitre-desktop",
@@ -304,7 +304,7 @@ PACKAGES = [
         "section": "editors",
         "summary": "Vitre Notepad - Native Text Editor & Markdown Viewer",
         "body": "Modern, fast, and feature-rich PySide6 text editor and Markdown viewer "
-                "for Artan Linux. Provides rich typography controls (bold, italic, underline, "
+                "for Artan OS. Provides rich typography controls (bold, italic, underline, "
                 "font sizes, font families), real-time Markdown live preview, find and replace, "
                 "document statistics, word wrap, and clean export capabilities.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
@@ -317,8 +317,8 @@ PACKAGES = [
     {
         "name": "vitre-mail",
         "section": "mail",
-        "summary": "Vitre Mail - Native Email Client for Artan Linux",
-        "body": "Modern, fast, and feature-rich email client for Artan Linux. "
+        "summary": "Vitre Mail - Native Email Client for Artan OS",
+        "body": "Modern, fast, and feature-rich email client for Artan OS. "
                 "Supports Outlook, Gmail, Hotmail, Corporate/Work (Exchange/IMAP), "
                 "University/School (.edu), and custom IMAP/SMTP accounts in a compact 3-pane layout.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
@@ -333,7 +333,7 @@ PACKAGES = [
         "name": "vitre-calculator",
         "section": "math",
         "summary": "Vitre Calculator - Native Standard & Scientific Calculator",
-        "body": "Modern, fast, and feature-rich PySide6 calculator for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 calculator for Artan OS. "
                 "Provides Standard (normal) and Scientific (advanced) calculation modes, "
                 "memory operations, calculation history tape with instant recall, trigonometry, "
                 "logarithms, roots, powers, factorials, and frosted acrylic glass styling.",
@@ -348,7 +348,7 @@ PACKAGES = [
         "name": "vitre-archive",
         "section": "utils",
         "summary": "Vitre Archive Manager - Native ZIP, RAR, TAR, 7Z & ISO Manager",
-        "body": "Modern, fast, and feature-rich PySide6 archive manager for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 archive manager for Artan OS. "
                 "Opens, creates and extracts ZIP, TAR, TAR.GZ, 7Z, RAR (extract) and ISO images "
                 "with 7Zip/WinRAR-compatible output, file-manager and desktop context-menu "
                 "integration, password support, and frosted acrylic glass styling.",
@@ -363,7 +363,7 @@ PACKAGES = [
         "name": "vitre-clock",
         "section": "utils",
         "summary": "Vitre Clock - Native World Clock, Alarm, Stopwatch & Timer Suite",
-        "body": "Modern, fast, and feature-rich PySide6 clock suite for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 clock suite for Artan OS. "
                 "Provides world clock with interactive timezone search, multiple alarms "
                 "with snooze and custom sounds, precision stopwatch with lap records, "
                 "and versatile countdown timer with frosted acrylic glass styling.",
@@ -378,7 +378,7 @@ PACKAGES = [
         "name": "vitre-camera",
         "section": "video",
         "summary": "Vitre Camera - Native Camera & Video Recording Suite",
-        "body": "Modern, fast, and feature-rich PySide6 camera suite for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 camera suite for Artan OS. "
                 "Provides live viewfinder, photo capture with countdown timer and composition grid, "
                 "video recording with elapsed timer, camera device switching, resolution selection, "
                 "and frosted acrylic glass styling.",
@@ -393,7 +393,7 @@ PACKAGES = [
         "name": "vitre-debinstaller",
         "section": "utils",
         "summary": "Vitre Package Installer - Native Debian Package (.deb) Installer",
-        "body": "Modern, fast, and feature-rich PySide6 package installer for Artan Linux. "
+        "body": "Modern, fast, and feature-rich PySide6 package installer for Artan OS. "
                 "Provides drag-and-drop package installation, package inspection (control metadata, "
                 "dependencies, file listings), package version comparison, and native dpkg/pkexec integration.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
@@ -406,8 +406,8 @@ PACKAGES = [
     {
         "name": "vitre-quickstart",
         "section": "utils",
-        "summary": "Vitre Quickstart - Artan Linux System Guide, Interactive Tour & Help Center",
-        "body": "Modern, fast, and feature-rich system guide and interactive help center for Artan Linux. "
+        "summary": "Vitre Quickstart - Artan OS System Guide, Interactive Tour & Help Center",
+        "body": "Modern, fast, and feature-rich system guide and interactive help center for Artan OS. "
                 "Provides desktop onboarding tour, 16 native apps showcase with direct launcher, "
                 "keyboard shortcuts cheat sheet, customization tips, FAQs, and live system diagnostics.",
         "depends": "python3, python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, vitre-desktop",
@@ -571,7 +571,7 @@ Priority: optional
 Architecture: {pkg.get('arch', 'all')}
 Depends: {pkg['depends']}
 {extra_fields}Installed-Size: {installed_size}
-Maintainer: Artan Linux Core Team <dev@artanlinux.org>
+Maintainer: Artan OS Core Team <dev@artanlinux.org>
 Homepage: https://github.com/onurkolofficial/ArtanOS-Vitre
 Description: {pkg['summary']}
  {pkg['body']}
@@ -583,7 +583,7 @@ set -e
 if [ "$1" = "configure" ]; then
     rm -f /usr/share/applications/linos-*.desktop /usr/local/share/applications/linos-*.desktop /etc/xdg/autostart/linos-*.desktop 2>/dev/null || true
     rm -f /usr/bin/linos-* /usr/local/bin/linos-* 2>/dev/null || true
-    echo "[Artan Linux] {pkg_name} successfully configured."
+    echo "[Artan OS] {pkg_name} successfully configured."
 fi
 exit 0
 """.replace("\r\n", "\n")
@@ -606,7 +606,7 @@ def build_all_deb(only: list = None, parallel: bool = True, force_locales: bool 
         raise ValueError(f"Bilinmeyen paket(ler): {', '.join(sorted(unknown))}")
 
     print("=" * 65)
-    print(f"  Artan Linux Çoklu Debian (.deb) Paket Derleyici v{VERSION}")
+    print(f"  Artan OS Çoklu Debian (.deb) Paket Derleyici v{VERSION}")
     print("=" * 65)
 
     if BUILD_ROOT.exists():
@@ -656,7 +656,7 @@ def build_all_deb(only: list = None, parallel: bool = True, force_locales: bool 
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Artan Linux Debian (.deb) Paket Derleyici")
+    parser = argparse.ArgumentParser(description="Artan OS Debian (.deb) Paket Derleyici")
     parser.add_argument("--only", nargs="+", help="Sadece belirtilen paketleri derle")
     parser.add_argument("--no-parallel", action="store_true", help="Tek iş parçacığında sıralı derle")
     parser.add_argument("--force-locales", action="store_true", help="Dil dosyalarını zorla yeniden derle")

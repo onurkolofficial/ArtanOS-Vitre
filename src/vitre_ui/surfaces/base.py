@@ -7,7 +7,7 @@ Provides acrylic blur crop, noise grain, dynamic tint, and hairline borders.
 
 from typing import Optional
 from PySide6.QtWidgets import QFrame
-from PySide6.QtCore import Qt, QPoint, QRectF
+from PySide6.QtCore import Qt, QPoint, QRect, QRectF
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QBrush
 
 from src.vitre_shell.core.blur import _generate_noise_pixmap
@@ -55,14 +55,30 @@ class VitreSurface(QFrame, VitreElementMixin):
             blur_on = True
 
         if blur_on:
-            # 1) Blurred wallpaper crop slice (when running inside Vitre Desktop)
+            # 1) Blurred wallpaper crop slice (desktop or SharedBlurProvider fallback)
+            crop = None
             desktop = self.window()
             if desktop and hasattr(desktop, "blurred_wallpaper") and desktop.blurred_wallpaper:
                 bw = desktop.blurred_wallpaper
                 if not bw.isNull() and bw.width() > 0:
                     pos = self.mapTo(desktop, QPoint(0, 0))
                     crop = bw.copy(pos.x(), pos.y(), w_w, w_h)
-                    painter.drawPixmap(0, 0, crop)
+            if crop is None or crop.isNull():
+                try:
+                    from src.vitre_shell.core.blur import SharedBlurProvider
+                    gp = getattr(self, "_backdrop_origin", None)
+                    if gp is None:
+                        try:
+                            gp = self.mapToGlobal(QPoint(0, 0))
+                        except Exception:
+                            gp = QPoint(0, 0)
+                    global_geo = QRect(gp, self.size())
+                    crop = SharedBlurProvider.get_slice(global_geo)
+                except Exception:
+                    crop = None
+
+            if crop and not crop.isNull():
+                painter.drawPixmap(0, 0, crop)
 
             # 2) Noise grain overlay (Acrylic / frosted glass depth)
             noise_pm = _generate_noise_pixmap()

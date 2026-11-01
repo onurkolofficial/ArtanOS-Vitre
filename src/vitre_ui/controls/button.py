@@ -37,7 +37,7 @@ class VitreButton(QPushButton, VitreElementMixin):
     Supports unique ID registration and querying via VitreButton.getId("element_id").
     """
 
-    def __init__(self, *args, variant: str = "secondary", size: str = "md", theme=None, id: Optional[str] = None, **kwargs):
+    def __init__(self, *args, variant: str = "secondary", size: str = "md", theme=None, id: Optional[str] = None, align: str = "center", **kwargs):
         if "id" in kwargs:
             id = kwargs.pop("id")
         # Support QPushButton signatures:
@@ -74,9 +74,16 @@ class VitreButton(QPushButton, VitreElementMixin):
             parent_arg = kwargs.pop("parent")
 
         super().__init__(text_arg, parent_arg)
+        self.init_element(id)
         self.theme = theme
         self._variant = variant.lower()
         self._size_variant = size.lower()
+        if "align" in kwargs:
+            align = kwargs.pop("align")
+        h_pad = kwargs.pop("horizontal_padding", kwargs.pop("padding", None))
+        self._align: str = str(align).lower()
+        if h_pad is not None:
+            self._horizontal_padding = float(h_pad)
         self._radius: Optional[float] = float(kwargs.pop("radius")) if "radius" in kwargs and kwargs.get("radius") is not None else None
         self._badge: Optional[str] = None
         self._is_loading: bool = False
@@ -158,6 +165,19 @@ class VitreButton(QPushButton, VitreElementMixin):
     def set_radius(self, val: Optional[float]):
         self._radius = float(val) if val is not None else None
         self.update()
+
+
+    @property
+    def align(self) -> str:
+        return getattr(self, "_align", "center")
+
+    @align.setter
+    def align(self, val: str):
+        self._align = str(val).lower()
+        self.update()
+
+    def set_align(self, val: str):
+        self.align = val
 
     def set_icon_name(self, name: str, size: int = 16):
         """Sets icon from SvgIconHelper vector engine."""
@@ -331,7 +351,7 @@ class VitreButton(QPushButton, VitreElementMixin):
         is_dark = palette.is_dark
         accent = self._get_accent()
         is_enabled = self.isEnabled()
-        is_checked = self.isCheckable() and self.isChecked()
+        is_checked = (self.isCheckable() and self.isChecked()) or (self.property("active") is True)
         accent_q = Colors.to_qcolor(accent)
 
         # 1. Background Fill and Border Color Resolution
@@ -464,7 +484,7 @@ class VitreButton(QPushButton, VitreElementMixin):
 
         has_icon = not icon.isNull()
         has_text = bool(text)
-        spacing = 6 if (has_icon and has_text) else 0
+        spacing = 8 if (has_icon and has_text) else 0
 
         icon_w = icon_size.width() if has_icon else 0
         pad = max(4.0, float(getattr(self, "_horizontal_padding", 6)))
@@ -472,7 +492,16 @@ class VitreButton(QPushButton, VitreElementMixin):
 
         content_w = icon_w + spacing + (text_w if has_text else 0)
         if content_w <= avail_content_w:
-            start_x = (w - content_w) / 2.0
+            btn_align = getattr(self, "_align", None) or self.property("align") or self.property("text_align") or "center"
+            if isinstance(btn_align, str):
+                btn_align = btn_align.lower()
+
+            if btn_align in ("left", "start"):
+                start_x = pad
+            elif btn_align in ("right", "end"):
+                start_x = max(pad, w - content_w - pad)
+            else:
+                start_x = (w - content_w) / 2.0
         else:
             start_x = pad
 

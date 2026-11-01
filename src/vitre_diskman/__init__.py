@@ -7,7 +7,7 @@ from .models import DiskDrive, Partition, format_bytes
 from .backend import DiskManagerBackend, FlashIsoWorker
 from .window import DiskmanContentWidget, VitreDiskmanWindow, create_diskman_widget
 
-__version__ = "1.0.0.202610"
+__version__ = "1.0.0.202611"
 
 __all__ = [
 

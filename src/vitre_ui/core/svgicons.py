@@ -395,6 +395,7 @@ class SvgIconHelper:
         "reply_all": '<svg viewBox="0 0 24 24"><polyline points="7 17 2 12 7 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="12 17 7 12 12 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 18v-2a4 4 0 0 0-4-4H7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "forward_mail": '<svg viewBox="0 0 24 24"><polyline points="15 17 20 12 15 7" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18v-2a4 4 0 0 1 4-4h12" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "archive": '<svg viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="10" y1="12" x2="14" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
+        "archive_manager": '<svg viewBox="0 0 24 24"><path d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z" fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linejoin="round"/><line x1="12" y1="7" x2="12" y2="21" stroke="{stroke}" stroke-width="1.8" stroke-dasharray="1.2 1.4" stroke-linecap="round"/><rect x="10.2" y="12" width="3.6" height="4.5" rx="1" fill="{fill}" stroke="{stroke}" stroke-width="1.4"/><circle cx="12" cy="14.2" r="0.7" fill="{stroke}"/></svg>',
         "spam": '<svg viewBox="0 0 24 24"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" fill="{fill}" fill-opacity="0.15" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="8" x2="12" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16" r="1" fill="{stroke}"/></svg>',
         "school": '<svg viewBox="0 0 24 24"><path d="M22 10v6M2 10l10-5 10 5-10 5z" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 12v5c3 3 9 3 12 0v-5" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         "tag": '<svg viewBox="0 0 24 24"><path d="M12 2H2v10l9.29 9.29a2 2 0 0 0 2.83 0l6.59-6.59a2 2 0 0 0 0-2.83Z" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.5" fill="{stroke}"/></svg>',
@@ -631,8 +632,13 @@ class SvgIconHelper:
         "file_video": "video",
         "file_audio": "volume_high",
         "audio": "volume_high",
-        "archive": "package",
-        "compressed": "package",
+        "archive": "archive_manager",
+        "archive_manager": "archive_manager",
+        "archive-manager": "archive_manager",
+        "vitre-archive": "archive_manager",
+        "file-roller": "archive_manager",
+        "org.gnome.FileRoller": "archive_manager",
+        "compressed": "archive_manager",
         "document-text": "file_text",
         "file_pdf": "file_pdf",
         "pdf": "file_pdf",
@@ -800,6 +806,8 @@ class SvgIconHelper:
                 "gpu_intel": "#0071C5",
                 "gpu_amd": "#ED1C24",
                 "harddrive": "#38bdf8",
+                "archive_manager": "#f59e0b",
+                "archive": "#f59e0b",
             }
         },
         "vitre-neon": {
@@ -843,6 +851,8 @@ class SvgIconHelper:
                 "gpu_intel": "#0071C5",
                 "gpu_amd": "#ED1C24",
                 "harddrive": "#00f5d4",
+                "archive_manager": "#fee440",
+                "archive": "#fee440",
             }
         },
         "vitre-pastel": {
@@ -886,6 +896,8 @@ class SvgIconHelper:
                 "gpu_intel": "#0071C5",
                 "gpu_amd": "#ED1C24",
                 "harddrive": "#a78bfa",
+                "archive_manager": "#fdba74",
+                "archive": "#fdba74",
             }
         }
     }
@@ -948,6 +960,7 @@ class SvgIconHelper:
             "harddrive": '<svg viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="17" rx="3" fill="{fill}" fill-opacity="0.20" stroke="{stroke}" stroke-width="2"/><circle cx="12" cy="10" r="4.5" fill="none" stroke="{stroke}" stroke-width="1.8"/><circle cx="12" cy="10" r="1.5" fill="{stroke}"/><line x1="12" y1="10" x2="15.5" y2="13.5" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round"/><line x1="6" y1="17" x2="10" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="17" r="1.2" fill="{stroke}"/><circle cx="17.5" cy="17" r="1.2" fill="{stroke}"/></svg>',
             "clock": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="{fill}" fill-opacity="0.20" stroke="{stroke}" stroke-width="2"/><polyline points="12 6.5 12 12 16 12" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="3" x2="12" y2="4.5" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="19.5" x2="12" y2="21" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="12" x2="4.5" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="19.5" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="{stroke}"/></svg>',
             "camera": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.20" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.8" fill="none" stroke="{stroke}" stroke-width="1.8"/><circle cx="12" cy="13" r="1.8" fill="{stroke}"/><circle cx="17.5" cy="9.5" r="1.2" fill="{stroke}"/></svg>',
+            "archive_manager": '<svg viewBox="0 0 24 24"><path fill="{fill}" fill-opacity="0.22" stroke="{stroke}" stroke-width="2" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><line x1="2" y1="10" x2="22" y2="10" stroke="{stroke}" stroke-width="1.4" stroke-linecap="round"/><line x1="12" y1="7" x2="12" y2="20" stroke="{stroke}" stroke-width="1.8" stroke-dasharray="1.2 1.4" stroke-linecap="round"/><rect x="10.2" y="12.5" width="3.6" height="4.5" rx="1" fill="{fill}" stroke="{stroke}" stroke-width="1.4"/><circle cx="12" cy="14.7" r="0.8" fill="{stroke}"/></svg>',
         },
         "vitre-default": {
             "folder": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#ffffff" fill-opacity="0.30" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/></svg>',
@@ -975,6 +988,7 @@ class SvgIconHelper:
             "harddrive": '<svg viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="17" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><circle cx="12" cy="10" r="4.2" fill="#ffffff"/><circle cx="12" cy="10" r="1.8" fill="{fill}"/><line x1="7" y1="17" x2="12" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><circle cx="16.5" cy="17" r="1.2" fill="#ffffff"/></svg>',
             "clock": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><polyline points="12 6.5 12 12 15.5 13.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.2" fill="#ffffff"/></svg>',
             "camera": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.5" stroke-linejoin="round" d="M14.5 4.5h-5L7.2 7H4.5A2.5 2.5 0 0 0 2 9.5v8A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 19.5 7h-2.7l-2.3-2.5z"/><circle cx="12" cy="13.5" r="4.2" fill="#ffffff" stroke="{stroke}" stroke-width="1.5"/><circle cx="12" cy="13.5" r="2.2" fill="{fill}"/><circle cx="17.5" cy="9.5" r="1.3" fill="#ffffff"/></svg>',
+            "archive_manager": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#ffffff" fill-opacity="0.28" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/><line x1="12" y1="7" x2="12" y2="21" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="1.2 1.4" stroke-linecap="round"/><rect x="10.2" y="12" width="3.6" height="4.5" rx="1" fill="#ffffff" stroke="{stroke}" stroke-width="1"/><circle cx="12" cy="14.2" r="0.8" fill="{fill}"/></svg>',
         },
         "vitre-pastel": {
             "folder": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#ffffff" fill-opacity="0.35" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/></svg>',
@@ -1001,6 +1015,7 @@ class SvgIconHelper:
             "mail": '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3.5" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><path d="M3.5 7.5l7.5 5.5a1.8 1.8 0 0 0 2 0l7.5-5.5" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><line x1="3.5" y1="17.5" x2="8.5" y2="12.5" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/><line x1="20.5" y1="17.5" x2="15.5" y2="12.5" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="1.4" fill="#ffffff"/></svg>',
             "harddrive": '<svg viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="3.5" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><circle cx="12" cy="10" r="4.2" fill="#ffffff" stroke="{stroke}" stroke-width="1.4"/><circle cx="12" cy="10" r="1.6" fill="{fill}"/><path d="M12 10l3.2 3.2" stroke="{stroke}" stroke-width="1.3" stroke-linecap="round"/><line x1="8" y1="17" x2="12" y2="17" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><circle cx="15.5" cy="17" r="1.1" fill="#ffffff"/></svg>',
             "clock": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/><circle cx="12" cy="12" r="1.5" fill="#ffffff"/><polyline points="12 6.5 12 12 15.5 13.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="4.5" r="0.9" fill="#ffffff"/><circle cx="19.5" cy="12" r="0.9" fill="#ffffff"/><circle cx="12" cy="19.5" r="0.9" fill="#ffffff"/><circle cx="4.5" cy="12" r="0.9" fill="#ffffff"/></svg>',
+            "archive_manager": '<svg viewBox="0 0 24 24"><path fill="{fill}" stroke="{stroke}" stroke-width="1.6" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#ffffff" fill-opacity="0.32" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/><line x1="12" y1="7" x2="12" y2="21" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="1.2 1.4" stroke-linecap="round"/><rect x="10.2" y="12" width="3.6" height="4.5" rx="1" fill="#ffffff" stroke="{stroke}" stroke-width="1"/><circle cx="12" cy="14.2" r="0.8" fill="{fill}"/></svg>',
         },
         "system:Adwaita": {
             "folder": '<svg viewBox="0 0 24 24"><path fill="#3584e4" d="M2 5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8.1v9.4a3.5 3.5 0 0 1-3.5 3.5H5.5A3.5 3.5 0 0 1 2 17.5V5.5z"/><path fill="#62a0ea" d="M2 9h20v8.5a3.5 3.5 0 0 1-3.5 3.5H5.5A3.5 3.5 0 0 1 2 17.5V9z"/></svg>',
@@ -1028,6 +1043,7 @@ class SvgIconHelper:
             "harddrive": '<svg viewBox="0 0 24 24"><rect x="3" y="3.5" width="18" height="17" rx="3" fill="#77767b" stroke="#5e5c64" stroke-width="1.5"/><circle cx="12" cy="10" r="4.2" fill="#ffffff"/><circle cx="12" cy="10" r="1.8" fill="#77767b"/><line x1="7" y1="17" x2="12" y2="17" stroke="#3584e4" stroke-width="1.8" stroke-linecap="round"/><circle cx="16.5" cy="17" r="1.2" fill="#3584e4"/></svg>',
             "clock": '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#f6f5f4" stroke="#deddda" stroke-width="1.5"/><polyline points="12 6.5 12 12 15.5 13.5" fill="none" stroke="#3584e4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.2" fill="#3584e4"/></svg>',
             "camera": '<svg viewBox="0 0 24 24"><path fill="#77767b" stroke="#5e5c64" stroke-width="1.5" stroke-linejoin="round" d="M14.5 4.5h-5L7.2 7H4.5A2.5 2.5 0 0 0 2 9.5v8A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5v-8A2.5 2.5 0 0 0 19.5 7h-2.7l-2.3-2.5z"/><circle cx="12" cy="13.5" r="4.2" fill="#ffffff" stroke="#5e5c64" stroke-width="1.5"/><circle cx="12" cy="13.5" r="2.2" fill="#3584e4"/><circle cx="17.5" cy="9.5" r="1.3" fill="#ffffff"/></svg>',
+            "archive_manager": '<svg viewBox="0 0 24 24"><path fill="#e66100" stroke="#c64600" stroke-width="1.5" stroke-linejoin="round" d="M22 19a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19V5.5A2.5 2.5 0 0 1 4.5 3h4.8a2 2 0 0 1 1.4.6l1.8 2H19.5A2.5 2.5 0 0 1 22 8z"/><path fill="#f6d32d" fill-opacity="0.3" d="M2 10h20v9a2.5 2.5 0 0 1-2.5 2.5H4.5A2.5 2.5 0 0 1 2 19z"/><line x1="12" y1="7" x2="12" y2="21" stroke="#ffffff" stroke-width="1.8" stroke-dasharray="1.2 1.4" stroke-linecap="round"/><rect x="10.2" y="12" width="3.6" height="4.5" rx="1" fill="#ffffff" stroke="#c64600" stroke-width="1"/><circle cx="12" cy="14.2" r="0.8" fill="#e66100"/></svg>',
         }
     }
 

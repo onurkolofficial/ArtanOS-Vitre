@@ -549,6 +549,12 @@ class Desktop(QWidget):
         self.del_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.del_shortcut.activated.connect(self._on_desktop_delete_key)
 
+        cur_mode = self.theme.config.get("panel.mode", "dual")
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            self.shortcuts._top_reserve = (60 if cur_mode == "dual" else 16)
+            if hasattr(self.shortcuts, "snap_buttons_to_grid"):
+                self.shortcuts.snap_buttons_to_grid()
+
         self._update_blurred_backdrop()
 
     def _on_desktop_delete_key(self):
@@ -576,6 +582,26 @@ class Desktop(QWidget):
                 "body": _("Desktop shortcuts and layout have been reset to defaults."),
                 "timeout_ms": 4000
             })
+
+    def _sort_desktop(self, mode: str = "name"):
+        """Sorts desktop shortcuts by 'name', 'size', or 'date'."""
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            if hasattr(self.shortcuts, "sort_shortcuts"):
+                self.shortcuts.sort_shortcuts(mode)
+
+    def _set_desktop_icon_size(self, size: int):
+        """Sets desktop icon size (36, 44, or 56px) and refreshes shortcuts."""
+        from src.vitre_shell.core.config import config
+        from src.vitre_shell.core.event_bus import bus
+        config.set("desktop.iconSize", size)
+        config.save()
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            if hasattr(self.shortcuts, "_on_desktop_icon_size_changed"):
+                self.shortcuts._on_desktop_icon_size_changed(size)
+        try:
+            bus.emit("desktop_icon_size_changed", size)
+        except Exception:
+            pass
 
     def _on_config_changed(self, key_path: str, value: Any):
         """Live reaction to any config modification (from Ayarlar or external)."""
@@ -891,7 +917,10 @@ class Desktop(QWidget):
         owners = getattr(self, "_shell_overlay_owners", None) or {}
         if not owners:
             return OVERLAY_OFF
-        return min(int(m) for m in owners.values())
+        valid_modes = [int(m) for m in owners.values() if int(m) > 0]
+        if not valid_modes:
+            return OVERLAY_OFF
+        return min(valid_modes)
 
     def _shell_overlay_needed(self) -> bool:
         """True while any full-screen-ish shell surface is on screen."""
@@ -952,10 +981,6 @@ class Desktop(QWidget):
             self.push_shell_overlay("shell-ui", OVERLAY_MENU)
         elif not wanted and "shell-ui" in owners:
             self.release_shell_overlay("shell-ui")
-
-        if not wanted and owners:
-            self._shell_overlay_owners = {}
-            self._apply_shell_overlay()
 
     def _poll_toplevel_apps(self):
         """Refreshes dock indicators and the active-app highlight.
@@ -1744,6 +1769,12 @@ class Desktop(QWidget):
         self._update_blurred_backdrop()
         self._update_background_blur()
 
+        # Izgaraya hizala: update desktop shortcuts top reserve & snap to grid
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            self.shortcuts._top_reserve = (60 if new_mode == "dual" else 16)
+            if hasattr(self.shortcuts, "snap_buttons_to_grid"):
+                self.shortcuts.snap_buttons_to_grid()
+
     def show_desktop_context_menu(self, global_pos: QPoint, target_pos: Optional[QPoint] = None):
         if hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self.launcher.animate_close()
@@ -1765,35 +1796,98 @@ class Desktop(QWidget):
         menu = VitreMenu(theme=self.theme, parent=self)
         menu.setAttribute(Qt.WA_DeleteOnClose, True)
 
+        # 1. [Yeni Klasör] [Yeni Metin Belgesi] [Yenile]
         menu.add_action(_("New Folder"), lambda: self._create_desktop_folder(target_pos), icon_name="folder_plus")
         menu.add_action(_("New Text Document"), lambda: self._create_desktop_doc(target_pos), icon_name="file_plus")
         try:
-            from src.vitre_files.operations import clipboard
+            from src.vitre_files.core import clipboard
             if clipboard.has_items() and hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_action_paste"):
                 menu.add_action(_("Paste (Ctrl+V)"), lambda: self.shortcuts._action_paste(target_pos), icon_name="clipboard")
         except Exception:
             pass
 
-        menu.add_action(_("Refresh (F5)"), self._refresh_desktop, icon_name="refresh")
-        if hasattr(self, "shortcuts") and self.shortcuts:
-            menu.add_action(_("Align to Grid"), lambda: self.shortcuts.snap_buttons_to_grid(), icon_name="grid")
-            menu.add_action(_("Reset Desktop Layout"), self._reset_desktop_shortcuts, icon_name="layout")
+        menu.add_action(_("Refresh"), self._refresh_desktop, icon_name="refresh", shortcut="F5")
 
+        # --hr--
         menu.addSeparator()
 
-        menu.add_action(_("Vitre Store"), lambda: self.bridge.launch_app("vitre-store"), icon_name="store")
-        menu.add_action(_("Settings"), lambda: self.bridge.launch_app("vitre-settings"), icon_name="settings")
-        menu.add_action(_("Open Terminal"), lambda: self.bridge.launch_app("vitre-terminal"), icon_name="terminal")
-        menu.add_action(_("File Manager"), lambda: self.bridge.launch_app("vitre-files"), icon_name="folder")
+        # 2. Submenus
+        from src.vitre_shell.core.config import config
 
-        menu.addSeparator()
+        # 2.1 [[Sıralama]->[Alfabedik, Boyut, Tarih]]
+        cur_sort = config.get("desktop.sort_mode", "name")
+        sort_menu = menu.add_submenu(_("Sort By"), icon_name="list")
+        sort_menu.add_action(
+            _("Alphabetical"),
+            lambda: self._sort_desktop("name"),
+            checkable=True,
+            checked=(cur_sort == "name"),
+        )
+        sort_menu.add_action(
+            _("Size"),
+            lambda: self._sort_desktop("size"),
+            checkable=True,
+            checked=(cur_sort == "size"),
+        )
+        sort_menu.add_action(
+            _("Date"),
+            lambda: self._sort_desktop("date"),
+            checkable=True,
+            checked=(cur_sort == "date"),
+        )
 
+        # 2.2 [[Simge Boyutu]->[Büyük, Orta, Küçük]]
+        cur_size = int(config.get("desktop.iconSize", 44))
+        size_menu = menu.add_submenu(_("Icon Size"), icon_name="grid")
+        size_menu.add_action(
+            _("Large"),
+            lambda: self._set_desktop_icon_size(56),
+            checkable=True,
+            checked=(cur_size >= 56),
+        )
+        size_menu.add_action(
+            _("Medium"),
+            lambda: self._set_desktop_icon_size(44),
+            checkable=True,
+            checked=(37 <= cur_size <= 55),
+        )
+        size_menu.add_action(
+            _("Small"),
+            lambda: self._set_desktop_icon_size(36),
+            checkable=True,
+            checked=(cur_size <= 36),
+        )
+
+        # 2.3 [[Masaüstü]->[Izgaraya Hizala, Masaüstü Düzenini Sıfırla]]
+        desktop_menu = menu.add_submenu(_("Desktop"), icon_name="display")
+        desktop_menu.add_action(
+            _("Align to Grid"),
+            lambda: self.shortcuts.snap_buttons_to_grid() if hasattr(self, "shortcuts") and self.shortcuts else None,
+            icon_name="grid",
+        )
+        desktop_menu.add_action(
+            _("Reset Desktop Layout"),
+            self._reset_desktop_shortcuts,
+            icon_name="layout",
+        )
+
+        # 2.4 [[Görünüm]->[Aydınlık/Koyu Tema, Tek/Çift Panel modu]]
+        appearance_menu = menu.add_submenu(_("Appearance"), icon_name="palette")
         theme_label = _("Switch to Light Theme") if self.theme.mode == "dark" else _("Switch to Dark Theme")
         theme_icon = "sun" if self.theme.mode == "dark" else "moon"
-        menu.add_action(theme_label, self.toggle_theme, icon_name=theme_icon)
+        appearance_menu.add_action(theme_label, self.toggle_theme, icon_name=theme_icon)
 
-        panel_label = _("Switch to Single Bottom Bar") if self.theme.config.get("panel.mode", "dual") == "dual" else _("Switch to Dual Bars")
-        menu.add_action(panel_label, self.toggle_panel_mode, icon_name="layout")
+        is_dual = (self.theme.config.get("panel.mode", "dual") == "dual")
+        panel_label = _("Switch to Single Bottom Bar") if is_dual else _("Switch to Dual Bars")
+        appearance_menu.add_action(panel_label, self.toggle_panel_mode, icon_name="layout")
+
+        # --hr--
+        menu.addSeparator()
+
+        # 3. [Dosya Yöneticisi] [Uçbirimi Aç] [Ayarlar]
+        menu.add_action(_("File Manager"), lambda: self.bridge.launch_app("vitre-files"), icon_name="folder")
+        menu.add_action(_("Open Terminal"), lambda: self.bridge.launch_app("vitre-terminal"), icon_name="terminal")
+        menu.add_action(_("Settings"), lambda: self.bridge.launch_app("vitre-settings"), icon_name="settings")
 
         menu.exec(global_pos)
 
@@ -1823,15 +1917,20 @@ class Desktop(QWidget):
             try:
                 from src.vitre_shell.services import toplevel_apps
                 if toplevel_apps.is_toplevel_app(app_id_or_exec):
-                    extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
-                    if toplevel_apps.launch(app_id_or_exec, extra):
+                    import shlex
+                    try:
+                        tokens = shlex.split(str(app_id_or_exec), posix=(sys.platform != "win32"))
+                    except Exception:
+                        tokens = str(app_id_or_exec).split()
+                    extra = [a.strip("'\"") for a in tokens[1:] if not a.startswith("%")]
+                    if toplevel_apps.launch(app_id_or_exec, extra, as_admin=as_admin):
                         return True
             except Exception:
                 pass
 
-        if self.launch_app(app_id_or_exec):
+        if self.launch_app(app_id_or_exec, as_admin=as_admin):
             return True
-        return self._orig_bridge_launch(app_id_or_exec, as_admin)
+        return self._orig_bridge_launch(app_id_or_exec, as_admin=as_admin)
 
     def open_settings_app_info(self, app_id: str):
         """Navigates to Settings > Applications > App Detail for the given app_id."""
@@ -1885,7 +1984,7 @@ class Desktop(QWidget):
         bus.emit("open_settings_app", clean_id)
         return container
 
-    def launch_app(self, app_id_or_exec: str, force_new: bool = False) -> bool:
+    def launch_app(self, app_id_or_exec: str, force_new: bool = False, as_admin: bool = False) -> bool:
         """Launches or focuses desktop applications via Wayland toplevel processes."""
         from src.vitre_shell.services.cursor_service import cursor_service
         already_animating = cursor_service.is_animating
@@ -1895,44 +1994,26 @@ class Desktop(QWidget):
 
         clean_id = (app_id_or_exec or "").strip().lower()
 
-        # Special Desktop Shell Overlay: Screen Recorder HUD
-        if any(r in clean_id for r in ("vitre-screcorder", "vitre-scsaver", "screcorder", "scsaver")):
-            try:
-                from src.vitre_screcorder.hud_bar import ScsaverHudBar
-                existing_hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, ScsaverHudBar)), None)
-                if not existing_hud:
-                    for w in self.findChildren(ScsaverHudBar):
-                        existing_hud = w
-                        break
-                is_rec = ("--mode record" in app_id_or_exec or any(p in ("record", "video") for p in app_id_or_exec.split()))
-                target_mode = ScsaverHudBar.MODE_RECORD if is_rec else ScsaverHudBar.MODE_SCREENSHOT
-                if existing_hud:
-                    existing_hud.switch_mode(target_mode)
-                    existing_hud.show_hud()
-                else:
-                    hud = ScsaverHudBar(mode=target_mode, parent=(self if self.isVisible() else None))
-                    hud.show_hud()
-                if not already_animating:
-                    cursor_service.stop_app_launch_animation()
-                return True
-            except Exception as exc:
-                logger.error(f"Failed to show screcorder HUD: {exc}")
-
         # Standard Top-Level Native Applications (Wayland Toplevel Process)
         try:
             from src.vitre_shell.services import toplevel_apps
             if toplevel_apps.is_toplevel_app(app_id_or_exec):
-                extra = [a for a in str(app_id_or_exec).split()[1:] if not a.startswith("%")]
-                return toplevel_apps.launch(app_id_or_exec, extra)
+                import shlex
+                try:
+                    tokens = shlex.split(str(app_id_or_exec), posix=(sys.platform != "win32"))
+                except Exception:
+                    tokens = str(app_id_or_exec).split()
+                extra = [a.strip("'\"") for a in tokens[1:] if not a.startswith("%")]
+                return toplevel_apps.launch(app_id_or_exec, extra, as_admin=as_admin)
         except Exception as exc:
             logger.error(f"Failed to launch toplevel app {app_id_or_exec}: {exc}")
 
         # External applications launched via desktop bridge
         try:
             if hasattr(self, "_orig_bridge_launch") and self._orig_bridge_launch:
-                return bool(self._orig_bridge_launch(app_id_or_exec))
+                return bool(self._orig_bridge_launch(app_id_or_exec, as_admin=as_admin))
             if hasattr(self, "bridge") and self.bridge:
-                return bool(self.bridge.launch_app(app_id_or_exec))
+                return bool(self.bridge.launch_app(app_id_or_exec, as_admin=as_admin))
         except Exception:
             pass
 
@@ -2271,11 +2352,11 @@ class Desktop(QWidget):
             )
             return True
         elif "screcorder" in clean_id or "scsaver" in clean_id or "recorder" in clean_id:
-            from src.vitre_screcorder.hud_bar import ScsaverHudBar
+            from src.vitre_screcorder.views.bar_view import VitreRecorderBar
 
-            existing_hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, ScsaverHudBar)), None)
+            existing_hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, VitreRecorderBar)), None)
             if not existing_hud:
-                for w in self.findChildren(ScsaverHudBar):
+                for w in self.findChildren(VitreRecorderBar):
                     existing_hud = w
                     break
             if existing_hud and existing_hud.isVisible():
@@ -2283,12 +2364,12 @@ class Desktop(QWidget):
             else:
                 is_rec = ("--mode record" in clean_id or
                           any(p in ("record", "video") for p in clean_id.split()))
-                target_mode = ScsaverHudBar.MODE_RECORD if is_rec else ScsaverHudBar.MODE_SCREENSHOT
+                target_mode = VitreRecorderBar.MODE_RECORD if is_rec else VitreRecorderBar.MODE_SCREENSHOT
                 if existing_hud:
                     existing_hud.switch_mode(target_mode)
                     existing_hud.show_hud()
                 else:
-                    hud = ScsaverHudBar(mode=target_mode, parent=(self if self.isVisible() else None))
+                    hud = VitreRecorderBar(mode=target_mode, parent=None)
                     hud.show_hud()
             return True
         elif "archive" in clean_id or "file-roller" in clean_id:
@@ -2297,8 +2378,8 @@ class Desktop(QWidget):
                 app_id="vitre-archive",
                 title=_("Archive Manager"),
                 content_factory=lambda: create_archive_widget(),
-                icon_name="package",
-                initial_size=QSize(920, 620)
+                icon_name="archive_manager",
+                initial_size=QSize(940, 620)
             )
             return True
         elif "debinstaller" in clean_id or "package-installer" in clean_id or "deb-installer" in clean_id:
@@ -2491,7 +2572,7 @@ class Desktop(QWidget):
                     pass
 
     def _create_desktop_folder(self, target_pos: Optional[QPoint] = None):
-        from src.vitre_files.operations import FileOperations
+        from src.vitre_files.core import FileOperations
         desktop_dir = self.shortcuts.desktop_dir if (hasattr(self, "shortcuts") and self.shortcuts) else (Path.home() / "Desktop")
         pos = target_pos or getattr(getattr(self, "shortcuts", None), "_last_context_pos", None) or getattr(self, "_last_context_pos", None)
         if not pos:
@@ -2512,7 +2593,7 @@ class Desktop(QWidget):
                 self.shortcuts.select_and_edit_item(target)
 
     def _create_desktop_doc(self, target_pos: Optional[QPoint] = None):
-        from src.vitre_files.operations import FileOperations
+        from src.vitre_files.core import FileOperations
         desktop_dir = self.shortcuts.desktop_dir if (hasattr(self, "shortcuts") and self.shortcuts) else (Path.home() / "Desktop")
         pos = target_pos or getattr(getattr(self, "shortcuts", None), "_last_context_pos", None) or getattr(self, "_last_context_pos", None)
         if not pos:
@@ -2852,8 +2933,8 @@ class Desktop(QWidget):
             pix = None
 
         if pix is not None and not pix.isNull():
-            from PySide6.QtWidgets import QLabel
-            preview = QLabel(self)
+            from src.vitre_ui import VitreLabel
+            preview = VitreLabel(parent=self)
             preview.setAttribute(Qt.WA_TransparentForMouseEvents, True)
             preview.setPixmap(pix)
             preview.setFixedSize(pix.size())
@@ -3112,7 +3193,7 @@ class Desktop(QWidget):
                                 if not hasattr(self.shortcuts, "_pending_drop_positions"):
                                     self.shortcuts._pending_drop_positions = {}
                                 self.shortcuts._pending_drop_positions[target] = layer_pos
-                    from src.vitre_files.operations import FileOperations
+                    from src.vitre_files.core import FileOperations
                     ok = FileOperations.move_items(valid_sources, self.shortcuts.desktop_dir, is_async=True)
                     if ok:
                         self.shortcuts.load_desktop_items()

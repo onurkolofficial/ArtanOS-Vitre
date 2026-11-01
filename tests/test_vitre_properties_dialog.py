@@ -11,7 +11,6 @@ from src.vitre_ui.controls.button import VitreButton
 from src.vitre_ui.controls.segmented import VitreSegmentedControl
 from src.vitre_ui.controls.badge import VitreBadge
 from src.vitre_ui.dialogs.dialog import VitreDialog
-from src.vitre_files.dialogs import FilePropertiesDialog as VitreFilesAliasPropertiesDialog
 
 
 class TestVitrePropertiesDialog(unittest.TestCase):
@@ -176,7 +175,6 @@ Terminal=true
     def test_vitre_files_alias_compatibility(self):
         """Ensure FilePropertiesDialog alias matches VitrePropertiesDialog."""
         self.assertIs(FilePropertiesDialog, VitrePropertiesDialog)
-        self.assertIs(VitreFilesAliasPropertiesDialog, VitrePropertiesDialog)
 
 
 if __name__ == "__main__":

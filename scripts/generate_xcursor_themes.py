@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Artan Linux — XCursor Theme Generator
+Artan OS — XCursor Theme Generator
 Generates XCursor cursor themes from PySide6 vector rendering.
 Each theme+size combination gets its own directory (e.g. vitre_dark_24/).
 
@@ -51,6 +51,7 @@ THEME_COLORS = {
 SHAPES = [
     "left_ptr", "uparrow", "hand2", "xterm",
     "sb_h_double_arrow", "sb_v_double_arrow",
+    "split_h", "split_v",
     "nesw-resize", "nwse-resize", "fleur",
     "openhand", "closedhand", "not-allowed", "crosshair",
     "left_ptr_watch",
@@ -64,7 +65,8 @@ ALIASES = {
     "grab": "openhand", "grabbing": "closedhand",
     "size_bdiag": "nwse-resize", "size_fdiag": "nesw-resize",
     "size_hor": "sb_h_double_arrow", "size_ver": "sb_v_double_arrow",
-    "col-resize": "sb_h_double_arrow", "row-resize": "sb_v_double_arrow",
+    "col-resize": "split_h", "row-resize": "split_v",
+    "h_double_arrow": "split_h", "v_double_arrow": "split_v",
     "vertical-text": "xterm",
 }
 
@@ -175,6 +177,57 @@ def _render(shape, cols, size):
         else:
             p.drawEllipse(QPoint(int(cx),int(cy-12*s)), int(4*s), int(4*s))
             p.drawEllipse(QPoint(int(cx),int(cy+12*s)), int(4*s), int(4*s))
+    elif shape in ("split_h", "split_v"):
+        if shape == "split_h":
+            bar_w = 2.4 * s
+            bar_h = 20.0 * s
+            bar = QPainterPath()
+            bar.addRoundedRect(QRectF(cx - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h), 1.0 * s, 1.0 * s)
+            full = QPainterPath(bar)
+            for dx in [-1, 1]:
+                a = QPainterPath()
+                a.moveTo(cx + dx * 13.5 * s, cy)
+                a.lineTo(cx + dx * 7.0 * s, cy - 5.5 * s)
+                a.lineTo(cx + dx * 7.0 * s, cy - 2.2 * s)
+                a.lineTo(cx + dx * 3.2 * s, cy - 2.2 * s)
+                a.lineTo(cx + dx * 3.2 * s, cy + 2.2 * s)
+                a.lineTo(cx + dx * 7.0 * s, cy + 2.2 * s)
+                a.lineTo(cx + dx * 7.0 * s, cy + 5.5 * s)
+                a.closeSubpath()
+                full.addPath(a)
+            _sh(full, 1.2, 1.5)
+            g = QLinearGradient(0, cy - 10 * s, 0, cy + 10 * s)
+            g.setColorAt(0.0, bs)
+            g.setColorAt(1.0, be)
+            p.setPen(_pen())
+            p.setBrush(QBrush(g))
+            p.drawPath(full)
+            hx, hy = int(cx), int(cy)
+        else:
+            bar_w = 20.0 * s
+            bar_h = 2.4 * s
+            bar = QPainterPath()
+            bar.addRoundedRect(QRectF(cx - bar_w / 2.0, cy - bar_h / 2.0, bar_w, bar_h), 1.0 * s, 1.0 * s)
+            full = QPainterPath(bar)
+            for dy in [-1, 1]:
+                a = QPainterPath()
+                a.moveTo(cx, cy + dy * 13.5 * s)
+                a.lineTo(cx - 5.5 * s, cy + dy * 7.0 * s)
+                a.lineTo(cx - 2.2 * s, cy + dy * 7.0 * s)
+                a.lineTo(cx - 2.2 * s, cy + dy * 3.2 * s)
+                a.lineTo(cx + 2.2 * s, cy + dy * 3.2 * s)
+                a.lineTo(cx + 2.2 * s, cy + dy * 7.0 * s)
+                a.lineTo(cx + 5.5 * s, cy + dy * 7.0 * s)
+                a.closeSubpath()
+                full.addPath(a)
+            _sh(full, 1.2, 1.5)
+            g = QLinearGradient(cx - 10 * s, 0, cx + 10 * s, 0)
+            g.setColorAt(0.0, bs)
+            g.setColorAt(1.0, be)
+            p.setPen(_pen())
+            p.setBrush(QBrush(g))
+            p.drawPath(full)
+            hx, hy = int(cx), int(cy)
     elif shape in ("nesw-resize", "nwse-resize"):
         p.save(); p.translate(cx, cy); p.rotate(45 if shape == "nesw-resize" else -45)
         pa = QPainterPath()
@@ -324,7 +377,7 @@ def gen_theme(name, colors, size):
         count += 1
     for alias, target in ALIASES.items():
         ap = theme_dir / alias; tp = theme_dir / target
-        if not ap.exists() and tp.exists():
+        if tp.exists():
             try:
                 import shutil
                 shutil.copy2(tp, ap)
@@ -332,7 +385,7 @@ def gen_theme(name, colors, size):
                 pass
     idx = OUTPUT_BASE / name / "index.theme"
     idx.write_text(
-        f"[Icon Theme]\nName={name}\nComment=Artan Linux {name}\n"
+        f"[Icon Theme]\nName={name}\nComment=Artan OS {name}\n"
         f"Inherits=Adwaita\nDirectories=cursors\n\n[cursors]\n"
         f"Size={size}\nType=Scalable\nMinSize=16\nMaxSize=64\n",
         encoding="utf-8"
@@ -349,4 +402,9 @@ if __name__ == "__main__":
             n = gen_theme(theme_name, colors, size)
             print(f"  {theme_name}: {n} dosya")
             total += n
+            if base_name == "vitre_light":
+                aero_name = f"vitre_light_aero_{size}"
+                n_aero = gen_theme(aero_name, colors, size)
+                print(f"  {aero_name}: {n_aero} dosya")
+                total += n_aero
     print(f"Tamamlandı! Toplam: {total} dosya")

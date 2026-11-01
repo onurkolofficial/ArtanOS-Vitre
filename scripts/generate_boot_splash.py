@@ -1,6 +1,6 @@
 """
-Artan Linux Boot Splash Animation Generator
-Generates the official Artan Linux Plymouth boot theme using the logo from config/grub/themes/artan.
+Artan OS Boot Splash Animation Generator
+Generates the official Artan OS Plymouth boot theme using the logo from config/grub/themes/artan.
 Creates smooth multi-frame cyan glow spinner, progress indicator, and Plymouth script.
 """
 
@@ -24,7 +24,7 @@ from src.vitre_shell.qvitre.svgicons import SvgIconHelper
 
 def generate_boot_logo(output_path: Path):
     """
-    Generates high-definition centered Artan Linux branding logo with glow.
+    Generates high-definition centered Artan OS branding logo with glow.
     """
     width = 334
     height = 100
@@ -53,7 +53,7 @@ def generate_boot_logo(output_path: Path):
     icon_pix = SvgIconHelper.pixmap("artan", "#38bdf8", icon_size)
     painter.drawPixmap(icon_x, icon_y, icon_pix)
 
-    # 3. Text "Artan Linux" in bold white
+    # 3. Text "Artan OS" in bold white
     font_main = QFont("Inter", 36, QFont.Bold)
     font_main.setStyleStrategy(QFont.PreferAntialias)
     painter.setFont(font_main)
@@ -209,8 +209,8 @@ def generate_plymouth_config_and_script(output_dir: Path):
     """
     plymouth_file = output_dir / "artan.plymouth"
     plymouth_content = """[Plymouth Theme]
-Name=Artan Linux Boot Splash
-Description=Artan Linux Modern Glowing Boot Animation
+Name=Artan OS Boot Splash
+Description=Artan OS Modern Glowing Boot Animation
 ModuleName=script
 
 [script]
@@ -230,7 +230,7 @@ ScriptFile=/usr/share/plymouth/themes/artan/artan.script
 
     script_file = output_dir / "artan.script"
     script_content = r"""# ===========================================================================
-# Artan Linux Modern Glowing Boot Splash Animation Script (Plymouth)
+# Artan OS Modern Glowing Boot Splash Animation Script (Plymouth)
 # ===========================================================================
 
 # Screen Dimensions
@@ -372,12 +372,12 @@ def main():
     output_dir = PROJECT_ROOT / "config" / "plymouth" / "artan"
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[*] Building Artan Linux Plymouth Boot Splash Theme in {output_dir}...")
+    print(f"[*] Building Artan OS Plymouth Boot Splash Theme in {output_dir}...")
     generate_boot_logo(output_dir / "logo.png")
     generate_spinner_frames(output_dir, frame_count=36, size=48)
     generate_progress_bar_assets(output_dir)
     generate_plymouth_config_and_script(output_dir)
-    print("[+] Artan Linux Boot Animation generated successfully!")
+    print("[+] Artan OS Boot Animation generated successfully!")
 
 
 if __name__ == "__main__":

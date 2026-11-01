@@ -40,7 +40,7 @@ class VitreShellApp(VitreApplication):
             app_id="vitre-shell",
             app_title=_("Vitre Desktop"),
             icon="artan",
-            version="1.0.0",
+            version="1.0.0.202611",
             single_instance=True,
             default_settings={
                 "windowed": False

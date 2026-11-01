@@ -9,13 +9,14 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea
+    QWidget, QScrollArea
 )
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import (
     VitreSegmentedControl, VitreButton, VitreTheme, VitrePalette,
-    apply_vitre_scrollbar_style, enable_drag_scroll
+    apply_vitre_scrollbar_style, enable_drag_scroll,
+    VitreLayout, VitreText, VitreSpacer
 )
 from src.vitre_clock.core.constants import MODE_BOTH, MODE_ANALOG, MODE_DIGITAL
 from src.vitre_clock.controllers.clock_controller import ClockController
@@ -53,8 +54,6 @@ class ClockViewWidget(QWidget):
         self._palette = palette
         if hasattr(self, "lbl_world") and self.lbl_world:
             self.lbl_world.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {palette.text_primary}; background: transparent;")
-        if hasattr(self, "div") and self.div:
-            self.div.setStyleSheet(f"background: {palette.border}; max-height: 1px;")
         if hasattr(self, "digital_clock") and self.digital_clock:
             self.digital_clock.apply_palette(palette)
         if hasattr(self, "analog_clock") and self.analog_clock:
@@ -68,13 +67,10 @@ class ClockViewWidget(QWidget):
         super().closeEvent(event)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 10, 14, 10)
-        root_layout.setSpacing(10)
+        root_layout = VitreLayout.vertical(self, spacing=10, margins=(14, 10, 14, 10))
 
         # 1. Mode Selector Segmented Pill: [Both | Analog | Digital]
-        mode_row = QHBoxLayout()
-        mode_row.setContentsMargins(0, 0, 0, 0)
+        mode_row = VitreLayout.horizontal(margins=(0, 0, 0, 0))
         mode_row.addStretch(1)
 
         self.mode_switcher = VitreSegmentedControl(
@@ -97,9 +93,7 @@ class ClockViewWidget(QWidget):
 
         # 2. Primary Clock Container
         self.primary_container = QWidget(self)
-        primary_layout = QVBoxLayout(self.primary_container)
-        primary_layout.setContentsMargins(0, 0, 0, 0)
-        primary_layout.setSpacing(6)
+        primary_layout = VitreLayout.vertical(self.primary_container, spacing=6, margins=(0, 0, 0, 0))
         primary_layout.setAlignment(Qt.AlignCenter)
 
         self.analog_clock = AnalogClockWidget(theme=self.theme, parent=self.primary_container)
@@ -117,17 +111,13 @@ class ClockViewWidget(QWidget):
         self._apply_display_mode(self.controller.display_mode)
 
         # 3. Divider Line
-        self.div = QFrame(self)
-        self.div.setFrameShape(QFrame.HLine)
-        pal = getattr(self, "_palette", VitreTheme.current())
-        self.div.setStyleSheet(f"background: {pal.border}; max-height: 1px;")
+        self.div = VitreSpacer(height=1, line=True, parent=self)
         root_layout.addWidget(self.div)
 
         # 4. World Clocks Header
-        world_hdr = QHBoxLayout()
-        world_hdr.setContentsMargins(2, 0, 2, 0)
+        world_hdr = VitreLayout.horizontal(margins=(2, 0, 2, 0))
 
-        self.lbl_world = QLabel(_("World Clock"), self)
+        self.lbl_world = VitreText(_("World Clock"), parent=self, size="subtitle", weight="bold")
         world_hdr.addWidget(self.lbl_world)
         world_hdr.addStretch(1)
 
@@ -145,9 +135,7 @@ class ClockViewWidget(QWidget):
 
         self.scroll_content = QWidget(self.scroll)
         self.scroll_content.setStyleSheet("background: transparent;")
-        self.cards_layout = QVBoxLayout(self.scroll_content)
-        self.cards_layout.setContentsMargins(0, 2, 0, 2)
-        self.cards_layout.setSpacing(6)
+        self.cards_layout = VitreLayout.vertical(self.scroll_content, spacing=6, margins=(0, 2, 0, 2))
         self.scroll.setWidget(self.scroll_content)
         root_layout.addWidget(self.scroll, 1)
 

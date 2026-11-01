@@ -8,13 +8,14 @@ start/pause/lap actions, and lap splits table powered by VitreTableWidget.
 from typing import Optional, List
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidgetItem
-)
+from PySide6.QtWidgets import QWidget, QTableWidgetItem
 from PySide6.QtGui import QColor
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui import VitreButton, VitreTableWidget, VitreTheme, VitrePalette
+from src.vitre_ui import (
+    VitreButton, VitreTableWidget, VitreTheme, VitrePalette,
+    VitreLayout, VitreText
+)
 from src.vitre_clock.controllers.stopwatch_controller import StopwatchController
 from src.vitre_clock.data.models.lap_record import LapRecord
 from src.vitre_clock.layouts.stopwatch_ring import StopwatchRingWidget
@@ -52,13 +53,11 @@ class StopwatchViewWidget(QWidget):
         super().closeEvent(event)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(14, 12, 14, 12)
-        root_layout.setSpacing(12)
+        root_layout = VitreLayout.vertical(self, spacing=12, margins=(14, 12, 14, 12))
         root_layout.setAlignment(Qt.AlignTop)
 
         # 1. Center Dial Gauge
-        dial_box = QHBoxLayout()
+        dial_box = VitreLayout.horizontal()
         dial_box.addStretch(1)
         self.ring_widget = StopwatchRingWidget(theme=self.theme, parent=self)
         dial_box.addWidget(self.ring_widget)
@@ -66,8 +65,7 @@ class StopwatchViewWidget(QWidget):
         root_layout.addLayout(dial_box)
 
         # 2. Control Buttons Row: [Reset]  [Start/Pause]  [Lap]
-        btn_row = QHBoxLayout()
-        btn_row.setSpacing(12)
+        btn_row = VitreLayout.horizontal(spacing=12)
         btn_row.addStretch(1)
 
         # Reset button
@@ -94,9 +92,8 @@ class StopwatchViewWidget(QWidget):
         root_layout.addLayout(btn_row)
 
         # 3. Laps Header
-        laps_hdr = QHBoxLayout()
-        laps_hdr.setContentsMargins(4, 6, 4, 0)
-        self.lbl_laps = QLabel(_("Laps"), self)
+        laps_hdr = VitreLayout.horizontal(margins=(4, 6, 4, 0))
+        self.lbl_laps = VitreText(_("Laps"), parent=self, variant="primary", size="subtitle", weight="bold")
         laps_hdr.addWidget(self.lbl_laps)
         laps_hdr.addStretch(1)
 

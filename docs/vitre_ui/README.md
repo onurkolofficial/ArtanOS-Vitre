@@ -41,6 +41,9 @@ src/vitre_ui/
 │   └── menu.py             # VitreMenu (frosted acrylic context menus)
 │
 └── dialogs/                # Modals, sheets, and alerts
+    ├── system_dialog.py    # VitreSystemDialog, VitreSystemDialogs, DeleteConfirmDialog, ProtectedFolderDialog
+    ├── dialog_auth.py      # AdminAuthDialog, AppActionConfirmDialog, PAM verification
+    ├── open_with.py        # OpenWithDialog (Application associations and custom exec)
     ├── dialog.py           # VitreDialog, VitreFileDialog, VitreColorDialog
     ├── alert.py            # VitreAlert (information, warning, error, confirmation)
     ├── notification.py     # In-app acrylic toast notification banners
@@ -136,3 +139,4 @@ sys.exit(app.exec())
   - [VitreText (Typography)](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/text.md)
   - [VitreCard (Frosted Container)](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/card.md)
   - [Controls & Form Elements](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/controls.md)
+  - [System Dialogs & Lightbox (dialogs.md)](file:///c:/Onur/_ArtanOS_Vitre/docs/vitre_ui/elements/dialogs.md)

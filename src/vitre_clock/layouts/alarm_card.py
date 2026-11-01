@@ -7,11 +7,14 @@ modern VitreSwitch toggle, and VitreButton actions.
 
 from typing import Optional
 
-from PySide6.QtCore import Qt, Signal, QSize
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QWidget
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui import VitreCard, VitreSwitch, VitreButton, VitreTheme, VitrePalette
+from src.vitre_ui import (
+    VitreCard, VitreSwitch, VitreButton, VitreTheme, VitrePalette,
+    VitreLayout, VitreText
+)
 from src.vitre_clock.data.models.alarm_item import AlarmItem
 
 
@@ -27,33 +30,28 @@ class AlarmCard(VitreCard):
         super().__init__(parent=parent, hoverable=True, radius=12.0, theme=theme)
         self.setObjectName("alarmCard")
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
-        layout.setSpacing(12)
+        layout = VitreLayout.horizontal(self, spacing=12, margins=(14, 10, 14, 10))
 
         # 1. Left Information (Time + Label + Repeat)
-        left_box = QVBoxLayout()
-        left_box.setSpacing(2)
+        left_box = VitreLayout.vertical(spacing=2)
 
-        time_row = QHBoxLayout()
-        time_row.setSpacing(8)
+        time_row = VitreLayout.horizontal(spacing=8)
 
-        self.lbl_time = QLabel(alarm.time_str, self)
+        self.lbl_time = VitreText(alarm.time_str, parent=self)
         time_row.addWidget(self.lbl_time)
 
-        self.lbl_label = QLabel(alarm.label, self)
+        self.lbl_label = VitreText(alarm.label, parent=self)
         time_row.addWidget(self.lbl_label)
         time_row.addStretch(1)
         left_box.addLayout(time_row)
 
-        self.lbl_repeat = QLabel(alarm.repeat_summary(), self)
+        self.lbl_repeat = VitreText(alarm.repeat_summary(), parent=self)
         left_box.addWidget(self.lbl_repeat)
 
         layout.addLayout(left_box, 1)
 
         # 2. Right Controls: Edit Button, Delete Button, VitreSwitch
-        right_box = QHBoxLayout()
-        right_box.setSpacing(6)
+        right_box = VitreLayout.horizontal(spacing=6)
 
         # Edit button
         self.btn_edit = VitreButton(parent=self, variant="ghost", size="icon")
