@@ -32,6 +32,7 @@ class ConfigManager:
         self._observers: List[Callable[[str, Any], None]] = []
         self._last_mtime: float = 0.0
         self._watcher = None
+        self._poll_timer = None
         self.load()
 
     def get_default_config(self) -> Dict[str, Any]:
@@ -215,9 +216,40 @@ class ConfigManager:
         if auto_save:
             self.save()
 
+    def _setup_watcher(self):
+        if getattr(self, "_watcher", None) is not None:
+            return
+        try:
+            from PySide6.QtCore import QFileSystemWatcher, QTimer, QCoreApplication
+            if not QCoreApplication.instance():
+                return
+            watcher = QFileSystemWatcher()
+            if USER_CONFIG_FILE.exists():
+                watcher.addPath(str(USER_CONFIG_FILE))
+            if USER_CONFIG_DIR.exists():
+                watcher.addPath(str(USER_CONFIG_DIR))
+            watcher.fileChanged.connect(self._on_file_changed)
+            watcher.directoryChanged.connect(self._on_file_changed)
+            self._watcher = watcher
+
+            poll_timer = QTimer()
+            poll_timer.setInterval(400)
+            poll_timer.timeout.connect(self.check_for_external_changes)
+            poll_timer.start()
+            self._poll_timer = poll_timer
+        except Exception:
+            pass
+
+    def _on_file_changed(self, path: str):
+        if getattr(self, "_watcher", None) and USER_CONFIG_FILE.exists():
+            if str(USER_CONFIG_FILE) not in self._watcher.files():
+                self._watcher.addPath(str(USER_CONFIG_FILE))
+        self.check_for_external_changes()
+
     def subscribe(self, callback: Callable[[str, Any], None]) -> None:
         if callback not in self._observers:
             self._observers.append(callback)
+        self._setup_watcher()
 
     def unsubscribe(self, callback: Callable[[str, Any], None]) -> None:
         if callback in self._observers:

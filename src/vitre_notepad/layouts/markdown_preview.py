@@ -6,9 +6,9 @@ Provides a beautifully styled, real-time Markdown preview pane with VitreTheme r
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QTextBrowser, QFrame
+    QWidget, QTextBrowser, QFrame
 )
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText, VitreButton
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import SvgIconHelper, VitreTheme, VitrePalette, Colors, apply_vitre_scrollbar_style
 
@@ -35,29 +35,24 @@ class MarkdownPreviewWidget(QFrame):
         super().closeEvent(event)
 
     def _init_ui(self):
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
+        lay = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         # Header bar
         self.header = QFrame(self)
         self.header.setObjectName("previewHeader")
         self.header.setFixedHeight(34)
-        h_lay = QHBoxLayout(self.header)
-        h_lay.setContentsMargins(12, 0, 8, 0)
-        h_lay.setSpacing(6)
+        h_lay = VitreLayout.horizontal(parent=self.header, spacing=6, margins=(12, 0, 8, 0))
 
-        icon_lbl = QLabel(self.header)
+        icon_lbl = VitreLabel(parent=self.header)
         icon_lbl.setPixmap(SvgIconHelper.pixmap("markdown", "#38bdf8", 14))
         h_lay.addWidget(icon_lbl)
 
-        self.title_lbl = QLabel(_("Markdown Preview"), self.header)
-        self.title_lbl.setStyleSheet("font-weight: 600; font-size: 11px;")
+        self.title_lbl = VitreText(_("Markdown Preview"), size=11, weight="semibold", parent=self.header)
         h_lay.addWidget(self.title_lbl)
 
         h_lay.addStretch(1)
 
-        self.btn_close = QPushButton(self.header)
+        self.btn_close = VitreButton(parent=self.header, variant="ghost")
         self.btn_close.setFixedSize(22, 22)
         self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 10))
         self.btn_close.setToolTip(_("Close Preview"))

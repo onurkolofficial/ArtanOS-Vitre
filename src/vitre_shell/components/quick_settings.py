@@ -517,7 +517,8 @@ class QuickTile(VitreButton):
         self.icon_lbl = None
         self.title_lbl = None
         self.sub_lbl = None
-        super().__init__(text="", parent=parent, variant="ghost")
+        super().__init__(text="", parent=parent, variant="primary" if active else "secondary")
+        self.set_radius(10.0)
         self.setCursor(QCursor(Qt.PointingHandCursor))
 
         # Long-press detection setup (450ms hold)
@@ -662,6 +663,8 @@ class QuickTile(VitreButton):
 
     def set_active(self, active: bool, subtitle: str = None):
         self.active = active
+        self.variant = "primary" if active else "secondary"
+        self.set_radius(10.0)
         if subtitle is not None:
             self.subtitle = subtitle
             if self.cols == 3:
@@ -687,6 +690,19 @@ class QuickTile(VitreButton):
 
     def _apply_style(self):
         self.setObjectName("quickTileActive" if self.active else "quickTile")
+        self.variant = "primary" if self.active else "secondary"
+        self.set_radius(10.0)
+        pal = getattr(self, "_palette", None) or VitreTheme.current()
+        if self.active:
+            title_col = "#ffffff"
+            sub_col = "rgba(255, 255, 255, 0.90)"
+        else:
+            title_col = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
+            sub_col = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
+        if self.title_lbl is not None:
+            self.title_lbl.setStyleSheet(f"background: transparent; border: none; color: {title_col}; font-weight: 700;")
+        if self.sub_lbl is not None:
+            self.sub_lbl.setStyleSheet(f"background: transparent; border: none; color: {sub_col};")
         self.style().unpolish(self)
         self.style().polish(self)
         for w in (getattr(self, "title_lbl", None), getattr(self, "sub_lbl", None), getattr(self, "icon_lbl", None)):
@@ -2565,9 +2581,19 @@ class QuickSettingsFlyout(VitreSurface):
         self.bridge.set_battery_profile("power-saver" if new_act else "balanced")
 
     def _toggle_dark_mode(self):
-        desktop = self.window()
-        if desktop and hasattr(desktop, "toggle_theme"):
-            desktop.toggle_theme()
+        tile_center = None
+        if hasattr(self, "tile_dark") and self.tile_dark:
+            tile_center = self.tile_dark.mapToGlobal(self.tile_dark.rect().center())
+        win = self.window()
+        if win and hasattr(win, "toggle_theme"):
+            win.toggle_theme(tile_center)
+            is_dark = (getattr(win.theme, "mode", "dark") == "dark")
+        else:
+            from src.vitre_ui import VitreTheme, ThemeMode
+            new_mode = VitreTheme.toggle_mode(trigger_pos=tile_center, animated=True, source_widget=win)
+            is_dark = (new_mode == ThemeMode.DARK)
+        if hasattr(self, "tile_dark") and self.tile_dark:
+            self.tile_dark.set_active(is_dark, _("On") if is_dark else _("Off"))
 
     def _toggle_hotspot(self, force_state: Optional[bool] = None):
         if force_state is not None:

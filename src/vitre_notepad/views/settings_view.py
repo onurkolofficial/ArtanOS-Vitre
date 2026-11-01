@@ -11,7 +11,10 @@ Provides an in-window, non-modal settings and 'About' experience:
 from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame
+    QWidget, QScrollArea, QFrame
+)
+from src.vitre_ui import (
+    VitreLayout, VitreLabel, VitreText
 )
 from PySide6.QtGui import QFont
 
@@ -69,17 +72,13 @@ class NotepadSettingsView(QWidget):
             self.apply_palette(palette)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(16, 12, 16, 16)
-        root_layout.setSpacing(10)
+        root_layout = VitreLayout.vertical(parent=self, spacing=10, margins=(16, 12, 16, 16))
 
         # ---------------------------------------------------------------------
         # 1. Top Navigation Bar (Back Button + Title)
         # ---------------------------------------------------------------------
         self.header_bar = QWidget(self)
-        header_layout = QHBoxLayout(self.header_bar)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(12)
+        header_layout = VitreLayout.horizontal(parent=self.header_bar, spacing=12, margins=0)
 
         self.btn_back = VitreButton(self.header_bar, variant="secondary", size="sm")
         self.btn_back.setText(_("Belgeye Dön"))
@@ -89,7 +88,7 @@ class NotepadSettingsView(QWidget):
         self.btn_back.clicked.connect(self.back_requested.emit)
         header_layout.addWidget(self.btn_back)
 
-        self.lbl_header_title = QLabel(_("Not Defteri Ayarları"), self.header_bar)
+        self.lbl_header_title = VitreText(_("Not Defteri Ayarları"), size=14, weight="semibold", parent=self.header_bar)
         self.lbl_header_title.setFont(QFont("Inter", 14, QFont.Weight.DemiBold))
         header_layout.addWidget(self.lbl_header_title)
         header_layout.addStretch(1)
@@ -110,9 +109,7 @@ class NotepadSettingsView(QWidget):
         self.scroll_content = QWidget()
         self.scroll_content.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll_content.setStyleSheet("background: transparent;")
-        content_layout = QVBoxLayout(self.scroll_content)
-        content_layout.setContentsMargins(0, 4, 0, 8)
-        content_layout.setSpacing(12)
+        content_layout = VitreLayout.vertical(parent=self.scroll_content, spacing=12, margins=(0, 4, 0, 8))
 
         # ---------------------------------------------------------------------
         # Card 1: Appearance & Theme
@@ -120,13 +117,13 @@ class NotepadSettingsView(QWidget):
         self.card_theme = VitreCard(self.scroll_content, radius=12.0)
         theme_card_lay = VitreCard.card_layout(self.card_theme, margin=14, spacing=10)
 
-        self.lbl_theme_title = QLabel(_("Görünüm ve Tema"), self.card_theme)
+        self.lbl_theme_title = VitreText(_("Görünüm ve Tema"), size=11, weight="bold", parent=self.card_theme)
         self.lbl_theme_title.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         theme_card_lay.addWidget(self.lbl_theme_title)
 
-        self.lbl_theme_desc = QLabel(
+        self.lbl_theme_desc = VitreLabel(
             _("Uygulama temasını sistem ayarlarından bağımsız olarak belirleyin."),
-            self.card_theme
+            parent=self.card_theme
         )
         self.lbl_theme_desc.setWordWrap(True)
         theme_card_lay.addWidget(self.lbl_theme_desc)
@@ -157,12 +154,12 @@ class NotepadSettingsView(QWidget):
         self.card_editor = VitreCard(self.scroll_content, radius=12.0)
         editor_card_lay = VitreCard.card_layout(self.card_editor, margin=14, spacing=10)
 
-        self.lbl_editor_title = QLabel(_("Düzenleyici Tercihleri"), self.card_editor)
+        self.lbl_editor_title = VitreText(_("Düzenleyici Tercihleri"), size=11, weight="bold", parent=self.card_editor)
         self.lbl_editor_title.setFont(QFont("Inter", 11, QFont.Weight.Bold))
         editor_card_lay.addWidget(self.lbl_editor_title)
 
         # Word wrap row
-        self.lbl_wrap_sub = QLabel(_("Varsayılan Sözcük Kaydırma (Word Wrap):"), self.card_editor)
+        self.lbl_wrap_sub = VitreLabel(_("Varsayılan Sözcük Kaydırma (Word Wrap):"), parent=self.card_editor)
         editor_card_lay.addWidget(self.lbl_wrap_sub)
 
         cur_wrap = "on" if self._settings.get("editor.word_wrap", True) else "off"
@@ -183,7 +180,7 @@ class NotepadSettingsView(QWidget):
         editor_card_lay.addWidget(self.wrap_switcher)
 
         # Font size row
-        self.lbl_size_sub = QLabel(_("Varsayılan Yazı Boyutu:"), self.card_editor)
+        self.lbl_size_sub = VitreLabel(_("Varsayılan Yazı Boyutu:"), parent=self.card_editor)
         editor_card_lay.addWidget(self.lbl_size_sub)
 
         cur_size = str(self._settings.get("editor.font_size", 12))
@@ -215,41 +212,37 @@ class NotepadSettingsView(QWidget):
         about_card_lay = VitreCard.card_layout(self.card_about, margin=16, spacing=10)
 
         # Header with App Icon and Title
-        app_header_row = QHBoxLayout()
-        app_header_row.setSpacing(14)
+        app_header_row = VitreLayout.horizontal(spacing=14, margins=0)
 
-        self.lbl_app_icon = QLabel(self.card_about)
+        self.lbl_app_icon = VitreLabel(parent=self.card_about)
         self.lbl_app_icon.setFixedSize(48, 48)
         self.lbl_app_icon.setAlignment(Qt.AlignCenter)
         app_header_row.addWidget(self.lbl_app_icon)
 
-        app_title_col = QVBoxLayout()
-        app_title_col.setSpacing(2)
-        self.lbl_app_name = QLabel(_("Not Defteri"), self.card_about)
-        self.lbl_app_name.setFont(QFont("Inter", 14, QFont.Weight.Bold))
+        app_title_col = VitreLayout.vertical(spacing=2, margins=0)
+        self.lbl_app_name = VitreText(_("Not Defteri"), size=14, weight="bold", parent=self.card_about)
         app_title_col.addWidget(self.lbl_app_name)
 
-        self.lbl_app_version = QLabel(f"v{self.APP_VERSION} · Vitre Edition", self.card_about)
-        self.lbl_app_version.setFont(QFont("Inter", 9))
+        self.lbl_app_version = VitreText(f"v{self.APP_VERSION} · Vitre Edition", size=9, color="#94a3b8", parent=self.card_about)
         app_title_col.addWidget(self.lbl_app_version)
         app_header_row.addLayout(app_title_col)
         app_header_row.addStretch(1)
 
         about_card_lay.addLayout(app_header_row)
 
-        self.lbl_about_desc = QLabel(
+        self.lbl_about_desc = VitreLabel(
             _("ArtanOS Vitre için zengin metin düzenleme, Markdown canlı önizleme, "
               "çoklu sekme yönetimi ve PDF/HTML dışa aktarma yeteneklerine sahip yerel not defteri."),
-            self.card_about
+            parent=self.card_about
         )
         self.lbl_about_desc.setWordWrap(True)
         about_card_lay.addWidget(self.lbl_about_desc)
 
         # Meta rows
-        self.lbl_about_dev = QLabel("Geliştirici: ArtanOS Team", self.card_about)
+        self.lbl_about_dev = VitreLabel("Geliştirici: ArtanOS Team", parent=self.card_about)
         about_card_lay.addWidget(self.lbl_about_dev)
 
-        self.lbl_about_license = QLabel("Lisans: GNU General Public License v3.0 (GPL-3.0)", self.card_about)
+        self.lbl_about_license = VitreLabel("Lisans: GNU General Public License v3.0 (GPL-3.0)", parent=self.card_about)
         about_card_lay.addWidget(self.lbl_about_license)
 
         content_layout.addWidget(self.card_about)

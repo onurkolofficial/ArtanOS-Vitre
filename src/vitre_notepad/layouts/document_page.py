@@ -8,7 +8,8 @@ and an optional Markdown live preview pane.
 from pathlib import Path
 from typing import Optional
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QSplitter
+from PySide6.QtWidgets import QWidget, QSplitter
+from src.vitre_ui import VitreLayout
 from src.vitre_ui.dialogs.message_box import VitreMessageBox
 from src.vitre_ui.dialogs.dialog import VitreFileDialog
 from src.vitre_shell.core.i18n import _
@@ -47,9 +48,7 @@ class DocumentPage(QWidget):
     def _init_ui(self):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent;")
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
+        lay = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         self.splitter = QSplitter(Qt.Horizontal, self)
         self.splitter.setAttribute(Qt.WA_TranslucentBackground, True)

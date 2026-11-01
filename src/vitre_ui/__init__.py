@@ -42,6 +42,14 @@ from src.vitre_ui.core import (
     VitreWidget,
 )
 
+# Animations Subsystem
+from src.vitre_ui.animations import (
+    ThemeTransitionOverlay,
+    start_theme_transition,
+    RippleWaveOverlay,
+    CrossfadeOverlay,
+)
+
 # Surfaces Subsystem
 from src.vitre_ui.surfaces import (
     VitreSurface,
@@ -60,6 +68,7 @@ from src.vitre_ui.surfaces import (
     VitreCard,
     VitreSettingRow,
     VitreSettingCard,
+    VitreNavCard,
     VitreLayout,
     VitreRow,
     VitreColumn,
@@ -243,6 +252,8 @@ __all__ = [
     "VitreBackdropOverlay",
     "VitreLauncherSurface",
     "VitreWindow",
+    "ThemeTransitionOverlay",
+    "start_theme_transition",
     "VitreHeaderBar",
     "VitreWindowControls",
     "VitreTabBar",
@@ -255,6 +266,7 @@ __all__ = [
     "VitreCard",
     "VitreSettingRow",
     "VitreSettingCard",
+    "VitreNavCard",
     "VitreLayout",
     "VitreRow",
     "VitreColumn",

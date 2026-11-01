@@ -15,8 +15,9 @@ from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame
+    QWidget, QScrollArea, QFrame
 )
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText
 from PySide6.QtGui import QFont
 
 from src.vitre_shell.core.i18n import _
@@ -70,17 +71,13 @@ class SysmanSettingsView(QWidget):
             self.apply_palette(palette)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(18, 16, 18, 16)
-        root_layout.setSpacing(12)
+        root_layout = VitreLayout.vertical(parent=self, spacing=12, margins=(18, 16, 18, 16))
 
         # ---------------------------------------------------------------------
         # 1. Top Navigation Bar (Back Button + Title)
         # ---------------------------------------------------------------------
         self.header_bar = QWidget(self)
-        header_layout = QHBoxLayout(self.header_bar)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(12)
+        header_layout = VitreLayout.horizontal(parent=self.header_bar, spacing=12, margins=0)
 
         self.btn_back = VitreButton(self.header_bar, variant="secondary", size="sm")
         self.btn_back.setText(_("Back"))
@@ -90,7 +87,7 @@ class SysmanSettingsView(QWidget):
         self.btn_back.clicked.connect(self.back_requested.emit)
         header_layout.addWidget(self.btn_back)
 
-        self.lbl_header_title = QLabel(_("Settings & About"), self.header_bar)
+        self.lbl_header_title = VitreText(_("Settings & About"), size=13, weight="bold", parent=self.header_bar)
         self.lbl_header_title.setFont(QFont("Inter", 13, QFont.Bold))
         header_layout.addWidget(self.lbl_header_title)
         header_layout.addStretch(1)
@@ -112,9 +109,7 @@ class SysmanSettingsView(QWidget):
 
         scroll_content = QWidget(self.scroll_area)
         scroll_content.setAttribute(Qt.WA_TranslucentBackground, True)
-        content_layout = QVBoxLayout(scroll_content)
-        content_layout.setContentsMargins(0, 0, 8, 0)
-        content_layout.setSpacing(14)
+        content_layout = VitreLayout.vertical(parent=scroll_content, spacing=14, margins=(0, 0, 8, 0))
 
         # Card 1: Appearance & Theme
         self.theme_card = self._build_theme_card(scroll_content)
@@ -134,24 +129,20 @@ class SysmanSettingsView(QWidget):
 
     def _build_theme_card(self, parent: QWidget) -> VitreCard:
         card = VitreCard(parent=parent, radius=12.0)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
+        layout = VitreLayout.vertical(parent=card, spacing=10, margins=(18, 16, 18, 16))
 
         # Title Row
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        ic = QLabel(card)
+        row = VitreLayout.horizontal(spacing=10, margins=0)
+        ic = VitreLabel(parent=card)
         ic.setPixmap(SvgIconHelper.pixmap("palette", "#38bdf8", 18))
         row.addWidget(ic)
 
-        title = QLabel(_("Appearance"), card)
-        title.setFont(QFont("Inter", 12, QFont.Bold))
+        title = VitreText(_("Appearance"), size=12, weight="bold", parent=card)
         row.addWidget(title)
         row.addStretch(1)
         layout.addLayout(row)
 
-        desc = QLabel(_("Choose how System Manager looks on your desktop."), card)
+        desc = VitreLabel(_("Choose how System Manager looks on your desktop."), parent=card)
         desc.setStyleSheet("color: rgba(148, 163, 184, 0.9); font-size: 11.5px;")
         layout.addWidget(desc)
 
@@ -173,23 +164,19 @@ class SysmanSettingsView(QWidget):
 
     def _build_interval_card(self, parent: QWidget) -> VitreCard:
         card = VitreCard(parent=parent, radius=12.0)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
+        layout = VitreLayout.vertical(parent=card, spacing=10, margins=(18, 16, 18, 16))
 
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        ic = QLabel(card)
+        row = VitreLayout.horizontal(spacing=10, margins=0)
+        ic = VitreLabel(parent=card)
         ic.setPixmap(SvgIconHelper.pixmap("clock", "#10b981", 18))
         row.addWidget(ic)
 
-        title = QLabel(_("Metrics Update Rate"), card)
-        title.setFont(QFont("Inter", 12, QFont.Bold))
+        title = VitreText(_("Metrics Update Rate"), size=12, weight="bold", parent=card)
         row.addWidget(title)
         row.addStretch(1)
         layout.addLayout(row)
 
-        desc = QLabel(_("Frequency of CPU, RAM, GPU, and process telemetry sampling."), card)
+        desc = VitreLabel(_("Frequency of CPU, RAM, GPU, and process telemetry sampling."), parent=card)
         desc.setStyleSheet("color: rgba(148, 163, 184, 0.9); font-size: 11.5px;")
         layout.addWidget(desc)
 
@@ -212,36 +199,30 @@ class SysmanSettingsView(QWidget):
 
     def _build_about_card(self, parent: QWidget) -> VitreCard:
         card = VitreCard(parent=parent, radius=12.0)
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(parent=card, spacing=12, margins=(18, 16, 18, 16))
 
         # Header with Logo
-        head_row = QHBoxLayout()
-        head_row.setSpacing(14)
+        head_row = VitreLayout.horizontal(spacing=14, margins=0)
 
-        logo = QLabel(card)
+        logo = VitreLabel(parent=card)
         logo.setFixedSize(48, 48)
         logo.setPixmap(SvgIconHelper.pixmap("sysman", "#38bdf8", 42))
         head_row.addWidget(logo)
 
-        info_box = QVBoxLayout()
-        info_box.setSpacing(2)
-        app_name = QLabel(_("System Manager"), card)
-        app_name.setFont(QFont("Inter", 13, QFont.Bold))
+        info_box = VitreLayout.vertical(spacing=2, margins=0)
+        app_name = VitreText(_("System Manager"), size=13, weight="bold", parent=card)
         info_box.addWidget(app_name)
 
-        ver_lbl = QLabel(f"v{APP_VERSION} · Vitre Edition", card)
-        ver_lbl.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: 600;")
+        ver_lbl = VitreText(f"v{APP_VERSION} · Vitre Edition", size=11, weight="semibold", color="#38bdf8", parent=card)
         info_box.addWidget(ver_lbl)
 
         head_row.addLayout(info_box, 1)
         layout.addLayout(head_row)
 
         # Description
-        desc = QLabel(
+        desc = VitreLabel(
             _("Hardware resources, active processes, and background service monitor for Artan Linux."),
-            card
+            parent=card
         )
         desc.setWordWrap(True)
         desc.setStyleSheet("color: rgba(255, 255, 255, 0.80); font-size: 12px;")
@@ -250,16 +231,12 @@ class SysmanSettingsView(QWidget):
         # System info snippet
         sys_info = QFrame(card)
         sys_info.setStyleSheet("background: rgba(0, 0, 0, 0.15); border-radius: 8px; padding: 6px;")
-        s_layout = QVBoxLayout(sys_info)
-        s_layout.setContentsMargins(8, 8, 8, 8)
-        s_layout.setSpacing(4)
+        s_layout = VitreLayout.vertical(parent=sys_info, spacing=4, margins=8)
 
         def _row(k, v):
-            r = QHBoxLayout()
-            kl = QLabel(k, sys_info)
-            kl.setStyleSheet("color: rgba(148, 163, 184, 0.85); font-size: 11px;")
-            vl = QLabel(v, sys_info)
-            vl.setStyleSheet("color: #ffffff; font-size: 11px; font-weight: 600;")
+            r = VitreLayout.horizontal(spacing=0, margins=0)
+            kl = VitreText(k, size=11, color="rgba(148, 163, 184, 0.85)", parent=sys_info)
+            vl = VitreText(v, size=11, weight="semibold", color="#ffffff", parent=sys_info)
             r.addWidget(kl)
             r.addStretch(1)
             r.addWidget(vl)

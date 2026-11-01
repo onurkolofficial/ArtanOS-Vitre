@@ -18,6 +18,7 @@ from src.vitre_shell.core.config import config
 from src.vitre_shell.core.i18n import _, set_language, get_current_language
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_ui.core.svgicons import SvgIconHelper
+from src.vitre_ui import VitreScrollBar
 
 
 REGIONAL_FORMATS = {
@@ -297,6 +298,7 @@ class LanguageView(QWidget):
         self.lang_list_scroll.setFrameShape(QFrame.NoFrame)
         self.lang_list_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.lang_list_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.lang_list_scroll.setVerticalScrollBar(VitreScrollBar(Qt.Orientation.Vertical, self.lang_list_scroll))
         self.lang_list_scroll.setMaximumHeight(300)
         self.lang_list_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         self.lang_list_container = QWidget()

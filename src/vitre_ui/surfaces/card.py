@@ -8,7 +8,7 @@ Features:
 """
 
 from typing import Optional, List, Union
-from PySide6.QtWidgets import QFrame, QWidget, QHBoxLayout, QVBoxLayout, QLabel
+from PySide6.QtWidgets import QFrame, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QSizePolicy
 from PySide6.QtCore import Qt, QRectF, Signal
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QBrush, QCursor, QFont
 
@@ -111,7 +111,13 @@ class VitreCard(QFrame, VitreElementMixin):
         rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
         palette = getattr(self, "_palette", VitreTheme.current())
 
-        if self._hoverable:
+        is_active = (self.property("active") in ("true", True)) or getattr(self, "is_open", False) or getattr(self, "active", False)
+
+        if is_active:
+            accent_q = Colors.to_qcolor(palette.accent)
+            bg = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 55 if palette.is_dark else 40)
+            border = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 140 if palette.is_dark else 110)
+        elif self._hoverable:
             if self._pressed:
                 bg = Colors.to_qcolor(palette.bg_surface_active)
                 border = Colors.to_qcolor(palette.border_bright)
@@ -441,4 +447,96 @@ class VitreSettingCard(VitreCard):
                     pass
 
 
-__all__ = ["VitreCard", "VitreSettingRow", "VitreSettingCard"]
+
+class VitreNavCard(VitreCard):
+    """
+    Modern elevated navigation tile for control centers and dashboard overviews.
+    Displays an icon container, title, description, and emits clicked(target_id).
+    """
+    clicked = Signal(str)
+
+    def __init__(
+        self,
+        target_id: str,
+        icon: str,
+        title: str,
+        description: str = "",
+        parent: Optional[QWidget] = None,
+        radius: float = 10.0,
+        id: Optional[str] = None,
+        **kwargs,
+    ):
+        self.target_id = target_id
+        self._icon_name = icon
+        self._title = title
+        self._description = description
+        super().__init__(parent=parent, hoverable=True, radius=radius, id=id, **kwargs)
+        self.setObjectName("vitreNavCard")
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(14)
+
+        self.lbl_icon = QLabel(self)
+        self.lbl_icon.setFixedSize(40, 40)
+        self.lbl_icon.setAlignment(Qt.AlignCenter)
+        self.lbl_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        layout.addWidget(self.lbl_icon, 0, Qt.AlignVCenter)
+
+        text_layout = QVBoxLayout()
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_layout.setSpacing(3)
+
+        self.lbl_title = QLabel(self._title, self)
+        self.lbl_title.setFont(QFont("Inter", 11, QFont.Weight.DemiBold))
+        self.lbl_title.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        text_layout.addWidget(self.lbl_title)
+
+        self.lbl_desc = QLabel(self._description, self)
+        self.lbl_desc.setFont(QFont("Inter", 10))
+        self.lbl_desc.setWordWrap(True)
+        self.lbl_desc.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        text_layout.addWidget(self.lbl_desc)
+
+        layout.addLayout(text_layout, 1)
+
+        self.apply_palette(VitreTheme.current())
+
+    def mouseReleaseEvent(self, event):
+        if self._hoverable and self._pressed and event.button() == Qt.LeftButton:
+            self._pressed = False
+            self.update()
+            self.clicked.emit(self.target_id)
+        else:
+            super().mouseReleaseEvent(event)
+
+    def set_title(self, text: str):
+        self._title = text
+        self.lbl_title.setText(text)
+
+    def set_description(self, text: str):
+        self._description = text
+        self.lbl_desc.setText(text)
+
+    def set_icon(self, icon: str):
+        self._icon_name = icon
+        self._update_icon()
+
+    def _update_icon(self):
+        if not getattr(self, "lbl_icon", None) or not getattr(self, "_icon_name", None):
+            return
+        palette = getattr(self, "_palette", VitreTheme.current())
+        accent = getattr(palette, "accent", "#38bdf8")
+        self.lbl_icon.setPixmap(SvgIconHelper.pixmap(self._icon_name, accent, 24))
+
+    def apply_palette(self, palette: VitrePalette):
+        super().apply_palette(palette)
+        if hasattr(self, "lbl_title"):
+            self.lbl_title.setStyleSheet(f"color: {palette.text_primary}; background: transparent; border: none;")
+        if hasattr(self, "lbl_desc"):
+            self.lbl_desc.setStyleSheet(f"color: {palette.text_secondary}; background: transparent; border: none;")
+        self._update_icon()
+
+__all__ = ["VitreCard", "VitreSettingRow", "VitreSettingCard", "VitreNavCard"]
+

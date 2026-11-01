@@ -11,8 +11,10 @@ import uuid
 
 from PySide6.QtCore import Qt, QSize, QPoint, QRect, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel,
-    QPushButton, QFrame, QStackedWidget
+    QWidget, QStackedWidget, QFrame
+)
+from src.vitre_ui import (
+    VitreLayout, VitreLabel, VitreText, VitreButton, VitreCard
 )
 from PySide6.QtGui import QKeySequence, QShortcut, QCloseEvent, QKeyEvent
 
@@ -115,9 +117,7 @@ class NotepadMainView(QWidget):
     def _init_ui(self):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setStyleSheet("QWidget#notepadContentWidget { background: transparent; }")
-        self.root_layout = QVBoxLayout(self)
-        self.root_layout.setContentsMargins(0, 0, 0, 0)
-        self.root_layout.setSpacing(0)
+        self.root_layout = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         # 1. Acrylic Tab Bar (can be attached to titlebar when available)
         self.tab_bar = NotepadTabBar(is_dark=self._is_dark, parent=self)
@@ -136,9 +136,7 @@ class NotepadMainView(QWidget):
         # Page 0: Document Editor Container
         self.editor_page = QWidget(self.content_stack)
         self.editor_page.setObjectName("notepadEditorPage")
-        editor_lay = QVBoxLayout(self.editor_page)
-        editor_lay.setContentsMargins(0, 0, 0, 0)
-        editor_lay.setSpacing(0)
+        editor_lay = VitreLayout.vertical(parent=self.editor_page, spacing=0, margins=0)
 
         # Find & Replace Bar (hidden by default)
         self.find_bar = FindReplaceBar(self, is_dark=self._is_dark)

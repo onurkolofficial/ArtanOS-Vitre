@@ -9,8 +9,9 @@ from typing import Callable, List, Optional, Union
 from enum import Enum
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QObject, Signal, QPoint
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
 
 from src.vitre_ui.core.colors import Colors
 
@@ -80,6 +81,10 @@ class VitrePalette:
     text_warning: str = ""
     text_success: str = ""
     text_info: str = ""
+    radius_sm: int = 6
+    radius_md: int = 10
+    radius_lg: int = 16
+    radius_xl: int = 24
 
     # Shell Semantic Tokens
     shell_panel_bg: str = ""
@@ -328,6 +333,7 @@ class VitreTheme:
     _current_mode: ThemeMode = ThemeMode.DARK
     _callbacks: List[Callable[[VitrePalette], None]] = []
     _initialized: bool = False
+    _is_switching: bool = False
 
     @classmethod
     def _ensure_initialized(cls):
@@ -379,36 +385,128 @@ class VitreTheme:
         return cls.palette()
 
     @classmethod
-    def set_mode(cls, mode: Union[str, ThemeMode], sync_config: bool = True):
-        """Sets the active theme mode and notifies all registered listeners."""
+    def set_mode(
+        cls,
+        mode: Union[str, ThemeMode],
+        trigger_pos: Optional[QPoint] = None,
+        animated: bool = False,
+        source_widget: Optional[object] = None,
+        sync_config: bool = True
+    ) -> ThemeMode:
+        """Sets the active theme mode, optionally triggers hardware-accelerated transition, and notifies all listeners."""
         cls._ensure_initialized()
         if isinstance(mode, str):
             mode = ThemeMode.LIGHT if mode.lower() == "light" else ThemeMode.DARK
 
-        cls._current_mode = mode
-        pal = cls.palette()
-        cls._notifier.theme_changed.emit(pal)
+        if cls._is_switching:
+            return cls._current_mode
 
-        for cb in list(cls._callbacks):
+        cls._is_switching = True
+        try:
+            target_is_light = (mode == ThemeMode.LIGHT)
+            overlay = None
+            if animated:
+                try:
+                    from src.vitre_ui.animations import start_theme_transition
+                    from PySide6.QtGui import QCursor
+                    pos = trigger_pos or QCursor.pos()
+                    overlay = start_theme_transition(
+                        trigger_pos=pos,
+                        source_widget=source_widget,
+                        target_is_light=target_is_light
+                    )
+                except Exception:
+                    overlay = None
+
+            cls._current_mode = mode
+            pal = cls.palette()
+
+            # 1. Update Qt Application Palette directly
             try:
-                cb(pal)
+                cls.apply_application_palette(pal)
             except Exception:
                 pass
 
-        if sync_config:
+            # 2. Emit internal Qt signal
+            cls._notifier.theme_changed.emit(pal)
+
+            # 3. Notify subscribed Vitre UI callbacks
+            for cb in list(cls._callbacks):
+                try:
+                    cb(pal)
+                except Exception:
+                    pass
+
+            # 4. Notify Vitre Shell Event Bus
             try:
-                from src.vitre_shell.core.config import config
-                if config.get("theme.mode") != cls._current_mode.value:
-                    config.set("theme.mode", cls._current_mode.value)
+                from src.vitre_shell.core.event_bus import bus
+                bus.emit("theme_changed", pal)
             except Exception:
                 pass
+
+            # 5. Sync to central config
+            if sync_config:
+                try:
+                    from src.vitre_shell.core.config import config
+                    if config.get("theme.mode") != cls._current_mode.value:
+                        config.set("theme.mode", cls._current_mode.value)
+                except Exception:
+                    pass
+
+            # 6. Sync to external system (GTK / Qt6ct / Portal / Arvit) in background
+            try:
+                from src.vitre_shell.services.theme_sync import sync_system_theme
+                sync_system_theme(cls._current_mode.value, async_exec=True)
+            except Exception:
+                pass
+
+            return cls._current_mode
+        finally:
+            cls._is_switching = False
 
     @classmethod
-    def toggle_mode(cls) -> ThemeMode:
-        """Toggles between Dark and Light mode, notifies listeners and syncs config."""
+    def toggle_mode(
+        cls,
+        trigger_pos: Optional[QPoint] = None,
+        animated: bool = True,
+        source_widget: Optional[object] = None
+    ) -> ThemeMode:
+        """Toggles between Dark and Light mode with hardware-accelerated transition animation."""
+        if isinstance(trigger_pos, bool):
+            trigger_pos = None
         new_mode = ThemeMode.LIGHT if cls.is_dark() else ThemeMode.DARK
-        cls.set_mode(new_mode, sync_config=True)
-        return new_mode
+        return cls.set_mode(
+            new_mode,
+            trigger_pos=trigger_pos,
+            animated=animated,
+            source_widget=source_widget,
+            sync_config=True
+        )
+
+    @classmethod
+    def apply_application_palette(cls, pal: Optional[VitrePalette] = None, app: Optional[QApplication] = None):
+        """High-performance standard Qt palette configuration without stylesheet AST parsing overhead."""
+        target_app = app or QApplication.instance()
+        if not target_app:
+            return
+        palette_tokens = pal or cls.current()
+        from PySide6.QtGui import QPalette, QColor
+        qt_pal = QPalette()
+        base = QColor(palette_tokens.bg_base)
+        surf = QColor(palette_tokens.bg_surface_solid)
+        fg = QColor(palette_tokens.text_primary)
+        accent = QColor(palette_tokens.accent)
+
+        qt_pal.setColor(QPalette.Window, base)
+        qt_pal.setColor(QPalette.WindowText, fg)
+        qt_pal.setColor(QPalette.Base, surf)
+        qt_pal.setColor(QPalette.Text, fg)
+        qt_pal.setColor(QPalette.Button, base)
+        qt_pal.setColor(QPalette.ButtonText, fg)
+        qt_pal.setColor(QPalette.Highlight, accent)
+        qt_pal.setColor(QPalette.HighlightedText, QColor("#ffffff"))
+        qt_pal.setColor(QPalette.PlaceholderText, QColor(palette_tokens.text_muted))
+        target_app.setPalette(qt_pal)
 
     @classmethod
     def subscribe(cls, callback: Callable[[VitrePalette], None]):

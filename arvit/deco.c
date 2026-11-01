@@ -161,18 +161,23 @@ bool view_wants_ssd(struct arvit_view *view) {
 	if (!view || view->type != ARVIT_VIEW_XDG || !view->xdg_toplevel) {
 		return false;
 	}
-	if (view_is_desktop(view) || view->is_preview) {
+	if (view_is_desktop(view) || view->is_preview || view->is_system_dialog) {
+		return false;
+	}
+	if (view->xdg_toplevel->parent != NULL) {
 		return false;
 	}
 	const char *aid = view->xdg_toplevel->app_id;
 	const char *title = view->xdg_toplevel->title;
 	if (aid) {
-		if (strncmp(aid, "vitre-", 6) == 0 || strstr(aid, "vitre") != NULL) {
+		if (strncmp(aid, "vitre-", 6) == 0 || strstr(aid, "vitre") != NULL ||
+				strstr(aid, "overlay") != NULL || strstr(aid, "transition") != NULL) {
 			return false;
 		}
 	}
 	if (title) {
-		if (strncmp(title, "vitre-", 6) == 0 || strcasecmp(title, "Vitre Desktop") == 0) {
+		if (strncmp(title, "vitre-", 6) == 0 || strcasecmp(title, "Vitre Desktop") == 0 ||
+				strstr(title, "overlay") != NULL || strstr(title, "transition") != NULL) {
 			return false;
 		}
 	}
@@ -574,8 +579,7 @@ void view_ssd_destroy(struct arvit_view *view) {
 		wlr_scene_node_destroy(&view->ssd.tree->node);
 		view->ssd.tree = NULL;
 	}
-	view->ssd.title_buf = NULL;
-	view->ssd.enabled = false;
+	memset(&view->ssd, 0, sizeof(view->ssd));
 }
 
 /* ------------------------------------------------------------------ */

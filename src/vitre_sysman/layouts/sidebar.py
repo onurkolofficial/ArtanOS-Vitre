@@ -8,8 +8,9 @@ with active highlights and Artan Linux frosted-glass styling.
 from typing import Dict, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QPushButton, QLabel, QFrame, QHBoxLayout
+    QWidget, QFrame
 )
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText, VitreButton
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor
 
@@ -48,18 +49,16 @@ class SysmanSidebar(QWidget):
         self._current_tab = TAB_APPS
         self._buttons: Dict[str, QPushButton] = {}
         self._icon_labels: Dict[str, tuple] = {}
-        self._text_labels: Dict[str, QLabel] = {}
+        self._text_labels: Dict[str, VitreText] = {}
 
         self._init_ui()
         self.update_theme(self.theme)
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 16, 10, 16)
-        layout.setSpacing(6)
+        layout = VitreLayout.vertical(parent=self, spacing=6, margins=(10, 16, 10, 16))
 
         # Section Header
-        self.lbl_header = QLabel(_("SYSTEM MANAGER"), self)
+        self.lbl_header = VitreText(_("SYSTEM MANAGER"), size=10, weight="bold", parent=self)
         self.lbl_header.setObjectName("sidebarHeader")
         layout.addWidget(self.lbl_header)
         layout.addSpacing(6)
@@ -84,28 +83,24 @@ class SysmanSidebar(QWidget):
         # Bottom System Info snippet
         self.sys_info_box = QFrame(self)
         self.sys_info_box.setObjectName("sidebarFooter")
-        s_layout = QVBoxLayout(self.sys_info_box)
-        s_layout.setContentsMargins(10, 10, 10, 10)
-        s_layout.setSpacing(3)
+        s_layout = VitreLayout.vertical(parent=self.sys_info_box, spacing=3, margins=10)
 
-        self.footer_os = QLabel("Artan Linux / Vitre", self.sys_info_box)
+        self.footer_os = VitreText("Artan Linux / Vitre", size=11, weight="bold", color="#38bdf8", parent=self.sys_info_box)
         self.footer_os.setStyleSheet("font-size: 11px; font-weight: 700; color: #38bdf8;")
         s_layout.addWidget(self.footer_os)
 
         layout.addWidget(self.sys_info_box)
 
     def _create_nav_button(self, tab_id: str, label_key: str, icon_name: str) -> QPushButton:
-        btn = QPushButton(self)
+        btn = VitreButton(parent=self, variant="ghost")
         btn.setObjectName("sidebarBtn")
         btn.setFixedHeight(40)
         btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
 
-        btn_layout = QHBoxLayout(btn)
-        btn_layout.setContentsMargins(12, 0, 12, 0)
-        btn_layout.setSpacing(10)
+        btn_layout = VitreLayout.horizontal(parent=btn, spacing=10, margins=(12, 0, 12, 0))
 
         # Icon
-        ic_lbl = QLabel(btn)
+        ic_lbl = VitreLabel(parent=btn)
         ic_lbl.setFixedSize(18, 18)
         ic_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, "#38bdf8", 16))
         ic_lbl.setAlignment(Qt.AlignCenter)
@@ -113,7 +108,7 @@ class SysmanSidebar(QWidget):
         self._icon_labels[tab_id] = (ic_lbl, icon_name)
 
         # Title
-        t_lbl = QLabel(_(label_key), btn)
+        t_lbl = VitreText(_(label_key), size=12, weight="medium", parent=btn)
         t_lbl.setObjectName("sidebarBtnLabel")
         btn_layout.addWidget(t_lbl, 1)
         self._text_labels[tab_id] = t_lbl

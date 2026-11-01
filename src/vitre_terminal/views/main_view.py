@@ -6,8 +6,9 @@ Primary application screen view containing tab navigation, terminal workspaces, 
 
 from typing import Optional
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame
+    QWidget, QFrame
 )
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText
 from PySide6.QtCore import Qt, Signal
 
 from src.vitre_shell.core.i18n import _
@@ -34,9 +35,7 @@ class TerminalMainView(QWidget):
         self._wire_controller()
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         # 1. Administrator Warning Banner (Only displayed when running elevated / root)
         self._is_admin = is_running_as_admin()
@@ -47,23 +46,21 @@ class TerminalMainView(QWidget):
             self.admin_banner.setStyleSheet(
                 "QFrame#terminalAdminBanner { background: #dc2626; border-bottom: 1px solid #991b1b; }"
             )
-            banner_layout = QHBoxLayout(self.admin_banner)
-            banner_layout.setContentsMargins(12, 0, 12, 0)
-            banner_layout.setSpacing(8)
+            banner_layout = VitreLayout.horizontal(parent=self.admin_banner, spacing=8, margins=(12, 0, 12, 0))
 
-            shield_lbl = QLabel(self.admin_banner)
+            shield_lbl = VitreLabel(parent=self.admin_banner)
             shield_lbl.setPixmap(SvgIconHelper.pixmap("shield", "#ffffff", 13))
             shield_lbl.setFixedSize(13, 13)
             shield_lbl.setScaledContents(True)
             banner_layout.addWidget(shield_lbl)
 
-            admin_lbl = QLabel(_("Administrator Terminal — Running with root privileges"), self.admin_banner)
-            admin_lbl.setStyleSheet("color: #ffffff; font-weight: 600; font-size: 11px; background: transparent; border: none;")
+            admin_lbl = VitreText(_("Administrator Terminal — Running with root privileges"), size=11, weight="semibold", color="#ffffff", parent=self.admin_banner)
+            admin_lbl.setStyleSheet("background: transparent; border: none;")
             banner_layout.addWidget(admin_lbl)
 
             banner_layout.addStretch(1)
 
-            hint_lbl = QLabel(_("Warning: All commands will execute as administrator"), self.admin_banner)
+            hint_lbl = VitreText(_("Warning: All commands will execute as administrator"), size=10, color="rgba(255,255,255,0.90)", parent=self.admin_banner)
             hint_lbl.setStyleSheet("color: rgba(255,255,255,0.90); font-size: 10px; background: transparent; border: none;")
             banner_layout.addWidget(hint_lbl)
 

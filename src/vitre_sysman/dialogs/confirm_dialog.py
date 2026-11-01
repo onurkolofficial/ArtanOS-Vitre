@@ -9,8 +9,9 @@ Built on native VitreDialog with centered card layout and specular highlight bor
 from typing import Optional, Union
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QVBoxLayout, QHBoxLayout, QFrame
+    QWidget, QFrame
 )
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 
@@ -70,43 +71,36 @@ class SysmanConfirmDialog(VitreDialog):
     def _build_content(self):
         # 1. Entity Overview Card
         card = VitreCard(parent=self.content_widget, radius=10.0)
-        card_layout = QHBoxLayout(card)
-        card_layout.setContentsMargins(14, 12, 14, 12)
-        card_layout.setSpacing(12)
+        card_layout = VitreLayout.horizontal(parent=card, spacing=12, margins=(14, 12, 14, 12))
 
         # Vector Icon Slot
-        ic_lbl = QLabel(card)
+        ic_lbl = VitreLabel(parent=card)
         ic_lbl.setFixedSize(36, 36)
         ic_lbl.setAlignment(Qt.AlignCenter)
         ic_lbl.setPixmap(SvgIconHelper.pixmap(self.icon_name, self.icon_color, 24))
         card_layout.addWidget(ic_lbl)
 
         # Entity Title and Details
-        info_layout = QVBoxLayout()
-        info_layout.setSpacing(2)
+        info_layout = VitreLayout.vertical(spacing=2, margins=0)
 
-        name_lbl = QLabel(self.entity_name, card)
-        name_lbl.setFont(QFont("Inter", 12, QFont.Bold))
+        name_lbl = VitreText(self.entity_name, size=12, weight="bold", parent=card)
         info_layout.addWidget(name_lbl)
 
         if self.details:
-            det_lbl = QLabel(self.details, card)
-            det_lbl.setStyleSheet("color: rgba(148, 163, 184, 0.9); font-size: 11px;")
+            det_lbl = VitreText(self.details, size=11, color="rgba(148, 163, 184, 0.9)", parent=card)
             info_layout.addWidget(det_lbl)
 
         card_layout.addLayout(info_layout, 1)
         self.content_layout.addWidget(card)
 
         # 2. Explanatory Warning Message
-        msg_lbl = QLabel(self.message, self.content_widget)
+        msg_lbl = VitreLabel(self.message, parent=self.content_widget)
         msg_lbl.setWordWrap(True)
         msg_lbl.setStyleSheet("color: rgba(255, 255, 255, 0.85); font-size: 12.5px; margin: 4px 0;")
         self.content_layout.addWidget(msg_lbl)
 
         # 3. Action Buttons Row (Cancel + Action)
-        btn_layout = QHBoxLayout()
-        btn_layout.setContentsMargins(0, 10, 0, 0)
-        btn_layout.setSpacing(10)
+        btn_layout = VitreLayout.horizontal(spacing=10, margins=(0, 10, 0, 0))
         btn_layout.addStretch(1)
 
         self.btn_cancel = VitreButton(

@@ -9,14 +9,14 @@ from typing import Optional, List
 from PySide6.QtWidgets import (
     QWidget, QFrame, QMenu, QSizePolicy, QScrollArea
 )
-from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent, QRectF, QPointF
+from PySide6.QtGui import QMouseEvent, QPainter, QPainterPath, QColor, QPen, QBrush
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_ui.core.element import VitreElementMixin
-from src.vitre_ui import VitreButton, VitreText, VitreLayout
+from src.vitre_ui import VitreButton, VitreText, VitreLayout, Colors
 
 
 class FilesTabItem(QFrame, VitreElementMixin):
@@ -33,12 +33,13 @@ class FilesTabItem(QFrame, VitreElementMixin):
         self._path = path or Path.home()
         self.theme = theme
         self.is_active = False
+        self._is_hovered = False
 
         self.setObjectName("filesTabItem")
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(34)
-        self.setMinimumWidth(160)
-        self.setMaximumWidth(240)
+        self.setMinimumWidth(170)
+        self.setMaximumWidth(280)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
@@ -79,7 +80,7 @@ class FilesTabItem(QFrame, VitreElementMixin):
             self._title = get_standard_folder_display_name(path, title)
         else:
             self._title = title
-        display_title = self._title if len(self._title) <= 26 else self._title[:24] + "..."
+        display_title = self._title if len(self._title) <= 30 else self._title[:28] + "..."
         self.title_lbl.setText(display_title)
         self.setToolTip(str(self._path))
         self.update_theme(self.theme)
@@ -89,7 +90,7 @@ class FilesTabItem(QFrame, VitreElementMixin):
         if self._path:
             from src.vitre_files.core import get_standard_folder_display_name
             self._title = get_standard_folder_display_name(self._path)
-            display_title = self._title if len(self._title) <= 26 else self._title[:24] + "..."
+            display_title = self._title if len(self._title) <= 30 else self._title[:28] + "..."
             self.title_lbl.setText(display_title)
 
     def set_active(self, active: bool):
@@ -108,13 +109,7 @@ class FilesTabItem(QFrame, VitreElementMixin):
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
-            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self.clicked.emit(self.tab_id)
-            wh = self._get_window_handler()
-            if wh and hasattr(wh, "handle_titlebar_mouse_press"):
-                wh.handle_titlebar_mouse_press(event)
-            elif hasattr(self.window(), "start_window_drag"):
-                self.window().start_window_drag(event)
             event.accept()
             return
         elif event.button() == Qt.MiddleButton:
@@ -124,25 +119,71 @@ class FilesTabItem(QFrame, VitreElementMixin):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
-        if event.buttons() & Qt.LeftButton:
-            wh = self._get_window_handler()
-            if wh and hasattr(wh, "handle_titlebar_mouse_move"):
-                wh.handle_titlebar_mouse_move(event)
-                event.accept()
-                return
-            elif hasattr(self.window(), "start_window_drag"):
-                self.window().start_window_drag(event)
-                event.accept()
-                return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        wh = self._get_window_handler()
-        if wh and hasattr(wh, "handle_titlebar_mouse_release"):
-            wh.handle_titlebar_mouse_release(event)
-            event.accept()
-            return
         super().mouseReleaseEvent(event)
+
+    def enterEvent(self, event):
+        self._is_hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._is_hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        w = float(self.width())
+        h = float(self.height())
+        rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
+        radius = 8.0
+
+        is_light = (getattr(self.theme, "mode", "dark") == "light") if self.theme else False
+        accent = getattr(self.theme, "accent", "#38bdf8") if self.theme else "#38bdf8"
+        accent_q = Colors.to_qcolor(accent)
+
+        is_hovered = getattr(self, "_is_hovered", False)
+
+        if self.is_active:
+            if is_light:
+                bg = QColor(255, 255, 255, 245)
+                border = Colors.to_qcolor(accent, 0.50)
+            else:
+                bg = QColor(255, 255, 255, 38)
+                border = Colors.to_qcolor(accent, 0.55)
+        elif is_hovered:
+            if is_light:
+                bg = QColor(0, 0, 0, 18)
+                border = QColor(0, 0, 0, 32)
+            else:
+                bg = QColor(255, 255, 255, 24)
+                border = QColor(255, 255, 255, 38)
+        else:
+            if is_light:
+                bg = QColor(0, 0, 0, 10)
+                border = QColor(0, 0, 0, 18)
+            else:
+                bg = QColor(255, 255, 255, 12)
+                border = QColor(255, 255, 255, 22)
+
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        painter.fillPath(path, QBrush(bg))
+        painter.setPen(QPen(border, 1.0))
+        painter.drawPath(path)
+
+        # Active tab bottom accent line (prominent modern indicator)
+        if self.is_active:
+            accent_pen = QPen(accent_q, 2.5)
+            accent_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(accent_pen)
+            line_y = h - 2.0
+            painter.drawLine(QPointF(10.0, line_y), QPointF(w - 10.0, line_y))
 
     def contextMenuEvent(self, event):
         gp = event.globalPos() if hasattr(event, "globalPos") else event.globalPosition().toPoint()
@@ -174,37 +215,32 @@ class FilesTabItem(QFrame, VitreElementMixin):
         else:
             icon_name = "folder"
 
-        icon_col = ("#0f172a" if is_light else "#ffffff") if self.is_active else ("#64748b" if is_light else "#94a3b8")
-        self.icon_lbl.setPixmap(SvgIconHelper.fixed_pixmap(icon_name, icon_col, 15))
-        self.close_btn.setIcon(SvgIconHelper.fixed_icon("window_close", "#94a3b8" if is_light else "#cbd5e1", 10))
-
+        accent = getattr(self.theme, "accent", "#38bdf8") if self.theme else "#38bdf8"
         if self.is_active:
-            bg = "rgba(255, 255, 255, 0.85)" if is_light else "rgba(255, 255, 255, 0.08)"
-            border = "rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.14)"
+            icon_col = accent
             text_col = "#0f172a" if is_light else "#ffffff"
-            font_weight = "600"
+            font_weight = "700"
+            close_col = "#64748b" if is_light else "#cbd5e1"
         else:
-            bg = "rgba(255, 255, 255, 0.45)" if is_light else "rgba(255, 255, 255, 0.03)"
-            border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.06)"
+            icon_col = "#64748b" if is_light else "#94a3b8"
             text_col = "#475569" if is_light else "#94a3b8"
             font_weight = "500"
+            close_col = "#94a3b8" if is_light else "#64748b"
+
+        self.icon_lbl.setPixmap(SvgIconHelper.fixed_pixmap(icon_name, icon_col, 15))
+        self.close_btn.setIcon(SvgIconHelper.fixed_icon("window_close", close_col, 10))
 
         self.setStyleSheet(f"""
             QFrame#filesTabItem {{
-                background: {bg};
-                border: 1px solid {border};
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-                border-bottom-left-radius: 0px;
-                border-bottom-right-radius: 0px;
-            }}
-            QFrame#filesTabItem:hover {{
-                background: {"rgba(255, 255, 255, 0.65)" if is_light else "rgba(255, 255, 255, 0.06)"};
+                background: transparent;
+                border: none;
             }}
             QLabel#tabTitle {{
                 color: {text_col};
+                font-size: 12px;
                 font-weight: {font_weight};
                 background: transparent;
+                border: none;
             }}
             QPushButton#tabCloseBtn {{
                 background: transparent;
@@ -213,9 +249,10 @@ class FilesTabItem(QFrame, VitreElementMixin):
                 padding: 0px;
             }}
             QPushButton#tabCloseBtn:hover {{
-                background: rgba(239, 68, 68, 0.35);
+                background: rgba(239, 68, 68, 0.45);
             }}
         """)
+        self.update()
 
 
 class _FilesScrollAreaViewportFilter(QObject):
@@ -329,6 +366,7 @@ class FilesTabBar(QFrame, VitreElementMixin):
         self.btn_new_tab = VitreButton(parent=self.tabs_container, variant="ghost", size="icon")
         self.btn_new_tab.setObjectName("newTabBtn")
         self.btn_new_tab.setFixedSize(28, 28)
+        self.btn_new_tab.set_radius(7.0)
         self.btn_new_tab.setIconSize(QSize(13, 13))
         self.btn_new_tab.setToolTip(_("New Tab (Ctrl+T)"))
         self.btn_new_tab.setCursor(Qt.PointingHandCursor)
@@ -532,7 +570,8 @@ class FilesTabBar(QFrame, VitreElementMixin):
         else:
             tb_border = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.07)"
 
-        icon_col = "#0f172a" if is_light else "#ffffff"
+        accent = getattr(self.theme, "accent", "#38bdf8") if self.theme else "#38bdf8"
+        icon_col = accent if not is_light else "#0f172a"
 
         self.setStyleSheet(f"""
             QFrame#filesTabBar {{
@@ -541,12 +580,13 @@ class FilesTabBar(QFrame, VitreElementMixin):
             }}
             QPushButton#newTabBtn {{
                 background: transparent;
-                border: none;
-                border-radius: 6px;
+                border: 1px solid transparent;
+                border-radius: 7px;
                 padding: 0px;
             }}
             QPushButton#newTabBtn:hover {{
                 background: {"rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.12)"};
+                border: 1px solid {"rgba(0, 0, 0, 0.12)" if is_light else "rgba(255, 255, 255, 0.16)"};
             }}
         """)
 

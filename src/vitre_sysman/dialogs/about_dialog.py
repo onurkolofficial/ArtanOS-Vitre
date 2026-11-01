@@ -10,8 +10,9 @@ import platform
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QLabel, QVBoxLayout, QHBoxLayout, QFrame
+    QWidget, QFrame
 )
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 
@@ -47,32 +48,27 @@ class SysmanAboutDialog(VitreDialog):
     def _build_content(self):
         # 1. Branding Header Card
         brand_card = VitreCard(parent=self.content_widget, radius=12.0)
-        card_l = QHBoxLayout(brand_card)
-        card_l.setContentsMargins(16, 16, 16, 16)
-        card_l.setSpacing(16)
+        card_l = VitreLayout.horizontal(parent=brand_card, spacing=16, margins=16)
 
         # Vector Logo
-        logo_lbl = QLabel(brand_card)
+        logo_lbl = VitreLabel(parent=brand_card)
         logo_lbl.setFixedSize(52, 52)
         logo_lbl.setAlignment(Qt.AlignCenter)
         logo_lbl.setPixmap(SvgIconHelper.pixmap("sysman", "#38bdf8", 44))
         card_l.addWidget(logo_lbl)
 
         # Title & Subtitle
-        text_box = QVBoxLayout()
-        text_box.setSpacing(3)
+        text_box = VitreLayout.vertical(spacing=3, margins=0)
 
-        title_lbl = QLabel(_("System Manager"), brand_card)
-        title_lbl.setFont(QFont("Inter", 14, QFont.Bold))
+        title_lbl = VitreText(_("System Manager"), size=14, weight="bold", parent=brand_card)
         text_box.addWidget(title_lbl)
 
-        ver_lbl = QLabel(f"v{APP_VERSION} · Vitre Edition", brand_card)
-        ver_lbl.setStyleSheet("color: #38bdf8; font-size: 11px; font-weight: 600;")
+        ver_lbl = VitreText(f"v{APP_VERSION} · Vitre Edition", size=11, weight="semibold", color="#38bdf8", parent=brand_card)
         text_box.addWidget(ver_lbl)
 
-        desc_lbl = QLabel(
+        desc_lbl = VitreLabel(
             _("System processes, hardware resources, active applications and services monitor."),
-            brand_card
+            parent=brand_card
         )
         desc_lbl.setWordWrap(True)
         desc_lbl.setStyleSheet("color: rgba(255, 255, 255, 0.75); font-size: 11.5px;")
@@ -83,17 +79,12 @@ class SysmanAboutDialog(VitreDialog):
 
         # 2. System Architecture Card
         specs_card = VitreCard(parent=self.content_widget, radius=10.0)
-        specs_l = QVBoxLayout(specs_card)
-        specs_l.setContentsMargins(14, 12, 14, 12)
-        specs_l.setSpacing(6)
+        specs_l = VitreLayout.vertical(parent=specs_card, spacing=6, margins=(14, 12, 14, 12))
 
         def _add_spec_row(label: str, value: str):
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            l_lbl = QLabel(label, specs_card)
-            l_lbl.setStyleSheet("color: rgba(148, 163, 184, 0.9); font-size: 11.5px;")
-            r_lbl = QLabel(value, specs_card)
-            r_lbl.setFont(QFont("Inter", 11, QFont.DemiBold))
+            row = VitreLayout.horizontal(spacing=8, margins=0)
+            l_lbl = VitreText(label, size=11, color="rgba(148, 163, 184, 0.9)", parent=specs_card)
+            r_lbl = VitreText(value, size=11, weight="semibold", parent=specs_card)
             row.addWidget(l_lbl)
             row.addStretch(1)
             row.addWidget(r_lbl)
@@ -107,8 +98,7 @@ class SysmanAboutDialog(VitreDialog):
         self.content_layout.addWidget(specs_card)
 
         # 3. Close Button
-        btn_layout = QHBoxLayout()
-        btn_layout.setContentsMargins(0, 8, 0, 0)
+        btn_layout = VitreLayout.horizontal(spacing=0, margins=(0, 8, 0, 0))
         btn_layout.addStretch(1)
 
         btn_close = VitreButton(

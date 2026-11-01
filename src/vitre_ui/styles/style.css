@@ -180,16 +180,15 @@ QPushButton#brandBtn:pressed {
    Workspace Capsule Bar (.workspace-container & .ws-dot)
    -------------------------------------------------------------------------- */
 QFrame#workspaceBar {
-    background: var(--ws-bg);
-    border: 1px solid var(--surface-border);
-    border-radius: 4px;
+    background: transparent;
+    border: none;
 }
 
 QPushButton#wsBtn {
     background: var(--ws-dot-bg);
     color: var(--text-secondary);
     border: none;
-    border-radius: 4px;
+    border-radius: 10px;
     font-size: 11px;
     font-weight: 600;
     padding: 0px;
@@ -204,7 +203,7 @@ QPushButton#wsBtnActive {
     background: var(--accent-gradient);
     color: #ffffff;
     border: none;
-    border-radius: 4px;
+    border-radius: 10px;
     font-size: 11px;
     font-weight: 700;
     padding: 0px;
@@ -216,7 +215,7 @@ QPushButton#wsBtnActive {
 QPushButton#clockWidget {
     background: var(--pill-bg);
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: 13px;
     padding: 2px 10px;
     color: var(--text-main);
     font-weight: 600;
@@ -235,24 +234,24 @@ QPushButton#clockWidget:pressed {
    Status Pill (.status-pill)
    -------------------------------------------------------------------------- */
 QFrame#statusPill, QPushButton#statusPill, QFrame#gpuPill, QFrame#mailPill {
-    background: var(--pill-bg);
-    border: 1px solid transparent;
-    border-radius: 4px;
+    background: transparent;
+    border: none;
     padding: 0px 8px;
 }
 
 QFrame#statusPill:hover, QPushButton#statusPill:hover, QFrame#gpuPill:hover, QFrame#mailPill:hover {
-    background: var(--surface-hover);
-    border-color: var(--surface-border-bright);
+    background: transparent;
+    border: none;
 }
 
 QFrame#statusPill[active="true"], QPushButton#statusPill[active="true"] {
-    background: var(--accent-subtle);
-    border-color: var(--accent-muted);
+    background: transparent;
+    border: none;
 }
 
 QFrame#statusPill:pressed, QPushButton#statusPill:pressed, QFrame#gpuPill:pressed, QFrame#mailPill:pressed {
-    background: var(--surface-active);
+    background: transparent;
+    border: none;
 }
 
 QFrame#statusPill QLabel, QPushButton#statusPill QLabel, QFrame#gpuPill QLabel, QFrame#mailPill QLabel {

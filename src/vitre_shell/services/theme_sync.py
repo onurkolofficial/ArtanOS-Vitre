@@ -3,23 +3,19 @@
 Vitre Desktop - System Theme Synchronizer
 Syncs Vitre UI theme (dark/light) to external GTK, Qt6ct, FreeDesktop portal and Arvit compositor.
 Sources all stylesheets and color schemes directly from `src.vitre_ui.styles`.
+Executes in background thread by default to guarantee zero-latency UI thread responsiveness.
 """
 
 import os
 import shutil
 import socket
 import subprocess
+import threading
 from pathlib import Path
 
 
-def sync_system_theme(mode: str):
-    """
-    Synchronizes dark/light theme mode across:
-    1. GTK3 / GTK4 / Libadwaita (directly renders and writes styles & settings from vitre_ui.styles)
-    2. Qt6ct (exports dynamic stylesheets, color schemes and sets active configuration)
-    3. GNOME / FreeDesktop portal settings (gsettings color-scheme, gtk-theme & icon-theme)
-    4. Arvit compositor (via IPC THEME:dark / THEME:light)
-    """
+def _sync_system_theme_worker(mode: str):
+    """Worker function executing disk writes, gsettings, and Arvit IPC."""
     mode = str(mode or "dark").lower()
     is_dark = (mode == "dark")
     color_scheme = "prefer-dark" if is_dark else "prefer-light"
@@ -30,7 +26,7 @@ def sync_system_theme(mode: str):
     try:
         from src.vitre_ui.styles import export_system_themes
         export_system_themes(mode=mode)
-    except Exception as e:
+    except Exception:
         pass
 
     # 2. GTK / GNOME Portal via gsettings
@@ -58,6 +54,52 @@ def sync_system_theme(mode: str):
         _direct_send_arvit(f"THEME:{mode}\n")
 
 
+def request_shell_theme_transition(mode: str, trigger_pos: object = None) -> bool:
+    """Sends IPC command to vitre_shell to execute full-screen theme ripple from trigger_pos."""
+    msg = f"THEME:{mode}"
+    if trigger_pos is not None and hasattr(trigger_pos, "x") and hasattr(trigger_pos, "y"):
+        try:
+            msg += f":{int(trigger_pos.x())},{int(trigger_pos.y())}"
+        except Exception:
+            pass
+    msg += "\n"
+
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+    paths = [
+        os.path.join(runtime, "vitre-shell.sock"),
+        "/tmp/vitre-shell.sock"
+    ]
+    for sock_path in paths:
+        s = None
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(0.5)
+            s.connect(sock_path)
+            s.sendall(msg.encode("utf-8"))
+            s.close()
+            return True
+        except Exception:
+            if s:
+                try:
+                    s.close()
+                except Exception:
+                    pass
+            continue
+    return False
+
+
+def sync_system_theme(mode: str, async_exec: bool = True):
+    """
+    Synchronizes dark/light theme mode across GTK, Qt6ct, portal and Arvit compositor.
+    Runs asynchronously in a background thread by default so the UI never stutters.
+    """
+    if async_exec:
+        t = threading.Thread(target=_sync_system_theme_worker, args=(mode,), daemon=True)
+        t.start()
+        return
+    _sync_system_theme_worker(mode)
+
+
 def _direct_send_arvit(msg: str) -> bool:
     """Direct fallback to send IPC command to Arvit socket."""
     for sock_path in [
@@ -75,3 +117,6 @@ def _direct_send_arvit(msg: str) -> bool:
             except Exception:
                 pass
     return False
+
+
+__all__ = ["sync_system_theme", "request_shell_theme_transition"]

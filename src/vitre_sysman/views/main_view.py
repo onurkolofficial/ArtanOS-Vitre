@@ -9,9 +9,10 @@ import os
 from typing import Dict, List, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget,
+    QWidget, QStackedWidget,
     QApplication
 )
+from src.vitre_ui import VitreLayout
 from PySide6.QtCore import Qt, QSize, QPoint, Signal
 from PySide6.QtGui import QActionGroup, QAction
 
@@ -104,18 +105,14 @@ class SysmanMainView(QWidget):
             self.collector.set_interval(self._current_interval)
 
     def _init_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        root = VitreLayout.vertical(parent=self, spacing=0, margins=0)
         self.root_layout = root
 
         # Main Body (Sidebar + View Stack)
         body = QWidget(self)
         body.setObjectName("sysmanBody")
         body.setStyleSheet("QWidget#sysmanBody { background: transparent; }")
-        body_layout = QHBoxLayout(body)
-        body_layout.setContentsMargins(0, 0, 0, 0)
-        body_layout.setSpacing(0)
+        body_layout = VitreLayout.horizontal(parent=body, spacing=0, margins=0)
 
         # 1. Left Navigation Sidebar
         self.sidebar = SysmanSidebar(theme=self.theme, parent=body)

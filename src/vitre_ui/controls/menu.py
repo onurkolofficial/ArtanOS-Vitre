@@ -646,22 +646,20 @@ class VitreMenu(QMenu, VitreElementMixin):
 
         if callback:
             def _safe_action_invoker(*args, _act=act, _cb=callback):
-                def _run():
-                    if not callable(_cb):
-                        return
+                if not callable(_cb):
+                    return
+                try:
+                    _cb(*args)
+                except TypeError:
                     try:
-                        _cb(*args)
+                        _cb()
                     except TypeError:
                         try:
-                            _cb()
-                        except TypeError:
-                            try:
-                                _cb(_act.isChecked() if _act else False)
-                            except Exception:
-                                pass
-                    except Exception:
-                        pass
-                QTimer.singleShot(0, _run)
+                            _cb(_act.isChecked() if _act else False)
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
             act.triggered.connect(_safe_action_invoker)
         return act
 

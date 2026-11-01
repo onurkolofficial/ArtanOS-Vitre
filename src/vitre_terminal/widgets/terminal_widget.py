@@ -10,8 +10,10 @@ from typing import Optional, Tuple, List
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QScrollBar, QLineEdit,
-    QPushButton, QLabel, QMenu, QApplication, QToolTip
+    QWidget, QScrollBar, QMenu, QApplication, QToolTip
+)
+from src.vitre_ui import (
+    VitreLayout, VitreLabel, VitreText, VitreInput, VitreButton
 )
 from PySide6.QtCore import Qt, QRect, QPoint, QSize, QTimer, Signal, QUrl, QEvent
 from PySide6.QtGui import (
@@ -76,25 +78,23 @@ class TerminalSearchBar(QWidget):
             }
         """)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
-        layout.setSpacing(6)
+        layout = VitreLayout.horizontal(parent=self, spacing=6, margins=(8, 4, 8, 4))
 
-        self.icon_lbl = QLabel()
+        self.icon_lbl = VitreLabel(parent=self)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("search", "#38bdf8", 14))
         self.icon_lbl.setFixedSize(16, 16)
         layout.addWidget(self.icon_lbl)
 
-        self.input_edit = QLineEdit()
+        self.input_edit = VitreInput(parent=self)
         self.input_edit.setPlaceholderText(_("Search in terminal..."))
         self.input_edit.returnPressed.connect(self._on_search_next)
         self.input_edit.textChanged.connect(self._on_search_next)
         layout.addWidget(self.input_edit, 1)
 
-        self.count_lbl = QLabel("")
+        self.count_lbl = VitreText("", size=11, color="#94a3b8", parent=self)
         layout.addWidget(self.count_lbl)
 
-        self.prev_btn = QPushButton()
+        self.prev_btn = VitreButton(parent=self, variant="ghost")
         self.prev_btn.setIcon(SvgIconHelper.icon("chevron_up", "#e2e8f0", 12))
         self.prev_btn.setIconSize(QSize(12, 12))
         self.prev_btn.setToolTip(_("Previous Match (Shift+Enter)"))
@@ -102,7 +102,7 @@ class TerminalSearchBar(QWidget):
         self.prev_btn.clicked.connect(self._on_search_prev)
         layout.addWidget(self.prev_btn)
 
-        self.next_btn = QPushButton()
+        self.next_btn = VitreButton(parent=self, variant="ghost")
         self.next_btn.setIcon(SvgIconHelper.icon("chevron_down", "#e2e8f0", 12))
         self.next_btn.setIconSize(QSize(12, 12))
         self.next_btn.setToolTip(_("Next Match (Enter)"))
@@ -110,7 +110,7 @@ class TerminalSearchBar(QWidget):
         self.next_btn.clicked.connect(self._on_search_next)
         layout.addWidget(self.next_btn)
 
-        self.close_btn = QPushButton()
+        self.close_btn = VitreButton(parent=self, variant="ghost")
         self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#e2e8f0", 10))
         self.close_btn.setIconSize(QSize(10, 10))
         self.close_btn.setToolTip(_("Close Search (Esc)"))
@@ -226,9 +226,7 @@ class TerminalWidget(QWidget):
         self.config.subscribe(self._on_config_changed)
 
     def _init_ui(self):
-        self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(0, 0, 0, 0)
-        self.main_layout.setSpacing(0)
+        self.main_layout = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         # Search Bar
         self.search_bar = TerminalSearchBar(self)
@@ -240,9 +238,7 @@ class TerminalWidget(QWidget):
 
         # Content area + Scrollbar
         self.content_widget = QWidget(self)
-        content_layout = QHBoxLayout(self.content_widget)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(0)
+        content_layout = VitreLayout.horizontal(parent=self.content_widget, spacing=0, margins=0)
 
         content_layout.addStretch(1)
 

@@ -6,7 +6,8 @@ with full VitreTheme reactivity.
 """
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
+from PySide6.QtWidgets import QFrame
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText, VitreButton
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import VitreTheme, VitrePalette, Colors
 from src.vitre_notepad.core.text_utils import format_cursor_pos, format_counts_summary
@@ -34,34 +35,32 @@ class NotepadStatusBar(QFrame):
         super().closeEvent(event)
 
     def _init_ui(self):
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(14, 0, 14, 0)
-        lay.setSpacing(16)
+        lay = VitreLayout.horizontal(parent=self, spacing=16, margins=(14, 0, 14, 0))
 
         # Left: Line & Column
-        self.lbl_cursor = QLabel(format_cursor_pos(1, 1), self)
+        self.lbl_cursor = VitreText(format_cursor_pos(1, 1), size=11, color="#94a3b8", parent=self)
         lay.addWidget(self.lbl_cursor)
 
         # Words & Characters
-        self.lbl_counts = QLabel(format_counts_summary(0, 0), self)
+        self.lbl_counts = VitreText(format_counts_summary(0, 0), size=11, color="#94a3b8", parent=self)
         lay.addWidget(self.lbl_counts)
 
         # Selection info
-        self.lbl_selection = QLabel("", self)
+        self.lbl_selection = VitreText("", size=11, color="#94a3b8", parent=self)
         lay.addWidget(self.lbl_selection)
 
         lay.addStretch(1)
 
         # Right: File type / format
-        self.lbl_format = QLabel(_("Plain Text"), self)
+        self.lbl_format = VitreText(_("Plain Text"), size=11, color="#94a3b8", parent=self)
         lay.addWidget(self.lbl_format)
 
         # Encoding
-        self.lbl_encoding = QLabel("UTF-8", self)
+        self.lbl_encoding = VitreText("UTF-8", size=11, color="#94a3b8", parent=self)
         lay.addWidget(self.lbl_encoding)
 
         # Zoom Button (clickable to reset)
-        self.btn_zoom = QPushButton("100%", self)
+        self.btn_zoom = VitreButton("100%", parent=self, variant="ghost")
         self.btn_zoom.setObjectName("btnZoom")
         self.btn_zoom.setToolTip(_("Click to reset zoom (Ctrl+0)"))
         self.btn_zoom.setCursor(Qt.PointingHandCursor)

@@ -13,9 +13,10 @@ Features:
 from typing import List, Optional
 from PySide6.QtCore import Qt, QSize, Signal, QPoint
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QVBoxLayout, QPushButton, QToolButton,
+    QFrame, QPushButton, QToolButton,
     QComboBox, QFontComboBox, QWidget
 )
+from src.vitre_ui import VitreLayout, VitreButton
 from PySide6.QtGui import QFont, QColor, QAction
 
 from src.vitre_shell.core.i18n import _
@@ -104,9 +105,7 @@ class NotepadToolbar(QFrame):
         super().closeEvent(event)
 
     def _init_ui(self):
-        root_lay = QVBoxLayout(self)
-        root_lay.setContentsMargins(8, 2, 8, 4)
-        root_lay.setSpacing(2)
+        root_lay = VitreLayout.vertical(parent=self, spacing=2, margins=(8, 2, 8, 4))
 
         # =====================================================================
         # ROW 1: MENU BUTTONS ("Dosya | Görünüm | Düzen") & FONT CONTROLS
@@ -117,26 +116,24 @@ class NotepadToolbar(QFrame):
         self.menu_row.setProperty("no_drag_scroll", True)
         setattr(self.menu_row, "no_drag_scroll", True)
         self.menu_row.setStyleSheet("QWidget#notepadMenuRow { background: transparent; }")
-        menu_lay = QHBoxLayout(self.menu_row)
-        menu_lay.setContentsMargins(0, 0, 0, 0)
-        menu_lay.setSpacing(2)
+        menu_lay = VitreLayout.horizontal(parent=self.menu_row, spacing=2, margins=0)
 
         # 1.1 "Dosya" (File) Menu Button
-        self.btn_menu_file = QPushButton(_("File"), self.menu_row)
+        self.btn_menu_file = VitreButton(_("File"), parent=self.menu_row, variant="ghost")
         self.btn_menu_file.setObjectName("menuBtn")
         self.btn_menu_file.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self._setup_file_menu()
         menu_lay.addWidget(self.btn_menu_file)
 
         # 1.2 "Görünüm" (View) Menu Button
-        self.btn_menu_view = QPushButton(_("View"), self.menu_row)
+        self.btn_menu_view = VitreButton(_("View"), parent=self.menu_row, variant="ghost")
         self.btn_menu_view.setObjectName("menuBtn")
         self.btn_menu_view.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self._setup_view_menu()
         menu_lay.addWidget(self.btn_menu_view)
 
         # 1.3 "Düzen" (Edit) Menu Button
-        self.btn_menu_edit = QPushButton(_("Edit"), self.menu_row)
+        self.btn_menu_edit = VitreButton(_("Edit"), parent=self.menu_row, variant="ghost")
         self.btn_menu_edit.setObjectName("menuBtn")
         self.btn_menu_edit.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self._setup_edit_menu()
@@ -174,7 +171,7 @@ class NotepadToolbar(QFrame):
         menu_lay.addStretch(1)
 
         # Settings Trigger Button in menu row
-        self.btn_settings = QPushButton(self.menu_row)
+        self.btn_settings = VitreButton(parent=self.menu_row, variant="ghost")
         self.btn_settings.setObjectName("btnToolbarSettings")
         self.btn_settings.setFixedSize(28, 24)
         self.btn_settings.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
@@ -214,9 +211,7 @@ class NotepadToolbar(QFrame):
         self.format_row.setProperty("no_drag_scroll", True)
         setattr(self.format_row, "no_drag_scroll", True)
         self.format_row.setStyleSheet("background: transparent;")
-        fmt_lay = QHBoxLayout(self.format_row)
-        fmt_lay.setContentsMargins(0, 2, 0, 0)
-        fmt_lay.setSpacing(3)
+        fmt_lay = VitreLayout.horizontal(parent=self.format_row, spacing=3, margins=(0, 2, 0, 0))
 
         # 0. Font & Typography Dialog trigger
         self.btn_font = self._create_format_btn("font", _("Font & Typography... (Ctrl+Shift+F)"), self._prompt_font_dialog)

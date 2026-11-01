@@ -205,6 +205,7 @@ class Desktop(QWidget):
         self._blur_rebuild_timer.timeout.connect(self._update_blurred_backdrop)
         self._power_saver_disabled_blur = False
         self._power_saver_disabled_shadows = False
+        self._theme_switching = False
 
         # 3. Overlays & Flyouts
         self.launcher = Launcher(bridge, theme, self)
@@ -226,6 +227,10 @@ class Desktop(QWidget):
         # 3b. Fullscreen Lock & Login Screen Overlay
         self.lock_screen_overlay = VitreLockScreen(mode="lock", theme=self.theme, parent=self)
         self.lock_screen_overlay.unlocked.connect(self._on_lock_screen_unlocked)
+
+        # 3b2. Shell Command & IPC Socket Server (Cross-process theme transitions & control)
+        self._ipc_socket = None
+        self._start_shell_ipc_listener()
 
         # 3c. Screen Night Light (Blue Light Filter) & HDR Overlay
         from src.vitre_shell.components.night_light import NightLightOverlay
@@ -605,7 +610,7 @@ class Desktop(QWidget):
 
     def _on_config_changed(self, key_path: str, value: Any):
         """Live reaction to any config modification (from Ayarlar or external)."""
-        if self._blur_updating:
+        if self._blur_updating or getattr(self, "_theme_switching", False):
             return
         if key_path == "theme.blurEnabled":
             self._blur_updating = True
@@ -619,22 +624,40 @@ class Desktop(QWidget):
         elif key_path == "theme.shadowsEnabled":
             self._force_repaint_all()
         elif key_path == "theme.mode":
-            self.theme.__init__(self.theme.config)
-            self.theme.apply(QApplication.instance())
-            self._apply_rubber_band_style()
-            if hasattr(self.shortcuts, "update_theme"):
-                self.shortcuts.update_theme()
-            for p in self.panels:
-                if hasattr(p, "update_theme"):
-                    p.update_theme()
-            if hasattr(self.quick_settings, "update_theme"):
-                self.quick_settings.update_theme()
-            if hasattr(self, "launcher") and self.launcher and hasattr(self.launcher, "update_theme"):
-                self.launcher.update_theme(self.theme)
-            if hasattr(self, "window_manager") and self.window_manager:
-                self.window_manager.update_theme(self.theme)
-            self._update_blurred_backdrop()
-            self._force_repaint_all()
+            target_str = str(value).lower()
+            from src.vitre_ui import VitreTheme
+            if getattr(self.theme, "mode", "").lower() != target_str and not getattr(self, "_theme_switching", False) and not getattr(VitreTheme, "_is_switching", False):
+                self._theme_switching = True
+                try:
+                    from src.vitre_ui import ThemeMode
+                    mode_enum = ThemeMode.LIGHT if target_str == "light" else ThemeMode.DARK
+                    new_mode = VitreTheme.set_mode(
+                        mode_enum,
+                        trigger_pos=QCursor.pos(),
+                        animated=True,
+                        source_widget=self,
+                        sync_config=False
+                    )
+                    self._on_theme_updated(new_mode)
+                finally:
+                    self._theme_switching = False
+            else:
+                self.theme.__init__(self.theme.config)
+                self.theme.apply(QApplication.instance())
+                self._apply_rubber_band_style()
+                if hasattr(self.shortcuts, "update_theme"):
+                    self.shortcuts.update_theme()
+                for p in self.panels:
+                    if hasattr(p, "update_theme"):
+                        p.update_theme()
+                if hasattr(self.quick_settings, "update_theme"):
+                    self.quick_settings.update_theme()
+                if hasattr(self, "launcher") and self.launcher and hasattr(self.launcher, "update_theme"):
+                    self.launcher.update_theme(self.theme)
+                if hasattr(self, "window_manager") and self.window_manager:
+                    self.window_manager.update_theme(self.theme)
+                self._update_blurred_backdrop()
+                self._force_repaint_all()
             try:
                 from src.vitre_shell.services.theme_sync import sync_system_theme
                 sync_system_theme(str(value).lower())
@@ -1665,17 +1688,42 @@ class Desktop(QWidget):
             }
         """)
 
-    def toggle_theme(self):
-        new_mode = "light" if self.theme.mode == "dark" else "dark"
-        self.theme.mode = new_mode
-        self.theme.config.set("theme.mode", new_mode)
-        self.theme.__init__(self.theme.config)
-        self.theme.apply(QApplication.instance())
+    def set_theme(self, target_mode, trigger_pos=None, force_animate: bool = False):
+        if getattr(self, "_theme_switching", False):
+            return
+        if isinstance(trigger_pos, bool) or trigger_pos is None:
+            trigger_pos = QCursor.pos()
+
+        target_str = str(target_mode.value if hasattr(target_mode, "value") else target_mode).lower()
+        if not force_animate and getattr(self.theme, "mode", "").lower() == target_str:
+            return
+
+        self._theme_switching = True
+        try:
+            from src.vitre_ui import VitreTheme, ThemeMode
+            mode_enum = ThemeMode.LIGHT if target_str == "light" else ThemeMode.DARK
+            new_mode = VitreTheme.set_mode(
+                mode_enum,
+                trigger_pos=trigger_pos,
+                animated=True,
+                source_widget=self,
+                sync_config=True
+            )
+            self._on_theme_updated(new_mode)
+        finally:
+            self._theme_switching = False
+
+    def toggle_theme(self, trigger_pos=None):
+        target = "light" if getattr(self.theme, "mode", "dark") == "dark" else "dark"
+        self.set_theme(target, trigger_pos=trigger_pos, force_animate=True)
+
+    def _on_theme_updated(self, new_mode=None):
+        mode_val = str(new_mode.value if hasattr(new_mode, "value") else (new_mode or self.theme.mode)).lower()
+        self.theme.mode = mode_val
         self._apply_rubber_band_style()
         if hasattr(self.shortcuts, "update_theme"):
             self.shortcuts.theme = self.theme
             self.shortcuts.update_theme()
-        self._update_blurred_backdrop()
         self._last_panel_sig = None
         self._last_qs_sig = None
         for p in self.panels:
@@ -1715,13 +1763,6 @@ class Desktop(QWidget):
             self.window_manager.update_theme(self.theme)
         if hasattr(self, "window_switcher") and self.window_switcher:
             self.window_switcher.update_theme(self.theme)
-        try:
-            from src.vitre_shell.core.event_bus import bus
-            bus.emit("theme_changed", self.theme)
-            from src.vitre_shell.services.theme_sync import sync_system_theme
-            sync_system_theme(getattr(self.theme, "mode", "dark"))
-        except Exception:
-            pass
         self.update()
 
     def toggle_panel_mode(self):
@@ -1875,7 +1916,7 @@ class Desktop(QWidget):
         appearance_menu = menu.add_submenu(_("Appearance"), icon_name="palette")
         theme_label = _("Switch to Light Theme") if self.theme.mode == "dark" else _("Switch to Dark Theme")
         theme_icon = "sun" if self.theme.mode == "dark" else "moon"
-        appearance_menu.add_action(theme_label, self.toggle_theme, icon_name=theme_icon)
+        appearance_menu.add_action(theme_label, lambda *a: self.toggle_theme(global_pos or QCursor.pos()), icon_name=theme_icon)
 
         is_dual = (self.theme.config.get("panel.mode", "dual") == "dual")
         panel_label = _("Switch to Single Bottom Bar") if is_dual else _("Switch to Dual Bars")
@@ -2755,8 +2796,12 @@ class Desktop(QWidget):
             pass
 
     def _on_bus_theme_changed(self, mode: Any):
+        if getattr(self, "_theme_switching", False):
+            return
         mode_str = getattr(mode, "mode", mode)
-        self._on_config_changed("theme.mode", str(mode_str).lower())
+        mode_val = str(getattr(mode_str, "value", mode_str)).lower()
+        if mode_val != self.theme.mode:
+            self._on_theme_updated(mode_val)
 
     def _on_lock_screen_unlocked(self, username: str):
         logger.info(f"Lock screen unlocked for {username}")
@@ -3464,8 +3509,93 @@ class Desktop(QWidget):
                 self.night_light_overlay.hide()
             self.night_light_overlay.update()
 
+    def _start_shell_ipc_listener(self):
+        """Starts Unix domain socket server for shell commands (theme transitions, overlays, etc.)."""
+        try:
+            import socket
+            import threading
+            runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+            for sp in [os.path.join(runtime, "vitre-shell.sock"), "/tmp/vitre-shell.sock"]:
+                try:
+                    if os.path.exists(sp):
+                        os.unlink(sp)
+                except Exception:
+                    pass
+            sock_path = os.path.join(runtime, "vitre-shell.sock")
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                s.bind(sock_path)
+            except Exception:
+                sock_path = "/tmp/vitre-shell.sock"
+                if os.path.exists(sock_path):
+                    try:
+                        os.unlink(sock_path)
+                    except Exception:
+                        pass
+                s.bind(sock_path)
+            s.listen(10)
+            s.settimeout(1.0)
+            self._ipc_socket = s
+            self._ipc_thread = threading.Thread(
+                target=self._ipc_listener_loop, daemon=True
+            )
+            self._ipc_thread.start()
+        except Exception as exc:
+            logger.debug(f"vitre-shell.sock server not started: {exc}")
+
+    def _ipc_listener_loop(self):
+        """Background thread receiving commands from external Vitre apps."""
+        import socket
+        while getattr(self, "_ipc_socket", None):
+            try:
+                conn, _ = self._ipc_socket.accept()
+                raw = conn.recv(1024).decode("utf-8").strip()
+                try:
+                    conn.sendall(b"OK\n")
+                except Exception:
+                    pass
+                conn.close()
+                if not raw:
+                    continue
+                if raw.startswith("THEME:"):
+                    parts = raw.split(":")
+                    target_mode = parts[1].strip().lower()
+                    pos = None
+                    if len(parts) >= 3 and "," in parts[2]:
+                        coords = parts[2].split(",")
+                        try:
+                            pos = QPoint(int(coords[0]), int(coords[1]))
+                        except Exception:
+                            pos = None
+                    QTimer.singleShot(0, lambda m=target_mode, p=pos: self.set_theme(m, trigger_pos=p, force_animate=True))
+                elif raw.startswith("TOGGLE_THEME"):
+                    parts = raw.split(":")
+                    pos = None
+                    if len(parts) >= 2 and "," in parts[1]:
+                        coords = parts[1].split(",")
+                        try:
+                            pos = QPoint(int(coords[0]), int(coords[1]))
+                        except Exception:
+                            pos = None
+                    QTimer.singleShot(0, lambda p=pos: self.toggle_theme(trigger_pos=p))
+            except (socket.timeout, OSError):
+                continue
+            except Exception:
+                break
+
     def closeEvent(self, event):
         """Cleanly shuts down shell services, saves shortcut positions, and exits QApplication."""
+        if hasattr(self, "_ipc_socket") and self._ipc_socket:
+            try:
+                sock = self._ipc_socket
+                self._ipc_socket = None
+                sock.close()
+                runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+                sock_path = os.path.join(runtime, "vitre-shell.sock")
+                if os.path.exists(sock_path):
+                    os.unlink(sock_path)
+            except Exception:
+                pass
         if hasattr(self, "night_light_overlay") and self.night_light_overlay:
             try:
                 self.night_light_overlay.close()

@@ -11,8 +11,7 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
-    QLabel, QApplication, QFrame, QStackedWidget
+    QWidget, QApplication, QFrame, QStackedWidget
 )
 from PySide6.QtCore import Qt, QPoint, QSize, Signal, QEvent
 from PySide6.QtGui import (

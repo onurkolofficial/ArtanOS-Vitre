@@ -77,7 +77,8 @@ class WorkspaceBar(VitreCard):
     workspace_changed = Signal(int)
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent=parent)
+        super().__init__(parent=parent, hoverable=True, radius=13.0)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.theme = theme
         self.setObjectName("workspaceBar")
         try:
@@ -132,16 +133,25 @@ class WorkspaceBar(VitreCard):
             self._active_ws = idx
             self._refresh()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.set_radius(self.height() / 2.0)
+
     def _refresh(self):
         for i, btn in enumerate(self.buttons):
             if i == self._active_ws:
                 btn.setObjectName("wsBtnActive")
+                btn.variant = "primary"
+                btn.set_radius(10.0)
                 btn.setFixedSize(28, 20)
             else:
                 btn.setObjectName("wsBtn")
+                btn.variant = "ghost"
+                btn.set_radius(10.0)
                 btn.setFixedSize(20, 20)
             btn.style().unpolish(btn)
             btn.style().polish(btn)
+            btn.update()
 
 
 class ClockWidget(VitreClockWidget):
@@ -180,7 +190,8 @@ class StatusPill(VitreCard):
         self.bat_icon = None
         self.bat_label = None
 
-        super().__init__(parent=parent)
+        super().__init__(parent=parent, radius=13.0)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setObjectName("statusPill")
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setToolTip(_("Quick Settings & Control Center"))
@@ -316,17 +327,25 @@ class StatusPill(VitreCard):
             self.alarm_icon.setVisible(False)
         self.update()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.set_radius(self.height() / 2.0)
+
     def click(self):
         self.clicked.emit()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
+            self._pressed = True
+            self.update()
             event.accept()
         else:
             super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton:
+            self._pressed = False
+            self.update()
             event.accept()
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
             if self.rect().contains(pos):
@@ -549,7 +568,8 @@ class GpuPill(VitreCard):
     rightClicked = Signal()
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent=parent)
+        super().__init__(parent=parent, radius=13.0)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.theme = theme
         self.setObjectName("gpuPill")
         self.setCursor(QCursor(Qt.PointingHandCursor))
@@ -764,6 +784,10 @@ class GpuPill(VitreCard):
             pass
         super().closeEvent(event)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.set_radius(self.height() / 2.0)
+
 
 class MailPill(VitreCard):
     """
@@ -776,7 +800,8 @@ class MailPill(VitreCard):
     rightClicked = Signal()
 
     def __init__(self, theme, parent=None):
-        super().__init__(parent=parent)
+        super().__init__(parent=parent, radius=13.0)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.theme = theme
         self.setObjectName("mailPill")
         self.setCursor(QCursor(Qt.PointingHandCursor))
@@ -997,6 +1022,10 @@ class MailPill(VitreCard):
         except Exception:
             pass
         super().closeEvent(event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.set_radius(self.height() / 2.0)
 
 
 

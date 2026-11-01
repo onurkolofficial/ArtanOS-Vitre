@@ -9,9 +9,10 @@ Built with native Vitre UI controls (VitreTableWidget, VitreSearchInput, VitreBu
 from typing import List, Dict, Any, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QTableWidgetItem,
+    QWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView, QApplication
 )
+from src.vitre_ui import VitreLayout
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
 
@@ -43,12 +44,10 @@ class ServicesView(QWidget):
         self.update_theme(self.theme)
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(parent=self, spacing=12, margins=(18, 16, 18, 16))
 
         # 1. Top Controls Bar
-        top_bar = QHBoxLayout()
+        top_bar = VitreLayout.horizontal(spacing=10, margins=0)
         top_bar.setSpacing(10)
 
         # Search Bar

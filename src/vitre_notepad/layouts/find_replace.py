@@ -7,8 +7,10 @@ with full VitreTheme reactivity.
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QVBoxLayout, QLineEdit, QPushButton,
-    QLabel, QCheckBox, QToolButton, QWidget
+    QFrame, QWidget
+)
+from src.vitre_ui import (
+    VitreLayout, VitreLabel, VitreText, VitreInput, VitreButton, VitreCheckbox
 )
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui import SvgIconHelper, VitreTheme, VitrePalette, Colors
@@ -39,32 +41,27 @@ class FindReplaceBar(QFrame):
         super().closeEvent(event)
 
     def _init_ui(self):
-        main_lay = QVBoxLayout(self)
-        main_lay.setContentsMargins(10, 6, 10, 6)
-        main_lay.setSpacing(4)
+        main_lay = VitreLayout.vertical(parent=self, spacing=4, margins=(10, 6, 10, 6))
 
         # Row 1: Find Row
-        r1 = QHBoxLayout()
-        r1.setContentsMargins(0, 0, 0, 0)
-        r1.setSpacing(6)
+        r1 = VitreLayout.horizontal(spacing=6, margins=0)
 
-        icon_lbl = QLabel(self)
+        icon_lbl = VitreLabel(parent=self)
         icon_lbl.setPixmap(SvgIconHelper.pixmap("search", "#94a3b8", 14))
         r1.addWidget(icon_lbl)
 
-        self.edit_find = QLineEdit(self)
+        self.edit_find = VitreInput(parent=self)
         self.edit_find.setPlaceholderText(_("Find in text..."))
         self.edit_find.setFixedHeight(26)
         self.edit_find.textChanged.connect(self._on_find_text_changed)
         self.edit_find.returnPressed.connect(self._on_return_pressed)
         r1.addWidget(self.edit_find, 1)
 
-        self.lbl_matches = QLabel("", self)
-        self.lbl_matches.setStyleSheet("color: #94a3b8; font-size: 11px;")
+        self.lbl_matches = VitreText("", size=11, color="#94a3b8", parent=self)
         r1.addWidget(self.lbl_matches)
 
         # Prev / Next buttons
-        self.btn_prev = QToolButton(self)
+        self.btn_prev = VitreButton(parent=self, variant="ghost")
         self.btn_prev.setIcon(SvgIconHelper.icon("arrow_up", "#e2e8f0", 12))
         self.btn_prev.setToolTip(_("Previous Match (Shift+Enter)"))
         self.btn_prev.setFixedSize(26, 26)
@@ -72,7 +69,7 @@ class FindReplaceBar(QFrame):
         self.btn_prev.clicked.connect(self._do_find_prev)
         r1.addWidget(self.btn_prev)
 
-        self.btn_next = QToolButton(self)
+        self.btn_next = VitreButton(parent=self, variant="ghost")
         self.btn_next.setIcon(SvgIconHelper.icon("arrow_down", "#e2e8f0", 12))
         self.btn_next.setToolTip(_("Next Match (Enter)"))
         self.btn_next.setFixedSize(26, 26)
@@ -81,16 +78,16 @@ class FindReplaceBar(QFrame):
         r1.addWidget(self.btn_next)
 
         # Toggles
-        self.chk_case = QCheckBox(_("Match Case"), self)
+        self.chk_case = VitreCheckbox(_("Match Case"), self)
         self.chk_case.stateChanged.connect(self._on_find_text_changed)
         r1.addWidget(self.chk_case)
 
-        self.chk_words = QCheckBox(_("Whole Words"), self)
+        self.chk_words = VitreCheckbox(_("Whole Words"), self)
         self.chk_words.stateChanged.connect(self._on_find_text_changed)
         r1.addWidget(self.chk_words)
 
         # Close
-        self.btn_close = QToolButton(self)
+        self.btn_close = VitreButton(parent=self, variant="ghost")
         self.btn_close.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 10))
         self.btn_close.setToolTip(_("Close (Esc)"))
         self.btn_close.setFixedSize(22, 22)
@@ -102,27 +99,25 @@ class FindReplaceBar(QFrame):
 
         # Row 2: Replace Row
         self.replace_widget = QWidget(self)
-        r2 = QHBoxLayout(self.replace_widget)
-        r2.setContentsMargins(0, 0, 0, 0)
-        r2.setSpacing(6)
+        r2 = VitreLayout.horizontal(parent=self.replace_widget, spacing=6, margins=0)
 
-        icon_rep = QLabel(self.replace_widget)
+        icon_rep = VitreLabel(parent=self.replace_widget)
         icon_rep.setPixmap(SvgIconHelper.pixmap("edit", "#94a3b8", 14))
         r2.addWidget(icon_rep)
 
-        self.edit_replace = QLineEdit(self.replace_widget)
+        self.edit_replace = VitreInput(parent=self.replace_widget)
         self.edit_replace.setPlaceholderText(_("Replace with..."))
         self.edit_replace.setFixedHeight(26)
         self.edit_replace.returnPressed.connect(self._do_replace_one)
         r2.addWidget(self.edit_replace, 1)
 
-        self.btn_replace = QPushButton(_("Replace"), self.replace_widget)
+        self.btn_replace = VitreButton(_("Replace"), parent=self.replace_widget, variant="secondary")
         self.btn_replace.setFixedHeight(26)
         self.btn_replace.setCursor(Qt.PointingHandCursor)
         self.btn_replace.clicked.connect(self._do_replace_one)
         r2.addWidget(self.btn_replace)
 
-        self.btn_replace_all = QPushButton(_("Replace All"), self.replace_widget)
+        self.btn_replace_all = VitreButton(_("Replace All"), parent=self.replace_widget, variant="secondary")
         self.btn_replace_all.setFixedHeight(26)
         self.btn_replace_all.setCursor(Qt.PointingHandCursor)
         self.btn_replace_all.clicked.connect(self._do_replace_all)

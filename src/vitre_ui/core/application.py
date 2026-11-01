@@ -267,6 +267,24 @@ class VitreApplication(QObject):
         """Returns the active global VitreApplication instance."""
         return cls._singleton_instance
 
+    @classmethod
+    def launch(cls, *args, **kwargs) -> int:
+        """
+        Convenience classmethod to instantiate and run the application.
+        Accepts argv either as positional argument or keyword argument.
+        Handles both cls.launch(argv) and legacy/defensive cls.launch(cls, argv).
+        """
+        argv = kwargs.get("argv", None)
+        if args:
+            if isinstance(args[0], type) and issubclass(args[0], VitreApplication):
+                # Handles Cls.launch(Cls, argv)
+                if len(args) > 1 and isinstance(args[1], (list, tuple)):
+                    argv = list(args[1])
+            elif isinstance(args[0], (list, tuple)):
+                argv = list(args[0])
+        app = cls()
+        return app.run(argv)
+
     @property
     def state(self) -> LifecycleState:
         """Returns current lifecycle state."""

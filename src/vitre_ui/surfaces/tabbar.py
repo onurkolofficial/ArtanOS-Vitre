@@ -8,17 +8,17 @@ Can be hosted inside VitreHeaderBar or in the window body.
 from typing import Optional, List, Dict, Union
 import uuid
 
-from PySide6.QtCore import Qt, Signal, QSize, QPoint, QEvent
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QEvent, QRectF, QPointF
 from PySide6.QtWidgets import (
     QWidget, QFrame, QLabel, QPushButton,
     QScrollArea, QStackedWidget, QSizePolicy
 )
-from PySide6.QtGui import QIcon, QPixmap, QMouseEvent, QWheelEvent
+from PySide6.QtGui import QIcon, QPixmap, QMouseEvent, QWheelEvent, QPainter, QPainterPath, QColor, QPen, QBrush
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
-from src.vitre_ui.core.theme import VitreTheme, VitrePalette
+from src.vitre_ui.core.theme import VitreTheme, VitrePalette, Colors
 from src.vitre_ui.core.element import VitreElementMixin
 from src.vitre_ui.surfaces.layout import VitreRow, VitreColumn
 
@@ -26,8 +26,8 @@ from src.vitre_ui.surfaces.layout import VitreRow, VitreColumn
 class VitreTabItem(QFrame, VitreElementMixin):
     """
     A single acrylic tab item following the Vitre UI design language.
-    Features upper rounded corners, active cyan accent, hover transitions,
-    and an optional close button.
+    Features elevated glass cards, active bottom accent line indicator,
+    subtle antialiased borders, smooth hover transitions, and an optional close button.
     Supports unique ID registration and querying via VitreTabItem.getId("element_id").
     """
     clicked = Signal(str)            # tab_id
@@ -50,15 +50,17 @@ class VitreTabItem(QFrame, VitreElementMixin):
         self._icon = icon
         self._closable = closable
         self._is_active = False
+        self._is_hovered = False
 
         if not self._id:
             self.setObjectName("vitreTabItem")
         self.setFixedHeight(34)
-        self.setMinimumWidth(100)
-        self.setMaximumWidth(220)
+        self.setMinimumWidth(170)
+        self.setMaximumWidth(280)
         self.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
 
         self._init_ui()
         self.apply_palette(VitreTheme.current())
@@ -85,8 +87,8 @@ class VitreTabItem(QFrame, VitreElementMixin):
         self.close_btn = QPushButton(self)
         self.close_btn.setObjectName("vitreTabCloseBtn")
         self.close_btn.setFixedSize(18, 18)
-        self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 9))
-        self.close_btn.setIconSize(QSize(9, 9))
+        self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 10))
+        self.close_btn.setIconSize(QSize(10, 10))
         self.close_btn.setToolTip(_("Close Tab"))
         self.close_btn.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.close_btn.clicked.connect(self._on_close_clicked)
@@ -95,7 +97,9 @@ class VitreTabItem(QFrame, VitreElementMixin):
 
     def set_title(self, title: str):
         self._title = title
-        self.title_lbl.setText(title)
+        display_title = title if len(title) <= 30 else title[:28] + "..."
+        self.title_lbl.setText(display_title)
+        self.setToolTip(title)
 
     def title(self) -> str:
         return self._title
@@ -109,6 +113,11 @@ class VitreTabItem(QFrame, VitreElementMixin):
             self.icon_lbl.setVisible(False)
             return
 
+        pal = getattr(self, "_palette", None) or VitreTheme.current()
+        accent = getattr(pal, "accent", "#38bdf8")
+        text_sec = getattr(pal, "text_secondary", "#94a3b8")
+        icon_col = accent if self._is_active else text_sec
+
         if isinstance(self._icon, QPixmap):
             self.icon_lbl.setPixmap(self._icon)
             self.icon_lbl.setVisible(True)
@@ -116,8 +125,6 @@ class VitreTabItem(QFrame, VitreElementMixin):
             self.icon_lbl.setPixmap(self._icon.pixmap(14, 14))
             self.icon_lbl.setVisible(True)
         elif isinstance(self._icon, str):
-            pal = getattr(self, "_palette", VitreTheme.current())
-            icon_col = pal.accent if self._is_active else pal.text_secondary
             pm = SvgIconHelper.pixmap(self._icon, icon_col, 14)
             if not pm.isNull():
                 self.icon_lbl.setPixmap(pm)
@@ -136,6 +143,16 @@ class VitreTabItem(QFrame, VitreElementMixin):
     def _on_close_clicked(self):
         self.close_requested.emit(self.tab_id)
 
+    def enterEvent(self, event):
+        self._is_hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._is_hovered = False
+        self.update()
+        super().leaveEvent(event)
+
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.LeftButton:
             self.clicked.emit(self.tab_id)
@@ -146,52 +163,98 @@ class VitreTabItem(QFrame, VitreElementMixin):
         else:
             super().mousePressEvent(event)
 
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        w = float(self.width())
+        h = float(self.height())
+        rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
+        radius = 8.0
+
+        palette = getattr(self, "_palette", None) or VitreTheme.current()
+        is_light = (getattr(palette, "mode", "dark") == "light")
+        accent = getattr(palette, "accent", "#38bdf8")
+        accent_q = Colors.to_qcolor(accent)
+
+        is_hovered = getattr(self, "_is_hovered", False)
+
+        if self._is_active:
+            if is_light:
+                bg = QColor(255, 255, 255, 245)
+                border = Colors.to_qcolor(accent, 0.50)
+            else:
+                bg = QColor(255, 255, 255, 38)
+                border = Colors.to_qcolor(accent, 0.55)
+        elif is_hovered:
+            if is_light:
+                bg = QColor(0, 0, 0, 18)
+                border = QColor(0, 0, 0, 32)
+            else:
+                bg = QColor(255, 255, 255, 24)
+                border = QColor(255, 255, 255, 38)
+        else:
+            if is_light:
+                bg = QColor(0, 0, 0, 10)
+                border = QColor(0, 0, 0, 18)
+            else:
+                bg = QColor(255, 255, 255, 12)
+                border = QColor(255, 255, 255, 22)
+
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        painter.fillPath(path, QBrush(bg))
+        painter.setPen(QPen(border, 1.0))
+        painter.drawPath(path)
+
+        # Active tab bottom accent line (prominent modern indicator)
+        if self._is_active:
+            accent_pen = QPen(accent_q, 2.5)
+            accent_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(accent_pen)
+            line_y = h - 2.0
+            painter.drawLine(QPointF(10.0, line_y), QPointF(w - 10.0, line_y))
+
     def _apply_style(self):
         self.apply_palette(getattr(self, "_palette", VitreTheme.current()))
 
     def apply_palette(self, palette: VitrePalette):
         """Applies theme colors to the tab item according to its active/inactive state."""
         self._palette = palette
+        is_light = (getattr(palette, "mode", "dark") == "light")
         if self._is_active:
-            bg = palette.tab_active_bg
-            border_bottom = f"2px solid {palette.tab_active_border}"
-            title_color = palette.tab_active_text
+            title_color = "#0f172a" if is_light else "#ffffff"
             font_weight = "600"
-            close_icon_col = palette.text_primary
+            close_icon_col = "#64748b" if is_light else "#cbd5e1"
         else:
-            bg = palette.tab_inactive_bg
-            border_bottom = "2px solid transparent"
-            title_color = palette.tab_inactive_text
+            title_color = "#475569" if is_light else "#94a3b8"
             font_weight = "500"
-            close_icon_col = palette.text_muted
+            close_icon_col = "#94a3b8" if is_light else "#64748b"
 
-        self.close_btn.setIcon(SvgIconHelper.icon("window_close", close_icon_col, 9))
+        self.close_btn.setIcon(SvgIconHelper.icon("window_close", close_icon_col, 10))
         self.setStyleSheet(f"""
             QFrame#vitreTabItem {{
-                background: {bg};
-                border: 1px solid {palette.border};
-                border-bottom: {border_bottom};
-                border-top-left-radius: 8px;
-                border-top-right-radius: 8px;
-            }}
-            QFrame#vitreTabItem:hover {{
-                background: {palette.bg_surface_hover};
+                background: transparent;
+                border: none;
             }}
             QLabel#vitreTabTitle {{
                 color: {title_color};
                 font-size: 12px;
                 font-weight: {font_weight};
                 background: transparent;
+                border: none;
             }}
             QPushButton#vitreTabCloseBtn {{
                 background: transparent;
                 border: none;
                 border-radius: 9px;
+                padding: 0px;
             }}
             QPushButton#vitreTabCloseBtn:hover {{
-                background: {palette.danger};
+                background: rgba(239, 68, 68, 0.45);
             }}
         """)
+        self.update()
 
 
 class VitreTabBar(QWidget, VitreElementMixin):

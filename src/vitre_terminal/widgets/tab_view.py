@@ -10,8 +10,9 @@ from typing import Dict, Optional, List
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QStackedWidget, QMessageBox, QApplication, QMenu
+    QWidget, QStackedWidget, QMessageBox, QApplication, QMenu
 )
+from src.vitre_ui import VitreLayout
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QCursor
 
@@ -41,9 +42,7 @@ class TerminalPaneContainer(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet("background: transparent;")
 
-        self.layout = QVBoxLayout(self)
-        self.layout.setContentsMargins(0, 0, 0, 0)
-        self.layout.setSpacing(0)
+        self.layout = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         # Initial Terminal
         self._add_initial_terminal(command, working_dir)
@@ -92,9 +91,7 @@ class VitreTabView(QWidget):
         self._init_ui()
 
     def _init_ui(self):
-        self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(0, 0, 0, 0)
-        self.main_layout.setSpacing(0)
+        self.main_layout = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         # 1. Custom Artan Linux Tab Bar
         self.tab_bar = VitreTabBar(self)

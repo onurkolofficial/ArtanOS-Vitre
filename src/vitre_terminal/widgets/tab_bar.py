@@ -7,11 +7,12 @@ and seamless window dragging through empty tab bar space.
 
 from typing import Optional, List
 from PySide6.QtWidgets import (
-    QWidget, QHBoxLayout, QPushButton, QLabel, QMenu,
+    QWidget, QPushButton, QMenu,
     QFrame, QSizePolicy, QApplication, QScrollArea
 )
-from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent
-from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEvent
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText, VitreButton, Colors
+from PySide6.QtCore import Qt, Signal, QSize, QPoint, QObject, QEvent, QRectF, QPointF
+from PySide6.QtGui import QColor, QPainter, QBrush, QPen, QFont, QIcon, QMouseEvent, QPainterPath
 
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.menu import VitreMenu
@@ -20,7 +21,7 @@ from src.vitre_shell.core.i18n import _
 
 
 class TabItemWidget(QFrame):
-    """A single tab pill containing an icon, title, and close button."""
+    """A single acrylic tab pill containing an icon, title, and close button matching Vitre Files styling."""
     clicked = Signal()
     close_requested = Signal()
     context_menu_requested = Signal(QPoint)
@@ -31,41 +32,42 @@ class TabItemWidget(QFrame):
         self.tab_id = tab_id
         self._title = title
         self.is_active = False
+        self._is_hovered = False
         self._drag_start_pos: Optional[QPoint] = None
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedHeight(34)
-        self.setMinimumWidth(140)
-        self.setMaximumWidth(220)
+        self.setMinimumWidth(170)
+        self.setMaximumWidth(280)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
         self._init_ui()
         self.update_style()
 
     def _init_ui(self):
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 2, 6, 2)
-        layout.setSpacing(6)
+        layout = VitreLayout.horizontal(parent=self, spacing=6, margins=(10, 0, 8, 0))
 
         # Tab Icon (Vector Terminal icon with fallback to emoji)
-        self.icon_lbl = QLabel()
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#38bdf8", 13))
-        self.icon_lbl.setFixedSize(14, 14)
+        self.icon_lbl = VitreLabel(parent=self)
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#38bdf8", 14))
+        self.icon_lbl.setFixedSize(15, 15)
         self.icon_lbl.setScaledContents(True)
         self.icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self.icon_lbl)
 
         # Tab Title
-        self.title_lbl = QLabel(self._title)
+        self.title_lbl = VitreText(self._title, size=12, weight="medium", parent=self)
         self.title_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.title_lbl.setStyleSheet("""
-            font-family: 'Inter', 'Segoe UI', -apple-system, sans-serif;
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 500;
+            background: transparent;
         """)
         layout.addWidget(self.title_lbl, 1)
 
         # Close Button (✕)
-        self.close_btn = QPushButton()
+        self.close_btn = VitreButton(parent=self, variant="ghost")
         self.close_btn.setFixedSize(18, 18)
         self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#94a3b8", 10))
         self.close_btn.setIconSize(QSize(10, 10))
@@ -78,7 +80,7 @@ class TabItemWidget(QFrame):
                 padding: 0px;
             }
             QPushButton:hover {
-                background: rgba(239, 68, 68, 0.4);
+                background: rgba(239, 68, 68, 0.45);
             }
         """)
         self.close_btn.clicked.connect(self.close_requested.emit)
@@ -86,8 +88,7 @@ class TabItemWidget(QFrame):
 
     def set_title(self, title: str):
         self._title = title
-        # Truncate title if too long
-        display_text = title if len(title) <= 22 else title[:20] + "..."
+        display_text = title if len(title) <= 28 else title[:26] + "..."
         self.title_lbl.setText(display_text)
         self.setToolTip(title)
 
@@ -99,65 +100,19 @@ class TabItemWidget(QFrame):
         self.is_active = active
         self.update_style()
 
-    def update_style(self):
-        if self.is_active:
-            self.setStyleSheet("""
-                TabItemWidget {
-                    background: rgba(30, 41, 59, 0.65);
-                    border: 1px solid rgba(56, 189, 248, 0.4);
-                    border-bottom: 2px solid #38bdf8;
-                    border-top-left-radius: 6px;
-                    border-top-right-radius: 6px;
-                    border-bottom-left-radius: 0px;
-                    border-bottom-right-radius: 0px;
-                }
-            """)
-            self.title_lbl.setStyleSheet("color: #f8fafc; font-weight: 600; font-size: 11px;")
-            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#38bdf8", 13))
-        else:
-            self.setStyleSheet("""
-                TabItemWidget {
-                    background: rgba(15, 23, 42, 0.35);
-                    border: 1px solid rgba(255, 255, 255, 0.05);
-                    border-bottom: 1px solid rgba(56, 189, 248, 0.2);
-                    border-top-left-radius: 6px;
-                    border-top-right-radius: 6px;
-                    border-bottom-left-radius: 0px;
-                    border-bottom-right-radius: 0px;
-                }
-                TabItemWidget:hover {
-                    background: rgba(30, 41, 59, 0.50);
-                    border-color: rgba(56, 189, 248, 0.25);
-                }
-            """)
-            self.title_lbl.setStyleSheet("color: #94a3b8; font-weight: 500; font-size: 11px;")
-            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#94a3b8", 13))
+    def enterEvent(self, event):
+        self._is_hovered = True
+        self.update()
+        super().enterEvent(event)
 
-    def _get_window_handler(self):
-        curr = self.parentWidget()
-        while curr:
-            if hasattr(curr, "_window_handler") and curr._window_handler:
-                return curr._window_handler
-            if hasattr(curr, "header_bar") and curr.header_bar:
-                return curr.header_bar
-            if hasattr(curr, "titlebar") and curr.titlebar:
-                return curr.titlebar
-            curr = curr.parentWidget()
-        top_win = self.window()
-        return getattr(top_win, "header_bar", None) or getattr(top_win, "titlebar", None)
+    def leaveEvent(self, event):
+        self._is_hovered = False
+        self.update()
+        super().leaveEvent(event)
 
     def mousePressEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
-            self._drag_start_pos = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self.clicked.emit()
-            wh = self._get_window_handler()
-            if wh:
-                if hasattr(wh, "handle_titlebar_mouse_press"):
-                    wh.handle_titlebar_mouse_press(event)
-                elif hasattr(wh, "mousePressEvent"):
-                    wh.mousePressEvent(event)
-            elif hasattr(self.window(), "start_window_drag"):
-                self.window().start_window_drag(event)
             event.accept()
         elif event.button() == Qt.MouseButton.MiddleButton:
             self.close_requested.emit()
@@ -166,27 +121,73 @@ class TabItemWidget(QFrame):
             gp = event.globalPosition().toPoint() if hasattr(event, "globalPosition") else event.globalPos()
             self.context_menu_requested.emit(gp)
             event.accept()
+        else:
+            super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent):
-        if event.buttons() & Qt.MouseButton.LeftButton:
-            wh = self._get_window_handler()
-            if wh and hasattr(wh, "handle_titlebar_mouse_move"):
-                wh.handle_titlebar_mouse_move(event)
-                event.accept()
-                return
-            elif hasattr(self.window(), "start_window_drag"):
-                self.window().start_window_drag(event)
-                event.accept()
-                return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
-        wh = self._get_window_handler()
-        if wh and hasattr(wh, "handle_titlebar_mouse_release"):
-            wh.handle_titlebar_mouse_release(event)
-            event.accept()
-            return
         super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        w = float(self.width())
+        h = float(self.height())
+        rect = QRectF(0.5, 0.5, w - 1.0, h - 1.0)
+        radius = 8.0
+
+        accent = "#38bdf8"
+        accent_q = Colors.to_qcolor(accent)
+        is_hovered = getattr(self, "_is_hovered", False)
+
+        if self.is_active:
+            bg = QColor(255, 255, 255, 38)
+            border = Colors.to_qcolor(accent, 0.55)
+        elif is_hovered:
+            bg = QColor(255, 255, 255, 24)
+            border = QColor(255, 255, 255, 38)
+        else:
+            bg = QColor(255, 255, 255, 12)
+            border = QColor(255, 255, 255, 22)
+
+        path = QPainterPath()
+        path.addRoundedRect(rect, radius, radius)
+        painter.fillPath(path, QBrush(bg))
+        painter.setPen(QPen(border, 1.0))
+        painter.drawPath(path)
+
+        if self.is_active:
+            accent_pen = QPen(accent_q, 2.5)
+            accent_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(accent_pen)
+            line_y = h - 2.0
+            painter.drawLine(QPointF(10.0, line_y), QPointF(w - 10.0, line_y))
+
+    def update_style(self):
+        if self.is_active:
+            self.setStyleSheet("""
+                TabItemWidget {
+                    background: transparent;
+                    border: none;
+                }
+            """)
+            self.title_lbl.setStyleSheet("color: #ffffff; font-weight: 600; font-size: 12px; background: transparent;")
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#38bdf8", 14))
+            self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#cbd5e1", 10))
+        else:
+            self.setStyleSheet("""
+                TabItemWidget {
+                    background: transparent;
+                    border: none;
+                }
+            """)
+            self.title_lbl.setStyleSheet("color: #94a3b8; font-weight: 500; font-size: 12px; background: transparent;")
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("terminal", "#94a3b8", 14))
+            self.close_btn.setIcon(SvgIconHelper.icon("window_close", "#64748b", 10))
+        self.update()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -295,9 +296,7 @@ class VitreTabBar(QWidget):
         """)
 
     def _init_ui(self):
-        self.main_layout = QHBoxLayout(self)
-        self.main_layout.setContentsMargins(4, 0, 4, 0)
-        self.main_layout.setSpacing(4)
+        self.main_layout = VitreLayout.horizontal(parent=self, spacing=4, margins=(4, 0, 4, 0))
 
         # 1. Scroll Area for horizontal scrolling when many tabs are open
         self.scroll_area = QScrollArea(self)
@@ -316,12 +315,10 @@ class VitreTabBar(QWidget):
 
         # Container inside Scroll Area
         self.tabs_container = _TabsScrollContainer(self, self.scroll_area)
-        self.tabs_layout = QHBoxLayout(self.tabs_container)
-        self.tabs_layout.setContentsMargins(0, 0, 0, 0)
-        self.tabs_layout.setSpacing(4)
+        self.tabs_layout = VitreLayout.horizontal(parent=self.tabs_container, spacing=4, margins=0)
 
         # '+' New Tab Button
-        self.new_tab_btn = QPushButton(self.tabs_container)
+        self.new_tab_btn = VitreButton(parent=self.tabs_container, variant="ghost")
         self.new_tab_btn.setFixedSize(28, 28)
         self.new_tab_btn.setIcon(SvgIconHelper.icon("plus", "#ffffff", 12))
         self.new_tab_btn.setIconSize(QSize(12, 12))
@@ -353,7 +350,7 @@ class VitreTabBar(QWidget):
         self.split_v_btn = None
 
         # Search Button (Helper)
-        self.search_btn = QPushButton(self)
+        self.search_btn = VitreButton(parent=self, variant="ghost")
         self.search_btn.setFixedSize(28, 28)
         self.search_btn.setIcon(SvgIconHelper.icon("search", "#ffffff", 13))
         self.search_btn.setIconSize(QSize(13, 13))
@@ -363,7 +360,7 @@ class VitreTabBar(QWidget):
         self.main_layout.addWidget(self.search_btn, 0, Qt.AlignVCenter)
 
         # Quick Commands Button (Helper)
-        self.quick_cmd_btn = QPushButton(self)
+        self.quick_cmd_btn = VitreButton(parent=self, variant="ghost")
         self.quick_cmd_btn.setFixedSize(28, 28)
         self.quick_cmd_btn.setIcon(SvgIconHelper.icon("zap", "#ffffff", 13))
         self.quick_cmd_btn.setIconSize(QSize(13, 13))
@@ -373,7 +370,7 @@ class VitreTabBar(QWidget):
         self.main_layout.addWidget(self.quick_cmd_btn, 0, Qt.AlignVCenter)
 
         # Settings Button (Helper ⚙️)
-        self.settings_btn = QPushButton(self)
+        self.settings_btn = VitreButton(parent=self, variant="ghost")
         self.settings_btn.setFixedSize(28, 28)
         self.settings_btn.setIcon(SvgIconHelper.icon("settings", "#ffffff", 14))
         self.settings_btn.setIconSize(QSize(14, 14))

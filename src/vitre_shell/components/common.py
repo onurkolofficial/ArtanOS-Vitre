@@ -170,13 +170,19 @@ def paint_frosted_glass(widget: QWidget, painter: QPainter, radius: float = 8.0)
                     painter.drawPixmap(ix * noise_pm.width(), iy * noise_pm.height(), noise_pm)
             painter.setCompositionMode(old_op)
 
-    # 3. Paint semi-transparent glass surface tint (always drawn, higher alpha when blur off)
-    theme = getattr(widget, "theme", None)
-    if blur_on:
-        surf_color = theme.surface if theme else "rgba(18, 18, 18, 0.55)"
+    # 3. Resolve active design tokens from modern Vitre UI Theme Engine
+    from src.vitre_ui import VitreTheme, VitrePalette
+    raw_theme = getattr(widget, "theme", None)
+    if isinstance(raw_theme, VitrePalette):
+        pal = raw_theme
+    elif raw_theme is not None and hasattr(raw_theme, "mode"):
+        pal = VitreTheme.palette(mode=getattr(raw_theme, "mode"))
     else:
-        surf_color = theme.surface_solid if theme else "#121212"
-    border_color = theme.border if theme else "rgba(255, 255, 255, 0.14)"
+        pal = VitreTheme.current()
+
+    # Surface tint: translucent acrylic glass when blur is on, opaque solid backdrop when blur is off
+    surf_color = pal.bg_surface if blur_on else pal.bg_surface_solid
+    border_color = pal.border
     painter.fillPath(path, QBrush(_rgba_to_qcolor(surf_color, "#121212")))
 
     # 4. Paint 1px highlight border

@@ -2396,6 +2396,6 @@ class Dock(VitreCard):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        paint_frosted_glass(self, painter, radius=self.theme.radius_lg)
+        paint_frosted_glass(self, painter, radius=getattr(self.theme, "radius_lg", 16))
         painter.end()
 

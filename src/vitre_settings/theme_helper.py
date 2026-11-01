@@ -1,19 +1,24 @@
+# -*- coding: utf-8 -*-
 """
 Vitre Settings - Theme Helper & Style Tokens
-Provides centralized, theme-reactive styling tokens for both Light and Dark modes.
+Synchronizes with Vitre UI theme engine (VitreTheme, VitrePalette, Colors).
 """
 
 from typing import Any, Dict
+from src.vitre_ui import VitreTheme, VitrePalette, Colors
 
 
 def get_theme_mode(theme=None) -> str:
-    """Returns 'light' or 'dark' from the theme object, theme string, or global config."""
+    """Returns 'light' or 'dark' from the theme object, theme string, or VitreTheme."""
     if theme:
         if isinstance(theme, str):
             return "light" if "light" in theme.lower() else "dark"
         if hasattr(theme, "mode"):
             val = getattr(theme.mode, "value", str(theme.mode))
             return "light" if "light" in str(val).lower() else "dark"
+    palette = VitreTheme.current()
+    if hasattr(palette, "mode"):
+        return "light" if palette.mode == "light" else "dark"
     try:
         from src.vitre_shell.core.config import config
         return "light" if "light" in str(config.get("theme.mode", "dark")).lower() else "dark"
@@ -23,70 +28,73 @@ def get_theme_mode(theme=None) -> str:
 
 def get_theme_tokens(theme=None) -> Dict[str, Any]:
     """
-    Returns a unified dictionary of styling tokens for the active theme.
+    Returns a unified dictionary of styling tokens for the active theme,
+    bridging VitrePalette to traditional Settings tokens.
     """
     mode = get_theme_mode(theme)
     is_light = (mode == "light")
+    pal = VitreTheme.current()
+    accent = getattr(pal, "accent", "#2563eb" if is_light else "#38bdf8")
 
     if is_light:
         return {
             "mode": "light",
             "is_light": True,
             # Typography
-            "text_main": "#0f172a",
-            "text_secondary": "#475569",
-            "text_muted": "#64748b",
+            "text_main": getattr(pal, "text_primary", "#0f172a"),
+            "text_secondary": getattr(pal, "text_secondary", "#475569"),
+            "text_muted": getattr(pal, "text_muted", "#64748b"),
             "text_bright": "#000000",
             # Cards and Containers
-            "card_bg": "rgba(0, 0, 0, 0.025)",
-            "card_border": "rgba(0, 0, 0, 0.08)",
-            "card_hover_bg": "rgba(0, 0, 0, 0.05)",
-            "card_hover_border": "rgba(0, 0, 0, 0.16)",
+            "card_bg": getattr(pal, "bg_card", "rgba(255, 255, 255, 0.70)"),
+            "card_border": getattr(pal, "border", "rgba(0, 0, 0, 0.08)"),
+            "card_hover_bg": getattr(pal, "bg_surface_hover", "rgba(0, 0, 0, 0.05)"),
+            "card_hover_border": getattr(pal, "border_bright", "rgba(0, 0, 0, 0.16)"),
             # Titlebar and Sidebar
             "titlebar_bg": "rgba(0, 0, 0, 0.02)",
-            "sidebar_bg": "rgba(0, 0, 0, 0.04)",
-            "sidebar_btn_fg": "#475569",
+            "sidebar_bg": "rgba(0, 0, 0, 0.03)",
+            "sidebar_btn_fg": getattr(pal, "text_secondary", "#475569"),
             "sidebar_btn_hover": "rgba(0, 0, 0, 0.06)",
-            "sidebar_btn_active_bg": "rgba(0, 0, 0, 0.10)",
-            "sidebar_btn_active_border": "rgba(0, 0, 0, 0.18)",
-            "sidebar_btn_active_fg": "#0f172a",
+            "sidebar_btn_active_bg": "rgba(0, 0, 0, 0.08)",
+            "sidebar_btn_active_border": "rgba(0, 0, 0, 0.14)",
+            "sidebar_btn_active_fg": getattr(pal, "text_primary", "#0f172a"),
             # Rows and List Items
             "row_bg": "transparent",
-            "row_hover_bg": "rgba(0, 0, 0, 0.04)",
-            "row_active_bg": "rgba(59, 130, 246, 0.08)",
-            "row_border": "rgba(0, 0, 0, 0.06)",
+            "row_hover_bg": getattr(pal, "bg_surface_hover", "rgba(0, 0, 0, 0.04)"),
+            "row_active_bg": Colors.rgba(accent, 0.08),
+            "row_border": getattr(pal, "border", "rgba(0, 0, 0, 0.06)"),
             # Banners
-            "banner_bg": "rgba(37, 99, 235, 0.10)",
-            "banner_border": "rgba(59, 130, 246, 0.26)",
-            "banner_text": "#1d4ed8",
-            "banner_subtext": "#475569",
-            "banner_icon_bg": "rgba(37, 99, 235, 0.12)",
-            "banner_icon_fg": "#2563eb",
+            "banner_bg": Colors.rgba(accent, 0.10),
+            "banner_border": Colors.rgba(accent, 0.26),
+            "banner_text": Colors.darken(accent, 15) if hasattr(Colors, "darken") else accent,
+            "banner_subtext": getattr(pal, "text_secondary", "#475569"),
+            "banner_icon_bg": Colors.rgba(accent, 0.12),
+            "banner_icon_fg": accent,
             # Buttons
-            "btn_bg": "rgba(0, 0, 0, 0.04)",
-            "btn_border": "rgba(0, 0, 0, 0.12)",
-            "btn_text": "#0f172a",
-            "btn_hover_bg": "#3b82f6",
-            "btn_hover_border": "#2563eb",
+            "btn_bg": getattr(pal, "bg_surface", "rgba(0, 0, 0, 0.04)"),
+            "btn_border": getattr(pal, "border", "rgba(0, 0, 0, 0.12)"),
+            "btn_text": getattr(pal, "text_primary", "#0f172a"),
+            "btn_hover_bg": accent,
+            "btn_hover_border": accent,
             "btn_hover_text": "#ffffff",
             # Inputs & Controls
-            "input_bg": "rgba(0, 0, 0, 0.03)",
-            "input_border": "rgba(0, 0, 0, 0.12)",
-            "input_text": "#0f172a",
-            "separator": "rgba(0, 0, 0, 0.07)",
+            "input_bg": getattr(pal, "input_bg", "rgba(0, 0, 0, 0.03)"),
+            "input_border": getattr(pal, "input_border", "rgba(0, 0, 0, 0.12)"),
+            "input_text": getattr(pal, "text_primary", "#0f172a"),
+            "separator": getattr(pal, "border", "rgba(0, 0, 0, 0.07)"),
             # Connected / Highlight items
-            "highlight_bg": "rgba(59, 130, 246, 0.08)",
-            "highlight_border": "rgba(59, 130, 246, 0.22)",
+            "highlight_bg": Colors.rgba(accent, 0.08),
+            "highlight_border": Colors.rgba(accent, 0.22),
             # Accent
-            "accent": "#2563eb",
-            "accent_light": "#3b82f6",
-            "danger": "#dc2626",
+            "accent": accent,
+            "accent_light": Colors.lighten(accent, 15) if hasattr(Colors, "lighten") else accent,
+            "danger": getattr(pal, "danger", "#dc2626"),
             "danger_bg": "rgba(220, 38, 38, 0.10)",
             "danger_border": "rgba(220, 38, 38, 0.25)",
-            "success": "#16a34a",
+            "success": getattr(pal, "success", "#16a34a"),
             "success_bg": "rgba(22, 163, 74, 0.12)",
             "success_border": "rgba(22, 163, 74, 0.28)",
-            "warning": "#d97706",
+            "warning": getattr(pal, "warning", "#d97706"),
             "warning_bg": "rgba(217, 119, 6, 0.12)",
             "warning_border": "rgba(217, 119, 6, 0.28)",
         }
@@ -95,69 +103,67 @@ def get_theme_tokens(theme=None) -> Dict[str, Any]:
             "mode": "dark",
             "is_light": False,
             # Typography
-            "text_main": "#ffffff",
-            "text_secondary": "#94a3b8",
-            "text_muted": "#64748b",
+            "text_main": getattr(pal, "text_primary", "#ffffff"),
+            "text_secondary": getattr(pal, "text_secondary", "#94a3b8"),
+            "text_muted": getattr(pal, "text_muted", "#64748b"),
             "text_bright": "#ffffff",
             # Cards and Containers
-            "card_bg": "rgba(255, 255, 255, 0.035)",
-            "card_border": "rgba(255, 255, 255, 0.10)",
-            "card_hover_bg": "rgba(255, 255, 255, 0.07)",
-            "card_hover_border": "rgba(255, 255, 255, 0.24)",
+            "card_bg": getattr(pal, "bg_card", "rgba(255, 255, 255, 0.04)"),
+            "card_border": getattr(pal, "border", "rgba(255, 255, 255, 0.08)"),
+            "card_hover_bg": getattr(pal, "bg_surface_hover", "rgba(255, 255, 255, 0.08)"),
+            "card_hover_border": getattr(pal, "border_bright", "rgba(255, 255, 255, 0.18)"),
             # Titlebar and Sidebar
-            "titlebar_bg": "rgba(255, 255, 255, 0.02)",
-            "sidebar_bg": "rgba(0, 0, 0, 0.22)",
-            "sidebar_btn_fg": "#94a3b8",
+            "titlebar_bg": "transparent",
+            "sidebar_bg": "rgba(0, 0, 0, 0.15)",
+            "sidebar_btn_fg": getattr(pal, "text_secondary", "#94a3b8"),
             "sidebar_btn_hover": "rgba(255, 255, 255, 0.08)",
-            "sidebar_btn_active_bg": "rgba(255, 255, 255, 0.14)",
-            "sidebar_btn_active_border": "rgba(255, 255, 255, 0.24)",
+            "sidebar_btn_active_bg": "rgba(255, 255, 255, 0.10)",
+            "sidebar_btn_active_border": Colors.rgba(accent, 0.40),
             "sidebar_btn_active_fg": "#ffffff",
             # Rows and List Items
             "row_bg": "transparent",
-            "row_hover_bg": "rgba(255, 255, 255, 0.04)",
-            "row_active_bg": "rgba(59, 130, 246, 0.12)",
-            "row_border": "rgba(255, 255, 255, 0.08)",
+            "row_hover_bg": getattr(pal, "bg_surface_hover", "rgba(255, 255, 255, 0.05)"),
+            "row_active_bg": Colors.rgba(accent, 0.12),
+            "row_border": getattr(pal, "border", "rgba(255, 255, 255, 0.05)"),
             # Banners
-            "banner_bg": "rgba(37, 99, 235, 0.20)",
-            "banner_border": "rgba(59, 130, 246, 0.32)",
+            "banner_bg": "rgba(255, 255, 255, 0.05)",
+            "banner_border": Colors.rgba(accent, 0.35),
             "banner_text": "#ffffff",
-            "banner_subtext": "#cbd5e1",
-            "banner_icon_bg": "rgba(255, 255, 255, 0.10)",
-            "banner_icon_fg": "#ffffff",
+            "banner_subtext": getattr(pal, "text_secondary", "#94a3b8"),
+            "banner_icon_bg": Colors.rgba(accent, 0.18),
+            "banner_icon_fg": accent,
             # Buttons
-            "btn_bg": "rgba(255, 255, 255, 0.06)",
-            "btn_border": "rgba(255, 255, 255, 0.12)",
+            "btn_bg": getattr(pal, "bg_surface", "rgba(255, 255, 255, 0.06)"),
+            "btn_border": getattr(pal, "border", "rgba(255, 255, 255, 0.12)"),
             "btn_text": "#ffffff",
-            "btn_hover_bg": "#3b82f6",
-            "btn_hover_border": "#3b82f6",
+            "btn_hover_bg": "rgba(255, 255, 255, 0.15)",
+            "btn_hover_border": Colors.rgba(accent, 0.45),
             "btn_hover_text": "#ffffff",
             # Inputs & Controls
-            "input_bg": "rgba(255, 255, 255, 0.04)",
-            "input_border": "rgba(255, 255, 255, 0.12)",
+            "input_bg": getattr(pal, "input_bg", "rgba(0, 0, 0, 0.25)"),
+            "input_border": getattr(pal, "input_border", "rgba(255, 255, 255, 0.12)"),
             "input_text": "#ffffff",
-            "separator": "rgba(255, 255, 255, 0.08)",
+            "separator": getattr(pal, "border", "rgba(255, 255, 255, 0.08)"),
             # Connected / Highlight items
-            "highlight_bg": "rgba(59, 130, 246, 0.12)",
-            "highlight_border": "rgba(59, 130, 246, 0.35)",
+            "highlight_bg": Colors.rgba(accent, 0.14),
+            "highlight_border": Colors.rgba(accent, 0.45),
             # Accent
-            "accent": "#3b82f6",
-            "accent_light": "#60a5fa",
-            "danger": "#f87171",
+            "accent": accent,
+            "accent_light": Colors.lighten(accent, 15) if hasattr(Colors, "lighten") else accent,
+            "danger": getattr(pal, "danger", "#ef4444"),
             "danger_bg": "rgba(239, 68, 68, 0.15)",
             "danger_border": "rgba(239, 68, 68, 0.35)",
-            "success": "#34d399",
-            "success_bg": "rgba(16, 185, 129, 0.18)",
-            "success_border": "rgba(16, 185, 129, 0.35)",
-            "warning": "#fbbf24",
-            "warning_bg": "rgba(245, 158, 11, 0.18)",
+            "success": getattr(pal, "success", "#22c55e"),
+            "success_bg": "rgba(34, 197, 94, 0.15)",
+            "success_border": "rgba(34, 197, 94, 0.35)",
+            "warning": getattr(pal, "warning", "#f59e0b"),
+            "warning_bg": "rgba(245, 158, 11, 0.15)",
             "warning_border": "rgba(245, 158, 11, 0.35)",
         }
 
 
 def format_btn_text(text: str) -> str:
-    """Escapes '&' so Qt QPushButton displays literal '&' without creating shortcut underlines."""
+    """Helper to clean button label text."""
     if not text:
         return ""
-    if "&&" in text:
-        return text
-    return text.replace("&", "&&")
+    return str(text).strip()

@@ -168,10 +168,16 @@ static void view_handle_unmap(struct wl_listener *listener, void *data) {
 		view_ssd_destroy(view);
 	}
 	view->mapped = false;
+	view->anim.armed = false;
+	view->anim.type = ARVIT_ANIM_NONE;
+	view->scene_buffer = NULL;
 	wlr_log(WLR_DEBUG, "Arvit: view unmapped");
+	if (view->server->grabbed_view == view) {
+		view->server->grabbed_view = NULL;
+		view->server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
+	}
 	if (view->server->focused_view == view) {
 		view->server->focused_view = NULL;
-		view_activate(view, false);
 		focus_topmost(view->server);
 	}
 }
@@ -191,6 +197,11 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 		view->server->overlay_saved_focus = NULL;
 	}
 	view->anim.armed = false;
+	view->anim.type = ARVIT_ANIM_NONE;
+	view->scene_buffer = NULL;
+	if (view->ssd.enabled) {
+		view_ssd_destroy(view);
+	}
 	wl_list_remove(&view->commit.link);
 	wl_list_remove(&view->map.link);
 	wl_list_remove(&view->unmap.link);
@@ -200,9 +211,11 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&view->request_maximize.link);
 	wl_list_remove(&view->request_fullscreen.link);
 	wl_list_remove(&view->request_minimize.link);
+	wl_list_remove(&view->set_title.link);
 	move_unbind_view(view->server, view);
 	if (view->tree) {
 		wlr_scene_node_destroy(&view->tree->node);
+		view->tree = NULL;
 	}
 	wl_list_remove(&view->link);
 	struct arvit_server *server = view->server;
@@ -549,9 +562,11 @@ static void xwayland_handle_destroy(struct wl_listener *listener,
 	}
 	wl_list_remove(&view->destroy.link);
 	wl_list_remove(&view->xwayland_configure.link);
+	wl_list_remove(&view->request_fullscreen.link);
 	wl_list_remove(&view->xwayland_minimize.link);
 	if (view->tree) {
 		wlr_scene_node_destroy(&view->tree->node);
+		view->tree = NULL;
 	}
 	wl_list_remove(&view->link);
 	struct arvit_server *server = view->server;

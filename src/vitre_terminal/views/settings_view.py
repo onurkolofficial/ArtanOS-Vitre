@@ -15,8 +15,10 @@ import os
 from typing import Optional, Dict, Any, List
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, QFrame,
-    QGridLayout, QSizePolicy
+    QWidget, QScrollArea, QFrame, QSizePolicy
+)
+from src.vitre_ui import (
+    VitreLayout, VitreLabel, VitreText
 )
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
 
@@ -61,17 +63,13 @@ class TerminalSettingsView(QWidget):
         self.apply_palette(palette)
 
     def _init_ui(self):
-        root_layout = QVBoxLayout(self)
-        root_layout.setContentsMargins(16, 12, 16, 16)
-        root_layout.setSpacing(10)
+        root_layout = VitreLayout.vertical(parent=self, spacing=10, margins=(16, 12, 16, 16))
 
         # ---------------------------------------------------------------------
         # 1. Top Navigation Bar (Back Button + Title + Reset Button)
         # ---------------------------------------------------------------------
         self.header_bar = QWidget(self)
-        header_layout = QHBoxLayout(self.header_bar)
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(12)
+        header_layout = VitreLayout.horizontal(parent=self.header_bar, spacing=12, margins=0)
 
         self.btn_back = VitreButton(self.header_bar, variant="secondary", size="sm")
         self.btn_back.setText(_("Terminal'e Dön"))
@@ -81,7 +79,7 @@ class TerminalSettingsView(QWidget):
         self.btn_back.clicked.connect(self.back_requested.emit)
         header_layout.addWidget(self.btn_back)
 
-        self.lbl_header_title = QLabel(_("Terminal Ayarları"), self.header_bar)
+        self.lbl_header_title = VitreText(_("Terminal Ayarları"), size=14, weight="semibold", parent=self.header_bar)
         self.lbl_header_title.setFont(QFont("Inter", 14, QFont.Weight.DemiBold))
         header_layout.addWidget(self.lbl_header_title)
         header_layout.addStretch(1)
@@ -110,9 +108,7 @@ class TerminalSettingsView(QWidget):
         self.scroll_content = QWidget()
         self.scroll_content.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll_content.setStyleSheet("background: transparent;")
-        content_layout = QVBoxLayout(self.scroll_content)
-        content_layout.setContentsMargins(0, 4, 0, 8)
-        content_layout.setSpacing(14)
+        content_layout = VitreLayout.vertical(parent=self.scroll_content, spacing=14, margins=(0, 4, 0, 8))
 
         # ---------------------------------------------------------------------
         # Card 1: Appearance & Color Themes
@@ -144,9 +140,7 @@ class TerminalSettingsView(QWidget):
 
         # Opacity slider
         self.opacity_container = QWidget(self.card_theme)
-        op_layout = QHBoxLayout(self.opacity_container)
-        op_layout.setContentsMargins(0, 0, 0, 0)
-        op_layout.setSpacing(8)
+        op_layout = VitreLayout.horizontal(parent=self.opacity_container, spacing=8, margins=0)
 
         self.opacity_slider = VitreSlider(Qt.Horizontal, parent=self.opacity_container)
         self.opacity_slider.setRange(20, 100)
@@ -154,7 +148,7 @@ class TerminalSettingsView(QWidget):
         self.opacity_slider.setValue(cur_opacity)
         self.opacity_slider.setFixedWidth(140)
 
-        self.lbl_opacity_val = QLabel(f"%{cur_opacity}", self.opacity_container)
+        self.lbl_opacity_val = VitreText(f"%{cur_opacity}", size=10, parent=self.opacity_container)
         self.lbl_opacity_val.setFont(QFont("JetBrains Mono", 10))
         self.lbl_opacity_val.setFixedWidth(40)
         self.lbl_opacity_val.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
@@ -469,40 +463,36 @@ class TerminalSettingsView(QWidget):
         self.card_about = VitreCard(self.scroll_content, radius=12.0)
         about_card_lay = VitreCard.card_layout(self.card_about, margin=16, spacing=10)
 
-        app_header_row = QHBoxLayout()
-        app_header_row.setSpacing(14)
+        app_header_row = VitreLayout.horizontal(spacing=14, margins=0)
 
-        self.lbl_app_icon = QLabel(self.card_about)
+        self.lbl_app_icon = VitreLabel(parent=self.card_about)
         self.lbl_app_icon.setFixedSize(48, 48)
         self.lbl_app_icon.setAlignment(Qt.AlignCenter)
         app_header_row.addWidget(self.lbl_app_icon)
 
-        app_title_col = QVBoxLayout()
-        app_title_col.setSpacing(2)
-        self.lbl_app_name = QLabel(_("Terminal"), self.card_about)
-        self.lbl_app_name.setFont(QFont("Inter", 14, QFont.Weight.Bold))
+        app_title_col = VitreLayout.vertical(spacing=2, margins=0)
+        self.lbl_app_name = VitreText(_("Terminal"), size=14, weight="bold", parent=self.card_about)
         app_title_col.addWidget(self.lbl_app_name)
 
-        self.lbl_app_version = QLabel(f"v{APP_VERSION} · Vitre Native Terminal", self.card_about)
-        self.lbl_app_version.setFont(QFont("Inter", 9))
+        self.lbl_app_version = VitreText(f"v{APP_VERSION} · Vitre Native Terminal", size=9, color="#94a3b8", parent=self.card_about)
         app_title_col.addWidget(self.lbl_app_version)
         app_header_row.addLayout(app_title_col)
         app_header_row.addStretch(1)
 
         about_card_lay.addLayout(app_header_row)
 
-        self.lbl_about_desc = QLabel(
+        self.lbl_about_desc = VitreLabel(
             _("Artan Linux Vitre için donanım ivmeli, VT100/ANSI tam uyumlu, çoklu sekme "
               "ve zengin tema desteğine sahip modern akrilik komut satırı terminali."),
-            self.card_about
+            parent=self.card_about
         )
         self.lbl_about_desc.setWordWrap(True)
         about_card_lay.addWidget(self.lbl_about_desc)
 
-        self.lbl_about_dev = QLabel("Geliştirici: ArtanOS Team", self.card_about)
+        self.lbl_about_dev = VitreLabel("Geliştirici: ArtanOS Team", parent=self.card_about)
         about_card_lay.addWidget(self.lbl_about_dev)
 
-        self.lbl_about_license = QLabel("Lisans: GNU General Public License v3.0 (GPL-3.0)", self.card_about)
+        self.lbl_about_license = VitreLabel("Lisans: GNU General Public License v3.0 (GPL-3.0)", parent=self.card_about)
         about_card_lay.addWidget(self.lbl_about_license)
 
         content_layout.addWidget(self.card_about)

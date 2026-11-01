@@ -359,14 +359,6 @@ class VitreButton(QPushButton, VitreElementMixin):
         if not is_enabled:
             bg_color = QColor(255, 255, 255, 8) if is_dark else QColor(0, 0, 0, 8)
             border_color = QColor(255, 255, 255, 12) if is_dark else QColor(0, 0, 0, 12)
-        elif is_checked:
-            if self._pressed:
-                bg_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 75 if is_dark else 60)
-            elif self._hovered:
-                bg_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 60 if is_dark else 45)
-            else:
-                bg_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 45 if is_dark else 35)
-            border_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 120 if is_dark else 90)
         elif var == "primary":
             if self._pressed:
                 bg_color = accent_q.darker(120)
@@ -375,6 +367,14 @@ class VitreButton(QPushButton, VitreElementMixin):
             else:
                 bg_color = accent_q
             border_color = QColor(255, 255, 255, 45)
+        elif is_checked:
+            if self._pressed:
+                bg_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 75 if is_dark else 60)
+            elif self._hovered:
+                bg_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 60 if is_dark else 45)
+            else:
+                bg_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 45 if is_dark else 35)
+            border_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 120 if is_dark else 90)
         elif var == "accent":
             if self._pressed:
                 bg_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 55 if is_dark else 45)

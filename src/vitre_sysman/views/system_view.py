@@ -8,9 +8,9 @@ Processor (CPU), Memory (RAM), Graphics Driver (GPU), and Storage (Disk).
 from typing import Dict, Any, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-    QScrollArea
+    QWidget, QScrollArea
 )
+from src.vitre_ui import VitreLayout, VitreLabel, VitreText
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
 
@@ -41,9 +41,7 @@ class SystemPerformanceView(QWidget):
         self.update_theme(self.theme)
 
     def _init_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
+        root = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
         # Responsive Scroll Area
         self.scroll = QScrollArea(self)
@@ -60,9 +58,7 @@ class SystemPerformanceView(QWidget):
         self.container.setAttribute(Qt.WA_TranslucentBackground, True)
         self.container.setStyleSheet("QWidget#sysmanContainer { background: transparent; }")
 
-        grid = QGridLayout(self.container)
-        grid.setContentsMargins(18, 16, 18, 18)
-        grid.setSpacing(14)
+        grid = VitreLayout.grid(parent=self.container, spacing=14, margins=(18, 16, 18, 18))
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
 
@@ -108,37 +104,30 @@ class SystemPerformanceView(QWidget):
     def _create_metric_card(self, title: str, icon_name: str, accent: str, subtext: str):
         card = VitreCard(parent=self.container, radius=12.0)
         card.setObjectName("metricCard")
-        l = QVBoxLayout(card)
-        l.setContentsMargins(16, 14, 16, 14)
-        l.setSpacing(10)
+        l = VitreLayout.vertical(parent=card, spacing=10, margins=(16, 14, 16, 14))
 
         # Header Row: [Icon] [Title + Subtext] [Stretch] [Big Percent]
-        head_row = QHBoxLayout()
-        head_row.setSpacing(10)
+        head_row = VitreLayout.horizontal(spacing=10, margins=0)
 
-        ic_lbl = QLabel(card)
+        ic_lbl = VitreLabel(parent=card)
         ic_lbl.setFixedSize(24, 24)
         ic_lbl.setPixmap(SvgIconHelper.pixmap(icon_name, accent, 20))
         head_row.addWidget(ic_lbl)
 
-        title_box = QVBoxLayout()
-        title_box.setSpacing(1)
-        t_lbl = QLabel(title, card)
+        title_box = VitreLayout.vertical(spacing=1, margins=0)
+        t_lbl = VitreText(title, size=12, weight="bold", parent=card)
         t_lbl.setObjectName("cardTitle")
-        t_lbl.setFont(QFont("Inter", 12, QFont.Bold))
         title_box.addWidget(t_lbl)
 
-        sub_lbl = QLabel(subtext, card)
+        sub_lbl = VitreLabel(subtext, parent=card)
         sub_lbl.setObjectName("cardSubtext")
         title_box.addWidget(sub_lbl)
         head_row.addLayout(title_box)
 
         head_row.addStretch(1)
 
-        big_val = QLabel("0.0%", card)
+        big_val = VitreText("0.0%", size=18, weight="bold", color=accent, parent=card)
         big_val.setObjectName("bigMetricVal")
-        big_val.setFont(QFont("Inter", 18, QFont.Bold))
-        big_val.setStyleSheet(f"color: {accent};")
         head_row.addWidget(big_val)
 
         l.addLayout(head_row)
@@ -148,20 +137,19 @@ class SystemPerformanceView(QWidget):
         l.addWidget(graph)
 
         # Bottom Details Grid
-        details_row = QHBoxLayout()
-        details_row.setSpacing(12)
+        details_row = VitreLayout.horizontal(spacing=12, margins=0)
 
-        det_lbl1 = QLabel("", card)
+        det_lbl1 = VitreText("", size=11, color="#94a3b8", parent=card)
         det_lbl1.setObjectName("detLabel")
         details_row.addWidget(det_lbl1)
 
-        det_lbl2 = QLabel("", card)
+        det_lbl2 = VitreText("", size=11, color="#94a3b8", parent=card)
         det_lbl2.setObjectName("detLabel")
         details_row.addWidget(det_lbl2)
 
         details_row.addStretch(1)
 
-        det_lbl3 = QLabel("", card)
+        det_lbl3 = VitreText("", size=11, color="#94a3b8", parent=card)
         det_lbl3.setObjectName("detLabelRight")
         details_row.addWidget(det_lbl3)
 

@@ -395,59 +395,70 @@ class Launcher(QWidget):
 
     def update_theme(self, theme=None):
         """Theme update handler responding to dark/light mode toggles and accent changes."""
-        if theme is not None:
-            self.theme = theme
-
+        if getattr(self, "_in_update_theme", False):
+            return
+        self._in_update_theme = True
         try:
-            mode_str = getattr(self.theme, "mode", "dark") if self.theme else "dark"
-            is_light = (mode_str == "light")
-            VitreTheme.set_mode(ThemeMode.LIGHT if is_light else ThemeMode.DARK)
-        except Exception:
-            mode_str = "dark"
-            is_light = False
+            if theme is not None and not hasattr(theme, "bg_base"):
+                self.theme = theme
 
-        pal = VitreTheme.current()
+            try:
+                mode_str = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+                is_light = (mode_str == "light")
+                target_mode = ThemeMode.LIGHT if is_light else ThemeMode.DARK
+                if VitreTheme.mode != target_mode:
+                    VitreTheme.set_mode(target_mode, sync_config=False)
+            except Exception:
+                mode_str = "dark"
+                is_light = False
 
-        # 1. Update container surface
-        if hasattr(self, "container") and self.container:
-            self.container.theme = self.theme
-            if hasattr(self.container, "apply_palette"):
-                self.container.apply_palette(pal)
-            self.container.update()
+            pal = VitreTheme.current()
 
-        # 2. Update search bar
-        if hasattr(self, "search") and self.search:
-            if hasattr(self.search, "apply_palette"):
-                self.search.apply_palette(pal)
-            self.search.update()
+            # 1. Update container surface
+            if hasattr(self, "container") and self.container:
+                self.container.theme = self.theme
+                if hasattr(self.container, "apply_palette"):
+                    self.container.apply_palette(pal)
+                self.container.update()
 
-        # 3. Update top control pill buttons (icons + text)
-        self._sync_controls()
+            # 2. Update search bar
+            if hasattr(self, "search") and self.search:
+                if hasattr(self.search, "apply_palette"):
+                    self.search.apply_palette(pal)
+                self.search.update()
 
-        # 4. Update footer (user label, role label, footer border, power button icon)
-        user_col = getattr(self.theme, "text", "#0f172a" if is_light else "#ffffff")
-        role_col = getattr(self.theme, "text_secondary", "#475569" if is_light else "#94a3b8")
-        border_col = getattr(self.theme, "border", "rgba(0,0,0,0.08)" if is_light else "rgba(255,255,255,0.08)")
+            # 3. Update top control pill buttons (icons + text)
+            self._sync_controls()
 
-        if hasattr(self, "lbl_user"):
-            self.lbl_user.setStyleSheet(f"color: {user_col}; font-weight: 700; font-size: 13px; background: transparent;")
-        if hasattr(self, "lbl_role"):
-            self.lbl_role.setStyleSheet(f"color: {role_col}; font-size: 11px; background: transparent;")
-        if hasattr(self, "footer"):
-            self.footer.setStyleSheet(f"#launcherFooter {{ background: transparent; border-top: 1px solid {border_col}; }}")
+            # 4. Update footer (user label, role label, footer border, power button icon)
+            user_col = getattr(self.theme, "text", "#0f172a" if is_light else "#ffffff")
+            role_col = getattr(self.theme, "text_secondary", "#475569" if is_light else "#94a3b8")
+            border_col = getattr(self.theme, "border", "rgba(0,0,0,0.08)" if is_light else "rgba(255,255,255,0.08)")
 
-        if hasattr(self, "power_btn"):
-            self.power_btn.variant = "danger_solid"
-            self.power_btn.setIcon(SvgIconHelper.icon("power", "#ffffff", 17))
-            if hasattr(self.power_btn, "apply_palette"):
-                self.power_btn.apply_palette(pal)
-            self.power_btn.style().unpolish(self.power_btn)
-            self.power_btn.style().polish(self.power_btn)
-            self.power_btn.update()
+            if hasattr(self, "lbl_user"):
+                self.lbl_user.setStyleSheet(f"color: {user_col}; font-weight: 700; font-size: 13px; background: transparent;")
+            if hasattr(self, "lbl_role"):
+                self.lbl_role.setStyleSheet(f"color: {role_col}; font-size: 11px; background: transparent;")
+            if hasattr(self, "footer"):
+                self.footer.setStyleSheet(f"#launcherFooter {{ background: transparent; border-top: 1px solid {border_col}; }}")
 
-        # 5. Rebuild app cards with fresh theme
-        self._rebuild()
-        self.update()
+            if hasattr(self, "power_btn"):
+                self.power_btn.variant = "danger_solid"
+                self.power_btn.setIcon(SvgIconHelper.icon("power", "#ffffff", 17))
+                if hasattr(self.power_btn, "apply_palette"):
+                    self.power_btn.apply_palette(pal)
+                self.power_btn.style().unpolish(self.power_btn)
+                self.power_btn.style().polish(self.power_btn)
+                self.power_btn.update()
+
+            # 5. Rebuild app cards with fresh theme
+            if self.isVisible():
+                self._rebuild()
+            else:
+                self._needs_rebuild = True
+            self.update()
+        finally:
+            self._in_update_theme = False
 
     # -- helpers --
     def _icon_px(self) -> int:
@@ -1070,6 +1081,9 @@ class Launcher(QWidget):
     def showEvent(self, event):
         self._search_text = ""
         self.search.clear()
+        if getattr(self, "_needs_rebuild", False):
+            self._needs_rebuild = False
+            self._rebuild()
         self.update_theme()
         self.search.setFocus()
         if self.parentWidget():
