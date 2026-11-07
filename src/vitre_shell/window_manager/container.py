@@ -1676,6 +1676,21 @@ class VitreWindowContainer(QWidget):
         self.hide()
         self.state_changed.emit(self.window_state)
 
+        # Notify window manager to transfer active focus to next visible window or clear
+        try:
+            wm = getattr(self, "_window_manager", None) or (self.parentWidget() and getattr(self.parentWidget(), "window_manager", None))
+            if wm and getattr(wm, "active_window", None) == self:
+                ws_idx = getattr(self, "workspace", getattr(wm, "active_workspace", 0))
+                vis = [w for w in getattr(wm, "containers", []) if getattr(w, "workspace", 0) == ws_idx and w != self and getattr(w, "window_state", None) != WindowState.MINIMIZED and not w.isHidden()]
+                if vis:
+                    wm.activate_window(vis[-1])
+                else:
+                    wm.active_window = None
+                    if hasattr(wm, "active_window_changed"):
+                        wm.active_window_changed.emit(None)
+        except Exception:
+            pass
+
         if should_anim:
             parent = self.parentWidget()
             if parent:

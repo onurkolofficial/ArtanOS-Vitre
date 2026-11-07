@@ -1201,10 +1201,12 @@ class DockAppButton(VitreButton):
         self.setMouseTracking(True)
         self.setAttribute(Qt.WA_Hover, True)
         self.setAcceptDrops(True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
         # True when auto-added for a running app that is NOT pinned.
         self._transient = False
         self._hovered = False
+        self._pressed = False
         self._drag_start_pos = None
         self._dock_owner = parent if (parent is not None and (hasattr(parent, "app_buttons") or hasattr(parent, "reorder_app_button"))) else None
         self._is_dragging = False
@@ -1306,6 +1308,8 @@ class DockAppButton(VitreButton):
 
     def leaveEvent(self, event):
         self._hovered = False
+        self._pressed = False
+        self.clearFocus()
         if hasattr(self, "_show_timer"):
             try:
                 self._show_timer.stop()
@@ -1494,6 +1498,8 @@ class DockAppButton(VitreButton):
         self._is_dragging = False
         self._is_sliding = False
         self._drag_start_pos = None
+        self._pressed = True
+        self.clearFocus()
         # Dismiss any open preview popup immediately when clicking any dock button
         if hasattr(self, "_show_timer"):
             try:
@@ -1576,6 +1582,11 @@ class DockAppButton(VitreButton):
         self._is_sliding = False
         self._is_dragging = False
         self._drag_start_pos = None
+        self._hovered = False
+        self._pressed = False
+        self.clearFocus()
+        if hasattr(self, "_is_active_at_press"):
+            self._is_active_at_press = None
         DockAppButton._active_drag = False
         self._safe_release_mouse()
         if was_sliding:
@@ -1598,12 +1609,18 @@ class DockAppButton(VitreButton):
         super().keyPressEvent(event)
 
     def focusOutEvent(self, event):
+        self._pressed = False
+        self._hovered = False
+        self.clearFocus()
         if getattr(self, "_is_sliding", False):
             self._cancel_slide()
         super().focusOutEvent(event)
 
     def changeEvent(self, event):
         if event.type() in (QEvent.Type.ActivationChange, QEvent.Type.FocusOut):
+            self._pressed = False
+            self._hovered = False
+            self.clearFocus()
             if getattr(self, "_is_sliding", False):
                 self._cancel_slide()
         super().changeEvent(event)
@@ -1667,6 +1684,11 @@ class DockAppButton(VitreButton):
         self._is_sliding = False
         self._is_dragging = False
         self._drag_start_pos = None
+        self._hovered = False
+        self._pressed = False
+        self.clearFocus()
+        if hasattr(self, "_is_active_at_press"):
+            self._is_active_at_press = None
         DockAppButton._active_drag = False
         self._safe_release_mouse()
 
@@ -1690,7 +1712,11 @@ class DockAppButton(VitreButton):
             return
 
         super().mouseReleaseEvent(event)
+        self._pressed = False
+        self._hovered = False
+        self.clearFocus()
         try:
+            self.setDown(False)
             self.update()
         except Exception:
             pass
@@ -1876,32 +1902,39 @@ class DockAppButton(VitreButton):
         event.accept()
 
     def paintEvent(self, event):
-        super().paintEvent(event)
+        # Do not call super().paintEvent(event):
+        # DockAppButton implements its own complete visual presentation (frosted glass surface,
+        # active app window indicator, hover card, pressed feedback, app icon pixmap, and running instance dots).
+        # VitreButton.paintEvent would paint a conflicting ghost card, pressed box, and focus ring underneath.
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
 
-        is_pressed = self.isDown() or getattr(self, "_is_sliding", False)
-        is_hovered = (getattr(self, "_hovered", False) or self.underMouse()) and not getattr(DockAppButton, "_active_drag", False)
+        is_active_drag = getattr(DockAppButton, "_active_drag", False)
+        is_pressed = self.isDown() or getattr(self, "_pressed", False) or getattr(self, "_is_sliding", False)
+        is_hovered = getattr(self, "_hovered", False) and not is_active_drag and not is_pressed
+        is_active = getattr(self, "_is_active", False)
 
         if getattr(self, "_is_sliding", False):
             accent = _rgba_to_qcolor(self.theme.accent, "#3b82f6")
             painter.setPen(QPen(accent, 1.5))
             painter.setBrush(QColor(255, 255, 255, 30))
             painter.drawRoundedRect(self.rect().adjusted(2, 2, -2, -2), 8, 8)
-        elif self._is_active:
-            accent = _rgba_to_qcolor(self.theme.accent, "#3b82f6")
-            if is_hovered:
-                painter.setPen(QPen(accent, 1))
-                accent_fill = QColor(accent)
-                accent_fill.setAlpha(60)
-            else:
-                painter.setPen(Qt.NoPen)
-                accent_fill = QColor(accent)
-                accent_fill.setAlpha(50 if is_pressed else 40)
-            painter.setBrush(QBrush(accent_fill))
-            margin_adj = 4 if is_pressed else 2
-            painter.drawRoundedRect(self.rect().adjusted(margin_adj, margin_adj, -margin_adj, -margin_adj), 7 if is_pressed else 8, 7 if is_pressed else 8)
+        elif is_active:
+            accent = _rgba_to_qcolor(self.theme.accent, "#38bdf8")
+            margin_adj = 3 if is_pressed else 2
+            r = 7 if is_pressed else 8
+
+            # Highlight active (focused) application window
+            border_col = QColor(accent)
+            border_col.setAlpha(160 if is_hovered else 110)
+
+            fill_col = QColor(accent)
+            fill_col.setAlpha(70 if is_hovered else (50 if is_pressed else 42))
+
+            painter.setPen(QPen(border_col, 1))
+            painter.setBrush(QBrush(fill_col))
+            painter.drawRoundedRect(self.rect().adjusted(margin_adj, margin_adj, -margin_adj, -margin_adj), r, r)
         elif is_pressed:
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(255, 255, 255, 25))
@@ -2059,19 +2092,23 @@ class Dock(VitreCard):
                     except Exception:
                         pass
             return
-        aid = app_id.lower()
+        aid = str(app_id).strip().lower()
         for btn_id, btn in list(self.app_buttons.items()):
             if is_widget_valid(btn):
                 try:
-                    bid = btn_id.lower()
-                    match = (bid in aid or aid in bid or
-                             ("terminal" in bid and "terminal" in aid) or
-                             ("files" in bid and "files" in aid) or
-                             ("settings" in bid and "settings" in aid) or
-                             ("store" in bid and "store" in aid) or
-                             ("notepad" in bid and "notepad" in aid) or
-                             ("editor" in bid and "editor" in aid) or
-                             ("calculator" in bid and "calculator" in aid))
+                    match = False
+                    if hasattr(btn, "_matches_app"):
+                        match = btn._matches_app(aid)
+                    if not match:
+                        bid = btn_id.lower()
+                        match = (bid in aid or aid in bid or
+                                 ("terminal" in bid and "terminal" in aid) or
+                                 ("files" in bid and "files" in aid) or
+                                 ("settings" in bid and "settings" in aid) or
+                                 ("store" in bid and "store" in aid) or
+                                 ("notepad" in bid and "notepad" in aid) or
+                                 ("editor" in bid and "editor" in aid) or
+                                 ("calculator" in bid and "calculator" in aid))
                     btn.set_active_app(match)
                 except Exception:
                     pass
@@ -2144,11 +2181,52 @@ class Dock(VitreCard):
     def handle_drag_release(self, dragged_btn):
         if hasattr(self, "drag_coordinator"):
             self.drag_coordinator.finish_drag(self.container, self.dock_layout, dragged_btn)
+        self._clear_all_buttons_hover()
         self._save_dock_order()
 
     def handle_drag_cancel(self, dragged_btn):
         if hasattr(self, "drag_coordinator"):
             self.drag_coordinator.cancel_drag(self.container, self.dock_layout, dragged_btn)
+        self._clear_all_buttons_hover()
+
+    def _clear_all_buttons_hover(self):
+        for btn in list(self.app_buttons.values()):
+            if is_widget_valid(btn):
+                if hasattr(btn, "_hovered"):
+                    btn._hovered = False
+                if hasattr(btn, "_pressed"):
+                    btn._pressed = False
+                if hasattr(btn, "_is_sliding"):
+                    btn._is_sliding = False
+                if hasattr(btn, "_is_dragging"):
+                    btn._is_dragging = False
+                if hasattr(btn, "setDown"):
+                    btn.setDown(False)
+                if hasattr(btn, "clearFocus"):
+                    btn.clearFocus()
+                btn.update()
+        if hasattr(self, "dock_layout") and self.dock_layout is not None:
+            for i in range(self.dock_layout.count()):
+                item = self.dock_layout.itemAt(i)
+                w = item.widget() if item else None
+                if is_widget_valid(w):
+                    if hasattr(w, "_hovered"):
+                        w._hovered = False
+                    if hasattr(w, "_pressed"):
+                        w._pressed = False
+                    if hasattr(w, "_is_sliding"):
+                        w._is_sliding = False
+                    if hasattr(w, "_is_dragging"):
+                        w._is_dragging = False
+                    if hasattr(w, "setDown"):
+                        w.setDown(False)
+                    if hasattr(w, "clearFocus"):
+                        w.clearFocus()
+                    w.update()
+
+    def leaveEvent(self, event):
+        self._clear_all_buttons_hover()
+        super().leaveEvent(event)
 
     def reorder_app_button(self, app_id: str, drop_x: int):
         dragged_btn = self.app_buttons.get(app_id)

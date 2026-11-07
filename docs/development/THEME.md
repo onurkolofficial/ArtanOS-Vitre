@@ -193,3 +193,48 @@ class MyCustomWidget(QFrame):
         painter.setPen(QPen(border, 1.0))
         painter.drawRoundedRect(rect, 8.0, 8.0)
 ```
+
+---
+
+## 6. Centralized UI Constants (`src.vitre_ui.constants`)
+
+All design tokens, sizing metrics, animations, and theme fallback values are centralized under `src/vitre_ui/constants/`:
+
+```
+src/vitre_ui/constants/
+├── __init__.py       # Clean re-export of all constants and tokens
+├── colors.py         # Master color tokens (Accents, Status, Slates, Shell)
+├── typography.py     # Font families, sizes (display to small), weights, scale maps
+├── animations.py     # Durations (instant to splash), delays, timers, easing curves
+└── theme.py          # Radii (XS to XL), spacings, widget metrics, LIGHT_THEME_DEFAULTS & DARK_THEME_DEFAULTS
+```
+
+### Usage Pattern for Theme Helpers & Views
+
+Instead of hardcoding fallback strings in `getattr(pal, "...", "#0f172a")`:
+
+```python
+from src.vitre_ui.constants import LIGHT_THEME_DEFAULTS, DARK_THEME_DEFAULTS
+
+defaults = LIGHT_THEME_DEFAULTS if is_light else DARK_THEME_DEFAULTS
+text_primary = getattr(pal, "text_primary", defaults["text_primary"])
+card_bg = getattr(pal, "bg_card", defaults["bg_card"])
+```
+
+### Direct Access to Constants
+
+```python
+from src.vitre_ui import constants
+
+# Radii and sizing
+radius = constants.RADIUS_MD          # 10px
+dock_btn_sz = constants.DOCK_BUTTON_SIZE  # 42px
+
+# Typography
+title_sz = constants.TYPOGRAPHY_SIZES["title"] # 20px
+font_fam = constants.FONT_FAMILY_DEFAULT       # "Inter"
+
+# Animations
+anim_dur = constants.DURATION_NORMAL  # 130ms
+```
+

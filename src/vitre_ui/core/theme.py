@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from src.vitre_ui.core.colors import Colors
+from src.vitre_ui.constants.theme import RADIUS_SM, RADIUS_MD, RADIUS_LG, RADIUS_XL
 
 
 class ThemeMode(str, Enum):
@@ -81,10 +82,10 @@ class VitrePalette:
     text_warning: str = ""
     text_success: str = ""
     text_info: str = ""
-    radius_sm: int = 6
-    radius_md: int = 10
-    radius_lg: int = 16
-    radius_xl: int = 24
+    radius_sm: int = RADIUS_SM
+    radius_md: int = RADIUS_MD
+    radius_lg: int = RADIUS_LG
+    radius_xl: int = RADIUS_XL
 
     # Shell Semantic Tokens
     shell_panel_bg: str = ""

@@ -193,3 +193,48 @@ class OzelKartWidget(QFrame):
         painter.setPen(QPen(border, 1.0))
         painter.drawRoundedRect(rect, 8.0, 8.0)
 ```
+
+---
+
+## 6. Merkezi UI Sabitleri (`src.vitre_ui.constants`)
+
+Tüm tasarım belirteçleri, boyutlandırma metrikleri, animasyon süreleri ve tema varsayılan değerleri `src/vitre_ui/constants/` klasörü altında merkezileştirilmiştir:
+
+```
+src/vitre_ui/constants/
+├── __init__.py       # Tüm sabitlerin ve belirteçlerin toplu dışa aktarımı
+├── colors.py         # Ana renk belirteçleri (Aksanlar, Durumlar, Nötr Slates, Shell)
+├── typography.py     # Yazı tipi aileleri, boyutlar (display -> small), ağırlıklar, skala sözlükleri
+├── animations.py     # Süreler (instant -> splash), gecikmeler, zamanlayıcılar, yumuşatma eğrileri
+└── theme.py          # Köşe yuvarlama (XS -> XL), boşluklar, bileşen ölçüleri, LIGHT_THEME_DEFAULTS ve DARK_THEME_DEFAULTS
+```
+
+### Tema Yardımcıları ve Görünümlerde Kullanım
+
+`getattr(pal, "...", "#0f172a")` gibi yerel dosyalarda dağınık ve sabit string'ler tanımlamak yerine:
+
+```python
+from src.vitre_ui.constants import LIGHT_THEME_DEFAULTS, DARK_THEME_DEFAULTS
+
+defaults = LIGHT_THEME_DEFAULTS if is_light else DARK_THEME_DEFAULTS
+text_primary = getattr(pal, "text_primary", defaults["text_primary"])
+card_bg = getattr(pal, "bg_card", defaults["bg_card"])
+```
+
+### Sabitlere Doğrudan Erişim
+
+```python
+from src.vitre_ui import constants
+
+# Yarıçap ve bileşen ölçüleri
+radius = constants.RADIUS_MD          # 10px
+dock_btn_sz = constants.DOCK_BUTTON_SIZE  # 42px
+
+# Tipografi
+title_sz = constants.TYPOGRAPHY_SIZES["title"] # 20px
+font_fam = constants.FONT_FAMILY_DEFAULT       # "Inter"
+
+# Animasyonlar
+anim_dur = constants.DURATION_NORMAL  # 130ms
+```
+

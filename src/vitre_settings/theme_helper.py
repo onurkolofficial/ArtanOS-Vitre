@@ -6,6 +6,7 @@ Synchronizes with Vitre UI theme engine (VitreTheme, VitrePalette, Colors).
 
 from typing import Any, Dict
 from src.vitre_ui import VitreTheme, VitrePalette, Colors
+from src.vitre_ui.constants import LIGHT_THEME_DEFAULTS, DARK_THEME_DEFAULTS
 
 
 def get_theme_mode(theme=None) -> str:
@@ -30,135 +31,137 @@ def get_theme_tokens(theme=None) -> Dict[str, Any]:
     """
     Returns a unified dictionary of styling tokens for the active theme,
     bridging VitrePalette to traditional Settings tokens.
+    Uses centralized defaults from src.vitre_ui.constants.
     """
     mode = get_theme_mode(theme)
     is_light = (mode == "light")
     pal = VitreTheme.current()
-    accent = getattr(pal, "accent", "#2563eb" if is_light else "#38bdf8")
+    defaults = LIGHT_THEME_DEFAULTS if is_light else DARK_THEME_DEFAULTS
+    accent = getattr(pal, "accent", defaults["accent"])
 
     if is_light:
         return {
             "mode": "light",
             "is_light": True,
             # Typography
-            "text_main": getattr(pal, "text_primary", "#0f172a"),
-            "text_secondary": getattr(pal, "text_secondary", "#475569"),
-            "text_muted": getattr(pal, "text_muted", "#64748b"),
-            "text_bright": "#000000",
+            "text_main": getattr(pal, "text_primary", defaults["text_primary"]),
+            "text_secondary": getattr(pal, "text_secondary", defaults["text_secondary"]),
+            "text_muted": getattr(pal, "text_muted", defaults["text_muted"]),
+            "text_bright": defaults["text_bright"],
             # Cards and Containers
-            "card_bg": getattr(pal, "bg_card", "rgba(255, 255, 255, 0.70)"),
-            "card_border": getattr(pal, "border", "rgba(0, 0, 0, 0.08)"),
-            "card_hover_bg": getattr(pal, "bg_surface_hover", "rgba(0, 0, 0, 0.05)"),
-            "card_hover_border": getattr(pal, "border_bright", "rgba(0, 0, 0, 0.16)"),
+            "card_bg": getattr(pal, "bg_card", defaults["bg_card"]),
+            "card_border": getattr(pal, "border", defaults["border"]),
+            "card_hover_bg": getattr(pal, "bg_surface_hover", defaults["bg_surface_hover"]),
+            "card_hover_border": getattr(pal, "border_bright", defaults["border_bright"]),
             # Titlebar and Sidebar
-            "titlebar_bg": "rgba(0, 0, 0, 0.02)",
-            "sidebar_bg": "rgba(0, 0, 0, 0.03)",
-            "sidebar_btn_fg": getattr(pal, "text_secondary", "#475569"),
-            "sidebar_btn_hover": "rgba(0, 0, 0, 0.06)",
-            "sidebar_btn_active_bg": "rgba(0, 0, 0, 0.08)",
-            "sidebar_btn_active_border": "rgba(0, 0, 0, 0.14)",
-            "sidebar_btn_active_fg": getattr(pal, "text_primary", "#0f172a"),
+            "titlebar_bg": defaults["titlebar_bg"],
+            "sidebar_bg": defaults["sidebar_bg"],
+            "sidebar_btn_fg": getattr(pal, "text_secondary", defaults["sidebar_btn_fg"]),
+            "sidebar_btn_hover": defaults["sidebar_btn_hover"],
+            "sidebar_btn_active_bg": defaults["sidebar_btn_active_bg"],
+            "sidebar_btn_active_border": defaults["sidebar_btn_active_border"],
+            "sidebar_btn_active_fg": getattr(pal, "text_primary", defaults["sidebar_btn_active_fg"]),
             # Rows and List Items
-            "row_bg": "transparent",
-            "row_hover_bg": getattr(pal, "bg_surface_hover", "rgba(0, 0, 0, 0.04)"),
+            "row_bg": defaults["row_bg"],
+            "row_hover_bg": getattr(pal, "bg_surface_hover", defaults["row_hover_bg"]),
             "row_active_bg": Colors.rgba(accent, 0.08),
-            "row_border": getattr(pal, "border", "rgba(0, 0, 0, 0.06)"),
+            "row_border": getattr(pal, "border", defaults["row_border"]),
             # Banners
             "banner_bg": Colors.rgba(accent, 0.10),
             "banner_border": Colors.rgba(accent, 0.26),
             "banner_text": Colors.darken(accent, 15) if hasattr(Colors, "darken") else accent,
-            "banner_subtext": getattr(pal, "text_secondary", "#475569"),
+            "banner_subtext": getattr(pal, "text_secondary", defaults["text_secondary"]),
             "banner_icon_bg": Colors.rgba(accent, 0.12),
             "banner_icon_fg": accent,
             # Buttons
-            "btn_bg": getattr(pal, "bg_surface", "rgba(0, 0, 0, 0.04)"),
-            "btn_border": getattr(pal, "border", "rgba(0, 0, 0, 0.12)"),
-            "btn_text": getattr(pal, "text_primary", "#0f172a"),
+            "btn_bg": getattr(pal, "bg_surface", defaults["btn_bg"]),
+            "btn_border": getattr(pal, "border", defaults["btn_border"]),
+            "btn_text": getattr(pal, "text_primary", defaults["btn_text"]),
             "btn_hover_bg": accent,
             "btn_hover_border": accent,
-            "btn_hover_text": "#ffffff",
+            "btn_hover_text": defaults["btn_hover_text"],
             # Inputs & Controls
-            "input_bg": getattr(pal, "input_bg", "rgba(0, 0, 0, 0.03)"),
-            "input_border": getattr(pal, "input_border", "rgba(0, 0, 0, 0.12)"),
-            "input_text": getattr(pal, "text_primary", "#0f172a"),
-            "separator": getattr(pal, "border", "rgba(0, 0, 0, 0.07)"),
+            "input_bg": getattr(pal, "input_bg", defaults["input_bg"]),
+            "input_border": getattr(pal, "input_border", defaults["input_border"]),
+            "input_text": getattr(pal, "text_primary", defaults["input_text"]),
+            "separator": getattr(pal, "border", defaults["separator"]),
             # Connected / Highlight items
             "highlight_bg": Colors.rgba(accent, 0.08),
             "highlight_border": Colors.rgba(accent, 0.22),
             # Accent
             "accent": accent,
             "accent_light": Colors.lighten(accent, 15) if hasattr(Colors, "lighten") else accent,
-            "danger": getattr(pal, "danger", "#dc2626"),
-            "danger_bg": "rgba(220, 38, 38, 0.10)",
-            "danger_border": "rgba(220, 38, 38, 0.25)",
-            "success": getattr(pal, "success", "#16a34a"),
-            "success_bg": "rgba(22, 163, 74, 0.12)",
-            "success_border": "rgba(22, 163, 74, 0.28)",
-            "warning": getattr(pal, "warning", "#d97706"),
-            "warning_bg": "rgba(217, 119, 6, 0.12)",
-            "warning_border": "rgba(217, 119, 6, 0.28)",
+            "danger": getattr(pal, "danger", defaults["danger"]),
+            "danger_bg": defaults["danger_bg"],
+            "danger_border": defaults["danger_border"],
+            "success": getattr(pal, "success", defaults["success"]),
+            "success_bg": defaults["success_bg"],
+            "success_border": defaults["success_border"],
+            "warning": getattr(pal, "warning", defaults["warning"]),
+            "warning_bg": defaults["warning_bg"],
+            "warning_border": defaults["warning_border"],
         }
     else:
         return {
             "mode": "dark",
             "is_light": False,
             # Typography
-            "text_main": getattr(pal, "text_primary", "#ffffff"),
-            "text_secondary": getattr(pal, "text_secondary", "#94a3b8"),
-            "text_muted": getattr(pal, "text_muted", "#64748b"),
-            "text_bright": "#ffffff",
+            "text_main": getattr(pal, "text_primary", defaults["text_primary"]),
+            "text_secondary": getattr(pal, "text_secondary", defaults["text_secondary"]),
+            "text_muted": getattr(pal, "text_muted", defaults["text_muted"]),
+            "text_bright": defaults["text_bright"],
             # Cards and Containers
-            "card_bg": getattr(pal, "bg_card", "rgba(255, 255, 255, 0.04)"),
-            "card_border": getattr(pal, "border", "rgba(255, 255, 255, 0.08)"),
-            "card_hover_bg": getattr(pal, "bg_surface_hover", "rgba(255, 255, 255, 0.08)"),
-            "card_hover_border": getattr(pal, "border_bright", "rgba(255, 255, 255, 0.18)"),
+            "card_bg": getattr(pal, "bg_card", defaults["bg_card"]),
+            "card_border": getattr(pal, "border", defaults["border"]),
+            "card_hover_bg": getattr(pal, "bg_surface_hover", defaults["bg_surface_hover"]),
+            "card_hover_border": getattr(pal, "border_bright", defaults["border_bright"]),
             # Titlebar and Sidebar
-            "titlebar_bg": "transparent",
-            "sidebar_bg": "rgba(0, 0, 0, 0.15)",
-            "sidebar_btn_fg": getattr(pal, "text_secondary", "#94a3b8"),
-            "sidebar_btn_hover": "rgba(255, 255, 255, 0.08)",
-            "sidebar_btn_active_bg": "rgba(255, 255, 255, 0.10)",
+            "titlebar_bg": defaults["titlebar_bg"],
+            "sidebar_bg": defaults["sidebar_bg"],
+            "sidebar_btn_fg": getattr(pal, "text_secondary", defaults["sidebar_btn_fg"]),
+            "sidebar_btn_hover": defaults["sidebar_btn_hover"],
+            "sidebar_btn_active_bg": defaults["sidebar_btn_active_bg"],
             "sidebar_btn_active_border": Colors.rgba(accent, 0.40),
-            "sidebar_btn_active_fg": "#ffffff",
+            "sidebar_btn_active_fg": defaults["sidebar_btn_active_fg"],
             # Rows and List Items
-            "row_bg": "transparent",
-            "row_hover_bg": getattr(pal, "bg_surface_hover", "rgba(255, 255, 255, 0.05)"),
+            "row_bg": defaults["row_bg"],
+            "row_hover_bg": getattr(pal, "bg_surface_hover", defaults["row_hover_bg"]),
             "row_active_bg": Colors.rgba(accent, 0.12),
-            "row_border": getattr(pal, "border", "rgba(255, 255, 255, 0.05)"),
+            "row_border": getattr(pal, "border", defaults["row_border"]),
             # Banners
-            "banner_bg": "rgba(255, 255, 255, 0.05)",
+            "banner_bg": defaults["banner_bg"],
             "banner_border": Colors.rgba(accent, 0.35),
-            "banner_text": "#ffffff",
-            "banner_subtext": getattr(pal, "text_secondary", "#94a3b8"),
+            "banner_text": defaults["banner_text"],
+            "banner_subtext": getattr(pal, "text_secondary", defaults["banner_subtext"]),
             "banner_icon_bg": Colors.rgba(accent, 0.18),
             "banner_icon_fg": accent,
             # Buttons
-            "btn_bg": getattr(pal, "bg_surface", "rgba(255, 255, 255, 0.06)"),
-            "btn_border": getattr(pal, "border", "rgba(255, 255, 255, 0.12)"),
-            "btn_text": "#ffffff",
-            "btn_hover_bg": "rgba(255, 255, 255, 0.15)",
+            "btn_bg": getattr(pal, "bg_surface", defaults["btn_bg"]),
+            "btn_border": getattr(pal, "border", defaults["btn_border"]),
+            "btn_text": defaults["btn_text"],
+            "btn_hover_bg": defaults["btn_hover_bg"],
             "btn_hover_border": Colors.rgba(accent, 0.45),
-            "btn_hover_text": "#ffffff",
+            "btn_hover_text": defaults["btn_hover_text"],
             # Inputs & Controls
-            "input_bg": getattr(pal, "input_bg", "rgba(0, 0, 0, 0.25)"),
-            "input_border": getattr(pal, "input_border", "rgba(255, 255, 255, 0.12)"),
-            "input_text": "#ffffff",
-            "separator": getattr(pal, "border", "rgba(255, 255, 255, 0.08)"),
+            "input_bg": getattr(pal, "input_bg", defaults["input_bg"]),
+            "input_border": getattr(pal, "input_border", defaults["input_border"]),
+            "input_text": defaults["input_text"],
+            "separator": getattr(pal, "border", defaults["separator"]),
             # Connected / Highlight items
             "highlight_bg": Colors.rgba(accent, 0.14),
             "highlight_border": Colors.rgba(accent, 0.45),
             # Accent
             "accent": accent,
             "accent_light": Colors.lighten(accent, 15) if hasattr(Colors, "lighten") else accent,
-            "danger": getattr(pal, "danger", "#ef4444"),
-            "danger_bg": "rgba(239, 68, 68, 0.15)",
-            "danger_border": "rgba(239, 68, 68, 0.35)",
-            "success": getattr(pal, "success", "#22c55e"),
-            "success_bg": "rgba(34, 197, 94, 0.15)",
-            "success_border": "rgba(34, 197, 94, 0.35)",
-            "warning": getattr(pal, "warning", "#f59e0b"),
-            "warning_bg": "rgba(245, 158, 11, 0.15)",
-            "warning_border": "rgba(245, 158, 11, 0.35)",
+            "danger": getattr(pal, "danger", defaults["danger"]),
+            "danger_bg": defaults["danger_bg"],
+            "danger_border": defaults["danger_border"],
+            "success": getattr(pal, "success", defaults["success"]),
+            "success_bg": defaults["success_bg"],
+            "success_border": defaults["success_border"],
+            "warning": getattr(pal, "warning", defaults["warning"]),
+            "warning_bg": defaults["warning_bg"],
+            "warning_border": defaults["warning_border"],
         }
 
 

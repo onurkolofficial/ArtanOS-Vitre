@@ -19,34 +19,16 @@ from PySide6.QtWidgets import QLabel, QWidget, QSizePolicy
 from src.vitre_ui.core.theme import theme, VitreTheme, VitrePalette
 from src.vitre_ui.core.colors import Colors
 from src.vitre_ui.core.element import VitreElementMixin
+from src.vitre_ui.constants.typography import TYPOGRAPHY_SIZES, FONT_WEIGHT_NUMBERS
 
 
-# Typography Scale Presets (Pixel Sizes)
-TYPOGRAPHY_SIZES: Dict[str, int] = {
-    "display": 28,     # Hero / Window prominent metrics
-    "title": 20,       # Window / Section main headers
-    "subtitle": 15,    # Subheadings & card titles
-    "body": 13,        # Standard interface body text
-    "caption": 11,     # Secondary descriptions & captions
-    "small": 10,       # Microcopy, badges, timestamps
-    "code": 12,        # Monospace numeric & code fragments
-}
-
-# Standard Font Weights
+# Standard Font Weights mapping to Qt QFont.Weight
 FONT_WEIGHTS: Dict[str, QFont.Weight] = {
     "normal": QFont.Weight.Normal,
     "regular": QFont.Weight.Normal,
     "medium": QFont.Weight.Medium,
     "semibold": QFont.Weight.DemiBold,
     "bold": QFont.Weight.Bold,
-}
-
-FONT_WEIGHT_NUMBERS: Dict[str, int] = {
-    "normal": 400,
-    "regular": 400,
-    "medium": 500,
-    "semibold": 600,
-    "bold": 700,
 }
 
 

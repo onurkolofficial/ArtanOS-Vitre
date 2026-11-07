@@ -160,6 +160,38 @@ class DockDragCoordinator:
             if w is not None:
                 final_p = QPoint(st['slot_positions'][i].x(), st['y'])
                 w.move(final_p)
+                if hasattr(w, "_hovered"):
+                    w._hovered = False
+                if hasattr(w, "_pressed"):
+                    w._pressed = False
+                if hasattr(w, "_is_sliding"):
+                    w._is_sliding = False
+                if hasattr(w, "_is_dragging"):
+                    w._is_dragging = False
+                if hasattr(w, "setDown"):
+                    w.setDown(False)
+                if hasattr(w, "clearFocus"):
+                    w.clearFocus()
+                if hasattr(w, "_is_active_at_press"):
+                    w._is_active_at_press = None
+                w.update()
+
+        if dragged_btn:
+            if hasattr(dragged_btn, "_hovered"):
+                dragged_btn._hovered = False
+            if hasattr(dragged_btn, "_pressed"):
+                dragged_btn._pressed = False
+            if hasattr(dragged_btn, "_is_sliding"):
+                dragged_btn._is_sliding = False
+            if hasattr(dragged_btn, "_is_dragging"):
+                dragged_btn._is_dragging = False
+            if hasattr(dragged_btn, "setDown"):
+                dragged_btn.setDown(False)
+            if hasattr(dragged_btn, "clearFocus"):
+                dragged_btn.clearFocus()
+            if hasattr(dragged_btn, "_is_active_at_press"):
+                dragged_btn._is_active_at_press = None
+            dragged_btn.update()
 
         self._drag_state = None
         return target_idx
@@ -179,6 +211,21 @@ class DockDragCoordinator:
             orig_p = QPoint(slots[i].x(), st['y'])
             if b.pos() != orig_p:
                 b.move(orig_p)
+            if hasattr(b, "_hovered"):
+                b._hovered = False
+            if hasattr(b, "_pressed"):
+                b._pressed = False
+            if hasattr(b, "_is_sliding"):
+                b._is_sliding = False
+            if hasattr(b, "_is_dragging"):
+                b._is_dragging = False
+            if hasattr(b, "setDown"):
+                b.setDown(False)
+            if hasattr(b, "clearFocus"):
+                b.clearFocus()
+            if hasattr(b, "_is_active_at_press"):
+                b._is_active_at_press = None
+            b.update()
         self._drag_state = None
 
 
@@ -241,11 +288,52 @@ class DockContainer(QWidget, VitreElementMixin):
     def handle_drag_release(self, dragged_btn):
         if hasattr(self, "drag_coordinator"):
             self.drag_coordinator.finish_drag(self, self.dock_layout, dragged_btn)
+        self._clear_all_buttons_hover()
         self._save_dock_order()
 
     def handle_drag_cancel(self, dragged_btn):
         if hasattr(self, "drag_coordinator"):
             self.drag_coordinator.cancel_drag(self, self.dock_layout, dragged_btn)
+        self._clear_all_buttons_hover()
+
+    def _clear_all_buttons_hover(self):
+        for btn in list(self.app_buttons.values()):
+            if is_widget_valid(btn):
+                if hasattr(btn, "_hovered"):
+                    btn._hovered = False
+                if hasattr(btn, "_pressed"):
+                    btn._pressed = False
+                if hasattr(btn, "_is_sliding"):
+                    btn._is_sliding = False
+                if hasattr(btn, "_is_dragging"):
+                    btn._is_dragging = False
+                if hasattr(btn, "setDown"):
+                    btn.setDown(False)
+                if hasattr(btn, "clearFocus"):
+                    btn.clearFocus()
+                btn.update()
+        if hasattr(self, "dock_layout") and self.dock_layout is not None:
+            for i in range(self.dock_layout.count()):
+                item = self.dock_layout.itemAt(i)
+                w = item.widget() if item else None
+                if is_widget_valid(w):
+                    if hasattr(w, "_hovered"):
+                        w._hovered = False
+                    if hasattr(w, "_pressed"):
+                        w._pressed = False
+                    if hasattr(w, "_is_sliding"):
+                        w._is_sliding = False
+                    if hasattr(w, "_is_dragging"):
+                        w._is_dragging = False
+                    if hasattr(w, "setDown"):
+                        w.setDown(False)
+                    if hasattr(w, "clearFocus"):
+                        w.clearFocus()
+                    w.update()
+
+    def leaveEvent(self, event):
+        self._clear_all_buttons_hover()
+        super().leaveEvent(event)
 
     def reorder_app_button(self, app_id: str, drop_x: int):
         dragged_btn = self.app_buttons.get(app_id)
@@ -791,6 +879,11 @@ class VitrePanel(VitreSurface):
         if hasattr(self, "dock_container"):
             self.dock_container._save_dock_order()
 
+    def leaveEvent(self, event):
+        if hasattr(self, "dock_container") and hasattr(self.dock_container, "_clear_all_buttons_hover"):
+            self.dock_container._clear_all_buttons_hover()
+        super().leaveEvent(event)
+
     def _make_dock_button(self, app: dict, icon_h: int = None):
         from src.vitre_shell.widgets import DockAppButton
         # Vendor-specific icon for vitre-drivers
@@ -852,29 +945,38 @@ class VitrePanel(VitreSurface):
             desktop.launch_app(target_launch)
 
     def update_active_app(self, app_id: str):
-        if not hasattr(self, "app_buttons") or not self.app_buttons:
+        btns = {}
+        if hasattr(self, "app_buttons") and self.app_buttons:
+            btns.update(self.app_buttons)
+        if hasattr(self, "dock_container") and hasattr(self.dock_container, "app_buttons") and self.dock_container.app_buttons:
+            btns.update(self.dock_container.app_buttons)
+        if not btns:
             return
         if not app_id:
-            for btn in list(self.app_buttons.values()):
+            for btn in list(btns.values()):
                 if is_widget_valid(btn):
                     try:
                         btn.set_active_app(False)
                     except Exception:
                         pass
             return
-        aid = app_id.lower()
-        for btn_id, btn in list(self.app_buttons.items()):
+        aid = str(app_id).strip().lower()
+        for btn_id, btn in list(btns.items()):
             if is_widget_valid(btn):
                 try:
-                    bid = btn_id.lower()
-                    match = (bid in aid or aid in bid or
-                             ("terminal" in bid and "terminal" in aid) or
-                             ("files" in bid and "files" in aid) or
-                             ("settings" in bid and "settings" in aid) or
-                             ("store" in bid and "store" in aid) or
-                             ("notepad" in bid and "notepad" in aid) or
-                             ("editor" in bid and "editor" in aid) or
-                             ("calculator" in bid and "calculator" in aid))
+                    match = False
+                    if hasattr(btn, "_matches_app"):
+                        match = btn._matches_app(aid)
+                    if not match:
+                        bid = btn_id.lower()
+                        match = (bid in aid or aid in bid or
+                                 ("terminal" in bid and "terminal" in aid) or
+                                 ("files" in bid and "files" in aid) or
+                                 ("settings" in bid and "settings" in aid) or
+                                 ("store" in bid and "store" in aid) or
+                                 ("notepad" in bid and "notepad" in aid) or
+                                 ("editor" in bid and "editor" in aid) or
+                                 ("calculator" in bid and "calculator" in aid))
                     btn.set_active_app(match)
                     if match and hasattr(self, "dock_scroll") and self.dock_scroll:
                         self.dock_scroll.ensureWidgetVisible(btn)

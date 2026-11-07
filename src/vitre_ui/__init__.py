@@ -219,6 +219,9 @@ from src.vitre_ui.styles import (
     render_vitre_stylesheet,
 )
 
+# Constants & Tokens Subsystem
+from src.vitre_ui import constants
+
 __all__ = [
     "resolve_dialog_host",
     "VitreSystemDialog",
@@ -410,4 +413,7 @@ __all__ = [
     "STYLESHEET_PATH",
     "get_vitre_stylesheet",
     "render_vitre_stylesheet",
+
+    # Centralized Constants
+    "constants",
 ]

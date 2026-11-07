@@ -138,17 +138,18 @@ QFrame#bottomDock {
 /* Dock Application Icon Button (.dock-item) */
 QPushButton#dockAppBtn {
     background: transparent;
-    border: 1px solid transparent;
+    border: none;
     border-radius: 8px;
 }
 
 QPushButton#dockAppBtn:hover {
-    background: var(--surface-hover);
-    border: 1px solid var(--surface-border);
+    background: transparent;
+    border: none;
 }
 
 QPushButton#dockAppBtn:pressed {
-    background: var(--surface-active);
+    background: transparent;
+    border: none;
 }
 
 /* --------------------------------------------------------------------------

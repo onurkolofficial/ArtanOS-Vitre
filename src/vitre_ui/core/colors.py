@@ -14,101 +14,164 @@ Features:
 from typing import Union, Tuple, Optional
 from PySide6.QtGui import QColor
 
+from src.vitre_ui.constants.colors import (
+    COLOR_VITRE_CYAN,
+    COLOR_VITRE_CYAN_HOVER,
+    COLOR_VITRE_CYAN_ACTIVE,
+    COLOR_VITRE_CYAN_DEEP,
+    COLOR_VITRE_CYAN_DARK,
+    COLOR_VITRE_INDIGO,
+    COLOR_VITRE_INDIGO_HOVER,
+    COLOR_VITRE_INDIGO_DEEP,
+    COLOR_VITRE_VIOLET,
+    COLOR_VITRE_VIOLET_DEEP,
+    COLOR_SUCCESS,
+    COLOR_SUCCESS_HOVER,
+    COLOR_SUCCESS_DEEP,
+    COLOR_WARNING,
+    COLOR_WARNING_HOVER,
+    COLOR_WARNING_DEEP,
+    COLOR_DANGER,
+    COLOR_DANGER_HOVER,
+    COLOR_DANGER_DEEP,
+    COLOR_INFO,
+    COLOR_INFO_HOVER,
+    COLOR_SLATE_950,
+    COLOR_SLATE_900,
+    COLOR_SLATE_850,
+    COLOR_SLATE_800,
+    COLOR_SLATE_700,
+    COLOR_SLATE_600,
+    COLOR_SLATE_500,
+    COLOR_SLATE_400,
+    COLOR_SLATE_300,
+    COLOR_SLATE_200,
+    COLOR_SLATE_100,
+    COLOR_SLATE_50,
+    COLOR_WHITE,
+    COLOR_BLACK,
+    COLOR_TRANSPARENT,
+    SHELL_PANEL_BG_DARK,
+    SHELL_PANEL_BG_LIGHT,
+    SHELL_PANEL_BORDER_DARK,
+    SHELL_PANEL_BORDER_LIGHT,
+    SHELL_PILL_BG_DARK,
+    SHELL_PILL_BG_LIGHT,
+    SHELL_PILL_HOVER_DARK,
+    SHELL_PILL_HOVER_LIGHT,
+    SHELL_PILL_BORDER_DARK,
+    SHELL_PILL_BORDER_LIGHT,
+    SHELL_DOCK_BG_DARK,
+    SHELL_DOCK_BG_LIGHT,
+    SHELL_DOCK_APP_HOVER_DARK,
+    SHELL_DOCK_APP_HOVER_LIGHT,
+    SHELL_DOCK_INDICATOR,
+    SHELL_BADGE_BG,
+    SHELL_BADGE_TEXT,
+    SHELL_FLYOUT_BG_DARK,
+    SHELL_FLYOUT_BG_LIGHT,
+    SHELL_TEXT_PRIMARY_DARK,
+    SHELL_TEXT_PRIMARY_LIGHT,
+    SHELL_TEXT_MUTED_DARK,
+    SHELL_TEXT_MUTED_LIGHT,
+)
+
 
 class Colors:
     """
     ArtanOS & Vitre UI Master Color Palette and Processing Engine.
     Exposes raw tokens and dynamic converters for hex, rgb, and rgba.
+    Delegates master tokens to src.vitre_ui.constants.colors.
     """
 
     # -------------------------------------------------------------------------
     # Vitre Brand Accents (Sky Blue, Indigo, Violet)
     # -------------------------------------------------------------------------
-    VITRE_CYAN = "#38bdf8"          # Vitre Flagship Cyan (Sky 400)
-    VITRE_CYAN_HOVER = "#7dd3fc"    # Sky 300
-    VITRE_CYAN_ACTIVE = "#0ea5e9"   # Sky 500
-    VITRE_CYAN_DEEP = "#0284c7"     # Sky 600
-    VITRE_CYAN_DARK = "#0369a1"     # Sky 700
+    VITRE_CYAN = COLOR_VITRE_CYAN          # Vitre Flagship Cyan (Sky 400)
+    VITRE_CYAN_HOVER = COLOR_VITRE_CYAN_HOVER    # Sky 300
+    VITRE_CYAN_ACTIVE = COLOR_VITRE_CYAN_ACTIVE   # Sky 500
+    VITRE_CYAN_DEEP = COLOR_VITRE_CYAN_DEEP     # Sky 600
+    VITRE_CYAN_DARK = COLOR_VITRE_CYAN_DARK     # Sky 700
 
-    VITRE_INDIGO = "#6366f1"        # Indigo 500
-    VITRE_INDIGO_HOVER = "#818cf8"  # Indigo 400
-    VITRE_INDIGO_DEEP = "#4f46e5"   # Indigo 600
+    VITRE_INDIGO = COLOR_VITRE_INDIGO        # Indigo 500
+    VITRE_INDIGO_HOVER = COLOR_VITRE_INDIGO_HOVER  # Indigo 400
+    VITRE_INDIGO_DEEP = COLOR_VITRE_INDIGO_DEEP   # Indigo 600
 
-    VITRE_VIOLET = "#8b5cf6"        # Violet 500
-    VITRE_VIOLET_DEEP = "#7c3aed"   # Violet 600
+    VITRE_VIOLET = COLOR_VITRE_VIOLET        # Violet 500
+    VITRE_VIOLET_DEEP = COLOR_VITRE_VIOLET_DEEP   # Violet 600
 
     # -------------------------------------------------------------------------
     # Status / Functional Colors
     # -------------------------------------------------------------------------
-    SUCCESS = "#10b981"             # Emerald 500
-    SUCCESS_HOVER = "#34d399"       # Emerald 400
-    SUCCESS_DEEP = "#059669"        # Emerald 600
+    SUCCESS = COLOR_SUCCESS             # Emerald 500
+    SUCCESS_HOVER = COLOR_SUCCESS_HOVER       # Emerald 400
+    SUCCESS_DEEP = COLOR_SUCCESS_DEEP        # Emerald 600
 
-    WARNING = "#f59e0b"             # Amber 500
-    WARNING_HOVER = "#fbbf24"       # Amber 400
-    WARNING_DEEP = "#d97706"        # Amber 600
+    WARNING = COLOR_WARNING             # Amber 500
+    WARNING_HOVER = COLOR_WARNING_HOVER       # Amber 400
+    WARNING_DEEP = COLOR_WARNING_DEEP        # Amber 600
 
-    DANGER = "#ef4444"              # Rose 500
-    DANGER_HOVER = "#f87171"        # Rose 400
-    DANGER_DEEP = "#dc2626"         # Rose 600
+    DANGER = COLOR_DANGER              # Rose 500
+    DANGER_HOVER = COLOR_DANGER_HOVER        # Rose 400
+    DANGER_DEEP = COLOR_DANGER_DEEP         # Rose 600
 
-    INFO = "#0ea5e9"                # Sky 500
-    INFO_HOVER = "#38bdf8"          # Sky 400
+    INFO = COLOR_INFO                # Sky 500
+    INFO_HOVER = COLOR_INFO_HOVER          # Sky 400
 
     # -------------------------------------------------------------------------
     # Neutral Slate Palette (Dark to Light)
     # -------------------------------------------------------------------------
-    SLATE_950 = "#020617"           # Deep Void
-    SLATE_900 = "#0f172a"           # Obsidian Dark
-    SLATE_850 = "#131c31"           # Midnight Slate
-    SLATE_800 = "#1e293b"           # Deep Surface / Card
-    SLATE_700 = "#334155"           # Elevated Element
-    SLATE_600 = "#475569"           # Border / Subdued
-    SLATE_500 = "#64748b"           # Muted Text / Placeholder
-    SLATE_400 = "#94a3b8"           # Secondary Text
-    SLATE_300 = "#cbd5e1"           # Light Border
-    SLATE_200 = "#e2e8f0"           # Light Surface Active
-    SLATE_100 = "#f1f5f9"           # Light Surface
-    SLATE_50 = "#f8fafc"            # Pure White Tint
+    SLATE_950 = COLOR_SLATE_950           # Deep Void
+    SLATE_900 = COLOR_SLATE_900           # Obsidian Dark
+    SLATE_850 = COLOR_SLATE_850           # Midnight Slate
+    SLATE_800 = COLOR_SLATE_800           # Deep Surface / Card
+    SLATE_700 = COLOR_SLATE_700           # Elevated Element
+    SLATE_600 = COLOR_SLATE_600           # Border / Subdued
+    SLATE_500 = COLOR_SLATE_500           # Muted Text / Placeholder
+    SLATE_400 = COLOR_SLATE_400           # Secondary Text
+    SLATE_300 = COLOR_SLATE_300           # Light Border
+    SLATE_200 = COLOR_SLATE_200           # Light Surface Active
+    SLATE_100 = COLOR_SLATE_100           # Light Surface
+    SLATE_50 = COLOR_SLATE_50            # Pure White Tint
 
     # -------------------------------------------------------------------------
     # Monochromes
     # -------------------------------------------------------------------------
-    WHITE = "#ffffff"
-    BLACK = "#000000"
-    TRANSPARENT = "transparent"
+    WHITE = COLOR_WHITE
+    BLACK = COLOR_BLACK
+    TRANSPARENT = COLOR_TRANSPARENT
 
     # -------------------------------------------------------------------------
     # Vitre Shell Semantic Tokens
     # -------------------------------------------------------------------------
-    SHELL_PANEL_BG_DARK = "rgba(15, 23, 42, 0.70)"
-    SHELL_PANEL_BG_LIGHT = "rgba(248, 250, 252, 0.75)"
-    SHELL_PANEL_BORDER_DARK = "rgba(255, 255, 255, 0.08)"
-    SHELL_PANEL_BORDER_LIGHT = "rgba(0, 0, 0, 0.08)"
+    SHELL_PANEL_BG_DARK = SHELL_PANEL_BG_DARK
+    SHELL_PANEL_BG_LIGHT = SHELL_PANEL_BG_LIGHT
+    SHELL_PANEL_BORDER_DARK = SHELL_PANEL_BORDER_DARK
+    SHELL_PANEL_BORDER_LIGHT = SHELL_PANEL_BORDER_LIGHT
 
-    SHELL_PILL_BG_DARK = "rgba(255, 255, 255, 0.06)"
-    SHELL_PILL_BG_LIGHT = "rgba(0, 0, 0, 0.05)"
-    SHELL_PILL_HOVER_DARK = "rgba(255, 255, 255, 0.12)"
-    SHELL_PILL_HOVER_LIGHT = "rgba(0, 0, 0, 0.10)"
-    SHELL_PILL_BORDER_DARK = "rgba(255, 255, 255, 0.10)"
-    SHELL_PILL_BORDER_LIGHT = "rgba(0, 0, 0, 0.08)"
+    SHELL_PILL_BG_DARK = SHELL_PILL_BG_DARK
+    SHELL_PILL_BG_LIGHT = SHELL_PILL_BG_LIGHT
+    SHELL_PILL_HOVER_DARK = SHELL_PILL_HOVER_DARK
+    SHELL_PILL_HOVER_LIGHT = SHELL_PILL_HOVER_LIGHT
+    SHELL_PILL_BORDER_DARK = SHELL_PILL_BORDER_DARK
+    SHELL_PILL_BORDER_LIGHT = SHELL_PILL_BORDER_LIGHT
 
-    SHELL_DOCK_BG_DARK = "rgba(15, 23, 42, 0.65)"
-    SHELL_DOCK_BG_LIGHT = "rgba(255, 255, 255, 0.70)"
-    SHELL_DOCK_APP_HOVER_DARK = "rgba(255, 255, 255, 0.12)"
-    SHELL_DOCK_APP_HOVER_LIGHT = "rgba(0, 0, 0, 0.08)"
-    SHELL_DOCK_INDICATOR = "#38bdf8"
+    SHELL_DOCK_BG_DARK = SHELL_DOCK_BG_DARK
+    SHELL_DOCK_BG_LIGHT = SHELL_DOCK_BG_LIGHT
+    SHELL_DOCK_APP_HOVER_DARK = SHELL_DOCK_APP_HOVER_DARK
+    SHELL_DOCK_APP_HOVER_LIGHT = SHELL_DOCK_APP_HOVER_LIGHT
+    SHELL_DOCK_INDICATOR = SHELL_DOCK_INDICATOR
 
-    SHELL_BADGE_BG = "#ef4444"
-    SHELL_BADGE_TEXT = "#ffffff"
+    SHELL_BADGE_BG = SHELL_BADGE_BG
+    SHELL_BADGE_TEXT = SHELL_BADGE_TEXT
 
-    SHELL_FLYOUT_BG_DARK = "rgba(15, 23, 42, 0.85)"
-    SHELL_FLYOUT_BG_LIGHT = "rgba(248, 250, 252, 0.90)"
+    SHELL_FLYOUT_BG_DARK = SHELL_FLYOUT_BG_DARK
+    SHELL_FLYOUT_BG_LIGHT = SHELL_FLYOUT_BG_LIGHT
 
-    SHELL_TEXT_PRIMARY_DARK = "#f8fafc"
-    SHELL_TEXT_PRIMARY_LIGHT = "#0f172a"
-    SHELL_TEXT_MUTED_DARK = "#94a3b8"
-    SHELL_TEXT_MUTED_LIGHT = "#64748b"
+    SHELL_TEXT_PRIMARY_DARK = SHELL_TEXT_PRIMARY_DARK
+    SHELL_TEXT_PRIMARY_LIGHT = SHELL_TEXT_PRIMARY_LIGHT
+    SHELL_TEXT_MUTED_DARK = SHELL_TEXT_MUTED_DARK
+    SHELL_TEXT_MUTED_LIGHT = SHELL_TEXT_MUTED_LIGHT
 
 
     # =========================================================================

@@ -451,6 +451,96 @@ class TestBottomPanelDock(unittest.TestCase):
         self.assertFalse(getattr(container.drag_coordinator, "is_dragging", lambda: False)())
         self.assertEqual(btn_0.pos(), orig_p0, "Button 0 should return to original slot position on Escape")
 
+    def test_dock_button_no_stuck_highlight_after_drag(self):
+        """Verifies buttons never retain stuck hover or sliding state after drag release."""
+        container = self.panel.dock_container
+        lay = container.dock_layout
+        btn_0 = lay.itemAt(0).widget()
+        btn_1 = lay.itemAt(1).widget()
+
+        # Simulate enter and drag
+        btn_0._hovered = True
+        btn_1._hovered = True
+
+        press_ev = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(20, 20), QPointF(btn_0.mapToGlobal(QPoint(20, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn_0.mousePressEvent(press_ev)
+
+        move_ev = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(80, 20), QPointF(btn_0.mapToGlobal(QPoint(80, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn_0.mouseMoveEvent(move_ev)
+
+        release_ev = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(80, 20), QPointF(btn_0.mapToGlobal(QPoint(80, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        btn_0.mouseReleaseEvent(release_ev)
+
+        # After drag release, all dock buttons must have hover/sliding/pressed cleared
+        for i in range(lay.count()):
+            b = lay.itemAt(i).widget()
+            if b is not None:
+                self.assertFalse(getattr(b, "_is_sliding", False), f"Button {i} should not be sliding")
+                self.assertFalse(getattr(b, "_is_dragging", False), f"Button {i} should not be dragging")
+                self.assertFalse(getattr(b, "_pressed", False), f"Button {i} should not be pressed")
+                self.assertFalse(getattr(b, "_hovered", False), f"Button {i} should not be hovered")
+                self.assertFalse(b.hasFocus(), f"Button {i} should not have keyboard focus")
+                from PySide6.QtGui import QImage
+                img = QImage(b.size(), QImage.Format_ARGB32)
+                img.fill(Qt.transparent)
+                b.render(img)
+                self.assertEqual(img.pixelColor(20, 2).alpha(), 0, f"Button {i} should have no stuck highlight")
+
+    def test_active_app_highlight_behavior(self):
+        """Verifies active app state properly targets the focused application and clears cleanly."""
+        btn_term = self.panel._find_button("terminal")
+        btn_files = self.panel._find_button("files")
+        self.assertIsNotNone(btn_term)
+        self.assertIsNotNone(btn_files)
+
+        # Activate terminal window
+        self.panel.update_active_app("terminal")
+        self.assertTrue(getattr(btn_term, "_is_active", False), "Terminal must be marked active")
+        self.assertFalse(getattr(btn_files, "_is_active", False), "Files must not be marked active")
+
+        # Switch focus to files window
+        self.panel.update_active_app("vitre-files")
+        self.assertFalse(getattr(btn_term, "_is_active", False), "Terminal must no longer be active")
+        self.assertTrue(getattr(btn_files, "_is_active", False), "Files must now be active")
+
+        # Minimize/clear all active windows
+        self.panel.update_active_app(None)
+        self.assertFalse(getattr(btn_term, "_is_active", False), "Terminal must not be active")
+        self.assertFalse(getattr(btn_files, "_is_active", False), "Files must not be active")
+
+    def test_standalone_dock_drag_no_stuck_highlight(self):
+        """Tests Dock component directly to guarantee no stuck highlight after dragging icons."""
+        from src.vitre_shell.components.dock import Dock, DockAppButton
+        from PySide6.QtGui import QImage
+
+        dock = Dock(bridge=None, theme=self.theme)
+        dock.show()
+
+        buttons = list(dock.app_buttons.values())
+        self.assertGreaterEqual(len(buttons), 2)
+        btn0 = buttons[0]
+        btn1 = buttons[1]
+
+        # Drag btn0
+        press_ev = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(20, 20), QPointF(btn0.mapToGlobal(QPoint(20, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn0.mousePressEvent(press_ev)
+        move_ev = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(80, 20), QPointF(btn0.mapToGlobal(QPoint(80, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        btn0.mouseMoveEvent(move_ev)
+        release_ev = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(80, 20), QPointF(btn0.mapToGlobal(QPoint(80, 20))), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+        btn0.mouseReleaseEvent(release_ev)
+
+        for i, b in enumerate(dock.app_buttons.values()):
+            self.assertFalse(getattr(b, "_is_sliding", False), f"Dock button {i} should not be sliding")
+            self.assertFalse(getattr(b, "_is_dragging", False), f"Dock button {i} should not be dragging")
+            self.assertFalse(getattr(b, "_pressed", False), f"Dock button {i} should not be pressed")
+            self.assertFalse(getattr(b, "_hovered", False), f"Dock button {i} should not be hovered")
+            self.assertFalse(b.hasFocus(), f"Dock button {i} should not have focus")
+
+            img = QImage(b.size(), QImage.Format_ARGB32)
+            img.fill(Qt.transparent)
+            b.render(img)
+            self.assertEqual(img.pixelColor(20, 2).alpha(), 0, f"Dock button {i} should have 0 alpha at corner/border")
+
 
 if __name__ == "__main__":
     unittest.main()

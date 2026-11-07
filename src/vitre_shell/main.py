@@ -2907,19 +2907,24 @@ class Desktop(QWidget):
                 popup.hide()
         except Exception:
             pass
-        for host in (getattr(self, "dock", None), getattr(self, "bottom_panel", None)):
+        for host in self._dock_hosts():
             if host and hasattr(host, "app_buttons") and host.app_buttons:
                 for btn in list(host.app_buttons.values()):
                     try:
                         btn.setDown(False)
                         btn._preview_visible = False
+                        btn._hovered = False
+                        if hasattr(btn, "_is_active_at_press"):
+                            btn._is_active_at_press = None
                         if hasattr(btn, "_show_timer"):
                             btn._show_timer.stop()
                         btn.update()
                     except Exception:
                         pass
+        self._last_active_app_id = None
         if hasattr(self, "window_manager") and self.window_manager:
             self.window_manager.clear_active_focus()
+        self._update_dock_active_app(None)
 
         if event.button() == Qt.LeftButton:
             # Check if click is over a shortcut button

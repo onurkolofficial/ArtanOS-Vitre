@@ -9,6 +9,20 @@ Provides access to standard Vitre stylesheet rules and design token substitution
 from pathlib import Path
 from typing import Optional, Dict
 
+from src.vitre_ui.constants.colors import (
+    COLOR_VITRE_CYAN,
+    COLOR_VITRE_CYAN_DEEP,
+    COLOR_SLATE_50,
+    COLOR_SLATE_400,
+    COLOR_SLATE_500,
+    COLOR_SLATE_900,
+    COLOR_SLATE_300,
+)
+from src.vitre_ui.constants.typography import (
+    FONT_FAMILY_DEFAULT,
+    FONT_SIZE_SMALL,
+)
+
 STYLES_DIR = Path(__file__).resolve().parent
 STYLESHEET_PATH = STYLES_DIR / "style.css"
 GTK_STYLESHEET_PATH = STYLES_DIR / "gtk.css"
@@ -25,21 +39,21 @@ DARK_GTK_TOKENS = {
     "@BG_HEADER@": "rgba(15, 18, 29, 0.88)",
     "@BG_HEADER_BACKDROP@": "rgba(11, 14, 23, 0.80)",
     "@BORDER_HEADER@": "rgba(255, 255, 255, 0.08)",
-    "@TEXT_TITLE@": "#f8fafc",
-    "@TEXT_SUBTITLE@": "#94a3b8",
-    "@CTRL_BTN_COLOR@": "#cbd5e1",
+    "@TEXT_TITLE@": COLOR_SLATE_50,
+    "@TEXT_SUBTITLE@": COLOR_SLATE_400,
+    "@CTRL_BTN_COLOR@": COLOR_SLATE_300,
     "@CTRL_BTN_HOVER_BG@": "rgba(255, 255, 255, 0.12)",
     "@CTRL_BTN_ACTIVE_BG@": "rgba(255, 255, 255, 0.20)",
     "@ENTRY_BG@": "rgba(20, 24, 36, 0.85)",
     "@ENTRY_BORDER@": "rgba(255, 255, 255, 0.10)",
-    "@ENTRY_TEXT@": "#f8fafc",
-    "@ENTRY_CARET@": "#38bdf8",
+    "@ENTRY_TEXT@": COLOR_SLATE_50,
+    "@ENTRY_CARET@": COLOR_VITRE_CYAN,
     "@SCROLLBAR_SLIDER@": "rgba(148, 163, 184, 0.35)",
     "@SCROLLBAR_SLIDER_HOVER@": "rgba(148, 163, 184, 0.60)",
 }
 
 LIGHT_GTK_TOKENS = {
-    "@BG_WINDOW@": "#f8fafc",
+    "@BG_WINDOW@": COLOR_SLATE_50,
     "@BORDER_WINDOW@": "rgba(0, 0, 0, 0.10)",
     "@SHADOW_WINDOW@": "0 14px 38px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.06)",
     "@BORDER_FOCUS@": "rgba(2, 132, 199, 0.75)",
@@ -49,15 +63,15 @@ LIGHT_GTK_TOKENS = {
     "@BG_HEADER@": "rgba(241, 245, 249, 0.92)",
     "@BG_HEADER_BACKDROP@": "rgba(226, 232, 240, 0.85)",
     "@BORDER_HEADER@": "rgba(0, 0, 0, 0.08)",
-    "@TEXT_TITLE@": "#0f172a",
-    "@TEXT_SUBTITLE@": "#64748b",
+    "@TEXT_TITLE@": COLOR_SLATE_900,
+    "@TEXT_SUBTITLE@": COLOR_SLATE_500,
     "@CTRL_BTN_COLOR@": "#475569",
     "@CTRL_BTN_HOVER_BG@": "rgba(0, 0, 0, 0.06)",
     "@CTRL_BTN_ACTIVE_BG@": "rgba(0, 0, 0, 0.12)",
     "@ENTRY_BG@": "rgba(255, 255, 255, 0.95)",
     "@ENTRY_BORDER@": "rgba(0, 0, 0, 0.12)",
-    "@ENTRY_TEXT@": "#0f172a",
-    "@ENTRY_CARET@": "#0284c7",
+    "@ENTRY_TEXT@": COLOR_SLATE_900,
+    "@ENTRY_CARET@": COLOR_VITRE_CYAN_DEEP,
     "@SCROLLBAR_SLIDER@": "rgba(100, 116, 139, 0.30)",
     "@SCROLLBAR_SLIDER_HOVER@": "rgba(100, 116, 139, 0.55)",
 }
@@ -130,7 +144,7 @@ def get_gtk_settings_ini(mode: str = "dark", cursor_theme: str = "vitre_dark_24"
         "[Settings]\n"
         f"gtk-theme-name={gtk_theme}\n"
         f"gtk-icon-theme-name={icon_theme}\n"
-        "gtk-font-name=Inter 10\n"
+        f"gtk-font-name={FONT_FAMILY_DEFAULT} {FONT_SIZE_SMALL}\n"
         f"gtk-cursor-theme-name={cursor_theme}\n"
         f"gtk-cursor-theme-size={cursor_size}\n"
         f"gtk-application-prefer-dark-theme={prefer_dark}\n"
