@@ -166,6 +166,11 @@ class SystemTrayFlyout(VitreSurface):
             vl_subscribe(self.retranslate_ui)
         except Exception:
             pass
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("language_changed", self.retranslate_ui)
+        except Exception:
+            pass
 
     def apply_palette(self, palette: VitrePalette):
         pal = palette or VitreTheme.current()
@@ -2310,6 +2315,11 @@ class QuickSettingsFlyout(VitreSurface):
         try:
             from src.vitre_locales import subscribe as vl_subscribe
             vl_subscribe(self.retranslate_ui)
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("language_changed", self.retranslate_ui)
         except Exception:
             pass
 

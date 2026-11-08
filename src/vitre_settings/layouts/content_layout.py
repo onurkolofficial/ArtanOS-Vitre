@@ -2,7 +2,7 @@
 """
 Vitre Settings - Modular Main Content Area Layout (SettingsContentWidget)
 Integrates SettingsSidebar, responsive QStackedWidget with on-demand view loading,
-and centralized IPC navigation broadcasting.
+and centralized SettingsController orchestration.
 """
 
 from typing import Optional, Dict
@@ -16,39 +16,63 @@ from src.vitre_shell.core.event_bus import bus
 from src.vitre_ui import (
     VitreLayout, VitreRow, VitreColumn, VitreTheme, VitrePalette, enable_drag_scroll, VitreScrollBar
 )
+from src.vitre_ui.core.element import VitreElementMixin
 from src.vitre_settings.core.constants import (
     TAB_INDEX_MAP, TAB_HOME, TAB_APPS, TAB_APP_NOTIFICATIONS, TAB_APP_PERMISSIONS
 )
+from src.vitre_settings.controllers.settings_controller import SettingsController
 from src.vitre_settings.layouts.sidebar import SettingsSidebar
 
 
-class SettingsContentWidget(QWidget):
+class SettingsContentWidget(QWidget, VitreElementMixin):
     """
     Vitre Settings Main Content Container (Sidebar + Lazy Stacked Views).
+    Governed by SettingsController.
+    Supports element registry querying via SettingsContentWidget.getId("element_id").
     """
-    page_changed = Signal(str, str)  # (tab_id, title)
+    page_changed = Signal(str, str)  # (tab_id, title) - backward compatibility bridge
 
-    def __init__(self, start_tab: str = TAB_HOME, app_id: Optional[str] = None, parent=None, theme=None):
+    def __init__(
+        self,
+        controller: Optional[SettingsController] = None,
+        start_tab: str = TAB_HOME,
+        app_id: Optional[str] = None,
+        parent: Optional[QWidget] = None,
+        theme=None,
+        id: Optional[str] = None,
+        **kwargs
+    ):
         super().__init__(parent)
+        self.init_element(id or "settings_content_widget")
         self.theme = theme
-        self.setObjectName("settingsContentWidget")
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
         self._initial_app_id = app_id
-        self.current_tab = TAB_APPS if app_id else (start_tab if start_tab in TAB_INDEX_MAP else TAB_HOME)
+        initial_tab = TAB_APPS if app_id else (start_tab if start_tab in TAB_INDEX_MAP else TAB_HOME)
+        self.controller = controller or SettingsController(start_tab=initial_tab, parent=self)
+        self.current_tab = self.controller.current_tab
 
         self._loaded_views: Dict[str, QWidget] = {}
         self._scroll_containers: Dict[str, QScrollArea] = {}
 
         self._init_ui()
 
-        # Connect navigation
-        if self._initial_app_id:
-            self.open_app_detail(self._initial_app_id)
-        else:
-            self.select_tab(self.current_tab)
+        # Connect controller signals
+        self.sidebar.tab_selected.connect(self.controller.navigate_to)
+        self.controller.tab_changed.connect(self._on_controller_tab_changed)
+        self.controller.search_query_changed.connect(self.sidebar.filter_items)
+        self.controller.app_detail_requested.connect(self._handle_open_app_detail)
+        self.controller.app_permissions_requested.connect(self._handle_open_app_permissions)
+        self.controller.app_notifications_requested.connect(self._handle_open_app_notifications)
 
-        # Bus subscriptions
+        # Trigger initial tab display
+        if self._initial_app_id:
+            self.controller.open_app_detail(self._initial_app_id)
+        else:
+            self._on_controller_tab_changed(self.current_tab, self.controller.get_tab_title(self.current_tab))
+
+        # VitreTheme & Event bus subscriptions
+        VitreTheme.subscribe(self.apply_palette)
         bus.subscribe("theme_changed", self.update_theme)
         bus.subscribe("open_settings_app", self.open_app_detail)
         bus.subscribe("open_settings_permissions", self.open_app_permissions)
@@ -57,6 +81,7 @@ class SettingsContentWidget(QWidget):
 
     def closeEvent(self, event):
         try:
+            VitreTheme.unsubscribe(self.apply_palette)
             i18n_unsubscribe(self.retranslate_ui)
             bus.unsubscribe("open_settings_app", self.open_app_detail)
             bus.unsubscribe("open_settings_permissions", self.open_app_permissions)
@@ -70,8 +95,7 @@ class SettingsContentWidget(QWidget):
         main_layout = VitreLayout.horizontal(self, spacing=0, margins=0)
 
         # 1. Left Sidebar
-        self.sidebar = SettingsSidebar(parent=self, theme=self.theme)
-        self.sidebar.tab_selected.connect(self.select_tab)
+        self.sidebar = SettingsSidebar(parent=self, theme=self.theme, id="settings_sidebar")
         main_layout.addWidget(self.sidebar, 0)
 
         # 2. Right View Stack
@@ -100,7 +124,10 @@ class SettingsContentWidget(QWidget):
         main_layout.addWidget(self.view_stack, 1)
 
     def select_tab(self, tab_id: str):
-        """Switches the active tab, lazily loading its view widget if not yet created."""
+        """Switches active tab via controller."""
+        self.controller.navigate_to(tab_id)
+
+    def _on_controller_tab_changed(self, tab_id: str, title: str):
         if tab_id not in TAB_INDEX_MAP:
             return
 
@@ -112,14 +139,10 @@ class SettingsContentWidget(QWidget):
 
         idx = TAB_INDEX_MAP[tab_id]
         self.view_stack.setCurrentIndex(idx)
-        self.page_changed.emit(tab_id, self._get_tab_title(tab_id))
+        self.page_changed.emit(tab_id, title)
 
     def _get_tab_title(self, tab_id: str) -> str:
-        from src.vitre_settings.core.constants import NAV_STRUCTURE
-        for item_type, key, icon, title in NAV_STRUCTURE:
-            if item_type == "item" and key == tab_id:
-                return _(title)
-        return _("Settings")
+        return self.controller.get_tab_title(tab_id)
 
     def _get_or_create_view(self, tab_id: str) -> QWidget:
         if tab_id in self._loaded_views:
@@ -190,38 +213,59 @@ class SettingsContentWidget(QWidget):
         return view
 
     # --------------------------------------------------------------------------- #
-    # IPC & Deep Linking Helpers
+    # IPC & Deep Linking Endpoints
     # --------------------------------------------------------------------------- #
     def open_app_detail(self, target_id: str) -> bool:
-        self.select_tab("apps")
+        return self.controller.open_app_detail(target_id)
+
+    def open_app_notifications(self, target_id: str = "") -> bool:
+        return self.controller.open_app_notifications(target_id)
+
+    def open_app_permissions(self, target_id: str = "") -> bool:
+        return self.controller.open_app_permissions(target_id)
+
+    def _handle_open_app_detail(self, target_id: str) -> bool:
         apps_view = self._get_or_create_view("apps")
         if hasattr(apps_view, "open_app_by_id"):
             return apps_view.open_app_by_id(target_id)
         return False
 
-    def open_app_notifications(self, target_id: str = "") -> bool:
-        self.select_tab("app_notifications")
+    def _handle_open_app_notifications(self, target_id: str = "") -> bool:
         notif_view = self._get_or_create_view("app_notifications")
         if target_id and hasattr(notif_view, "highlight_or_filter_app"):
             notif_view.highlight_or_filter_app(target_id)
         return True
 
-    def open_app_permissions(self, target_id: str = "") -> bool:
-        self.select_tab("app_permissions")
+    def _handle_open_app_permissions(self, target_id: str = "") -> bool:
         perm_view = self._get_or_create_view("app_permissions")
         if target_id and hasattr(perm_view, "open_app_by_id"):
             return perm_view.open_app_by_id(target_id)
         return True
 
-    def update_theme(self, theme=None):
-        if theme:
-            self.theme = theme
+    def apply_palette(self, palette: VitrePalette):
+        """Applies theme palette to sidebar and all active views."""
+        self.theme = palette
+        if hasattr(self, "sidebar") and self.sidebar:
+            self.sidebar.apply_palette(palette)
         for view in self._loaded_views.values():
-            if hasattr(view, "update_theme") and callable(view.update_theme):
+            if hasattr(view, "apply_palette") and callable(view.apply_palette):
                 try:
-                    view.update_theme(self.theme)
+                    view.apply_palette(palette)
                 except Exception:
                     pass
+            elif hasattr(view, "update_theme") and callable(view.update_theme):
+                try:
+                    view.update_theme(palette)
+                except Exception:
+                    pass
+
+    def update_theme(self, theme=None):
+        """Theme update trigger with fallback for string, Theme, or VitrePalette objects."""
+        if isinstance(theme, VitrePalette):
+            pal = theme
+        else:
+            pal = VitreTheme.current()
+        self.apply_palette(pal)
 
     def _on_language_changed(self, lang_code: str = None):
         self.retranslate_ui()
@@ -234,8 +278,7 @@ class SettingsContentWidget(QWidget):
                     view.retranslate_ui()
                 except Exception:
                     pass
-        self.page_changed.emit(self.current_tab, self._get_tab_title(self.current_tab))
+        self.page_changed.emit(self.current_tab, self.controller.get_tab_title(self.current_tab))
 
 
 __all__ = ["SettingsContentWidget"]
-

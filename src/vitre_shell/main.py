@@ -2283,7 +2283,7 @@ class Desktop(QWidget):
             )
             return True
         elif "store" in clean_id or "software" in clean_id:
-            from src.vitre_store.window import create_store_widget
+            from src.vitre_store import create_store_widget
             _wm_toggle(
                 wm_app_id="vitre-store",
                 title=_("Vitre Store"),
@@ -2303,7 +2303,7 @@ class Desktop(QWidget):
             )
             return True
         elif "diskman" in clean_id or "disks" in clean_id or "disk-manager" in clean_id:
-            from src.vitre_diskman.window import create_diskman_widget
+            from src.vitre_diskman import create_diskman_widget
             _wm_toggle(
                 wm_app_id="vitre-diskman",
                 title=_("Disk Manager"),
@@ -2313,7 +2313,7 @@ class Desktop(QWidget):
             )
             return True
         elif "drivers" in clean_id or "driver" in clean_id:
-            from src.vitre_drivers.window import create_drivers_widget
+            from src.vitre_drivers import create_drivers_widget
             _wm_toggle(
                 wm_app_id="vitre-drivers",
                 title=_("Driver Manager"),
@@ -2363,7 +2363,7 @@ class Desktop(QWidget):
             )
             return True
         elif "mail" in clean_id or "email" in clean_id:
-            from src.vitre_mail.window import create_mail_widget
+            from src.vitre_mail import create_mail_widget
             _wm_toggle(
                 wm_app_id="vitre-mail",
                 title=_("Mail"),

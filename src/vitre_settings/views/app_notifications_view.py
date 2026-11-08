@@ -5,15 +5,18 @@ Allows toggling desktop notifications on/off per installed application.
 
 from typing import Optional, List, Dict
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
+    QPushButton, QWidget, QLabel, QFrame,
     QLineEdit, QScrollArea, QSizePolicy
 )
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QCursor
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.theme_helper import get_theme_tokens
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreButton, VitreText, VitreInput
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.core.theme_helper import get_theme_tokens
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_shell.services.notifications import notification_service
 from src.vitre_shell.core.config import config
@@ -38,9 +41,7 @@ class AppNotificationRow(QWidget):
         self.setFixedHeight(56)
         self.setCursor(Qt.PointingHandCursor)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 6, 12, 6)
-        layout.setSpacing(12)
+        layout = VitreLayout.horizontal(self, spacing=12, margins=(12, 6, 12, 6))
 
         # App Icon
         icon_src = app.get("icon", "") or app.get("exec", "") or "application-x-executable"
@@ -52,9 +53,7 @@ class AppNotificationRow(QWidget):
         layout.addWidget(self.icon_lbl)
 
         # Text Column
-        text_col = QVBoxLayout()
-        text_col.setSpacing(1)
-        text_col.setContentsMargins(0, 0, 0, 0)
+        text_col = VitreLayout.vertical(spacing=1, margins=(0, 0, 0, 0))
 
         app_name = app.get("name", _("Application"))
         self.name_lbl = QLabel(app_name, self)
@@ -163,9 +162,7 @@ class AppNotificationsView(QWidget):
         return app_id
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout = VitreLayout.vertical(self, spacing=14, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -179,9 +176,7 @@ class AppNotificationsView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -196,13 +191,9 @@ class AppNotificationsView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("bell", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(4)
-        info_col.setContentsMargins(0, 0, 0, 0)
+        info_col = VitreLayout.vertical(spacing=4, margins=(0, 0, 0, 0))
 
-        title_row = QHBoxLayout()
-        title_row.setSpacing(10)
-        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row = VitreLayout.horizontal(spacing=10, margins=(0, 0, 0, 0))
 
         self.title_lbl = QLabel(_("App Notifications"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
@@ -261,8 +252,7 @@ class AppNotificationsView(QWidget):
         layout.addWidget(self.search_input)
 
         # Filter Chips Bar
-        chips_layout = QHBoxLayout()
-        chips_layout.setSpacing(8)
+        chips_layout = VitreLayout.horizontal(spacing=8)
 
         self.chip_all = QPushButton(_("All ({n})").format(n=0))
         self.chip_all.setObjectName("appFilterChip")
@@ -293,9 +283,7 @@ class AppNotificationsView(QWidget):
 
         # 4. List Card Container
         self.list_card = SettingCard(theme=self.theme)
-        self.list_layout = QVBoxLayout()
-        self.list_layout.setContentsMargins(4, 4, 4, 4)
-        self.list_layout.setSpacing(2)
+        self.list_layout = VitreLayout.vertical(spacing=2, margins=(4, 4, 4, 4))
         self.list_card.add_widget(QWidget())
         self.list_card.layout().addLayout(self.list_layout)
         layout.addWidget(self.list_card)

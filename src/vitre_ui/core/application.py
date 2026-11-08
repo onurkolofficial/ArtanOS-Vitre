@@ -295,6 +295,18 @@ class VitreApplication(QObject):
         """Returns primary application window."""
         return self._main_window
 
+    @property
+    def parsed_args(self) -> argparse.Namespace:
+        """Returns the parsed command-line arguments namespace."""
+        if getattr(self, "_parsed_args", None) is None:
+            self._parsed_args = argparse.Namespace()
+        return self._parsed_args
+
+    @property
+    def args(self) -> argparse.Namespace:
+        """Alias for parsed_args."""
+        return self.parsed_args
+
     def set_main_window(self, window: QWidget) -> None:
         """Assigns the primary top-level window for this application."""
         self._main_window = window

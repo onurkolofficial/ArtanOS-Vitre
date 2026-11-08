@@ -1,13 +1,17 @@
+# -*- coding: utf-8 -*-
 """
 Vitre Settings - Home View (Giriş)
+Overview page with system summary banner and quick category navigation cards.
 """
 
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame
-)
+from PySide6.QtWidgets import QWidget, QLabel, QFrame
 from PySide6.QtCore import Qt, Signal
-from src.vitre_settings.widgets.cards import NavCard
-from src.vitre_settings.theme_helper import get_theme_tokens
+
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreText, VitreCard
+)
+from src.vitre_settings.layouts.cards import NavCard
+from src.vitre_settings.core.theme_helper import get_theme_tokens
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
@@ -38,9 +42,7 @@ class HomeView(QWidget):
             QWidget().setLayout(self.layout())
 
         self._cards.clear()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout = VitreLayout.vertical(self, spacing=14, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
         is_light = tokens["is_light"]
@@ -48,17 +50,14 @@ class HomeView(QWidget):
         # 1. System Banner Card
         self.banner = QFrame()
         self.banner.setObjectName("homeBanner")
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.logo_lbl = QLabel()
         self.logo_lbl.setFixedSize(48, 48)
         self.logo_lbl.setAlignment(Qt.AlignCenter)
         b_layout.addWidget(self.logo_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Artan Linux Control Center"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -77,8 +76,7 @@ class HomeView(QWidget):
         layout.addWidget(self.sec_title)
 
         # 3. Grid of Category Cards (2 columns)
-        grid = QGridLayout()
-        grid.setSpacing(10)
+        grid = VitreLayout.grid(spacing=10)
 
         cards_data = [
             # Connections
@@ -89,6 +87,7 @@ class HomeView(QWidget):
             ("sound", "volume_high", _("Sound & PipeWire"), _("Output, Microphone, VU-Meter, PipeWire")),
             ("mouse", "mouse", _("Mouse & Touchpad"), _("Mouse sensitivity, Touchpad, USB pointers")),
             ("power", "battery", _("Power Settings"), _("Battery, Power Saver, Balanced, Performance")),
+            ("storage", "storage", _("Storage"), _("Disk Usage, Clean Cache, Mounts")),
             # Personalization
             ("appearance", "palette", _("Appearance & Theme"), _("Dark/Light, Wallpaper, Glass, Blur")),
             ("desktop", "layout", _("Desktop & Panel"), _("Single/Dual panel, Dock sizing")),
@@ -101,7 +100,7 @@ class HomeView(QWidget):
             ("users", "user", _("User Accounts"), _("Users, Password change, Permissions")),
             # Localization
             ("language", "language", _("Language & Input"), _("Language, Keyboard layouts, Locale")),
-            ("datetime", "clock", _("Date & Time"), _("NTP, Timezone, 24-Hour")),
+            ("datetime", "time", _("Date & Time"), _("NTP, Timezone, 24-Hour")),
             # About
             ("about", "info", _("About Artan Linux"), _("Kernel, Hardware, Developer")),
         ]

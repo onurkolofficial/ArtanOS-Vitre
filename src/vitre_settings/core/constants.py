@@ -75,7 +75,7 @@ NAV_STRUCTURE = [
     ("item", TAB_SOUND, "volume_high", _("Sound & PipeWire")),
     ("item", TAB_MOUSE, "mouse", _("Mouse & Touchpad")),
     ("item", TAB_POWER, "battery", _("Power Settings")),
-    ("item", TAB_STORAGE, "harddrive", _("Storage")),
+    ("item", TAB_STORAGE, "storage", _("Storage")),
 
     # Kategori: Kişiselleştirme / Personalization
     ("category", "personalization", "", _("Personalization")),
@@ -98,7 +98,7 @@ NAV_STRUCTURE = [
     # Kategori: Yerelleştirme / Localization
     ("category", "localization", "", _("Localization")),
     ("item", TAB_LANGUAGE, "language", _("Language & Input")),
-    ("item", TAB_DATETIME, "clock", _("Date & Time")),
+    ("item", TAB_DATETIME, "time", _("Date & Time")),
 
     # Kategori: Sistem / System
     ("category", "system", "", _("System")),

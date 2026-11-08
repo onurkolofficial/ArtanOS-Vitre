@@ -7,13 +7,15 @@ import shutil
 import subprocess
 import logging
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QDateEdit, QTimeEdit
+    QPushButton, QWidget, QLabel, QFrame, QDateEdit, QTimeEdit
 )
 from PySide6.QtCore import Qt, QTimer, QDate, QTime, QDateTime, QSize
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets.dropdown import VitreDropDown
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreButton, VitreText, VitreDropDown
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -60,9 +62,7 @@ class DatetimeView(QWidget):
             self.retranslate_ui()
             return
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -76,9 +76,7 @@ class DatetimeView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -90,11 +88,10 @@ class DatetimeView(QWidget):
             }}
         """)
         self.icon_lbl.setAlignment(Qt.AlignCenter)
-        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("clock", tokens['banner_icon_fg'], 26))
+        self.icon_lbl.setPixmap(SvgIconHelper.pixmap("time", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_box = QVBoxLayout()
-        info_box.setSpacing(2)
+        info_box = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Date & Time"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_box.addWidget(self.title_lbl)
@@ -141,11 +138,9 @@ class DatetimeView(QWidget):
 
         # Manual controls container
         self.manual_widget = QWidget()
-        manual_box = QHBoxLayout(self.manual_widget)
-        manual_box.setContentsMargins(0, 0, 0, 0)
-        manual_box.setSpacing(12)
+        manual_box = VitreLayout.horizontal(self.manual_widget, spacing=12, margins=(0, 0, 0, 0))
 
-        d_box = QVBoxLayout()
+        d_box = VitreLayout.vertical()
         self.d_lbl = QLabel(_("DATE"))
         self.d_lbl.setStyleSheet(f"font-size: 11px; font-weight: bold; color: {tokens['text_muted']}; background: transparent; border: none;")
         self.date_edit = QDateEdit(QDate.currentDate())
@@ -164,7 +159,7 @@ class DatetimeView(QWidget):
         d_box.addWidget(self.date_edit)
         manual_box.addLayout(d_box, 1)
 
-        t_box = QVBoxLayout()
+        t_box = VitreLayout.vertical()
         self.t_lbl = QLabel(_("TIME"))
         self.t_lbl.setStyleSheet(f"font-size: 11px; font-weight: bold; color: {tokens['text_muted']}; background: transparent; border: none;")
         self.time_edit = QTimeEdit(QTime.currentTime())
@@ -361,7 +356,7 @@ class DatetimeView(QWidget):
                     border-radius: 10px;
                 }}
             """)
-            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("clock", tokens['banner_icon_fg'], 26))
+            self.icon_lbl.setPixmap(SvgIconHelper.pixmap("time", tokens['banner_icon_fg'], 26))
         if hasattr(self, "title_lbl"):
             self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         if hasattr(self, "sub_lbl"):

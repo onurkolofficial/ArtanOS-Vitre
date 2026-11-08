@@ -26,8 +26,15 @@ class SettingsNavItem(VitreButton):
     Individual sidebar navigation button with leading vector icon,
     clear typography, and an active cyan indicator line.
     """
-    def __init__(self, tab_id: str, icon_name: str, label_text: str, parent=None):
-        super().__init__(text=label_text, variant="ghost", align="left", horizontal_padding=12, parent=parent)
+    def __init__(self, tab_id: str, icon_name: str, label_text: str, parent: Optional[QWidget] = None):
+        super().__init__(
+            text=label_text,
+            variant="ghost",
+            align="left",
+            horizontal_padding=12,
+            parent=parent,
+            id=f"settings_nav_{tab_id}"
+        )
         self.tab_id = tab_id
         self.icon_name = icon_name
         self.label_text = label_text
@@ -104,10 +111,10 @@ class SettingsSidebar(QFrame, VitreElementMixin):
     """
     tab_selected = Signal(str)
 
-    def __init__(self, parent=None, theme=None):
+    def __init__(self, parent: Optional[QWidget] = None, theme=None, id: Optional[str] = None):
         super().__init__(parent)
+        self.init_element(id or "settings_sidebar")
         self.theme = theme
-        self.setObjectName("settingsSidebar")
         self.setFixedWidth(260)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
 
@@ -132,7 +139,8 @@ class SettingsSidebar(QFrame, VitreElementMixin):
             placeholder=_("Search settings..."),
             clearable=True,
             leading_icon="search",
-            parent=self
+            parent=self,
+            id="settings_sidebar_search"
         )
         self.search_input.setFixedHeight(34)
         self.search_input.textChanged.connect(self.filter_items)

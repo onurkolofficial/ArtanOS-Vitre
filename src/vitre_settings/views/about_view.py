@@ -7,13 +7,13 @@ import os
 import subprocess
 from pathlib import Path
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
-    QGridLayout, QProgressBar, QApplication, QSizePolicy
+    QPushButton, QWidget, QLabel, QFrame, QProgressBar, QApplication, QSizePolicy
 )
 from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QPainter, QPainterPath, QLinearGradient, QColor, QPen, QBrush
-from src.vitre_settings.widgets.cards import SettingCard, StatusBadge
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText
+from src.vitre_settings.layouts.cards import SettingCard, StatusBadge
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.system_info import system_info_service
 from src.vitre_shell.services.neofetch import neofetch_service
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -114,18 +114,13 @@ class NeofetchCard(QFrame):
             }}
         """)
 
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(16, 14, 16, 16)
-        main_layout.setSpacing(12)
+        main_layout = VitreLayout.vertical(self, spacing=12, margins=(16, 14, 16, 16))
 
         # 1. Terminal Window Header Bar (dots + title + actions)
-        term_bar = QHBoxLayout()
-        term_bar.setContentsMargins(0, 0, 0, 4)
-        term_bar.setSpacing(8)
+        term_bar = VitreLayout.horizontal(spacing=8, margins=(0, 0, 0, 4))
 
         # Terminal Dots (● ● ●)
-        dots_layout = QHBoxLayout()
-        dots_layout.setSpacing(6)
+        dots_layout = VitreLayout.horizontal(spacing=6)
         for dot_color in ["#ef4444", "#f59e0b", "#10b981"]:
             dot = QLabel()
             dot.setFixedSize(10, 10)
@@ -227,14 +222,11 @@ class NeofetchCard(QFrame):
         main_layout.addWidget(sep)
 
         # 2. Content Row (Left: Logo + Palette | Right: Neofetch Specs)
-        content_row = QHBoxLayout()
-        content_row.setSpacing(24)
-        content_row.setContentsMargins(4, 8, 4, 4)
+        content_row = VitreLayout.horizontal(spacing=24, margins=(4, 8, 4, 4))
 
         # Left Column: Logo + Brand + Palette
-        left_col = QVBoxLayout()
+        left_col = VitreLayout.vertical(spacing=8)
         left_col.setAlignment(Qt.AlignHCenter | Qt.AlignTop)
-        left_col.setSpacing(8)
 
         self.logo_widget = ArtanPrismLogoWidget(110)
         left_col.addWidget(self.logo_widget, 0, Qt.AlignHCenter)
@@ -272,8 +264,7 @@ class NeofetchCard(QFrame):
         content_row.addLayout(left_col, 0)
 
         # Right Column: Neofetch Specs Grid
-        right_col = QVBoxLayout()
-        right_col.setSpacing(8)
+        right_col = VitreLayout.vertical(spacing=8)
 
         # Header user@host
         self.lbl_user_host = QLabel("artan@artan-desktop")
@@ -289,7 +280,7 @@ class NeofetchCard(QFrame):
         right_col.addWidget(self.lbl_user_host)
 
         # Spec Rows Grid
-        self.grid = QGridLayout()
+        self.grid = VitreLayout.grid(spacing=6)
         self.grid.setHorizontalSpacing(14)
         self.grid.setVerticalSpacing(6)
         self.grid.setColumnStretch(0, 0)
@@ -352,9 +343,7 @@ class NeofetchCard(QFrame):
             if key == "memory":
                 mem_cell = QWidget()
                 mem_cell.setStyleSheet("background: transparent; border: none;")
-                mem_h = QHBoxLayout(mem_cell)
-                mem_h.setContentsMargins(0, 0, 0, 0)
-                mem_h.setSpacing(10)
+                mem_h = VitreLayout.horizontal(mem_cell, spacing=10, margins=(0, 0, 0, 0))
                 mem_h.addWidget(lbl_val)
                 mem_h.addWidget(self.mem_bar)
                 mem_h.addStretch(1)
@@ -512,9 +501,7 @@ class AboutView(QWidget):
         if self.layout():
             QWidget().setLayout(self.layout())
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
         stats = system_info_service.get_stats()
@@ -529,9 +516,7 @@ class AboutView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -544,8 +529,7 @@ class AboutView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("info", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("About Artan Linux"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -563,8 +547,7 @@ class AboutView(QWidget):
         layout.addWidget(self.sec_os)
 
         card_os = SettingCard(theme=self.theme)
-        os_grid = QGridLayout()
-        os_grid.setSpacing(10)
+        os_grid = VitreLayout.grid(spacing=10)
         os_grid.setColumnStretch(0, 0)
         os_grid.setColumnStretch(1, 1)
         os_grid.setColumnStretch(2, 0)
@@ -606,8 +589,7 @@ class AboutView(QWidget):
         layout.addWidget(self.sec_hw)
 
         card_hw = SettingCard(theme=self.theme)
-        hw_grid = QGridLayout()
-        hw_grid.setSpacing(10)
+        hw_grid = VitreLayout.grid(spacing=10)
         hw_grid.setColumnStretch(0, 0)
         hw_grid.setColumnStretch(1, 1)
         hw_grid.setColumnStretch(2, 0)
@@ -647,11 +629,9 @@ class AboutView(QWidget):
         layout.addWidget(self.sec_dev)
 
         card_dev = SettingCard(theme=self.theme)
-        dev_layout = QHBoxLayout()
-        dev_layout.setContentsMargins(4, 4, 4, 4)
+        dev_layout = VitreLayout.horizontal(margins=(4, 4, 4, 4))
 
-        dev_info = QVBoxLayout()
-        dev_info.setSpacing(3)
+        dev_info = VitreLayout.vertical(spacing=3)
         self.dev_t = QLabel(_("Developer: <b>Onur Kol</b> (Artan Linux Project)"))
         self.dev_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
         self.dev_t.setWordWrap(True)
@@ -702,9 +682,7 @@ class AboutView(QWidget):
         layout.addWidget(self.sec_ai)
 
         card_ai = SettingCard(theme=self.theme)
-        ai_layout = QHBoxLayout()
-        ai_layout.setContentsMargins(4, 4, 4, 4)
-        ai_layout.setSpacing(12)
+        ai_layout = VitreLayout.horizontal(spacing=12, margins=(4, 4, 4, 4))
 
         ai_icon_lbl = QLabel()
         ai_icon_lbl.setFixedSize(36, 36)
@@ -713,8 +691,7 @@ class AboutView(QWidget):
         ai_icon_lbl.setPixmap(SvgIconHelper.pixmap("zap", "#38bdf8", 18))
         ai_layout.addWidget(ai_icon_lbl, 0, Qt.AlignVCenter)
 
-        ai_info = QVBoxLayout()
-        ai_info.setSpacing(2)
+        ai_info = VitreLayout.vertical(spacing=2)
         self.ai_t = QLabel("<b>" + _("Artificial Intelligence Models") + "</b>")
         self.ai_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
         self.ai_t.setWordWrap(True)

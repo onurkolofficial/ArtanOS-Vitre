@@ -260,6 +260,13 @@ class VitreSettingRow(QWidget, VitreElementMixin):
         self.lbl_desc.setText(text)
         self.lbl_desc.setVisible(bool(text))
 
+    def retranslate_ui(self, title: str = "", description: Optional[str] = None):
+        """Dynamic retranslation helper updating title and optional description."""
+        if title:
+            self.set_title(title)
+        if description is not None:
+            self.set_description(description)
+
     def set_icon(self, icon_name: str):
         self._icon_name = icon_name
         self.lbl_icon.setVisible(bool(icon_name))
@@ -373,6 +380,15 @@ class VitreSettingCard(VitreCard):
     @property
     def description(self) -> str:
         return self.lbl_header_desc.text()
+
+    def retranslate_ui(self, title: str = "", description: Optional[str] = None):
+        """Dynamic retranslation helper updating header title and optional description."""
+        if title:
+            self.lbl_header_title.setText(title)
+            self.lbl_header_title.setVisible(True)
+        if description is not None:
+            self.lbl_header_desc.setText(description)
+            self.lbl_header_desc.setVisible(bool(description))
 
     @property
     def rows(self) -> List[QWidget]:
@@ -518,6 +534,13 @@ class VitreNavCard(VitreCard):
     def set_description(self, text: str):
         self._description = text
         self.lbl_desc.setText(text)
+
+    def retranslate_ui(self, title: str = "", description: Optional[str] = None):
+        """Dynamic retranslation helper updating title and optional description."""
+        if title:
+            self.set_title(title)
+        if description is not None:
+            self.set_description(description)
 
     def set_icon(self, icon: str):
         self._icon_name = icon

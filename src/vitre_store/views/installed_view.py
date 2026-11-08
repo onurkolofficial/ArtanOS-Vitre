@@ -12,8 +12,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_store.models import AppItem, StoreCatalog, StoreCategory
-from src.vitre_store.views.cards import AppListRow
+from src.vitre_store.core.models import AppItem, StoreCatalog, StoreCategory
+from src.vitre_store.layouts.cards import AppListRow
 
 
 class InstalledView(QScrollArea):

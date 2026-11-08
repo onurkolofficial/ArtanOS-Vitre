@@ -14,8 +14,8 @@ from PySide6.QtCore import Qt, Signal
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_store.models import AppItem, StoreCatalog
-from src.vitre_store.views.cards import AppGridCard, HeroBannerCard, FixedSearchHeader
+from src.vitre_store.core.models import AppItem, StoreCatalog
+from src.vitre_store.layouts.cards import AppGridCard, HeroBannerCard, FixedSearchHeader
 
 
 class DiscoverView(QWidget):

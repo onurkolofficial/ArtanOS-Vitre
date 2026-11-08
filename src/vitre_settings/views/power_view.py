@@ -5,14 +5,17 @@ Fully internationalized with dynamic in-place retranslation across 30 languages.
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout
+    QWidget, QLabel, QFrame
 )
 from PySide6.QtCore import Qt, Signal, QTimer
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets.battery_graph import BatteryHistoryGraph
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.layouts.battery_graph import BatteryHistoryGraph
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.battery import battery_service
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.config import config
@@ -37,11 +40,9 @@ class PowerModeCard(QFrame):
         self._init_ui(title, description)
 
     def _init_ui(self, title: str, description: str):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(4)
+        layout = VitreLayout.vertical(self, spacing=4, margins=(12, 12, 12, 12))
 
-        title_row = QHBoxLayout()
+        title_row = VitreLayout.horizontal()
         self.title_lbl = QLabel(title)
         self.check_lbl = QLabel()
         title_row.addWidget(self.title_lbl)
@@ -140,9 +141,7 @@ class PowerView(QWidget):
             self.retranslate_ui()
             return
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -156,9 +155,7 @@ class PowerView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -171,8 +168,7 @@ class PowerView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("battery", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Power Settings"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -195,7 +191,7 @@ class PowerView(QWidget):
 
         self.card_bat = SettingCard(theme=self.theme)
 
-        bat_header = QHBoxLayout()
+        bat_header = VitreLayout.horizontal()
         self.bat_icon_box = QLabel()
         self.bat_icon_box.setPixmap(SvgIconHelper.pixmap("battery", tokens['success'], 24))
         self.bat_icon_box.setStyleSheet(f"""
@@ -206,9 +202,8 @@ class PowerView(QWidget):
         """)
         bat_header.addWidget(self.bat_icon_box)
 
-        bat_info = QVBoxLayout()
-        bat_info.setSpacing(2)
-        pct_row = QHBoxLayout()
+        bat_info = VitreLayout.vertical(spacing=2)
+        pct_row = VitreLayout.horizontal(spacing=8)
         self.pct_lbl = QLabel(f"{battery_pct}%")
         self.pct_lbl.setStyleSheet(f"font-size: 22px; font-weight: 800; color: {tokens['text_main']}; background: transparent; border: none;")
         self.status_lbl = QLabel(_("Charging") if is_charging else _("On Battery"))
@@ -226,8 +221,7 @@ class PowerView(QWidget):
         bat_info.addWidget(self.sub_info)
         bat_header.addLayout(bat_info, 1)
 
-        time_box = QVBoxLayout()
-        time_box.setSpacing(1)
+        time_box = VitreLayout.vertical(spacing=1)
         self.lbl_rem = QLabel(_("Estimated Remaining"))
         self.lbl_rem.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_muted']}; background: transparent; border: none;")
         self.lbl_rem.setAlignment(Qt.AlignRight)
@@ -246,7 +240,7 @@ class PowerView(QWidget):
         self.card_bat.add_widget(self.graph)
 
         # Time labels under graph
-        time_lbls = QHBoxLayout()
+        time_lbls = VitreLayout.horizontal()
         self.lbl_24h = QLabel(_("24h ago"))
         self.lbl_24h.setStyleSheet(f"font-size: 10px; color: {tokens['text_muted']}; background: transparent; border: none;")
         self.lbl_12h = QLabel(_("12h"))
@@ -262,8 +256,7 @@ class PowerView(QWidget):
         self.card_bat.add_separator()
 
         # 3 Stat Boxes
-        stats_grid = QGridLayout()
-        stats_grid.setSpacing(8)
+        stats_grid = VitreLayout.grid(spacing=8)
         self._stat_boxes.clear()
 
         # Box 1: Daily Consumption
@@ -281,9 +274,7 @@ class PowerView(QWidget):
                 border: none;
             }}
         """)
-        b_l1 = QVBoxLayout(box1)
-        b_l1.setContentsMargins(6, 6, 6, 6)
-        b_l1.setSpacing(1)
+        b_l1 = VitreLayout.vertical(box1, spacing=1, margins=(6, 6, 6, 6))
         self.stat1_title = QLabel(_("Daily Consumption"))
         self.stat1_title.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         b_l1.addWidget(self.stat1_title, 0, Qt.AlignCenter)
@@ -311,9 +302,7 @@ class PowerView(QWidget):
                 border: none;
             }}
         """)
-        b_l2 = QVBoxLayout(box2)
-        b_l2.setContentsMargins(6, 6, 6, 6)
-        b_l2.setSpacing(1)
+        b_l2 = VitreLayout.vertical(box2, spacing=1, margins=(6, 6, 6, 6))
         self.stat2_title = QLabel(_("Screen Time"))
         self.stat2_title.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         b_l2.addWidget(self.stat2_title, 0, Qt.AlignCenter)
@@ -341,9 +330,7 @@ class PowerView(QWidget):
                 border: none;
             }}
         """)
-        b_l3 = QVBoxLayout(box3)
-        b_l3.setContentsMargins(6, 6, 6, 6)
-        b_l3.setSpacing(1)
+        b_l3 = VitreLayout.vertical(box3, spacing=1, margins=(6, 6, 6, 6))
         self.stat3_title = QLabel(_("Top Application"))
         self.stat3_title.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         b_l3.addWidget(self.stat3_title, 0, Qt.AlignCenter)
@@ -364,7 +351,7 @@ class PowerView(QWidget):
         self.sec_prof.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         layout.addWidget(self.sec_prof)
 
-        prof_grid = QGridLayout()
+        prof_grid = VitreLayout.grid(spacing=8)
         prof_grid.setSpacing(8)
 
         self.card_saver = PowerModeCard(

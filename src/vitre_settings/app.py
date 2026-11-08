@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QWidget
 
 from src.vitre_shell.core.i18n import _
-from src.vitre_ui import VitreApplication
+from src.vitre_ui import VitreApplication, ThemeMode, VitrePalette
 from src.vitre_settings.core.constants import (
     APP_ID, APP_VERSION, APP_TITLE, ALL_TABS, TAB_HOME, TAB_APPS
 )
@@ -122,40 +122,55 @@ class SettingsApp(VitreApplication):
         elif self._target_tab:
             self.main_window.navigate_to(self._target_tab)
 
-    def on_instance_message(self, message: str, cwd: str) -> None:
+    def on_new_instance(self, args: List[str], cwd: str) -> None:
         """Handles incoming IPC arguments forwarded from subsequent process launches."""
-        super().on_instance_message(message, cwd)
+        super().on_new_instance(args, cwd)
         if not hasattr(self, "main_window") or not self.main_window:
             return
 
         # Bring window forward
-        if self.main_window.isMinimized():
-            self.main_window.showNormal()
-        self.main_window.show()
-        self.main_window.raise_()
-        self.main_window.activateWindow()
+        self.activate_main_window()
 
         # Parse forwarded arguments
         try:
-            tokens = message.strip().split()
             sub_p = argparse.ArgumentParser()
-            sub_p.add_argument("-t", "--tab", default=None)
+            sub_p.add_argument("-t", "--tab", choices=ALL_TABS, default=None)
             sub_p.add_argument("--app", default=None)
-            args, _ = sub_p.parse_known_args(tokens)
-            if args.app:
-                self.main_window.open_app_detail(args.app)
-            elif args.tab:
-                self.main_window.navigate_to(args.tab)
-        except Exception:
-            pass
+            parsed, _ = sub_p.parse_known_args(args)
+            if parsed.app:
+                self.main_window.open_app_detail(parsed.app)
+            elif parsed.tab:
+                self.main_window.navigate_to(parsed.tab)
+        except Exception as e:
+            print(f"[SettingsApp] Error handling forwarded instance args: {e}", file=sys.stderr)
 
-    def on_exit(self) -> None:
-        """Saves active tab before quitting."""
+    def on_save_state(self, state_dict: Dict[str, Any]) -> None:
+        """Persists active tab and window session state before shutdown."""
+        super().on_save_state(state_dict)
         if hasattr(self, "main_window") and self.main_window and hasattr(self.main_window, "content_widget"):
-            curr = self.main_window.content_widget.current_tab
-            self.settings.set("active_tab", curr)
-        super().on_exit()
+            curr = getattr(self.main_window.content_widget, "current_tab", TAB_HOME)
+            state_dict["active_tab"] = curr
+            self.settings.set("active_tab", curr, auto_save=True)
+
+    def on_restore_state(self, state_dict: Dict[str, Any]) -> None:
+        """Restores previous active tab on cold start if not overridden by CLI flags."""
+        super().on_restore_state(state_dict)
+        if not self._target_tab and not self._target_app:
+            saved_tab = state_dict.get("active_tab")
+            if saved_tab and hasattr(self, "main_window") and self.main_window:
+                self.main_window.navigate_to(saved_tab)
+
+    def on_theme_changed(self, theme_mode: ThemeMode, palette: VitrePalette) -> None:
+        """Propagates theme change events directly to the SettingsWindow."""
+        super().on_theme_changed(theme_mode, palette)
+        if hasattr(self, "main_window") and self.main_window and hasattr(self.main_window, "apply_palette"):
+            self.main_window.apply_palette(palette)
+
+    def on_locale_changed(self, locale_code: str) -> None:
+        """Propagates system locale change events to dynamic retranslation."""
+        super().on_locale_changed(locale_code)
+        if hasattr(self, "main_window") and self.main_window and hasattr(self.main_window, "retranslate_ui"):
+            self.main_window.retranslate_ui()
 
 
 __all__ = ["SettingsApp", "print_cli_summary"]
-

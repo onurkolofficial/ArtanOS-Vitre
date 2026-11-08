@@ -39,6 +39,32 @@ from src.vitre_ui.surfaces.desktop import (
 from src.vitre_ui.controls.input import VitreInput
 
 
+STANDARD_XDG_NAMES = {
+    # English
+    "desktop": "Desktop",
+    "downloads": "Downloads",
+    "documents": "Documents",
+    "pictures": "Pictures",
+    "music": "Music",
+    "videos": "Videos",
+    "templates": "Templates",
+    "public": "Public",
+    "trash": "Trash",
+    "home": "Home",
+    # Turkish
+    "masaüstü": "Desktop",
+    "indirilenler": "Downloads",
+    "belgeler": "Documents",
+    "resimler": "Pictures",
+    "müzik": "Music",
+    "videolar": "Videos",
+    "şablonlar": "Templates",
+    "genel": "Public",
+    "çöp kutusu": "Trash",
+    "ev": "Home",
+}
+
+
 def _update_desktop_file_name(desktop_file: Path, new_name: str):
     """Updates the Name= and Name[<current_locale>]= values inside a .desktop file."""
     if not desktop_file.exists():
@@ -1672,22 +1698,35 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                 btn.update_icon()
 
     def _on_language_changed(self, lang_code=None):
-        """Retranslates virtual shortcuts (Home, Trash) and desktop app icons."""
+        """Retranslates virtual shortcuts (Home, Trash), standard folders, and desktop app icons."""
         for btn in self.buttons:
             if getattr(btn, "is_special", False):
                 if btn.special_id == "home":
                     btn.setText(_("Home Folder"))
+                    btn.setToolTip(_("Home Folder"))
                 elif btn.special_id == "trash":
                     btn.setText(_("Trash"))
+                    btn.setToolTip(_("Trash"))
             elif btn.file_path and btn.file_path.suffix.lower() == ".desktop":
                 name, icon, exec_cmd = self._parse_desktop_file(btn.file_path)
                 btn.setText(name)
+                btn.setToolTip(name)
+            elif btn.file_path and btn.file_path.is_dir():
+                stem_lower = btn.file_path.name.lower()
+                canonical = STANDARD_XDG_NAMES.get(stem_lower)
+                if canonical:
+                    translated_dir = _(canonical)
+                    btn.setText(translated_dir)
+                    btn.setToolTip(translated_dir)
+                else:
+                    btn.setToolTip(btn.file_path.name)
             elif getattr(btn, "exec_cmd", None):
                 exec_first = btn.exec_cmd.split()[0].replace("'", "").replace('"', "")
                 exec_stem = Path(exec_first).stem.lower()
                 live_name = self._get_live_system_app_name(exec_stem)
                 if live_name:
                     btn.setText(live_name)
+                    btn.setToolTip(live_name)
         self.update()
 
     def _on_desktop_icon_size_changed(self, size: int):

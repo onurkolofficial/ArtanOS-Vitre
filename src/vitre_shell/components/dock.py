@@ -2016,10 +2016,16 @@ class Dock(VitreCard):
         self.main_layout.addStretch(1)
         self.update_alignment()
 
-        # Subscribe to icon theme changes for live dock update
+        # Subscribe to icon theme and language changes for live dock update
         try:
             from src.vitre_shell.core.event_bus import bus
             bus.subscribe("icon_theme_changed", self._on_icon_theme_changed)
+            bus.subscribe("language_changed", self._on_language_changed)
+        except Exception:
+            pass
+        try:
+            from src.vitre_locales import subscribe as vl_subscribe
+            vl_subscribe(self._on_language_changed)
         except Exception:
             pass
 
@@ -2027,6 +2033,26 @@ class Dock(VitreCard):
         """Live updates dock buttons when icon theme changes."""
         for btn in self.findChildren(DockAppButton):
             btn.update_icon()
+
+    def _on_language_changed(self, lang_code=None):
+        """Live updates dock buttons and tooltips when system language changes."""
+        from src.vitre_shell.services.apps_manager import apps_manager
+        app_map = {a.get("id", ""): a for a in apps_manager.apps}
+        for aid, btn in list(self.app_buttons.items()):
+            if not is_widget_valid(btn):
+                continue
+            fresh_app = app_map.get(aid)
+            if fresh_app:
+                btn.app = fresh_app
+                new_name = fresh_app.get("name", "")
+                if new_name:
+                    btn.setToolTip(new_name)
+            else:
+                curr_tip = btn.toolTip()
+                if curr_tip:
+                    btn.setToolTip(_(curr_tip))
+            btn.update()
+        self.update()
 
     def update_alignment(self):
         dock_width = self.theme.config.get("panel.dockWidth", "full") if hasattr(self.theme, "config") else "full"

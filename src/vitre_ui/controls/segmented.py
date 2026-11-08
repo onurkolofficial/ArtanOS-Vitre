@@ -178,7 +178,21 @@ class VitreSegmentedControl(QFrame, VitreElementMixin):
         """Returns the currently active segment key."""
         return self._current_key
 
+    def current_key(self) -> str:
+        """Returns the currently active segment key."""
+        return self._current_key
+
     set_current_key = set_current
+
+    def set_segment_text(self, key: str, text: str):
+        """Updates the display text and tooltip of a segment."""
+        if key in self._buttons:
+            self._buttons[key].setText(text)
+            self._buttons[key].setToolTip(text)
+
+    def set_option_label(self, key: str, text: str):
+        """Compatibility alias for set_segment_text."""
+        self.set_segment_text(key, text)
 
     def current_id(self) -> str:
         """Alias for current()."""

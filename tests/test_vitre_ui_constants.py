@@ -39,7 +39,7 @@ from src.vitre_ui.constants import (
 )
 from src.vitre_ui.core.colors import Colors
 from src.vitre_ui.core.theme import VitreTheme, VitrePalette
-from src.vitre_settings.theme_helper import get_theme_tokens, get_theme_mode
+from src.vitre_settings.core.theme_helper import get_theme_tokens, get_theme_mode
 
 
 class TestVitreUIConstants(unittest.TestCase):
@@ -123,6 +123,30 @@ class TestVitreUIConstants(unittest.TestCase):
 
         # Reset back to dark
         VitreTheme.set_mode("dark")
+
+    def test_settings_redesigned_icons(self):
+        """Verifies redesigned Vitre UI SVG icons for home, time, and storage."""
+        from PySide6.QtWidgets import QApplication
+        from src.vitre_ui.core.svgicons import SvgIconHelper
+        from src.vitre_settings.core.constants import NAV_STRUCTURE, TAB_HOME, TAB_DATETIME, TAB_STORAGE
+        import sys
+
+        _app = QApplication.instance() or QApplication(sys.argv)
+
+        for icon_name in ("home", "time", "storage", "clock", "harddrive"):
+            pix = SvgIconHelper.pixmap(icon_name, "#38bdf8", 24)
+            self.assertFalse(pix.isNull(), f"Icon '{icon_name}' returned null pixmap")
+            self.assertEqual(pix.width(), 24)
+            self.assertEqual(pix.height(), 24)
+
+            ic = SvgIconHelper.icon(icon_name, "#38bdf8")
+            self.assertFalse(ic.isNull(), f"Icon '{icon_name}' returned null QIcon")
+
+        # Verify navigation structure mappings
+        nav_map = {item[1]: item[2] for item in NAV_STRUCTURE if item[0] == "item"}
+        self.assertEqual(nav_map.get(TAB_HOME), "home")
+        self.assertEqual(nav_map.get(TAB_DATETIME), "time")
+        self.assertEqual(nav_map.get(TAB_STORAGE), "storage")
 
 
 if __name__ == "__main__":

@@ -7,14 +7,17 @@ Fully internationalized with dynamic in-place retranslation across 30 languages.
 
 from typing import List, Tuple, Dict, Any, Optional
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
-    QLineEdit, QPushButton, QSizePolicy
+    QPushButton, QWidget, QLabel, QFrame,
+    QLineEdit, QSizePolicy
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QFont, QCursor
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreButton, VitreText, VitreInput
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
@@ -29,9 +32,7 @@ class KeyBadge(QFrame):
         self.theme = theme
         self.setObjectName("keyBadge")
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(8, 4, 8, 4)
-        layout.setSpacing(0)
+        layout = VitreLayout.horizontal(self, spacing=0, margins=(8, 4, 8, 4))
 
         self.lbl = QLabel(key_text)
         self.lbl.setAlignment(Qt.AlignCenter)
@@ -92,9 +93,7 @@ class KeyComboWidget(QWidget):
         self._separators: List[QLabel] = []
         self._or_labels: List[QLabel] = []
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout = VitreLayout.horizontal(self, spacing=6, margins=(0, 0, 0, 0))
         layout.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 
         for combo_idx, combo in enumerate(combos):
@@ -424,9 +423,7 @@ class ShortcutsView(QWidget):
         self._section_title_keys.clear()
         self._category_buttons.clear()
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(16)
+        layout = VitreLayout.vertical(self, spacing=16, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -440,9 +437,7 @@ class ShortcutsView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -457,8 +452,7 @@ class ShortcutsView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("keyboard", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Shortcuts"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -472,8 +466,7 @@ class ShortcutsView(QWidget):
         layout.addWidget(self.banner)
 
         # 2. In-view Search Bar & Category Filter Pills
-        controls_layout = QVBoxLayout()
-        controls_layout.setSpacing(10)
+        controls_layout = VitreLayout.vertical(spacing=10)
 
         # Search bar
         self.search_input = QLineEdit()
@@ -487,8 +480,7 @@ class ShortcutsView(QWidget):
         controls_layout.addWidget(self.search_input)
 
         # Category Filter Pills
-        pills_layout = QHBoxLayout()
-        pills_layout.setSpacing(8)
+        pills_layout = VitreLayout.horizontal(spacing=8)
 
         for cat_id, cat_key in self._category_pill_defs:
             btn = QPushButton(format_btn_text(_(cat_key)))
@@ -514,8 +506,7 @@ class ShortcutsView(QWidget):
             card.setObjectName(f"shortcutCard_{sec_id}")
 
             # Section Card Title
-            card_title_layout = QHBoxLayout()
-            card_title_layout.setSpacing(8)
+            card_title_layout = VitreLayout.horizontal(spacing=8)
 
             icon_lbl = QLabel()
             icon_lbl.setFixedSize(18, 18)

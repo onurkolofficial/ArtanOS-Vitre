@@ -4,15 +4,16 @@ Fully localized across 30 languages with in-place reactive dynamic retranslation
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QSlider, QComboBox
+    QPushButton, QWidget, QLabel, QFrame
 )
 from PySide6.QtCore import Qt, QSize
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets.vu_meter import LiveVuMeter
-from src.vitre_settings.widgets.dropdown import VitreDropDown
-from src.vitre_settings.widgets import VitreSlider
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText, VitreDropDown, VitreSlider
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.layouts.vu_meter import LiveVuMeter
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.audio import audio_service
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -67,9 +68,7 @@ class SoundView(QWidget):
             self.retranslate_ui()
             return
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
         vol = audio_service.volume
@@ -84,9 +83,7 @@ class SoundView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -100,8 +97,7 @@ class SoundView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("volume_high", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Sound & PipeWire"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -133,9 +129,8 @@ class SoundView(QWidget):
         self.card_out.add_separator()
 
         # Master Volume Slider & Test Button
-        vol_header = QHBoxLayout()
-        vol_info = QVBoxLayout()
-        vol_info.setSpacing(2)
+        vol_header = VitreLayout.horizontal()
+        vol_info = VitreLayout.vertical(spacing=2)
         self.v_title = QLabel(_("Master Volume"))
         self.v_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         self.v_desc = QLabel(_("Master speaker and headphone audio volume"))
@@ -159,7 +154,7 @@ class SoundView(QWidget):
         self.card_out.add_widget(self._wrap_layout(vol_header))
 
         # Slider + VU Meter
-        vol_slider_row = QHBoxLayout()
+        vol_slider_row = VitreLayout.horizontal()
         lbl_v_low = QLabel()
         lbl_v_low.setPixmap(SvgIconHelper.pixmap("volume_low", tokens['text_secondary'], 16))
         vol_slider_row.addWidget(lbl_v_low)
@@ -198,9 +193,8 @@ class SoundView(QWidget):
         self.card_in.add_separator()
 
         # Input Level Row
-        in_vol_row = QHBoxLayout()
-        in_info = QVBoxLayout()
-        in_info.setSpacing(2)
+        in_vol_row = VitreLayout.horizontal()
+        in_info = VitreLayout.vertical(spacing=2)
         self.in_title = QLabel(_("Microphone Input Level"))
         self.in_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         self.in_desc = QLabel(_("Recording sensitivity and voice communication"))
@@ -218,7 +212,7 @@ class SoundView(QWidget):
         self.card_in.add_widget(self._wrap_layout(in_vol_row))
 
         # Input slider
-        in_slider_row = QHBoxLayout()
+        in_slider_row = VitreLayout.horizontal()
         lbl_mic = QLabel()
         lbl_mic.setPixmap(SvgIconHelper.pixmap("volume_high", tokens['text_secondary'], 16))
         in_slider_row.addWidget(lbl_mic)
@@ -234,7 +228,7 @@ class SoundView(QWidget):
         self.card_in.add_widget(self._wrap_layout(in_slider_row))
 
         # Mic test button & input VU meter
-        mic_test_row = QHBoxLayout()
+        mic_test_row = VitreLayout.horizontal()
         self.m_title = QLabel(_("Live Microphone Level"))
         self.m_title.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {tokens['text_secondary']}; background: transparent; border: none;")
         mic_test_row.addWidget(self.m_title)
@@ -269,7 +263,7 @@ class SoundView(QWidget):
         self.card_fx.add_separator()
 
         # Sound Theme Picker
-        sound_theme_box = QHBoxLayout()
+        sound_theme_box = VitreLayout.horizontal()
         self.lbl_st_title = QLabel(_("Sound Theme"))
         self.lbl_st_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         sound_theme_box.addWidget(self.lbl_st_title)
@@ -297,9 +291,8 @@ class SoundView(QWidget):
         for s_idx, (s_title_key, s_type, s_desc_key) in enumerate(sound_events_data):
             if s_idx > 0:
                 self.card_fx.add_separator()
-            sd_row = QHBoxLayout()
-            sd_info = QVBoxLayout()
-            sd_info.setSpacing(1)
+            sd_row = VitreLayout.horizontal()
+            sd_info = VitreLayout.vertical(spacing=1)
             st_lbl = QLabel(_(s_title_key))
             st_lbl.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
             sd_lbl = QLabel(_("Tone: {type} | {desc}", type=s_type, desc=_(s_desc_key)))
@@ -337,18 +330,15 @@ class SoundView(QWidget):
             a_frame.setObjectName("appMixerRow")
             self._mixer_frames.append(a_frame)
 
-            af_l = QVBoxLayout(a_frame)
-            af_l.setContentsMargins(10, 8, 10, 8)
-            af_l.setSpacing(6)
+            af_l = VitreLayout.vertical(a_frame, spacing=6, margins=(10, 8, 10, 8))
 
-            top_row = QHBoxLayout()
+            top_row = VitreLayout.horizontal()
             ai_lbl = QLabel()
             ai_lbl.setPixmap(SvgIconHelper.pixmap("volume_high" if idx == 0 else "layout", tokens['accent'], 18))
             ai_lbl.setStyleSheet("background: transparent; border: none;")
             top_row.addWidget(ai_lbl)
 
-            ainfo = QVBoxLayout()
-            ainfo.setSpacing(1)
+            ainfo = VitreLayout.vertical(spacing=1)
             at_lbl = QLabel(app.get("name", "App"))
             at_lbl.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
             
@@ -368,7 +358,7 @@ class SoundView(QWidget):
             af_l.addLayout(top_row)
 
             # Volume slider
-            sl_row = QHBoxLayout()
+            sl_row = VitreLayout.horizontal()
             lbl_app_vol = QLabel()
             lbl_app_vol.setPixmap(SvgIconHelper.pixmap("volume_high", tokens['text_secondary'], 16))
             sl_row.addWidget(lbl_app_vol)
@@ -416,9 +406,8 @@ class SoundView(QWidget):
         self.card_pw.add_separator()
 
         # Restart PipeWire
-        pw_status_row = QHBoxLayout()
-        pw_info = QVBoxLayout()
-        pw_info.setSpacing(2)
+        pw_status_row = VitreLayout.horizontal()
+        pw_info = VitreLayout.vertical(spacing=2)
         self.pw_title = QLabel(_("PipeWire Audio Server"))
         self.pw_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         backend_info = audio_service.get_backend_info() if hasattr(audio_service, "get_backend_info") else {"engine": "PipeWire 0.3.65"}

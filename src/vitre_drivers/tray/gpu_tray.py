@@ -15,7 +15,7 @@ from PySide6.QtGui import QIcon
 
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.i18n import _
-from ..backend.gpu_info import GpuInfoProvider, GpuVendor
+from src.vitre_drivers.core.gpu_info import GpuInfoProvider, GpuVendor
 
 
 def _vendor_icon_name(vendor: GpuVendor) -> str:

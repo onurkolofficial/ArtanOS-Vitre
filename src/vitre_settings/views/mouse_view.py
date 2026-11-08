@@ -9,17 +9,17 @@ import time
 from typing import Optional, Dict, Any, List
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
-    QGridLayout, QSizePolicy
+    QPushButton, QWidget, QLabel, QFrame, QSizePolicy
 )
 from PySide6.QtCore import Qt, Signal, QSize, QTimer, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QBrush, QFont, QCursor
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
-from src.vitre_settings.widgets.dropdown import VitreDropDown
-from src.vitre_settings.widgets import VitreSlider
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText, VitreDropDown, VitreSlider
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.layouts.switches import ToggleSwitch, SegmentedButtonGroup
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.input_service import input_service
 from src.vitre_shell.services.cursor_service import cursor_service, CursorThemeType
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -257,9 +257,7 @@ class MouseView(QWidget):
             return
 
         self._device_widgets.clear()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout = VitreLayout.vertical(self, spacing=14, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
         is_light = tokens["is_light"]
@@ -269,9 +267,7 @@ class MouseView(QWidget):
         # ------------------------------------------------------------------- #
         self.banner = QFrame()
         self.banner.setObjectName("mouseBanner")
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -279,8 +275,7 @@ class MouseView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("mouse", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        title_box = QVBoxLayout()
-        title_box.setSpacing(2)
+        title_box = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Mouse & Touchpad"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         self.sub_lbl = QLabel(_("Mouse sensitivity, touchpad control and connected pointing devices"))
@@ -300,7 +295,7 @@ class MouseView(QWidget):
         # ------------------------------------------------------------------- #
         # 2. Connected Devices Section (Bağlı Fare ve İşaretçiler)
         # ------------------------------------------------------------------- #
-        dev_header = QHBoxLayout()
+        dev_header = VitreLayout.horizontal()
         self.sec_devices = QLabel(_("Connected Pointing Devices"))
         self.sec_devices.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         dev_header.addWidget(self.sec_devices)
@@ -327,9 +322,8 @@ class MouseView(QWidget):
         card_mouse = SettingCard(theme=self.theme)
 
         # 3.1 Mouse Pointer Speed Slider
-        speed_box = QHBoxLayout()
-        speed_info = QVBoxLayout()
-        speed_info.setSpacing(2)
+        speed_box = VitreLayout.horizontal()
+        speed_info = VitreLayout.vertical(spacing=2)
         self.s_title = QLabel(_("Pointer Speed & Mouse Sensitivity"))
         self.s_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         self.s_desc = QLabel(_("Movement speed and responsiveness of the mouse cursor on screen"))
@@ -401,9 +395,8 @@ class MouseView(QWidget):
         card_mouse.add_separator()
 
         # 3.5 Double-click Speed Slider
-        dc_box = QHBoxLayout()
-        dc_info = QVBoxLayout()
-        dc_info.setSpacing(2)
+        dc_box = VitreLayout.horizontal()
+        dc_info = VitreLayout.vertical(spacing=2)
         self.dc_title = QLabel(_("Double-Click Speed"))
         self.dc_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         self.dc_desc = QLabel(_("Maximum delay allowed between two clicks to register as a double-click"))
@@ -451,14 +444,11 @@ class MouseView(QWidget):
 
         # Container for sub-touchpad options
         self.tp_sub_widget = QWidget()
-        self.tp_sub_layout = QVBoxLayout(self.tp_sub_widget)
-        self.tp_sub_layout.setContentsMargins(0, 0, 0, 0)
-        self.tp_sub_layout.setSpacing(10)
+        self.tp_sub_layout = VitreLayout.vertical(self.tp_sub_widget, spacing=10, margins=(0, 0, 0, 0))
 
         # 4.2 Touchpad Speed
-        tp_speed_box = QHBoxLayout()
-        tp_speed_info = QVBoxLayout()
-        tp_speed_info.setSpacing(2)
+        tp_speed_box = VitreLayout.horizontal()
+        tp_speed_info = VitreLayout.vertical(spacing=2)
         self.tps_title = QLabel(_("Touchpad Sensitivity"))
         self.tps_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         self.tps_desc = QLabel(_("Sensitivity of finger glide tracking on touchpad surface"))
@@ -578,8 +568,8 @@ class MouseView(QWidget):
         card_cursor.add_separator()
 
         # 4b.2 Cursor Size
-        cur_size_box = QHBoxLayout()
-        cur_size_info = QVBoxLayout()
+        cur_size_box = VitreLayout.horizontal()
+        cur_size_info = VitreLayout.vertical(spacing=2)
         self.cur_size_title = QLabel(_("Cursor Size"))
         self.cur_size_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         self.cur_size_desc = QLabel(_("Pixel size of mouse cursor displayed on screen (20px - 48px)"))
@@ -677,9 +667,7 @@ class MouseView(QWidget):
 
             row = QFrame()
             row.setStyleSheet("background: transparent; border: none;")
-            r_layout = QHBoxLayout(row)
-            r_layout.setContentsMargins(0, 4, 0, 4)
-            r_layout.setSpacing(12)
+            r_layout = VitreLayout.horizontal(row, spacing=12, margins=(0, 4, 0, 4))
 
             # Icon
             icon_lbl = QLabel()
@@ -695,8 +683,7 @@ class MouseView(QWidget):
             r_layout.addWidget(icon_lbl)
 
             # Name & info
-            info_layout = QVBoxLayout()
-            info_layout.setSpacing(2)
+            info_layout = VitreLayout.vertical(spacing=2)
             name_lbl = QLabel(dev.get("name") or _("Unknown Device"))
             name_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
 

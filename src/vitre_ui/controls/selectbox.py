@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QPoint, QRect, QRectF, QSize, Signal
 from PySide6.QtGui import QPainter, QColor, QFont, QFontMetrics, QPen, QBrush, QPixmap, QCursor, QIcon
 from src.vitre_ui.core.element import VitreElementMixin
+from src.vitre_ui.core.font_helper import apply_unicode_font_families, ensure_unicode_font_support
 
 
 EMOJI_TO_SVG_MAP = {
@@ -141,8 +142,10 @@ class VitreComboDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
         font = option.font
         font.setPointSize(10)
+        apply_unicode_font_families(font)
         bold_font = QFont(font)
         bold_font.setBold(True)
+        apply_unicode_font_families(bold_font)
         fm = QFontMetrics(bold_font)
         text = str(index.data(Qt.DisplayRole) or "")
         text_w = fm.horizontalAdvance(text)
@@ -158,7 +161,7 @@ class VitreComboDelegate(QStyledItemDelegate):
 
         theme = getattr(self.combo, "theme", None)
         try:
-            from src.vitre_settings.theme_helper import get_theme_tokens
+            from src.vitre_settings.core.theme_helper import get_theme_tokens
             tokens = get_theme_tokens(theme)
         except Exception:
             is_dark = (getattr(theme, "mode", "dark") == "dark") if theme else True
@@ -231,6 +234,7 @@ class VitreComboDelegate(QStyledItemDelegate):
         font.setPointSize(10)
         if is_current:
             font.setBold(True)
+        apply_unicode_font_families(font)
         painter.setFont(font)
 
         text_rect = rect.adjusted(12 + icon_w, 0, -32, 0)
@@ -271,7 +275,7 @@ class VitreDropDownView(QListView):
 
         theme = getattr(self.combo, "theme", None)
         try:
-            from src.vitre_settings.theme_helper import get_theme_tokens
+            from src.vitre_settings.core.theme_helper import get_theme_tokens
             tokens = get_theme_tokens(theme)
             is_light = tokens.get("is_light", False)
         except Exception:
@@ -304,6 +308,11 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
             self.setObjectName("vitreDropDown")
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setMaxVisibleItems(12)
+
+        # Ensure universal unicode font support across dropdown and popups
+        f = self.font()
+        ensure_unicode_font_support(f)
+        self.setFont(f)
 
         # Setup modern QListView for popup
         self._list_view = VitreDropDownView(self, self)
@@ -348,7 +357,7 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
         painter.setRenderHint(QPainter.Antialiasing, True)
 
         try:
-            from src.vitre_settings.theme_helper import get_theme_tokens
+            from src.vitre_settings.core.theme_helper import get_theme_tokens
             tokens = get_theme_tokens(self.theme)
         except Exception:
             is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True
@@ -382,6 +391,7 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
         font = self.font()
         font.setPointSize(10)
         font.setWeight(QFont.Weight.Medium)
+        apply_unicode_font_families(font)
         painter.setFont(font)
 
         icon_w = 0
@@ -425,8 +435,10 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
         """
         font = self.font()
         font.setPointSize(10)
+        apply_unicode_font_families(font)
         bold_font = QFont(font)
         bold_font.setBold(True)
+        apply_unicode_font_families(bold_font)
         bold_fm = QFontMetrics(bold_font)
 
         max_content_w = 0
@@ -496,7 +508,7 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
         if theme:
             self.theme = theme
         try:
-            from src.vitre_settings.theme_helper import get_theme_tokens
+            from src.vitre_settings.core.theme_helper import get_theme_tokens
             tokens = get_theme_tokens(self.theme)
         except Exception:
             is_dark = (getattr(self.theme, "mode", "dark") == "dark") if self.theme else True

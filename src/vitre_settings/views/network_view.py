@@ -3,12 +3,15 @@ Vitre Settings - Network & Internet View (Ağ ve İnternet)
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QGridLayout, QInputDialog, QLineEdit, QSizePolicy
+    QPushButton, QWidget, QLabel, QFrame, QInputDialog, QLineEdit, QSizePolicy
 )
 from PySide6.QtCore import Qt, QTimer, QSize
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText, VitreInput
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.network import network_service
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.i18n import _
@@ -29,9 +32,7 @@ class NetworkView(QWidget):
         if self.layout():
             QWidget().setLayout(self.layout())
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
         is_wifi_on = network_service.wifi_enabled
@@ -49,9 +50,7 @@ class NetworkView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -66,8 +65,7 @@ class NetworkView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("wifi", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Network & Internet"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -112,9 +110,7 @@ class NetworkView(QWidget):
                         border: none;
                     }}
                 """)
-                cf_layout = QHBoxLayout(conn_frame)
-                cf_layout.setContentsMargins(12, 10, 12, 10)
-                cf_layout.setSpacing(12)
+                cf_layout = VitreLayout.horizontal(conn_frame, spacing=12, margins=(12, 10, 12, 10))
 
                 c_icon = QLabel()
                 c_icon.setFixedSize(28, 28)
@@ -123,9 +119,8 @@ class NetworkView(QWidget):
                 c_icon.setStyleSheet("background: transparent; border: none;")
                 cf_layout.addWidget(c_icon)
 
-                c_info = QVBoxLayout()
-                c_info.setSpacing(3)
-                c_title_row = QHBoxLayout()
+                c_info = VitreLayout.vertical(spacing=3)
+                c_title_row = VitreLayout.horizontal()
                 c_title = QLabel(active_ssid)
                 c_title.setStyleSheet(f"font-size: 13.5px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
                 c_badge = StatusBadge(_("Connected"), "success", theme=self.theme)
@@ -172,7 +167,7 @@ class NetworkView(QWidget):
                 card_wifi.add_widget(conn_frame)
 
             # Available networks header
-            avail_header = QHBoxLayout()
+            avail_header = VitreLayout.horizontal()
             lbl_avail = QLabel(_("AVAILABLE NETWORKS"))
             lbl_avail.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {tokens['text_muted']}; letter-spacing: 0.5px; background: transparent; border: none;")
             avail_header.addWidget(lbl_avail)
@@ -286,9 +281,7 @@ class NetworkView(QWidget):
 
         # Hotspot Password configuration row
         pwd_box_widget = QWidget()
-        pwd_layout = QHBoxLayout(pwd_box_widget)
-        pwd_layout.setContentsMargins(0, 0, 0, 0)
-        pwd_layout.setSpacing(6)
+        pwd_layout = VitreLayout.horizontal(pwd_box_widget, spacing=6, margins=(0, 0, 0, 0))
 
         self.txt_hotspot_pwd = QLineEdit(network_service.hotspot_password)
         self.txt_hotspot_pwd.setFixedWidth(120)
@@ -343,8 +336,7 @@ class NetworkView(QWidget):
         layout.addWidget(self.sec_adv)
 
         card_adv = SettingCard(theme=self.theme)
-        adv_grid = QGridLayout()
-        adv_grid.setSpacing(8)
+        adv_grid = VitreLayout.grid(spacing=8)
         adv_grid.setColumnStretch(0, 0)
         adv_grid.setColumnStretch(1, 1)
         adv_grid.setColumnStretch(2, 0)
@@ -402,17 +394,14 @@ class NetworkView(QWidget):
                 border: none;
             }}
         """)
-        layout = QHBoxLayout(item)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(12)
+        layout = VitreLayout.horizontal(item, spacing=12, margins=(10, 8, 10, 8))
 
         i_lbl = QLabel()
         i_lbl.setStyleSheet("background: transparent; border: none;")
         i_lbl.setPixmap(SvgIconHelper.pixmap(icon if icon else "wifi", tokens['accent'], 18))
         layout.addWidget(i_lbl)
 
-        info = QVBoxLayout()
-        info.setSpacing(2)
+        info = VitreLayout.vertical(spacing=2)
         t_lbl = QLabel(name)
         t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         s_lbl = QLabel(_("Signal: {sub}").format(sub=sub))
@@ -461,18 +450,15 @@ class NetworkView(QWidget):
                 border: none;
             }}
         """)
-        layout = QHBoxLayout(item)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(12)
+        layout = VitreLayout.horizontal(item, spacing=12, margins=(10, 8, 10, 8))
 
         i_lbl = QLabel()
         i_lbl.setStyleSheet("background: transparent; border: none;")
         i_lbl.setPixmap(SvgIconHelper.pixmap(icon if icon else "network", tokens['accent'], 20))
         layout.addWidget(i_lbl)
 
-        info = QVBoxLayout()
-        info.setSpacing(2)
-        title_row = QHBoxLayout()
+        info = VitreLayout.vertical(spacing=2)
+        title_row = VitreLayout.horizontal()
         t_lbl = QLabel(title)
         t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         title_row.addWidget(t_lbl)

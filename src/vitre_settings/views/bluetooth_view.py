@@ -3,12 +3,15 @@ Vitre Settings - Bluetooth View (Bluetooth)
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QGridLayout
+    QPushButton, QWidget, QLabel, QFrame
 )
 from PySide6.QtCore import Qt, QTimer, QSize
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.bluetooth import bluetooth_service
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.core.i18n import _
@@ -28,9 +31,7 @@ class BluetoothView(QWidget):
         if self.layout():
             QWidget().setLayout(self.layout())
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
         is_bt_on = bluetooth_service.is_enabled
@@ -46,9 +47,7 @@ class BluetoothView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -61,8 +60,7 @@ class BluetoothView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("bluetooth", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Bluetooth"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -93,7 +91,7 @@ class BluetoothView(QWidget):
 
         if is_bt_on:
             # 3. Paired Devices Header & Scan Button
-            paired_header = QHBoxLayout()
+            paired_header = VitreLayout.horizontal()
             self.lbl_paired = QLabel(_("Paired Devices"))
             self.lbl_paired.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
             paired_header.addWidget(self.lbl_paired)
@@ -185,8 +183,7 @@ class BluetoothView(QWidget):
             layout.addWidget(self.sec_props)
 
             card_props = SettingCard(theme=self.theme)
-            grid = QGridLayout()
-            grid.setSpacing(8)
+            grid = VitreLayout.grid(spacing=8)
             props_data = [
                 (_("Adapter MAC:"), adapter_info.get("mac", "04:7B:CB:88:99:AA")),
                 (_("Device Name:"), adapter_info.get("name", "Artan Linux Bluetooth")),
@@ -236,18 +233,15 @@ class BluetoothView(QWidget):
                 border: none;
             }}
         """)
-        layout = QHBoxLayout(item)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(12)
+        layout = VitreLayout.horizontal(item, spacing=12, margins=(10, 8, 10, 8))
 
         i_lbl = QLabel()
         i_lbl.setPixmap(SvgIconHelper.pixmap("bluetooth", tokens['accent'] if is_active else tokens['text_secondary'], 20))
         i_lbl.setStyleSheet("background: transparent; border: none;")
         layout.addWidget(i_lbl)
 
-        info = QVBoxLayout()
-        info.setSpacing(2)
-        title_row = QHBoxLayout()
+        info = VitreLayout.vertical(spacing=2)
+        title_row = VitreLayout.horizontal()
         t_lbl = QLabel(title)
         t_lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
         title_row.addWidget(t_lbl)

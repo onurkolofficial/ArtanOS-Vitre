@@ -4,10 +4,19 @@ Reads the shared Artan Linux configuration, exposes color tokens, and loads
 the external stylesheet from src/vitre_shell/style.css with dynamic token replacement.
 """
 
+import os
+import sys
 from pathlib import Path
+from typing import Optional, List, Dict, Any, Union
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QColor, QPalette, QFont, QFontDatabase
 
+from src.vitre_ui.core.font_helper import (
+    load_unicode_fallback_fonts,
+    UNIVERSAL_UNICODE_FONT_FAMILIES,
+    ensure_unicode_font_support,
+    apply_unicode_font_families,
+)
 
 # Default font family fallback stack with full Unicode, CJK, Indic, Thai & Arabic coverage
 DEFAULT_FONT_STACK = [
@@ -34,112 +43,6 @@ _CJK_FONTS_LOADED = False
 _RAW_CSS_CACHE: str | None = None
 _STYLESHEET_CACHE: dict[str, str] = {}
 _LAST_APPLIED_KEY: str | None = None
-
-
-def load_unicode_fallback_fonts():
-    """Dynamically loads Korean, CJK, Devanagari/Hindi, Thai, Arabic and Unicode fallback fonts into QFontDatabase."""
-    global _CJK_FONTS_LOADED
-    if _CJK_FONTS_LOADED:
-        return
-    _CJK_FONTS_LOADED = True
-
-    candidate_paths = [
-        # WSL Windows fonts mount (enables immediate Hindi, Thai, Korean & CJK rendering in WSL)
-        # Devanagari / Hindi
-        "/mnt/c/Windows/Fonts/Nirmala.ttc",
-        "/mnt/c/Windows/Fonts/NirmalaB.ttf",
-        "/mnt/c/Windows/Fonts/NirmalaS.ttf",
-        "/mnt/c/Windows/Fonts/mangal.ttf",
-        "/mnt/c/Windows/Fonts/mangalb.ttf",
-        # Thai
-        "/mnt/c/Windows/Fonts/LeelawUI.ttf",
-        "/mnt/c/Windows/Fonts/LeelawUIR.ttf",
-        "/mnt/c/Windows/Fonts/Leelawdb.ttf",
-        "/mnt/c/Windows/Fonts/LEELAWAD.TTF",
-        "/mnt/c/Windows/Fonts/LEELAWDB.TTF",
-        # Korean & CJK & Emoji & Arabic
-        "/mnt/c/Windows/Fonts/malgun.ttf",
-        "/mnt/c/Windows/Fonts/malgunbd.ttf",
-        "/mnt/c/Windows/Fonts/msyh.ttc",
-        "/mnt/c/Windows/Fonts/meiryo.ttc",
-        "/mnt/c/Windows/Fonts/tahoma.ttf",
-        "/mnt/c/Windows/Fonts/tahomabd.ttf",
-        "/mnt/c/Windows/Fonts/seguiemj.ttf",
-        # Windows native paths
-        "C:/Windows/Fonts/segoeui.ttf",
-        "C:/Windows/Fonts/segoeuib.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        # Devanagari / Hindi
-        "C:/Windows/Fonts/Nirmala.ttc",
-        "C:/Windows/Fonts/NirmalaB.ttf",
-        "C:/Windows/Fonts/NirmalaS.ttf",
-        "C:/Windows/Fonts/mangal.ttf",
-        "C:/Windows/Fonts/mangalb.ttf",
-        # Thai
-        "C:/Windows/Fonts/LeelawUI.ttf",
-        "C:/Windows/Fonts/LeelawUIR.ttf",
-        "C:/Windows/Fonts/Leelawdb.ttf",
-        "C:/Windows/Fonts/LEELAWAD.TTF",
-        "C:/Windows/Fonts/LEELAWDB.TTF",
-        # Korean & CJK & Emoji & Arabic
-        "C:/Windows/Fonts/malgun.ttf",
-        "C:/Windows/Fonts/malgunbd.ttf",
-        "C:/Windows/Fonts/msyh.ttc",
-        "C:/Windows/Fonts/meiryo.ttc",
-        "C:/Windows/Fonts/tahoma.ttf",
-        "C:/Windows/Fonts/tahomabd.ttf",
-        "C:/Windows/Fonts/seguiemj.ttf",
-        # Debian / Linux system font paths
-        # Korean
-        "/usr/share/fonts/truetype/nanum/NanumGothic.ttf",
-        "/usr/share/fonts/truetype/nanum/NanumBarunGothic.ttf",
-        # CJK
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        # Thai (fonts-thai-tlwg & Noto)
-        "/usr/share/fonts/truetype/tlwg/Garuda.ttf",
-        "/usr/share/fonts/truetype/tlwg/Loma.ttf",
-        "/usr/share/fonts/truetype/tlwg/Waree.ttf",
-        "/usr/share/fonts/truetype/tlwg/Kinnari.ttf",
-        "/usr/share/fonts/truetype/tlwg/Norasi.ttf",
-        "/usr/share/fonts/truetype/tlwg/Umpush.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansThai-Regular.otf",
-        # Devanagari / Hindi (fonts-deva & Noto)
-        "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
-        "/usr/share/fonts/truetype/gargi/Gargi.ttf",
-        "/usr/share/fonts/truetype/gargi/gargi.ttf",
-        "/usr/share/fonts/truetype/samyak-fonts/Samyak-Devanagari.ttf",
-        "/usr/share/fonts/truetype/nakula/nakula.ttf",
-        "/usr/share/fonts/truetype/sahadeva/sahadeva.ttf",
-        "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansDevanagari-Regular.otf",
-    ]
-    for p in candidate_paths:
-        try:
-            if Path(p).is_file():
-                QFontDatabase.addApplicationFont(str(p))
-        except Exception:
-            pass
-
-    # Directory scans for dynamic discovery in Linux systems
-    scan_dirs = [
-        Path("/usr/share/fonts/truetype/tlwg"),
-        Path("/usr/share/fonts/truetype/lohit-devanagari"),
-        Path("/usr/share/fonts/truetype/gargi"),
-        Path("/usr/share/fonts/truetype/nanum"),
-    ]
-    for d in scan_dirs:
-        try:
-            if d.is_dir():
-                for f in d.glob("*.[to]tf"):
-                    try:
-                        QFontDatabase.addApplicationFont(str(f))
-                    except Exception:
-                        pass
-        except Exception:
-            pass
 
 
 class Theme:

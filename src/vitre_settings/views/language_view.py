@@ -5,20 +5,22 @@ Zero-crash in-place updates without layout destruction.
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QComboBox, QLineEdit, QSlider, QGridLayout,
+    QPushButton, QWidget, QLabel, QFrame, QLineEdit, QSlider,
     QScrollArea
 )
 from PySide6.QtCore import Qt, Signal, QSize, QTimer
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets.visual_keyboard import VisualKeyboardWidget
-from src.vitre_settings.widgets.dropdown import VitreDropDown
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText, VitreDropDown, VitreScrollBar
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.layouts.visual_keyboard import VisualKeyboardWidget
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.i18n import _, set_language, get_current_language
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_ui import VitreScrollBar
+from src.vitre_ui.core.font_helper import ensure_unicode_font_support
 
 
 REGIONAL_FORMATS = {
@@ -120,12 +122,31 @@ REGIONAL_FORMATS = {
         "numbers": "1 234 567,89", "numbers_sub": "1 234,56",
         "currency": "1 250,00 ₼", "currency_sub": "AZN (₼)"
     },
+    "hi_IN": {
+        "label": "भारत (hi_IN) - INR (₹), 24 घंटे, DD/MM/YYYY",
+        "date": "28/08/2026", "date_sub": "शुक्रवार",
+        "time": "15:30:00", "time_sub": "24-Hour",
+        "numbers": "12,34,567.89", "numbers_sub": "1,234.56",
+        "currency": "₹ 1,250.00", "currency_sub": "INR (₹)"
+    },
+    "th_TH": {
+        "label": "ประเทศไทย (th_TH) - THB (฿), 24 ชั่วโมง, วว/ดด/ปปปป",
+        "date": "28/08/2569", "date_sub": "วันศุกร์",
+        "time": "15:30:00", "time_sub": "24-Hour",
+        "numbers": "1,234,567.89", "numbers_sub": "1,234.56",
+        "currency": "฿ 1,250.00", "currency_sub": "THB (฿)"
+    },
 }
 
 KEYBOARD_CHOICES = [
     ("Türkçe Q (Standart) (TR)", "tr-q"),
     ("Türkçe F (F Klavye) (TR-F)", "tr-f"),
     ("English (US) (EN)", "en-us"),
+    ("한국어 (Korean 2-Set) (KO)", "ko"),
+    ("हिन्दी (Hindi InScript) (HI)", "hi"),
+    ("ไทย (Thai Kedmanee) (TH)", "th"),
+    ("简体中文 (Chinese Pinyin) (ZH)", "zh"),
+    ("日本語 (Japanese Romaji) (JA)", "ja"),
     ("فارسی (Persian) (FA)", "fa"),
     ("العربية (Arabic) (AR)", "ar"),
     ("Русский (Russian) (RU)", "ru"),
@@ -174,6 +195,64 @@ LANG_META = {
 }
 
 
+DEFAULT_LANG_PROFILES = {
+    "tr": ("tr_TR", "tr-q"),
+    "en": ("en_US", "en-us"),
+    "ko": ("ko_KR", "ko"),
+    "hi": ("hi_IN", "hi"),
+    "th": ("th_TH", "th"),
+    "zh": ("zh_CN", "zh"),
+    "ja": ("ja_JP", "ja"),
+    "fa": ("fa_IR", "fa"),
+    "ar": ("ar_SA", "ar"),
+    "ru": ("ru_RU", "ru"),
+    "de": ("de_DE", "de-de"),
+    "fr": ("fr_FR", "fr"),
+    "es": ("es_ES", "es"),
+    "pt": ("pt_BR", "en-us"),
+    "az": ("az_AZ", "tr-q"),
+    "el": ("en_US", "en-us"),
+    "da": ("en_US", "en-us"),
+    "fil": ("en_US", "en-us"),
+    "hu": ("en_US", "en-us"),
+    "ur": ("en_US", "ar"),
+    "la": ("en_US", "en-us"),
+}
+
+
+def _apply_system_keyboard(layout_id: str) -> None:
+    """
+    Applies the keyboard layout at the OS/X11/Wayland level if running on Linux.
+    """
+    import subprocess
+    import shutil
+    xkb_map = {
+        "tr-q": ("tr", ""),
+        "tr-f": ("tr", "f"),
+        "en-us": ("us", ""),
+        "de-de": ("de", ""),
+        "fa": ("ir", ""),
+        "ar": ("ara", ""),
+        "ru": ("ru", ""),
+        "fr": ("fr", ""),
+        "es": ("es", ""),
+        "ko": ("kr", "kr104"),
+        "hi": ("in", "bolnagri"),
+        "th": ("th", ""),
+        "zh": ("cn", ""),
+        "ja": ("jp", ""),
+    }
+    if shutil.which("setxkbmap"):
+        info = xkb_map.get(layout_id, ("us", ""))
+        cmd = ["setxkbmap", info[0]]
+        if info[1]:
+            cmd += ["-variant", info[1]]
+        try:
+            subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+
 class LanguageView(QWidget):
     """
     Language, Regional formats, and Keyboard layout settings with live interactive keyboard diagram.
@@ -185,28 +264,7 @@ class LanguageView(QWidget):
         super().__init__(parent)
         self.theme = theme
         curr_lang = get_current_language()
-        lang_defaults = {
-            "tr": ("tr_TR", "tr-q"),
-            "en": ("en_US", "en-us"),
-            "fa": ("fa_IR", "fa"),
-            "ar": ("ar_SA", "ar"),
-            "ru": ("ru_RU", "ru"),
-            "de": ("de_DE", "de-de"),
-            "fr": ("fr_FR", "fr"),
-            "es": ("es_ES", "es"),
-            "zh": ("zh_CN", "en-us"),
-            "ja": ("ja_JP", "en-us"),
-            "ko": ("ko_KR", "en-us"),
-            "pt": ("pt_BR", "en-us"),
-            "az": ("az_AZ", "tr-q"),
-            "el": ("en_US", "en-us"),
-            "da": ("en_US", "en-us"),
-            "fil": ("en_US", "en-us"),
-            "hu": ("en_US", "en-us"),
-            "ur": ("en_US", "ar"),
-            "la": ("en_US", "en-us"),
-        }
-        def_fmt, def_kb = lang_defaults.get(curr_lang, ("tr_TR", "tr-q"))
+        def_fmt, def_kb = DEFAULT_LANG_PROFILES.get(curr_lang, ("tr_TR", "tr-q"))
         self.active_kb_id = def_kb
         self.regional_format = def_fmt
         self.lang_rows = {}
@@ -217,14 +275,15 @@ class LanguageView(QWidget):
         self._init_ui()
 
     def _init_ui(self):
+        # Ensure universal unicode font support (Korean, Hindi, Thai, etc.)
+        ensure_unicode_font_support()
+
         # If UI is already constructed, only update in-place without destroying layout
         if self.layout() is not None:
             self.retranslate_ui()
             return
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
         curr_lang = get_current_language()
@@ -239,9 +298,7 @@ class LanguageView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -255,8 +312,7 @@ class LanguageView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("language", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Language & Input"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -303,9 +359,7 @@ class LanguageView(QWidget):
         self.lang_list_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
         self.lang_list_container = QWidget()
         self.lang_list_container.setStyleSheet("background: transparent; border: none;")
-        self.lang_list_layout = QVBoxLayout(self.lang_list_container)
-        self.lang_list_layout.setContentsMargins(0, 0, 0, 0)
-        self.lang_list_layout.setSpacing(8)
+        self.lang_list_layout = VitreLayout.vertical(self.lang_list_container, spacing=8, margins=(0, 0, 0, 0))
         self.lang_list_scroll.setWidget(self.lang_list_container)
 
         langs = sorted(
@@ -331,11 +385,9 @@ class LanguageView(QWidget):
                     border: none;
                 }}
             """)
-            lf_l = QHBoxLayout(l_frame)
-            lf_l.setContentsMargins(10, 6, 10, 6)
+            lf_l = VitreLayout.horizontal(l_frame, margins=(10, 6, 10, 6))
 
-            txt_col = QVBoxLayout()
-            txt_col.setSpacing(2)
+            txt_col = VitreLayout.vertical(spacing=2)
             lbl_n = QLabel(l_name)
             lbl_n.setStyleSheet(f"font-size: 13px; font-weight: {'700' if is_def else '500'}; color: {tokens['text_main']}; background: transparent; border: none;")
             lbl_i = QLabel(l_info)
@@ -410,8 +462,7 @@ class LanguageView(QWidget):
         self.card_reg.add_separator()
 
         # 4 Format Preview Boxes
-        grid_fmt = QGridLayout()
-        grid_fmt.setSpacing(8)
+        grid_fmt = VitreLayout.grid(spacing=8)
 
         active_fmt = REGIONAL_FORMATS.get(self.regional_format, REGIONAL_FORMATS["tr_TR"])
 
@@ -478,7 +529,7 @@ class LanguageView(QWidget):
         self.card_kb.add_widget(self.vkb)
 
         # Live Test Input Box
-        test_row = QHBoxLayout()
+        test_row = VitreLayout.horizontal()
         self.input_test = QLineEdit()
         self.input_test.setPlaceholderText(_("Test") + "...")
         self.input_test.setStyleSheet(f"""
@@ -523,7 +574,7 @@ class LanguageView(QWidget):
         layout.addWidget(self.card_kb)
         layout.addStretch(1)
 
-    def _create_fmt_box(self, grid: QGridLayout, col_idx: int, title: str, val: str, sub: str, tokens: dict) -> QFrame:
+    def _create_fmt_box(self, grid: VitreGrid, col_idx: int, title: str, val: str, sub: str, tokens: dict) -> QFrame:
         box = QFrame()
         box.setObjectName("fmtBox")
         box.setStyleSheet(f"""
@@ -538,9 +589,7 @@ class LanguageView(QWidget):
                 border: none;
             }}
         """)
-        b_l = QVBoxLayout(box)
-        b_l.setContentsMargins(6, 6, 6, 6)
-        b_l.setSpacing(1)
+        b_l = VitreLayout.vertical(box, spacing=1, margins=(6, 6, 6, 6))
 
         t_l = QLabel(title)
         t_l.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
@@ -593,8 +642,15 @@ class LanguageView(QWidget):
         if not kb_id or kb_id == self.active_kb_id:
             return
         self.active_kb_id = kb_id
+        config.set("keyboard.layout", self.active_kb_id)
+        _apply_system_keyboard(self.active_kb_id)
         self.vkb.set_layout(self.active_kb_id)
         self.lbl_vkb.setText(f"{_('Test')} ({self.combo_kb.currentText()})")
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("keyboard_layout_changed", self.active_kb_id)
+        except Exception:
+            pass
 
     def _switch_language(self, lang_code: str):
         if not lang_code or lang_code == get_current_language():
@@ -606,36 +662,36 @@ class LanguageView(QWidget):
         QTimer.singleShot(20, lambda: self._do_switch_language(lang_code))
 
     def _do_switch_language(self, lang_code: str):
-        lang_defaults = {
-            "tr": ("tr_TR", "tr-q"),
-            "en": ("en_US", "en-us"),
-            "fa": ("fa_IR", "fa"),
-            "ar": ("ar_SA", "ar"),
-            "ru": ("ru_RU", "ru"),
-            "de": ("de_DE", "de-de"),
-            "fr": ("fr_FR", "fr"),
-            "es": ("es_ES", "es"),
-            "zh": ("zh_CN", "en-us"),
-            "ja": ("ja_JP", "en-us"),
-            "ko": ("ko_KR", "en-us"),
-            "pt": ("pt_BR", "en-us"),
-            "az": ("az_AZ", "tr-q"),
-            "el": ("en_US", "en-us"),
-            "da": ("en_US", "en-us"),
-            "fil": ("en_US", "en-us"),
-            "hu": ("en_US", "en-us"),
-            "ur": ("en_US", "ar"),
-            "la": ("en_US", "en-us"),
-        }
-        if lang_code in lang_defaults:
-            self.regional_format, self.active_kb_id = lang_defaults[lang_code]
+        if lang_code in DEFAULT_LANG_PROFILES:
+            self.regional_format, self.active_kb_id = DEFAULT_LANG_PROFILES[lang_code]
             if hasattr(self, "vkb"):
                 self.vkb.set_layout(self.active_kb_id)
+            if hasattr(self, "combo_kb"):
+                self.combo_kb.blockSignals(True)
+                for i in range(self.combo_kb.count()):
+                    if self.combo_kb.itemData(i) == self.active_kb_id:
+                        self.combo_kb.setCurrentIndex(i)
+                        break
+                self.combo_kb.blockSignals(False)
 
         set_language(lang_code)
         config.set("locale", lang_code)
+        config.set("keyboard.layout", self.active_kb_id)
+
+        # Apply system keyboard layout on OS level (Linux xkb / setxkbmap)
+        _apply_system_keyboard(self.active_kb_id)
+
         try:
             apps_manager.rescan()
+        except Exception:
+            pass
+
+        # Publish reactive events across the entire desktop environment
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("language_changed", lang_code)
+            bus.emit("locale_changed", lang_code)
+            bus.emit("keyboard_layout_changed", self.active_kb_id)
         except Exception:
             pass
 

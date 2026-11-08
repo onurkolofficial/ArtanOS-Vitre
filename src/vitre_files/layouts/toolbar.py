@@ -17,7 +17,7 @@ from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_ui import VitreBreadcrumbBar, VitreCard, VitreButton, VitreLayout
 from src.vitre_files.core import ViewMode, SortField, SortOrder, IconSize
-from src.vitre_settings.theme_helper import get_theme_tokens
+from src.vitre_settings.core.theme_helper import get_theme_tokens
 
 
 class FilesToolbar(VitreCard):

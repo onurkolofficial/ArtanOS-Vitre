@@ -14,7 +14,7 @@ from PySide6.QtGui import QColor, QCursor, QDesktopServices
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_store.models import AppItem
+from src.vitre_store.core.models import AppItem
 
 
 class AppDetailView(QScrollArea):

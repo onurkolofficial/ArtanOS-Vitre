@@ -8,12 +8,15 @@ import os
 import time
 from pathlib import Path
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QGridLayout, QPushButton
+    QPushButton, QWidget, QLabel, QFrame
 )
 from PySide6.QtCore import Qt, Signal, QTimer
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
-from src.vitre_settings.theme_helper import get_theme_tokens
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.layouts.switches import ToggleSwitch, SegmentedButtonGroup
+from src.vitre_settings.core.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config
 from src.vitre_ui.dialogs.alert import VitreAlert
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -38,11 +41,9 @@ class PanelModeCard(QFrame):
         self._init_ui(title, description)
 
     def _init_ui(self, title: str, description: str):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(6)
+        layout = VitreLayout.vertical(self, spacing=6, margins=(14, 14, 14, 14))
 
-        title_row = QHBoxLayout()
+        title_row = VitreLayout.horizontal()
         self.title_lbl = QLabel(title)
         self.check_lbl = QLabel()
         title_row.addWidget(self.title_lbl)
@@ -136,9 +137,7 @@ class DesktopView(QWidget):
             self.retranslate_ui()
             return
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 24)
-        layout.setSpacing(16)
+        layout = VitreLayout.vertical(self, spacing=16, margins=(0, 0, 0, 24))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -154,9 +153,7 @@ class DesktopView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -169,8 +166,7 @@ class DesktopView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("layout", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Desktop & Panel"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -199,8 +195,7 @@ class DesktopView(QWidget):
         self.sec_mode.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         layout.addWidget(self.sec_mode)
 
-        mode_grid = QGridLayout()
-        mode_grid.setSpacing(12)
+        mode_grid = VitreLayout.grid(spacing=12)
 
         self.card_bottom = PanelModeCard(
             "bottom",

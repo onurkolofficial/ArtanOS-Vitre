@@ -119,6 +119,12 @@ class NotificationCenterFlyout(VitreCard):
 
         try:
             from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("language_changed", self.retranslate_ui)
+        except Exception:
+            pass
+
+        try:
+            from src.vitre_shell.core.event_bus import bus
             bus.subscribe("theme_changed", self.update_theme)
         except Exception:
             pass

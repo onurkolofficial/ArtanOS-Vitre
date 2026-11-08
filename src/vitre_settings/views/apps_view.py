@@ -12,14 +12,17 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
+    QPushButton, QWidget, QLabel, QFrame,
     QLineEdit, QScrollArea, QStackedWidget, QSizePolicy, QApplication
 )
 from PySide6.QtCore import Qt, Signal, QSize, QTimer
 from PySide6.QtGui import QCursor, QFont
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreButton, VitreText, VitreInput
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.dialogs.alert import VitreAlert
@@ -55,9 +58,7 @@ class AppListItemRow(QWidget):
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(56)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 6, 12, 6)
-        layout.setSpacing(12)
+        layout = VitreLayout.horizontal(self, spacing=12, margins=(12, 6, 12, 6))
 
         # App Icon
         icon_src = app.get("icon", "") or app.get("exec", "") or "application-x-executable"
@@ -68,9 +69,7 @@ class AppListItemRow(QWidget):
         layout.addWidget(self.icon_lbl)
 
         # Text Column
-        text_col = QVBoxLayout()
-        text_col.setSpacing(1)
-        text_col.setContentsMargins(0, 0, 0, 0)
+        text_col = VitreLayout.vertical(spacing=1, margins=(0, 0, 0, 0))
 
         app_name = app.get("name", _("Application"))
         self.name_lbl = QLabel(app_name, self)
@@ -85,9 +84,7 @@ class AppListItemRow(QWidget):
         layout.addLayout(text_col, 1)
 
         # Status Badges
-        self.badge_box = QHBoxLayout()
-        self.badge_box.setSpacing(6)
-        self.badge_box.setContentsMargins(0, 0, 0, 0)
+        self.badge_box = VitreLayout.horizontal(spacing=6, margins=(0, 0, 0, 0))
 
         # Running Badge
         self.badge_running = QLabel(self)
@@ -260,9 +257,7 @@ class AppsView(QWidget):
         )
 
     def _init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        main_layout = VitreLayout.vertical(self, spacing=0, margins=(0, 0, 0, 0))
 
         self.stack = QStackedWidget(self)
         main_layout.addWidget(self.stack)
@@ -284,9 +279,7 @@ class AppsView(QWidget):
     # PAGE 0: APPLICATIONS LIST
     # -----------------------------------------------------------------------
     def _init_list_page(self):
-        layout = QVBoxLayout(self.page_list)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout = VitreLayout.vertical(self.page_list, spacing=14, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -300,9 +293,7 @@ class AppsView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -317,13 +308,9 @@ class AppsView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("grid", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(4)
-        info_col.setContentsMargins(0, 0, 0, 0)
+        info_col = VitreLayout.vertical(spacing=4, margins=(0, 0, 0, 0))
 
-        title_row = QHBoxLayout()
-        title_row.setSpacing(10)
-        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row = VitreLayout.horizontal(spacing=10, margins=(0, 0, 0, 0))
 
         self.title_lbl = QLabel(_("Applications"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
@@ -364,8 +351,7 @@ class AppsView(QWidget):
         self.search_input.textChanged.connect(self._on_search_text_changed)
         layout.addWidget(self.search_input)
 
-        chips_layout = QHBoxLayout()
-        chips_layout.setSpacing(8)
+        chips_layout = VitreLayout.horizontal(spacing=8)
 
         self.chip_all = QPushButton(_("All ({n})").format(n=0))
         self.chip_all.setObjectName("appFilterChip")
@@ -396,9 +382,7 @@ class AppsView(QWidget):
 
         # 4. Applications List Card Container
         self.list_card = SettingCard(theme=self.theme)
-        self.list_layout = QVBoxLayout()
-        self.list_layout.setContentsMargins(4, 4, 4, 4)
-        self.list_layout.setSpacing(2)
+        self.list_layout = VitreLayout.vertical(spacing=2, margins=(4, 4, 4, 4))
         self.list_card.add_widget(QWidget())  # spacer placeholder
         self.list_card.layout().addLayout(self.list_layout)
         layout.addWidget(self.list_card)
@@ -492,9 +476,7 @@ class AppsView(QWidget):
     # PAGE 1: APPLICATION DETAIL
     # -----------------------------------------------------------------------
     def _init_detail_page(self):
-        layout = QVBoxLayout(self.page_detail)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(14)
+        layout = VitreLayout.vertical(self.page_detail, spacing=14, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -508,12 +490,9 @@ class AppsView(QWidget):
 
         # 2. Hero Banner Card
         self.detail_banner = SettingCard(theme=self.theme)
-        b_layout = QVBoxLayout()
-        b_layout.setContentsMargins(8, 8, 8, 8)
-        b_layout.setSpacing(14)
+        b_layout = VitreLayout.vertical(spacing=14, margins=(8, 8, 8, 8))
 
-        top_info = QHBoxLayout()
-        top_info.setSpacing(14)
+        top_info = VitreLayout.horizontal(spacing=14)
 
         self.d_icon_box = QLabel()
         self.d_icon_box.setFixedSize(56, 56)
@@ -521,8 +500,7 @@ class AppsView(QWidget):
         self.d_icon_box.setStyleSheet("background: rgba(56, 189, 248, 0.12); border: 1.2px solid rgba(56, 189, 248, 0.28); border-radius: 12px;")
         top_info.addWidget(self.d_icon_box)
 
-        name_box = QVBoxLayout()
-        name_box.setSpacing(2)
+        name_box = VitreLayout.vertical(spacing=2)
         self.d_name = QLabel()
         self.d_name.setStyleSheet(f"font-size: 18px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         name_box.addWidget(self.d_name)
@@ -532,8 +510,7 @@ class AppsView(QWidget):
         name_box.addWidget(self.d_id)
 
         # Status Badges
-        self.d_badges_layout = QHBoxLayout()
-        self.d_badges_layout.setSpacing(6)
+        self.d_badges_layout = VitreLayout.horizontal(spacing=6)
 
         self.d_badge_running = QLabel()
         self.d_badge_running.setText(f"● {_('Running')}")
@@ -577,8 +554,7 @@ class AppsView(QWidget):
         b_layout.addLayout(top_info)
 
         # Action Buttons Row
-        actions_row = QHBoxLayout()
-        actions_row.setSpacing(10)
+        actions_row = VitreLayout.horizontal(spacing=10)
 
         # 1. Open Button
         self.btn_open = QPushButton(_("Open"))
@@ -688,9 +664,7 @@ class AppsView(QWidget):
         self.storage_card.add_separator()
 
         # Storage actions
-        storage_btn_row = QHBoxLayout()
-        storage_btn_row.setContentsMargins(4, 4, 4, 4)
-        storage_btn_row.setSpacing(10)
+        storage_btn_row = VitreLayout.horizontal(spacing=10, margins=(4, 4, 4, 4))
 
         self.btn_clear_cache = QPushButton(_("Clear Cache"))
         self.btn_clear_cache.setObjectName("appDetailActionBtn")
@@ -1039,8 +1013,7 @@ class AppsView(QWidget):
                         pass
 
             try:
-                from src.vitre_store.backend import store_backend
-                store_backend.uninstall_app(app_id)
+                from src.vitre_store.core.backend import PackageManagerService
             except Exception:
                 pass
 

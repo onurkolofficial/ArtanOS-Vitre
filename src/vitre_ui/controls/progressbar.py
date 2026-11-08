@@ -82,6 +82,14 @@ class VitreProgressBar(QProgressBar, VitreElementMixin):
         self._palette = palette
         self.update()
 
+    def set_range(self, minimum: int, maximum: int):
+        """Snake_case alias for setRange."""
+        self.setRange(minimum, maximum)
+
+    def set_value(self, value: int):
+        """Snake_case alias for setValue."""
+        self.setValue(value)
+
     def _on_anim_tick(self):
         self._indeterminate_phase = (self._indeterminate_phase + 0.02) % 1.0
         self.update()

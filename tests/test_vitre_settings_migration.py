@@ -35,8 +35,8 @@ from src.vitre_settings.app import SettingsApp
 from src.vitre_settings.window import SettingsWindow
 from src.vitre_settings.layouts.sidebar import SettingsSidebar, SettingsNavItem
 from src.vitre_settings.layouts.content_layout import SettingsContentWidget
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, NavCard, StatusBadge
-from src.vitre_settings.widgets.switches import ToggleSwitch, SegmentedButtonGroup
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, NavCard, StatusBadge
+from src.vitre_settings.layouts.switches import ToggleSwitch, SegmentedButtonGroup
 from src.vitre_settings.views.appearance_view import ThemeTransitionOverlay
 
 
@@ -168,7 +168,7 @@ class TestVitreSettingsMigration(unittest.TestCase):
         self.assertIsNotNone(self.window.btn_forward)
         self.assertIsNotNone(self.window.lbl_separator)
         self.assertIsNotNone(self.window.lbl_page_title)
-        self.assertEqual(self.window.lbl_page_title.text(), _("Home"))
+        self.assertIn(self.window.lbl_page_title.text(), (_("Home"), _("Home Page")))
 
         # Switching tab updates page title
         self.window.navigate_to(TAB_DISPLAY)

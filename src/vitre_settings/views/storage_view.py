@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
+    QPushButton, QWidget, QLabel, QFrame,
     QProgressBar, QComboBox, QSizePolicy, QApplication, QToolTip
 )
 from PySide6.QtCore import Qt, Signal, QThread, QTimer, QRectF, QSize, QPoint
@@ -19,8 +19,11 @@ from PySide6.QtGui import (
     QPainter, QColor, QPainterPath, QPen, QBrush, QFont, QCursor, QPixmap
 )
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreButton, VitreText
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.dialogs.alert import VitreAlert
@@ -390,9 +393,7 @@ class CategoryRowWidget(QWidget):
         self.theme = theme
         self.current_bytes = 0
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(4, 6, 4, 6)
-        layout.setSpacing(12)
+        layout = VitreLayout.horizontal(self, spacing=12, margins=(4, 6, 4, 6))
 
         # 1. Color Indicator Dot
         self.dot = QFrame()
@@ -408,8 +409,7 @@ class CategoryRowWidget(QWidget):
         layout.addWidget(self.icon_lbl)
 
         # 3. Title & Description
-        title_box = QVBoxLayout()
-        title_box.setSpacing(1)
+        title_box = VitreLayout.vertical(spacing=1)
         self.title_lbl = QLabel(title)
         self.title_lbl.setStyleSheet("font-size: 13px; font-weight: 600; background: transparent; border: none;")
         title_box.addWidget(self.title_lbl)
@@ -530,9 +530,7 @@ class TopAppRowWidget(QWidget):
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(44)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 4, 6, 4)
-        layout.setSpacing(10)
+        layout = VitreLayout.horizontal(self, spacing=10, margins=(6, 4, 6, 4))
 
         # App Icon
         self.icon_lbl = QLabel()
@@ -542,8 +540,7 @@ class TopAppRowWidget(QWidget):
         layout.addWidget(self.icon_lbl)
 
         # Name and category
-        text_box = QVBoxLayout()
-        text_box.setSpacing(1)
+        text_box = VitreLayout.vertical(spacing=1)
         self.name_lbl = QLabel(name)
         self.name_lbl.setStyleSheet("font-size: 13px; font-weight: 600; background: transparent; border: none;")
         text_box.addWidget(self.name_lbl)
@@ -607,26 +604,22 @@ class StorageView(QWidget):
         self.refresh_storage()
 
     def _init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(20, 16, 20, 24)
-        main_layout.setSpacing(16)
+        main_layout = VitreLayout.vertical(self, spacing=16, margins=(20, 16, 20, 24))
 
         tokens = get_theme_tokens(self.theme)
 
         # -------------------------------------------------------------------
         # 1. Header Row
         # -------------------------------------------------------------------
-        header_row = QHBoxLayout()
-        header_row.setSpacing(12)
+        header_row = VitreLayout.horizontal(spacing=12)
 
         header_icon = QLabel()
         header_icon.setFixedSize(36, 36)
         header_icon.setAlignment(Qt.AlignCenter)
-        header_icon.setPixmap(SvgIconHelper.pixmap("harddrive", "#38bdf8", 28))
+        header_icon.setPixmap(SvgIconHelper.pixmap("storage", "#38bdf8", 28))
         header_row.addWidget(header_icon)
 
-        title_box = QVBoxLayout()
-        title_box.setSpacing(2)
+        title_box = VitreLayout.vertical(spacing=2)
         self.page_title = QLabel(_("Storage"))
         self.page_title.setStyleSheet(f"font-size: 20px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         title_box.addWidget(self.page_title)
@@ -663,13 +656,10 @@ class StorageView(QWidget):
         # 2. Drive Overview Card (Capacity & Multi-Segment Meter)
         # -------------------------------------------------------------------
         self.drive_card = SettingCard(theme=self.theme)
-        dc_layout = QVBoxLayout()
-        dc_layout.setContentsMargins(6, 6, 6, 6)
-        dc_layout.setSpacing(12)
+        dc_layout = VitreLayout.vertical(spacing=12, margins=(6, 6, 6, 6))
 
         # Top Drive Header Row
-        drive_top = QHBoxLayout()
-        drive_top.setSpacing(14)
+        drive_top = VitreLayout.horizontal(spacing=14)
 
         self.drive_icon_badge = QLabel()
         self.drive_icon_badge.setFixedSize(48, 48)
@@ -679,11 +669,10 @@ class StorageView(QWidget):
             border: 1px solid rgba(56, 189, 248, 0.28);
             border-radius: 10px;
         """)
-        self.drive_icon_badge.setPixmap(SvgIconHelper.pixmap("harddrive", "#38bdf8", 26))
+        self.drive_icon_badge.setPixmap(SvgIconHelper.pixmap("storage", "#38bdf8", 26))
         drive_top.addWidget(self.drive_icon_badge)
 
-        dt_info = QVBoxLayout()
-        dt_info.setSpacing(3)
+        dt_info = VitreLayout.vertical(spacing=3)
 
         self.drive_name_lbl = QLabel(_("System Drive"))
         self.drive_name_lbl.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
@@ -712,9 +701,7 @@ class StorageView(QWidget):
         dc_layout.addWidget(self.storage_bar)
 
         # Legend strip below the bar
-        self.legend_layout = QHBoxLayout()
-        self.legend_layout.setContentsMargins(4, 2, 4, 2)
-        self.legend_layout.setSpacing(14)
+        self.legend_layout = VitreLayout.horizontal(spacing=14, margins=(4, 2, 4, 2))
         dc_layout.addLayout(self.legend_layout)
 
         self.drive_card.layout().addLayout(dc_layout)
@@ -764,7 +751,7 @@ class StorageView(QWidget):
         # -------------------------------------------------------------------
         # 4. Top Space-Consuming Applications Card
         # -------------------------------------------------------------------
-        apps_sec_row = QHBoxLayout()
+        apps_sec_row = VitreLayout.horizontal()
         self.top_apps_header = QLabel(_("Top Space-Consuming Applications"))
         self.top_apps_header.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         apps_sec_row.addWidget(self.top_apps_header)
@@ -791,9 +778,7 @@ class StorageView(QWidget):
         main_layout.addLayout(apps_sec_row)
 
         self.top_apps_card = SettingCard(theme=self.theme)
-        self.top_apps_layout = QVBoxLayout()
-        self.top_apps_layout.setContentsMargins(4, 4, 4, 4)
-        self.top_apps_layout.setSpacing(4)
+        self.top_apps_layout = VitreLayout.vertical(spacing=4, margins=(4, 4, 4, 4))
         self.top_apps_card.layout().addLayout(self.top_apps_layout)
         main_layout.addWidget(self.top_apps_card)
 
@@ -961,9 +946,7 @@ class StorageView(QWidget):
         tokens = get_theme_tokens(self.theme)
         for seg in segments[:5]:
             pill = QWidget()
-            pl = QHBoxLayout(pill)
-            pl.setContentsMargins(0, 0, 0, 0)
-            pl.setSpacing(6)
+            pl = VitreLayout.horizontal(pill, spacing=6, margins=(0, 0, 0, 0))
 
             dot = QFrame()
             dot.setFixedSize(8, 8)

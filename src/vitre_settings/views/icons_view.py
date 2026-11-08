@@ -7,15 +7,17 @@ and desktop icon preferences with instant live reactivity across the desktop she
 from pathlib import Path
 from typing import Optional, List, Dict
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QSizePolicy
+    QWidget, QLabel, QFrame, QSizePolicy
 )
 from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QPixmap, QCursor, QColor, QPainter, QBrush, QPen
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets import VitreSelectBox
-from src.vitre_settings.theme_helper import get_theme_tokens
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreButton, VitreText, VitreSelectBox
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.core.theme_helper import get_theme_tokens
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
 from src.vitre_ui.core.svgicons import SvgIconHelper, get_installed_system_icon_themes, hex_to_rgba
@@ -46,13 +48,10 @@ class IconPackCard(QFrame):
             return
         self._showcase_items = []
         tokens = get_theme_tokens(self.theme)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(18, 16, 18, 16))
 
         # 1. Header row: Title + Badge + Selection indicator
-        hdr_row = QHBoxLayout()
-        hdr_row.setSpacing(8)
+        hdr_row = VitreLayout.horizontal(spacing=8)
 
         self.title_lbl = QLabel(_(self.theme_data["name"]))
         self.title_lbl.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
@@ -93,9 +92,7 @@ class IconPackCard(QFrame):
                 border-radius: 12px;
             }}
         """)
-        sc_layout = QHBoxLayout(self.showcase_box)
-        sc_layout.setContentsMargins(12, 10, 12, 10)
-        sc_layout.setSpacing(10)
+        sc_layout = VitreLayout.horizontal(self.showcase_box, spacing=10, margins=(12, 10, 12, 10))
         sc_layout.setAlignment(Qt.AlignCenter)
 
         # Icons to showcase with clear localized labels
@@ -112,8 +109,7 @@ class IconPackCard(QFrame):
 
         for icon_name, tooltip_key in showcase_icons:
             tooltip = _(tooltip_key)
-            col_box = QVBoxLayout()
-            col_box.setSpacing(5)
+            col_box = VitreLayout.vertical(spacing=5)
             col_box.setAlignment(Qt.AlignCenter)
 
             orig_theme = SvgIconHelper.get_theme()
@@ -134,8 +130,7 @@ class IconPackCard(QFrame):
                     border-radius: 10px;
                 }}
             """)
-            t_layout = QVBoxLayout(tile)
-            t_layout.setContentsMargins(0, 0, 0, 0)
+            t_layout = VitreLayout.vertical(tile, spacing=0, margins=(0, 0, 0, 0))
             t_layout.setAlignment(Qt.AlignCenter)
 
             lbl = QLabel()
@@ -230,9 +225,7 @@ class IconsView(QWidget):
         self.pack_cards.clear()
 
         tokens = get_theme_tokens(self.theme)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 24)
-        layout.setSpacing(16)
+        layout = VitreLayout.vertical(self, spacing=16, margins=(0, 0, 0, 24))
 
         # -------------------------------------------------------------
         # Hero Banner
@@ -246,9 +239,7 @@ class IconsView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -263,8 +254,7 @@ class IconsView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("app", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        b_text_box = QVBoxLayout()
-        b_text_box.setSpacing(2)
+        b_text_box = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Icons & Icon Themes"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         self.sub_lbl = QLabel(_("Customize theme preferences for desktop, file manager and dock."))

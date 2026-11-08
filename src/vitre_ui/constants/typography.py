@@ -4,13 +4,37 @@ Vitre UI - Typography Design Tokens (src/vitre_ui/constants/typography.py)
 Defines standardized font families, sizes, weights, and typography hierarchy constants.
 """
 
-from typing import Dict
+from typing import Dict, List
 
 # =============================================================================
 # Font Families
 # =============================================================================
 FONT_FAMILY_DEFAULT = "Inter"
-FONT_FAMILY_FALLBACK = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+
+UNIVERSAL_UNICODE_FONT_FAMILIES: List[str] = [
+    "Inter",
+    "Segoe UI",
+    "Malgun Gothic",
+    "NanumGothic",
+    "Noto Sans CJK KR",
+    "Nirmala UI",
+    "Noto Sans Devanagari",
+    "Lohit Devanagari",
+    "Leelawadee UI",
+    "Leelawadee",
+    "Noto Sans Thai",
+    "Garuda",
+    "Microsoft YaHei",
+    "Meiryo",
+    "Yu Gothic",
+    "Noto Sans CJK JP",
+    "Noto Sans CJK SC",
+    "Tahoma",
+    "Arial",
+    "sans-serif",
+]
+
+FONT_FAMILY_FALLBACK = ", ".join([f"'{f}'" if " " in f else f for f in UNIVERSAL_UNICODE_FONT_FAMILIES])
 
 FONT_FAMILY_MONO = "JetBrains Mono"
 FONT_FAMILY_MONO_FALLBACK = "'JetBrains Mono', 'Fira Code', Consolas, monospace"
@@ -75,6 +99,7 @@ LETTER_SPACING_WIDE = 0.04
 __all__ = [
     "FONT_FAMILY_DEFAULT",
     "FONT_FAMILY_FALLBACK",
+    "UNIVERSAL_UNICODE_FONT_FAMILIES",
     "FONT_FAMILY_MONO",
     "FONT_FAMILY_MONO_FALLBACK",
     "FONT_SIZE_DISPLAY",

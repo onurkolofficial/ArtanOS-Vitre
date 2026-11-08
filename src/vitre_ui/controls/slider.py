@@ -186,7 +186,7 @@ class VitreSlider(QSlider, VitreElementMixin):
             accent_color = _parse_rgba(pal.accent)
         else:
             try:
-                from src.vitre_settings.theme_helper import get_theme_tokens
+                from src.vitre_settings.core.theme_helper import get_theme_tokens
                 tokens = get_theme_tokens(self.theme)
                 is_light = tokens.get("is_light", False)
                 accent_color = _parse_rgba(tokens.get("accent", theme.accent))

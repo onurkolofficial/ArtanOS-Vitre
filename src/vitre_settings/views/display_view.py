@@ -3,16 +3,17 @@ Vitre Settings - Display & Multi-Monitor View (Ekran & Çözünürlük)
 """
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QGridLayout
+    QPushButton, QWidget, QLabel, QFrame
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QGuiApplication
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets.display_canvas import DisplayArrangementCanvas
-from src.vitre_settings.widgets.dropdown import VitreDropDown
-from src.vitre_settings.widgets import VitreSlider
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText, VitreDropDown, VitreSlider
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.layouts.display_canvas import DisplayArrangementCanvas
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.brightness import brightness_service
 from src.vitre_shell.core.config import config
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -124,9 +125,7 @@ class DisplayView(QWidget):
             self.retranslate_ui()
             return
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -140,9 +139,7 @@ class DisplayView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -155,8 +152,7 @@ class DisplayView(QWidget):
         self.icon_lbl.setAlignment(Qt.AlignCenter)
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("display", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Display & Resolution"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -185,7 +181,7 @@ class DisplayView(QWidget):
         self.canvas_card.add_widget(self.canvas)
 
         # Canvas Actions Bar
-        actions_bar = QHBoxLayout()
+        actions_bar = VitreLayout.horizontal()
         self.tip_lbl = QLabel(_("Tip: Drag displays close to edges to snap them magnetically."))
         self.tip_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         actions_bar.addWidget(self.tip_lbl)
@@ -345,7 +341,7 @@ class DisplayView(QWidget):
         self.card_color = SettingCard(theme=self.theme)
 
         # Brightness Slider
-        bright_box = QHBoxLayout()
+        bright_box = VitreLayout.horizontal()
         self.bright_slider = VitreSlider(Qt.Horizontal, theme=self.theme)
         self.bright_slider.setRange(10, 100)
         self.bright_slider.setValue(brightness_service.brightness)
@@ -380,7 +376,7 @@ class DisplayView(QWidget):
         self.card_color.add_widget(self.row_night)
 
         # Color Temperature Slider
-        temp_box = QHBoxLayout()
+        temp_box = VitreLayout.horizontal()
         self.temp_slider = VitreSlider(Qt.Horizontal, theme=self.theme)
         self.temp_slider.setRange(20, 90)
         self.temp_slider.setValue(self.night_light_temp)
@@ -416,7 +412,7 @@ class DisplayView(QWidget):
         self.card_color.add_widget(self.row_hdr)
 
         # HDR Intensity / Boost Slider
-        hdr_intensity_box = QHBoxLayout()
+        hdr_intensity_box = VitreLayout.horizontal()
         self.hdr_slider = VitreSlider(Qt.Horizontal, theme=self.theme)
         self.hdr_slider.setRange(10, 100)
         self.hdr_slider.setValue(brightness_service.hdr_intensity)
@@ -446,8 +442,7 @@ class DisplayView(QWidget):
         layout.addWidget(self.sec_hw)
 
         self.card_hw = SettingCard(theme=self.theme)
-        grid = QGridLayout()
-        grid.setSpacing(8)
+        grid = VitreLayout.grid(spacing=8)
 
         self.lbl_hw_server = QLabel(f"<b>{_('Display Server:')}</b>")
         self.lbl_hw_server.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")

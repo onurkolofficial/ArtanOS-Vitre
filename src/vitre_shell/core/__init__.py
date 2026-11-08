@@ -7,7 +7,9 @@ service bridge, theme management, and compositor blur engines.
 
 from src.vitre_shell.core.config import config, ConfigManager
 from src.vitre_shell.core.event_bus import bus, EventBus
-from src.vitre_shell.core.theme import Theme, DEFAULT_FONT_STACK, load_unicode_fallback_fonts
+from src.vitre_shell.core.theme import (
+    Theme, DEFAULT_FONT_STACK, load_unicode_fallback_fonts, ensure_unicode_font_support
+)
 from src.vitre_shell.core.bridge import ServiceBridge
 from src.vitre_shell.core.i18n import (
     _,
@@ -38,6 +40,7 @@ __all__ = [
     "Theme",
     "DEFAULT_FONT_STACK",
     "load_unicode_fallback_fonts",
+    "ensure_unicode_font_support",
 
     # Service Bridge
     "ServiceBridge",

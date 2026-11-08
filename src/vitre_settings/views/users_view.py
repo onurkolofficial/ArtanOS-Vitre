@@ -9,15 +9,18 @@ from typing import Optional, Dict, Any, List
 import sys
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
-    QLineEdit, QDialog, QCheckBox, QFileDialog, QMessageBox, QGridLayout,
+    QWidget, QLabel, QPushButton, QFrame,
+    QLineEdit, QDialog, QCheckBox, QFileDialog, QMessageBox,
     QSizePolicy, QGraphicsDropShadowEffect, QApplication
 )
 from PySide6.QtCore import Qt, Signal, QSize, QPoint, QPropertyAnimation, QEasingCurve, QRect
 from PySide6.QtGui import QFont, QCursor, QColor, QPainter, QPixmap
 
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow, StatusBadge
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreButton, VitreText
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow, StatusBadge
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.services.auth_service import auth_service
 from src.vitre_shell.views.lock_screen import UserAvatar
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -91,9 +94,7 @@ def _create_modern_input_field(
         }}
     """)
 
-    lay = QHBoxLayout(container)
-    lay.setContentsMargins(12, 0, 10, 0)
-    lay.setSpacing(8)
+    lay = VitreLayout.horizontal(container, spacing=8, margins=(12, 0, 10, 0))
 
     icon_lbl = QLabel()
     icon_lbl.setFixedSize(16, 16)
@@ -222,27 +223,21 @@ class ChangePasswordDialog(QDialog):
         accent_hover_start = "#38bdf8" if is_light else "#60a5fa"
         accent_hover_end = "#2563eb" if is_light else "#3b82f6"
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        outer = VitreLayout.vertical(self, margins=(0, 0, 0, 0))
 
         self.root = QWidget(self)
         self.root.setObjectName("dialogRoot")
         self.root.setStyleSheet("QWidget#dialogRoot { background: transparent; }")
         outer.addWidget(self.root, 1)
 
-        layout = QVBoxLayout(self.root)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout = VitreLayout.vertical(self.root, spacing=0, margins=(0, 0, 0, 0))
 
         # Titlebar
         titlebar = QFrame(self.root)
         titlebar.setObjectName("dialogTitleBar")
         titlebar.setFixedHeight(40)
         titlebar.setStyleSheet("QFrame#dialogTitleBar { background: transparent; border: none; }")
-        tb_layout = QHBoxLayout(titlebar)
-        tb_layout.setContentsMargins(14, 0, 10, 0)
-        tb_layout.setSpacing(8)
+        tb_layout = VitreLayout.horizontal(titlebar, spacing=8, margins=(14, 0, 10, 0))
 
         icon_lbl = QLabel(titlebar)
         icon_lbl.setFixedSize(18, 18)
@@ -289,9 +284,7 @@ class ChangePasswordDialog(QDialog):
         content = QWidget(self.root)
         content.setObjectName("dialogContent")
         content.setStyleSheet("QWidget#dialogContent { background: transparent; }")
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(20, 10, 20, 18)
-        content_layout.setSpacing(10)
+        content_layout = VitreLayout.vertical(content, spacing=10, margins=(20, 10, 20, 18))
 
         # Subtitle
         sub_text = f"@{self.username} • {_('Update your password')}" if self.is_current_user else f"@{self.username} • {_('Update user password')}"
@@ -343,8 +336,7 @@ class ChangePasswordDialog(QDialog):
 
         # 4. Action buttons
         content_layout.addSpacing(4)
-        btn_box = QHBoxLayout()
-        btn_box.setSpacing(10)
+        btn_box = VitreLayout.horizontal(spacing=10)
         btn_box.addStretch(1)
 
         self.btn_cancel = QPushButton(_("Cancel"))
@@ -599,27 +591,21 @@ class AddUserDialog(QDialog):
         accent_hover_start = "#38bdf8" if is_light else "#60a5fa"
         accent_hover_end = "#2563eb" if is_light else "#3b82f6"
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        outer = VitreLayout.vertical(self, margins=(0, 0, 0, 0))
 
         self.root = QWidget(self)
         self.root.setObjectName("dialogRoot")
         self.root.setStyleSheet("QWidget#dialogRoot { background: transparent; }")
         outer.addWidget(self.root, 1)
 
-        layout = QVBoxLayout(self.root)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        layout = VitreLayout.vertical(self.root, spacing=0, margins=(0, 0, 0, 0))
 
         # Titlebar
         titlebar = QFrame(self.root)
         titlebar.setObjectName("dialogTitleBar")
         titlebar.setFixedHeight(40)
         titlebar.setStyleSheet("QFrame#dialogTitleBar { background: transparent; border: none; }")
-        tb_layout = QHBoxLayout(titlebar)
-        tb_layout.setContentsMargins(14, 0, 10, 0)
-        tb_layout.setSpacing(8)
+        tb_layout = VitreLayout.horizontal(titlebar, spacing=8, margins=(14, 0, 10, 0))
 
         icon_lbl = QLabel(titlebar)
         icon_lbl.setFixedSize(18, 18)
@@ -666,9 +652,7 @@ class AddUserDialog(QDialog):
         content = QWidget(self.root)
         content.setObjectName("dialogContent")
         content.setStyleSheet("QWidget#dialogContent { background: transparent; }")
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(20, 10, 20, 18)
-        content_layout.setSpacing(10)
+        content_layout = VitreLayout.vertical(content, spacing=10, margins=(20, 10, 20, 18))
 
         # Subtitle
         lbl_sub = QLabel(_("Define a new user account that can log into the system."))
@@ -731,9 +715,7 @@ class AddUserDialog(QDialog):
                 border-color: {'rgba(0, 0, 0, 0.16)' if is_light else 'rgba(255, 255, 255, 0.16)'};
             }}
         """)
-        sudo_lay = QHBoxLayout(self.sudo_frame)
-        sudo_lay.setContentsMargins(12, 10, 12, 10)
-        sudo_lay.setSpacing(12)
+        sudo_lay = VitreLayout.horizontal(self.sudo_frame, spacing=12, margins=(12, 10, 12, 10))
 
         s_badge = QLabel()
         s_badge.setFixedSize(32, 32)
@@ -748,8 +730,7 @@ class AddUserDialog(QDialog):
         s_badge.setPixmap(SvgIconHelper.pixmap("shield", "#fbbf24", 16))
         sudo_lay.addWidget(s_badge)
 
-        s_info = QVBoxLayout()
-        s_info.setSpacing(2)
+        s_info = VitreLayout.vertical(spacing=2)
         s_t1 = QLabel(_("Administrator (Sudo) Permission"))
         s_t1.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {text_col}; background: transparent; border: none;")
         s_t2 = QLabel(_("This user can manage system configurations."))
@@ -794,8 +775,7 @@ class AddUserDialog(QDialog):
 
         # 7. Action buttons
         content_layout.addSpacing(4)
-        btn_box = QHBoxLayout()
-        btn_box.setSpacing(10)
+        btn_box = VitreLayout.horizontal(spacing=10)
         btn_box.addStretch(1)
 
         self.btn_cancel = QPushButton(_("Cancel"))
@@ -1010,9 +990,7 @@ class UsersView(QWidget):
             self.retranslate_ui()
             return
 
-        self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(0, 0, 0, 0)
-        self.main_layout.setSpacing(14)
+        self.main_layout = VitreLayout.vertical(self, spacing=14, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -1026,9 +1004,7 @@ class UsersView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
@@ -1043,8 +1019,7 @@ class UsersView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("user", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("User Accounts & Security"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -1066,7 +1041,7 @@ class UsersView(QWidget):
         self.main_layout.addWidget(self.card_profile)
 
         # 3. System Accounts List Card Container
-        sec_all = QHBoxLayout()
+        sec_all = VitreLayout.horizontal()
         self.lbl_all = QLabel(_("All System Accounts"))
         self.lbl_all.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         sec_all.addWidget(self.lbl_all)
@@ -1176,9 +1151,7 @@ class UsersView(QWidget):
 
         if curr_user:
             prof_widget = QWidget()
-            p_lay = QHBoxLayout(prof_widget)
-            p_lay.setContentsMargins(0, 0, 0, 0)
-            p_lay.setSpacing(16)
+            p_lay = VitreLayout.horizontal(prof_widget, spacing=16, margins=(0, 0, 0, 0))
 
             # Avatar
             avatar = UserAvatar(size=64, parent=prof_widget)
@@ -1186,10 +1159,8 @@ class UsersView(QWidget):
             p_lay.addWidget(avatar)
 
             # Details
-            det_col = QVBoxLayout()
-            det_col.setSpacing(3)
-            name_row = QHBoxLayout()
-            name_row.setSpacing(8)
+            det_col = VitreLayout.vertical(spacing=3)
+            name_row = VitreLayout.horizontal(spacing=8)
 
             lbl_name = QLabel(curr_user.get("display_name", curr_user["username"]))
             lbl_name.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
@@ -1218,8 +1189,7 @@ class UsersView(QWidget):
             p_lay.addLayout(det_col, 1)
 
             # Actions Box
-            act_box = QVBoxLayout()
-            act_box.setSpacing(6)
+            act_box = VitreLayout.vertical(spacing=6)
 
             btn_change_pw = QPushButton(f"  {_('Change Password')}")
             btn_change_pw.setCursor(Qt.PointingHandCursor)
@@ -1270,16 +1240,13 @@ class UsersView(QWidget):
                 self.card_all_users.add_separator()
 
             urow = QWidget()
-            u_lay = QHBoxLayout(urow)
-            u_lay.setContentsMargins(0, 4, 0, 4)
-            u_lay.setSpacing(12)
+            u_lay = VitreLayout.horizontal(urow, spacing=12, margins=(0, 4, 0, 4))
 
             u_avatar = UserAvatar(size=42, parent=urow)
             u_avatar.set_user(u.get("display_name", u["username"]), u.get("avatar"))
             u_lay.addWidget(u_avatar)
 
-            u_info = QVBoxLayout()
-            u_info.setSpacing(2)
+            u_info = VitreLayout.vertical(spacing=2)
             u_title = QLabel(u.get("display_name", u["username"]))
             u_title.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {tokens['text_main']}; background: transparent; border: none;")
             u_info.addWidget(u_title)

@@ -18,8 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.vitre_shell.core.i18n import _
 
 try:
-    from src.vitre_mail.storage import MailStorage
-    from src.vitre_mail.models import MailMessage
+    from src.vitre_mail import MailStorage, MailMessage
     HAS_MAIL_BACKEND = True
 except Exception:
     HAS_MAIL_BACKEND = False

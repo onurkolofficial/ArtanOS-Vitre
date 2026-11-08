@@ -9,6 +9,9 @@ from src.vitre_settings.core.constants import (
     TAB_USERS, TAB_LANGUAGE, TAB_DATETIME, TAB_ABOUT,
     TAB_INDEX_MAP, ALL_TABS, NAV_STRUCTURE
 )
+from src.vitre_settings.core.theme_helper import (
+    get_theme_mode, get_theme_tokens, format_btn_text
+)
 
 __all__ = [
     "APP_ID", "APP_NAME", "APP_VERSION", "APP_TITLE",
@@ -16,6 +19,6 @@ __all__ = [
     "TAB_POWER", "TAB_STORAGE", "TAB_APPEARANCE", "TAB_DESKTOP", "TAB_PANELS", "TAB_ICONS",
     "TAB_APPS", "TAB_APP_NOTIFICATIONS", "TAB_APP_PERMISSIONS", "TAB_SHORTCUTS",
     "TAB_USERS", "TAB_LANGUAGE", "TAB_DATETIME", "TAB_ABOUT",
-    "TAB_INDEX_MAP", "ALL_TABS", "NAV_STRUCTURE"
+    "TAB_INDEX_MAP", "ALL_TABS", "NAV_STRUCTURE",
+    "get_theme_mode", "get_theme_tokens", "format_btn_text",
 ]
-

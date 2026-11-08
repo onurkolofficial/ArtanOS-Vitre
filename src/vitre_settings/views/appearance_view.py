@@ -4,20 +4,20 @@ Vitre Settings - Appearance & Wallpaper View (Görünüm & Tema)
 
 from pathlib import Path
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QFrame, QPushButton, QFileDialog, QComboBox,
-    QGraphicsOpacityEffect
+    QPushButton, QWidget, QLabel, QFrame, QFileDialog, QGraphicsOpacityEffect
 )
 from PySide6.QtCore import Qt, QSize, Signal, QPropertyAnimation, QEasingCurve, QTimer, QPoint, QRect, QRectF, Property
 from PySide6.QtGui import QPixmap, QCursor, QPainter, QPainterPath, QColor, QBrush, QGuiApplication
-from src.vitre_settings.widgets.cards import SettingCard, SettingRow
-from src.vitre_settings.widgets.switches import ToggleSwitch
-from src.vitre_settings.widgets import VitreSelectBox
-from src.vitre_settings.theme_helper import get_theme_tokens, format_btn_text
+from src.vitre_ui import (
+    VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreSelectBox, VitreButton, VitreText, VitreTheme, ThemeMode
+)
+from src.vitre_settings.layouts.cards import SettingCard, SettingRow
+from src.vitre_settings.layouts.switches import ToggleSwitch
+from src.vitre_settings.core.theme_helper import get_theme_tokens, format_btn_text
 from src.vitre_shell.core.config import config
 from src.vitre_shell.services.wallpaper_service import wallpaper_service
 from src.vitre_shell.services.battery import battery_service
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_ui import VitreTheme, ThemeMode
 from src.vitre_shell.core.i18n import _
 
 
@@ -83,8 +83,7 @@ class WallpaperThumbWidget(QFrame):
         self._init_ui()
 
     def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout = VitreLayout.vertical(self, margins=(0, 0, 0, 0))
 
         self.img_lbl = QLabel()
         self.img_lbl.setAlignment(Qt.AlignCenter)
@@ -193,9 +192,7 @@ class AppearanceView(QWidget):
             tmp.setLayout(old_layout)
             tmp.deleteLater()
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(12)
+        layout = VitreLayout.vertical(self, spacing=12, margins=(0, 0, 0, 0))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -209,9 +206,7 @@ class AppearanceView(QWidget):
                 border-radius: 12px;
             }}
         """)
-        b_layout = QHBoxLayout(self.banner)
-        b_layout.setContentsMargins(18, 18, 18, 18)
-        b_layout.setSpacing(16)
+        b_layout = VitreLayout.horizontal(self.banner, spacing=16, margins=(18, 18, 18, 18))
         self.icon_lbl = QLabel()
         self.icon_lbl.setFixedSize(48, 48)
         self.icon_lbl.setStyleSheet(f"""
@@ -225,8 +220,7 @@ class AppearanceView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("palette", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
 
-        info_col = QVBoxLayout()
-        info_col.setSpacing(2)
+        info_col = VitreLayout.vertical(spacing=2)
         self.title_lbl = QLabel(_("Appearance & Theme"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
@@ -268,8 +262,7 @@ class AppearanceView(QWidget):
                     padding: 8px 14px;
                 }}
             """)
-            w_layout = QHBoxLayout(warn)
-            w_layout.setContentsMargins(8, 6, 8, 6)
+            w_layout = VitreLayout.horizontal(warn, margins=(8, 6, 8, 6))
             w_lbl = QLabel(_("Transparency and shadow effects are disabled in Power Saver mode for battery life."))
             w_lbl.setStyleSheet(f"font-size: 12.5px; color: {tokens['warning']}; background: transparent; border: none;")
             w_layout.addWidget(w_lbl)
@@ -286,9 +279,7 @@ class AppearanceView(QWidget):
 
         intensity_frame = QFrame()
         intensity_frame.setStyleSheet("background: transparent; border: none;")
-        int_layout = QHBoxLayout(intensity_frame)
-        int_layout.setContentsMargins(0, 0, 0, 0)
-        int_layout.setSpacing(10)
+        int_layout = VitreLayout.horizontal(intensity_frame, spacing=10, margins=(0, 0, 0, 0))
 
         int_desc = QLabel(_("Blur Intensity"))
         int_desc.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
@@ -320,9 +311,7 @@ class AppearanceView(QWidget):
 
         backdrop_frame = QFrame()
         backdrop_frame.setStyleSheet("background: transparent; border: none;")
-        bd_layout = QHBoxLayout(backdrop_frame)
-        bd_layout.setContentsMargins(0, 0, 0, 0)
-        bd_layout.setSpacing(10)
+        bd_layout = VitreLayout.horizontal(backdrop_frame, spacing=10, margins=(0, 0, 0, 0))
 
         self.bd_desc = QLabel(_("Desktop Background Highlight"))
         self.bd_desc.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
@@ -359,7 +348,7 @@ class AppearanceView(QWidget):
         layout.addWidget(card_fx)
 
         # 3. Wallpaper Section
-        sec_wp_row = QHBoxLayout()
+        sec_wp_row = VitreLayout.horizontal()
         self.sec_wp = QLabel(_("Desktop Wallpaper"))
         self.sec_wp.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         sec_wp_row.addWidget(self.sec_wp)
@@ -390,8 +379,7 @@ class AppearanceView(QWidget):
         layout.addLayout(sec_wp_row)
 
         card_wp = SettingCard(theme=self.theme)
-        wp_grid = QGridLayout()
-        wp_grid.setSpacing(10)
+        wp_grid = VitreLayout.grid(spacing=10)
 
         wallpapers = wallpaper_service.wallpapers
         curr_wp = wallpaper_service.current_wallpaper
@@ -493,7 +481,7 @@ class AppearanceView(QWidget):
         normalized = None
         if theme is not None:
             try:
-                from src.vitre_settings.theme_helper import get_theme_mode
+                from src.vitre_settings.core.theme_helper import get_theme_mode
                 from src.vitre_shell.core.theme import Theme
                 new_mode = get_theme_mode(theme)
                 cur_mode = get_theme_mode(self.theme)
