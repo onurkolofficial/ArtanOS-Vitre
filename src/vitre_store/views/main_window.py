@@ -96,12 +96,6 @@ class StoreContentWidget(QWidget):
         self.sidebar = StoreSidebar(self.controller.catalog, theme=self.theme, parent=body)
         body_layout.addWidget(self.sidebar, 0)
 
-        # Divider line
-        divider = VitreCard(parent=body)
-        divider.setFixedWidth(1)
-        divider.setStyleSheet("background: rgba(255, 255, 255, 0.08); border: none;")
-        body_layout.addWidget(divider, 0)
-
         # 2b. Views Stack
         self.stack = QStackedWidget(body)
         self.stack.setStyleSheet("background: transparent;")

@@ -93,8 +93,10 @@ class VitreButton(QPushButton, VitreElementMixin):
         if icon_arg:
             self.setIcon(icon_arg)
 
-        if "icon" in kwargs:
-            icon_kw = kwargs.pop("icon")
+        icon_kw = kwargs.pop("icon", None)
+        if icon_kw is None and "icon_name" in kwargs:
+            icon_kw = kwargs.pop("icon_name")
+        if icon_kw:
             if isinstance(icon_kw, str):
                 self.set_icon_name(icon_kw)
             elif isinstance(icon_kw, QIcon):

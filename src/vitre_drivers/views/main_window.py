@@ -54,12 +54,6 @@ class DriversContentWidget(QWidget):
         self.sidebar = DriversSidebar(theme=self.theme, parent=self)
         main_layout.addWidget(self.sidebar, 0)
 
-        # Vertical Divider Line
-        divider = VitreCard(parent=self)
-        divider.setFixedWidth(1)
-        divider.setStyleSheet("background: rgba(255, 255, 255, 0.08); border: none;")
-        main_layout.addWidget(divider, 0)
-
         # 2. Central Content Stack
         self.stack = QStackedWidget(self)
         self.stack.setStyleSheet("background: transparent;")

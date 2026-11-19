@@ -16,6 +16,8 @@ from src.vitre_ui import (
     VitreLabel,
     VitreCard,
     VitreScrollBar,
+    VitreTheme,
+    VitrePalette,
     apply_vitre_scrollbar_style,
 )
 from src.vitre_ui.core.svgicons import SvgIconHelper
@@ -23,7 +25,7 @@ from src.vitre_shell.core.i18n import _
 from src.vitre_drivers.core.constants import CATEGORIES
 
 
-class DriversSidebar(QWidget):
+class DriversSidebar(QFrame):
     """
     Vertical category sidebar navigation for Driver Manager.
     """
@@ -33,8 +35,8 @@ class DriversSidebar(QWidget):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("driversSidebar")
-        self.setFixedWidth(224)
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setFixedWidth(230)
+        self.setAttribute(Qt.WA_StyledBackground, True)
 
         self._current_category = "overview"
         self._buttons: Dict[str, VitreButton] = {}
@@ -43,14 +45,51 @@ class DriversSidebar(QWidget):
         self._count_badges = {}
 
         self._init_ui()
-        self.update_theme(theme)
+        self.apply_palette(VitreTheme.current())
+        try:
+            VitreTheme.subscribe(self.apply_palette)
+        except Exception:
+            pass
+
+    def closeEvent(self, event):
+        try:
+            VitreTheme.unsubscribe(self.apply_palette)
+        except Exception:
+            pass
+        super().closeEvent(event)
+
+    def apply_palette(self, palette: Optional[VitrePalette] = None):
+        if palette is None:
+            palette = VitreTheme.current()
+        is_light = (getattr(palette, "mode", "dark") == "light") or (hasattr(palette, "is_light") and palette.is_light)
+        bg_sb = "rgba(248, 250, 252, 0.60)" if is_light else "rgba(15, 23, 42, 0.45)"
+        border_sb = "rgba(0, 0, 0, 0.08)" if is_light else "rgba(255, 255, 255, 0.08)"
+        hdr_col = getattr(palette, "text_muted", "#64748b")
+
+        self.setStyleSheet(f"""
+            QFrame#driversSidebar {{
+                background: {bg_sb};
+                border-right: 1px solid {border_sb};
+            }}
+            QLabel#driversHeader {{
+                font-size: 11px;
+                font-weight: 800;
+                letter-spacing: 0.5px;
+                color: {hdr_col};
+                padding-left: 6px;
+                background: transparent;
+                border: none;
+            }}
+        """)
+        self._update_active_button()
 
     def _init_ui(self):
         root = VitreLayout.vertical(parent=self, spacing=6, margins=(10, 14, 10, 14))
 
         # Header title
         self.lbl_header = VitreText(_("DRIVER MANAGER").upper(), parent=self)
-        self.lbl_header.setStyleSheet("font-size: 11px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.65; padding-left: 6px;")
+        self.lbl_header.setObjectName("driversHeader")
+        self.lbl_header.setStyleSheet("font-size: 11px; font-weight: 800; letter-spacing: 0.5px; opacity: 0.65; padding-left: 6px; background: transparent; border: none;")
         root.addWidget(self.lbl_header)
         root.addSpacing(4)
 
@@ -62,10 +101,12 @@ class DriversSidebar(QWidget):
         self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setAttribute(Qt.WA_TranslucentBackground, True)
         self.scroll.viewport().setAttribute(Qt.WA_TranslucentBackground, True)
+        self.scroll.setStyleSheet("background: transparent; border: none;")
         apply_vitre_scrollbar_style(self.scroll)
 
         inner = QWidget(self.scroll)
         inner.setAttribute(Qt.WA_TranslucentBackground, True)
+        inner.setStyleSheet("background: transparent; border: none;")
         inner_layout = VitreLayout.vertical(parent=inner, spacing=4, margins=(0, 0, 4, 0))
 
         for tab_id, label_key, icon_name in CATEGORIES:
@@ -166,5 +207,5 @@ class DriversSidebar(QWidget):
     def update_theme(self, theme=None):
         if theme:
             self.theme = theme
-        self._update_active_button()
+        self.apply_palette(VitreTheme.current())
 

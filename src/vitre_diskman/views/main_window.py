@@ -81,12 +81,6 @@ class DiskmanContentWidget(QWidget):
         self.sidebar = DiskmanSidebar(theme=self.theme, parent=self)
         root.addWidget(self.sidebar, 0)
 
-        # Divider line
-        divider = VitreCard(parent=self)
-        divider.setFixedWidth(1)
-        divider.setStyleSheet("background: rgba(255, 255, 255, 0.08); border: none;")
-        root.addWidget(divider, 0)
-
         # 2. Main Work Area (Scrollable)
         scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
