@@ -29,6 +29,14 @@ class WallpaperService:
         self._current_wallpaper: str = ""
         self.rescan()
         self._load_from_config()
+        try:
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, _value: Any) -> None:
+        if key_path == "wallpaper.current":
+            self.reload_from_config()
 
     @property
     def wallpapers(self) -> List[Dict[str, str]]:
@@ -81,13 +89,33 @@ class WallpaperService:
         except Exception:
             pass
 
-    def _load_from_config(self) -> None:
-        conf_current = config.get("wallpaper.current", "wallpaper_3.jpg")
+    def _resolve_wallpaper_value(self, conf_current: str) -> str:
+        """Resolves a wallpaper filename or path against known wallpaper directories."""
+        if not conf_current:
+            return ""
+        candidate = Path(conf_current)
+        if not candidate.is_absolute():
+            for d in WALLPAPER_DIRS:
+                if (d / conf_current).exists():
+                    candidate = d / conf_current
+                    break
+        if candidate.exists() and candidate.is_file():
+            try:
+                return str(candidate.resolve())
+            except Exception:
+                return str(candidate)
         for w in self._wallpapers:
             if w["name"] == conf_current or w["path"] == conf_current:
-                self._current_wallpaper = w["path"]
-                self._sync_to_file()
-                return
+                return w["path"]
+        return ""
+
+    def _load_from_config(self) -> None:
+        conf_current = config.get("wallpaper.current", "wallpaper_3.jpg")
+        resolved = self._resolve_wallpaper_value(conf_current)
+        if resolved:
+            self._current_wallpaper = resolved
+            self._sync_to_file()
+            return
         if self._wallpapers:
             self._current_wallpaper = self._wallpapers[0]["path"]
         else:
@@ -103,25 +131,8 @@ class WallpaperService:
         that file write into a wallpaper change on the desktop.
         """
         previous = self._current_wallpaper
-        # A custom wallpaper chosen outside a known folder is stored as an
-        # absolute path and is not in the scanned list, so resolve it first
-        # and fall back to the list lookup.
         conf_current = config.get("wallpaper.current", "")
-        resolved = ""
-        if conf_current:
-            candidate = Path(conf_current)
-            if not candidate.is_absolute():
-                for d in WALLPAPER_DIRS:
-                    if (d / conf_current).exists():
-                        candidate = d / conf_current
-                        break
-            if candidate.exists() and candidate.is_file():
-                resolved = str(candidate.resolve())
-        if not resolved:
-            for w in self._wallpapers:
-                if w["name"] == conf_current or w["path"] == conf_current:
-                    resolved = w["path"]
-                    break
+        resolved = self._resolve_wallpaper_value(conf_current)
         if not resolved:
             return False
         self._current_wallpaper = resolved

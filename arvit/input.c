@@ -410,6 +410,10 @@ static void process_cursor_resize(struct arvit_server *server,
 	wlr_xdg_toplevel_set_size(view->xdg_toplevel, rw, rh);
 }
 
+static struct wlr_surface *ptr_grab_surface = NULL;
+static double ptr_grab_origin_x = 0.0;
+static double ptr_grab_origin_y = 0.0;
+
 static void process_cursor_motion(struct arvit_server *server,
 		uint32_t time) {
 	if (server->cursor_mode == ARVIT_CURSOR_MOVE) {
@@ -443,6 +447,20 @@ static void process_cursor_motion(struct arvit_server *server,
 		}
 		return;
 	}
+
+	/* Implicit pointer grab: while a mouse button is held down, keep sending
+	 * motion events to the surface where the drag started (e.g. desktop
+	 * marquee selection continuing smoothly behind open windows) instead of
+	 * switching pointer focus to another window mid-drag. */
+	if (seat->pointer_state.button_count > 0 && ptr_grab_surface &&
+			seat->pointer_state.focused_surface == ptr_grab_surface) {
+		double gsx = server->cursor->x - ptr_grab_origin_x;
+		double gsy = server->cursor->y - ptr_grab_origin_y;
+		wlr_seat_pointer_notify_motion(seat, time, gsx, gsy);
+		wlr_seat_pointer_notify_frame(seat);
+		return;
+	}
+
 	surface =
 		layer_surface_at(server, server->cursor->x, server->cursor->y,
 			&sx, &sy);
@@ -472,10 +490,16 @@ static void process_cursor_motion(struct arvit_server *server,
 	}
 
 	if (!surface) {
+		ptr_grab_surface = NULL;
 		wlr_cursor_set_xcursor(server->cursor, server->cursor_mgr,
 			"left_ptr");
 		wlr_seat_pointer_clear_focus(seat);
 		return;
+	}
+	if (seat->pointer_state.button_count == 0) {
+		ptr_grab_surface = surface;
+		ptr_grab_origin_x = server->cursor->x - sx;
+		ptr_grab_origin_y = server->cursor->y - sy;
 	}
 	wlr_seat_pointer_notify_enter(seat, surface, sx, sy);
 	wlr_seat_pointer_notify_motion(seat, time, sx, sy);
@@ -513,12 +537,27 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 		return;
 	}
 
-	/* If releasing a button after interactive move/resize, reset mode */
+	/* If releasing a button: end interactive move/resize or implicit pointer
+	 * grab without switching focus to whatever window is under the release
+	 * position. */
 	if (event->state == WL_POINTER_BUTTON_STATE_RELEASED) {
 		if (server->cursor_mode != ARVIT_CURSOR_PASSTHROUGH) {
 			server->cursor_mode = ARVIT_CURSOR_PASSTHROUGH;
 			server->grabbed_view = NULL;
+			ptr_grab_surface = NULL;
 			wlr_seat_pointer_notify_frame(server->seat);
+			process_cursor_motion(server, event->time_msec);
+			return;
+		}
+		if (ptr_grab_surface &&
+				server->seat->pointer_state.focused_surface == ptr_grab_surface) {
+			wlr_seat_pointer_notify_button(server->seat,
+				event->time_msec, event->button, event->state);
+			wlr_seat_pointer_notify_frame(server->seat);
+			if (server->seat->pointer_state.button_count == 0) {
+				ptr_grab_surface = NULL;
+				process_cursor_motion(server, event->time_msec);
+			}
 			return;
 		}
 	}
@@ -536,6 +575,7 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 
 	if (view && view->mapped && view->ssd.enabled && !surface) {
 		/* Click was on the SSD titlebar */
+		ptr_grab_surface = NULL;
 		focus_view(view, view_surface(view));
 		view_ssd_handle_button(view, sx, sy, event->button, event->state, event->time_msec);
 		wlr_seat_pointer_notify_frame(server->seat);
@@ -543,6 +583,11 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 	}
 
 	if (surface) {
+		if (server->seat->pointer_state.button_count == 0) {
+			ptr_grab_surface = surface;
+			ptr_grab_origin_x = server->cursor->x - sx;
+			ptr_grab_origin_y = server->cursor->y - sy;
+		}
 		wlr_seat_pointer_notify_enter(server->seat, surface, sx, sy);
 	}
 

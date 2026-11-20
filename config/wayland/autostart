@@ -103,7 +103,10 @@ fi
 
 # 1. Background Wallpaper Immediate Fallback (swaybg)
 WP_IMG=""
-USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/artan"
+USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/vitre"
+if [ ! -d "$USER_CFG" ] && [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/artan" ]; then
+  USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/artan"
+fi
 
 # A. Check direct current_wallpaper file saved by wallpaper_service
 if [ -f "$USER_CFG/current_wallpaper" ]; then

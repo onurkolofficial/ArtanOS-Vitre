@@ -155,24 +155,33 @@ class ConfigManager:
                 self._config = copy.deepcopy(defaults)
         else:
             self._config = copy.deepcopy(defaults)
+        self._last_disk_config = copy.deepcopy(self._config)
 
     def check_for_external_changes(self) -> bool:
         """Checks if config file was modified externally on disk, reloads and notifies observers."""
+        self._setup_watcher()
         if not USER_CONFIG_FILE.exists():
             return False
         try:
             mtime = USER_CONFIG_FILE.stat().st_mtime
-            if mtime > self._last_mtime:
+            if mtime != self._last_mtime:
                 old_config = copy.deepcopy(self._config)
                 self.load()
-                self._notify_diff(old_config, self._config)
+                self._in_notify_diff = True
+                try:
+                    self._notify_diff(old_config, self._config)
+                finally:
+                    self._in_notify_diff = False
                 return True
         except Exception as e:
             print(f"[Config] Error checking file mtime: {e}")
         return False
 
     def _notify_diff(self, old_dict: dict, new_dict: dict, prefix: str = ""):
-        all_keys = set(old_dict.keys()) | set(new_dict.keys())
+        all_keys = sorted(
+            set(old_dict.keys()) | set(new_dict.keys()),
+            key=lambda x: (0 if x == "wallpaper" else 1, str(x)),
+        )
         for k in all_keys:
             key_path = f"{prefix}.{k}" if prefix else k
             old_val = old_dict.get(k)
@@ -189,6 +198,7 @@ class ConfigManager:
                 json.dump(self._config, f, indent=2, ensure_ascii=False)
             if USER_CONFIG_FILE.exists():
                 self._last_mtime = USER_CONFIG_FILE.stat().st_mtime
+            self._last_disk_config = copy.deepcopy(self._config)
             return True
         except Exception as e:
             print(f"[Config] Failed to save config: {e}")
@@ -204,7 +214,48 @@ class ConfigManager:
                 return default
         return val
 
+    def _merge_external_disk_changes(self) -> None:
+        """Merges only keys that changed on disk since our last load/save into self._config."""
+        if not USER_CONFIG_FILE.exists():
+            return
+        try:
+            disk_mtime = USER_CONFIG_FILE.stat().st_mtime
+            if disk_mtime == self._last_mtime:
+                return
+            with open(USER_CONFIG_FILE, "r", encoding="utf-8") as f:
+                user_data = json.load(f)
+            disk_full = self._deep_merge(self.get_default_config(), user_data)
+            base_disk = getattr(self, "_last_disk_config", None) or {}
+            changed_entries: List[tuple] = []
+
+            def _collect_disk_diffs(old_d: dict, new_d: dict, target_d: dict, prefix: str = ""):
+                for k, new_v in new_d.items():
+                    kp = f"{prefix}.{k}" if prefix else k
+                    old_v = old_d.get(k) if isinstance(old_d, dict) else None
+                    if isinstance(new_v, dict) and isinstance(old_v, dict):
+                        if k not in target_d or not isinstance(target_d.get(k), dict):
+                            target_d[k] = {}
+                        _collect_disk_diffs(old_v, new_v, target_d[k], kp)
+                    elif old_v != new_v:
+                        target_d[k] = copy.deepcopy(new_v)
+                        changed_entries.append((kp, new_v))
+
+            _collect_disk_diffs(base_disk, disk_full, self._config)
+            self._last_mtime = disk_mtime
+            self._last_disk_config = copy.deepcopy(disk_full)
+            for kp, val in sorted(changed_entries, key=lambda item: (0 if item[0].startswith("wallpaper.") else 1, item[0])):
+                self._notify(kp, val)
+        except Exception:
+            pass
+
     def set(self, key_path: str, value: Any, auto_save: bool = True) -> None:
+        self._setup_watcher()
+        # Before mutating and saving to disk, merge any external changes written
+        # by other processes (e.g. wallpaper changed in Settings/Photos while
+        # Shell saves panel/shortcut state, or vice versa) so we never clobber
+        # another process's changes with stale in-memory values.
+        if auto_save and not getattr(self, "_in_notify_diff", False):
+            self._merge_external_disk_changes()
         keys = key_path.split(".")
         d = self._config
         for k in keys[:-1]:

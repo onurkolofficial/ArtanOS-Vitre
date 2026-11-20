@@ -90,8 +90,17 @@ class SettingsApp(VitreApplication):
         return parser
 
     def on_init(self) -> None:
-        """Inspects CLI flags before window creation."""
+        """Inspects CLI flags before window creation and resets persisted tab to Home."""
         super().on_init()
+        try:
+            self.settings.set("active_tab", TAB_HOME, auto_save=False)
+            saved_session = self.settings.get("app_session_state")
+            if isinstance(saved_session, dict) and "active_tab" in saved_session:
+                saved_session = dict(saved_session)
+                saved_session["active_tab"] = TAB_HOME
+                self.settings.set("app_session_state", saved_session, auto_save=False)
+        except Exception:
+            pass
         if hasattr(self, "_parsed_args") and self._parsed_args:
             if getattr(self._parsed_args, "cli", False):
                 print_cli_summary()
@@ -103,8 +112,8 @@ class SettingsApp(VitreApplication):
                 self._target_tab = self._parsed_args.tab
 
     def create_main_window(self) -> QWidget:
-        """Instantiates the standalone SettingsWindow."""
-        start_tab = self._target_tab or self.settings.get("active_tab", TAB_HOME)
+        """Instantiates the standalone SettingsWindow (always starting on Home unless CLI flag given)."""
+        start_tab = self._target_tab or TAB_HOME
         window = SettingsWindow(
             start_tab=start_tab,
             app_id=self._target_app
@@ -112,7 +121,7 @@ class SettingsApp(VitreApplication):
         return window
 
     def on_start(self) -> None:
-        """Selects target tab or application detail."""
+        """Selects target tab or application detail (defaults to Home on every fresh launch)."""
         super().on_start()
         if not hasattr(self, "main_window") or not self.main_window:
             return
@@ -121,6 +130,14 @@ class SettingsApp(VitreApplication):
             self.main_window.open_app_detail(self._target_app)
         elif self._target_tab:
             self.main_window.navigate_to(self._target_tab)
+        else:
+            self.main_window.navigate_to(TAB_HOME)
+            ctrl = getattr(self.main_window, "controller", None)
+            if ctrl is not None:
+                ctrl._history = [TAB_HOME]
+                ctrl._history_index = 0
+                if hasattr(self.main_window, "_on_history_changed"):
+                    self.main_window._on_history_changed(False, False)
 
     def on_new_instance(self, args: List[str], cwd: str) -> None:
         """Handles incoming IPC arguments forwarded from subsequent process launches."""

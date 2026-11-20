@@ -2850,9 +2850,15 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                     self.clear_selection()
                     self.setFocus()
                 self._rubber_origin = pos
+                self._rubber_modifiers = event.modifiers()
                 if hasattr(self, "rubber_band") and self.rubber_band:
                     self.rubber_band.setGeometry(QRect(self._rubber_origin, QSize()))
                     self.rubber_band.show()
+                try:
+                    self.grabMouse()
+                except Exception:
+                    pass
+                self._start_rubber_drag_timer()
                 event.accept()
                 return
             else:
@@ -2863,29 +2869,87 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             self._last_context_pos = pos
         super().mousePressEvent(event)
 
+    def _start_rubber_drag_timer(self):
+        timer = getattr(self, "_rubber_drag_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setInterval(25)
+            timer.timeout.connect(self._on_rubber_drag_tick)
+            self._rubber_drag_timer = timer
+        if not timer.isActive():
+            timer.start()
+
+    def _update_rubber_band_to(self, pos: QPoint, modifiers=None):
+        if getattr(self, "_rubber_origin", None) is None:
+            return
+        if modifiers is None:
+            modifiers = getattr(self, "_rubber_modifiers", Qt.NoModifier)
+        rect = QRect(self._rubber_origin, pos).normalized()
+        if hasattr(self, "rubber_band") and self.rubber_band:
+            self.rubber_band.setGeometry(rect)
+        for btn in self.buttons:
+            if rect.intersects(btn.geometry()):
+                self.select_button(btn)
+            elif not (modifiers & (Qt.ControlModifier | Qt.ShiftModifier)):
+                self.deselect_button(btn)
+
+    def _on_rubber_drag_tick(self):
+        if getattr(self, "_rubber_origin", None) is None:
+            self._end_rubber_band()
+            return
+        buttons = QGuiApplication.mouseButtons()
+        if not (buttons & Qt.LeftButton):
+            self._end_rubber_band()
+            return
+        try:
+            local_pos = self.mapFromGlobal(QCursor.pos())
+            self._update_rubber_band_to(local_pos, QGuiApplication.keyboardModifiers())
+        except Exception:
+            pass
+
+    def _end_rubber_band(self):
+        timer = getattr(self, "_rubber_drag_timer", None)
+        if timer is not None and timer.isActive():
+            timer.stop()
+        if getattr(self, "_rubber_origin", None) is not None:
+            try:
+                self.releaseMouse()
+            except Exception:
+                pass
+        if hasattr(self, "rubber_band") and self.rubber_band:
+            self.rubber_band.hide()
+        self._rubber_origin = None
+
     def mouseMoveEvent(self, event):
         if getattr(self, "_rubber_origin", None) is not None:
+            if not (event.buttons() & Qt.LeftButton):
+                self._end_rubber_band()
+                event.accept()
+                return
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
-            rect = QRect(self._rubber_origin, pos).normalized()
-            if hasattr(self, "rubber_band") and self.rubber_band:
-                self.rubber_band.setGeometry(rect)
-            for btn in self.buttons:
-                if rect.intersects(btn.geometry()):
-                    self.select_button(btn)
-                elif not (event.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier)):
-                    self.deselect_button(btn)
+            self._rubber_modifiers = event.modifiers()
+            self._update_rubber_band_to(pos, event.modifiers())
             event.accept()
             return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
         if getattr(self, "_rubber_origin", None) is not None:
-            if hasattr(self, "rubber_band") and self.rubber_band:
-                self.rubber_band.hide()
-            self._rubber_origin = None
+            self._end_rubber_band()
             event.accept()
             return
         super().mouseReleaseEvent(event)
+
+    def focusOutEvent(self, event):
+        if getattr(self, "_rubber_origin", None) is not None:
+            if not (QGuiApplication.mouseButtons() & Qt.LeftButton):
+                self._end_rubber_band()
+        super().focusOutEvent(event)
+
+    def hideEvent(self, event):
+        if getattr(self, "_rubber_origin", None) is not None:
+            self._end_rubber_band()
+        super().hideEvent(event)
 
     def contextMenuEvent(self, event):
         pos = event.position().toPoint() if hasattr(event, "position") else event.pos()

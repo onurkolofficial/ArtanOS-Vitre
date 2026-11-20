@@ -545,6 +545,8 @@ class Desktop(QWidget):
                 self.dock.hide()
         if hasattr(self.bridge, "snapshot"):
             try:
+                from src.vitre_shell.services.wallpaper_service import wallpaper_service
+                wallpaper_service.reload_from_config()
                 snap = self.bridge.snapshot() if callable(self.bridge.snapshot) else getattr(self.bridge, "snapshot", {})
                 if snap:
                     self.on_snapshot(snap)
@@ -1821,6 +1823,8 @@ class Desktop(QWidget):
                 self.dock.hide()
         if hasattr(self.bridge, "snapshot"):
             try:
+                from src.vitre_shell.services.wallpaper_service import wallpaper_service
+                wallpaper_service.reload_from_config()
                 snap = self.bridge.snapshot() if callable(self.bridge.snapshot) else getattr(self.bridge, "snapshot", {})
                 if snap:
                     self.on_snapshot(snap)
@@ -2837,6 +2841,12 @@ class Desktop(QWidget):
         super().changeEvent(event)
         self.lower()
         if event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowDeactivate):
+            if not (QGuiApplication.mouseButtons() & Qt.LeftButton):
+                self._marquee_active = False
+                if hasattr(self, "rubber_band") and self.rubber_band and self.rubber_band.isVisible():
+                    self.rubber_band.hide()
+                if hasattr(self, "shortcuts") and self.shortcuts and hasattr(self.shortcuts, "_end_rubber_band"):
+                    self.shortcuts._end_rubber_band()
             try:
                 popup = getattr(self, "_dock_preview_popup", None)
                 if popup and popup.isVisible():

@@ -198,6 +198,7 @@ class SharedBlurProvider:
         """Resolves the currently active wallpaper image path from service, config or known folders."""
         try:
             from src.vitre_shell.services.wallpaper_service import wallpaper_service
+            wallpaper_service.reload_from_config()
             if wallpaper_service.current_wallpaper:
                 p = Path(wallpaper_service.current_wallpaper)
                 if p.exists() and p.is_file():
