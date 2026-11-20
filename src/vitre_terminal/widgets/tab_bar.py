@@ -244,7 +244,7 @@ class _TabsScrollContainer(QWidget):
 
 class VitreTabBar(QWidget):
     """
-    Artan Linux Tab Bar managing multiple tab item pills, '+' new tab button,
+    ArtanOS Tab Bar managing multiple tab item pills, '+' new tab button,
     scrollable overflow on many tabs, and background window dragging & double-click resizing.
     """
     tab_selected = Signal(str)

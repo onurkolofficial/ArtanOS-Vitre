@@ -343,7 +343,7 @@ class Launcher(QWidget):
         self.lbl_user = VitreText(_display, parent=self.footer)
         self.lbl_user.setStyleSheet(f"color: {self.theme.text}; font-weight: 700; font-size: 13px; background: transparent;")
         name_col.addWidget(self.lbl_user)
-        self.lbl_role = VitreText(_("Artan Linux Administrator"), parent=self.footer)
+        self.lbl_role = VitreText(_("ArtanOS Administrator"), parent=self.footer)
         self.lbl_role.setStyleSheet(f"color: {self.theme.text_secondary}; font-size: 11px; background: transparent;")
         name_col.addWidget(self.lbl_role)
         fl.addLayout(name_col)
@@ -368,6 +368,8 @@ class Launcher(QWidget):
         self._root.addWidget(self._center_wrap, 1)
 
         # Initial sync
+        self._last_applied_theme_mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        self._last_rebuild_cols = None
         self._sync_controls()
         self._apply_mode_geometry()
         self._rebuild()
@@ -386,7 +388,7 @@ class Launcher(QWidget):
         if hasattr(self, "search"):
             self.search.setPlaceholderText(_("Search applications, settings, or commands..."))
         if hasattr(self, "lbl_role"):
-            self.lbl_role.setText(_("Artan Linux Administrator"))
+            self.lbl_role.setText(_("ArtanOS Administrator"))
         if hasattr(self, "power_btn"):
             self.power_btn.setToolTip(_("Shut Down"))
         self._sync_controls()
@@ -452,6 +454,7 @@ class Launcher(QWidget):
                 self.power_btn.update()
 
             # 5. Rebuild app cards with fresh theme
+            self._last_applied_theme_mode = mode_str
             if self.isVisible():
                 self._rebuild()
             else:
@@ -594,11 +597,6 @@ class Launcher(QWidget):
             elif isinstance(first, _AppListRow):
                 self._launch(first.app.get("exec", ""))
 
-    def _power_menu(self):
-        desktop = self.window()
-        if desktop and hasattr(desktop, "show_session_menu"):
-            desktop.show_session_menu(self.power_btn.mapToGlobal(QPoint(0, self.power_btn.height())))
-
     # -- population --
     def _filtered_apps(self):
         from src.vitre_shell.services.apps_manager import apps_manager
@@ -636,13 +634,27 @@ class Launcher(QWidget):
         self._grid_layout = None
         self._list_layout = None
 
+    def _compute_grid_cols(self) -> int:
+        cols = 6 if self._fullscreen else 4
+        try:
+            cw = max(360, self.container.width() - 40)
+            card_w = self.SIZE_MAP[self._size_key][1] + 18
+            max_cols = max(2, cw // card_w)
+            cols = min(cols, max_cols)
+        except Exception:
+            pass
+        return cols
+
     def _rebuild(self):
+        self._needs_rebuild = False
         apps = self._filtered_apps()
         self._clear_content()
 
         if self._view == "grid":
             self._build_grid(apps)
+            self._last_rebuild_cols = self._compute_grid_cols()
         else:
+            self._last_rebuild_cols = None
             if self._group == "alphabet":
                 self._build_list_grouped(apps)
             else:
@@ -658,16 +670,7 @@ class Launcher(QWidget):
         self._grid_layout = lay
 
         icon_px = self._icon_px()
-        # columns depend on fullscreen: 6 vs 4, but responsive fallback
-        cols = 6 if self._fullscreen else 4
-        # Dynamically shrink cols if container too narrow (e.g., small window)
-        try:
-            cw = max(360, self.container.width() - 40)
-            card_w = self.SIZE_MAP[self._size_key][1] + 18
-            max_cols = max(2, cw // card_w)
-            cols = min(cols, max_cols)
-        except Exception:
-            pass
+        cols = self._compute_grid_cols()
 
         for i, app in enumerate(apps):
             card = _AppGridCard(app, icon_px, self.theme, self.content)
@@ -1079,16 +1082,25 @@ class Launcher(QWidget):
                 pass
 
     def showEvent(self, event):
-        self._search_text = ""
-        self.search.clear()
-        if getattr(self, "_needs_rebuild", False):
-            self._needs_rebuild = False
-            self._rebuild()
-        self.update_theme()
-        self.search.setFocus()
+        if self._search_text or (hasattr(self, "search") and self.search.text()):
+            self._search_text = ""
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
+            self._needs_rebuild = True
         if self.parentWidget():
             self.setGeometry(self.parentWidget().rect())
         self._update_container_geometry()
+        cur_mode = getattr(self.theme, "mode", "dark") if self.theme else "dark"
+        if cur_mode != getattr(self, "_last_applied_theme_mode", None):
+            self.update_theme()
+        elif (
+            getattr(self, "_needs_rebuild", False)
+            or not self._current_cards
+            or (self._view == "grid" and self._compute_grid_cols() != getattr(self, "_last_rebuild_cols", None))
+        ):
+            self._rebuild()
+        self.search.setFocus()
         super().showEvent(event)
         desktop = self.window() or self.parentWidget()
         if desktop and hasattr(desktop, "_sync_launcher_panels"):
@@ -1098,7 +1110,8 @@ class Launcher(QWidget):
         super().resizeEvent(event)
         self._update_container_geometry()
         if self._view == "grid" and self.isVisible():
-            self._rebuild()
+            if self._compute_grid_cols() != getattr(self, "_last_rebuild_cols", None):
+                self._rebuild()
 
     def _update_container_geometry(self):
         if self.width() <= 0 or self.height() <= 0:

@@ -1,5 +1,5 @@
 """
-Artan Linux Unified Compositor & Frosted Glass Blur Engine
+ArtanOS Unified Compositor & Frosted Glass Blur Engine
 Provides hardware-accelerated frosted glass blur for Picom (X11), Wayfire (Wayland),
 Windows Acrylic/Mica, and a high-performance Universal Shared Wallpaper Backdrop Cache
 that works in standalone processes and all VM/software-rendering environments.
@@ -136,7 +136,7 @@ def _get_tiled_noise_pixmap(w: int, h: int) -> QPixmap:
 class SharedBlurProvider:
     """
     Provides real-time Gaussian-blurred frosted glass backdrop slices to any
-    standalone Artan Linux application (Terminal, Settings, File Manager, Shell)
+    standalone ArtanOS application (Terminal, Settings, File Manager, Shell)
     by reading a shared high-resolution wallpaper blur cache.
     """
     _cached_pixmap: Optional[QPixmap] = None
@@ -350,6 +350,32 @@ class SharedBlurProvider:
         return cls._cached_pixmap
 
     @classmethod
+    def _get_screen_cover(cls, pm: QPixmap, sw: int, sh: int, gen: int) -> QPixmap:
+        """Returns a cached (sw, sh) aspect-covered + center-cropped blurred wallpaper."""
+        if pm.width() == sw and pm.height() == sh:
+            return pm
+        cache = getattr(cls, "_screen_cover_cache", None)
+        if cache is None:
+            cache = {}
+            cls._screen_cover_cache = cache
+        ck = (sw, sh, gen, pm.cacheKey())
+        cached = cache.get(ck)
+        if cached is not None and not cached.isNull():
+            return cached
+        scaled = pm.scaled(
+            QSize(sw, sh),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        cx = max(0, (scaled.width() - sw) // 2)
+        cy = max(0, (scaled.height() - sh) // 2)
+        cover = scaled.copy(cx, cy, sw, sh)
+        if len(cache) >= 4:
+            cache.clear()
+        cache[ck] = cover
+        return cover
+
+    @classmethod
     def get_slice(cls, global_geo: QRect, screen_size: Optional[QSize] = None) -> Optional[QPixmap]:
         """
         Extracts the precise crop slice of the blurred wallpaper matching the window's
@@ -456,6 +482,17 @@ class SharedBlurProvider:
             cls._slice_cache[key] = cached
             return cached
 
+        # Fast path for fully on-screen rects: slice directly 1:1 from the
+        # cached screen-covered blurred wallpaper (avoids 15 ms smooth scale
+        # on every frame of a slide animation).
+        if 0 <= lx and 0 <= ly and (lx + gw) <= sw and (ly + gh) <= sh:
+            screen_pm = cls._get_screen_cover(pm, sw, sh, gen)
+            if not screen_pm.isNull():
+                crop = screen_pm.copy(lx, ly, gw, gh)
+                if not crop.isNull():
+                    cls._store_slice(key, crop)
+                    return crop
+
         crop = pm.copy(ix0, iy0, ix1 - ix0, iy1 - iy0)
         if crop.isNull():
             return None
@@ -529,6 +566,7 @@ class SharedBlurProvider:
 
         # 1. Paint Blurred Backdrop Slice (skipped when compositor hardware blur is active)
         if blur_enabled:
+            drew_precomposited_noise = False
             if not compositor_blur:
                 eff_intensity = intensity
                 if eff_intensity == "high":
@@ -536,7 +574,29 @@ class SharedBlurProvider:
                 global_geo = QRect(global_pos, rect.size())
                 slice_pm = cls.get_slice(global_geo)
                 if slice_pm and not slice_pm.isNull():
-                    painter.drawPixmap(rect, slice_pm)
+                    noisy_cache = getattr(cls, "_noisy_slice_cache", None)
+                    if noisy_cache is None:
+                        noisy_cache = OrderedDict()
+                        cls._noisy_slice_cache = noisy_cache
+                    n_key = (slice_pm.cacheKey(), rect.width(), rect.height())
+                    noisy_pm = noisy_cache.get(n_key)
+                    if noisy_pm is None or noisy_pm.isNull():
+                        noise_pm = _get_tiled_noise_pixmap(rect.width(), rect.height())
+                        if not noise_pm.isNull():
+                            noisy_pm = QPixmap(slice_pm.size())
+                            np = QPainter(noisy_pm)
+                            np.drawPixmap(0, 0, slice_pm)
+                            np.setCompositionMode(QPainter.CompositionMode_Overlay)
+                            np.drawPixmap(QRect(0, 0, noisy_pm.width(), noisy_pm.height()), noise_pm)
+                            np.end()
+                            if len(noisy_cache) >= 64:
+                                noisy_cache.popitem(last=False)
+                            noisy_cache[n_key] = noisy_pm
+                    if noisy_pm is not None and not noisy_pm.isNull():
+                        painter.drawPixmap(rect, noisy_pm)
+                        drew_precomposited_noise = True
+                    else:
+                        painter.drawPixmap(rect, slice_pm)
                 else:
                     tint_alphas = {"low": 180, "medium": 200, "high": 220, "very_high": 235, "ultra": 245}
                     tint_alpha = tint_alphas.get(eff_intensity, 220)
@@ -546,13 +606,13 @@ class SharedBlurProvider:
                     painter.fillRect(rect, grad)
 
             # 2. Paint noise grain overlay (Windows Acrylic style)
-            # Faz 0: döngüyle döşeme yerine önbellekli tek çizim (aynı pikseller).
-            noise_pm = _get_tiled_noise_pixmap(rect.width(), rect.height())
-            if not noise_pm.isNull():
-                old_op = painter.compositionMode()
-                painter.setCompositionMode(QPainter.CompositionMode_Overlay)
-                painter.drawPixmap(rect, noise_pm)
-                painter.setCompositionMode(old_op)
+            if not drew_precomposited_noise:
+                noise_pm = _get_tiled_noise_pixmap(rect.width(), rect.height())
+                if not noise_pm.isNull():
+                    old_op = painter.compositionMode()
+                    painter.setCompositionMode(QPainter.CompositionMode_Overlay)
+                    painter.drawPixmap(rect, noise_pm)
+                    painter.setCompositionMode(old_op)
 
         # 3. Paint Translucent Tint Overlay
         if not blur_enabled:

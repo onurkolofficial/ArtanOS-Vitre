@@ -30,7 +30,7 @@ except Exception:
 
 class VitreMenu(QMenu, VitreElementMixin):
     """
-    Modern frosted glass acrylic popup & context menu for the Artan Linux Vitre Desktop.
+    Modern frosted glass acrylic popup & context menu for the ArtanOS Vitre Desktop.
     Features:
     - Standard fixed menu width (default 250px, configurable via menu_width / fixed_width)
     - Clean text truncation with ellipsis ('...') when action label exceeds available space

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre System Manager (vitre-sysman) - Standalone Entry Point
-Artan OS Hardware Performance Monitor & Task Manager.
+ArtanOS Hardware Performance Monitor & Task Manager.
 """
 
 import sys

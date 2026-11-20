@@ -21,7 +21,7 @@ from src.vitre_files.core.constants import (
     STANDARD_FOLDER_KEYS, _EXT_INFO_MAP
 )
 
-logger = logging.getLogger("Artan Linux.Files")
+logger = logging.getLogger("ArtanOS.Files")
 
 
 def get_standard_folder_display_name(path: Path, raw_name: Optional[str] = None) -> str:

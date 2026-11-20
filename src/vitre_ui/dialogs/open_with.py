@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - OpenWithDialog (VitreOpenWithDialog)
-Frosted glass application chooser system dialog for Artan Linux.
+Frosted glass application chooser system dialog for ArtanOS.
 Allows users to pick an installed application, type custom execution commands,
 and optionally remember associations for file types.
 Integrated with VitreSystemDialog framework for universal host compatibility.

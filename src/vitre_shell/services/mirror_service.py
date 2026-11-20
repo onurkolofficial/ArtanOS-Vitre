@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication
 from src.vitre_shell.core.event_bus import bus
 from src.vitre_shell.core.i18n import _
 
-logger = logging.getLogger("Artan Linux.MirrorService")
+logger = logging.getLogger("ArtanOS.MirrorService")
 
 
 class ReusableThreadingServer(ThreadingHTTPServer):
@@ -356,7 +356,7 @@ class MirrorService(QObject):
             # Dispatch desktop notification
             try:
                 bus.emit("notification_popup", {
-                    "app_name": "Artan Linux",
+                    "app_name": "ArtanOS",
                     "summary": _("Screen Mirroring"),
                     "body": f"{_('Broadcasting to')} {self.stream_url}",
                     "icon": "screen_mirror",
@@ -395,7 +395,7 @@ class MirrorService(QObject):
 
         try:
             bus.emit("notification_popup", {
-                "app_name": "Artan Linux",
+                "app_name": "ArtanOS",
                 "summary": _("Screen Mirroring"),
                 "body": _("Screen broadcast stopped."),
                 "icon": "screen_mirror",

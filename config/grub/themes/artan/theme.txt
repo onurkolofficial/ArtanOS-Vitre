@@ -1,5 +1,5 @@
 # ===========================================================================
-# Artan Linux Modern Frosted Acrylic Glass GRUB2 Boot Theme
+# ArtanOS Modern Frosted Acrylic Glass GRUB2 Boot Theme
 # ===========================================================================
 
 # Canvas Settings

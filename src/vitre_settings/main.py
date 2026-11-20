@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Artan Linux Control Center & Settings Application (Vitre Ayarlar)
+ArtanOS Control Center & Settings Application (Vitre Ayarlar)
 Standard entry point launching SettingsApp through VitreApplication framework.
 """
 

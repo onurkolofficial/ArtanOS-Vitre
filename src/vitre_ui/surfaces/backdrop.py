@@ -28,7 +28,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QPainter, QColor, QPixmap, QCursor
 
-from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap
+from src.vitre_shell.core.blur import SharedBlurProvider, _generate_noise_pixmap, _get_tiled_noise_pixmap
 from src.vitre_ui.core.element import VitreElementMixin
 from src.vitre_ui.core.theme import VitreTheme
 
@@ -160,15 +160,27 @@ class VitreBackdrop:
         if blurred is None or blurred.isNull() or blurred.width() <= 0 or blurred.height() <= 0:
             return None
 
-        # Aspect-cover + center-crop if target size differs
+        # Aspect-cover + center-crop if target size differs (cached by source cacheKey + size)
         if target_size and target_size.isValid() and blurred.size() != target_size:
             w, h = target_size.width(), target_size.height()
             if w > 0 and h > 0:
+                cache = getattr(cls, "_scaled_blur_cache", None)
+                if cache is None:
+                    cache = {}
+                    cls._scaled_blur_cache = cache
+                ck = (w, h, blurred.cacheKey())
+                cached_pm = cache.get(ck)
+                if cached_pm is not None and not cached_pm.isNull():
+                    return cached_pm
                 cover = blurred.scaled(target_size, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
                 cx = max(0, (cover.width() - w) // 2)
                 cy = max(0, (cover.height() - h) // 2)
                 cropped = cover.copy(cx, cy, w, h)
-                return cropped if not cropped.isNull() else cover
+                res_pm = cropped if not cropped.isNull() else cover
+                if len(cache) >= 8:
+                    cache.clear()
+                cache[ck] = res_pm
+                return res_pm
 
         return blurred
 
@@ -176,6 +188,13 @@ class VitreBackdrop:
     def draw_noise(cls, painter: QPainter, rect: QRect):
         """Draws tiled acrylic noise grain overlay over the given rect."""
         try:
+            tiled = _get_tiled_noise_pixmap(rect.width(), rect.height())
+            if tiled and not tiled.isNull():
+                old_comp = painter.compositionMode()
+                painter.setCompositionMode(QPainter.CompositionMode_Overlay)
+                painter.drawPixmap(rect.topLeft(), tiled)
+                painter.setCompositionMode(old_comp)
+                return
             noise_pm = _generate_noise_pixmap()
             if noise_pm and not noise_pm.isNull() and noise_pm.width() > 0:
                 old_comp = painter.compositionMode()
@@ -204,6 +223,8 @@ class VitreBackdrop:
         """
         Unified drawing routine for desktop backdrop highlighting.
         Standardizes blur rendering, noise grain, and theme-dependent scrim highlight.
+        Pre-composites (blurred wallpaper + noise grain + scrim tint) into a cached
+        pixmap so 60 FPS fade-in/out animations do a single fast SourceOver blit.
         """
         active_level = cls.resolve_level(level)
         if active_level == cls.LEVEL_NONE:
@@ -216,12 +237,31 @@ class VitreBackdrop:
 
         if blur_on:
             pm = blurred_pixmap or cls.get_blurred_pixmap(rect.size(), desktop=desktop, target_parent=target_parent)
-            if pm and not pm.isNull():
-                painter.drawPixmap(rect, pm)
-                cls.draw_noise(painter, rect)
-
-            # Draw standardized scrim highlight tint
             scrim = cls.get_scrim_color(theme=theme, level=active_level)
+            if pm and not pm.isNull() and rect.width() > 0 and rect.height() > 0:
+                comp_cache = getattr(cls, "_composite_cache", None)
+                if comp_cache is None:
+                    comp_cache = {}
+                    cls._composite_cache = comp_cache
+                comp_key = (rect.width(), rect.height(), pm.cacheKey(), active_level, scrim.rgba())
+                comp_pm = comp_cache.get(comp_key)
+                if comp_pm is None or comp_pm.isNull():
+                    comp_pm = QPixmap(rect.size())
+                    comp_pm.fill(Qt.transparent)
+                    cp = QPainter(comp_pm)
+                    local_rect = QRect(0, 0, rect.width(), rect.height())
+                    cp.drawPixmap(local_rect, pm)
+                    cls.draw_noise(cp, local_rect)
+                    if scrim.alpha() > 0:
+                        cp.fillRect(local_rect, scrim)
+                    cp.end()
+                    if len(comp_cache) >= 8:
+                        comp_cache.clear()
+                    comp_cache[comp_key] = comp_pm
+                painter.drawPixmap(rect, comp_pm)
+                return
+
+            # Draw standardized scrim highlight tint when no blurred pixmap is available
             if scrim.alpha() > 0:
                 painter.fillRect(rect, scrim)
         else:

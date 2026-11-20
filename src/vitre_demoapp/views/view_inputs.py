@@ -93,7 +93,7 @@ class InputsView(QWidget):
         lbl_search_title.setStyleSheet("color: #38bdf8; font-size: 14px; font-weight: 700;")
         layout_search.addWidget(lbl_search_title)
 
-        self.search_box = VitreSearchInput(placeholder="Artan OS bileşeni ara...", parent=self)
+        self.search_box = VitreSearchInput(placeholder="ArtanOS bileşeni ara...", parent=self)
         self.search_box.textChanged.connect(self._filter_list)
         layout_search.addWidget(self.search_box)
 

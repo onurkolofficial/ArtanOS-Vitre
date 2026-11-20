@@ -21,7 +21,7 @@ from src.vitre_settings.layouts.content_layout import SettingsContentWidget
 
 class SettingsWindow(VitreWindow):
     """
-    Standard native standalone application window for Artan Linux Control Center.
+    Standard native standalone application window for ArtanOS Control Center.
     Hosts SettingsController and SettingsContentWidget.
     Inherits acrylic backdrop, blur shaders, VitreHeaderBar, and responsive scaling.
     """

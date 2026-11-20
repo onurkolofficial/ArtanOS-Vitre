@@ -78,6 +78,6 @@ Exec=vitre-notepad %F
 Icon=vitre-notepad
 MimeType=text/plain;text/markdown;text/x-markdown;text/x-log;text/x-txt;application/x-note;
 Categories=Utility;TextEditor;Core;
-Keywords=Text;Editor;Notes;Notepad;Markdown;MD;Typography;Artan Linux;
+Keywords=Text;Editor;Notes;Notepad;Markdown;MD;Typography;ArtanOS;
 StartupNotify=true
 Terminal=false

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Calculator - Application Lifecycle Implementation (VitreCalculatorApp)
-Standardized native Artan OS calculator application powered by VitreApplication.
+Standardized native ArtanOS calculator application powered by VitreApplication.
 """
 
 import sys

@@ -77,6 +77,6 @@ Comment[zh]=系统进程、硬件资源、活动应用和服务监视器
 Exec=vitre-sysman
 Icon=sysman
 Categories=System;Monitor;Utility;Core;
-Keywords=System;Task Manager;Processes;CPU;RAM;Memory;Services;Monitor;Artan Linux;
+Keywords=System;Task Manager;Processes;CPU;RAM;Memory;Services;Monitor;ArtanOS;
 StartupNotify=true
 Terminal=false

@@ -32,7 +32,7 @@ class SystemInfoService:
 
         cpu_model = "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)"
         gpu_name = "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)"
-        os_pretty = "Artan Linux 1.0.0.202611 (Vitre DE)"
+        os_pretty = "ArtanOS 1.0.0.202611 (Vitre DE)"
         base_distro = "Debian GNU/Linux 13 (Trixie)"
         developer = "Onur KOL"
         country = "Türkiye"
@@ -99,7 +99,7 @@ class SystemInfoService:
                             base_distro = rel_pretty
                     elif "artan" in rel_name.lower() or "artan" in rel_pretty.lower():
                         if rel_pretty:
-                            os_pretty = rel_pretty
+                            os_pretty = rel_pretty.replace("ArtanOS", "ArtanOS")
                 except Exception:
                     pass
 
@@ -176,7 +176,7 @@ class SystemInfoService:
         uptime_str = f"{hours}s {minutes}dk" if hours > 0 else f"{minutes}dk {seconds}sn"
 
         return {
-            "hostname": platform.node() or "Artan Linux-Host",
+            "hostname": platform.node() or "ArtanOS-Host",
             "kernel": platform.release() or "6.18.33-artan-amd64",
             "os_name": os_pretty,
             "base_distro": base_distro,
@@ -202,11 +202,11 @@ class SystemInfoService:
         """Generates a diagnostic report file on Desktop or Home."""
         stats = self.get_stats()
         out_dir = target_dir or (Path.home() / "Desktop" if (Path.home() / "Desktop").exists() else Path.home())
-        report_file = out_dir / f"Artan Linux_Sistem_Raporu_{int(time.time())}.txt"
+        report_file = out_dir / f"ArtanOS_Sistem_Raporu_{int(time.time())}.txt"
 
         content = [
             "=================================================================",
-            "             Artan GNU/Linux - Sistem Teşhis ve Donanım Raporu",
+            "               ArtanOS - Sistem Teşhis ve Donanım Raporu",
             "=================================================================",
             f"Oluşturulma Tarihi: {time.strftime('%Y-%m-%d %H:%M:%S')}",
             f"İşletim Sistemi   : {stats['os_name']}",
@@ -227,7 +227,7 @@ class SystemInfoService:
             f"Depolama (Disk)   : {stats['disk_total_gb']} GB ({stats['disk_free_gb']} GB Boş)",
             "=================================================================",
             "Vitre Masaüstü Ortamı (Vitre Desktop Environment & Control Center)",
-            "Geliştirici: Onur Kol - Artan Linux Türkiye",
+            "Geliştirici: Onur Kol - ArtanOS Türkiye",
             "================================================================="
         ]
         report_file.write_text("\n".join(content), encoding="utf-8")

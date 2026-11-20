@@ -17,7 +17,7 @@ import subprocess
 import logging
 from typing import Dict, List, Any, Optional
 
-logger = logging.getLogger("Artan Linux.SoundSynthesizer")
+logger = logging.getLogger("ArtanOS.SoundSynthesizer")
 
 # Cross-platform winsound import for Windows
 _HAS_WINSOUND = False

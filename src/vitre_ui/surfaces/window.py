@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - Standard Native Application Window (VitreWindow)
-The flagship window class for all Artan Linux desktop applications.
+The flagship window class for all ArtanOS desktop applications.
 Features:
 - Integrated acrylic FrostedGlassMixin backdrop with compositor blur
 - Frameless, translucent window handling
@@ -31,7 +31,7 @@ from src.vitre_ui.surfaces.layout import VitreColumn
 
 class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreElementMixin):
     """
-    Standard native top-level window for Artan Linux desktop applications.
+    Standard native top-level window for ArtanOS desktop applications.
     Inherits live frosted glass, blur shaders, custom titlebar mechanics, and
     responsive breakpoint tracking.
     """
@@ -63,7 +63,7 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
         self._show_title = show_title
         self._maximizable = bool(maximizable)
 
-        self.setWindowTitle(f"{title} - Artan Linux" if title else "Artan Linux")
+        self.setWindowTitle(f"{title} - ArtanOS" if title else "ArtanOS")
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.resize(width, height)
@@ -173,7 +173,7 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
         """Updates window title and header bar title label."""
         self._app_title = title
         self.header_bar.set_title(title)
-        self.setWindowTitle(f"{title} - Artan Linux" if title else "Artan Linux")
+        self.setWindowTitle(f"{title} - ArtanOS" if title else "ArtanOS")
 
     def set_title_visible(self, visible: bool):
         """Toggles header bar application title text visibility (useful for tabbed windows)."""

@@ -121,7 +121,7 @@ class FilesSettingsView(QWidget):
         theme_card_layout.addWidget(lbl_theme_title)
 
         lbl_theme_desc = VitreText(
-            _("Uygulamanın genel Artan OS temasını takip etmesini veya kalıcı bir tema kullanmasını seçin."),
+            _("Uygulamanın genel ArtanOS temasını takip etmesini veya kalıcı bir tema kullanmasını seçin."),
             parent=self.card_theme,
             variant="secondary",
             size="caption",
@@ -244,7 +244,7 @@ class FilesSettingsView(QWidget):
         about_card_layout.addLayout(about_top)
 
         lbl_about_desc = VitreText(
-            _("Artan OS için donanım hızlandırmalı, akrilik cam efektli ve çok sekmeli yerel dosya yöneticisi."),
+            _("ArtanOS için donanım hızlandırmalı, akrilik cam efektli ve çok sekmeli yerel dosya yöneticisi."),
             parent=self.card_about,
             variant="secondary",
             size="caption",
@@ -256,7 +256,7 @@ class FilesSettingsView(QWidget):
         about_card_layout.addWidget(sep)
 
         legal_row = VitreLayout.horizontal()
-        lbl_author = VitreText(_("Geliştirici: Artan Linux Ekibi"), parent=self.card_about, variant="secondary", size="caption")
+        lbl_author = VitreText(_("Geliştirici: ArtanOS Ekibi"), parent=self.card_about, variant="secondary", size="caption")
         legal_row.addWidget(lbl_author)
         legal_row.addStretch(1)
 

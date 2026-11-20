@@ -1,7 +1,7 @@
 Source: vitre-desktop
 Section: x11
 Priority: optional
-Maintainer: Artan Linux Core Team <dev@artanlinux.org>
+Maintainer: ArtanOS Core Team <dev@artanlinux.org>
 Build-Depends: debhelper-compat (= 13), python3, dh-python
 Standards-Version: 4.6.2
 Homepage: https://github.com/onurkolofficial/ArtanOS-Vitre
@@ -26,8 +26,8 @@ Depends: ${misc:Depends}, ${python3:Depends},
  alsa-utils,
  xdg-desktop-portal,
  xdg-desktop-portal-gtk
-Description: Vitre Desktop Environment (PySide6 Shell) for Artan Linux
+Description: Vitre Desktop Environment (PySide6 Shell) for ArtanOS
  A modern, modular, and lightweight Wayland-based desktop environment
- with a native PySide6 shell for the Debian-based Artan Linux distribution.
+ with a native PySide6 shell for the Debian-based ArtanOS distribution.
  Includes a status panel, dock, application launcher, dynamic wallpaper
  engine, and a notification daemon.

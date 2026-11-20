@@ -34,6 +34,23 @@ class SoundView(QWidget):
         self._mixer_frames = []
         self._init_ui()
         vl_subscribe(self.retranslate_ui)
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.on("audio_changed", self._on_external_audio_changed)
+        except Exception:
+            pass
+
+    def _on_external_audio_changed(self, data=None):
+        if not isinstance(data, dict):
+            return
+        if "volume" in data and hasattr(self, "slider_master") and self.slider_master:
+            v = int(data["volume"])
+            if self.slider_master.value() != v:
+                self.slider_master.blockSignals(True)
+                self.slider_master.setValue(v)
+                self.slider_master.blockSignals(False)
+                if hasattr(self, "lbl_master_val") and self.lbl_master_val:
+                    self.lbl_master_val.setText(f"%{v}")
 
     def closeEvent(self, event):
         try:
@@ -318,13 +335,16 @@ class SoundView(QWidget):
         layout.addWidget(self.sec_mixer)
 
         self.card_mixer = SettingCard(theme=self.theme)
-        apps_data = [
-            {"kind": "brave", "name": "Brave Browser", "comment": "YouTube - Artan Linux", "icon": "volume_high", "has_badge": True},
-            {"kind": "spotify", "name": "Spotify", "comment_key": "Playing: Synthwave Chill Beats", "icon": "layout", "has_badge": False},
-            {"kind": "vlc", "name": "VLC Media Player", "comment_key": "Paused", "icon": "layout", "has_badge": False},
-        ]
+        apps_data = audio_service.get_app_streams() if hasattr(audio_service, "get_app_streams") else []
         self.mixer_items = []
         self._mixer_frames = []
+        if not apps_data:
+            self.lbl_mixer_empty = QLabel(_("No applications are currently playing audio."))
+            self.lbl_mixer_empty.setStyleSheet(
+                f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none; padding: 6px 2px;"
+            )
+            self.lbl_mixer_empty.setWordWrap(True)
+            self.card_mixer.add_widget(self.lbl_mixer_empty)
         for idx, app in enumerate(apps_data):
             a_frame = QFrame()
             a_frame.setObjectName("appMixerRow")
@@ -642,16 +662,11 @@ class SoundView(QWidget):
 
         # 5. App Volume Mixer
         self.sec_mixer.setText(_("App Volume Mixer"))
+        if hasattr(self, "lbl_mixer_empty") and self.lbl_mixer_empty:
+            self.lbl_mixer_empty.setText(_("No applications are currently playing audio."))
         for item in getattr(self, "mixer_items", []):
-            kind = item.get("kind")
-            if kind == "brave":
-                item["desc_lbl"].setText("YouTube - Artan Linux")
-                if "badge" in item:
-                    item["badge"].setText(_("Audio Active"))
-            elif kind == "spotify":
-                item["desc_lbl"].setText(_("Playing: Synthwave Chill Beats"))
-            elif kind == "vlc":
-                item["desc_lbl"].setText(_("Paused"))
+            if "badge" in item:
+                item["badge"].setText(_("Audio Active"))
             if "btn_mute" in item:
                 item["btn_mute"].setText(_("Mute"))
 

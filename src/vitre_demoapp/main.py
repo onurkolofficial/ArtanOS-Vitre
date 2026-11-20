@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Demo App (vitre-demoapp) - Standalone Entry Point
-Modern acrylic showcase and reference application for Artan OS / Vitre Desktop.
+Modern acrylic showcase and reference application for ArtanOS / Vitre Desktop.
 Demonstrates the full VitreApplication lifecycle, services, and UI component catalog.
 """
 

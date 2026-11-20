@@ -1,5 +1,5 @@
 """
-QArtan Linux Drag Scroll — mobil benzeri fare sürükleme ile kaydırma
+QArtanOS Drag Scroll — mobil benzeri fare sürükleme ile kaydırma
 
 QScrollArea.viewport() üzerinde ve tüm boş alanlarda sol tuş basılı tutularak
 aşağı-yukarı ve sağa-sola sürükleme sağlar.

@@ -20,7 +20,7 @@ from src.vitre_ui.surfaces.layout import VitreRow
 class VitreWindowControls(QWidget, VitreElementMixin):
     """
     Universal window action controls (Minimize, Maximize/Restore, Close).
-    Follows the Artan Linux Vitre UI design language with subtle frosted accents.
+    Follows the ArtanOS Vitre UI design language with subtle frosted accents.
     Supports unique ID registration and querying via VitreWindowControls.getId("element_id").
     """
     minimize_clicked = Signal()

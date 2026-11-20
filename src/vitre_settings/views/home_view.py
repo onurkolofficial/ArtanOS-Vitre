@@ -58,7 +58,7 @@ class HomeView(QWidget):
         b_layout.addWidget(self.logo_lbl, 0, Qt.AlignVCenter)
 
         info_col = VitreLayout.vertical(spacing=2)
-        self.title_lbl = QLabel(_("Artan Linux Control Center"))
+        self.title_lbl = QLabel(_("ArtanOS Control Center"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
@@ -102,7 +102,7 @@ class HomeView(QWidget):
             ("language", "language", _("Language & Input"), _("Language, Keyboard layouts, Locale")),
             ("datetime", "time", _("Date & Time"), _("NTP, Timezone, 24-Hour")),
             # About
-            ("about", "info", _("About Artan Linux"), _("Kernel, Hardware, Developer")),
+            ("about", "info", _("About ArtanOS"), _("Kernel, Hardware, Developer")),
         ]
 
         for idx, (tab_id, icon_str, c_title, c_desc) in enumerate(cards_data):

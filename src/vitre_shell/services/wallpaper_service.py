@@ -9,7 +9,7 @@ import logging
 from ..core.config import config, USER_CONFIG_DIR
 from ..core.event_bus import bus
 
-logger = logging.getLogger("Artan Linux.Wallpaper")
+logger = logging.getLogger("ArtanOS.Wallpaper")
 
 WALLPAPER_DIRS = [
     Path(__file__).resolve().parent.parent.parent.parent / "wallpapers",

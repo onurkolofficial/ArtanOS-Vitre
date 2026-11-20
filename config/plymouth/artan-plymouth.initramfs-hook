@@ -12,7 +12,7 @@ esac
 
 . /usr/share/initramfs-tools/hook-functions
 
-echo "[+] Artan Linux initramfs hook: Plymouth ikili dosyaları, eklentileri ve teması kopyalanıyor..."
+echo "[+] ArtanOS initramfs hook: Plymouth ikili dosyaları, eklentileri ve teması kopyalanıyor..."
 
 # 1. Copy Plymouth executables
 for bin in /usr/sbin/plymouthd /sbin/plymouthd /usr/bin/plymouth /bin/plymouth /usr/sbin/plymouth-set-default-theme; do
@@ -44,7 +44,7 @@ for libdir in /usr/lib/x86_64-linux-gnu/plymouth /usr/lib/plymouth /usr/lib64/pl
     fi
 done
 
-# 4. Copy Artan Linux Plymouth Theme & Assets
+# 4. Copy ArtanOS Plymouth Theme & Assets
 mkdir -p "${DESTDIR}/usr/share/plymouth/themes"
 if [ -d /usr/share/plymouth/themes ]; then
     cp -a /usr/share/plymouth/themes/* "${DESTDIR}/usr/share/plymouth/themes/" 2>/dev/null || true

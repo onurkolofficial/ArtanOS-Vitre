@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Calculator (vitre-calculator)
-Modern Frosted Acrylic Calculator for Artan Linux (Vitre DE).
+Modern Frosted Acrylic Calculator for ArtanOS (Vitre DE).
 Supports Normal (Standard) and Scientific (Advanced) calculation modes.
 Modular Clean Architecture: views, widgets, controllers, core, data.
 """

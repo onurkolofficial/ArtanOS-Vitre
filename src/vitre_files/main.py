@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Files (vitre-files) - Main Entry Point
-Hardware-accelerated frosted acrylic file manager for Artan Linux (Vitre DE).
+Hardware-accelerated frosted acrylic file manager for ArtanOS (Vitre DE).
 """
 
 import sys

@@ -24,7 +24,7 @@ from src.vitre_demoapp.views import (
 
 class VitreDemoWindow(VitreWindow):
     """
-    Main Showcase Window for Artan OS Vitre UI and Application Lifecycle.
+    Main Showcase Window for ArtanOS Vitre UI and Application Lifecycle.
     """
 
     def __init__(self, app, parent: Optional[QWidget] = None):

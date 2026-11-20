@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Package Installer - Application Lifecycle Implementation (VitreDebInstallerApp)
-Standardized native Artan Linux package installer powered by VitreApplication.
+Standardized native ArtanOS package installer powered by VitreApplication.
 """
 
 import sys

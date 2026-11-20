@@ -1,6 +1,6 @@
 """
-Artan Linux Desktop Session Boot Splash Screen & Preloader
-Displays an animated boot splash with the glowing Artan Linux logo and spinning cyan throbber
+ArtanOS Desktop Session Boot Splash Screen & Preloader
+Displays an animated boot splash with the glowing ArtanOS logo and spinning cyan throbber
 during system startup / session initialization before fading into desktop/greeter.
 """
 
@@ -21,7 +21,7 @@ from src.vitre_ui.core.svgicons import SvgIconHelper
 
 class BootSplashScreen(QWidget):
     """
-    Fullscreen boot splash screen showing animated Artan Linux logo,
+    Fullscreen boot splash screen showing animated ArtanOS logo,
     smooth rotating cyan glow spinner, and status text with fade-out.
     """
     finished = Signal()
@@ -36,7 +36,7 @@ class BootSplashScreen(QWidget):
         self._angle = 0.0
         self._pulse = 1.0
         self._opacity = 1.0
-        self._status_text = "Artan Linux başlatılıyor..."
+        self._status_text = "ArtanOS başlatılıyor..."
 
         # Timer for 60 FPS smooth rotation
         self._timer = QTimer(self)
@@ -80,13 +80,14 @@ class BootSplashScreen(QWidget):
         font_main.setStyleStrategy(QFont.PreferAntialias)
         p.setFont(font_main)
         p.setPen(QColor("#ffffff"))
-        p.drawText(88, 56, "Artan Linux")
+        p.drawText(88, 56, "Artan")
+        artan_w = p.fontMetrics().horizontalAdvance("Artan")
 
         font_sub = QFont("Inter", 34, QFont.Light)
         font_sub.setStyleStrategy(QFont.PreferAntialias)
         p.setFont(font_sub)
         p.setPen(QColor("#38bdf8"))
-        p.drawText(220, 56, "Linux")
+        p.drawText(88 + artan_w, 56, "OS")
 
         p.end()
         return QPixmap.fromImage(img)

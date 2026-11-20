@@ -146,7 +146,7 @@ class VitreNotificationCard(VitreSurface):
         top_row.setContentsMargins(0, 0, 0, 0)
         top_row.setSpacing(6)
 
-        app_name = _(self.notif.get("app_name", "Artan Linux")) if self.notif.get("app_name") else _("Artan Linux")
+        app_name = _(self.notif.get("app_name", "ArtanOS")) if self.notif.get("app_name") else _("ArtanOS")
         time_str = self.notif.get("time_str", "")
         if time_str in ("Just now", "Şimdi", ""):
             time_str = _("Just now")
@@ -519,7 +519,7 @@ class VitreNotificationCard(VitreSurface):
 
     def retranslate_ui(self):
         try:
-            app_name = _(self.notif.get("app_name", "Artan Linux")) if self.notif.get("app_name") else _("Artan Linux")
+            app_name = _(self.notif.get("app_name", "ArtanOS")) if self.notif.get("app_name") else _("ArtanOS")
             time_str = self.notif.get("time_str", "")
             if time_str in ("Just now", "Şimdi", ""):
                 time_str = _("Just now")

@@ -1,5 +1,5 @@
 """
-Artan Linux native shell & settings — internationalization (i18n).
+ArtanOS native shell & settings — internationalization (i18n).
 Compatibility and proxy layer delegating to the unified vitre_locales package.
 """
 

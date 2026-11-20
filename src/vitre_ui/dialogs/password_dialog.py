@@ -24,7 +24,7 @@ from src.vitre_shell.core.i18n import _
 
 class VitrePasswordDialog(VitreDialog):
     """
-    Modern frosted-glass password prompt dialog for Artan Linux native apps.
+    Modern frosted-glass password prompt dialog for ArtanOS native apps.
     """
 
     def __init__(

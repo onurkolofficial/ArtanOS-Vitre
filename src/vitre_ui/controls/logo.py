@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - VitreLogo & VitreSystemLogo (Scalable Artan Vector Delta Prism Logo)
-High-DPI vector rendering of the official Artan Linux delta prism with
+High-DPI vector rendering of the official ArtanOS delta prism with
 smooth radiant gradient fill and theme integration.
 """
 
@@ -19,7 +19,7 @@ from src.vitre_ui.core.colors import Colors
 
 class VitreLogo(QWidget, VitreElementMixin):
     """
-    Renders the official Artan Linux vector delta prism logo with smooth radiant gradient.
+    Renders the official ArtanOS vector delta prism logo with smooth radiant gradient.
     Scales smoothly to any desired dimension while preserving geometric aspect ratio.
     """
 

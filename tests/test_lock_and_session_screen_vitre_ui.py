@@ -240,7 +240,7 @@ class TestVitreSessionScreen(unittest.TestCase):
         screen = VitreSessionScreen()
         self.assertIsInstance(screen.centralWidget(), VitreLockScreen)
         self.assertEqual(screen.lock_screen.mode, "session")
-        self.assertIn("Artan Linux", screen.windowTitle())
+        self.assertIn("ArtanOS", screen.windowTitle())
         screen.deleteLater()
 
 

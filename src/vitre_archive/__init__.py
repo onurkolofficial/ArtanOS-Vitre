@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Archive Module (vitre-archive)
-High-performance native Artan OS archive manager powered by Vitre UI.
+High-performance native ArtanOS archive manager powered by Vitre UI.
 Supports ZIP, TAR, 7Z, RAR, GZ, BZ2, XZ, and ISO formats.
 """
 

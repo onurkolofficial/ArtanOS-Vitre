@@ -22,7 +22,7 @@ from typing import Optional
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QPixmap, QImage, QSurfaceFormat, QOpenGLContext, QOffscreenSurface
 
-logger = logging.getLogger("Artan Linux.BlurEngine")
+logger = logging.getLogger("ArtanOS.BlurEngine")
 
 # Working resolution cap — blur destroys detail, so we work at reduced
 # resolution and upscale the result.  This keeps GPU memory and

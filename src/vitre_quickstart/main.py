@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Quickstart (vitre-quickstart) - Standalone Entry Point
-Interactive system guide, onboarding tour, keyboard shortcuts, and help application for Artan Linux.
+Interactive system guide, onboarding tour, keyboard shortcuts, and help application for ArtanOS.
 """
 
 import sys

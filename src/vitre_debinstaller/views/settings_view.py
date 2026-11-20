@@ -254,11 +254,11 @@ class DebInstallerSettingsView(QWidget):
         about_name.setStyleSheet("font-size: 14px; font-weight: 700; color: #f8fafc;")
         about_info.addWidget(about_name)
 
-        about_desc = VitreText(_("Modern graphical Debian package installer for Artan Linux."), parent=self.card_about, variant="secondary", size="caption")
+        about_desc = VitreText(_("Modern graphical Debian package installer for ArtanOS."), parent=self.card_about, variant="secondary", size="caption")
         about_desc.setStyleSheet("font-size: 12px; color: #94a3b8;")
         about_info.addWidget(about_desc)
 
-        about_meta = VitreText(f"v{APP_VERSION} • Vitre Architecture • Artan Linux OS", parent=self.card_about, variant="muted", size="small", weight="semibold")
+        about_meta = VitreText(f"v{APP_VERSION} • Vitre Architecture • ArtanOS OS", parent=self.card_about, variant="muted", size="small", weight="semibold")
         about_meta.setStyleSheet("font-size: 11px; color: #64748b; font-weight: 600;")
         about_info.addWidget(about_meta)
 

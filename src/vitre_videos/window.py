@@ -287,7 +287,7 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
         super().__init__(parent)
         self.theme = theme
         self.setObjectName("vitreVideosWindow")
-        self.setWindowTitle(_("Videos") + " - Artan Linux")
+        self.setWindowTitle(_("Videos") + " - ArtanOS")
         self.setMinimumSize(780, 520)
         self.resize(1120, 700)
 
@@ -419,10 +419,10 @@ class VitreVideosWindow(FrostedGlassMixin, QMainWindow):
         self.title_lbl.setText(app_title)
         if file_name:
             self.file_lbl.setText(f"—  {file_name}")
-            self.setWindowTitle(f"{file_name} - {app_title} - Artan Linux")
+            self.setWindowTitle(f"{file_name} - {app_title} - ArtanOS")
         else:
             self.file_lbl.setText("")
-            self.setWindowTitle(f"{app_title} - Artan Linux")
+            self.setWindowTitle(f"{app_title} - ArtanOS")
 
     def _toggle_fullscreen(self):
         if self.isFullScreen():

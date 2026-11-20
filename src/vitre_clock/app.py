@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Clock - Application Lifecycle Implementation (VitreClockApp)
-Standardized native Artan OS clock application powered by VitreApplication.
+Standardized native ArtanOS clock application powered by VitreApplication.
 """
 
 import argparse

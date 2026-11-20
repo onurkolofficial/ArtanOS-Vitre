@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - Core Application Framework & Lifecycle Architecture (VitreApplication)
-Unified foundation for Artan OS native and third-party desktop applications.
+Unified foundation for ArtanOS native and third-party desktop applications.
 
 Features:
 - Structured Application Lifecycle (State Machine: INIT -> READY -> RUNNING -> SUSPENDED -> TERMINATED)
@@ -205,7 +205,7 @@ class WindowStateManager:
 # =============================================================================
 class VitreApplication(QObject):
     """
-    Standard Application Framework & Lifecycle Manager for Artan OS / Vitre Desktop.
+    Standard Application Framework & Lifecycle Manager for ArtanOS / Vitre Desktop.
 
     Subclass this to create native desktop apps with standard life-cycle hooks,
     acrylic aesthetics, single instance control, settings, and CLI arguments.
@@ -430,7 +430,7 @@ class VitreApplication(QObject):
         """Constructs standard argument parser for Vitre applications."""
         parser = argparse.ArgumentParser(
             prog=self.app_id,
-            description=f"{self.app_title} - Native Artan OS Application"
+            description=f"{self.app_title} - Native ArtanOS Application"
         )
         parser.add_argument(
             "-v", "--version",

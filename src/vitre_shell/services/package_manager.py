@@ -1,5 +1,5 @@
 """
-Artan Linux Package Manager & Software Store Backend Service
+ArtanOS Package Manager & Software Store Backend Service
 Interfaces with Debian APT, DPKG, and Flatpak
 """
 

@@ -24,7 +24,7 @@ from src.vitre_ui.controls.scroll import enable_drag_scroll
 
 class VitreTableWidget(QTableWidget, VitreElementMixin):
     """
-    Modern theme-reactive frosted glass table view for Artan Linux native apps.
+    Modern theme-reactive frosted glass table view for ArtanOS native apps.
     Supports unique ID registration and querying via VitreTableWidget.getId("element_id").
     """
 

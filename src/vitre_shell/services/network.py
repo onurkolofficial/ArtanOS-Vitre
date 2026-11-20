@@ -8,11 +8,12 @@ import shutil
 import logging
 import os
 import re
+import threading
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable
 from ..core.event_bus import bus
 
-logger = logging.getLogger("Artan Linux.Network")
+logger = logging.getLogger("ArtanOS.Network")
 
 
 class NetworkService:
@@ -41,13 +42,64 @@ class NetworkService:
         self._connection_type = "disconnected"  # "wifi", "ethernet", "disconnected"
         self._ssid = ""
         self._signal_strength = 0  # 0 - 100
-        self._airplane_mode = False
-        self._hotspot_enabled = False
-        self._hotspot_ssid = str(config.get("network.hotspot_ssid", "Artan Linux-Hotspot"))
+        self._airplane_mode = bool(config.get("network.airplane_mode", False))
+        self._hotspot_enabled = bool(config.get("network.hotspot_enabled", False))
+        self._hotspot_ssid = str(config.get("network.hotspot_ssid", "ArtanOS-Hotspot"))
         self._hotspot_password = str(config.get("network.hotspot_password", "12345678"))
         self._available_networks: List[Dict[str, Any]] = []
+        self._wifi_scan_in_progress = False
 
         self.refresh()
+        try:
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, value) -> None:
+        if key_path == "network.user_disabled_wifi":
+            disabled = bool(value)
+            if disabled != self._user_disabled_wifi:
+                self._user_disabled_wifi = disabled
+                self._wifi_enabled = not disabled
+                if disabled:
+                    self._connected = False
+                    self._ssid = "Kapalı"
+                self._emit_network_changed()
+        elif key_path == "network.user_disabled_ethernet":
+            disabled = bool(value)
+            if disabled != self._user_disabled_ethernet:
+                self._user_disabled_ethernet = disabled
+                self._ethernet_enabled = not disabled
+                if disabled:
+                    self._ethernet_connected = False
+                    self._ethernet_ip = ""
+                self._emit_network_changed()
+        elif key_path == "network.airplane_mode":
+            ap = bool(value)
+            if ap != self._airplane_mode:
+                self._airplane_mode = ap
+                if ap:
+                    self._wifi_enabled = False
+                    self._connected = False
+                    self._ssid = "Uçak Modu"
+                else:
+                    self._wifi_enabled = not self._user_disabled_wifi
+                self._emit_network_changed()
+        elif key_path == "network.hotspot_enabled":
+            hs = bool(value)
+            if hs != self._hotspot_enabled:
+                self._hotspot_enabled = hs
+                self._emit_network_changed()
+        elif key_path == "network.hotspot_ssid":
+            ssid = str(value).strip() or "ArtanOS-Hotspot"
+            if ssid != self._hotspot_ssid:
+                self._hotspot_ssid = ssid
+                self._emit_network_changed()
+        elif key_path == "network.hotspot_password":
+            pwd = str(value)
+            if pwd != self._hotspot_password:
+                self._hotspot_password = pwd
+                self._emit_network_changed()
 
     def _detect_hardware(self) -> None:
         """Inspects /sys/class/net and nmcli to verify presence of physical adapters."""
@@ -177,8 +229,8 @@ class NetworkService:
         """Queries network interfaces and active connections without injecting mock data."""
         self._detect_hardware()
 
-        # Only disable Wi-Fi if user explicitly turned it off in settings
-        if self._user_disabled_wifi:
+        # Only disable Wi-Fi if user explicitly turned it off in settings or airplane mode is active
+        if self._user_disabled_wifi or getattr(self, "_airplane_mode", False):
             self._wifi_enabled = False
         else:
             self._wifi_enabled = True
@@ -339,7 +391,13 @@ class NetworkService:
         if enabled is None:
             self._airplane_mode = not self._airplane_mode
         else:
-            self._airplane_mode = enabled
+            self._airplane_mode = bool(enabled)
+
+        try:
+            from ..core.config import config
+            config.set("network.airplane_mode", self._airplane_mode)
+        except Exception:
+            pass
 
         if self._has_nmcli:
             state = "off" if self._airplane_mode else "on"
@@ -403,7 +461,7 @@ class NetworkService:
     def set_hotspot_config(self, ssid: str, password: str) -> bool:
         """Sets hotspot SSID and password, saving to persistent configuration."""
         if not ssid or not ssid.strip():
-            ssid = "Artan Linux-Hotspot"
+            ssid = "ArtanOS-Hotspot"
         ssid = ssid.strip()
 
         if not password or len(password) < 8:
@@ -424,18 +482,24 @@ class NetworkService:
         return True
 
     def toggle_hotspot(self, enabled: Optional[bool] = None, ssid: Optional[str] = None, password: Optional[str] = None) -> bool:
+        from ..core.config import config
         if ssid:
             self._hotspot_ssid = ssid.strip()
+            config.set("network.hotspot_ssid", self._hotspot_ssid)
         if password and len(password) >= 8:
             self._hotspot_password = password
+            config.set("network.hotspot_password", self._hotspot_password)
 
         if enabled is None:
             self._hotspot_enabled = not self._hotspot_enabled
         else:
-            self._hotspot_enabled = enabled
+            self._hotspot_enabled = bool(enabled)
+
+        config.set("network.hotspot_enabled", self._hotspot_enabled)
 
         if self._hotspot_enabled and self._airplane_mode:
             self._airplane_mode = False
+            config.set("network.airplane_mode", False)
 
         if self._has_nmcli:
             try:
@@ -496,6 +560,26 @@ class NetworkService:
 
         self._available_networks = []
         return []
+
+    def scan_wifi_async(self, on_done: Optional[Callable[[List[Dict[str, Any]]], None]] = None) -> None:
+        """Runs scan_wifi() in a background thread so UI animations never freeze."""
+        if getattr(self, "_wifi_scan_in_progress", False):
+            return
+        self._wifi_scan_in_progress = True
+
+        def _worker():
+            res: List[Dict[str, Any]] = []
+            try:
+                res = self.scan_wifi()
+            finally:
+                self._wifi_scan_in_progress = False
+                if on_done is not None:
+                    try:
+                        on_done(res)
+                    except Exception:
+                        pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def connect_wifi(self, ssid: str, password: str = "") -> bool:
         if self._has_nmcli:

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Disk Manager (vitre-diskman) - Standalone Entry Point & Application
-Block storage and partition management tool adhering to Vitre UI & Artan OS Application Architecture.
+Block storage and partition management tool adhering to Vitre UI & ArtanOS Application Architecture.
 """
 
 import sys

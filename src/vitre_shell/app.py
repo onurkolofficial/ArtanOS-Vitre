@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Desktop Shell - Application Lifecycle Architecture (VitreShellApp)
-Native Artan OS desktop environment shell application powered by VitreApplication.
+Native ArtanOS desktop environment shell application powered by VitreApplication.
 
 Manages:
 - Desktop shell lifecycle (INIT -> READY -> RUNNING -> SUSPENDED -> TERMINATED)
@@ -32,7 +32,7 @@ from src.vitre_ui import VitreApplication, ThemeMode, VitrePalette
 class VitreShellApp(VitreApplication):
     """
     Standardized Application Lifecycle Controller for Vitre Desktop Shell.
-    Inherits from VitreApplication for unified Artan OS application architecture.
+    Inherits from VitreApplication for unified ArtanOS application architecture.
     """
 
     def __init__(self, parent: Optional[QObject] = None):

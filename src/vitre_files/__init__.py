@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Artan Vitre Files - Official Native File Manager
-Hardware-accelerated frosted glass multi-tab file manager for Artan Linux (Vitre DE).
+Hardware-accelerated frosted glass multi-tab file manager for ArtanOS (Vitre DE).
 """
 
 from src.vitre_files.core.constants import APP_ID, APP_TITLE, APP_VERSION

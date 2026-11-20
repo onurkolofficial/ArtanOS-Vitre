@@ -1098,7 +1098,7 @@ class WifiSubPage(QuickSettingsSubPage):
         else:
             self.connected_card.hide()
 
-        nets = network_service.scan_wifi()
+        nets = list(network_service.available_networks or [])
         while self.nets_list_layout.count():
             item = self.nets_list_layout.takeAt(0)
             if item.widget():
@@ -1191,8 +1191,11 @@ class WifiSubPage(QuickSettingsSubPage):
 
     def _on_refresh(self):
         from src.vitre_shell.services.network import network_service
-        network_service.scan_wifi()
-        self.refresh_data()
+        if hasattr(network_service, "scan_wifi_async"):
+            network_service.scan_wifi_async(on_done=lambda _res: QTimer.singleShot(0, self.refresh_data))
+        else:
+            network_service.scan_wifi()
+            self.refresh_data()
 
     def _on_connect(self, ssid):
         from src.vitre_shell.services.network import network_service
@@ -1364,7 +1367,7 @@ class BluetoothSubPage(QuickSettingsSubPage):
                 card = self._create_device_card(dev, is_paired=True)
                 self.paired_layout.addWidget(card)
 
-        nearby = bluetooth_service.nearby_devices or bluetooth_service.scan_devices()
+        nearby = list(bluetooth_service.nearby_devices or [])
         if not nearby:
             empty_near = VitreText(_("No nearby Bluetooth devices found."), align=Qt.AlignCenter, parent=self.on_widget)
             empty_near.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 4px; background: transparent; border: none;")
@@ -1469,8 +1472,11 @@ class BluetoothSubPage(QuickSettingsSubPage):
 
     def _on_refresh(self):
         from src.vitre_shell.services.bluetooth import bluetooth_service
-        bluetooth_service.scan_devices()
-        self.refresh_data()
+        if hasattr(bluetooth_service, "scan_devices_async"):
+            bluetooth_service.scan_devices_async(on_done=lambda _res: QTimer.singleShot(0, self.refresh_data))
+        else:
+            bluetooth_service.scan_devices()
+            self.refresh_data()
 
     def _on_connect_dev(self, mac):
         from src.vitre_shell.services.bluetooth import bluetooth_service
@@ -1929,11 +1935,19 @@ class MirrorSubPage(QuickSettingsSubPage):
         self.rec_header.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; background: transparent; border: none;")
         rec_layout.addWidget(self.rec_header)
 
-        receivers = [
-            ("Salon Smart TV", "Miracast / DLNA", "display"),
-            ("Artan Tablet", "AirPlay / Web", "display"),
-            ("Ofis Projeksiyon Cihazı", "Google Cast", "display"),
-        ]
+        from src.vitre_shell.services.mirror_service import mirror_service as _ms
+        raw_rec = getattr(_ms, "discovered_receivers", None)
+        receivers = list(raw_rec) if isinstance(raw_rec, (list, tuple)) else []
+        if not receivers:
+            self.rec_empty_lbl = VitreText(
+                _("No wireless display receivers detected on the local network."),
+                parent=self.receivers_card,
+            )
+            self.rec_empty_lbl.setWordWrap(True)
+            self.rec_empty_lbl.setStyleSheet(
+                f"font-size: 11.5px; color: {c_sec}; background: transparent; border: none; padding: 6px 2px;"
+            )
+            rec_layout.addWidget(self.rec_empty_lbl)
         for name, proto, ic in receivers:
             r_row = VitreCard(parent=self.receivers_card)
             r_row.setObjectName("mirrorDevCard")
@@ -2329,9 +2343,15 @@ class QuickSettingsFlyout(VitreSurface):
         if name in ("wifi", "wi-fi"):
             self.subpage_wifi.refresh_data()
             self.stack.setCurrentWidget(self.subpage_wifi)
+            from src.vitre_shell.services.network import network_service
+            if hasattr(network_service, "scan_wifi_async"):
+                network_service.scan_wifi_async(on_done=lambda _res: QTimer.singleShot(0, self.subpage_wifi.refresh_data))
         elif name in ("bt", "bluetooth"):
             self.subpage_bt.refresh_data()
             self.stack.setCurrentWidget(self.subpage_bt)
+            from src.vitre_shell.services.bluetooth import bluetooth_service
+            if hasattr(bluetooth_service, "scan_devices_async"):
+                bluetooth_service.scan_devices_async(on_done=lambda _res: QTimer.singleShot(0, self.subpage_bt.refresh_data))
         elif name in ("hotspot", "mobile_hotspot"):
             self.subpage_hotspot.refresh_data()
             self.stack.setCurrentWidget(self.subpage_hotspot)
@@ -2365,7 +2385,14 @@ class QuickSettingsFlyout(VitreSurface):
         if hasattr(self, "tile_bt"):
             self.tile_bt.title_lbl.setText(_("Bluetooth"))
             if getattr(self.tile_bt, "active", False):
-                self.tile_bt.sub_lbl.setText(_("On (2 Devices)"))
+                from src.vitre_shell.services.bluetooth import bluetooth_service
+                conn_devs = [d for d in (bluetooth_service.devices or []) if d.get("connected")]
+                if len(conn_devs) == 1:
+                    self.tile_bt.sub_lbl.setText(conn_devs[0].get("name", _("Connected")))
+                elif len(conn_devs) > 1:
+                    self.tile_bt.sub_lbl.setText(_("Connected ({})").format(len(conn_devs)))
+                else:
+                    self.tile_bt.sub_lbl.setText(_("On"))
             else:
                 self.tile_bt.sub_lbl.setText(_("Off"))
         if hasattr(self, "tile_airplane"):
@@ -2687,7 +2714,19 @@ class QuickSettingsFlyout(VitreSurface):
         bright = bright_data.get("value", bright_data.get("brightness", 80))
         night_on = bright_data.get("night_light", False)
 
-        sig = (wifi_on, conn_type, connected, ssid, bt_on, len(bt_devices), vol, muted, bright, night_on, hotspot_on, hotspot_ssid, airplane_on, mirror_on)
+        bat_data = state.get("battery", {})
+        power_profile = bat_data.get("profile", "balanced")
+        power_saver_on = (power_profile == "power-saver")
+
+        cfg_data = state.get("config", {})
+        theme_mode = str(cfg_data.get("theme_mode", getattr(self.theme, "mode", "dark"))).lower()
+        is_dark = (theme_mode == "dark")
+
+        sig = (
+            wifi_on, conn_type, connected, ssid, bt_on, len(bt_devices),
+            vol, muted, bright, night_on, hotspot_on, hotspot_ssid,
+            airplane_on, mirror_on, power_saver_on, is_dark,
+        )
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
@@ -2728,6 +2767,12 @@ class QuickSettingsFlyout(VitreSurface):
         self.tile_airplane.set_active(airplane_on, _("On") if airplane_on else _("Off"))
 
         self.tile_night.set_active(night_on, _("On") if night_on else _("Off"))
+
+        if hasattr(self, "tile_power"):
+            self.tile_power.set_active(power_saver_on, _("On") if power_saver_on else _("Off"))
+
+        if hasattr(self, "tile_dark"):
+            self.tile_dark.set_active(is_dark, _("Dark") if is_dark else _("Light"))
 
         self._mirror_enabled = mirror_on
         self.tile_mirror.set_active(mirror_on, _("On") if mirror_on else _("Off"))

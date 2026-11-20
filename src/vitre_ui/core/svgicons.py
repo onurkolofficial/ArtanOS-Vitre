@@ -1,5 +1,5 @@
 """
-QArtan Linux SvgIconHelper & Universal Icon Engine
+QArtanOS SvgIconHelper & Universal Icon Engine
 Pixel-crisp vector icons, rich Emoji rendering, and image/pixmap loading.
 """
 
@@ -175,7 +175,7 @@ def get_icon_for_file(path_or_name: Union[Path, str]) -> str:
 
 class SvgIconHelper:
     """
-    Universal icon provider for Artan Linux.
+    Universal icon provider for ArtanOS.
     Renders pixel-crisp vector SVGs, high-resolution emojis, and image files.
     """
 

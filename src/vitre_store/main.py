@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Store (vitre-store) - Standalone Entry Point & Application
-Modern curated software center adhering to Vitre UI & Artan OS Application Architecture.
+Modern curated software center adhering to Vitre UI & ArtanOS Application Architecture.
 """
 
 import sys

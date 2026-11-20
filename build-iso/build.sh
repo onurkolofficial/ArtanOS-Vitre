@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Artan OS - Debian Live ISO Automated Build Script
-# Creates a bootable hybrid ISO image containing Artan OS & Vitre Desktop Environment
+# ArtanOS - Debian Live ISO Automated Build Script
+# Creates a bootable hybrid ISO image containing ArtanOS & Vitre Desktop Environment
 # ==============================================================================
 
 set -e
 
-DISTRO_NAME="Artan"
+DISTRO_NAME="ArtanOS"
 DEBIAN_CODENAME="trixie"
 ARCH="amd64"
 LOCALE="multilang"
@@ -93,9 +93,9 @@ lb config \
   --apt-source-archives false \
   --apt-recommends false \
   --bootloader "grub-pc,grub-efi" \
-  --iso-application "Artan OS" \
-  --iso-publisher "Artan OS Core Team" \
-  --iso-volume "ARTAN_LIVE" \
+  --iso-application "ArtanOS" \
+  --iso-publisher "ArtanOS Core Team" \
+  --iso-volume "ArtanOS" \
   --memtest "memtest86+" \
   --win32-loader false
 
@@ -104,8 +104,8 @@ echo "[+] Paket listesi temizleniyor ve hazırlanıyor..."
 mkdir -p config/package-lists
 tr -d '\r' < "$SCRIPT_DIR/package-list.chroot" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^#' | grep -v '^$' > config/package-lists/artan.list.chroot
 
-# Copy Custom Artan OS Bootloaders
-echo "[+] Artan OS Özel GRUB2 Başlatıcı Yapılandırması ekleniyor..."
+# Copy Custom ArtanOS Bootloaders
+echo "[+] ArtanOS Özel GRUB2 Başlatıcı Yapılandırması ekleniyor..."
 mkdir -p config/bootloaders
 if [ -d "$PROJECT_ROOT/config/bootloaders" ]; then
   cp -r "$PROJECT_ROOT/config/bootloaders"/* config/bootloaders/ 2>/dev/null || true
@@ -261,7 +261,7 @@ fi
 
 # Copy System Identification & Distro Branding
 if [ -d "$PROJECT_ROOT/config/system" ]; then
-  echo "[+] Artan OS Sistem Kimliği (/etc/os-release, /etc/issue, hostname) ekleniyor..."
+  echo "[+] ArtanOS Sistem Kimliği (/etc/os-release, /etc/issue, hostname) ekleniyor..."
   cp "$PROJECT_ROOT/config/system/os-release" config/includes.chroot/usr/lib/os-release 2>/dev/null || true
   cp "$PROJECT_ROOT/config/system/os-release" config/includes.chroot/etc/os-release 2>/dev/null || true
   cp "$PROJECT_ROOT/config/system/lsb-release" config/includes.chroot/etc/lsb-release 2>/dev/null || true
@@ -292,8 +292,8 @@ fi
 
 
 
-# Copy Artan OS GRUB Boot Theme
-echo "[+] Artan OS GRUB Başlatıcı Teması ekleniyor..."
+# Copy ArtanOS GRUB Boot Theme
+echo "[+] ArtanOS GRUB Başlatıcı Teması ekleniyor..."
 mkdir -p config/includes.chroot/boot/grub/themes/artan config/includes.chroot/usr/share/grub/themes/artan config/includes.chroot/etc/default/grub.d
 if [ -d "$PROJECT_ROOT/config/grub/themes/artan" ]; then
   cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/includes.chroot/boot/grub/themes/artan/
@@ -301,8 +301,8 @@ if [ -d "$PROJECT_ROOT/config/grub/themes/artan" ]; then
   cp "$PROJECT_ROOT/config/grub/artan-theme.cfg" config/includes.chroot/etc/default/grub.d/artan-theme.cfg
 fi
 
-# Copy Artan OS Plymouth Boot Splash Animation Theme & Daemon Config
-echo "[+] Artan OS Plymouth Önyükleme Animasyonu Teması ve Initramfs Yapılandırması ekleniyor..."
+# Copy ArtanOS Plymouth Boot Splash Animation Theme & Daemon Config
+echo "[+] ArtanOS Plymouth Önyükleme Animasyonu Teması ve Initramfs Yapılandırması ekleniyor..."
 mkdir -p config/includes.chroot/usr/share/plymouth/themes/artan config/includes.chroot/etc/plymouth config/includes.chroot/etc/initramfs-tools/conf.d config/includes.chroot/etc/initramfs-tools/conf-hooks.d config/includes.chroot/etc/initramfs-tools/hooks
 if [ -d "$PROJECT_ROOT/config/plymouth/artan" ]; then
   cp -r "$PROJECT_ROOT/config/plymouth/artan"/* config/includes.chroot/usr/share/plymouth/themes/artan/
@@ -341,7 +341,7 @@ mkdir -p config/hooks/live
 cat << 'EOF' > config/hooks/live/99-artan-setup.chroot
 #!/bin/sh
 set -e
-echo "Artan OS chroot yapılandırılıyor..."
+echo "ArtanOS chroot yapılandırılıyor..."
 
 # Plymouth Configuration
 mkdir -p /etc/initramfs-tools/conf.d /etc/initramfs-tools/conf-hooks.d /etc/initramfs-tools/hooks /etc/plymouth
@@ -463,12 +463,12 @@ chmod 0440 /etc/sudoers.d/artan
 
 mkdir -p /home/artan
 cat > /home/artan/.bash_profile << 'PROFILE'
-# Artan OS - Vitre Desktop Autostart
+# ArtanOS - Vitre Desktop Autostart
 if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ]; then
   if [ "$(tty)" = "/dev/tty1" ]; then
     _c=$(cat /tmp/.vitre-session-crashes 2>/dev/null || echo 0)
     if [ "$_c" -ge 3 ]; then
-      echo "[Artan OS] Oturum baslatilamadi. Hata kaydi: cat /tmp/vitre-session.log"
+      echo "[ArtanOS] Oturum baslatilamadi. Hata kaydi: cat /tmp/vitre-session.log"
       echo "Elle baslatmak icin: /usr/bin/vitre-session"
     else
       echo $((_c+1)) > /tmp/.vitre-session-crashes

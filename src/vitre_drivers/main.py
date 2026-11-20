@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Drivers (vitre-drivers) - Standalone Entry Point & Lifecycle Application
-Unified driver manager adhering to Vitre UI & Artan OS Application Architecture.
+Unified driver manager adhering to Vitre UI & ArtanOS Application Architecture.
 """
 
 import sys

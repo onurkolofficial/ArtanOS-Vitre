@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - VitreBreadcrumbBar Component
-Modern fluent breadcrumb navigation and editable path control for Artan Linux.
+Modern fluent breadcrumb navigation and editable path control for ArtanOS.
 Supports interactive segment pills, chevron dividers, auto-completion,
 and inline direct path editing (Ctrl+L).
 """

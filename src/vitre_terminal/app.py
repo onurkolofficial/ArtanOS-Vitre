@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Terminal - Application Lifecycle Implementation (VitreTerminalApp)
-Standardized native Artan Linux terminal emulator powered by VitreApplication.
+Standardized native ArtanOS terminal emulator powered by VitreApplication.
 """
 
 import sys

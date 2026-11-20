@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Demo App (vitre-demoapp)
-Flagship showcase and architectural reference application for Artan OS / Vitre Desktop.
+Flagship showcase and architectural reference application for ArtanOS / Vitre Desktop.
 Demonstrates the full application lifecycle and all Vitre UI widget capabilities.
 """
 

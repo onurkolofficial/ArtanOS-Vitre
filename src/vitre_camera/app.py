@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Camera - Application Lifecycle Implementation (VitreCameraApp)
-Standardized native Artan OS camera application powered by VitreApplication.
+Standardized native ArtanOS camera application powered by VitreApplication.
 """
 
 import argparse

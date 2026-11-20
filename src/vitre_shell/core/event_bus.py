@@ -6,7 +6,7 @@ Decoupled Publish/Subscribe system for IPC, UI events, and daemon signals.
 from typing import Callable, Dict, List, Any
 import logging
 
-logger = logging.getLogger("Artan Linux.EventBus")
+logger = logging.getLogger("ArtanOS.EventBus")
 
 
 class EventBus:

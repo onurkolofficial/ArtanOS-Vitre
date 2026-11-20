@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Package Installer (vitre-debinstaller)
-Native graphical Debian package manager for Artan Linux (Vitre Desktop Environment).
+Native graphical Debian package manager for ArtanOS (Vitre Desktop Environment).
 Powered by Vitre UI design tokens and modular clean architecture.
 """
 

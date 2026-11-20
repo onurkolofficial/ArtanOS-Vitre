@@ -2379,7 +2379,7 @@ class VitreFontDialog(VitreDialog):
         prev_lay.addWidget(prev_hdr)
 
         self.preview_lbl = QLabel(
-            "Artan Linux — Vitre Notepad\n"
+            "ArtanOS — Vitre Notepad\n"
             "The quick brown fox jumps over the lazy dog. 1234567890\n"
             "Türkçe: Şş İı Ğğ Üü Öö Çç",
             self.preview_card

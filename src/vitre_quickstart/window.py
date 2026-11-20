@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 vitre-quickstart - Main Window
-Modern acrylic frosted glass system guide, interactive tour, and help center for Artan Linux.
+Modern acrylic frosted glass system guide, interactive tour, and help center for ArtanOS.
 """
 
 import os
@@ -34,7 +34,7 @@ from src.vitre_shell.core.window_move import install_titlebar_drag
 
 class QuickstartContentWidget(QWidget):
     """
-    Native Artan Linux Quickstart Content Widget.
+    Native ArtanOS Quickstart Content Widget.
     Runs inside standalone VitreQuickstartWindow or embedded in VitreWindowManager.
     """
     title_changed = Signal(str)
@@ -302,7 +302,7 @@ class QuickstartContentWidget(QWidget):
         sc_lay.setContentsMargins(10, 10, 10, 10)
         sc_lay.setSpacing(4)
 
-        sc_title = QLabel("Artan Linux Vitre", status_card)
+        sc_title = QLabel("ArtanOS Vitre", status_card)
         sc_title.setStyleSheet("color: #ffffff; font-size: 12px; font-weight: 700; border: none; background: transparent;")
         sc_lay.addWidget(sc_title)
 
@@ -436,7 +436,7 @@ class QuickstartContentWidget(QWidget):
 
         hero_left = QVBoxLayout()
         hero_left.setSpacing(8)
-        w_title = QLabel(_("Welcome to Artan Linux"), hero)
+        w_title = QLabel(_("Welcome to ArtanOS"), hero)
         w_title.setStyleSheet("color: #ffffff; font-size: 22px; font-weight: 800; border: none; background: transparent;")
         hero_left.addWidget(w_title)
 
@@ -855,7 +855,7 @@ class QuickstartContentWidget(QWidget):
         lay.addWidget(ph)
 
         pd = QLabel(
-            _("Artan Linux includes 16 native applications built from the ground up "
+            _("ArtanOS includes 16 native applications built from the ground up "
               "with PySide6/Qt6, featuring seamless acrylic frosted glass styling and high performance."),
             content
         )
@@ -1136,7 +1136,7 @@ class QuickstartContentWidget(QWidget):
             ),
             (
                 _("Curated Artan Wallpaper Collection"),
-                _("Artan OS comes bundled with high-definition curated dark and light wallpapers "
+                _("ArtanOS comes bundled with high-definition curated dark and light wallpapers "
                   "designed specifically to highlight frosted acrylic window blurs. "
                   "Right click the desktop background or open Vitre Settings -> Appearance to change your wallpaper."),
                 "image",
@@ -1153,7 +1153,7 @@ class QuickstartContentWidget(QWidget):
             (
                 _("Integrated Terminal Utilities (ArtanFetch)"),
                 _("Vitre Terminal provides pre-configured terminal utilities. Run 'artanfetch' to display the glowing "
-                  "Artan Linux logo and detailed hardware specifications. You also have full access to standard 'neofetch'."),
+                  "ArtanOS logo and detailed hardware specifications. You also have full access to standard 'neofetch'."),
                 "terminal",
                 "vitre-terminal"
             ),
@@ -1400,7 +1400,7 @@ class QuickstartContentWidget(QWidget):
     def _load_system_specs(self):
         """Loads static machine specifications."""
         specs = [
-            (_("Operating System"), "Artan Linux 1.0 (Debian Trixie)"),
+            (_("Operating System"), "ArtanOS 1.0 (Debian Trixie)"),
             (_("Desktop Environment"), "Vitre DE (PySide6 / Qt6)"),
             (_("Kernel Version"), platform.release()),
             (_("Architecture"), platform.machine()),

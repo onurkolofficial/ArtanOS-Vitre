@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Clock (vitre-clock) - Standalone Entry Point
-Modern System Clock, Alarms, Stopwatch, and Countdown Timer for Artan Linux (Vitre DE).
+Modern System Clock, Alarms, Stopwatch, and Countdown Timer for ArtanOS (Vitre DE).
 """
 
 import sys

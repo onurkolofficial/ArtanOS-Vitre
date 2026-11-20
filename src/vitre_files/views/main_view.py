@@ -1,5 +1,5 @@
 import logging
-logger = logging.getLogger("Artan Linux.Files")
+logger = logging.getLogger("ArtanOS.Files")
 # -*- coding: utf-8 -*-
 """
 Vitre Files - Main Content View (FilesMainView / FilesContentWidget)

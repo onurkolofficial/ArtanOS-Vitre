@@ -11,7 +11,7 @@ from typing import Optional
 from ..core.event_bus import bus
 from ..core.config import config
 
-logger = logging.getLogger("Artan Linux.Brightness")
+logger = logging.getLogger("ArtanOS.Brightness")
 
 
 class BrightnessService:
@@ -26,6 +26,46 @@ class BrightnessService:
         self._has_wlsunset = shutil.which("wlsunset") is not None
         self._night_process = None
         self.refresh()
+        try:
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, value) -> None:
+        if key_path == "display.brightness":
+            try:
+                new_val = max(5, min(100, int(value)))
+            except Exception:
+                return
+            if new_val != self._brightness:
+                self._brightness = new_val
+                bus.emit("brightness_changed", {"brightness": self._brightness})
+        elif key_path == "display.nightLight":
+            new_on = bool(value)
+            if new_on != self._night_light_enabled:
+                self._night_light_enabled = new_on
+                bus.emit("night_light_changed", {"enabled": self._night_light_enabled, "temperature": self._night_light_temp})
+        elif key_path == "display.nightLightTemp":
+            try:
+                new_temp = int(value)
+            except Exception:
+                return
+            if new_temp != self._night_light_temp:
+                self._night_light_temp = new_temp
+                bus.emit("night_light_changed", {"enabled": self._night_light_enabled, "temperature": self._night_light_temp})
+        elif key_path == "display.hdr":
+            new_hdr = bool(value)
+            if new_hdr != self._hdr_enabled:
+                self._hdr_enabled = new_hdr
+                bus.emit("hdr_changed", {"enabled": self._hdr_enabled, "intensity": self._hdr_intensity})
+        elif key_path == "display.hdrIntensity":
+            try:
+                new_int = max(10, min(100, int(value)))
+            except Exception:
+                return
+            if new_int != self._hdr_intensity:
+                self._hdr_intensity = new_int
+                bus.emit("hdr_changed", {"enabled": self._hdr_enabled, "intensity": self._hdr_intensity})
 
     @property
     def brightness(self) -> int:
@@ -116,9 +156,10 @@ class BrightnessService:
         config.set("display.hdr", self._hdr_enabled)
         bus.emit("hdr_changed", {"enabled": self._hdr_enabled, "intensity": self._hdr_intensity})
 
-    def set_night_light(self, enabled: bool, temp_k: int = 4500) -> None:
+    def set_night_light(self, enabled: bool, temp_k: Optional[int] = None) -> None:
         self._night_light_enabled = bool(enabled)
-        self._night_light_temp = int(temp_k)
+        if temp_k is not None:
+            self._night_light_temp = int(temp_k)
         config.set("display.nightLight", self._night_light_enabled)
         config.set("display.nightLightTemp", self._night_light_temp)
 
@@ -132,12 +173,12 @@ class BrightnessService:
         if self._night_light_enabled:
             if self._has_gammastep:
                 try:
-                    self._night_process = subprocess.Popen(["gammastep", "-O", str(temp_k)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self._night_process = subprocess.Popen(["gammastep", "-O", str(self._night_light_temp)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 except Exception as e:
                     logger.debug(f"gammastep error: {e}")
             elif self._has_wlsunset:
                 try:
-                    self._night_process = subprocess.Popen(["wlsunset", "-t", str(temp_k)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self._night_process = subprocess.Popen(["wlsunset", "-t", str(self._night_light_temp)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 except Exception as e:
                     logger.debug(f"wlsunset error: {e}")
         else:

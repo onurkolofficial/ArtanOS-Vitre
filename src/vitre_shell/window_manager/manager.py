@@ -55,7 +55,7 @@ class DragHoverActivationFilter(QObject):
 class VitreWindowManager(QObject):
     """
     Manages opening, stacking, maximizing, minimizing, multi-instance lifecycle,
-    and focusing embedded Artan Linux application windows on the Desktop.
+    and focusing embedded ArtanOS application windows on the Desktop.
     """
     window_opened = Signal(str, VitreWindowContainer)  # (app_id, container)
     window_closed = Signal(str)                         # (app_id)

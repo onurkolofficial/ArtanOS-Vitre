@@ -2,7 +2,7 @@
 """
 Artan Vitre UI - Next-Generation Desktop Component Toolkit
 Hardware-accelerated frosted glass surfaces, modern typography, responsive layouts,
-and fluent interactive controls for Artan Linux native applications.
+and fluent interactive controls for ArtanOS native applications.
 
 Modular subpackages:
 - `src.vitre_ui.core`: Design tokens, theme engine, application lifecycle, animations, and icons.

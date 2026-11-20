@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Files - Application Lifecycle Implementation (VitreFilesApp)
-Standardized native Artan OS file manager powered by VitreApplication.
+Standardized native ArtanOS file manager powered by VitreApplication.
 """
 
 import os

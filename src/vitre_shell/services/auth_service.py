@@ -13,7 +13,7 @@ from typing import List, Dict, Any, Optional
 import ctypes
 from ctypes import Structure, POINTER, c_char_p, c_int, c_void_p, CFUNCTYPE, byref, cast
 
-logger = logging.getLogger("Artan OS.Auth")
+logger = logging.getLogger("ArtanOS.Auth")
 
 # ---------------------------------------------------------------------------
 # Linux PAM Ctypes Bindings (libpam.so.0)
@@ -195,7 +195,7 @@ class AuthService:
                             seen.add(p.pw_name)
 
                             gecos = p.pw_gecos.split(",")[0].strip() if p.pw_gecos else ""
-                            display_name = gecos if gecos else (p.pw_name.capitalize() if p.pw_name != "artan" else "Artan OS User")
+                            display_name = gecos if gecos else (p.pw_name.capitalize() if p.pw_name != "artan" else "ArtanOS User")
                             
                             users.append({
                                 "username": p.pw_name,
@@ -215,7 +215,7 @@ class AuthService:
             curr = self._current_user
             users.append({
                 "username": curr,
-                "display_name": "Artan OS User" if curr == "artan" else curr.capitalize(),
+                "display_name": "ArtanOS User" if curr == "artan" else curr.capitalize(),
                 "uid": 1000,
                 "gid": 1000,
                 "home": str(Path.home()),
@@ -226,7 +226,7 @@ class AuthService:
             if curr != "artan":
                 users.append({
                     "username": "artan",
-                    "display_name": "Artan OS User",
+                    "display_name": "ArtanOS User",
                     "uid": 1001,
                     "gid": 1001,
                     "home": "/home/artan",

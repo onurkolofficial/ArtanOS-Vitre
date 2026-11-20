@@ -43,7 +43,7 @@ class VitreDebInstallerWindow(VitreWindow):
         parent: Optional[QWidget] = None
     ):
         super().__init__(
-            title=_("Package Installer") + " - Artan Linux",
+            title=_("Package Installer") + " - ArtanOS",
             app_id=APP_ID,
             icon="package",
             width=DEFAULT_WIDTH,
@@ -80,7 +80,7 @@ class VitreDebInstallerWindow(VitreWindow):
 
     def set_title(self, title: str):
         """Sets window title and header bar title label."""
-        full_title = f"{title} - Artan Linux" if not title.endswith("Artan Linux") else title
+        full_title = f"{title} - ArtanOS" if not title.endswith("ArtanOS") else title
         self.setWindowTitle(full_title)
         if hasattr(self, "header_bar") and self.header_bar:
             self.header_bar.set_title(title)

@@ -20,7 +20,7 @@ from src.vitre_shell.core.i18n import _
 
 class ShellPanel(VitrePanel):
     """
-    Common base panel for Artan Linux desktop panels.
+    Common base panel for ArtanOS desktop panels.
     Inherits all frosted glass rendering, section layouts, and dock capabilities from VitrePanel.
     """
 

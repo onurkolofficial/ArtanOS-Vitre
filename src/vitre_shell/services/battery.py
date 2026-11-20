@@ -9,8 +9,9 @@ import logging
 from pathlib import Path
 from typing import Dict, Any
 from ..core.event_bus import bus
+from ..core.config import config
 
-logger = logging.getLogger("Artan Linux.Battery")
+logger = logging.getLogger("ArtanOS.Battery")
 
 
 class BatteryService:
@@ -20,10 +21,22 @@ class BatteryService:
         self._present = True
         self._health_percent = 96
         self._cycle_count = 214
-        self._power_profile = "balanced"  # "power-saver", "balanced", "performance"
+        saved_prof = str(config.get("power.profile", "balanced"))
+        self._power_profile = saved_prof if saved_prof in ("power-saver", "balanced", "performance") else "balanced"
         self._has_upower = shutil.which("upower") is not None
         self._last_emitted_state = None
         self.refresh()
+        try:
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, value) -> None:
+        if key_path == "power.profile":
+            prof = str(value)
+            if prof in ("power-saver", "balanced", "performance") and prof != self._power_profile:
+                self._power_profile = prof
+                self._emit_if_changed()
 
     @property
     def percentage(self) -> int:
@@ -103,6 +116,10 @@ class BatteryService:
     def set_profile(self, profile: str) -> None:
         if profile in ["power-saver", "balanced", "performance"]:
             self._power_profile = profile
+            try:
+                config.set("power.profile", profile)
+            except Exception:
+                pass
             if shutil.which("powerprofilesctl"):
                 try:
                     subprocess.run(["powerprofilesctl", "set", profile], check=False, timeout=1.5)

@@ -1,6 +1,6 @@
 """
 Vitre Desktop Environment - Native Qt6 Theme
-Reads the shared Artan Linux configuration, exposes color tokens, and loads
+Reads the shared ArtanOS configuration, exposes color tokens, and loads
 the external stylesheet from src/vitre_shell/style.css with dynamic token replacement.
 """
 

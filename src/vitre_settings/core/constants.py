@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Settings - Core Constants and Navigation Definitions
-Artan Linux Control Center & Settings Application.
+ArtanOS Control Center & Settings Application.
 """
 
 from src.vitre_shell.core.i18n import _
@@ -102,6 +102,6 @@ NAV_STRUCTURE = [
 
     # Kategori: Sistem / System
     ("category", "system", "", _("System")),
-    ("item", TAB_ABOUT, "info", _("About Artan Linux")),
+    ("item", TAB_ABOUT, "info", _("About ArtanOS")),
 ]
 

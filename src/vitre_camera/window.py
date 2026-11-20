@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Camera - Window Implementation (VitreCameraWindow)
-Standardized native Artan OS frameless acrylic window powered by VitreWindow.
+Standardized native ArtanOS frameless acrylic window powered by VitreWindow.
 """
 
 from typing import Optional

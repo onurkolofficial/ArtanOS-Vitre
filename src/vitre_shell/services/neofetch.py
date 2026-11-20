@@ -1,5 +1,5 @@
 """
-Artan Linux Neofetch / Artanfetch Service & CLI Engine
+ArtanOS Neofetch / Artanfetch Service & CLI Engine
 Generates authentic, high-fidelity system summary in both CLI ANSI text and GUI format.
 """
 
@@ -54,7 +54,7 @@ class NeofetchService:
         arch = platform.machine() or "x86_64"
 
         # OS
-        os_name = "Artan Linux 1.0.0.202611 (Vitre DE) x86_64"
+        os_name = "ArtanOS 1.0.0.202611 (Vitre DE) x86_64"
         os_release_paths = ["/etc/os-release", "/usr/lib/os-release"]
         for p in os_release_paths:
             if os.path.exists(p):
@@ -62,7 +62,7 @@ class NeofetchService:
                     with open(p, "r", encoding="utf-8", errors="ignore") as f:
                         for line in f:
                             if line.startswith("PRETTY_NAME="):
-                                os_name = line.split("=", 1)[1].strip().strip('"')
+                                os_name = line.split("=", 1)[1].strip().strip('"').replace("ArtanOS", "ArtanOS")
                                 break
                 except Exception:
                     pass
@@ -344,12 +344,12 @@ def main():
 
     parser = argparse.ArgumentParser(
         prog="artanfetch",
-        description="Artan Linux Neofetch System Information Tool"
+        description="ArtanOS Neofetch System Information Tool"
     )
     parser.add_argument("--json", action="store_true", help="Output system information as JSON")
     parser.add_argument("--raw", action="store_true", help="Output plain text without ANSI color codes")
     parser.add_argument("--ascii-only", action="store_true", help="Output only the ASCII art logo")
-    parser.add_argument("--version", action="version", version="artanfetch 1.0.0 (Artan Linux 2026.09)")
+    parser.add_argument("--version", action="version", version="artanfetch 1.0.0 (ArtanOS 2026.09)")
 
     args = parser.parse_args()
 

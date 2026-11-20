@@ -1,4 +1,4 @@
 #!/bin/sh
-# Artan Linux Neofetch Alias/Launcher
+# ArtanOS Neofetch Alias/Launcher
 DIR="$(cd "$(dirname "$0")" && pwd)"
 exec "$DIR/artanfetch" "$@"

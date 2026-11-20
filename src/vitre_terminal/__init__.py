@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Artan Linux Native Terminal Application (vitre-terminal)
-A modern, tabbed, customizable PySide6 terminal emulator for Artan Linux (Vitre DE).
+ArtanOS Native Terminal Application (vitre-terminal)
+A modern, tabbed, customizable PySide6 terminal emulator for ArtanOS (Vitre DE).
 Clean Modular Architecture: core, data, controllers, views, widgets.
 """
 

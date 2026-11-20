@@ -19,7 +19,7 @@ from src.vitre_ui.core.element import VitreElementMixin
 
 class Breakpoint(str, Enum):
     """
-    Standard responsive breakpoints for Artan Linux / Vitre desktop applications.
+    Standard responsive breakpoints for ArtanOS / Vitre desktop applications.
     """
     COMPACT = "compact"      # Width < 480px (Narrow/Compact window, single column)
     MEDIUM = "medium"        # 480px <= Width < 768px (Standard window, overlay drawers)

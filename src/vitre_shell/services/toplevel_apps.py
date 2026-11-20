@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
-logger = logging.getLogger("Artan Linux.ToplevelApps")
+logger = logging.getLogger("ArtanOS.ToplevelApps")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 

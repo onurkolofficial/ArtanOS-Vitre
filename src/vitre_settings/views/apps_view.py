@@ -136,7 +136,7 @@ class AppListItemRow(QWidget):
         comment = self.app.get("comment", "")
         system_app_comments = {
             "vitre-files": _("Manage, search, and organize files and folders"),
-            "vitre-terminal": _("Modern and tabbed Artan Linux terminal emulator"),
+            "vitre-terminal": _("Modern and tabbed ArtanOS terminal emulator"),
             "vitre-settings": _("System, desktop, network, and hardware control center"),
             "vitre-store": _("Application package installer and store"),
         }

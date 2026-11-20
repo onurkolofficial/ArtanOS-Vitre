@@ -221,7 +221,7 @@ class SysmanSettingsView(QWidget):
 
         # Description
         desc = VitreLabel(
-            _("Hardware resources, active processes, and background service monitor for Artan Linux."),
+            _("Hardware resources, active processes, and background service monitor for ArtanOS."),
             parent=card
         )
         desc.setWordWrap(True)

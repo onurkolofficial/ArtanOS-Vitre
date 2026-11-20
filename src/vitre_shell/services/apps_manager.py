@@ -17,7 +17,7 @@ import logging
 
 from src.vitre_shell.core.i18n import _, get_current_language
 
-logger = logging.getLogger("Artan Linux.Apps")
+logger = logging.getLogger("ArtanOS.Apps")
 
 # Language-neutral sentinel for "show every category" (displayed translated).
 ALL = "all"
@@ -94,7 +94,7 @@ class AppsManager:
         if sys.platform == "win32":
             self._scan_windows_start_menu(apps_dict)
 
-        # 3. If no desktop files were discovered at all, provide real Artan Linux system entries
+        # 3. If no desktop files were discovered at all, provide real ArtanOS system entries
         if not apps_dict:
             self._apps = self._get_default_artan_apps()
         else:
@@ -486,7 +486,7 @@ class AppsManager:
         comment_localized = entry.get(f"Comment[{lang}]") or entry.get(f"Comment[{lang_code}]")
         system_app_comments = {
             "vitre-files": _("Manage, search, and organize files and folders"),
-            "vitre-terminal": _("Modern and tabbed Artan Linux terminal emulator"),
+            "vitre-terminal": _("Modern and tabbed ArtanOS terminal emulator"),
             "vitre-settings": _("System, desktop, network, and hardware control center"),
             "vitre-store": _("Application package installer and store"),
             "vitre-sysman": _("System Manager"),
@@ -596,7 +596,7 @@ class AppsManager:
                     }
 
     def _get_default_artan_apps(self) -> List[Dict[str, Any]]:
-        """Real Artan Linux desktop environment native applications."""
+        """Real ArtanOS desktop environment native applications."""
         return [
             {
                 "id": "vitre-settings",
@@ -612,7 +612,7 @@ class AppsManager:
                 "name": _("Vitre Terminal"),
                 "exec": "vitre-terminal",
                 "icon": "utilities-terminal",
-                "comment": _("Modern and tabbed Artan Linux terminal emulator"),
+                "comment": _("Modern and tabbed ArtanOS terminal emulator"),
                 "category_key": "System",
                 "category_display": _("System")
             },
@@ -815,7 +815,7 @@ class AppsManager:
                     logger.debug(f"Direct script launch failed, trying target_exec: {e}")
             return False
 
-        # Smart fallback for internal Artan Linux apps (support args like --working-directory)
+        # Smart fallback for internal ArtanOS apps (support args like --working-directory)
         if target_stripped.startswith("vitre-settings") or app_stripped.startswith("vitre-settings"):
             import shlex
 

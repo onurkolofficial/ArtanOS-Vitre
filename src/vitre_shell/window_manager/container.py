@@ -1,7 +1,7 @@
 """
 Vitre Shell Embedded Window Container
 A modern, frameless, frosted-glass acrylic window container hosted directly
-as an in-process widget inside the Artan Linux Desktop workspace.
+as an in-process widget inside the ArtanOS Desktop workspace.
 
 Features:
 - Live 60 FPS Gaussian frosted glass acrylic backdrop (Light & Dark theme reactive)
@@ -179,7 +179,7 @@ class WindowAnimationOverlay(QWidget):
 
 class VitreTitleBar(QFrame, VitreElementMixin):
     """
-    Drag-enabled TitleBar for Artan Linux embedded window container.
+    Drag-enabled TitleBar for ArtanOS embedded window container.
     """
     def __init__(self, container: 'VitreWindowContainer', parent=None, theme=None):
         super().__init__(parent)
@@ -764,7 +764,7 @@ class VitreTitleBar(QFrame, VitreElementMixin):
 
 class VitreWindowContainer(QWidget):
     """
-    Artan Linux In-Process Embedded Window Container.
+    ArtanOS In-Process Embedded Window Container.
     """
     closed = Signal()
     state_changed = Signal(WindowState)

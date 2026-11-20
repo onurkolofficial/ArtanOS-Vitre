@@ -21,7 +21,7 @@ from src.vitre_shell.core.event_bus import bus
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_locales import _, subscribe as vl_subscribe, unsubscribe as vl_unsubscribe
 
-logger = logging.getLogger("Artan Linux.DateTime")
+logger = logging.getLogger("ArtanOS.DateTime")
 
 
 class DatetimeView(QWidget):

@@ -20,7 +20,7 @@ if "QT_LOGGING_RULES" not in os.environ:
 elif "qt.text.font.db=false" not in os.environ["QT_LOGGING_RULES"]:
     os.environ["QT_LOGGING_RULES"] += ";qt.text.font.db=false"
 
-logger = logging.getLogger("Artan Linux.Shell")
+logger = logging.getLogger("ArtanOS.Shell")
 
 from PySide6.QtWidgets import (
     QApplication, QWidget, QGraphicsScene, QGraphicsPixmapItem, QGraphicsBlurEffect,
@@ -251,7 +251,7 @@ class Desktop(QWidget):
         # 4. Floating panel(s) & Dock
         self._build_panels()
 
-        # 4b. In-Process Artan Linux Window Manager
+        # 4b. In-Process ArtanOS Window Manager
         self.window_manager = VitreWindowManager(self)
         self.window_manager.window_opened.connect(lambda aid, c: self._on_window_layer_changed())
         self.window_manager.window_closed.connect(lambda aid: self._update_dock_indicators())
@@ -355,7 +355,8 @@ class Desktop(QWidget):
         bus.on("notification_fullscreen_changed", lambda val: self._sync_notif_center_geometry())
         bus.on("quick_settings_fullscreen_changed", lambda val: self._sync_quick_settings_geometry())
         bus.on("quick_settings_columns_changed", self._on_quick_settings_columns_changed)
-        bus.on("session_logout", lambda d: self.close())
+        self._allow_shell_close = False
+        bus.on("session_logout", self._on_session_logout)
         bus.on("battery_changed", self._on_battery_changed)
         bus.on("wallpaper_changed", self._on_bus_wallpaper_changed)
         bus.on("night_light_changed", self._on_night_light_changed)
@@ -395,7 +396,7 @@ class Desktop(QWidget):
 
         # 6b. Window management & utility shortcuts (Alt+F4, Ctrl+Q, Meta+D, PrintScreen)
         QShortcut(QKeySequence("Alt+F4"), self, self._close_active_window)
-        QShortcut(QKeySequence("Ctrl+Q"), self, self.close)
+        QShortcut(QKeySequence("Ctrl+Q"), self, self._close_active_window)
         QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop)
         def _take_screenshot():
             self.bridge.play_sound("notification")
@@ -582,7 +583,7 @@ class Desktop(QWidget):
             self.shortcuts.reset_desktop()
         if hasattr(self, "bridge") and self.bridge and hasattr(self.bridge, "show_notification"):
             self.bridge.show_notification({
-                "app_name": "Artan Linux",
+                "app_name": "ArtanOS",
                 "summary": _("Desktop Reset"),
                 "body": _("Desktop shortcuts and layout have been reset to defaults."),
                 "timeout_ms": 4000
@@ -721,13 +722,21 @@ class Desktop(QWidget):
                 self.bottom_panel.workspaces.setVisible(show_ws)
         elif key_path in ("display.nightLight", "display.nightLightTemp"):
             from src.vitre_shell.services.brightness import brightness_service
+            brightness_service._on_config_changed(key_path, value)
             self._on_night_light_changed({
                 "enabled": brightness_service.night_light_enabled,
                 "temperature": brightness_service.night_light_temp
             })
         elif key_path == "display.hdr":
             from src.vitre_shell.services.brightness import brightness_service
+            brightness_service._on_config_changed(key_path, value)
             self._on_hdr_changed({"enabled": brightness_service.hdr_enabled})
+        try:
+            if hasattr(self, "bridge") and self.bridge and hasattr(self, "quick_settings") and self.quick_settings:
+                self._last_qs_sig = None
+                self.quick_settings.update_state(self.bridge.snapshot())
+        except Exception:
+            pass
         self._force_repaint_all()
 
     def set_workspace(self, ws_idx: int):
@@ -785,7 +794,12 @@ class Desktop(QWidget):
         self._move_active_window_to_workspace(curr + 1)
 
     def _close_active_window(self):
-        """Closes the currently active window (Alt+F4). If no window is open, closes desktop."""
+        """Closes the currently active window (Alt+F4).
+
+        When nothing is focused this is a no-op: Alt+F4 on an empty desktop
+        must never tear down the shell, because the compositor keeps running
+        and the user would be left with a black screen and no way back.
+        """
         if hasattr(self, "window_manager") and self.window_manager and self.window_manager.active_window:
             self.window_manager.active_window.close_window()
             return
@@ -799,7 +813,7 @@ class Desktop(QWidget):
                 return
         except Exception:
             pass
-        self.close()
+        # Nothing to close: leave the desktop running.
 
     def _handle_alt_tab(self, reverse: bool = False):
         """Toggles or cycles windows in the Alt+Tab switcher."""
@@ -1096,7 +1110,7 @@ class Desktop(QWidget):
             if config.get("notifications.allEvents", False):
                 ws_num = ws_idx + 1
                 self.bridge.show_notification({
-                    "app_name": "Artan Linux",
+                    "app_name": "ArtanOS",
                     "summary": _("Workspace Switched"),
                     "body": _("Switched to Workspace {num}").format(num=ws_num),
                     "icon": "layers",
@@ -1527,6 +1541,13 @@ class Desktop(QWidget):
             self._set_quick_settings_icon_open(False)
         else:
             self._hide_flyouts(except_flyout=self.quick_settings)
+            try:
+                config.check_for_external_changes()
+                if hasattr(self, "bridge") and self.bridge:
+                    self._last_qs_sig = None
+                    self.quick_settings.update_state(self.bridge.snapshot())
+            except Exception:
+                pass
             x, y, w, h = self._calculate_quick_settings_geometry()
             self.quick_settings.setFixedSize(w, h)
             if hasattr(self.quick_settings, "_ensure_bottom_anchored"):
@@ -1946,7 +1967,7 @@ class Desktop(QWidget):
         menu.exec(global_pos)
 
     def _smart_launch_app(self, app_id_or_exec: str, as_admin: bool = False) -> bool:
-        """Routes Artan Linux apps to their host: top-level process or embedded window."""
+        """Routes ArtanOS apps to their host: top-level process or embedded window."""
         from src.vitre_shell.services.cursor_service import cursor_service
         cursor_service.start_app_launch_animation(duration_ms=6000, app_name=app_id_or_exec)
         QApplication.processEvents()
@@ -2670,6 +2691,7 @@ class Desktop(QWidget):
             qs_sig = repr((
                 state.get("network"), state.get("bluetooth"), state.get("audio"),
                 state.get("brightness"), state.get("mirror"),
+                state.get("battery"), state.get("config"),
             ))
             if qs_sig != getattr(self, "_last_qs_sig", None):
                 self._last_qs_sig = qs_sig
@@ -3588,8 +3610,22 @@ class Desktop(QWidget):
             except Exception:
                 break
 
+    def _on_session_logout(self, _data=None):
+        """Allows the desktop shell surface to close during an explicit session logout."""
+        self._allow_shell_close = True
+        self.close()
+
     def closeEvent(self, event):
-        """Cleanly shuts down shell services, saves shortcut positions, and exits QApplication."""
+        """Cleanly shuts down shell services, saves shortcut positions, and exits QApplication.
+
+        Spontaneous window close events (such as platform-level Alt+F4 when the
+        desktop surface itself has focus) are ignored so the shell never exits
+        to a black screen during normal desktop use.
+        """
+        if not getattr(self, "_allow_shell_close", False) and "--windowed" not in sys.argv and "-w" not in sys.argv:
+            event.ignore()
+            self._close_active_window()
+            return
         if hasattr(self, "_ipc_socket") and self._ipc_socket:
             try:
                 sock = self._ipc_socket

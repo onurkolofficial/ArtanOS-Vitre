@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Notepad - Application Lifecycle Implementation (VitreNotepadApp)
-Standardized native Artan OS text editor and markdown viewer powered by VitreApplication.
+Standardized native ArtanOS text editor and markdown viewer powered by VitreApplication.
 """
 
 import argparse

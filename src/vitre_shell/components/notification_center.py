@@ -223,8 +223,8 @@ class NotificationCenterFlyout(VitreCard):
     def _seed_default_notifications(self):
         defaults = [
             {
-                "app_name": "Artan Linux",
-                "summary": _("Artan Linux 1.0 Started"),
+                "app_name": "ArtanOS",
+                "summary": _("ArtanOS 1.0 Started"),
                 "body": _("Debian-based Vitre Desktop Environment is ready."),
                 "time_str": _("Just now"),
                 "icon": "artan",

@@ -6,22 +6,39 @@ Controls Bluetooth state, device discovery, pairing, and connections via bluetoo
 import subprocess
 import shutil
 import logging
-from typing import List, Dict, Any, Optional
+import threading
+from typing import List, Dict, Any, Optional, Callable
 from ..core.event_bus import bus
+from ..core.config import config
 
-logger = logging.getLogger("Artan Linux.Bluetooth")
+logger = logging.getLogger("ArtanOS.Bluetooth")
 
 
 class BluetoothService:
     def __init__(self):
         self._has_bt = shutil.which("bluetoothctl") is not None
-        self._enabled = False
+        self._enabled = bool(config.get("bluetooth.enabled", False))
         self._devices: List[Dict[str, Any]] = []
         self._nearby_devices: List[Dict[str, Any]] = []
+        self._scan_in_progress = False
+        self._last_emitted_state = None
 
         if self._has_bt:
             self._check_controller()
         self.refresh()
+        try:
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, value) -> None:
+        if key_path == "bluetooth.enabled":
+            new_on = bool(value)
+            if new_on != self._enabled:
+                self._enabled = new_on
+                if not self._enabled:
+                    self._devices = []
+                bus.emit("bluetooth_changed", {"enabled": self._enabled, "devices": self._devices if self._enabled else []})
 
     def _check_controller(self) -> None:
         """Verifies if an actual Bluetooth controller hardware is present."""
@@ -122,9 +139,14 @@ class BluetoothService:
         return info
 
     def set_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
         if self._enabled == enabled:
             return
         self._enabled = enabled
+        try:
+            config.set("bluetooth.enabled", self._enabled)
+        except Exception:
+            pass
         if self._has_bt:
             state = "on" if self._enabled else "off"
             try:
@@ -141,6 +163,26 @@ class BluetoothService:
 
     def toggle(self) -> None:
         self.set_enabled(not self._enabled)
+
+    def scan_devices_async(self, on_done: Optional[Callable[[List[Dict[str, Any]]], None]] = None) -> None:
+        """Runs scan_devices() in a background thread so UI animations never freeze."""
+        if getattr(self, "_scan_in_progress", False):
+            return
+        self._scan_in_progress = True
+
+        def _worker():
+            res: List[Dict[str, Any]] = []
+            try:
+                res = self.scan_devices()
+            finally:
+                self._scan_in_progress = False
+                if on_done is not None:
+                    try:
+                        on_done(res)
+                    except Exception:
+                        pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def scan_devices(self) -> List[Dict[str, Any]]:
         """Scans for real nearby Bluetooth devices."""

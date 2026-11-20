@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre System Manager - Application Lifecycle Implementation (VitreSysmanApp)
-Native Artan OS system manager and hardware performance monitor powered by VitreApplication.
+Native ArtanOS system manager and hardware performance monitor powered by VitreApplication.
 """
 
 import argparse

@@ -2,7 +2,7 @@
 """
 Vitre Demo App - Developer Code Snippets & Architecture Guide (view_code.py)
 Provides copy-pasteable boilerplate templates and reference code for developers
-creating native Artan OS applications using VitreApplication and Vitre UI.
+creating native ArtanOS applications using VitreApplication and Vitre UI.
 """
 
 from typing import Optional
@@ -21,7 +21,7 @@ from src.vitre_ui import (
 SNIPPETS = {
     "1. Standart Vitre Uygulaması Başlangıç Şablonu (Boilerplate)": '''# -*- coding: utf-8 -*-
 """
-Artan OS Native Application Template
+ArtanOS Native Application Template
 Powered by VitreApplication and Vitre UI
 """
 import sys
@@ -52,7 +52,7 @@ class MyApplication(VitreApplication):
         
         card = VitreCard(win)
         layout = VitreCard.card_layout(card)
-        layout.addWidget(QLabel("Merhaba Artan OS Vitre!"))
+        layout.addWidget(QLabel("Merhaba ArtanOS Vitre!"))
         
         btn = VitreButton("Bana Tıkla", variant="accent")
         btn.clicked.connect(lambda: print("Butona tıklandı!"))
@@ -177,7 +177,7 @@ class CodeView(QWidget):
         top_row.addWidget(self.btn_copy)
         card_layout.addLayout(top_row)
 
-        lbl_desc = QLabel("Artan OS Vitre için yeni uygulama geliştirirken kullanabileceğiniz hazır şablonlar:", self)
+        lbl_desc = QLabel("ArtanOS Vitre için yeni uygulama geliştirirken kullanabileceğiniz hazır şablonlar:", self)
         lbl_desc.setStyleSheet("color: #94a3b8; font-size: 12px;")
         card_layout.addWidget(lbl_desc)
 

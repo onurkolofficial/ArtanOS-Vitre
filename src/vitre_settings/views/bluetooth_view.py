@@ -26,6 +26,19 @@ class BluetoothView(QWidget):
         self.theme = theme
         self.bt_scanning = False
         self._init_ui()
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.on("bluetooth_changed", self._on_external_bt_changed)
+        except Exception:
+            pass
+
+    def _on_external_bt_changed(self, data=None):
+        if not isinstance(data, dict):
+            return
+        if hasattr(self, "sw_bt") and self.sw_bt:
+            bt_on = bool(data.get("enabled", bluetooth_service.is_enabled))
+            if self.sw_bt.isChecked() != bt_on:
+                self._init_ui()
 
     def _init_ui(self):
         if self.layout():
@@ -184,11 +197,12 @@ class BluetoothView(QWidget):
 
             card_props = SettingCard(theme=self.theme)
             grid = VitreLayout.grid(spacing=8)
+            unavailable = _("Not available")
             props_data = [
-                (_("Adapter MAC:"), adapter_info.get("mac", "04:7B:CB:88:99:AA")),
-                (_("Device Name:"), adapter_info.get("name", "Artan Linux Bluetooth")),
-                (_("Version:"), adapter_info.get("version", "Bluetooth 5.3 (LMP 12)")),
-                (_("Protocol:"), adapter_info.get("service", "BlueZ 5.66 HCI")),
+                (_("Adapter MAC:"), adapter_info.get("mac") or unavailable),
+                (_("Device Name:"), adapter_info.get("name") or unavailable),
+                (_("Version:"), adapter_info.get("version") or unavailable),
+                (_("Protocol:"), adapter_info.get("subsystem") or unavailable),
             ]
             for idx, (label, val) in enumerate(props_data):
                 row = idx // 2
@@ -303,18 +317,24 @@ class BluetoothView(QWidget):
         self._init_ui()
 
     def _on_toggle_bt(self, checked: bool):
-        bluetooth_service.toggle()
+        bluetooth_service.set_enabled(checked)
         self._init_ui()
 
     def _on_scan_bt(self):
         self.bt_scanning = True
         self._init_ui()
-        QTimer.singleShot(200, self._do_bt_scan)
+        QTimer.singleShot(50, self._do_bt_scan)
 
     def _do_bt_scan(self):
-        bluetooth_service.scan_devices()
-        self.bt_scanning = False
-        self._init_ui()
+        if hasattr(bluetooth_service, "scan_devices_async"):
+            def _done(_res):
+                self.bt_scanning = False
+                QTimer.singleShot(0, self._init_ui)
+            bluetooth_service.scan_devices_async(on_done=_done)
+        else:
+            bluetooth_service.scan_devices()
+            self.bt_scanning = False
+            self._init_ui()
 
     def _on_connect_device(self, mac: str):
         bluetooth_service.connect_device(mac)

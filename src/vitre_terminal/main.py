@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Terminal - Application Entry Point (vitre-terminal)
-Launches the native Qt6 / PySide6 terminal emulator for Artan Linux.
+Launches the native Qt6 / PySide6 terminal emulator for ArtanOS.
 """
 
 import sys

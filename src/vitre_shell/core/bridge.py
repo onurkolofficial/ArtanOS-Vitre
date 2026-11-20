@@ -144,7 +144,7 @@ class ServiceBridge(QObject):
         """Shows a desktop notification popup."""
         if not isinstance(data, dict):
             return
-        app_name = data.get("app_name", "Artan Linux")
+        app_name = data.get("app_name", "ArtanOS")
         summary = data.get("summary", "")
         body = data.get("body", "")
         icon = data.get("icon", "")

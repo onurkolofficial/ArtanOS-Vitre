@@ -1,5 +1,5 @@
 #!/bin/sh
-# Artan Linux Native Shell - Autostart Script
+# ArtanOS Native Shell - Autostart Script
 # Runs inside the active Wayland compositor (Arvit / wayfire / sway / weston) or X11 session.
 
 export XDG_CURRENT_DESKTOP=Vitre
@@ -133,7 +133,7 @@ if [ -z "$WP_IMG" ] && [ -f "$USER_CFG/config.json" ]; then
   fi
 fi
 
-# C. Default system fallback: wallpaper_3.jpg (Artan Linux Default) -> wallpaper_*.jpg
+# C. Default system fallback: wallpaper_3.jpg (ArtanOS Default) -> wallpaper_*.jpg
 if [ -z "$WP_IMG" ] || [ ! -f "$WP_IMG" ]; then
   for cand in \
     /usr/share/backgrounds/artan/wallpaper_3.jpg \
@@ -165,7 +165,7 @@ if pgrep -f "vitre_shell/main.py" >/dev/null 2>&1; then
   exit 0
 fi
 
-# 3. Launch Artan Linux Native Desktop Shell
+# 3. Launch ArtanOS Native Desktop Shell
 echo "[$(date)] vitre-shell python başlatılıyor ($ARTAN_ROOT/src/vitre_shell/main.py)..." >> "$LOG"
 python3 "$ARTAN_ROOT/src/vitre_shell/main.py" >>"$LOG" 2>&1 &
 SHELL_PID=$!

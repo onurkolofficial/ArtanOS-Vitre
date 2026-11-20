@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - Standard Tab Bar & Tab Widget Components (VitreTabBar & VitreTabWidget)
-Universal acrylic tabbed navigation components for Artan Linux native applications.
+Universal acrylic tabbed navigation components for ArtanOS native applications.
 Can be hosted inside VitreHeaderBar or in the window body.
 """
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 vitre-mail - Modern Native Email Client for ArtanOS Vitre
-Built on Vitre UI & Artan OS Application Architecture.
+Built on Vitre UI & ArtanOS Application Architecture.
 Provides 3-pane email navigation, multi-account support, acrylic/frosted styling,
 and system tray integration.
 """

@@ -38,6 +38,34 @@ class DisplayView(QWidget):
             vl_subscribe(self._on_language_changed)
         except Exception:
             pass
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.on("night_light_changed", self._on_external_night_light_changed)
+            bus.on("brightness_changed", self._on_external_brightness_changed)
+        except Exception:
+            pass
+
+    def _on_external_night_light_changed(self, data=None):
+        if not isinstance(data, dict):
+            return
+        nl_on = bool(data.get("enabled", brightness_service.night_light_enabled))
+        if hasattr(self, "sw_nl") and self.sw_nl and self.sw_nl.isChecked() != nl_on:
+            self.sw_nl.blockSignals(True)
+            self.sw_nl.setChecked(nl_on)
+            self.sw_nl.blockSignals(False)
+            if hasattr(self, "row_temp") and self.row_temp:
+                self.row_temp.setVisible(nl_on)
+
+    def _on_external_brightness_changed(self, data=None):
+        if not isinstance(data, dict):
+            return
+        val = int(data.get("brightness", brightness_service.brightness))
+        if hasattr(self, "slider_bright") and self.slider_bright and self.slider_bright.value() != val:
+            self.slider_bright.blockSignals(True)
+            self.slider_bright.setValue(val)
+            self.slider_bright.blockSignals(False)
+            if hasattr(self, "bright_badge") and self.bright_badge:
+                self.bright_badge.setText(f"%{val}")
 
     def closeEvent(self, event):
         try:

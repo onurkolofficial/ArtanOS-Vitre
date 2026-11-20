@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - VitrePromptDialog & VitreInputDialog
-Modern, theme-reactive, frosted-glass acrylic input prompt dialogs for Artan Linux.
+Modern, theme-reactive, frosted-glass acrylic input prompt dialogs for ArtanOS.
 Drop-in replacement for standard Qt QInputDialog with enhanced Vitre glass styling.
 
 Features:

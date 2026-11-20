@@ -2,7 +2,7 @@
 """
 Vitre System Manager - Sidebar Navigation
 Provides category navigation (Applications, Processes, System, Services, Startup, Settings)
-with active highlights and Artan Linux frosted-glass styling.
+with active highlights and ArtanOS frosted-glass styling.
 """
 
 from typing import Dict, Optional
@@ -85,7 +85,7 @@ class SysmanSidebar(QWidget):
         self.sys_info_box.setObjectName("sidebarFooter")
         s_layout = VitreLayout.vertical(parent=self.sys_info_box, spacing=3, margins=10)
 
-        self.footer_os = VitreText("Artan Linux / Vitre", size=11, weight="bold", color="#38bdf8", parent=self.sys_info_box)
+        self.footer_os = VitreText("ArtanOS / Vitre", size=11, weight="bold", color="#38bdf8", parent=self.sys_info_box)
         self.footer_os.setStyleSheet("font-size: 11px; font-weight: 700; color: #38bdf8;")
         s_layout.addWidget(self.footer_os)
 

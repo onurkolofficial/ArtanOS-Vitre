@@ -126,9 +126,9 @@ class VitreNotepadWindow(VitreWindow):
         mod_prefix = "* " if is_modified else ""
         admin_suffix = f"  [{_('Administrator')}]" if getattr(self, "is_admin", False) else ""
         if file_name:
-            self.setWindowTitle(f"{mod_prefix}{file_name} - {app_title}{admin_suffix} - Artan Linux")
+            self.setWindowTitle(f"{mod_prefix}{file_name} - {app_title}{admin_suffix} - ArtanOS")
         else:
-            self.setWindowTitle(f"{app_title}{admin_suffix} - Artan Linux")
+            self.setWindowTitle(f"{app_title}{admin_suffix} - ArtanOS")
 
     def retranslate_ui(self, *args):
         super().retranslate_ui(*args)

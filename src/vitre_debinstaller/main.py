@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Package Installer (vitre-debinstaller) - Standalone Entry Point
-Graphical .deb package installer for Artan Linux (Vitre Desktop Environment).
+Graphical .deb package installer for ArtanOS (Vitre Desktop Environment).
 Powered by VitreApplication, VitreWindow, and modular MVC architecture.
 """
 

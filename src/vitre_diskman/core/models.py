@@ -293,7 +293,7 @@ def detect_iso_info(iso_path: str) -> IsoImageInfo:
     is_linux = False
     linux_name = "Linux Dağıtımı"
     linux_distros = {
-        "artan": "Artan Linux",
+        "artan": "ArtanOS",
         "ubuntu": "Ubuntu Linux",
         "debian": "Debian GNU/Linux",
         "arch": "Arch Linux",

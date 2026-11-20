@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 
-logger = logging.getLogger("Artan Linux.Desktop")
+logger = logging.getLogger("ArtanOS.Desktop")
 
 from PySide6.QtWidgets import (
     QWidget, QToolButton, QMenu, QApplication,
@@ -527,7 +527,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                     from src.vitre_shell.core.config import config
                     if config.get("notifications.allEvents", False) and self.bridge and hasattr(self.bridge, "show_notification"):
                         self.bridge.show_notification({
-                            "app_name": "Artan Linux",
+                            "app_name": "ArtanOS",
                             "summary": _("Files Moved"),
                             "body": _("Moved to {folder}").format(folder=self.file_path.name),
                             "timeout_ms": 10000,
@@ -1037,7 +1037,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
                 from src.vitre_shell.core.config import config
                 if config.get("notifications.allEvents", False) and hasattr(self.bridge, "show_notification"):
                     self.bridge.show_notification({
-                        "app_name": "Artan Linux",
+                        "app_name": "ArtanOS",
                         "summary": _("Trash Emptied"),
                         "body": _("Trash emptied") if cleared > 0 else _("Trash is empty"),
                         "timeout_ms": 10000,
@@ -1578,7 +1578,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
             # Fallback for privileged /root without permission (non-root watching /root)
             try:
                 import logging as _lg
-                _lg.getLogger("Artan Linux.Desktop").debug(f"Desktop dir not creatable {self.desktop_dir}")
+                _lg.getLogger("ArtanOS.Desktop").debug(f"Desktop dir not creatable {self.desktop_dir}")
             except Exception:
                 pass
 
@@ -1597,13 +1597,13 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                     if not ok:
                         try:
                             import logging as _lg2
-                            _lg2.getLogger("Artan Linux.Desktop").debug(f"Watcher skip {p_str}")
+                            _lg2.getLogger("ArtanOS.Desktop").debug(f"Watcher skip {p_str}")
                         except Exception:
                             pass
                 else:
                     try:
                         import logging as _lg3
-                        _lg3.getLogger("Artan Linux.Desktop").debug(f"Watcher skipped unreadable {p_str}")
+                        _lg3.getLogger("ArtanOS.Desktop").debug(f"Watcher skipped unreadable {p_str}")
                     except Exception:
                         pass
             except Exception:
@@ -3163,7 +3163,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
         from src.vitre_shell.core.config import config
         if config.get("notifications.allEvents", False) and self.bridge and hasattr(self.bridge, "show_notification"):
             self.bridge.show_notification({
-                "app_name": "Artan Linux",
+                "app_name": "ArtanOS",
                 "summary": _("Shortcut Created"),
                 "body": base_name,
                 "timeout_ms": 10000,

@@ -93,7 +93,7 @@ class VitreTabView(QWidget):
     def _init_ui(self):
         self.main_layout = VitreLayout.vertical(parent=self, spacing=0, margins=0)
 
-        # 1. Custom Artan Linux Tab Bar
+        # 1. Custom ArtanOS Tab Bar
         self.tab_bar = VitreTabBar(self)
         self.tab_bar.new_tab_requested.connect(self.create_tab)
         self.tab_bar.tab_selected.connect(self.switch_to_tab)

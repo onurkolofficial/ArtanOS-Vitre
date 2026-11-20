@@ -22,7 +22,7 @@ from src.vitre_ui.core.element import VitreElementMixin
 
 class VitreSpinBox(QSpinBox, VitreElementMixin):
     """
-    Modern frosted glass integer stepper control for Artan Linux native apps.
+    Modern frosted glass integer stepper control for ArtanOS native apps.
     Supports unique ID registration and querying via VitreSpinBox.getId("element_id").
     """
 
@@ -177,7 +177,7 @@ class VitreSpinBox(QSpinBox, VitreElementMixin):
 
 class VitreDoubleSpinBox(QDoubleSpinBox, VitreElementMixin):
     """
-    Modern frosted glass floating-point stepper control for Artan Linux native apps.
+    Modern frosted glass floating-point stepper control for ArtanOS native apps.
     Supports unique ID registration and querying via VitreDoubleSpinBox.getId("element_id").
     """
 

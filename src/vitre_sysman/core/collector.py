@@ -706,7 +706,7 @@ class SystemMetricsCollector(QThread):
             except Exception:
                 pass
 
-        # Standard baseline services (always populated on Artan Linux / desktop)
+        # Standard baseline services (always populated on ArtanOS / desktop)
         defaults = [
             ("NetworkManager", "Running", "Network Connection Manager and Wi-Fi daemon"),
             ("systemd-journald", "Running", "Journal Service for system logs"),

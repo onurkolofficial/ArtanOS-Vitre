@@ -2,7 +2,7 @@
 """
 Vitre UI - VitreSessionScreen & VitreGreeter (Oturum Açma / Greeter Ekranı)
 Runs at system boot as the display manager / login greeter.
-Authenticates user with PAM and launches the Artan Linux desktop session.
+Authenticates user with PAM and launches the ArtanOS desktop session.
 """
 
 import sys
@@ -33,7 +33,7 @@ try:
 except Exception:
     class _DummyAuth:
         def get_system_users(self):
-            return [{"username": "artan", "display_name": "Artan Linux User", "avatar": None}]
+            return [{"username": "artan", "display_name": "ArtanOS User", "avatar": None}]
         def authenticate(self, username, password):
             return bool(password)
     auth_service = _DummyAuth()
@@ -43,7 +43,7 @@ logger = logging.getLogger("Vitre.SessionScreen")
 
 class VitreSessionScreen(QMainWindow, VitreElementMixin):
     """
-    Standalone Login Window & Session Screen for Artan Linux (Vitre Desktop).
+    Standalone Login Window & Session Screen for ArtanOS (Vitre Desktop).
     Embeds VitreLockScreen in 'session' mode and orchestrates the user desktop session lifecycle.
     """
 
@@ -58,7 +58,7 @@ class VitreSessionScreen(QMainWindow, VitreElementMixin):
         self.init_element(id or kwargs.pop("id", None))
         self.theme = theme
 
-        self.setWindowTitle(f"Artan Linux - {_('Login')}")
+        self.setWindowTitle(f"ArtanOS - {_('Login')}")
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips, True)
 
@@ -70,7 +70,7 @@ class VitreSessionScreen(QMainWindow, VitreElementMixin):
         subscribe(self._on_language_changed)
 
     def _on_language_changed(self, lang_code=None):
-        self.setWindowTitle(f"Artan Linux - {_('Login')}")
+        self.setWindowTitle(f"ArtanOS - {_('Login')}")
         screen = QGuiApplication.primaryScreen() or QApplication.primaryScreen()
         if screen:
             self.resize(screen.size())
@@ -90,7 +90,7 @@ class VitreSessionScreen(QMainWindow, VitreElementMixin):
 
     def _on_login_success(self, username: str):
         """Launches the user's desktop session upon successful authentication."""
-        logger.info(f"User '{username}' logged in successfully. Launching Artan Linux session...")
+        logger.info(f"User '{username}' logged in successfully. Launching ArtanOS session...")
 
         # Setup session environment
         os.environ["USER"] = username
@@ -146,7 +146,7 @@ ArtanGreeter = VitreSessionScreen
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("Vitre Greeter")
-    app.setOrganizationName("Artan Linux")
+    app.setOrganizationName("ArtanOS")
 
     greeter = VitreSessionScreen()
     greeter.show_screen()

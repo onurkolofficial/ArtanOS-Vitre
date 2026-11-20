@@ -1,4 +1,4 @@
-# Artan Linux Unified GRUB2 Bootloader Configuration
+# ArtanOS Unified GRUB2 Bootloader Configuration
 set default="0"
 set timeout=10
 
@@ -42,7 +42,7 @@ set gfxmode=1920x1080,1366x768,1024x768,800x600,auto
 set gfxpayload=keep
 terminal_output gfxterm
 
-# 4. Artan Linux Frosted Acrylic Glass Theme
+# 4. ArtanOS Frosted Acrylic Glass Theme
 set theme=/boot/grub/themes/artan/theme.txt
 export theme
 
@@ -69,12 +69,12 @@ if [ -z "$live_initrd" ]; then
 fi
 
 # 6. Boot Menu Entries
-menuentry "Artan Linux 1.0.0.202611 Live (amd64)" --class artan --class gnu-linux --class os {
+menuentry "ArtanOS 1.0.0.202611 Live (amd64)" --class artan --class gnu-linux --class os {
     linux $live_kernel boot=live components quiet splash username=artan hostname=artan
     initrd $live_initrd
 }
 
-menuentry "Artan Linux 1.0.0.202611 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
+menuentry "ArtanOS 1.0.0.202611 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
     linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=artan hostname=artan
     initrd $live_initrd
 }

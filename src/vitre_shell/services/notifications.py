@@ -16,7 +16,7 @@ from PySide6.QtCore import QTimer
 from ..core.event_bus import bus
 from src.vitre_shell.core.i18n import _
 
-logger = logging.getLogger("Artan Linux.Notifications")
+logger = logging.getLogger("ArtanOS.Notifications")
 
 
 class NotificationService:

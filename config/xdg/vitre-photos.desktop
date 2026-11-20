@@ -78,6 +78,6 @@ Exec=vitre-photos %F
 Icon=vitre-photos
 MimeType=image/png;image/jpeg;image/bmp;image/webp;image/svg+xml;image/gif;image/x-icon;image/tiff;image/x-tga;
 Categories=Graphics;Photography;Viewer;Core;
-Keywords=Photos;Pictures;Images;Viewer;Editor;Crop;Filter;Artan Linux;
+Keywords=Photos;Pictures;Images;Viewer;Editor;Crop;Filter;ArtanOS;
 StartupNotify=true
 Terminal=false

@@ -209,8 +209,8 @@ def generate_plymouth_config_and_script(output_dir: Path):
     """
     plymouth_file = output_dir / "artan.plymouth"
     plymouth_content = """[Plymouth Theme]
-Name=Artan OS Boot Splash
-Description=Artan OS Modern Glowing Boot Animation
+Name=ArtanOS Boot Splash
+Description=ArtanOS Modern Glowing Boot Animation
 ModuleName=script
 
 [script]

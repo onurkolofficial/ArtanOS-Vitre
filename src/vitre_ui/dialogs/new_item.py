@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - NewItemDialog (VitreNewItemDialog)
-Modern frosted glass dialog for creating new files or folders in Artan Linux.
+Modern frosted glass dialog for creating new files or folders in ArtanOS.
 """
 
 from typing import Optional, Tuple

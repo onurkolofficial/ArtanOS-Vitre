@@ -195,9 +195,9 @@ class ShortcutsView(QWidget):
                     },
                     {
                         "title_key": "Open Settings",
-                        "desc_key": "Opens Artan Linux Control Center",
+                        "desc_key": "Opens ArtanOS Control Center",
                         "title": _("Open Settings"),
-                        "description": _("Opens Artan Linux Control Center"),
+                        "description": _("Opens ArtanOS Control Center"),
                         "combos": [["Super", "I"]],
                         "keywords": "settings ayarlar kontrol merkezi"
                     },

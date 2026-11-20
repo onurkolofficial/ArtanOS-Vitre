@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Camera - Standalone CLI Entry Point
-Modern System Camera Suite for Artan Linux (Vitre DE).
+Modern System Camera Suite for ArtanOS (Vitre DE).
 """
 
 import sys

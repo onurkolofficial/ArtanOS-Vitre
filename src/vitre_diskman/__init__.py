@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Disk Manager (vitre-diskman) - Package Exports
-Adheres to Vitre UI & Artan OS Application Architecture.
+Adheres to Vitre UI & ArtanOS Application Architecture.
 """
 
 from src.vitre_diskman.core.models import (

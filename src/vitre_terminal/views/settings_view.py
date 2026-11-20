@@ -482,7 +482,7 @@ class TerminalSettingsView(QWidget):
         about_card_lay.addLayout(app_header_row)
 
         self.lbl_about_desc = VitreLabel(
-            _("Artan Linux Vitre için donanım ivmeli, VT100/ANSI tam uyumlu, çoklu sekme "
+            _("ArtanOS Vitre için donanım ivmeli, VT100/ANSI tam uyumlu, çoklu sekme "
               "ve zengin tema desteğine sahip modern akrilik komut satırı terminali."),
             parent=self.card_about
         )

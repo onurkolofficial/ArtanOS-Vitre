@@ -27,6 +27,33 @@ class NetworkView(QWidget):
         self.theme = theme
         self.wifi_scanning = False
         self._init_ui()
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.on("network_changed", self._on_external_network_changed)
+        except Exception:
+            pass
+
+    def _on_external_network_changed(self, data=None):
+        if not isinstance(data, dict):
+            return
+        if hasattr(self, "sw_wifi") and self.sw_wifi:
+            w_on = bool(data.get("wifi_enabled", network_service.wifi_enabled))
+            if self.sw_wifi.isChecked() != w_on:
+                self.sw_wifi.blockSignals(True)
+                self.sw_wifi.setChecked(w_on)
+                self.sw_wifi.blockSignals(False)
+        if hasattr(self, "sw_hotspot") and self.sw_hotspot:
+            hs_on = bool(data.get("hotspot_enabled", network_service.hotspot_enabled))
+            if self.sw_hotspot.isChecked() != hs_on:
+                self.sw_hotspot.blockSignals(True)
+                self.sw_hotspot.setChecked(hs_on)
+                self.sw_hotspot.blockSignals(False)
+        if hasattr(self, "sw_airplane") and self.sw_airplane:
+            ap_on = bool(data.get("airplane_mode", network_service.airplane_mode))
+            if self.sw_airplane.isChecked() != ap_on:
+                self.sw_airplane.blockSignals(True)
+                self.sw_airplane.setChecked(ap_on)
+                self.sw_airplane.blockSignals(False)
 
     def _init_ui(self):
         if self.layout():
@@ -129,10 +156,11 @@ class NetworkView(QWidget):
                 c_title_row.addStretch(1)
                 c_info.addLayout(c_title_row)
 
+                unavailable = _("Not available")
                 sig_str = _("Signal: {signal}% • IP: {ip} • Gateway: {gateway}").format(
                     signal=network_service.signal_strength,
-                    ip=hw_info.get("ipv4", "192.168.1.105"),
-                    gateway=hw_info.get("gateway", "192.168.1.1"),
+                    ip=hw_info.get("ipv4") or unavailable,
+                    gateway=hw_info.get("gateway") or unavailable,
                 )
                 c_sub = QLabel(sig_str)
                 c_sub.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
@@ -198,12 +226,17 @@ class NetworkView(QWidget):
             avail_header.addWidget(self.btn_refresh)
             card_wifi.add_widget(self._wrap_layout(avail_header))
 
-            # Available networks list from service
-            nets = network_service.available_networks or [
-                {"ssid": "Ofis-Guest-5G", "signal": 80, "security": "WPA2", "connected": False},
-                {"ssid": "Fiber_Net_Home", "signal": 65, "security": "WPA3", "connected": False},
-                {"ssid": "TurkTelekom_WiFi_Free", "signal": 45, "security": "Open", "connected": False},
-            ]
+            # Available networks list from the real nmcli-backed service.
+            # Never fall back to demo SSIDs: an empty list must stay empty.
+            nets = network_service.available_networks or []
+            if not nets:
+                empty_lbl = QLabel(_("No Wi-Fi networks found. Try refreshing the scan."))
+                empty_lbl.setStyleSheet(
+                    f"font-size: 12px; color: {tokens['text_muted']}; "
+                    "background: transparent; border: none; padding: 8px 0;"
+                )
+                empty_lbl.setWordWrap(True)
+                card_wifi.add_widget(empty_lbl)
             for n in nets:
                 if is_connected and n.get("ssid") == active_ssid:
                     continue
@@ -342,15 +375,16 @@ class NetworkView(QWidget):
         adv_grid.setColumnStretch(2, 0)
         adv_grid.setColumnStretch(3, 1)
 
+        unavailable = _("Not available")
         adv_data = [
-            (_("IPv4 Address:"), hw_info.get("ipv4", "192.168.1.105")),
-            (_("Subnet Mask:"), hw_info.get("subnet", "255.255.255.0")),
-            (_("Gateway:"), hw_info.get("gateway", "192.168.1.1")),
-            (_("DNS Servers:"), hw_info.get("dns", "1.1.1.1, 8.8.8.8")),
-            (_("Physical MAC:"), hw_info.get("mac", "00:E0:4C:68:01:23")),
-            (_("Hardware Adapter:"), hw_info.get("adapter", "Intel Wi-Fi 6 AX201 160MHz")),
-            (_("Kernel Driver:"), hw_info.get("driver", "iwlwifi (Debian Linux)")),
-            (_("Connection Type:"), network_service.connection_type.upper()),
+            (_("IPv4 Address:"), hw_info.get("ipv4") or unavailable),
+            (_("Subnet Mask:"), hw_info.get("subnet") or unavailable),
+            (_("Gateway:"), hw_info.get("gateway") or unavailable),
+            (_("DNS Servers:"), hw_info.get("dns") or unavailable),
+            (_("Physical MAC:"), hw_info.get("mac") or unavailable),
+            (_("Hardware Adapter:"), hw_info.get("adapter") or unavailable),
+            (_("Kernel Driver:"), hw_info.get("driver") or unavailable),
+            (_("Connection Type:"), (network_service.connection_type or unavailable).upper()),
         ]
 
         for idx, (label, val) in enumerate(adv_data):
@@ -516,7 +550,7 @@ class NetworkView(QWidget):
         self._init_ui()
 
     def _on_toggle_wifi(self, checked: bool):
-        network_service.toggle_wifi()
+        network_service.toggle_wifi(checked)
         self._init_ui()
 
     def _on_disconnect_wifi(self):
@@ -563,6 +597,12 @@ class NetworkView(QWidget):
         QTimer.singleShot(100, self._do_wifi_scan)
 
     def _do_wifi_scan(self):
-        network_service.scan_wifi()
-        self.wifi_scanning = False
-        self._init_ui()
+        if hasattr(network_service, "scan_wifi_async"):
+            def _done(_res):
+                self.wifi_scanning = False
+                QTimer.singleShot(0, self._init_ui)
+            network_service.scan_wifi_async(on_done=_done)
+        else:
+            network_service.scan_wifi()
+            self.wifi_scanning = False
+            self._init_ui()

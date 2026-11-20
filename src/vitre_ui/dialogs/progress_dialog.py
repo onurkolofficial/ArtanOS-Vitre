@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre UI - VitreProgressDialog
-Modern frosted-glass modal progress and task monitoring dialog for Artan Linux native apps.
+Modern frosted-glass modal progress and task monitoring dialog for ArtanOS native apps.
 Features:
   - Acrylic frosted-glass backdrop with modal lock
   - Smooth integrated VitreProgressBar

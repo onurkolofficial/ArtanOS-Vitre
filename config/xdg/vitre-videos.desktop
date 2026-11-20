@@ -78,6 +78,6 @@ Exec=vitre-videos %F
 Icon=video
 MimeType=video/mp4;video/x-matroska;video/x-msvideo;video/quicktime;video/webm;video/x-flv;video/x-ms-wmv;video/ogg;video/3gpp;video/mp2t;video/mpeg;
 Categories=AudioVideo;Video;Player;Core;
-Keywords=Videos;Movie;Player;Film;Media;Artan Linux;
+Keywords=Videos;Movie;Player;Film;Media;ArtanOS;
 StartupNotify=true
 Terminal=false

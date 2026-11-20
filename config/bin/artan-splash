@@ -1,5 +1,5 @@
 #!/bin/sh
-# Artan OS Boot Splash Launcher
+# ArtanOS Boot Splash Launcher
 if [ -d "/usr/lib/artan" ]; then
     export PYTHONPATH="/usr/lib/artan:$PYTHONPATH"
     exec python3 /usr/lib/artan/src/vitre_shell/boot_splash.py "$@"

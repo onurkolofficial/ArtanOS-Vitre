@@ -24,7 +24,7 @@ from src.vitre_ui.core.element import VitreElementMixin
 
 class VitreProgressBar(QProgressBar, VitreElementMixin):
     """
-    Modern theme-reactive frosted glass progress bar for Artan Linux native apps.
+    Modern theme-reactive frosted glass progress bar for ArtanOS native apps.
     Supports unique ID registration and querying via VitreProgressBar.getId("element_id").
     """
 

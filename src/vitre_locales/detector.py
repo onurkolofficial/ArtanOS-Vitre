@@ -139,7 +139,7 @@ def detect_locale(user_preference: Optional[str] = None) -> str:
     3. Debian system default: /etc/default/locale
     4. Systemd localectl status
     5. Qt QLocale.system().name()
-    6. Default fallback: 'tr' (Artan Linux native)
+    6. Default fallback: 'tr' (ArtanOS native)
     """
     # 1. User config preference
     if user_preference and user_preference != "auto":
@@ -179,7 +179,7 @@ def detect_locale(user_preference: Optional[str] = None) -> str:
     except Exception:
         pass
 
-    # 6. Default Artan Linux locale
+    # 6. Default ArtanOS locale
     return "tr"
 
 

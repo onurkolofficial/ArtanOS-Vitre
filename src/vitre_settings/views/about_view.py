@@ -1,5 +1,5 @@
 """
-Vitre Settings - About Artan Linux View (Artan Linux Hakkında)
+Vitre Settings - About ArtanOS View (ArtanOS Hakkında)
 Features an authentic, modern Neofetch dashboard alongside detailed OS, hardware, and developer sections.
 """
 
@@ -21,7 +21,7 @@ from src.vitre_shell.core.i18n import _
 
 
 class ArtanPrismLogoWidget(QWidget):
-    """Renders a high-resolution vector Artan Linux delta prism with smooth glowing gradient."""
+    """Renders a high-resolution vector ArtanOS delta prism with smooth glowing gradient."""
     def __init__(self, size: int = 110, parent=None):
         super().__init__(parent)
         self.setFixedSize(size, size)
@@ -94,7 +94,7 @@ class NeofetchPaletteWidget(QWidget):
 
 class NeofetchCard(QFrame):
     """
-    Modern frosted glass Neofetch dashboard featuring Artan Linux prism logo,
+    Modern frosted glass Neofetch dashboard featuring ArtanOS prism logo,
     system specifications grid, terminal color swatches, RAM bar, and quick action buttons.
     """
     def __init__(self, theme=None, parent=None):
@@ -231,7 +231,7 @@ class NeofetchCard(QFrame):
         self.logo_widget = ArtanPrismLogoWidget(110)
         left_col.addWidget(self.logo_widget, 0, Qt.AlignHCenter)
 
-        self.lbl_brand_name = QLabel("Artan Linux 1.0.0.202611")
+        self.lbl_brand_name = QLabel("ArtanOS 1.0.0.202611")
         self.lbl_brand_name.setWordWrap(True)
         self.lbl_brand_name.setMinimumWidth(0)
         self.lbl_brand_name.setAlignment(Qt.AlignCenter)
@@ -369,13 +369,13 @@ class NeofetchCard(QFrame):
 
         # Update spec values
         if "os" in self.spec_labels:
-            self.spec_labels["os"].setText(info.get("os", "Artan Linux 1.0.0.202611 (Vitre DE)"))
+            self.spec_labels["os"].setText(info.get("os", "ArtanOS 1.0.0.202611 (Vitre DE)"))
         if "developer" in self.spec_labels:
             self.spec_labels["developer"].setText(info.get("dev_developer", "Onur KOL"))
         if "country" in self.spec_labels:
             self.spec_labels["country"].setText(info.get("dev_country", "Turkey (Türkiye)"))  
         if "host" in self.spec_labels:
-            self.spec_labels["host"].setText(info.get("host", "Artan Linux Desktop PC"))
+            self.spec_labels["host"].setText(info.get("host", "ArtanOS Desktop PC"))
         if "kernel" in self.spec_labels:
             self.spec_labels["kernel"].setText(info.get("kernel", "6.18.33-artan-amd64"))
         if "uptime" in self.spec_labels:
@@ -480,7 +480,7 @@ class NeofetchCard(QFrame):
 
 class AboutView(QWidget):
     """
-    About Artan Linux view:
+    About ArtanOS view:
     Modern Neofetch dashboard, operating system specifications, developer credentials, and update checker.
     """
     def __init__(self, parent=None, theme=None):
@@ -506,7 +506,7 @@ class AboutView(QWidget):
         tokens = get_theme_tokens(self.theme)
         stats = system_info_service.get_stats()
 
-        # 1. Artan Linux Banner Card
+        # 1. ArtanOS Banner Card
         self.banner = QFrame()
         self.banner.setObjectName("aboutBanner")
         self.banner.setStyleSheet(f"""
@@ -530,7 +530,7 @@ class AboutView(QWidget):
         self.icon_lbl.setPixmap(SvgIconHelper.pixmap("info", tokens['banner_icon_fg'], 26))
         b_layout.addWidget(self.icon_lbl, 0, Qt.AlignVCenter)
         info_col = VitreLayout.vertical(spacing=2)
-        self.title_lbl = QLabel(_("About Artan Linux"))
+        self.title_lbl = QLabel(_("About ArtanOS"))
         self.title_lbl.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {tokens['banner_text']}; background: transparent; border: none;")
         info_col.addWidget(self.title_lbl)
 
@@ -554,7 +554,7 @@ class AboutView(QWidget):
         os_grid.setColumnStretch(3, 1)
         self.os_labels = {}
         os_raw = [
-            ("Operating System:", stats.get("os_name", "Artan Linux 1.0.0.202611 (Vitre DE)")),
+            ("Operating System:", stats.get("os_name", "ArtanOS 1.0.0.202611 (Vitre DE)")),
             ("Base Distribution:", stats.get("base_distro", "Debian GNU/Linux 13 (Trixie)")),
             ("Developer:", stats.get("developer", "Onur KOL")),
             ("Country:", stats.get("country", "Türkiye")),
@@ -632,11 +632,11 @@ class AboutView(QWidget):
         dev_layout = VitreLayout.horizontal(margins=(4, 4, 4, 4))
 
         dev_info = VitreLayout.vertical(spacing=3)
-        self.dev_t = QLabel(_("Developer: <b>Onur Kol</b> (Artan Linux Project)"))
+        self.dev_t = QLabel(_("Developer: <b>Onur Kol</b> (ArtanOS Project)"))
         self.dev_t.setStyleSheet(f"font-size: 12.5px; color: {tokens['text_main']}; background: transparent; border: none;")
         self.dev_t.setWordWrap(True)
         self.dev_t.setMinimumWidth(0)
-        self.dev_l = QLabel(_("Artan Linux is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
+        self.dev_l = QLabel(_("ArtanOS is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
         self.dev_l.setStyleSheet(f"font-size: 11.5px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         self.dev_l.setWordWrap(True)
         self.dev_l.setMinimumWidth(0)
@@ -712,7 +712,7 @@ class AboutView(QWidget):
     def retranslate_ui(self, lang_code=None):
         """Retranslates all text on the About page in-place."""
         if hasattr(self, "title_lbl"):
-            self.title_lbl.setText(_("About Artan Linux"))
+            self.title_lbl.setText(_("About ArtanOS"))
         if hasattr(self, "sub_lbl"):
             self.sub_lbl.setText(_("Hardware specifications, OS version, kernel and system info"))
         if hasattr(self, "sec_os"):
@@ -724,9 +724,9 @@ class AboutView(QWidget):
         if hasattr(self, "sec_ai"):
             self.sec_ai.setText(_("Artificial Intelligence"))
         if hasattr(self, "dev_t"):
-            self.dev_t.setText(_("Developer: <b>Onur Kol</b> (Artan Linux Project)"))
+            self.dev_t.setText(_("Developer: <b>Onur Kol</b> (ArtanOS Project)"))
         if hasattr(self, "dev_l"):
-            self.dev_l.setText(_("Artan Linux is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
+            self.dev_l.setText(_("ArtanOS is open source and distributed under the GNU General Public License v3.0 (GPL-3.0)."))
         if hasattr(self, "btn_report"):
             self.btn_report.setText("  " + _("Generate System Report"))
         if hasattr(self, "ai_t"):

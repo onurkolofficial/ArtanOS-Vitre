@@ -12,7 +12,7 @@ from src.vitre_shell.core.event_bus import bus
 from src.vitre_shell.services.notifications import notification_service
 from src.vitre_shell.core.i18n import _
 
-logger = logging.getLogger("Artan Linux.EventNotifications")
+logger = logging.getLogger("ArtanOS.EventNotifications")
 
 
 class EventNotificationManager:
@@ -61,7 +61,7 @@ class EventNotificationManager:
 
         try:
             notification_service.notify(
-                app_name="Artan Linux",
+                app_name="ArtanOS",
                 summary=summary,
                 body=body,
                 icon=icon,

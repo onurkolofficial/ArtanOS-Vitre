@@ -1,5 +1,5 @@
 """
-Artan Linux QArtan Linux* Kit — Animation Engine
+ArtanOS QArtanOS* Kit — Animation Engine
 Provides fluid, physics-inspired easing curves and animation helpers for menus,
 flyouts, launcher, backdrop blur, notifications, and modal popups.
 """

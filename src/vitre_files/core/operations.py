@@ -511,7 +511,7 @@ class FileOperations(QObject):
                 }
                 bus.emit("notification_popup", {
                     "id": op_id,
-                    "app_name": "Artan Linux",
+                    "app_name": "ArtanOS",
                     "icon": icon_map.get(action, "folder"),
                     "summary": title,
                     "current_file": current_file,
@@ -546,7 +546,7 @@ class FileOperations(QObject):
                 bus.emit("notification_dismiss", {"id": op_id})
                 bus.emit("notification_popup", {
                     "id": op_id + 600000,
-                    "app_name": "Artan Linux",
+                    "app_name": "ArtanOS",
                     "icon": "stop",
                     "summary": _("Operation Cancelled"),
                     "body": _("File operation was cancelled by user"),
@@ -582,7 +582,7 @@ class FileOperations(QObject):
 
                     bus.emit("notification_popup", {
                         "id": op_id + 500000,
-                        "app_name": "Artan Linux",
+                        "app_name": "ArtanOS",
                         "icon": "check",
                         "summary": summary,
                         "body": body,
@@ -955,7 +955,7 @@ class FileOperations(QObject):
                 try:
                     bus.emit("notification_popup", {
                         "id": 999901,
-                        "app_name": "Artan Linux",
+                        "app_name": "ArtanOS",
                         "icon": "refresh",
                         "summary": _("Restore Successful!"),
                         "body": _("{n} items restored", n=restored) if restored > 1 else _("1 item restored"),

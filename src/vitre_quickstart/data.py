@@ -477,7 +477,7 @@ def get_faqs() -> List[Dict[str, Any]]:
     """Frequently Asked Questions and troubleshooting solutions."""
     return [
         {
-            "q": _("How do I install new applications and software on Artan Linux?"),
+            "q": _("How do I install new applications and software on ArtanOS?"),
             "a": _(
                 "You have three simple options:\n"
                 "1. **Vitre Store**: Open the Store app, browse categories, and click 'Install'.\n"
@@ -489,14 +489,14 @@ def get_faqs() -> List[Dict[str, Any]]:
         {
             "q": _("How do I configure hardware graphics drivers (NVIDIA / AMD / Intel)?"),
             "a": _(
-                "Artan Linux includes the native **Vitre Drivers** tool. Open it from the Launcher or Settings. "
+                "ArtanOS includes the native **Vitre Drivers** tool. Open it from the Launcher or Settings. "
                 "It automatically identifies your GPU hardware and recommends the optimal proprietary NVIDIA driver "
                 "or open-source Mesa drivers with one-click installation."
             ),
             "cmd": "vitre-drivers",
         },
         {
-            "q": _("How do I update my entire Artan Linux system to the latest versions?"),
+            "q": _("How do I update my entire ArtanOS system to the latest versions?"),
             "a": _(
                 "You can check for updates in Vitre Settings -> Updates, or run the standard Debian command "
                 "in Vitre Terminal: `sudo apt update && sudo apt full-upgrade -y`."
@@ -527,7 +527,7 @@ def get_diagnostic_commands() -> List[Dict[str, str]]:
     """Helpful terminal commands for diagnosis."""
     return [
         {"title": _("System Information & Kernel"), "cmd": "uname -a"},
-        {"title": _("Artan OS Neofetch Banner"), "cmd": "artanfetch"},
+        {"title": _("ArtanOS Neofetch Banner"), "cmd": "artanfetch"},
         {"title": _("Memory & RAM Usage"), "cmd": "free -h"},
         {"title": _("Disk Storage Usage"), "cmd": "df -h -x tmpfs -x devtmpfs"},
         {"title": _("Network IP & Interfaces"), "cmd": "ip -brief address"},

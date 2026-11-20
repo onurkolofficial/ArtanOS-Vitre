@@ -670,7 +670,7 @@ class VitrePhotosWindow(FrostedGlassMixin, QMainWindow):
     """Standalone window housing the custom titlebar and PhotosContentWidget."""
     def __init__(self, initial_path: Optional[Path] = None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(_("Photos") + " - Artan Linux")
+        self.setWindowTitle(_("Photos") + " - ArtanOS")
         self.setMinimumSize(850, 560)
         self.resize(1120, 720)
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
@@ -737,10 +737,10 @@ class VitrePhotosWindow(FrostedGlassMixin, QMainWindow):
         self.titlebar.title_lbl.setText(app_title)
         if file_name:
             self.titlebar.file_lbl.setText(f"—  {file_name}")
-            self.setWindowTitle(f"{file_name} - {app_title} - Artan Linux")
+            self.setWindowTitle(f"{file_name} - {app_title} - ArtanOS")
         else:
             self.titlebar.file_lbl.setText("")
-            self.setWindowTitle(f"{app_title} - Artan Linux")
+            self.setWindowTitle(f"{app_title} - ArtanOS")
 
     # Delegate pass-through properties & methods for backward compatibility
     @property
@@ -812,7 +812,7 @@ class VitrePhotosWindow(FrostedGlassMixin, QMainWindow):
         self.content_widget.toggle_edit_sidebar()
 
     def retranslate_ui(self):
-        self.setWindowTitle(_("Photos") + " - Artan Linux")
+        self.setWindowTitle(_("Photos") + " - ArtanOS")
         self.titlebar.title_lbl.setText(_("Photos"))
         self.content_widget.retranslate_ui()
 

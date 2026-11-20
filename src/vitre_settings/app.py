@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Settings - Application Lifecycle Framework (SettingsApp)
-Native Artan Linux Control Center & Settings Application powered by VitreApplication.
+Native ArtanOS Control Center & Settings Application powered by VitreApplication.
 """
 
 import sys
@@ -28,7 +28,7 @@ def print_cli_summary():
     from src.vitre_shell.services.network import network_service
 
     print("=" * 60)
-    print("  Artan Linux Kontrol Merkezi & Sistem Ayarları")
+    print("  ArtanOS Kontrol Merkezi & Sistem Ayarları")
     print("=" * 60)
     stats = system_info_service.get_stats()
     print(f"İşletim Sistemi : {stats['os_name']}")

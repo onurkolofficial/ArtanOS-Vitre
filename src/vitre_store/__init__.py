@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Store (vitre-store) - Package Exports
-Adheres to Vitre UI & Artan OS Application Architecture.
+Adheres to Vitre UI & ArtanOS Application Architecture.
 """
 
 from src.vitre_store.core.models import (

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Drivers (vitre-drivers) - Driver Manager Package
-Artan OS Vitre UI Native Application
+ArtanOS Vitre UI Native Application
 """
 
 __version__ = "1.0.0.202611"

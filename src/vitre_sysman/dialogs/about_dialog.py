@@ -25,7 +25,7 @@ from src.vitre_sysman.core.constants import APP_ID, APP_VERSION
 
 class SysmanAboutDialog(VitreDialog):
     """
-    Standard native About dialog for Artan Linux System Manager.
+    Standard native About dialog for ArtanOS System Manager.
     Displays app branding, version info, developer attribution, and host platform summary.
     """
 
@@ -90,7 +90,7 @@ class SysmanAboutDialog(VitreDialog):
             row.addWidget(r_lbl)
             specs_l.addLayout(row)
 
-        _add_spec_row(_("Operating System:"), "Artan Linux (Vitre DE)")
+        _add_spec_row(_("Operating System:"), "ArtanOS (Vitre DE)")
         _add_spec_row(_("Compositor:"), "Arvit Wayland Compositor (wlroots 0.18)")
         _add_spec_row(_("CPU Architecture:"), platform.machine())
         _add_spec_row(_("Logical Cores:"), str(os.cpu_count() or 4))

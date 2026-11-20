@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Mail (vitre-mail) - Standalone Entry Point & Application
-Modern native email client adhering to Vitre UI & Artan OS Application Architecture.
+Modern native email client adhering to Vitre UI & ArtanOS Application Architecture.
 """
 
 import sys

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Vitre Camera (vitre-camera) - Modern System Camera Suite for Artan Linux (Vitre DE).
+Vitre Camera (vitre-camera) - Modern System Camera Suite for ArtanOS (Vitre DE).
 Provides photo shooting, video recording, multi-device camera selection (USB, wireless, integrated),
 timer countdown, grid overlays, and full system integration.
 """

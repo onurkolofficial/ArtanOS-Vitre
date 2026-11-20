@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Screen Recorder - Fixed Top-Center Horizontal Floating Panel
-Native Artan OS application powered by Vitre UI.
+Native ArtanOS application powered by Vitre UI.
 """
 
 from src.vitre_screcorder.core.constants import (

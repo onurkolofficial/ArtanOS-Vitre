@@ -1,5 +1,5 @@
 #!/bin/sh
-# Artan Linux Neofetch / Artanfetch Launcher
+# ArtanOS Neofetch / Artanfetch Launcher
 if [ -d "/usr/lib/artan" ]; then
     export PYTHONPATH="/usr/lib/artan:$PYTHONPATH"
     exec python3 /usr/lib/artan/src/vitre_shell/services/neofetch.py "$@"

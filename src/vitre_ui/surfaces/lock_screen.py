@@ -54,7 +54,7 @@ try:
 except Exception:
     class _DummyAuth:
         def get_system_users(self):
-            return [{"username": "artan", "display_name": "Artan Linux User", "avatar": None}]
+            return [{"username": "artan", "display_name": "ArtanOS User", "avatar": None}]
         def authenticate(self, username, password):
             return bool(password)
     auth_service = _DummyAuth()
@@ -227,7 +227,7 @@ class VitreLoginCard(QFrame, VitreElementMixin):
         layout.addWidget(self.avatar, alignment=Qt.AlignCenter)
 
         # 2. Display Name
-        self.lbl_name = QLabel(_("Artan Linux User"), self)
+        self.lbl_name = QLabel(_("ArtanOS User"), self)
         self.lbl_name.setStyleSheet("color: #ffffff; font-size: 19px; font-weight: 700; background: transparent;")
         self.lbl_name.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_name)
@@ -366,8 +366,8 @@ class VitreLoginCard(QFrame, VitreElementMixin):
         if self.users and 0 <= self.current_user_idx < len(self.users):
             u = self.users[self.current_user_idx]
             d_name = u.get("display_name")
-            if not d_name or d_name in ("Artan Linux User", "Artan Linux Kullanıcısı", "Artan Linux Benutzer", "Utilisateur Artan Linux"):
-                self.lbl_name.setText(_("Artan Linux User"))
+            if not d_name or d_name in ("ArtanOS User", "ArtanOS Kullanıcısı", "ArtanOS Benutzer", "Utilisateur ArtanOS"):
+                self.lbl_name.setText(_("ArtanOS User"))
             else:
                 self.lbl_name.setText(d_name)
 
@@ -375,7 +375,7 @@ class VitreLoginCard(QFrame, VitreElementMixin):
         """Loads system users into card."""
         self.users = auth_service.get_system_users()
         if not self.users:
-            self.users = [{"username": "artan", "display_name": _("Artan Linux User"), "avatar": None}]
+            self.users = [{"username": "artan", "display_name": _("ArtanOS User"), "avatar": None}]
         self.current_user_idx = 0
         self._update_user_view()
 
@@ -383,7 +383,7 @@ class VitreLoginCard(QFrame, VitreElementMixin):
     def current_user(self) -> Dict[str, Any]:
         if self.users and 0 <= self.current_user_idx < len(self.users):
             return self.users[self.current_user_idx]
-        return {"username": "artan", "display_name": _("Artan Linux User"), "avatar": None}
+        return {"username": "artan", "display_name": _("ArtanOS User"), "avatar": None}
 
     def select_user(self, idx: int):
         """Selects user by index and refreshes card."""
@@ -535,7 +535,7 @@ class VitreLockScreen(VitreBackdropOverlay):
         self.logo_icon = VitreLogo(size=22, parent=brand_box)
         brand_layout.addWidget(self.logo_icon, 0, Qt.AlignVCenter)
 
-        self.lbl_logo = QLabel("Artan Linux", brand_box)
+        self.lbl_logo = QLabel("ArtanOS", brand_box)
         self.lbl_logo.setStyleSheet("color: #ffffff; font-size: 16px; font-weight: 800; background: transparent;")
         brand_layout.addWidget(self.lbl_logo, 0, Qt.AlignVCenter)
 

@@ -58,7 +58,7 @@ class SurfacesView(QWidget):
         title_a.setStyleSheet("color: #ffffff; font-size: 15px; font-weight: 700;")
         layout_a.addWidget(title_a)
 
-        desc_a = QLabel("Artan OS Vitre Masaüstü, doğrudan GPU üzerinde donanım hızlandırmalı Wayland protokolüyle çalışır.", self)
+        desc_a = QLabel("ArtanOS Vitre Masaüstü, doğrudan GPU üzerinde donanım hızlandırmalı Wayland protokolüyle çalışır.", self)
         desc_a.setWordWrap(True)
         desc_a.setStyleSheet("color: #94a3b8; font-size: 12px;")
         layout_a.addWidget(desc_a)

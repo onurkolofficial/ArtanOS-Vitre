@@ -148,7 +148,7 @@ class DialogsView(QWidget):
     def _show_info_alert(self):
         VitreAlert.show_alert(
             self,
-            title="Artan OS Bilgi",
+            title="ArtanOS Bilgi",
             message="Vitre Desktop uygulama mimarisi başarıyla başlatıldı ve tüm bileşenler hazır.",
             alert_type=VitreAlert.ALERT_INFO
         )

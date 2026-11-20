@@ -9,18 +9,19 @@ import logging
 import os
 from typing import List, Dict, Any, Optional
 from ..core.event_bus import bus
+from ..core.config import config
 
-logger = logging.getLogger("Artan Linux.Audio")
+logger = logging.getLogger("ArtanOS.Audio")
 
 
 class AudioService:
     def __init__(self):
-        self._volume = 65
-        self._muted = False
-        self._input_volume = 75
-        self._input_muted = False
-        self._sink_name = "Hoparlör (Realtek HD Audio)"
-        self._source_name = "Dahili Mikrofon (Array)"
+        self._volume = int(config.get("audio.volume", 65))
+        self._muted = bool(config.get("audio.muted", False))
+        self._input_volume = int(config.get("audio.inputVolume", 75))
+        self._input_muted = bool(config.get("audio.inputMuted", False))
+        self._sink_name = "System Audio Output"
+        self._source_name = "System Microphone"
         self._sinks: List[Dict[str, Any]] = []
         self._sources: List[Dict[str, Any]] = []
         self._has_wpctl = shutil.which("wpctl") is not None
@@ -29,6 +30,38 @@ class AudioService:
         # If in WSLg or PulseServer is active, default to pactl instead of failing wpctl
         self._wpctl_active = self._has_wpctl and not bool(os.environ.get("PULSE_SERVER"))
         self.refresh()
+        try:
+            config.subscribe(self._on_config_changed)
+        except Exception:
+            pass
+
+    def _on_config_changed(self, key_path: str, value) -> None:
+        if key_path == "audio.volume":
+            try:
+                v = max(0, min(150, int(value)))
+            except Exception:
+                return
+            if v != self._volume:
+                self._volume = v
+                bus.emit("audio_changed", {"volume": self._volume, "muted": self._muted})
+        elif key_path == "audio.muted":
+            m = bool(value)
+            if m != self._muted:
+                self._muted = m
+                bus.emit("audio_changed", {"volume": self._volume, "muted": self._muted})
+        elif key_path == "audio.inputVolume":
+            try:
+                iv = max(0, min(100, int(value)))
+            except Exception:
+                return
+            if iv != self._input_volume:
+                self._input_volume = iv
+                bus.emit("audio_changed", {"input_volume": self._input_volume, "input_muted": self._input_muted})
+        elif key_path == "audio.inputMuted":
+            im = bool(value)
+            if im != self._input_muted:
+                self._input_muted = im
+                bus.emit("audio_changed", {"input_volume": self._input_volume, "input_muted": self._input_muted})
 
     @property
     def volume(self) -> int:
@@ -62,7 +95,7 @@ class AudioService:
         elif self._has_pamixer:
             engine = "PulseAudio (pamixer)"
         else:
-            engine = "Artan Linux Audio Subsystem"
+            engine = "ArtanOS Audio Subsystem"
         return {
             "engine": engine,
             "has_wpctl": self._has_wpctl,
@@ -183,6 +216,10 @@ class AudioService:
             except Exception as e:
                 logger.debug(f"Failed to set volume via pactl: {e}")
 
+        try:
+            config.set("audio.volume", self._volume)
+        except Exception:
+            pass
         bus.emit("audio_changed", {"volume": self._volume, "muted": self._muted})
         if show_osd:
             bus.emit("osd_show", {"type": "volume", "value": self._volume, "muted": self._muted})
@@ -205,6 +242,10 @@ class AudioService:
             except Exception as e:
                 logger.debug(f"Failed to toggle mute via pactl: {e}")
 
+        try:
+            config.set("audio.muted", self._muted)
+        except Exception:
+            pass
         bus.emit("audio_changed", {"volume": self._volume, "muted": self._muted})
         if show_osd:
             bus.emit("osd_show", {"type": "volume", "value": self._volume, "muted": self._muted})
@@ -238,10 +279,68 @@ class AudioService:
                 logger.debug(f"Failed to toggle input mute via pactl: {e}")
         bus.emit("audio_changed", {"input_volume": self._input_volume, "input_muted": self._input_muted})
 
+    def _parse_wpctl_section(self, section_header: str) -> List[Dict[str, Any]]:
+        """Parses a section ('Sinks:', 'Sources:', or 'Streams:') from `wpctl status`."""
+        items: List[Dict[str, Any]] = []
+        if not self._has_wpctl:
+            return items
+        try:
+            import re
+            out = subprocess.check_output(
+                ["wpctl", "status"], stderr=subprocess.DEVNULL, text=True, timeout=1.5
+            )
+            in_audio = False
+            in_sec = False
+            for raw in out.splitlines():
+                line = raw.strip()
+                if line.startswith("Audio"):
+                    in_audio = True
+                    continue
+                if in_audio and line.startswith("Video"):
+                    break
+                if not in_audio:
+                    continue
+                cleaned = line.lstrip("├─└│ ").strip()
+                if cleaned.startswith(section_header):
+                    in_sec = True
+                    continue
+                if in_sec:
+                    if not cleaned or cleaned.endswith(":"):
+                        break
+                    is_def = cleaned.startswith("*")
+                    if is_def:
+                        cleaned = cleaned[1:].strip()
+                    m = re.match(r"^(\d+)\.\s+(.+?)(?:\s+\[vol:\s*([0-9.]+)(?:\s+MUTED)?\])?$", cleaned)
+                    if m:
+                        item_id, label, vol_s = m.group(1), m.group(2).strip(), m.group(3)
+                        vol_pct = int(float(vol_s) * 100) if vol_s else self._volume
+                        items.append({
+                            "id": item_id,
+                            "name": label,
+                            "label": label,
+                            "default": is_def,
+                            "volume": vol_pct,
+                        })
+        except Exception as e:
+            logger.debug(f"wpctl status parse error ({section_header}): {e}")
+        return items
+
     def get_sinks(self) -> List[Dict[str, Any]]:
-        """Returns list of all available audio output devices."""
+        """Returns list of real available audio output devices."""
         sinks = []
-        if self._has_pactl:
+        for entry in self._parse_wpctl_section("Sinks:"):
+            s_name = entry["label"]
+            icon_name = "volume_high"
+            if "hdmi" in s_name.lower():
+                icon_name = "display"
+            elif "bluez" in s_name.lower() or "headphone" in s_name.lower() or "headset" in s_name.lower():
+                icon_name = "headphones"
+            entry["icon"] = icon_name
+            if entry.get("default"):
+                self._sink_name = s_name
+            sinks.append(entry)
+
+        if not sinks and self._has_pactl:
             try:
                 out = subprocess.check_output(["pactl", "list", "sinks", "short"], stderr=subprocess.DEVNULL, text=True, timeout=1.5)
                 for line in out.splitlines():
@@ -259,21 +358,54 @@ class AudioService:
 
         if not sinks:
             sinks = [
-                {"id": "speakers", "name": "speakers", "label": "Hoparlör (Realtek ALC294 HD Audio)", "label_key": "Speakers (Realtek ALC294 HD Audio)", "icon": "volume_high", "default": True},
-                {"id": "headphones", "name": "headphones", "label": "Kulaklık (Bluetooth / Analog)", "label_key": "Headphones (Bluetooth / Analog)", "icon": "headphones", "default": False},
-                {"id": "hdmi", "name": "hdmi", "label": "HDMI / DisplayPort Audio", "icon": "display", "default": False},
+                {"id": "@DEFAULT_AUDIO_SINK@", "name": "default_sink", "label": self._sink_name, "icon": "volume_high", "default": True},
             ]
         self._sinks = sinks
         return sinks
 
     def get_sources(self) -> List[Dict[str, Any]]:
-        """Returns list of all available audio input devices (microphones)."""
-        sources = [
-            {"id": "mic-internal", "name": "mic-internal", "label": "Dahili Mikrofon Dizisi (Realtek Audio)", "label_key": "Built-in Microphone Array (Realtek Audio)", "icon": "mic", "default": True},
-            {"id": "mic-headset", "name": "mic-headset", "label": "Kulaklık Mikrofonu", "label_key": "Headset Microphone", "icon": "headphones", "default": False},
-        ]
+        """Returns list of real available audio input devices (microphones)."""
+        sources = []
+        for entry in self._parse_wpctl_section("Sources:"):
+            s_name = entry["label"]
+            icon_name = "headphones" if ("headset" in s_name.lower() or "bluez" in s_name.lower()) else "mic"
+            entry["icon"] = icon_name
+            if entry.get("default"):
+                self._source_name = s_name
+            sources.append(entry)
+
+        if not sources and self._has_pactl:
+            try:
+                out = subprocess.check_output(["pactl", "list", "sources", "short"], stderr=subprocess.DEVNULL, text=True, timeout=1.5)
+                for line in out.splitlines():
+                    p = line.split()
+                    if len(p) >= 2 and ".monitor" not in p[1]:
+                        s_id, s_name = p[0], p[1]
+                        sources.append({"id": s_id, "name": s_name, "label": s_name, "icon": "mic", "default": False})
+            except Exception:
+                pass
+
+        if not sources:
+            sources = [
+                {"id": "@DEFAULT_AUDIO_SOURCE@", "name": "default_source", "label": self._source_name, "icon": "mic", "default": True},
+            ]
         self._sources = sources
         return sources
+
+    def get_app_streams(self) -> List[Dict[str, Any]]:
+        """Returns active application audio streams from PipeWire/PulseAudio without demo entries."""
+        streams: List[Dict[str, Any]] = []
+        for entry in self._parse_wpctl_section("Streams:"):
+            streams.append({
+                "kind": entry["id"],
+                "id": entry["id"],
+                "name": entry["label"],
+                "comment": "PipeWire Audio Stream",
+                "icon": "volume_high",
+                "has_badge": True,
+                "volume": entry.get("volume", self._volume),
+            })
+        return streams
 
     def set_default_sink(self, sink_id: str) -> bool:
         if self._wpctl_active:

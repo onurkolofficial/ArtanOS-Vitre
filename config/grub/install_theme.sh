@@ -1,5 +1,5 @@
 #!/bin/bash
-# Artan Linux GRUB Theme Installer Script
+# ArtanOS GRUB Theme Installer Script
 set -e
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -7,7 +7,7 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-echo "[+] Installing Artan Linux GRUB theme..."
+echo "[+] Installing ArtanOS GRUB theme..."
 THEME_DIR="/boot/grub/themes/artan"
 mkdir -p "$THEME_DIR"
 cp -r "$(dirname "$0")/themes/artan"/* "$THEME_DIR/"
@@ -23,4 +23,4 @@ elif command -v grub-mkconfig >/dev/null 2>&1; then
     grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
-echo "[OK] Artan Linux GRUB theme installed successfully!"
+echo "[OK] ArtanOS GRUB theme installed successfully!"

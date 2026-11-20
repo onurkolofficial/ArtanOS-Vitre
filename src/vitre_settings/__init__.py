@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Artan Linux Control Center & Settings Application Package (Native Qt6 / PySide6)
+ArtanOS Control Center & Settings Application Package (Native Qt6 / PySide6)
 Powered by standard Vitre UI architecture, hardware-accelerated frosted glass surfaces,
 dynamic ID querying, and fluent reactive components.
 """
