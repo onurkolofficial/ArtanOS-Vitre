@@ -387,41 +387,41 @@ class Desktop(QWidget):
                 (f"Meta+{ws_i + 1}", lambda idx=ws_i: self.set_workspace(idx)),
                 (f"Meta+Shift+{ws_i + 1}", lambda _=False, idx=ws_i: self._move_active_window_to_workspace(idx)),
             ):
-                sc = QShortcut(QKeySequence(seq), self, slot)
+                sc = QShortcut(QKeySequence(seq), self, slot, Qt.ApplicationShortcut)
                 self._workspace_shortcuts.append(sc)
-        QShortcut(QKeySequence("Ctrl+Alt+Left"), self, self._prev_workspace)
-        QShortcut(QKeySequence("Ctrl+Alt+Right"), self, self._next_workspace)
-        QShortcut(QKeySequence("Ctrl+Alt+Shift+Left"), self, self._move_active_window_to_prev_workspace)
-        QShortcut(QKeySequence("Ctrl+Alt+Shift+Right"), self, self._move_active_window_to_next_workspace)
+        QShortcut(QKeySequence("Ctrl+Alt+Left"), self, self._prev_workspace, Qt.ApplicationShortcut)
+        QShortcut(QKeySequence("Ctrl+Alt+Right"), self, self._next_workspace, Qt.ApplicationShortcut)
+        QShortcut(QKeySequence("Ctrl+Alt+Shift+Left"), self, self._move_active_window_to_prev_workspace, Qt.ApplicationShortcut)
+        QShortcut(QKeySequence("Ctrl+Alt+Shift+Right"), self, self._move_active_window_to_next_workspace, Qt.ApplicationShortcut)
 
         # 6b. Window management & utility shortcuts (Alt+F4, Ctrl+Q, Meta+D, PrintScreen)
-        QShortcut(QKeySequence("Alt+F4"), self, self._close_active_window)
-        QShortcut(QKeySequence("Ctrl+Q"), self, self._close_active_window)
-        QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop)
+        QShortcut(QKeySequence("Alt+F4"), self, self._close_active_window, Qt.ApplicationShortcut)
+        QShortcut(QKeySequence("Ctrl+Q"), self, self._close_active_window, Qt.ApplicationShortcut)
+        QShortcut(QKeySequence("Meta+D"), self, self._toggle_show_desktop, Qt.ApplicationShortcut)
         def _take_screenshot():
             self.bridge.play_sound("notification")
             self.bridge.launch_app("vitre-screcorder --mode screenshot")
-        QShortcut(QKeySequence("Print"), self, _take_screenshot)
-        QShortcut(QKeySequence("Shift+Print"), self, lambda: self.bridge.launch_app("vitre-screcorder --area"))
-        QShortcut(QKeySequence("Ctrl+Print"), self, lambda: self.bridge.launch_app("vitre-screcorder --mode record"))
+        QShortcut(QKeySequence("Print"), self, _take_screenshot, Qt.ApplicationShortcut)
+        QShortcut(QKeySequence("Shift+Print"), self, lambda: self.bridge.launch_app("vitre-screcorder --area"), Qt.ApplicationShortcut)
+        QShortcut(QKeySequence("Ctrl+Print"), self, lambda: self.bridge.launch_app("vitre-screcorder --mode record"), Qt.ApplicationShortcut)
         self.shortcut_f5 = QShortcut(QKeySequence(Qt.Key.Key_F5), self)
-        self.shortcut_f5.setContext(Qt.ShortcutContext.WindowShortcut)
+        self.shortcut_f5.setContext(Qt.ApplicationShortcut)
         self.shortcut_f5.activated.connect(self._refresh_desktop)
 
         # 6c. Klavye ses/parlaklık kısayolları — sadece klavyede OSD gösterilir
         for seq in ("VolumeUp", "VolumeDown", "VolumeMute", "MonBrightnessUp", "MonBrightnessDown", "BrightnessUp", "BrightnessDown"):
             try:
-                QShortcut(QKeySequence(seq), self, getattr(self, f"_on_{seq.lower()}", lambda: None))
+                QShortcut(QKeySequence(seq), self, getattr(self, f"_on_{seq.lower()}", lambda: None), Qt.ApplicationShortcut)
             except Exception:
                 pass
         # Fallback: Qt.Key_* ile de dene
         try:
             from PySide6.QtCore import Qt as _Qt
-            QShortcut(QKeySequence(_Qt.Key_VolumeUp), self, self._on_volumeup)
-            QShortcut(QKeySequence(_Qt.Key_VolumeDown), self, self._on_volumedown)
-            QShortcut(QKeySequence(_Qt.Key_VolumeMute), self, self._on_volumemute)
-            QShortcut(QKeySequence(_Qt.Key_MonBrightnessUp), self, self._on_monbrightnessup)
-            QShortcut(QKeySequence(_Qt.Key_MonBrightnessDown), self, self._on_monbrightnessdown)
+            QShortcut(QKeySequence(_Qt.Key_VolumeUp), self, self._on_volumeup, Qt.ApplicationShortcut)
+            QShortcut(QKeySequence(_Qt.Key_VolumeDown), self, self._on_volumedown, Qt.ApplicationShortcut)
+            QShortcut(QKeySequence(_Qt.Key_VolumeMute), self, self._on_volumemute, Qt.ApplicationShortcut)
+            QShortcut(QKeySequence(_Qt.Key_MonBrightnessUp), self, self._on_monbrightnessup, Qt.ApplicationShortcut)
+            QShortcut(QKeySequence(_Qt.Key_MonBrightnessDown), self, self._on_monbrightnessdown, Qt.ApplicationShortcut)
         except Exception:
             pass
 

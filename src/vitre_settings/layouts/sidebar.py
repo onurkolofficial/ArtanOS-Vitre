@@ -46,7 +46,8 @@ class SettingsNavItem(VitreButton):
 
         self.setFixedHeight(38)
         self.setCursor(Qt.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.setMaximumWidth(235)
         self.set_radius(8.0)
         self._update_icon()
 
@@ -158,7 +159,7 @@ class SettingsSidebar(QFrame, VitreElementMixin):
 
         self.container = QWidget(self.scroll_area)
         self.container.setStyleSheet("background: transparent;")
-        self.container_layout = VitreLayout.vertical(self.container, spacing=3, margins=(0, 6, 4, 12))
+        self.container_layout = VitreLayout.vertical(self.container, spacing=3, margins=(0, 6, 12, 12))
 
         # Build items from NAV_STRUCTURE
         for item_type, key, icon, title in NAV_STRUCTURE:

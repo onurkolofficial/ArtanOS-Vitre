@@ -1,51 +1,57 @@
 /*
  * deco.c — XDG Server-Side Decorations (SSD) for Vitre Desktop.
  *
- * Provides Vitre-styled acrylic frosted-glass titlebars, window title typography
- * (rendered with Cairo & Pango), and control buttons (—, □, ✕) for external
- * applications (Qt, Foot, GTK, Electron, etc.) that negotiate or need server-side decorations.
+ * Provides Vitre-styled frosted-glass titlebars (matching VitreHeaderBar and
+ * VitreWindowControls), Cairo/Pango anti-aliased vector window controls,
+ * rounded top corners, active cyan focus framing, and proper CSD/SSD
+ * negotiation so CSD-native apps keep their own titlebars.
  */
 #include "arvit.h"
 #include <cairo/cairo.h>
 #include <pango/pangocairo.h>
 #include <wlr/interfaces/wlr_buffer.h>
 #include <drm_fourcc.h>
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+#define SSD_CORNER_R   12.0
+#define SSD_BTN_SIZE   28
+#define SSD_BTN_GAP    6
+#define SSD_BTN_RIGHT  8
+#define SSD_BTN_RADIUS 6.0
 
 /* Global compositor theme mode: dark by default */
 static bool arvit_is_dark_theme = true;
 
 /* ------------------------------------------------------------------ */
-/* Color Palettes: Vitre Acrylic Frosted Glass (Dark & Light)          */
+/* Color Palettes: Vitre UI (Dark & Light)                            */
 /* ------------------------------------------------------------------ */
 
-/* Dark Mode Palette */
-static const float ssd_dark_bg_active[4]       = { 0.075f, 0.086f, 0.133f, 0.88f };
-static const float ssd_dark_bg_inactive[4]     = { 0.059f, 0.070f, 0.106f, 0.72f };
-static const float ssd_dark_top_glow[4]        = { 1.000f, 1.000f, 1.000f, 0.15f };
-static const float ssd_dark_bot_line[4]        = { 1.000f, 1.000f, 1.000f, 0.08f };
-static const float ssd_dark_frame_border[4]    = { 1.000f, 1.000f, 1.000f, 0.08f };
-static const float ssd_dark_border_active[4]   = { 0.231f, 0.510f, 0.965f, 0.85f }; /* Vitre Cyan Active Focus */
-static const float ssd_dark_border_inactive[4] = { 1.000f, 1.000f, 1.000f, 0.08f }; /* Vitre Subtle Inactive */
-static const float ssd_dark_dot_color[4]       = { 0.231f, 0.510f, 0.965f, 0.90f }; /* Vitre Blue */
-static const float ssd_dark_icon_color[4]      = { 0.950f, 0.960f, 0.980f, 0.85f };
-static const float ssd_dark_btn_hover[4]       = { 1.000f, 1.000f, 1.000f, 0.12f };
-static const float ssd_dark_close_hover[4]     = { 0.937f, 0.267f, 0.267f, 0.95f }; /* Vitre Red */
+static const float ssd_dark_border_active[4]    = { 0.220f, 0.741f, 0.973f, 1.00f }; /* #38bdf8 Vitre Cyan */
+static const float ssd_dark_border_inactive[4]  = { 1.000f, 1.000f, 1.000f, 0.24f };
+static const float ssd_light_border_active[4]   = { 0.145f, 0.388f, 0.922f, 1.00f }; /* #2563eb */
+static const float ssd_light_border_inactive[4] = { 0.000f, 0.000f, 0.000f, 0.20f };
 
-/* Light Mode Palette */
-static const float ssd_light_bg_active[4]       = { 0.941f, 0.945f, 0.961f, 0.92f };
-static const float ssd_light_bg_inactive[4]     = { 0.965f, 0.969f, 0.980f, 0.80f };
-static const float ssd_light_top_glow[4]        = { 0.000f, 0.000f, 0.000f, 0.06f };
-static const float ssd_light_bot_line[4]        = { 0.000f, 0.000f, 0.000f, 0.08f };
-static const float ssd_light_frame_border[4]    = { 0.000f, 0.000f, 0.000f, 0.10f };
-static const float ssd_light_border_active[4]   = { 0.145f, 0.388f, 0.922f, 0.85f };
-static const float ssd_light_border_inactive[4] = { 0.000f, 0.000f, 0.000f, 0.10f };
-static const float ssd_light_dot_color[4]       = { 0.145f, 0.388f, 0.922f, 0.95f };
-static const float ssd_light_icon_color[4]      = { 0.180f, 0.210f, 0.280f, 0.85f };
-static const float ssd_light_btn_hover[4]       = { 0.000f, 0.000f, 0.000f, 0.08f };
-static const float ssd_light_close_hover[4]     = { 0.937f, 0.267f, 0.267f, 0.95f };
+static bool str_contains_ci(const char *haystack, const char *needle) {
+	if (!haystack || !needle || !needle[0]) return false;
+	size_t nlen = strlen(needle);
+	for (const char *p = haystack; *p; p++) {
+		size_t i = 0;
+		while (i < nlen && p[i] && tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) {
+			i++;
+		}
+		if (i == nlen) return true;
+	}
+	return false;
+}
 
 /* ------------------------------------------------------------------ */
-/* Cairo / Pango Buffer Wrapper for Scene Graph Nodes                  */
+/* Cairo / Pango Buffer Wrapper for Scene Graph Nodes                 */
 /* ------------------------------------------------------------------ */
 
 struct arvit_cairo_buffer {
@@ -86,23 +92,172 @@ static const struct wlr_buffer_impl arvit_cairo_buffer_impl = {
 	.end_data_ptr_access = arvit_cairo_buffer_end_data_ptr_access,
 };
 
-static struct wlr_buffer *arvit_render_title_buffer(const char *title, int max_w, int h, bool is_dark) {
-	if (max_w < 10) max_w = 10;
-	if (h < 10) h = 10;
+static void cairo_rounded_rect(cairo_t *cr, double x, double y, double w, double h, double r) {
+	if (r <= 0.0) {
+		cairo_rectangle(cr, x, y, w, h);
+		return;
+	}
+	if (r > w * 0.5) r = w * 0.5;
+	if (r > h * 0.5) r = h * 0.5;
+	cairo_new_sub_path(cr);
+	cairo_arc(cr, x + w - r, y + r, r, -M_PI * 0.5, 0.0);
+	cairo_arc(cr, x + w - r, y + h - r, r, 0.0, M_PI * 0.5);
+	cairo_arc(cr, x + r, y + h - r, r, M_PI * 0.5, M_PI);
+	cairo_arc(cr, x + r, y + r, r, M_PI, M_PI * 1.5);
+	cairo_close_path(cr);
+}
+
+static void cairo_top_rounded_rect(cairo_t *cr, double x, double y, double w, double h, double r) {
+	if (r <= 0.0) {
+		cairo_rectangle(cr, x, y, w, h);
+		return;
+	}
+	if (r > w * 0.5) r = w * 0.5;
+	if (r > h) r = h;
+	cairo_new_sub_path(cr);
+	cairo_move_to(cr, x, y + h);
+	cairo_line_to(cr, x, y + r);
+	cairo_arc(cr, x + r, y + r, r, M_PI, M_PI * 1.5);
+	cairo_line_to(cr, x + w - r, y);
+	cairo_arc(cr, x + w - r, y + r, r, -M_PI * 0.5, 0.0);
+	cairo_line_to(cr, x + w, y + h);
+	cairo_close_path(cr);
+}
+
+static void draw_app_icon(cairo_t *cr, const char *app_id, const char *title,
+		double x, double y, double sz, bool is_dark) {
+	bool is_term = str_contains_ci(app_id, "foot") ||
+		str_contains_ci(app_id, "term") ||
+		str_contains_ci(app_id, "alacritty") ||
+		str_contains_ci(app_id, "kitty") ||
+		str_contains_ci(app_id, "konsole") ||
+		str_contains_ci(app_id, "wezterm") ||
+		str_contains_ci(title, "terminal");
+
+	cairo_save(cr);
+	cairo_rounded_rect(cr, x, y, sz, sz, 4.5);
+	if (is_term) {
+		cairo_set_source_rgba(cr, 0.09, 0.14, 0.24, 0.95);
+		cairo_fill_preserve(cr);
+		cairo_set_source_rgba(cr, 0.220, 0.741, 0.973, 0.90);
+		cairo_set_line_width(cr, 1.3);
+		cairo_stroke(cr);
+
+		/* Crisp >_ prompt */
+		cairo_set_source_rgba(cr, 0.220, 0.741, 0.973, 1.0);
+		cairo_set_line_width(cr, 1.6);
+		cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+		cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+		cairo_move_to(cr, x + 4.5, y + 5.5);
+		cairo_line_to(cr, x + 8.0, y + 9.0);
+		cairo_line_to(cr, x + 4.5, y + 12.5);
+		cairo_stroke(cr);
+
+		cairo_move_to(cr, x + 9.5, y + 12.5);
+		cairo_line_to(cr, x + 13.5, y + 12.5);
+		cairo_stroke(cr);
+	} else {
+		if (is_dark) {
+			cairo_set_source_rgba(cr, 0.220, 0.741, 0.973, 0.22);
+		} else {
+			cairo_set_source_rgba(cr, 0.145, 0.388, 0.922, 0.16);
+		}
+		cairo_fill_preserve(cr);
+		if (is_dark) {
+			cairo_set_source_rgba(cr, 0.220, 0.741, 0.973, 0.92);
+		} else {
+			cairo_set_source_rgba(cr, 0.145, 0.388, 0.922, 0.92);
+		}
+		cairo_set_line_width(cr, 1.3);
+		cairo_stroke(cr);
+
+		/* Inner app window glyph */
+		cairo_rounded_rect(cr, x + 4.5, y + 4.5, sz - 9.0, sz - 9.0, 2.0);
+		cairo_set_line_width(cr, 1.4);
+		cairo_stroke(cr);
+	}
+	cairo_restore(cr);
+}
+
+static void draw_control_button(cairo_t *cr, double bx, double by, double bsz,
+		enum arvit_ssd_hover kind, bool hovered, bool active, bool maximized, bool is_dark) {
+	cairo_save(cr);
+
+	/* Hover pill (matching VitreWindowControls 28x28, 6px radius) */
+	if (hovered) {
+		cairo_rounded_rect(cr, bx, by, bsz, bsz, SSD_BTN_RADIUS);
+		if (kind == ARVIT_SSD_HOVER_CLOSE) {
+			cairo_set_source_rgba(cr, 0.937, 0.267, 0.267, 0.90);
+		} else if (is_dark) {
+			cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.10);
+		} else {
+			cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.07);
+		}
+		cairo_fill(cr);
+	}
+
+	double cx = bx + bsz * 0.5;
+	double cy = by + bsz * 0.5;
+	double alpha = active ? 0.92 : 0.65;
+	if (hovered && kind == ARVIT_SSD_HOVER_CLOSE) {
+		cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 1.0);
+	} else if (is_dark) {
+		cairo_set_source_rgba(cr, 0.96, 0.97, 0.99, alpha);
+	} else {
+		cairo_set_source_rgba(cr, 0.15, 0.18, 0.25, alpha);
+	}
+
+	cairo_set_line_width(cr, 1.35);
+	cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+	cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
+
+	if (kind == ARVIT_SSD_HOVER_MIN) {
+		cairo_move_to(cr, cx - 5.0, cy + 0.5);
+		cairo_line_to(cr, cx + 5.0, cy + 0.5);
+		cairo_stroke(cr);
+	} else if (kind == ARVIT_SSD_HOVER_MAX) {
+		if (!maximized) {
+			cairo_rounded_rect(cr, cx - 4.5, cy - 4.5, 9.0, 9.0, 1.2);
+			cairo_stroke(cr);
+		} else {
+			/* Restore: two overlapping squares */
+			cairo_rounded_rect(cr, cx - 4.5, cy - 2.5, 7.0, 7.0, 1.0);
+			cairo_stroke(cr);
+			cairo_move_to(cr, cx - 2.0, cy - 4.5);
+			cairo_line_to(cr, cx + 4.5, cy - 4.5);
+			cairo_line_to(cr, cx + 4.5, cy + 2.0);
+			cairo_stroke(cr);
+		}
+	} else if (kind == ARVIT_SSD_HOVER_CLOSE) {
+		cairo_move_to(cr, cx - 4.5, cy - 4.5);
+		cairo_line_to(cr, cx + 4.5, cy + 4.5);
+		cairo_move_to(cr, cx + 4.5, cy - 4.5);
+		cairo_line_to(cr, cx - 4.5, cy + 4.5);
+		cairo_stroke(cr);
+	}
+
+	cairo_restore(cr);
+}
+
+static struct wlr_buffer *arvit_render_titlebar_buffer(int w, int h,
+		const char *title, const char *app_id,
+		bool active, bool maximized, bool is_dark, enum arvit_ssd_hover hover) {
+	if (w < 60) w = 60;
+	if (h < 20) h = 20;
 
 	struct arvit_cairo_buffer *buf = calloc(1, sizeof(*buf));
 	if (!buf) return NULL;
 
-	int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, max_w);
+	int stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, w);
 	buf->stride = (size_t)stride;
-	buf->data = calloc(1, stride * h);
+	buf->data = calloc(1, (size_t)stride * (size_t)h);
 	if (!buf->data) {
 		free(buf);
 		return NULL;
 	}
 
 	buf->surface = cairo_image_surface_create_for_data(
-		(unsigned char *)buf->data, CAIRO_FORMAT_ARGB32, max_w, h, stride);
+		(unsigned char *)buf->data, CAIRO_FORMAT_ARGB32, w, h, stride);
 	if (!buf->surface || cairo_surface_status(buf->surface) != CAIRO_STATUS_SUCCESS) {
 		if (buf->surface) cairo_surface_destroy(buf->surface);
 		free(buf->data);
@@ -110,7 +265,7 @@ static struct wlr_buffer *arvit_render_title_buffer(const char *title, int max_w
 		return NULL;
 	}
 
-	wlr_buffer_init(&buf->base, &arvit_cairo_buffer_impl, max_w, h);
+	wlr_buffer_init(&buf->base, &arvit_cairo_buffer_impl, w, h);
 
 	cairo_t *cr = cairo_create(buf->surface);
 	if (!cr) {
@@ -118,35 +273,130 @@ static struct wlr_buffer *arvit_render_title_buffer(const char *title, int max_w
 		return NULL;
 	}
 
+	/* Clear transparent corners */
 	cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
 	cairo_paint(cr);
 	cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-	PangoLayout *layout = pango_cairo_create_layout(cr);
-	const char *display_text = (title && title[0]) ? title : "Application";
-	pango_layout_set_text(layout, display_text, -1);
+	double radius = maximized ? 0.0 : SSD_CORNER_R;
+	double bw = maximized ? 0.0 : (active ? 2.0 : 1.0);
+	double inset = bw * 0.5;
 
-	PangoFontDescription *desc = pango_font_description_from_string("Inter, Ubuntu, Cantarell, Sans Semi-Bold 10");
-	pango_layout_set_font_description(layout, desc);
-	pango_font_description_free(desc);
-
-	pango_layout_set_width(layout, max_w * PANGO_SCALE);
-	pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
-
-	int text_w = 0, text_h = 0;
-	pango_layout_get_pixel_size(layout, &text_w, &text_h);
-
-	int y = (h - text_h) / 2;
-	cairo_move_to(cr, 0, y > 0 ? y : 0);
-
+	/* 1. Rounded header background */
+	cairo_top_rounded_rect(cr, inset, inset, (double)w - bw, (double)h - inset,
+		radius > inset ? radius - inset : 0.0);
 	if (is_dark) {
-		cairo_set_source_rgba(cr, 0.97f, 0.98f, 0.99f, 0.92f);
+		if (active) {
+			cairo_set_source_rgba(cr, 0.043, 0.059, 0.098, 0.90); /* #0b0f19 frosted dark */
+		} else {
+			cairo_set_source_rgba(cr, 0.043, 0.059, 0.098, 0.78);
+		}
 	} else {
-		cairo_set_source_rgba(cr, 0.06f, 0.09f, 0.16f, 0.92f);
+		if (active) {
+			cairo_set_source_rgba(cr, 0.973, 0.980, 0.988, 0.92);
+		} else {
+			cairo_set_source_rgba(cr, 0.973, 0.980, 0.988, 0.82);
+		}
+	}
+	cairo_fill(cr);
+
+	/* 2. Subtle bottom divider line under headerbar */
+	cairo_save(cr);
+	if (is_dark) {
+		cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.08);
+	} else {
+		cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.08);
+	}
+	cairo_set_line_width(cr, 1.0);
+	cairo_move_to(cr, bw, (double)h - 0.5);
+	cairo_line_to(cr, (double)w - bw, (double)h - 0.5);
+	cairo_stroke(cr);
+	cairo_restore(cr);
+
+	/* 3. Outer focus border along left, top-left arc, top, top-right arc, right */
+	if (bw > 0.0) {
+		double r = radius > inset ? radius - inset : 0.0;
+		cairo_new_sub_path(cr);
+		cairo_move_to(cr, inset, (double)h);
+		if (r > 0.0) {
+			cairo_line_to(cr, inset, inset + r);
+			cairo_arc(cr, inset + r, inset + r, r, M_PI, M_PI * 1.5);
+			cairo_line_to(cr, (double)w - inset - r, inset);
+			cairo_arc(cr, (double)w - inset - r, inset + r, r, -M_PI * 0.5, 0.0);
+			cairo_line_to(cr, (double)w - inset, (double)h);
+		} else {
+			cairo_line_to(cr, inset, inset);
+			cairo_line_to(cr, (double)w - inset, inset);
+			cairo_line_to(cr, (double)w - inset, (double)h);
+		}
+		if (active) {
+			if (is_dark) {
+				cairo_set_source_rgba(cr, 0.220, 0.741, 0.973, 1.0);
+			} else {
+				cairo_set_source_rgba(cr, 0.145, 0.388, 0.922, 1.0);
+			}
+		} else {
+			if (is_dark) {
+				cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 0.24);
+			} else {
+				cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.20);
+			}
+		}
+		cairo_set_line_width(cr, bw);
+		cairo_stroke(cr);
 	}
 
-	pango_cairo_show_layout(cr, layout);
-	g_object_unref(layout);
+	/* 4. Left App Icon (18x18 at x=12, y=(46-18)/2=14) */
+	draw_app_icon(cr, app_id, title, 12.0, ((double)h - 18.0) * 0.5, 18.0, is_dark);
+
+	/* 5. Title Typography (matching VitreHeaderBar 13px SemiBold) */
+	double title_x = 38.0;
+	double buttons_w = SSD_BTN_RIGHT + 3 * SSD_BTN_SIZE + 2 * SSD_BTN_GAP + 12;
+	int title_max_w = w - (int)title_x - (int)buttons_w;
+	if (title_max_w > 20) {
+		PangoLayout *layout = pango_cairo_create_layout(cr);
+		const char *display_text = (title && title[0]) ? title : ((app_id && app_id[0]) ? app_id : "Application");
+		pango_layout_set_text(layout, display_text, -1);
+
+		PangoFontDescription *desc = pango_font_description_from_string("Inter, Segoe UI, Ubuntu, Sans Semi-Bold 10");
+		pango_layout_set_font_description(layout, desc);
+		pango_font_description_free(desc);
+
+		pango_layout_set_width(layout, title_max_w * PANGO_SCALE);
+		pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+
+		int text_w = 0, text_h = 0;
+		pango_layout_get_pixel_size(layout, &text_w, &text_h);
+		int ty = (h - text_h) / 2;
+		cairo_move_to(cr, title_x, ty > 0 ? (double)ty : 0.0);
+
+		double t_alpha = active ? 0.96 : 0.70;
+		if (is_dark) {
+			cairo_set_source_rgba(cr, 0.97, 0.98, 1.0, t_alpha);
+		} else {
+			cairo_set_source_rgba(cr, 0.06, 0.09, 0.16, t_alpha);
+		}
+		pango_cairo_show_layout(cr, layout);
+		g_object_unref(layout);
+	}
+
+	/* 6. Right Window Controls (—, □, ✕) */
+	double by = ((double)h - (double)SSD_BTN_SIZE) * 0.5;
+	double close_x = (double)(w - SSD_BTN_RIGHT - SSD_BTN_SIZE);
+	double max_x   = close_x - (double)(SSD_BTN_GAP + SSD_BTN_SIZE);
+	double min_x   = max_x - (double)(SSD_BTN_GAP + SSD_BTN_SIZE);
+
+	if (min_x > title_x + 12.0) {
+		draw_control_button(cr, min_x, by, SSD_BTN_SIZE, ARVIT_SSD_HOVER_MIN,
+			hover == ARVIT_SSD_HOVER_MIN, active, maximized, is_dark);
+	}
+	if (max_x > title_x + 12.0) {
+		draw_control_button(cr, max_x, by, SSD_BTN_SIZE, ARVIT_SSD_HOVER_MAX,
+			hover == ARVIT_SSD_HOVER_MAX, active, maximized, is_dark);
+	}
+	draw_control_button(cr, close_x, by, SSD_BTN_SIZE, ARVIT_SSD_HOVER_CLOSE,
+		hover == ARVIT_SSD_HOVER_CLOSE, active, maximized, is_dark);
+
 	cairo_destroy(cr);
 	cairo_surface_flush(buf->surface);
 
@@ -159,6 +409,9 @@ static struct wlr_buffer *arvit_render_title_buffer(const char *title, int max_w
 
 bool view_wants_ssd(struct arvit_view *view) {
 	if (!view || view->type != ARVIT_VIEW_XDG || !view->xdg_toplevel) {
+		return false;
+	}
+	if (view->client_prefers_csd) {
 		return false;
 	}
 	if (view_is_desktop(view) || view->is_preview || view->is_system_dialog) {
@@ -184,6 +437,44 @@ bool view_wants_ssd(struct arvit_view *view) {
 	return true;
 }
 
+static void view_ssd_sync_borders(struct arvit_view *view) {
+	struct arvit_ssd *ssd = &view->ssd;
+	bool active = ssd->active;
+	bool maximized = view->maximized;
+	int w = ssd->width;
+	int h = ssd->height;
+	int bw = maximized ? 0 : (active ? 2 : 1);
+
+	const float *bc = arvit_is_dark_theme
+		? (active ? ssd_dark_border_active : ssd_dark_border_inactive)
+		: (active ? ssd_light_border_active : ssd_light_border_inactive);
+
+	if (ssd->left_border) {
+		wlr_scene_node_set_enabled(&ssd->left_border->node, bw > 0);
+		if (bw > 0) {
+			wlr_scene_rect_set_color(ssd->left_border, bc);
+			wlr_scene_rect_set_size(ssd->left_border, bw, h);
+			wlr_scene_node_set_position(&ssd->left_border->node, 0, ARVIT_SSD_TITLEBAR_H);
+		}
+	}
+	if (ssd->right_border) {
+		wlr_scene_node_set_enabled(&ssd->right_border->node, bw > 0);
+		if (bw > 0) {
+			wlr_scene_rect_set_color(ssd->right_border, bc);
+			wlr_scene_rect_set_size(ssd->right_border, bw, h);
+			wlr_scene_node_set_position(&ssd->right_border->node, w - bw, ARVIT_SSD_TITLEBAR_H);
+		}
+	}
+	if (ssd->bottom_border) {
+		wlr_scene_node_set_enabled(&ssd->bottom_border->node, bw > 0);
+		if (bw > 0) {
+			wlr_scene_rect_set_color(ssd->bottom_border, bc);
+			wlr_scene_rect_set_size(ssd->bottom_border, w, bw);
+			wlr_scene_node_set_position(&ssd->bottom_border->node, 0, ARVIT_SSD_TITLEBAR_H + h - bw);
+		}
+	}
+}
+
 void view_ssd_init(struct arvit_view *view) {
 	if (!view || !view->tree || view->ssd.enabled) {
 		return;
@@ -206,124 +497,15 @@ void view_ssd_init(struct arvit_view *view) {
 	int h = geo.height > 0 ? geo.height : 480;
 	ssd->width = w;
 	ssd->height = h;
+	ssd->active = (view->server && view->server->focused_view == view);
 
-	const float *bg_col = arvit_is_dark_theme ? ssd_dark_bg_active : ssd_light_bg_active;
-	const float *top_glow_col = arvit_is_dark_theme ? ssd_dark_top_glow : ssd_light_top_glow;
-	const float *bot_line_col = arvit_is_dark_theme ? ssd_dark_bot_line : ssd_light_bot_line;
-	const float *frame_col = arvit_is_dark_theme ? ssd_dark_frame_border : ssd_light_frame_border;
-	const float *dot_col = arvit_is_dark_theme ? ssd_dark_dot_color : ssd_light_dot_color;
-	const float *icon_col = arvit_is_dark_theme ? ssd_dark_icon_color : ssd_light_icon_color;
-	const float *btn_h = arvit_is_dark_theme ? ssd_dark_btn_hover : ssd_light_btn_hover;
-	const float *close_h = arvit_is_dark_theme ? ssd_dark_close_hover : ssd_light_close_hover;
+	const float *bc = arvit_is_dark_theme
+		? (ssd->active ? ssd_dark_border_active : ssd_dark_border_inactive)
+		: (ssd->active ? ssd_light_border_active : ssd_light_border_inactive);
 
-	/* 1. Frosted background */
-	ssd->bg = wlr_scene_rect_create(ssd->tree, w, ARVIT_SSD_TITLEBAR_H, bg_col);
-	if (ssd->bg) {
-		wlr_scene_node_set_position(&ssd->bg->node, 0, 0);
-	}
-
-	/* 2. Top glow */
-	ssd->top_border = wlr_scene_rect_create(ssd->tree, w, 1, top_glow_col);
-	if (ssd->top_border) {
-		wlr_scene_node_set_position(&ssd->top_border->node, 0, 0);
-	}
-
-	/* 3. Bottom divider */
-	ssd->bot_border = wlr_scene_rect_create(ssd->tree, w, 1, bot_line_col);
-	if (ssd->bot_border) {
-		wlr_scene_node_set_position(&ssd->bot_border->node, 0, ARVIT_SSD_TITLEBAR_H - 1);
-	}
-
-	/* 4. Frame borders (left, right, bottom) */
-	ssd->left_border = wlr_scene_rect_create(ssd->tree, 1, h + ARVIT_SSD_TITLEBAR_H, frame_col);
-	if (ssd->left_border) {
-		wlr_scene_node_set_position(&ssd->left_border->node, 0, 0);
-	}
-
-	ssd->right_border = wlr_scene_rect_create(ssd->tree, 1, h + ARVIT_SSD_TITLEBAR_H, frame_col);
-	if (ssd->right_border) {
-		wlr_scene_node_set_position(&ssd->right_border->node, w - 1, 0);
-	}
-
-	ssd->bottom_border = wlr_scene_rect_create(ssd->tree, w, 1, frame_col);
-	if (ssd->bottom_border) {
-		wlr_scene_node_set_position(&ssd->bottom_border->node, 0, h + ARVIT_SSD_TITLEBAR_H - 1);
-	}
-
-	/* 5. App Dot / Accent */
-	ssd->app_dot = wlr_scene_rect_create(ssd->tree, 8, 8, dot_col);
-	if (ssd->app_dot) {
-		wlr_scene_node_set_position(&ssd->app_dot->node, 14, 13);
-	}
-
-	/* 6. Window Title Buffer (Cairo/Pango typography) */
-	const char *title = NULL;
-	if (view->xdg_toplevel) {
-		title = view->xdg_toplevel->title ? view->xdg_toplevel->title : view->xdg_toplevel->app_id;
-	}
-	int title_max_w = w - 160;
-	if (title_max_w < 40) title_max_w = 40;
-	struct wlr_buffer *tbuf = arvit_render_title_buffer(title, title_max_w, ARVIT_SSD_TITLEBAR_H, arvit_is_dark_theme);
-	if (tbuf) {
-		ssd->title_buf = wlr_scene_buffer_create(ssd->tree, tbuf);
-		if (ssd->title_buf) {
-			wlr_scene_node_set_position(&ssd->title_buf->node, 30, 0);
-		}
-		wlr_buffer_drop(tbuf);
-	}
-
-	/* 7. Buttons */
-	/* Close Hover */
-	ssd->btn_close_hover = wlr_scene_rect_create(ssd->tree, 44, ARVIT_SSD_TITLEBAR_H, close_h);
-	if (ssd->btn_close_hover) {
-		wlr_scene_node_set_position(&ssd->btn_close_hover->node, w - 44, 0);
-		wlr_scene_node_set_enabled(&ssd->btn_close_hover->node, false);
-	}
-
-	/* Close Icon: ✕ formed by center and 4 corners */
-	int cx = w - 22, cy = 17;
-	ssd->btn_close_icons[0] = wlr_scene_rect_create(ssd->tree, 4, 4, icon_col);
-	if (ssd->btn_close_icons[0]) wlr_scene_node_set_position(&ssd->btn_close_icons[0]->node, cx - 2, cy - 2);
-	ssd->btn_close_icons[1] = wlr_scene_rect_create(ssd->tree, 2, 2, icon_col);
-	if (ssd->btn_close_icons[1]) wlr_scene_node_set_position(&ssd->btn_close_icons[1]->node, cx - 4, cy - 4);
-	ssd->btn_close_icons[2] = wlr_scene_rect_create(ssd->tree, 2, 2, icon_col);
-	if (ssd->btn_close_icons[2]) wlr_scene_node_set_position(&ssd->btn_close_icons[2]->node, cx + 2, cy - 4);
-	ssd->btn_close_icons[3] = wlr_scene_rect_create(ssd->tree, 2, 2, icon_col);
-	if (ssd->btn_close_icons[3]) wlr_scene_node_set_position(&ssd->btn_close_icons[3]->node, cx - 4, cy + 2);
-	ssd->btn_close_icons[4] = wlr_scene_rect_create(ssd->tree, 2, 2, icon_col);
-	if (ssd->btn_close_icons[4]) wlr_scene_node_set_position(&ssd->btn_close_icons[4]->node, cx + 2, cy + 2);
-
-	/* Maximize Hover */
-	ssd->btn_max_hover = wlr_scene_rect_create(ssd->tree, 38, ARVIT_SSD_TITLEBAR_H, btn_h);
-	if (ssd->btn_max_hover) {
-		wlr_scene_node_set_position(&ssd->btn_max_hover->node, w - 82, 0);
-		wlr_scene_node_set_enabled(&ssd->btn_max_hover->node, false);
-	}
-
-	/* Maximize Icon: □ 10x10 square with 2px borders */
-	int mx = w - 63, my = 17;
-	ssd->btn_max_icons[0] = wlr_scene_rect_create(ssd->tree, 10, 2, icon_col);
-	if (ssd->btn_max_icons[0]) wlr_scene_node_set_position(&ssd->btn_max_icons[0]->node, mx - 5, my - 5);
-	ssd->btn_max_icons[1] = wlr_scene_rect_create(ssd->tree, 10, 2, icon_col);
-	if (ssd->btn_max_icons[1]) wlr_scene_node_set_position(&ssd->btn_max_icons[1]->node, mx - 5, my + 3);
-	ssd->btn_max_icons[2] = wlr_scene_rect_create(ssd->tree, 2, 10, icon_col);
-	if (ssd->btn_max_icons[2]) wlr_scene_node_set_position(&ssd->btn_max_icons[2]->node, mx - 5, my - 5);
-	ssd->btn_max_icons[3] = wlr_scene_rect_create(ssd->tree, 2, 10, icon_col);
-	if (ssd->btn_max_icons[3]) wlr_scene_node_set_position(&ssd->btn_max_icons[3]->node, mx + 3, my - 5);
-
-	/* Minimize Hover */
-	ssd->btn_min_hover = wlr_scene_rect_create(ssd->tree, 38, ARVIT_SSD_TITLEBAR_H, btn_h);
-	if (ssd->btn_min_hover) {
-		wlr_scene_node_set_position(&ssd->btn_min_hover->node, w - 120, 0);
-		wlr_scene_node_set_enabled(&ssd->btn_min_hover->node, false);
-	}
-
-	/* Minimize Icon: — 10x2 horizontal bar */
-	int nx = w - 101, ny = 20;
-	ssd->btn_min_icon = wlr_scene_rect_create(ssd->tree, 10, 2, icon_col);
-	if (ssd->btn_min_icon) {
-		wlr_scene_node_set_position(&ssd->btn_min_icon->node, nx - 5, ny);
-	}
+	ssd->left_border = wlr_scene_rect_create(ssd->tree, 2, h, bc);
+	ssd->right_border = wlr_scene_rect_create(ssd->tree, 2, h, bc);
+	ssd->bottom_border = wlr_scene_rect_create(ssd->tree, w, 2, bc);
 
 	ssd->enabled = true;
 	view->blur_enabled = true;
@@ -332,6 +514,8 @@ void view_ssd_init(struct arvit_view *view) {
 	if (view->content_tree) {
 		wlr_scene_node_set_position(&view->content_tree->node, 0, ARVIT_SSD_TITLEBAR_H);
 	}
+
+	view_ssd_update(view);
 }
 
 void view_ssd_update(struct arvit_view *view) {
@@ -351,73 +535,43 @@ void view_ssd_update(struct arvit_view *view) {
 	ssd->width = w;
 	ssd->height = h;
 
-	if (ssd->bg) {
-		wlr_scene_rect_set_size(ssd->bg, w, ARVIT_SSD_TITLEBAR_H);
-	}
-	if (ssd->top_border) {
-		wlr_scene_rect_set_size(ssd->top_border, w, 1);
-	}
-	if (ssd->bot_border) {
-		wlr_scene_rect_set_size(ssd->bot_border, w, 1);
-	}
-	if (ssd->left_border) {
-		wlr_scene_rect_set_size(ssd->left_border, 1, h + ARVIT_SSD_TITLEBAR_H);
-	}
-	if (ssd->right_border) {
-		wlr_scene_rect_set_size(ssd->right_border, 1, h + ARVIT_SSD_TITLEBAR_H);
-		wlr_scene_node_set_position(&ssd->right_border->node, w - 1, 0);
-	}
-	if (ssd->bottom_border) {
-		wlr_scene_rect_set_size(ssd->bottom_border, w, 1);
-		wlr_scene_node_set_position(&ssd->bottom_border->node, 0, h + ARVIT_SSD_TITLEBAR_H - 1);
-	}
+	view_ssd_sync_borders(view);
 
-	/* Update title text buffer */
-	const char *title = NULL;
-	if (view->xdg_toplevel) {
-		title = view->xdg_toplevel->title ? view->xdg_toplevel->title : view->xdg_toplevel->app_id;
-	}
-	int title_max_w = w - 160;
-	if (title_max_w < 40) title_max_w = 40;
-	struct wlr_buffer *tbuf = arvit_render_title_buffer(title, title_max_w, ARVIT_SSD_TITLEBAR_H, arvit_is_dark_theme);
-	if (tbuf) {
-		if (!ssd->title_buf) {
-			ssd->title_buf = wlr_scene_buffer_create(ssd->tree, tbuf);
-			if (ssd->title_buf) {
-				wlr_scene_node_set_position(&ssd->title_buf->node, 30, 0);
+	const char *title = (view->xdg_toplevel && view->xdg_toplevel->title) ? view->xdg_toplevel->title : "";
+	const char *app_id = (view->xdg_toplevel && view->xdg_toplevel->app_id) ? view->xdg_toplevel->app_id : "";
+
+	bool cache_hit = ssd->titlebar_buf != NULL &&
+		ssd->cached_width == w &&
+		ssd->cached_active == ssd->active &&
+		ssd->cached_maximized == view->maximized &&
+		ssd->cached_dark == arvit_is_dark_theme &&
+		ssd->cached_hover == ssd->hover &&
+		strncmp(ssd->cached_title, title, sizeof(ssd->cached_title) - 1) == 0 &&
+		strncmp(ssd->cached_app_id, app_id, sizeof(ssd->cached_app_id) - 1) == 0;
+
+	if (!cache_hit) {
+		struct wlr_buffer *buf = arvit_render_titlebar_buffer(
+			w, ARVIT_SSD_TITLEBAR_H, title, app_id,
+			ssd->active, view->maximized, arvit_is_dark_theme, ssd->hover);
+		if (buf) {
+			if (!ssd->titlebar_buf) {
+				ssd->titlebar_buf = wlr_scene_buffer_create(ssd->tree, buf);
+				if (ssd->titlebar_buf) {
+					wlr_scene_node_set_position(&ssd->titlebar_buf->node, 0, 0);
+				}
+			} else {
+				wlr_scene_buffer_set_buffer(ssd->titlebar_buf, buf);
 			}
-		} else {
-			wlr_scene_buffer_set_buffer(ssd->title_buf, tbuf);
+			wlr_buffer_drop(buf);
+
+			snprintf(ssd->cached_title, sizeof(ssd->cached_title), "%s", title);
+			snprintf(ssd->cached_app_id, sizeof(ssd->cached_app_id), "%s", app_id);
+			ssd->cached_width = w;
+			ssd->cached_active = ssd->active;
+			ssd->cached_maximized = view->maximized;
+			ssd->cached_dark = arvit_is_dark_theme;
+			ssd->cached_hover = ssd->hover;
 		}
-		wlr_buffer_drop(tbuf);
-	}
-
-	/* Update buttons position */
-	if (ssd->btn_close_hover) {
-		wlr_scene_node_set_position(&ssd->btn_close_hover->node, w - 44, 0);
-	}
-	int cx = w - 22, cy = 17;
-	if (ssd->btn_close_icons[0]) wlr_scene_node_set_position(&ssd->btn_close_icons[0]->node, cx - 2, cy - 2);
-	if (ssd->btn_close_icons[1]) wlr_scene_node_set_position(&ssd->btn_close_icons[1]->node, cx - 4, cy - 4);
-	if (ssd->btn_close_icons[2]) wlr_scene_node_set_position(&ssd->btn_close_icons[2]->node, cx + 2, cy - 4);
-	if (ssd->btn_close_icons[3]) wlr_scene_node_set_position(&ssd->btn_close_icons[3]->node, cx - 4, cy + 2);
-	if (ssd->btn_close_icons[4]) wlr_scene_node_set_position(&ssd->btn_close_icons[4]->node, cx + 2, cy + 2);
-
-	if (ssd->btn_max_hover) {
-		wlr_scene_node_set_position(&ssd->btn_max_hover->node, w - 82, 0);
-	}
-	int mx = w - 63, my = 17;
-	if (ssd->btn_max_icons[0]) wlr_scene_node_set_position(&ssd->btn_max_icons[0]->node, mx - 5, my - 5);
-	if (ssd->btn_max_icons[1]) wlr_scene_node_set_position(&ssd->btn_max_icons[1]->node, mx - 5, my + 3);
-	if (ssd->btn_max_icons[2]) wlr_scene_node_set_position(&ssd->btn_max_icons[2]->node, mx - 5, my - 5);
-	if (ssd->btn_max_icons[3]) wlr_scene_node_set_position(&ssd->btn_max_icons[3]->node, mx + 3, my - 5);
-
-	if (ssd->btn_min_hover) {
-		wlr_scene_node_set_position(&ssd->btn_min_hover->node, w - 120, 0);
-	}
-	int nx = w - 101, ny = 20;
-	if (ssd->btn_min_icon) {
-		wlr_scene_node_set_position(&ssd->btn_min_icon->node, nx - 5, ny);
 	}
 
 	if (view->content_tree) {
@@ -429,43 +583,7 @@ void view_ssd_update_colors(struct arvit_view *view, bool active) {
 	if (!view || !view->ssd.enabled) {
 		return;
 	}
-	struct arvit_ssd *ssd = &view->ssd;
-	const float *bg = arvit_is_dark_theme
-		? (active ? ssd_dark_bg_active : ssd_dark_bg_inactive)
-		: (active ? ssd_light_bg_active : ssd_light_bg_inactive);
-	if (ssd->bg) {
-		wlr_scene_rect_set_color(ssd->bg, bg);
-	}
-
-	const float *tg = arvit_is_dark_theme ? ssd_dark_top_glow : ssd_light_top_glow;
-	const float *bl = arvit_is_dark_theme ? ssd_dark_bot_line : ssd_light_bot_line;
-	if (ssd->top_border) {
-		wlr_scene_rect_set_color(ssd->top_border, active ? tg : bl);
-	}
-	if (ssd->bot_border) {
-		wlr_scene_rect_set_color(ssd->bot_border, bl);
-	}
-
-	const float *bc = arvit_is_dark_theme
-		? (active ? ssd_dark_border_active : ssd_dark_border_inactive)
-		: (active ? ssd_light_border_active : ssd_light_border_inactive);
-	if (ssd->left_border) wlr_scene_rect_set_color(ssd->left_border, bc);
-	if (ssd->right_border) wlr_scene_rect_set_color(ssd->right_border, bc);
-	if (ssd->bottom_border) wlr_scene_rect_set_color(ssd->bottom_border, bc);
-
-	const float *dot = arvit_is_dark_theme ? ssd_dark_dot_color : ssd_light_dot_color;
-	if (ssd->app_dot) wlr_scene_rect_set_color(ssd->app_dot, dot);
-
-	const float *ic = arvit_is_dark_theme ? ssd_dark_icon_color : ssd_light_icon_color;
-	if (ssd->btn_min_icon) wlr_scene_rect_set_color(ssd->btn_min_icon, ic);
-	for (int i = 0; i < 4; i++) {
-		if (ssd->btn_max_icons[i]) wlr_scene_rect_set_color(ssd->btn_max_icons[i], ic);
-	}
-	for (int i = 0; i < 5; i++) {
-		if (ssd->btn_close_icons[i]) wlr_scene_rect_set_color(ssd->btn_close_icons[i], ic);
-	}
-
-	/* Re-render title text with active/theme color */
+	view->ssd.active = active;
 	view_ssd_update(view);
 }
 
@@ -491,34 +609,32 @@ bool view_ssd_handle_motion(struct arvit_view *view, double rel_x, double rel_y)
 	if (rel_y < 0 || rel_y >= ARVIT_SSD_TITLEBAR_H) {
 		if (view->ssd.hover != ARVIT_SSD_HOVER_NONE) {
 			view->ssd.hover = ARVIT_SSD_HOVER_NONE;
-			if (view->ssd.btn_close_hover) wlr_scene_node_set_enabled(&view->ssd.btn_close_hover->node, false);
-			if (view->ssd.btn_max_hover) wlr_scene_node_set_enabled(&view->ssd.btn_max_hover->node, false);
-			if (view->ssd.btn_min_hover) wlr_scene_node_set_enabled(&view->ssd.btn_min_hover->node, false);
+			view_ssd_update(view);
 		}
 		return false;
 	}
 
 	int w = view->ssd.width;
+	double close_x1 = (double)(w - SSD_BTN_RIGHT - SSD_BTN_SIZE);
+	double close_x2 = (double)(w - SSD_BTN_RIGHT);
+	double max_x1   = close_x1 - (double)(SSD_BTN_GAP + SSD_BTN_SIZE);
+	double max_x2   = close_x1 - (double)SSD_BTN_GAP;
+	double min_x1   = max_x1 - (double)(SSD_BTN_GAP + SSD_BTN_SIZE);
+	double min_x2   = max_x1 - (double)SSD_BTN_GAP;
+
 	enum arvit_ssd_hover h = ARVIT_SSD_HOVER_TITLE;
-	if (rel_x >= w - 44 && rel_x < w) {
+	if (rel_x >= close_x1 && rel_x < close_x2) {
 		h = ARVIT_SSD_HOVER_CLOSE;
-	} else if (rel_x >= w - 82 && rel_x < w - 44) {
+	} else if (rel_x >= max_x1 && rel_x < max_x2) {
 		h = ARVIT_SSD_HOVER_MAX;
-	} else if (rel_x >= w - 120 && rel_x < w - 82) {
+	} else if (rel_x >= min_x1 && rel_x < min_x2) {
 		h = ARVIT_SSD_HOVER_MIN;
 	}
 
-	view->ssd.hover = h;
-	if (view->ssd.btn_close_hover) {
-		wlr_scene_node_set_enabled(&view->ssd.btn_close_hover->node, h == ARVIT_SSD_HOVER_CLOSE);
+	if (view->ssd.hover != h) {
+		view->ssd.hover = h;
+		view_ssd_update(view);
 	}
-	if (view->ssd.btn_max_hover) {
-		wlr_scene_node_set_enabled(&view->ssd.btn_max_hover->node, h == ARVIT_SSD_HOVER_MAX);
-	}
-	if (view->ssd.btn_min_hover) {
-		wlr_scene_node_set_enabled(&view->ssd.btn_min_hover->node, h == ARVIT_SSD_HOVER_MIN);
-	}
-
 	return true;
 }
 
@@ -543,19 +659,26 @@ bool view_ssd_handle_button(struct arvit_view *view, double rel_x, double rel_y,
 	}
 
 	int w = view->ssd.width;
-	if (rel_x >= w - 44 && rel_x < w) {
+	double close_x1 = (double)(w - SSD_BTN_RIGHT - SSD_BTN_SIZE);
+	double close_x2 = (double)(w - SSD_BTN_RIGHT);
+	double max_x1   = close_x1 - (double)(SSD_BTN_GAP + SSD_BTN_SIZE);
+	double max_x2   = close_x1 - (double)SSD_BTN_GAP;
+	double min_x1   = max_x1 - (double)(SSD_BTN_GAP + SSD_BTN_SIZE);
+	double min_x2   = max_x1 - (double)SSD_BTN_GAP;
+
+	if (rel_x >= close_x1 && rel_x < close_x2) {
 		wlr_log(WLR_INFO, "Arvit SSD: Close clicked for view %p", (void *)view);
 		if (view->xdg_toplevel) {
 			wlr_xdg_toplevel_send_close(view->xdg_toplevel);
 		}
 		return true;
 	}
-	if (rel_x >= w - 82 && rel_x < w - 44) {
+	if (rel_x >= max_x1 && rel_x < max_x2) {
 		wlr_log(WLR_INFO, "Arvit SSD: Maximize clicked for view %p", (void *)view);
 		view_toggle_maximized(view);
 		return true;
 	}
-	if (rel_x >= w - 120 && rel_x < w - 82) {
+	if (rel_x >= min_x1 && rel_x < min_x2) {
 		wlr_log(WLR_INFO, "Arvit SSD: Minimize clicked for view %p", (void *)view);
 		view_set_minimized(view, true);
 		return true;
@@ -580,11 +703,53 @@ void view_ssd_destroy(struct arvit_view *view) {
 		view->ssd.tree = NULL;
 	}
 	memset(&view->ssd, 0, sizeof(view->ssd));
+	if (view->content_tree) {
+		wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
+	}
 }
 
 /* ------------------------------------------------------------------ */
 /* XDG toplevel decoration protocol handlers                          */
 /* ------------------------------------------------------------------ */
+
+static struct arvit_view *find_view_for_toplevel(struct arvit_server *server,
+		struct wlr_xdg_toplevel *toplevel) {
+	if (!server || !toplevel) return NULL;
+	struct arvit_view *v;
+	wl_list_for_each(v, &server->views, link) {
+		if (v->type == ARVIT_VIEW_XDG && v->xdg_toplevel == toplevel) {
+			return v;
+		}
+	}
+	return NULL;
+}
+
+static void apply_decoration_mode(struct arvit_server *server,
+		struct wlr_xdg_toplevel_decoration_v1 *deco) {
+	if (!deco) return;
+	struct arvit_view *view = find_view_for_toplevel(server, deco->toplevel);
+	if (deco->requested_mode == WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE) {
+		wlr_xdg_toplevel_decoration_v1_set_mode(deco,
+			WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
+		if (view) {
+			view->client_prefers_csd = true;
+			if (view->ssd.enabled) {
+				view_ssd_destroy(view);
+			} else if (view->content_tree) {
+				wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
+			}
+		}
+	} else {
+		wlr_xdg_toplevel_decoration_v1_set_mode(deco,
+			WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+		if (view) {
+			view->client_prefers_csd = false;
+			if (view->mapped && view_wants_ssd(view) && !view->ssd.enabled) {
+				view_ssd_init(view);
+			}
+		}
+	}
+}
 
 void decoration_handle_destroy(struct wl_listener *listener, void *data) {
 	struct arvit_decoration *deco =
@@ -597,23 +762,26 @@ void decoration_handle_destroy(struct wl_listener *listener, void *data) {
 
 void decoration_handle_request_mode(struct wl_listener *listener,
 		void *data) {
-	struct wlr_xdg_toplevel_decoration_v1 *deco = data;
-	(void)listener;
-	wlr_xdg_toplevel_decoration_v1_set_mode(deco,
-		WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+	struct arvit_decoration *handler =
+		wl_container_of(listener, handler, request_mode);
+	struct wlr_xdg_toplevel_decoration_v1 *deco = data ? data : handler->xdg_deco;
+	apply_decoration_mode(handler->server, deco);
 }
 
 void server_new_toplevel_decoration(struct wl_listener *listener,
 		void *data) {
+	struct arvit_server *server =
+		wl_container_of(listener, server, new_toplevel_decoration);
 	struct wlr_xdg_toplevel_decoration_v1 *deco = data;
-	(void)listener;
-	wlr_xdg_toplevel_decoration_v1_set_mode(deco,
-		WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+
+	apply_decoration_mode(server, deco);
 
 	struct arvit_decoration *handler = calloc(1, sizeof(*handler));
 	if (!handler) {
 		return;
 	}
+	handler->server = server;
+	handler->xdg_deco = deco;
 	handler->destroy.notify = decoration_handle_destroy;
 	wl_signal_add(&deco->events.destroy, &handler->destroy);
 	handler->request_mode.notify = decoration_handle_request_mode;

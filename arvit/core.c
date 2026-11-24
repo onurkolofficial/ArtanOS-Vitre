@@ -988,10 +988,9 @@ int main(int argc, char *argv[]) {
 
 	struct wlr_xdg_decoration_manager_v1 *xdg_decor_mgr =
 		wlr_xdg_decoration_manager_v1_create(server.wl_display);
-	static struct wl_listener new_toplevel_decoration;
-	new_toplevel_decoration.notify = server_new_toplevel_decoration;
+	server.new_toplevel_decoration.notify = server_new_toplevel_decoration;
 	wl_signal_add(&xdg_decor_mgr->events.new_toplevel_decoration,
-		&new_toplevel_decoration);
+		&server.new_toplevel_decoration);
 
 	server.cursor = wlr_cursor_create();
 	if (!server.cursor) {

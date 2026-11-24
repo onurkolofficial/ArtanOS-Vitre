@@ -340,11 +340,15 @@ static void xdg_toplevel_request_fullscreen(struct wl_listener *listener,
 		}
 		size_view_to_output(view);
 	} else {
-		if (view->ssd.enabled && view->ssd.tree) {
-			wlr_scene_node_set_enabled(&view->ssd.tree->node, true);
-		}
-		if (view->content_tree) {
-			wlr_scene_node_set_position(&view->content_tree->node, 0, ARVIT_SSD_TITLEBAR_H);
+		if (view->ssd.enabled) {
+			if (view->ssd.tree) {
+				wlr_scene_node_set_enabled(&view->ssd.tree->node, true);
+			}
+			if (view->content_tree) {
+				wlr_scene_node_set_position(&view->content_tree->node, 0, ARVIT_SSD_TITLEBAR_H);
+			}
+		} else if (view->content_tree) {
+			wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
 		}
 		/* Returning from fullscreen must land on the geometry the
 		 * window had before, not an arbitrary client-chosen one. */

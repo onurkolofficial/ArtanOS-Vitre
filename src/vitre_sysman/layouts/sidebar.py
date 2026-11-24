@@ -8,7 +8,7 @@ with active highlights and ArtanOS frosted-glass styling.
 from typing import Dict, Optional
 
 from PySide6.QtWidgets import (
-    QWidget, QFrame
+    QWidget, QFrame, QPushButton
 )
 from src.vitre_ui import VitreLayout, VitreLabel, VitreText, VitreButton
 from PySide6.QtCore import Qt, Signal

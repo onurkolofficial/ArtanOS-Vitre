@@ -190,6 +190,7 @@ struct arvit_server {
 	struct wl_listener new_xdg_toplevel;
 	struct wl_listener new_xdg_popup;
 	struct wl_listener new_layer_surface;
+	struct wl_listener new_toplevel_decoration;
 	struct wlr_layer_shell_v1 *layer_shell;
 	struct wl_list views;
 	struct wl_list layers;
@@ -309,7 +310,7 @@ struct arvit_output {
 	struct wl_listener destroy;
 };
 
-#define ARVIT_SSD_TITLEBAR_H 34
+#define ARVIT_SSD_TITLEBAR_H 46
 
 enum arvit_ssd_hover {
 	ARVIT_SSD_HOVER_NONE = 0,
@@ -321,30 +322,26 @@ enum arvit_ssd_hover {
 
 struct arvit_ssd {
 	bool enabled;
+	bool active;
 	int width;
 	int height;
 	struct wlr_scene_tree *tree;
-	struct wlr_scene_rect *bg;
-	struct wlr_scene_rect *top_border;
-	struct wlr_scene_rect *bot_border;
+	struct wlr_scene_buffer *titlebar_buf;
 	struct wlr_scene_rect *left_border;
 	struct wlr_scene_rect *right_border;
 	struct wlr_scene_rect *bottom_border;
-	struct wlr_scene_rect *app_dot;
-	struct wlr_scene_buffer *title_buf;
-
-	/* Button hover rects */
-	struct wlr_scene_rect *btn_min_hover;
-	struct wlr_scene_rect *btn_max_hover;
-	struct wlr_scene_rect *btn_close_hover;
-
-	/* Button icon rects */
-	struct wlr_scene_rect *btn_min_icon;
-	struct wlr_scene_rect *btn_max_icons[4];
-	struct wlr_scene_rect *btn_close_icons[5];
 
 	enum arvit_ssd_hover hover;
 	uint32_t last_click_time;
+
+	/* Render cache so commits don't re-rasterize unchanged titlebars */
+	char cached_title[256];
+	char cached_app_id[128];
+	bool cached_active;
+	bool cached_maximized;
+	bool cached_dark;
+	enum arvit_ssd_hover cached_hover;
+	int cached_width;
 };
 
 struct arvit_view {
@@ -394,6 +391,7 @@ struct arvit_view {
 	bool blur_enabled;
 	bool is_preview;
 	bool is_system_dialog;
+	bool client_prefers_csd;
 
 	struct {
 		uint64_t last_commit_ns;
@@ -451,6 +449,8 @@ struct arvit_popup {
 };
 
 struct arvit_decoration {
+	struct arvit_server *server;
+	struct wlr_xdg_toplevel_decoration_v1 *xdg_deco;
 	struct wl_listener destroy;
 	struct wl_listener request_mode;
 };

@@ -16,7 +16,7 @@ logger = logging.getLogger("ArtanOS.Brightness")
 
 class BrightnessService:
     def __init__(self):
-        self._brightness = int(config.get("display.brightness", 75))
+        self._brightness = int(config.get("display.brightness", 100))
         self._night_light_enabled = bool(config.get("display.nightLight", False))
         self._night_light_temp = int(config.get("display.nightLightTemp", 4500))
         self._hdr_enabled = bool(config.get("display.hdr", False))
@@ -113,11 +113,15 @@ class BrightnessService:
     def set_brightness(self, value: int, show_osd: bool = True) -> None:
         value = max(5, min(100, value))
         self._brightness = value
+        # brightnessctl genellikle root/izin gerektirir; sudo ile dene, sonra düz
         if self._has_brightnessctl:
             try:
-                subprocess.run(["brightnessctl", "set", f"{value}%"], check=False, timeout=1.0)
-            except Exception as e:
-                logger.debug(f"brightnessctl set error: {e}")
+                subprocess.run(["sudo", "-n", "brightnessctl", "set", f"{value}%"], check=False, timeout=1.0)
+            except Exception:
+                try:
+                    subprocess.run(["brightnessctl", "set", f"{value}%"], check=False, timeout=1.0)
+                except Exception as e:
+                    logger.debug(f"brightnessctl set error: {e}")
         else:
             # Try sysfs direct write if permitted
             backlight_dir = Path("/sys/class/backlight")

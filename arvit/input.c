@@ -451,11 +451,17 @@ static void process_cursor_motion(struct arvit_server *server,
 	/* Implicit pointer grab: while a mouse button is held down, keep sending
 	 * motion events to the surface where the drag started (e.g. desktop
 	 * marquee selection continuing smoothly behind open windows) instead of
-	 * switching pointer focus to another window mid-drag. */
-	if (seat->pointer_state.button_count > 0 && ptr_grab_surface &&
-			seat->pointer_state.focused_surface == ptr_grab_surface) {
+	 * switching pointer focus to another window mid-drag.
+	 *
+	 * The focused_surface check was dropped: once the cursor moves over a
+	 * focused application window wlroots retargets pointer focus there and
+	 * the desktop marquee would freeze. Instead we forcibly re-enter the
+	 * grab surface on every motion so Qt keeps receiving cursor updates and
+	 * the rubber band keeps tracking under the finger/mouse. */
+	if (seat->pointer_state.button_count > 0 && ptr_grab_surface) {
 		double gsx = server->cursor->x - ptr_grab_origin_x;
 		double gsy = server->cursor->y - ptr_grab_origin_y;
+		wlr_seat_pointer_notify_enter(seat, ptr_grab_surface, gsx, gsy);
 		wlr_seat_pointer_notify_motion(seat, time, gsx, gsy);
 		wlr_seat_pointer_notify_frame(seat);
 		return;
@@ -535,6 +541,32 @@ void server_cursor_button(struct wl_listener *listener, void *data) {
 			event->time_msec, event->button, event->state);
 		wlr_seat_pointer_notify_frame(server->seat);
 		return;
+	}
+
+	/* Capture the surface under the cursor when the first pointer button is
+	 * pressed (button_count transitions 0 → 1). wlroots has already incremented
+	 * button_count by the time this handler runs, so we compare against the
+	 * previous count to detect the transition. While any button is held, motion
+	 * events are delivered to this capture surface even if the pointer moves
+	 * over another window — this lets desktop marquee selection continue
+	 * smoothly behind applications instead of freezing when focus retargets. */
+	if (event->state == WL_POINTER_BUTTON_STATE_PRESSED &&
+	    server->seat->pointer_state.button_count == 1) {
+		double csx = 0, csy = 0;
+		struct wlr_surface *csurface =
+		    layer_surface_at(server, server->cursor->x, server->cursor->y,
+			&csx, &csy);
+		if (!csurface) {
+			struct arvit_view *cview =
+			    desktop_view_at(server, server->cursor->x, server->cursor->y,
+				&csurface, &csx, &csy);
+			(void)cview;
+		}
+		if (csurface) {
+			ptr_grab_surface = csurface;
+			ptr_grab_origin_x = server->cursor->x - csx;
+			ptr_grab_origin_y = server->cursor->y - csy;
+		}
 	}
 
 	/* If releasing a button: end interactive move/resize or implicit pointer
