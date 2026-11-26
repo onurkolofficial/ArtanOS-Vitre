@@ -394,3 +394,50 @@ submenu.add_action("Sub Option 1", callback=on_sub1)
 # Display at cursor position
 menu.exec(cursor_pos)
 ```
+
+---
+
+## 10. Wizard, Allocation & Extended Controls
+
+Instead of dropping down to raw PySide6 primitives (`QFrame`, `QLabel`, `QPainter`, `QListWidget`, `QPlainTextEdit`, `QStackedWidget`), Vitre UI provides first-class components for wizards, system tools, and installers (`vitre_installer`):
+
+### `VitreViewStack`
+Multi-page view stack container replacing raw `QStackedWidget` with `VitreElementMixin` ID support:
+```python
+from src.vitre_ui import VitreViewStack
+
+stack = VitreViewStack(id="wizard_stack")
+stack.add_page(page_1)
+stack.add_page(page_2)
+stack.set_current_index(1)
+```
+
+### `VitreStepper`
+Compact horizontal step progress indicator embeddable inside `VitreHeaderBar`:
+```python
+from src.vitre_ui import VitreStepper
+
+stepper = VitreStepper(
+    steps=["1. Language", "2. Timezone", "3. Disk", "4. User", "5. Install", "6. Finish"],
+    active_index=0,
+    id="installer_stepper",
+)
+stepper.set_active_step(2)
+```
+
+### `VitreIcon` & `VitreIconBadge`
+Theme-reactive vector SVG icon and circular frosted badge widget eliminating raw `QLabel` + `SvgIconHelper.pixmap()` boilerplate:
+```python
+from src.vitre_ui import VitreIcon, VitreIconBadge
+
+ico = VitreIcon(icon="globe", size=18, variant="accent")
+badge = VitreIconBadge(icon="check", size=64, icon_size=34, variant="success")
+```
+
+### `VitreOptionList` & `VitreLogView`
+- **`VitreOptionList`**: Frosted single-selection option list with kinetic drag scrolling and `VitreScrollBar` (`QListWidget` replacement).
+- **`VitreLogView`**: Read-only frosted monospace terminal output viewer (`QPlainTextEdit` replacement).
+
+### `VitreAllocationBar` & `VitreWorldClockBand`
+- **`VitreAllocationBar`**: Multi-segment proportional partition/resource allocation bar (`VitreAllocationSegment`).
+- **`VitreWorldClockBand`**: 24-meridian visual UTC timezone band with live local digital clock.

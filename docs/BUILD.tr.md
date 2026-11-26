@@ -108,9 +108,9 @@ python3 scripts/build_deb.py --clean
 
 ---
 
-## 6. Boot Edilebilir Canlı ISO Üretimi
+## 6. Boot Edilebilir Canlı ISO Üretimi ve Kurulum Mimarisi
 
-ISO üretim aracı Calamares kurulum sihirbazını içeren eksiksiz bir Artan OS kurulum medyası oluşturur:
+ISO üretim aracı, yerel **Frosted-Vitre UI Kurulum Sihirbazı (`vitre-installer`)** ve özel GRUB2 önyükleyici yapısını içeren eksiksiz bir Artan OS kurulum medyası oluşturur:
 
 ```bash
 cd build-iso
@@ -119,10 +119,13 @@ sudo ./build.sh
 
 ### Derleme Aşamaları:
 1. **Debootstrap**: Temiz Debian Trixie temel sistemini indirip yapılandırır.
-2. **Paket Ekleme**: `dist/` altında önceden derlenmiş `.deb` paketlerini canlı sisteme enjekte eder.
-3. **Masaüstü Yapılandırması**: Canlı kullanıcıyı, sudo yetkilerini ve otomatik oturum açmayı hazırlar.
-4. **SquashFS Sıkıştırma**: Kök dosya sistemini çok çekirdekli XZ algoritmasıyla sıkıştırır.
-5. **Hibrit ISO Oluşturma**: Hem UEFI hem de Legacy BIOS uyumlu boot edilebilir ISO (`artan-linux-<tarih>.iso`) üretilir.
+2. **Paket ve Araç Ekleme**: `build-iso/package-list.chroot` içindeki sistem paketlerini, Btrfs/UEFI araçlarını (`btrfs-progs`, `dosfstools`, `parted`, `efibootmgr`, `squashfs-tools`, `rsync`) ve yerel Vitre uygulamalarını canlı sisteme ekler.
+3. **Canlı GRUB2 & Oturum Yönlendirmesi**:
+   - Canlı ISO GRUB menüsünde **`Install ArtanOS`** (`artan.mode=install`, varsayılan 1. seçenek), **`Start ArtanOS Live`** ve **`Advanced / Troubleshooting`** yer alır.
+   - `artan.mode=install` ile açıldığında `vitre-shell` atlanarak doğrudan `wallpaper_3.jpg` + ortalanmış, sabitlenmiş `vitre-installer` başlatılır.
+   - Kurulu sistem için `/etc/grub.d/10_artan_linux` (`ArtanOS`, `ArtanOS Safe Mode`, `Backup Snapshot`, `Recovery`) ve `/usr/bin/artan-snapshot` Btrfs anlık görüntü yöneticisi sisteme gömülür.
+4. **SquashFS Sıkıştırma**: Kök dosya sistemini `filesystem.squashfs` olarak paketler.
+5. **Hibrit ISO Oluşturma**: Hem UEFI hem de Legacy BIOS uyumlu boot edilebilir ISO üretilir.
 
 ### ISO Çalışma Alanını Temizleme:
 ```bash

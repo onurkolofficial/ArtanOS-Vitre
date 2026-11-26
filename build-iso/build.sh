@@ -292,13 +292,17 @@ fi
 
 
 
-# Copy ArtanOS GRUB Boot Theme
-echo "[+] ArtanOS GRUB Başlatıcı Teması ekleniyor..."
-mkdir -p config/includes.chroot/boot/grub/themes/artan config/includes.chroot/usr/share/grub/themes/artan config/includes.chroot/etc/default/grub.d
+# Copy ArtanOS GRUB Boot Theme & Custom Menu Generators
+echo "[+] ArtanOS GRUB Başlatıcı Teması ve Menü Üreticileri ekleniyor..."
+mkdir -p config/includes.chroot/boot/grub/themes/artan config/includes.chroot/usr/share/grub/themes/artan config/includes.chroot/etc/default/grub.d config/includes.chroot/etc/grub.d
 if [ -d "$PROJECT_ROOT/config/grub/themes/artan" ]; then
   cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/includes.chroot/boot/grub/themes/artan/
   cp -r "$PROJECT_ROOT/config/grub/themes/artan"/* config/includes.chroot/usr/share/grub/themes/artan/
   cp "$PROJECT_ROOT/config/grub/artan-theme.cfg" config/includes.chroot/etc/default/grub.d/artan-theme.cfg
+fi
+if [ -d "$PROJECT_ROOT/config/grub/grub.d" ]; then
+  cp -r "$PROJECT_ROOT/config/grub/grub.d"/* config/includes.chroot/etc/grub.d/
+  chmod +x config/includes.chroot/etc/grub.d/* 2>/dev/null || true
 fi
 
 # Copy ArtanOS Plymouth Boot Splash Animation Theme & Daemon Config
@@ -417,6 +421,15 @@ fi
 
 if [ -f /usr/lib/os-release ]; then
   cp /usr/lib/os-release /etc/os-release 2>/dev/null || true
+fi
+
+# Activate ArtanOS GRUB menu generator (10_artan_linux) and disable default Debian 10_linux
+if [ -f /etc/grub.d/10_artan_linux ]; then
+  chmod +x /etc/grub.d/10_artan_linux 2>/dev/null || true
+  chmod -x /etc/grub.d/10_linux /etc/grub.d/20_linux_xen /etc/grub.d/20_memtest86+ 2>/dev/null || true
+fi
+if [ -f /usr/bin/artan-snapshot ]; then
+  chmod +x /usr/bin/artan-snapshot 2>/dev/null || true
 fi
 
 # Strip unwanted apps pulled in as dependencies/recommends:
@@ -540,7 +553,7 @@ find config/ -type f \( \
   -o -name "*.binary" -o -name "*.script" -o -name "*.plymouth" \
   -o -name "autostart" -o -name "environment" -o -name "os-release" \
   -o -name "lsb-release" -o -name "issue" -o -name "hostname" \
-  -o -name "vitre-*" -o -name "artan-*" \
+  -o -name "vitre-*" -o -name "artan-*" -o -name "*_artan_*" \
 \) -exec sed -i 's/\r$//' {} + 2>/dev/null || true
 
 # Fix WSL/NTFS artifact issues: strip extended attributes and remove broken symlinks

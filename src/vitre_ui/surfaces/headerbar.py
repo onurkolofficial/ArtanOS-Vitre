@@ -51,6 +51,8 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
         title: str = "",
         icon_name: str = "app",
         show_title: bool = True,
+        movable: bool = True,
+        show_controls: bool = True,
         parent: Optional[QWidget] = None,
         id: Optional[str] = None,
         **kwargs,
@@ -61,6 +63,8 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
         self._title = title
         self._icon_name = icon_name
         self._show_title = show_title
+        self._movable = bool(movable)
+        self._show_controls = bool(show_controls)
         self._is_maximized = False
 
         if not self._id:
@@ -72,8 +76,9 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
         self.apply_palette(VitreTheme.current())
         VitreTheme.subscribe(self.apply_palette)
 
-        # Connect Wayland compositor drag
-        install_titlebar_drag(self)
+        # Connect Wayland compositor drag only if window is movable
+        if self._movable:
+            install_titlebar_drag(self)
         self.lay = _HeaderBarLayProxy(self)
 
     def _init_ui(self):
@@ -142,6 +147,7 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
 
         # Window Controls (—, □, ✕)
         self.controls = VitreWindowControls(window=self._resolve_window(), parent=self.right_container)
+        self.controls.setVisible(self._show_controls)
         self.right_layout.addWidget(self.controls, 0, Qt.AlignVCenter)
 
         self.main_layout.addWidget(self.right_container, 0, Qt.AlignVCenter)
@@ -234,6 +240,9 @@ class VitreHeaderBar(QFrame, VitreElementMixin):
         event.accept()
 
     def mousePressEvent(self, e: QMouseEvent):
+        if not getattr(self, "_movable", True):
+            e.accept()
+            return
         if e.button() == Qt.RightButton:
             # Let contextMenuEvent be the single source of truth for the context menu.
             # Consuming it here without opening the menu prevents Qt from firing a 2nd

@@ -114,6 +114,29 @@ src/vitre_<appname>/
   When `VitreWindow.show()` is called, it communicates with the Arvit compositor via `enable_window_blur()`. The compositor samples the desktop background behind the window's geometry and applies a high-performance, two-pass Gaussian blur with a subtle noise texture.
 - **Window Dragging & Snapping**:
   Frameless windows implement compositor drag protocols through `header_bar.mousePressEvent()`. On Wayland, this initiates compositor-level window moves and edge snapping without client-side lag.
+- **Locked & Centered Installer Window (`vitre-installer`)**:
+  Created with `VitreWindow(..., movable=False, resizable=False, maximizable=False, show_window_controls=False, centered_on_screen=True, app_id="vitre-installer")`, the installer wizard is automatically centered on the output by the Arvit compositor (`arvit/xdg.c`, `arvit/deco.c`, `arvit/move.c`), excluded from SSD decorations, and locked against move/resize/maximize requests (`ARVIT_CURSOR_MOVE` / `ARVIT_CURSOR_RESIZE`).
+
+---
+
+## 5. `artan.mode=install` Session Routing & `vitre_installer` Architecture
+
+ArtanOS Live ISO media and the native installer wizard (`src/vitre_installer/`) enforce a unified, dedicated installation mode:
+
+1. **Live USB GRUB Menu (`config/bootloaders/grub-efi/grub.cfg`)**:
+   - **`Install ArtanOS` (`--class artan`)**: Default entry (`0`); appends `artan.mode=install` to the kernel command line.
+   - **`Start ArtanOS Live` (`--class live`)**: Boots the full interactive Vitre desktop shell.
+   - **`Advanced / Troubleshooting` (`--class recovery`)**: Safe graphics install/live boot and `Memtest86+`.
+2. **Session Routing (`config/wayland/autostart` & `vitre-session`)**:
+   - When `/proc/cmdline` contains `artan.mode=install` (or `/tmp/artan-force-install-mode` is set), `vitre-shell` (panels, dock, desktop shortcuts) is **not** launched.
+   - Instead, `swaybg` renders `wallpaper_3.jpg`, `SharedBlurProvider.ensure_wallpaper_blur_cache()` warms up the acrylic blur cache, and `vitre-installer --install-session` launches directly.
+   - Clicking **"Install ArtanOS"** inside the Live Desktop displays `InstallModeConfirmDialog`; upon confirmation, all open desktop apps and `vitre-shell` are terminated and the session restarts in pure Install Mode.
+3. **Installed System GRUB2 & Btrfs Snapshot Architecture (`config/grub/grub.d/10_artan_linux` & `config/bin/artan-snapshot`)**:
+   - Upon installation, `/etc/grub.d/10_artan_linux` generates 4 clean boot entries via `update-grub`:
+     1. `ArtanOS` (`--class artan`)
+     2. `ArtanOS Safe Mode` (`--class artan --class recovery`)
+     3. `Backup Snapshot` (`submenu 'Backup Snapshot' --class snapshot --class recovery`): Dynamically lists bootable Btrfs snapshots under `/.snapshots` (`@snapshots`) created by `artan-snapshot create`.
+     4. `Recovery` (`--class recovery`): Boots `systemd.unit=rescue.target`.
 
 ---
 

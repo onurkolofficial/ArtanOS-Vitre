@@ -2417,8 +2417,8 @@ class Desktop(QWidget):
                 initial_size=QSize(1120, 700)
             )
             return True
-        elif "screcorder" in clean_id or "scsaver" in clean_id or "recorder" in clean_id:
-            from src.vitre_screcorder.views.bar_view import VitreRecorderBar
+        elif "screcorder" in clean_id or "recorder" in clean_id:
+            from src.vitre_screcorder.window import VitreRecorderBar
 
             existing_hud = next((w for w in QApplication.topLevelWidgets() if isinstance(w, VitreRecorderBar)), None)
             if not existing_hud:
@@ -2447,6 +2447,10 @@ class Desktop(QWidget):
                 icon_name="archive_manager",
                 initial_size=QSize(940, 620)
             )
+            return True
+        elif clean_id in ("vitre-installer", "install-artanos") or "vitre-installer" in clean_id:
+            from src.vitre_installer.main import prompt_reboot_to_install_mode
+            prompt_reboot_to_install_mode(parent=self)
             return True
         elif "debinstaller" in clean_id or "package-installer" in clean_id or "deb-installer" in clean_id:
             from src.vitre_debinstaller.window import create_debinstaller_widget

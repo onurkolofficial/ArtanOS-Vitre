@@ -33,6 +33,9 @@ preview-arvit: install-cursors ## Arvit kompozitorü + PySide6 shell'i iç içe 
 preview-switcher: ## Alt+Tab pencere değiştirici ekranını test pencereleriyle doğrudan başlat
 	$(PYTHON) scripts/preview_switcher.py
 
+preview-installer:
+	$(PYTHON) src/vitre_installer/main.py --simulate
+
 deb: ## Tüm Debian (.deb) paketlerini dist/ klasörüne derle
 	$(PYTHON) scripts/build_deb.py
 

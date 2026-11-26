@@ -23,13 +23,21 @@ from src.vitre_screcorder.core.recorder import (
     ScreenRecordingEngine,
     recording_engine,
 )
-from src.vitre_screcorder.views.overlay_view import (
-    VitreAreaOverlay,
+from src.vitre_screcorder.data import (
+    RecorderConfig,
+    CaptureResult,
+    RecorderSettingsStorage,
 )
-from src.vitre_screcorder.views.bar_view import (
-    VitreRecorderBar,
-    VitreRecorderSettingsPopover,
+from src.vitre_screcorder.controllers import RecorderController
+from src.vitre_screcorder.widgets import (
+    HudDivider,
+    ScreenshotActionPanel,
+    RecordIdlePanel,
+    RecordActivePanel,
 )
+from src.vitre_screcorder.dialogs import VitreRecorderSettingsDialog
+from src.vitre_screcorder.views import VitreRecorderBar, VitreAreaOverlay
+from src.vitre_screcorder.window import VitreRecorderWindow
 from src.vitre_screcorder.app import VitreScrecorderApp
 
 __version__ = APP_VERSION
@@ -39,8 +47,17 @@ __app_id__ = APP_ID
 __all__ = [
     "VitreScrecorderApp",
     "VitreRecorderBar",
-    "VitreRecorderSettingsPopover",
+    "VitreRecorderWindow",
+    "VitreRecorderSettingsDialog",
     "VitreAreaOverlay",
+    "RecorderController",
+    "RecorderConfig",
+    "CaptureResult",
+    "RecorderSettingsStorage",
+    "HudDivider",
+    "ScreenshotActionPanel",
+    "RecordIdlePanel",
+    "RecordActivePanel",
     "ScreenshotEngine",
     "screenshot_engine",
     "ScreenRecordingEngine",

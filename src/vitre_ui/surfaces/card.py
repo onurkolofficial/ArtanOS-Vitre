@@ -7,8 +7,8 @@ Features:
   - Drop-in QFrame subclass
 """
 
-from typing import Optional, List, Union
-from PySide6.QtWidgets import QFrame, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QSizePolicy
+from typing import Optional, List, Union, Tuple
+from PySide6.QtWidgets import QFrame, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QSizePolicy, QLayout
 from PySide6.QtCore import Qt, QRectF, Signal
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QBrush, QCursor, QFont
 
@@ -16,29 +16,37 @@ from src.vitre_ui.core.colors import Colors
 from src.vitre_ui.core.theme import theme, VitreTheme, VitrePalette
 from src.vitre_ui.core.element import VitreElementMixin
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from src.vitre_ui.surfaces.layout import VitreColumn
+from src.vitre_ui.surfaces.layout import VitreLayout, VitreColumn, VitreRow
 
 
 class VitreCard(QFrame, VitreElementMixin):
     """
     Frosted acrylic container card for grouping controls, list items, and settings sections.
-    Supports unique ID registration and querying via VitreCard.getId("element_id").
+    Supports semantic variants ('default', 'accent', 'info', 'success', 'warning', 'danger', 'subtle'),
+    built-in VitreLayout integration (set_padding, set_spacing, add_widget, add_layout),
+    and unique ID registration via VitreCard.getId("element_id").
     """
 
     clicked = Signal()
 
     @staticmethod
-    def card_layout(card: "VitreCard", margin: int = 14, spacing: int = 10) -> VitreColumn:
-        """Ergonomic helper to attach a standardized VitreColumn to a VitreCard."""
-        layout = VitreColumn(card)
-        layout.set_margins(margin)
-        layout.set_spacing(spacing)
+    def card_layout(card: "VitreCard", margin: int = 14, spacing: int = 10, orientation: str = "vertical") -> VitreLayout:
+        """Ergonomic helper to attach a standardized VitreLayout to a VitreCard."""
+        if orientation in ("horizontal", "h", "row"):
+            layout = VitreLayout.horizontal(card, spacing=spacing, margins=margin)
+        else:
+            layout = VitreLayout.vertical(card, spacing=spacing, margins=margin)
+        card._inner_layout = layout
         return layout
 
     def __init__(
         self,
         parent: Optional[QWidget] = None,
         hoverable: bool = False,
+        variant: str = "default",
+        orientation: Optional[str] = None,
+        padding: Optional[Union[int, Tuple[int, int, int, int]]] = None,
+        spacing: Optional[int] = None,
         theme=None,
         radius: float = 12.0,
         id: Optional[str] = None,
@@ -48,9 +56,18 @@ class VitreCard(QFrame, VitreElementMixin):
         self.init_element(id or kwargs.pop("id", None))
         self.theme = theme
         self._hoverable = hoverable
+        self._variant = str(variant or "default").lower()
         self._hovered = False
         self._pressed = False
         self._radius = float(radius)
+        self._inner_layout: Optional[VitreLayout] = None
+
+        if orientation is not None or padding is not None or spacing is not None:
+            self._ensure_inner_layout(
+                orientation=orientation or "vertical",
+                padding=padding if padding is not None else 14,
+                spacing=spacing if spacing is not None else 10,
+            )
 
         if hoverable:
             self.setCursor(QCursor(Qt.PointingHandCursor))
@@ -58,6 +75,68 @@ class VitreCard(QFrame, VitreElementMixin):
 
         self.apply_palette(VitreTheme.current())
         VitreTheme.subscribe(self.apply_palette)
+
+    def _ensure_inner_layout(
+        self,
+        orientation: str = "vertical",
+        padding: Union[int, Tuple[int, int, int, int]] = 14,
+        spacing: int = 10,
+    ) -> VitreLayout:
+        if self._inner_layout is None:
+            existing = self.layout()
+            if isinstance(existing, VitreLayout):
+                self._inner_layout = existing
+            else:
+                if orientation in ("horizontal", "h", "row"):
+                    self._inner_layout = VitreLayout.horizontal(self, spacing=spacing, margins=padding)
+                else:
+                    self._inner_layout = VitreLayout.vertical(self, spacing=spacing, margins=padding)
+        return self._inner_layout
+
+    @property
+    def body_layout(self) -> VitreLayout:
+        return self._ensure_inner_layout()
+
+    def set_padding(self, *args):
+        """Sets internal layout padding (supports 1, 2, or 4 integers or tuple)."""
+        lay = self._ensure_inner_layout()
+        if len(args) == 1:
+            lay.set_margins(args[0])
+        elif len(args) == 2:
+            lay.set_margins(args[0], args[1])
+        elif len(args) >= 4:
+            lay.set_margins(args[0], args[1], args[2], args[3])
+        return self
+
+    def set_spacing(self, spacing: int):
+        """Sets internal layout spacing."""
+        self._ensure_inner_layout().set_spacing(spacing)
+        return self
+
+    def set_variant(self, variant: str):
+        """Sets card visual variant: 'default', 'accent', 'info', 'success', 'warning', 'danger', 'subtle'."""
+        self._variant = str(variant or "default").lower()
+        self.update()
+        return self
+
+    def add_widget(self, widget: QWidget, stretch: int = 0, alignment: Qt.AlignmentFlag = Qt.AlignmentFlag(0)) -> QWidget:
+        """Appends a child widget to the card's internal VitreLayout."""
+        self._ensure_inner_layout().add_widget(widget, stretch, alignment)
+        return widget
+
+    def add_layout(self, layout: QLayout, stretch: int = 0) -> QLayout:
+        """Appends a sub-layout to the card's internal VitreLayout."""
+        self._ensure_inner_layout().add_layout(layout, stretch)
+        return layout
+
+    def add_stretch(self, stretch: int = 1):
+        """Appends a stretch item to the card's internal VitreLayout."""
+        self._ensure_inner_layout().add_stretch(stretch)
+        return self
+
+    def add_spacer(self, **kwargs):
+        """Appends a VitreSpacer to the card's internal VitreLayout."""
+        return self._ensure_inner_layout().add_spacer(**kwargs)
 
     def apply_palette(self, palette: VitrePalette):
         self._palette = palette
@@ -112,11 +191,24 @@ class VitreCard(QFrame, VitreElementMixin):
         palette = getattr(self, "_palette", VitreTheme.current())
 
         is_active = (self.property("active") in ("true", True)) or getattr(self, "is_open", False) or getattr(self, "active", False)
+        var = getattr(self, "_variant", "default")
 
-        if is_active:
+        if is_active or var in ("accent", "info"):
             accent_q = Colors.to_qcolor(palette.accent)
-            bg = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 55 if palette.is_dark else 40)
-            border = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 140 if palette.is_dark else 110)
+            bg = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 32 if not is_active else (55 if palette.is_dark else 40))
+            border = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 95 if not is_active else (140 if palette.is_dark else 110))
+        elif var == "warning":
+            bg = QColor(245, 158, 11, 32)
+            border = QColor(245, 158, 11, 105)
+        elif var == "success":
+            bg = QColor(16, 185, 129, 30)
+            border = QColor(52, 211, 153, 105)
+        elif var == "danger":
+            bg = QColor(239, 68, 68, 32)
+            border = QColor(248, 113, 113, 105)
+        elif var == "subtle":
+            bg = QColor(9, 13, 22, 130) if palette.is_dark else QColor(241, 245, 249, 180)
+            border = QColor(255, 255, 255, 20) if palette.is_dark else QColor(0, 0, 0, 20)
         elif self._hoverable:
             if self._pressed:
                 bg = Colors.to_qcolor(palette.bg_surface_active)

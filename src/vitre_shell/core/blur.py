@@ -196,6 +196,12 @@ class SharedBlurProvider:
     @classmethod
     def get_current_wallpaper_path(cls) -> Optional[Path]:
         """Resolves the currently active wallpaper image path from service, config or known folders."""
+        env_wp = os.environ.get("VITRE_INSTALLER_WALLPAPER", "").strip()
+        if env_wp:
+            p = Path(env_wp)
+            if p.exists() and p.is_file():
+                return p
+
         try:
             from src.vitre_shell.services.wallpaper_service import wallpaper_service
             wallpaper_service.reload_from_config()
@@ -223,11 +229,29 @@ class SharedBlurProvider:
 
         for d in cls._get_wallpaper_dirs():
             if d.exists() and d.is_dir():
+                wp3 = d / "wallpaper_3.jpg"
+                if wp3.exists() and wp3.is_file():
+                    return wp3
                 for ext in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
                     matches = sorted(d.glob(ext))
                     if matches:
                         return matches[0]
         return None
+
+    @classmethod
+    def ensure_wallpaper_blur_cache(cls, wallpaper_path: Optional[str] = None, intensity: str = "high") -> Optional[QPixmap]:
+        """
+        Ensures the blurred wallpaper cache is generated and ready in memory and disk.
+        Used when launching standalone frosted windows (e.g. vitre-installer in install mode)
+        without vitre-shell running.
+        """
+        wp_path = Path(wallpaper_path) if wallpaper_path else cls.get_current_wallpaper_path()
+        if wp_path and wp_path.exists() and wp_path.is_file():
+            src_pm = QPixmap(str(wp_path))
+            if not src_pm.isNull():
+                cls.save_blurred_wallpaper(src_pm, intensity=intensity, wallpaper_path=str(wp_path))
+                return cls._cached_pixmap
+        return cls.get_blurred_pixmap()
 
     @classmethod
     def update_cache(cls, pixmap: QPixmap, wallpaper_path: str = "", intensity: str = "high"):

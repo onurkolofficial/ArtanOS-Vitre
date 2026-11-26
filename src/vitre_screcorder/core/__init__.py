@@ -22,6 +22,13 @@ from src.vitre_screcorder.core.constants import (
     list_recent_screenshots,
     list_recent_videos,
 )
+from src.vitre_screcorder.core.wayland_capture import (
+    is_wayland_session,
+    capture_via_wlr_screencopy,
+    capture_via_grim,
+    capture_wayland_pixmap,
+    crop_pixmap_for_screen,
+)
 from src.vitre_screcorder.core.capturer import (
     ScreenshotEngine,
     screenshot_engine,
@@ -29,6 +36,8 @@ from src.vitre_screcorder.core.capturer import (
 from src.vitre_screcorder.core.recorder import (
     ScreenRecordingEngine,
     recording_engine,
+    normalize_recording_area,
+    build_wf_recorder_commands,
 )
 
 __all__ = [
@@ -49,9 +58,15 @@ __all__ = [
     "generate_video_path",
     "list_recent_screenshots",
     "list_recent_videos",
+    "is_wayland_session",
+    "capture_via_wlr_screencopy",
+    "capture_via_grim",
+    "capture_wayland_pixmap",
+    "crop_pixmap_for_screen",
     "ScreenshotEngine",
     "screenshot_engine",
     "ScreenRecordingEngine",
     "recording_engine",
+    "normalize_recording_area",
+    "build_wf_recorder_commands",
 ]
-

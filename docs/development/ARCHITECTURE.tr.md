@@ -131,6 +131,29 @@ ArtanOS Vitre uygulamalarında ayarlar ve hakkında pencereleri ayrı bir modal 
   `VitreWindow.show()` çağrıldığında, `enable_window_blur()` mekanizması üzerinden Arvit bileştiricisine pencerenin XID / Wayland surface bilgisi iletilir. Bileştirici, pencere geometrisinin arkasında kalan masaüstünü çift geçişli Gauss bulanıklığı ve hafif gürültü katmanıyla işler.
 - **Pencere Sürükleme ve Kenetlenme (Snapping)**:
   Çerçevesiz pencereler, `header_bar.mousePressEvent()` üzerinden Wayland pencere sürükleme protokolünü tetikler. Böylece pencere istemci gecikmesi olmaksızın doğrudan bileştirici seviyesinde taşınır ve ekran kenarlarına yapışır.
+- **Sabitlenmiş & Ortalanmış Kurulum Penceresi (`vitre-installer`)**:
+  `VitreWindow(..., movable=False, resizable=False, maximizable=False, show_window_controls=False, centered_on_screen=True, app_id="vitre-installer")` ile oluşturulan kurulum sihirbazı, Arvit bileştiricisi (`arvit/xdg.c`, `arvit/deco.c`, `arvit/move.c`) tarafından otomatik olarak ekranın tam ortasına konumlandırılır, SSD başlık çubuğu eklenmez ve taşıma/boyutlandırma (`ARVIT_CURSOR_MOVE` / `ARVIT_CURSOR_RESIZE`) taleplerine kilitlenir.
+
+---
+
+## 6. `artan.mode=install` Oturum Yönlendirmesi ve `vitre_installer` Mimarisi
+
+ArtanOS canlı medyası (Live ISO / USB) ve kurulum sihirbazı (`src/vitre_installer/`), tek tip ve izole bir kurulum oturumu sunar:
+
+1. **Canlı USB GRUB Menüsü (`config/bootloaders/grub-efi/grub.cfg`)**:
+   - **`Install ArtanOS` (`--class artan`)**: Varsayılan ilk seçenektir; çekirdek parametrelerine `artan.mode=install` ekler.
+   - **`Start ArtanOS Live` (`--class live`)**: Standart canlı masaüstü oturumunu başlatır.
+   - **`Advanced / Troubleshooting` (`--class recovery`)**: Güvenli grafiklerle kurulum/canlı başlatma ve `Memtest86+` seçeneklerini içerir.
+2. **Oturum Yönlendirmesi (`config/wayland/autostart` & `vitre-session`)**:
+   - Açılışta `/proc/cmdline` içinde `artan.mode=install` (veya `/tmp/artan-force-install-mode`) algılandığında `vitre-shell` (panel, dock, masaüstü simgeleri) **başlatılmaz**.
+   - Yalnızca arka planda `swaybg` ile `wallpaper_3.jpg` yüklenir, `SharedBlurProvider.ensure_wallpaper_blur_cache()` ile bulanıklık önbelleği hazırlanır ve doğrudan `vitre-installer --install-session` çalıştırılır.
+   - Canlı masaüstündeyken **"ArtanOS'u Yükle"** kısayoluna tıklandığında `InstallModeConfirmDialog` ile onay alınır; onaylandığında tüm açık masaüstü uygulamaları ve `vitre-shell` kapatılarak oturum tek tip kurulum modunda yeniden başlatılır.
+3. **Kurulu Sistem GRUB2 & Btrfs Snapshot Yapısı (`config/grub/grub.d/10_artan_linux` & `config/bin/artan-snapshot`)**:
+   - Kurulum tamamlandığında `/etc/grub.d/10_artan_linux` aktif edilir (standart `10_linux` devre dışı bırakılır) ve `update-grub` şu 4 başlığı üretir:
+     1. `ArtanOS` (`--class artan`)
+     2. `ArtanOS Safe Mode` (`--class artan --class recovery`)
+     3. `Backup Snapshot` (`submenu 'Backup Snapshot' --class snapshot --class recovery`): Btrfs (`@`, `@home`, `@snapshots`) ile kurulduğunda `/.snapshots` altındaki anlık görüntüleri (`artan-snapshot create`) dinamik olarak önyüklenebilir `menuentry` şeklinde listeler.
+     4. `Recovery` (`--class recovery`): `systemd.unit=rescue.target` ile kurtarma oturumu başlatır.
 
 ---
 

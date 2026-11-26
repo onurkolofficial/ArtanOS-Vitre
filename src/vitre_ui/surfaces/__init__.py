@@ -16,6 +16,7 @@ from src.vitre_ui.surfaces.layout import (
     VitreColumn,
     VitreGrid,
     VitreStack,
+    VitreViewStack,
     VitreGridLayout,
     VitreStackedLayout,
 )
@@ -96,6 +97,7 @@ __all__ = [
     "VitreColumn",
     "VitreGrid",
     "VitreStack",
+    "VitreViewStack",
     "VitreGridLayout",
     "VitreStackedLayout",
     "VitreSpacer",

@@ -48,6 +48,10 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
         min_height: int = 240,
         show_title: bool = True,
         maximizable: bool = True,
+        resizable: bool = True,
+        movable: bool = True,
+        show_window_controls: bool = True,
+        centered_on_screen: bool = False,
         parent: Optional[QWidget] = None,
         id: Optional[str] = None,
         **kwargs,
@@ -61,13 +65,20 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
         self._app_title = title
         self._app_icon = icon
         self._show_title = show_title
-        self._maximizable = bool(maximizable)
+        self._maximizable = bool(maximizable) and bool(resizable)
+        self._resizable = bool(resizable)
+        self._movable = bool(movable)
+        self._show_window_controls = bool(show_window_controls)
+        self._centered_on_screen = bool(centered_on_screen) or (app_id == "vitre-installer")
 
         self.setWindowTitle(f"{title} - ArtanOS" if title else "ArtanOS")
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.resize(width, height)
-        self.setMinimumSize(min_width, min_height)
+        if not self._resizable:
+            self.setFixedSize(width, height)
+        else:
+            self.resize(width, height)
+            self.setMinimumSize(min_width, min_height)
 
         self._child_dialogs = []
         self._init_window_scaffold()
@@ -105,6 +116,8 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
             title=self._app_title,
             icon_name=self._app_icon,
             show_title=self._show_title,
+            movable=self._movable,
+            show_controls=self._show_window_controls,
             parent=self._central
         )
         self._root_layout.addWidget(self.header_bar, 0)
@@ -134,13 +147,14 @@ class VitreWindow(VitreResponsiveMixin, FrostedGlassMixin, QMainWindow, VitreEle
                 item.widget().setParent(None)
         if widget:
             self._content_layout.addWidget(widget, 1)
-            cw_min_w = getattr(widget, "min_width", None) or widget.minimumWidth()
-            cw_min_h = getattr(widget, "min_height", None) or widget.minimumHeight()
-            if cw_min_w > 0 or cw_min_h > 0:
-                header_h = self.header_bar.sizeHint().height() if hasattr(self, "header_bar") else 38
-                cur_min_w = max(self.minimumWidth(), cw_min_w) if self.minimumWidth() > 0 else cw_min_w
-                cur_min_h = max(self.minimumHeight(), cw_min_h + header_h) if self.minimumHeight() > 0 else (cw_min_h + header_h)
-                self.setMinimumSize(cur_min_w, cur_min_h)
+            if getattr(self, "_resizable", True):
+                cw_min_w = getattr(widget, "min_width", None) or widget.minimumWidth()
+                cw_min_h = getattr(widget, "min_height", None) or widget.minimumHeight()
+                if cw_min_w > 0 or cw_min_h > 0:
+                    header_h = self.header_bar.sizeHint().height() if hasattr(self, "header_bar") else 38
+                    cur_min_w = max(self.minimumWidth(), cw_min_w) if self.minimumWidth() > 0 else cw_min_w
+                    cur_min_h = max(self.minimumHeight(), cw_min_h + header_h) if self.minimumHeight() > 0 else (cw_min_h + header_h)
+                    self.setMinimumSize(cur_min_w, cur_min_h)
 
             # Check if content widget explicitly declares maximizable flag
             if hasattr(widget, "maximizable") or hasattr(widget, "is_maximizable"):

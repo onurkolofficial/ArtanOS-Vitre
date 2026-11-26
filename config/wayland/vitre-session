@@ -89,6 +89,7 @@ systemctl --user start pipewire pipewire-pulse wireplumber 2>/dev/null || true
 
 cleanup_clients() {
   pkill -f "vitre_shell/main.py" 2>/dev/null || true
+  pkill -f "vitre_installer/main.py" 2>/dev/null || true
   pkill -x swaybg 2>/dev/null || true
 }
 
@@ -261,7 +262,7 @@ for cand in $CANDIDATES; do
     fi
 
     # Launch autostart if not already running (Arvit handles it via -s, other compositors via this fallback)
-    if ! pgrep -f "vitre_shell/main.py" >/dev/null 2>&1; then
+    if ! pgrep -f "vitre_shell/main.py" >/dev/null 2>&1 && ! pgrep -f "vitre_installer/main.py" >/dev/null 2>&1; then
       "$CONFIG_DIR/autostart" >>"$LOG" 2>&1 &
     fi
     _SESS_START=$(date +%s)

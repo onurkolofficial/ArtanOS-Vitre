@@ -13,6 +13,7 @@ The **VitreLayout** subsystem (`src.vitre_ui.surfaces.layout`) provides unified,
 | **`VitreColumn`** | `VitreLayout` (TopToBottom) | Dedicated vertical column layout (replaces legacy `QVBoxLayout`). |
 | **`VitreGrid`** | `QGridLayout` | 2D grid matrix layout with row/column spans. |
 | **`VitreStack`** | `QStackedLayout` | Card deck layout showing one child page at a time. |
+| **`VitreViewStack`** | `QStackedWidget` | Multi-page view container widget (`add_page`, `set_current_index`, `current_index`) replacing raw `QStackedWidget`. |
 
 > [!NOTE]
 > Aliases `VitreGridLayout = VitreGrid` and `VitreStackedLayout = VitreStack` are provided for compatibility.

@@ -157,8 +157,9 @@ bool view_set_maximized(struct arvit_view *view, bool maximized) {
 			|| !view->xdg_toplevel) {
 		return false;
 	}
-	/* The desktop is the shell's own surface; it is never maximized. */
-	if (view_is_desktop(view)) {
+	/* The desktop is the shell's own surface; it is never maximized.
+	 * The fixed-size installer wizard is also locked against maximization. */
+	if (view_is_desktop(view) || view_is_installer(view)) {
 		return false;
 	}
 	if (view->maximized == maximized) {
@@ -321,6 +322,67 @@ bool is_screcorder_hud_identifier(const char *s) {
 		return true;
 	}
 	return false;
+}
+
+bool is_installer_identifier(const char *s) {
+	if (!s || !s[0]) {
+		return false;
+	}
+	if (strcasecmp(s, "vitre-installer") == 0 ||
+	    strcasecmp(s, "vitre_installer") == 0 ||
+	    strcasecmp(s, "vitre-installer.desktop") == 0 ||
+	    strstr(s, "vitre-installer") != NULL ||
+	    strstr(s, "vitre_installer") != NULL) {
+		return true;
+	}
+	return false;
+}
+
+bool view_is_installer(struct arvit_view *view) {
+	if (!view) {
+		return false;
+	}
+	if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel) {
+		if (is_installer_identifier(view->xdg_toplevel->app_id) ||
+		    is_installer_identifier(view->xdg_toplevel->title)) {
+			return true;
+		}
+	}
+#if defined(ARVIT_HAVE_XWAYLAND) && ARVIT_HAVE_XWAYLAND
+	else if (view->type == ARVIT_VIEW_XWAYLAND && view->xwayland_surface) {
+		struct wlr_xwayland_surface *s = view->xwayland_surface;
+		if (is_installer_identifier(s->class) ||
+		    is_installer_identifier(s->instance) ||
+		    is_installer_identifier(s->title)) {
+			return true;
+		}
+	}
+#endif
+	return false;
+}
+
+void center_view_on_output(struct arvit_view *view) {
+	if (!view || !view->server) {
+		return;
+	}
+	struct wlr_output *wlr_output = first_output(view->server);
+	int out_w = 1920, out_h = 1080;
+	if (wlr_output) {
+		wlr_output_effective_resolution(wlr_output, &out_w, &out_h);
+	}
+	struct wlr_box cbox = {0};
+	if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel && view->xdg_toplevel->base) {
+		wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &cbox);
+	}
+	int cw = cbox.width > 0 ? cbox.width : 880;
+	int ch = cbox.height > 0 ? cbox.height : 600;
+	int cx = (out_w - cw) / 2;
+	int cy = (out_h - ch) / 2;
+	if (cx < 0) cx = 0;
+	if (cy < 0) cy = 0;
+	if (view->x != cx || view->y != cy) {
+		view_set_position(view, cx, cy);
+	}
 }
 
 bool view_is_desktop(struct arvit_view *view) {
@@ -927,6 +989,10 @@ int main(int argc, char *argv[]) {
 		wl_display_destroy(server.wl_display);
 		return 1;
 	}
+	/* xdg-output exposes per-output logical size/position. wf-recorder and
+	 * other screen recorders require it and abort with
+	 * "compositor doesn't support xdg-output-unstable-v1" without it. */
+	wlr_xdg_output_manager_v1_create(server.wl_display, server.output_layout);
 	server.scene_layout =
 		wlr_scene_attach_output_layout(server.scene,
 			server.output_layout);

@@ -56,6 +56,7 @@
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_xcursor_manager.h>
 #include <wlr/types/wlr_xdg_decoration_v1.h>
+#include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/edges.h>
 #include <wlr/util/log.h>
@@ -496,7 +497,10 @@ void focus_view(struct arvit_view *view, struct wlr_surface *surface);
 void focus_layer(struct arvit_server *server, struct wlr_surface *surface);
 void focus_topmost(struct arvit_server *server);
 void view_set_position(struct arvit_view *view, int x, int y);
+void center_view_on_output(struct arvit_view *view);
 bool view_is_desktop(struct arvit_view *view);
+bool view_is_installer(struct arvit_view *view);
+bool is_installer_identifier(const char *s);
 bool is_preview_identifier(const char *s);
 bool is_system_dialog_identifier(const char *s);
 bool is_screcorder_hud_identifier(const char *s);

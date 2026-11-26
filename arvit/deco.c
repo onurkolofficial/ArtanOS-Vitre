@@ -414,7 +414,7 @@ bool view_wants_ssd(struct arvit_view *view) {
 	if (view->client_prefers_csd) {
 		return false;
 	}
-	if (view_is_desktop(view) || view->is_preview || view->is_system_dialog) {
+	if (view_is_desktop(view) || view_is_installer(view) || view->is_preview || view->is_system_dialog) {
 		return false;
 	}
 	if (view->xdg_toplevel->parent != NULL) {

@@ -83,6 +83,7 @@ Every application is structured as an isolated, standalone client process:
 - `vitre_screcorder`: Top-center fixed horizontal acrylic island panel for screenshots (full screen/area selection) and screen video recording.
 - `vitre_sysman`: Task manager with live CPU/RAM/Disk performance graphs.
 - `vitre_clock`: World clock, stopwatch, timer, and alarms.
+- `vitre_installer`: Fixed-size (`880x600`), centered, non-movable frosted-glass (`VitreWindow`) ArtanOS system installation wizard running in `artan.mode=install` session mode (with Btrfs `@, @home, @snapshots` / `ext4`, `unsquashfs`, `chroot`, GRUB2 `10_artan_linux`, and `artan-snapshot` integration).
 
 ---
 

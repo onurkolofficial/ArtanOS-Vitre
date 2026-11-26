@@ -25,7 +25,13 @@ Depends: ${misc:Depends}, ${python3:Depends},
  adwaita-icon-theme | papirus-icon-theme,
  alsa-utils,
  xdg-desktop-portal,
- xdg-desktop-portal-gtk
+ xdg-desktop-portal-gtk,
+ xdg-desktop-portal-wlr,
+ grim,
+ slurp,
+ wl-clipboard,
+ wf-recorder,
+ ffmpeg
 Description: Vitre Desktop Environment (PySide6 Shell) for ArtanOS
  A modern, modular, and lightweight Wayland-based desktop environment
  with a native PySide6 shell for the Debian-based ArtanOS distribution.

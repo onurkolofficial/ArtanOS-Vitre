@@ -22,6 +22,9 @@ static void view_handle_commit(struct wl_listener *listener, void *data) {
 	if (view->ssd.enabled) {
 		view_ssd_update(view);
 	}
+	if (view->mapped && view_is_installer(view)) {
+		center_view_on_output(view);
+	}
 	view_resolve_scene_buffer(view);
 
 	/* F3: per-app frame budget — track commit timing. */
@@ -55,7 +58,9 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	if (view_wants_ssd(view)) {
 		view_ssd_init(view);
 	}
-	if (view->xdg_toplevel->requested.fullscreen ||
+	if (view_is_installer(view)) {
+		center_view_on_output(view);
+	} else if (view->xdg_toplevel->requested.fullscreen ||
 			view->xdg_toplevel->requested.maximized) {
 		size_view_to_output(view);
 	} else if (view->xdg_toplevel->parent != NULL) {
@@ -135,6 +140,33 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 		view->is_system_dialog = true;
 		if (view->server->layer_top && view->tree) {
 			wlr_scene_node_reparent(&view->tree->node, view->server->layer_top);
+		}
+		/* Center standalone system dialogs (settings, alerts) that have no
+		 * transient parent; child dialogs are already centered by the parent
+		 * branch above. Near-fullscreen lightboxes are pinned to (0, 0). */
+		if (view->xdg_toplevel && view->xdg_toplevel->parent == NULL &&
+				!view->xdg_toplevel->requested.fullscreen &&
+				!view->xdg_toplevel->requested.maximized) {
+			struct wlr_output *wlr_output = first_output(view->server);
+			int out_w = 1920, out_h = 1080;
+			if (wlr_output) {
+				wlr_output_effective_resolution(wlr_output, &out_w, &out_h);
+			}
+			struct wlr_box cbox = {0};
+			if (view->xdg_toplevel->base) {
+				wlr_xdg_surface_get_geometry(view->xdg_toplevel->base, &cbox);
+			}
+			int cw = cbox.width > 0 ? cbox.width : 480;
+			int ch = cbox.height > 0 ? cbox.height : 410;
+			if (cw >= out_w - 40 && ch >= out_h - 60) {
+				view_set_position(view, 0, 0);
+			} else {
+				int cx = (out_w - cw) / 2;
+				int cy = (out_h - ch) / 2;
+				if (cx < 10) cx = 10;
+				if (cy < 30) cy = 30;
+				view_set_position(view, cx, cy);
+			}
 		}
 	}
 	if (is_screcorder || (aid && (strncmp(aid, "vitre-", 6) == 0 || strstr(aid, "vitre") != NULL))) {
@@ -225,7 +257,7 @@ static void view_handle_destroy(struct wl_listener *listener, void *data) {
 
 void begin_interactive(struct arvit_view *view,
 		enum arvit_cursor_mode mode, uint32_t edges) {
-	if (!view || !view->mapped) {
+	if (!view || !view->mapped || view_is_installer(view)) {
 		return;
 	}
 	struct arvit_server *server = view->server;
@@ -314,6 +346,9 @@ static void xdg_toplevel_request_maximize(struct wl_listener *listener,
 	struct arvit_view *view =
 		wl_container_of(listener, view, request_maximize);
 	(void)data;
+	if (view_is_installer(view)) {
+		return;
+	}
 	if (view->xdg_toplevel->requested.maximized) {
 		view_set_maximized(view, true);
 	} else {
@@ -326,6 +361,9 @@ static void xdg_toplevel_request_fullscreen(struct wl_listener *listener,
 	struct arvit_view *view =
 		wl_container_of(listener, view, request_fullscreen);
 	(void)data;
+	if (view_is_installer(view)) {
+		return;
+	}
 	wlr_log(WLR_DEBUG, "Arvit: fullscreen request (want=%d)",
 		view->xdg_toplevel->requested.fullscreen);
 	if (view->xdg_toplevel->requested.fullscreen) {

@@ -23,7 +23,7 @@ from PySide6.QtGui import (
     QLinearGradient, QFont, QPixmap
 )
 
-from src.vitre_shell.qvitre.svgicons import SvgIconHelper
+from src.vitre_ui.core.svgicons import SvgIconHelper
 
 
 def generate_9slice_box(prefix: str, output_dir: Path, bg_color: QColor, border_color: QColor, corner_radius: int = 8, border_width: int = 2):
@@ -315,6 +315,8 @@ def build_grub_theme():
     # 5. Icons for GRUB Menu Items (Crisp white circular badge icons)
     icons_map = {
         "artan.png": ("artan", "#ffffff"),
+        "live.png": ("play", "#ffffff"),
+        "snapshot.png": ("refresh", "#ffffff"),
         "debian.png": ("artan", "#ffffff"),
         "gnu-linux.png": ("terminal", "#ffffff"),
         "recovery.png": ("settings", "#ffffff"),
@@ -324,8 +326,10 @@ def build_grub_theme():
         "shutdown.png": ("power", "#ffffff"),
     }
     for fname, (iname, icol) in icons_map.items():
-        generate_icon(iname, icol, icons_dir / fname)
-    print("[OK] Circular boot menu icons generated in icons/")
+        icon_target = icons_dir / fname
+        if not icon_target.exists():
+            generate_icon(iname, icol, icon_target)
+    print("[OK] Circular boot menu icons checked/generated in icons/")
 
     # 6. Generate theme.txt matching centered frosted acrylic glass card layout
     theme_txt_content = """# ===========================================================================
@@ -381,13 +385,23 @@ title-text: ""
     print("[OK] theme.txt written successfully")
 
     # 7. Generate /etc/default/grub.d/artan-theme.cfg
-    grub_cfg_content = """# Artan OS GRUB Theme Configuration
+    grub_cfg_content = """# ArtanOS GRUB Theme & Bootloader Configuration
+GRUB_DISTRIBUTOR="ArtanOS"
+GRUB_DEFAULT=0
 GRUB_THEME="/boot/grub/themes/artan/theme.txt"
 GRUB_GFXMODE="1920x1080,1366x768,1024x768,800x600,auto"
 GRUB_GFXPAYLOAD_LINUX="keep"
 GRUB_TIMEOUT=10
 GRUB_TIMEOUT_STYLE=menu
 GRUB_RECORDFAIL_TIMEOUT=10
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan"
+GRUB_DISABLE_RECOVERY="true"
+GRUB_DISABLE_SUBMENU="y"
+
+# Self-healing guard: disable default Debian 10_linux when ArtanOS 10_artan_linux is active
+if [ -x /etc/grub.d/10_artan_linux ] && [ -x /etc/grub.d/10_linux ]; then
+    chmod -x /etc/grub.d/10_linux 2>/dev/null || true
+fi
 """
     grub_cfg_path = PROJECT_ROOT / "config" / "grub" / "artan-theme.cfg"
     grub_cfg_path.write_text(grub_cfg_content, encoding="utf-8")
@@ -395,7 +409,7 @@ GRUB_RECORDFAIL_TIMEOUT=10
 
     # 8. Generate install_theme.sh
     install_sh = """#!/bin/bash
-# Artan OS GRUB Theme Installer Script
+# ArtanOS GRUB Theme & Boot Menu Generator Installer Script
 set -e
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -403,13 +417,29 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-echo "[+] Installing Artan OS GRUB theme..."
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+echo "[+] Installing ArtanOS GRUB theme..."
 THEME_DIR="/boot/grub/themes/artan"
 mkdir -p "$THEME_DIR"
-cp -r "$(dirname "$0")/themes/artan"/* "$THEME_DIR/"
+cp -r "$SCRIPT_DIR/themes/artan"/* "$THEME_DIR/"
 
 mkdir -p /etc/default/grub.d
-cp "$(dirname "$0")/artan-theme.cfg" /etc/default/grub.d/artan-theme.cfg
+cp "$SCRIPT_DIR/artan-theme.cfg" /etc/default/grub.d/artan-theme.cfg
+
+if [ -d "$SCRIPT_DIR/grub.d" ]; then
+    echo "[+] Installing ArtanOS custom GRUB menu generators (/etc/grub.d/10_artan_linux)..."
+    mkdir -p /etc/grub.d
+    cp "$SCRIPT_DIR/grub.d"/* /etc/grub.d/
+    chmod +x /etc/grub.d/10_artan_linux 2>/dev/null || true
+    # Disable standard Debian 10_linux to prevent duplicate menu entries
+    chmod -x /etc/grub.d/10_linux /etc/grub.d/20_linux_xen /etc/grub.d/20_memtest86+ 2>/dev/null || true
+fi
+
+if [ -f "$SCRIPT_DIR/../bin/artan-snapshot" ]; then
+    cp "$SCRIPT_DIR/../bin/artan-snapshot" /usr/bin/artan-snapshot
+    chmod +x /usr/bin/artan-snapshot
+fi
 
 if command -v update-grub >/dev/null 2>&1; then
     echo "[+] Updating GRUB bootloader configuration..."
@@ -419,7 +449,7 @@ elif command -v grub-mkconfig >/dev/null 2>&1; then
     grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
-echo "[OK] Artan OS GRUB theme installed successfully!"
+echo "[OK] ArtanOS GRUB theme and boot menu structure installed successfully!"
 """
     install_sh_path = PROJECT_ROOT / "config" / "grub" / "install_theme.sh"
     install_sh_path.write_text(install_sh, encoding="utf-8")
@@ -511,31 +541,45 @@ fi
 if [ -z "$live_initrd" ]; then
     set live_initrd="/live/initrd.img"
 fi
+export live_kernel
+export live_initrd
 
 # 6. Boot Menu Entries
-menuentry "ArtanOS 1.0.0.202611 Live (amd64)" --class artan --class gnu-linux --class os {
-    linux $live_kernel boot=live components quiet splash username=artan hostname=artan
+menuentry "Install ArtanOS" --class artan --class gnu-linux --class os {
+    linux $live_kernel boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan username=artan hostname=artan artan.mode=install
     initrd $live_initrd
 }
 
-menuentry "ArtanOS 1.0.0.202611 Live (amd64 fail-safe)" --class recovery --class gnu-linux --class os {
-    linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=artan hostname=artan
+menuentry "Start ArtanOS Live" --class live --class gnu-linux --class os {
+    linux $live_kernel boot=live components quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan username=artan hostname=artan
     initrd $live_initrd
 }
 
-if [ "${grub_platform}" = "efi" ] -a [ -f /live/memtest.efi ]; then
-    menuentry "Memory Test (Memtest86+ EFI)" --class uefi --class os {
-        chainloader /live/memtest.efi
+submenu "Advanced / Troubleshooting" --class recovery --class os {
+    menuentry "Install ArtanOS (Safe Graphics)" --class artan --class recovery --class gnu-linux --class os {
+        linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=artan hostname=artan artan.mode=install
+        initrd $live_initrd
     }
-elif [ -f /live/memtest.bin ]; then
-    menuentry "Memory Test (Memtest86+)" --class uefi --class os {
-        linux16 /live/memtest.bin
+
+    menuentry "Start ArtanOS Live (Safe Graphics)" --class live --class recovery --class gnu-linux --class os {
+        linux $live_kernel boot=live components memtest noapic noapm nodma nomce nolapic nomodeset nosmp nosplash vga=normal username=artan hostname=artan
+        initrd $live_initrd
     }
-elif [ -f /live/memtest ]; then
-    menuentry "Memory Test (Memtest86+)" --class uefi --class os {
-        linux16 /live/memtest
-    }
-fi
+
+    if [ "${grub_platform}" = "efi" ] -a [ -f /live/memtest.efi ]; then
+        menuentry "Memory Test (Memtest86+ EFI)" --class uefi --class os {
+            chainloader /live/memtest.efi
+        }
+    elif [ -f /live/memtest.bin ]; then
+        menuentry "Memory Test (Memtest86+)" --class uefi --class os {
+            linux16 /live/memtest.bin
+        }
+    elif [ -f /live/memtest ]; then
+        menuentry "Memory Test (Memtest86+)" --class uefi --class os {
+            linux16 /live/memtest
+        }
+    fi
+}
 """
     for target in ["grub-efi", "grub-pc"]:
         g_dir = bootloaders_dir / target

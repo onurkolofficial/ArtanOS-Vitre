@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QGridLayout,
     QStackedLayout,
+    QStackedWidget,
 )
 from PySide6.QtCore import Qt
 
@@ -324,6 +325,36 @@ class VitreStack(QStackedLayout, _VitreLayoutMixin):
         self.init_element(id)
 
 
+class VitreViewStack(QStackedWidget, VitreElementMixin):
+    """
+    Multi-page view container widget (VitreViewStack).
+    Subclasses QStackedWidget with fluent page helpers and VitreElementMixin ID support.
+    Replaces raw QStackedWidget in Vitre applications and wizards.
+    """
+
+    def __init__(
+        self,
+        parent: Optional[QWidget] = None,
+        id: Optional[str] = None,
+    ):
+        super().__init__(parent)
+        self.init_element(id)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+
+    def add_page(self, widget: QWidget) -> int:
+        """Adds a page widget to the view stack and returns its index."""
+        return self.addWidget(widget)
+
+    def set_current_index(self, index: int):
+        """Switches the visible page by index."""
+        self.setCurrentIndex(index)
+        return self
+
+    def current_index(self) -> int:
+        """Returns the active page index."""
+        return self.currentIndex()
+
+
 # Backward compatibility aliases for transition from legacy Qt naming:
 VitreGridLayout = VitreGrid
 VitreStackedLayout = VitreStack
@@ -334,6 +365,7 @@ __all__ = [
     "VitreColumn",
     "VitreGrid",
     "VitreStack",
+    "VitreViewStack",
     "VitreGridLayout",
     "VitreStackedLayout",
 ]

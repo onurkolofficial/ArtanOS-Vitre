@@ -6,10 +6,10 @@ Verifies:
 2. ScreenshotEngine: full-screen capture, pristine area capture, signals.
 3. ScreenRecordingEngine: start, pause, resume, stop, signals.
 4. VitreRecorderBar: Fixed top-center horizontal floating island, mode switching, UI states.
-5. VitreRecorderSettingsPopover: settings options, delay presets, folder links.
+5. VitreRecorderSettingsDialog: settings options, delay presets, folder links.
 6. VitreAreaOverlay: pristine frozen-frame area selection.
 7. VitreScrecorderApp: VitreApplication subclass lifecycle and CLI arguments.
-8. Backward compatibility shims (ScsaverHudBar, ScsaverMainWindow).
+8. Modular Vitre UI architecture (data, controllers, widgets, dialogs, views, window).
 """
 
 import os
@@ -47,11 +47,9 @@ from src.vitre_screcorder.core.recorder import (
     ScreenRecordingEngine,
     recording_engine,
 )
-from src.vitre_screcorder.views.overlay_view import VitreAreaOverlay
-from src.vitre_screcorder.views.bar_view import (
-    VitreRecorderBar,
-    VitreRecorderSettingsPopover,
-)
+from src.vitre_screcorder.views import VitreRecorderBar, VitreAreaOverlay
+from src.vitre_screcorder.dialogs import VitreRecorderSettingsDialog
+from src.vitre_screcorder.window import VitreRecorderWindow
 from src.vitre_screcorder.app import VitreScrecorderApp
 
 
@@ -209,29 +207,29 @@ class TestVitreRecorderBar(unittest.TestCase):
         self.assertEqual(self.bar.width(), initial_w)
         self.assertEqual(self.bar.x(), initial_x)
 
-    def test_settings_popover_interaction(self):
-        self.bar._toggle_settings_popover()
-        self.assertIsNotNone(self.bar.settings_popover)
-        self.assertTrue(self.bar.settings_popover.isVisible())
-        self.assertEqual(self.bar.settings_popover.width(), 480)
-        self.assertEqual(self.bar.settings_popover.height(), 410)
+    def test_settings_dialog_interaction(self):
+        self.bar._toggle_settings_dialog()
+        self.assertIsNotNone(self.bar.settings_dialog)
+        self.assertTrue(self.bar.settings_dialog.isVisible())
+        self.assertEqual(self.bar.settings_dialog.width(), 480)
+        self.assertEqual(self.bar.settings_dialog.height(), 410)
 
         # Verify [X] close button exists
-        self.assertTrue(hasattr(self.bar.settings_popover, "btn_close"))
+        self.assertTrue(hasattr(self.bar.settings_dialog, "btn_close"))
 
         # Change delay
-        self.bar.settings_popover._set_delay(5)
+        self.bar.settings_dialog._set_delay(5)
         self.assertEqual(self.bar.delay_seconds, 5)
 
         # Toggle audio and cursor switches
-        self.bar.settings_popover.switch_audio.setChecked(True)
+        self.bar.settings_dialog.switch_audio.setChecked(True)
         self.assertTrue(self.bar.include_audio)
-        self.bar.settings_popover.switch_cursor.setChecked(False)
+        self.bar.settings_dialog.switch_cursor.setChecked(False)
         self.assertFalse(self.bar.include_cursor)
 
         # Close via [X] button
-        self.bar.settings_popover.btn_close.click()
-        self.assertFalse(self.bar.settings_popover.isVisible())
+        self.bar.settings_dialog.btn_close.click()
+        self.assertFalse(self.bar.settings_dialog.isVisible())
 
     def test_reposition_top_center(self):
         self.bar.reposition_top_center()
@@ -248,14 +246,14 @@ class TestVitreRecorderBar(unittest.TestCase):
         self.bar.render(pixmap)
         self.assertFalse(pixmap.isNull())
 
-        # Test popover paintEvent
-        self.bar._toggle_settings_popover()
-        popover = self.bar.settings_popover
-        self.assertIsNotNone(popover._backdrop_origin)
-        p_pixmap = QPixmap(popover.size())
-        popover.render(p_pixmap)
+        # Test settings dialog paintEvent
+        self.bar._toggle_settings_dialog()
+        dlg = self.bar.settings_dialog
+        self.assertIsNotNone(dlg._backdrop_origin)
+        p_pixmap = QPixmap(dlg.size())
+        dlg.render(p_pixmap)
         self.assertFalse(p_pixmap.isNull())
-        self.bar._toggle_settings_popover()
+        self.bar._toggle_settings_dialog()
 
     def test_frozen_overlay_lifecycle_and_mode_toggle(self):
         # In screenshot mode on launch, the frozen backdrop overlay exists
@@ -327,6 +325,27 @@ class TestVitreAreaOverlay(unittest.TestCase):
         # Outside bar: handled
         self.assertFalse(self.overlay._bar_geometry.contains(QPoint(250, 250)))
 
+    def test_crop_frozen_scales_to_overlay_size(self):
+        # Frozen pixmap is 800x600; force a different widget size and verify
+        # the crop is scaled by the overlay's own dimensions.
+        self.overlay.resize(400, 300)
+        cropped = self.overlay._crop_frozen(QRect(50, 40, 100, 80))
+        self.assertIsNotNone(cropped)
+        self.assertEqual(cropped.width(), 200)
+        self.assertEqual(cropped.height(), 160)
+
+    def test_save_pixmap_writes_file(self):
+        from src.vitre_screcorder.core.capturer import ScreenshotEngine
+
+        engine = ScreenshotEngine()
+        pm = QPixmap(64, 48)
+        pm.fill(QColor(10, 20, 30))
+        saved = engine.save_pixmap(pm)
+        self.assertIsNotNone(saved)
+        self.assertTrue(saved.exists())
+        self.assertGreater(saved.stat().st_size, 0)
+        saved.unlink(missing_ok=True)
+
 
 class TestVitreScrecorderApp(unittest.TestCase):
     """Verifies VitreScrecorderApp lifecycle and command-line parsing."""
@@ -347,27 +366,164 @@ class TestVitreScrecorderApp(unittest.TestCase):
 
 
 class TestModularViewsArchitecture(unittest.TestCase):
-    """Verifies modular views and core architecture adhering to Vitre standards."""
+    """Verifies modular views, controllers, widgets, dialogs, data, and core architecture."""
 
-    def test_views_subpackage_exports(self):
+    def test_subpackage_exports(self):
         from src.vitre_screcorder.views import (
             VitreRecorderBar as BarFromViews,
-            VitreRecorderSettingsDialog as DialogFromViews,
-            VitreRecorderSettingsPopover as PopoverFromViews,
             VitreAreaOverlay as OverlayFromViews,
         )
+        from src.vitre_screcorder.dialogs import VitreRecorderSettingsDialog as DialogFromDialogs
+        import src.vitre_screcorder.views as views_pkg
+        import src.vitre_screcorder.dialogs as dialogs_pkg
+
         self.assertIs(BarFromViews, VitreRecorderBar)
-        self.assertIs(DialogFromViews, PopoverFromViews)
-        self.assertIs(PopoverFromViews, VitreRecorderSettingsPopover)
         self.assertIs(OverlayFromViews, VitreAreaOverlay)
+        self.assertIs(DialogFromDialogs, VitreRecorderSettingsDialog)
+        self.assertFalse(hasattr(views_pkg, "VitreRecorderSettingsPopover"))
+        self.assertFalse(hasattr(dialogs_pkg, "VitreRecorderSettingsPopover"))
 
     def test_top_level_package_exports(self):
         import src.vitre_screcorder as sr
         self.assertIs(sr.VitreRecorderBar, VitreRecorderBar)
+        self.assertIs(sr.VitreRecorderWindow, VitreRecorderWindow)
         self.assertIs(sr.VitreAreaOverlay, VitreAreaOverlay)
+        self.assertIs(sr.VitreRecorderSettingsDialog, VitreRecorderSettingsDialog)
         self.assertIs(sr.VitreScrecorderApp, VitreScrecorderApp)
         self.assertIs(sr.screenshot_engine, screenshot_engine)
         self.assertIs(sr.recording_engine, recording_engine)
+        self.assertFalse(hasattr(sr, "VitreRecorderSettingsPopover"))
+        self.assertTrue(hasattr(sr, "RecorderController"))
+        self.assertTrue(hasattr(sr, "RecorderConfig"))
+        self.assertTrue(hasattr(sr, "RecorderSettingsStorage"))
+
+    def test_vitre_ui_elements_and_settings_dialog_title(self):
+        from src.vitre_ui import VitreButton, VitreViewStack
+        bar = VitreRecorderBar(mode=MODE_SCREENSHOT)
+        try:
+            self.assertIsInstance(bar.action_stack, VitreViewStack)
+            self.assertIs(VitreButton.getId("screc_btn_area"), bar.btn_area)
+            bar._toggle_settings_dialog()
+            self.assertNotIn("screcorder-hud", bar.settings_dialog.windowTitle())
+            self.assertIn("[Vitre System Dialog]", bar.settings_dialog.windowTitle())
+        finally:
+            bar.close()
+
+
+class TestWaylandCaptureAndRecordingFixes(unittest.TestCase):
+    """Verifies Wayland capture priority, SHM conversion, and wf-recorder command safety."""
+
+    def test_wayland_session_prefers_wayland_capture_and_never_creates_blank_box(self):
+        engine = ScreenshotEngine()
+        failed_msgs = []
+        engine.capture_failed.connect(failed_msgs.append)
+
+        with patch("src.vitre_screcorder.core.capturer.is_wayland_session", return_value=True), \
+             patch("src.vitre_screcorder.core.capturer._is_offscreen_env", return_value=False), \
+             patch("src.vitre_screcorder.core.capturer.capture_wayland_pixmap", return_value=None) as mock_wl, \
+             patch("src.vitre_screcorder.core.capturer._capture_with_qt") as mock_qt, \
+             patch("src.vitre_screcorder.core.capturer._capture_with_grim", return_value=False):
+            result = engine.capture_full_screen()
+            self.assertIsNone(result)
+            # Native Wayland capture is always tried first.
+            mock_wl.assert_called_once()
+            # WSLg / nested compositors may lack wlr-screencopy: Qt grab is then
+            # tried as a fallback instead of saving a blank box.
+            mock_qt.assert_called_once()
+            self.assertEqual(len(failed_msgs), 1)
+
+    def test_wayland_qt_fallback_saves_real_pixmap(self):
+        engine = ScreenshotEngine()
+        real_pm = QPixmap(320, 240)
+        real_pm.fill(QColor(12, 148, 220))
+        with patch("src.vitre_screcorder.core.capturer.is_wayland_session", return_value=True), \
+             patch("src.vitre_screcorder.core.capturer._is_offscreen_env", return_value=False), \
+             patch("src.vitre_screcorder.core.capturer.capture_wayland_pixmap", return_value=None), \
+             patch("src.vitre_screcorder.core.capturer._capture_with_qt", return_value=real_pm):
+            saved = engine.capture_full_screen()
+            self.assertIsNotNone(saved)
+            self.assertTrue(saved.exists())
+            try:
+                loaded = QPixmap(str(saved))
+                self.assertEqual(loaded.size(), real_pm.size())
+            finally:
+                saved.unlink(missing_ok=True)
+
+    def test_wayland_capture_saves_real_pixmap(self):
+        engine = ScreenshotEngine()
+        real_pm = QPixmap(320, 240)
+        real_pm.fill(QColor(12, 148, 220))
+        with patch("src.vitre_screcorder.core.capturer.is_wayland_session", return_value=True), \
+             patch("src.vitre_screcorder.core.capturer._is_offscreen_env", return_value=False), \
+             patch("src.vitre_screcorder.core.capturer.capture_wayland_pixmap", return_value=real_pm):
+            saved = engine.capture_full_screen()
+            self.assertIsNotNone(saved)
+            self.assertTrue(saved.exists())
+            try:
+                loaded = QPixmap(str(saved))
+                self.assertEqual(loaded.size(), real_pm.size())
+            finally:
+                saved.unlink(missing_ok=True)
+
+    def test_shm_buffer_conversion_and_y_invert(self):
+        from src.vitre_screcorder.core.wayland_capture import (
+            WL_SHM_FORMAT_ARGB8888,
+            _shm_buffer_to_qimage,
+        )
+        # 1x2 ARGB8888 little-endian: top row red (BGRA bytes: 0,0,255,255), bottom row blue (255,0,0,255)
+        raw = bytes([0, 0, 255, 255, 255, 0, 0, 255])
+        img = _shm_buffer_to_qimage(raw, WL_SHM_FORMAT_ARGB8888, 1, 2, 4, y_invert=True)
+        self.assertIsNotNone(img)
+        self.assertFalse(img.isNull())
+        # After Y-invert, top pixel should be blue and bottom pixel red
+        self.assertEqual(img.pixelColor(0, 0).blue(), 255)
+        self.assertEqual(img.pixelColor(0, 1).red(), 255)
+
+    def test_area_rounding_and_wf_recorder_commands(self):
+        from src.vitre_screcorder.core.recorder import (
+            normalize_recording_area,
+            build_wf_recorder_commands,
+        )
+        norm = normalize_recording_area(QRect(10, 20, 301, 203))
+        self.assertEqual(norm, QRect(10, 20, 300, 202))
+
+        cmds = build_wf_recorder_commands("wf-recorder", Path("/tmp/out.mp4"), area=QRect(10, 20, 301, 203), include_audio=True, fps=30)
+        self.assertGreaterEqual(len(cmds), 2)
+        first = cmds[0]
+        self.assertIn("-y", first)
+        self.assertIn("--no-dmabuf", first)
+        self.assertIn("libx264", first)
+        self.assertIn("yuv420p", first)
+        self.assertIn("-a", first)
+        self.assertIn("10,20 300x202", first)
+
+    def test_recorder_live_pause_stop_signals_no_sigusr1(self):
+        import signal as sigmod
+        engine = ScreenRecordingEngine()
+        fake_proc = MagicMock()
+        fake_proc.poll.return_value = None
+        engine.process = fake_proc
+        engine.is_recording = True
+        engine.is_paused = False
+        engine.output_path = Path(tempfile.gettempdir()) / "vitre_test_dummy.mp4"
+        engine.output_path.write_bytes(b"ftypmp42data")
+
+        try:
+            engine.pause_recording()
+            self.assertTrue(engine.is_paused)
+            if hasattr(sigmod, "SIGSTOP"):
+                fake_proc.send_signal.assert_called_with(sigmod.SIGSTOP)
+
+            with patch("src.vitre_screcorder.core.recorder._is_offscreen_env", return_value=False):
+                engine.stop_recording()
+
+            sent_sigs = [call.args[0] for call in fake_proc.send_signal.call_args_list]
+            if hasattr(sigmod, "SIGUSR1"):
+                self.assertNotIn(sigmod.SIGUSR1, sent_sigs)
+            if hasattr(sigmod, "SIGINT"):
+                self.assertIn(sigmod.SIGINT, sent_sigs)
+        finally:
+            engine.output_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

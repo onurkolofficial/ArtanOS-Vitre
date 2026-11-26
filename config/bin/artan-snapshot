@@ -1,0 +1,169 @@
+#!/bin/sh
+# ==============================================================================
+# ArtanOS Btrfs System Snapshot Manager (/usr/bin/artan-snapshot)
+# Creates, lists, and deletes bootable Btrfs system snapshots in /.snapshots
+# (@snapshots) and automatically refreshes the GRUB "Backup Snapshot" menu.
+# ==============================================================================
+set -e
+
+SNAPSHOT_DIR="/.snapshots"
+
+usage() {
+    cat << 'EOF'
+Usage:
+  sudo artan-snapshot create [label] [--no-grub]
+  sudo artan-snapshot list
+  sudo artan-snapshot delete <snapshot_name> [--no-grub]
+
+Examples:
+  sudo artan-snapshot create "Before system upgrade"
+  sudo artan-snapshot list
+  sudo artan-snapshot delete 20261126-143000_before-system-upgrade
+EOF
+}
+
+refresh_grub() {
+    if [ "$1" = "--no-grub" ]; then
+        return 0
+    fi
+    if command -v update-grub >/dev/null 2>&1; then
+        echo "[+] Updating GRUB bootloader menu..."
+        update-grub
+    elif command -v grub-mkconfig >/dev/null 2>&1; then
+        echo "[+] Updating GRUB bootloader menu via grub-mkconfig..."
+        grub-mkconfig -o /boot/grub/grub.cfg
+    fi
+}
+
+check_btrfs_root() {
+    _fstype="$(stat -f -c %T / 2>/dev/null || true)"
+    if [ "${_fstype}" != "btrfs" ]; then
+        echo "[-] Error: Root filesystem (/) is '${_fstype:-unknown}', not 'btrfs'."
+        echo "    ArtanOS Backup Snapshots require a Btrfs root filesystem."
+        exit 1
+    fi
+    if ! command -v btrfs >/dev/null 2>&1; then
+        echo "[-] Error: 'btrfs-progs' is not installed."
+        exit 1
+    fi
+}
+
+cmd="${1:-list}"
+case "${cmd}" in
+    create)
+        if [ "$(id -u)" -ne 0 ]; then
+            echo "[-] Error: Creating a system snapshot requires root privileges (sudo)."
+            exit 1
+        fi
+        check_btrfs_root
+        shift || true
+        label="Manual Snapshot"
+        no_grub=""
+        for arg in "$@"; do
+            if [ "$arg" = "--no-grub" ]; then
+                no_grub="--no-grub"
+            else
+                label="$arg"
+            fi
+        done
+
+        mkdir -p "${SNAPSHOT_DIR}"
+        ts="$(date +%Y%m%d-%H%M%S)"
+        date_human="$(date '+%Y-%m-%d %H:%M')"
+        slug="$(echo "${label}" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9]/-/g' -e 's/--*/-/g' -e 's/^-//' -e 's/-$//' | cut -c1-32)"
+        [ -z "${slug}" ] && slug="snapshot"
+
+        snap_name="${ts}_${slug}"
+        target_path="${SNAPSHOT_DIR}/${snap_name}"
+
+        echo "[+] Creating bootable Btrfs snapshot: ${snap_name} (${label})..."
+        btrfs subvolume snapshot / "${target_path}" >/dev/null
+
+        # Determine GRUB-relative subvolume path
+        snap_subvol="@snapshots/${snap_name}"
+        if command -v grub-mkrelpath >/dev/null 2>&1; then
+            rel="$(grub-mkrelpath "${target_path}" 2>/dev/null || true)"
+            if [ -n "${rel}" ]; then
+                snap_subvol="${rel#/}"
+            fi
+        fi
+
+        # Adjust /etc/fstab inside the snapshot so booting into it mounts the snapshot as /
+        if [ -f "${target_path}/etc/fstab" ]; then
+            sed -i "s|subvol=/@,|subvol=/${snap_subvol},|g; s|subvol=@,|subvol=${snap_subvol},|g; s|subvol=/@[[:space:]]|subvol=/${snap_subvol} |g; s|subvol=@[[:space:]]|subvol=${snap_subvol} |g" "${target_path}/etc/fstab" 2>/dev/null || true
+        fi
+
+        # Write snapshot metadata for /etc/grub.d/10_artan_linux
+        cat << EOF > "${target_path}/artan-snapshot.info"
+SNAP_NAME="${snap_name}"
+SNAP_DATE="${date_human}"
+SNAP_LABEL="${label}"
+SNAP_SUBVOL="${snap_subvol}"
+EOF
+
+        sync
+        echo "[OK] Snapshot created at ${target_path} (subvol=${snap_subvol})"
+        refresh_grub "${no_grub}"
+        ;;
+
+    list|ls)
+        if [ ! -d "${SNAPSHOT_DIR}" ]; then
+            echo "No snapshots directory (${SNAPSHOT_DIR}) found."
+            exit 0
+        fi
+        found=0
+        printf "%-36s | %-18s | %s\n" "SNAPSHOT ID" "DATE" "LABEL"
+        printf "%s\n" "--------------------------------------------------------------------------------"
+        for sdir in "${SNAPSHOT_DIR}"/*; do
+            if [ -d "${sdir}" ]; then
+                sname="$(basename "${sdir}")"
+                sdate="-"
+                slabel="-"
+                if [ -f "${sdir}/artan-snapshot.info" ]; then
+                    sdate="$(grep '^SNAP_DATE=' "${sdir}/artan-snapshot.info" 2>/dev/null | cut -d'=' -f2- | tr -d '"' || echo "-")"
+                    slabel="$(grep '^SNAP_LABEL=' "${sdir}/artan-snapshot.info" 2>/dev/null | cut -d'=' -f2- | tr -d '"' || echo "-")"
+                fi
+                printf "%-36s | %-18s | %s\n" "${sname}" "${sdate}" "${slabel}"
+                found=$((found + 1))
+            fi
+        done
+        if [ "${found}" -eq 0 ]; then
+            echo "(No snapshots found)"
+        fi
+        ;;
+
+    delete|rm|remove)
+        if [ "$(id -u)" -ne 0 ]; then
+            echo "[-] Error: Deleting a system snapshot requires root privileges (sudo)."
+            exit 1
+        fi
+        check_btrfs_root
+        shift || true
+        snap_name="$1"
+        no_grub="$2"
+        if [ -z "${snap_name}" ]; then
+            echo "[-] Error: Please specify the snapshot name to delete."
+            usage
+            exit 1
+        fi
+        target_path="${SNAPSHOT_DIR}/${snap_name}"
+        if [ ! -d "${target_path}" ]; then
+            echo "[-] Error: Snapshot not found: ${target_path}"
+            exit 1
+        fi
+        echo "[+] Deleting Btrfs snapshot: ${snap_name}..."
+        btrfs subvolume delete "${target_path}" >/dev/null 2>&1 || rm -rf "${target_path}"
+        echo "[OK] Snapshot '${snap_name}' removed."
+        refresh_grub "${no_grub}"
+        ;;
+
+    -h|--help|help)
+        usage
+        ;;
+
+    *)
+        echo "[-] Unknown command: ${cmd}"
+        usage
+        exit 1
+        ;;
+esac

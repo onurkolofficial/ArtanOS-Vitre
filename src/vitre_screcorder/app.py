@@ -2,13 +2,13 @@
 """
 Vitre Screen Recorder - Application Lifecycle (VitreScrecorderApp)
 Subclasses VitreApplication to integrate with the Vitre OS application lifecycle,
-theme management, IPC, and CLI argument parsing.
+AppSettings persistence, theme management, IPC, and CLI argument parsing.
 """
 
 from __future__ import annotations
 
 import argparse
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget
@@ -22,7 +22,10 @@ from src.vitre_screcorder.core.constants import (
     MODE_SCREENSHOT,
     MODE_RECORD,
 )
-from src.vitre_screcorder.views.bar_view import VitreRecorderBar
+from src.vitre_screcorder.data.models import RecorderConfig
+from src.vitre_screcorder.data.storage import RecorderSettingsStorage
+from src.vitre_screcorder.controllers.recorder_controller import RecorderController
+from src.vitre_screcorder.window import VitreRecorderBar
 
 
 class VitreScrecorderApp(VitreApplication):
@@ -37,9 +40,11 @@ class VitreScrecorderApp(VitreApplication):
             icon="screen_recorder",
             version=APP_VERSION,
             single_instance=True,
+            default_settings={"recorder": RecorderConfig().to_dict()},
             **kwargs,
         )
         self.hud_bar: Optional[VitreRecorderBar] = None
+        self.controller: Optional[RecorderController] = None
 
     def _create_arg_parser(self) -> argparse.ArgumentParser:
         """Configures CLI flags for screenshot, recording, and area capture."""
@@ -65,7 +70,7 @@ class VitreScrecorderApp(VitreApplication):
             "--delay",
             type=int,
             choices=[0, 3, 5],
-            default=0,
+            default=None,
             help=_("Seconds to wait before capturing (0, 3 or 5)"),
         )
         return parser
@@ -73,17 +78,18 @@ class VitreScrecorderApp(VitreApplication):
     def create_main_window(self) -> QWidget:
         """Instantiates and centers the floating horizontal HUD recorder bar."""
         args = getattr(self, "_parsed_args", None)
+        storage = RecorderSettingsStorage(getattr(self, "settings", None))
+        self.controller = RecorderController(storage=storage)
 
         target_mode = MODE_SCREENSHOT
         if args and getattr(args, "mode", None) == MODE_RECORD:
             target_mode = MODE_RECORD
 
-        self.hud_bar = VitreRecorderBar(mode=target_mode)
+        self.hud_bar = VitreRecorderBar(mode=target_mode, controller=self.controller)
 
         if args and getattr(args, "delay", None) is not None:
             self.hud_bar.delay_seconds = args.delay
 
-        # Handle direct transient triggers
         if args and getattr(args, "area", False):
             if target_mode == MODE_RECORD:
                 QTimer.singleShot(200, self.hud_bar._trigger_record_area_selection)
@@ -123,12 +129,23 @@ class VitreScrecorderApp(VitreApplication):
             elif "--full" in args:
                 QTimer.singleShot(200, self.hud_bar._trigger_full_screen)
 
-    def on_open_file(self, file_path: str):
+    def on_open_file(self, file_path: str) -> None:
         """Called if a file path is passed via IPC."""
         if self.hud_bar:
             self.hud_bar.show_hud()
 
-    def activate_main_window(self):
+    def on_save_state(self, state_dict: Dict[str, Any]) -> None:
+        """Persists active recorder preferences on shutdown."""
+        if self.controller:
+            self.controller.save_config()
+            state_dict["recorder"] = self.controller.config.to_dict()
+
+    def on_terminate(self) -> None:
+        """Stops any active recording cleanly before shutdown."""
+        if self.controller and self.controller.recorder.is_recording:
+            self.controller.stop_recording()
+
+    def activate_main_window(self) -> None:
         """Activates and raises the floating HUD bar."""
         if self.hud_bar:
             self.hud_bar.show_hud()

@@ -18,11 +18,11 @@ src/vitre_ui/
 │   └── svgicons.py         # Vector icon loading and tinting
 │
 ├── surfaces/               # Structural windows, layouts, and panels
-│   ├── layout.py           # VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreStack
-│   ├── window.py           # Frameless acrylic window scaffold, FrostedGlassMixin
+│   ├── layout.py           # VitreLayout (.horizontal / .vertical), VitreRow, VitreColumn, VitreGrid, VitreStack, VitreViewStack
+│   ├── window.py           # Frameless acrylic window scaffold (movable, resizable, centered_on_screen), FrostedGlassMixin
 │   ├── headerbar.py        # Modern Title Bar / Navigation header
 │   ├── tabbar.py           # Tab navigation bar and QStackedWidget host
-│   ├── card.py             # Frosted acrylic container cards
+│   ├── card.py             # Frosted acrylic container cards (default, accent, warning, success, danger, subtle variants)
 │   ├── window_controls.py  # Universal window buttons (Min, Max, Close)
 │   └── panel.py            # Desktop panel container and Dock support
 │
@@ -31,6 +31,15 @@ src/vitre_ui/
 │   ├── button.py           # VitreButton (primary, secondary, ghost, danger, glow)
 │   ├── input.py            # VitreInput, VitreSearchInput
 │   ├── text.py             # VitreText (semantic typography, size, weight, wrap)
+│   ├── icon_badge.py       # VitreIcon, VitreIconBadge (vector SVG icon and circular frosted badge)
+│   ├── stepper.py          # VitreStepper (horizontal wizard step indicator)
+│   ├── option_list.py      # VitreOptionList (kinetic-scrollable frosted single-selection list)
+│   ├── log_view.py         # VitreLogView (read-only monospace terminal/command log viewer)
+│   ├── allocation_bar.py   # VitreAllocationBar, VitreAllocationSegment (multi-segment partition/resource bar)
+│   ├── timezone_band.py    # VitreWorldClockBand (24-meridian visual UTC timezone & live clock strip)
+│   ├── progressbar.py      # VitreProgressBar (theme-reactive frosted progress bar)
+│   ├── table.py            # VitreTableWidget (kinetic-scrollable frosted data table)
+│   ├── banner.py           # VitreBanner (in-app alert/status banner)
 │   ├── checkbox.py         # VitreCheckbox
 │   ├── switch.py           # VitreSwitch (iOS-style fluid toggle switch)
 │   ├── slider.py           # VitreSlider (custom acrylic groove and thumb)

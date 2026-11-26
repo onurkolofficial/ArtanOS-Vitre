@@ -394,3 +394,61 @@ alt_menu.add_action("Alt Seçenek 1", callback=on_sub1)
 # İmleç konumunda gösterim
 menu.exec(imlec_konumu)
 ```
+
+---
+
+## 10. Sihirbaz, Dağılım ve Gelişmiş Kontroller
+
+Uygulama ve kurulum sihirbazlarında (`vitre_installer` vb.) doğrudan ham PySide6 bileşenleri (`QFrame`, `QLabel`, `QPainter`, `QListWidget`, `QPlainTextEdit`, `QStackedWidget`) kullanmak yerine aşağıdaki yerel Vitre UI bileşenleri kullanılır:
+
+### `VitreViewStack`
+`QStackedWidget` yerine geçen, `VitreElementMixin` ID destekli çok sayfalı görünüm yığını:
+```python
+from src.vitre_ui import VitreViewStack
+
+stack = VitreViewStack(id="wizard_stack")
+stack.add_page(sayfa_1)
+stack.add_page(sayfa_2)
+stack.set_current_index(1)
+```
+
+### `VitreStepper`
+Başlık çubuğuna (`header_bar.set_center_widget`) veya sayfa üstüne yerleştirilebilen yatay adım göstergesi:
+```python
+from src.vitre_ui import VitreStepper
+
+stepper = VitreStepper(
+    steps=["1. Dil", "2. Saat Dilimi", "3. Disk", "4. Kullanıcı", "5. Kurulum", "6. Tamamlandı"],
+    active_index=0,
+    id="installer_stepper",
+)
+stepper.set_active_step(2)
+```
+
+### `VitreIcon` & `VitreIconBadge`
+Ham `QLabel` + `SvgIconHelper.pixmap()` ihtiyacını ortadan kaldıran, tema duyarlı vektör simge ve dairesel akrilik rozet bileşeni:
+```python
+from src.vitre_ui import VitreIcon, VitreIconBadge
+
+ico = VitreIcon(icon="globe", size=18, variant="accent")
+badge = VitreIconBadge(icon="check", size=64, icon_size=34, variant="success")
+```
+
+### `VitreOptionList` & `VitreLogView`
+- **`VitreOptionList`**: Kinetik sürüklemeli kaydırma ve `VitreScrollBar` destekli tekli seçim listesi (`QListWidget` yerine).
+- **`VitreLogView`**: Otomatik kaydırmalı, salt-okunur monospace terminal ve işlem günlüğü izleyicisi (`QPlainTextEdit` yerine).
+
+```python
+from src.vitre_ui import VitreOptionList, VitreLogView
+
+opt_list = VitreOptionList(id="lang_list")
+opt_list.add_option("Türkçe — Turkish", data="tr")
+opt_list.current_changed.connect(lambda row, code: print(row, code))
+
+log_view = VitreLogView(id="install_log")
+log_view.append_line("[14:30:00] $ mkfs.btrfs -f -L ArtanOS /dev/nvme0n1p2")
+```
+
+### `VitreAllocationBar` & `VitreWorldClockBand`
+- **`VitreAllocationBar`**: Çok parçalı disk bölümü veya bellek dağılımını oranlarıyla görselleştiren şerit bileşeni (`VitreAllocationSegment`).
+- **`VitreWorldClockBand`**: 24 meridyenli görsel dünya saat dilimi ve canlı dijital saat şeridi.

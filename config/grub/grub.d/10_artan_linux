@@ -1,0 +1,315 @@
+#!/bin/sh
+# ==============================================================================
+# ArtanOS GRUB2 Boot Menu & Btrfs Snapshot Generator (/etc/grub.d/10_artan_linux)
+# Generates the 4 core ArtanOS boot menu entries for installed systems:
+#   1. ArtanOS               (Standard boot with Plymouth splash)
+#   2. ArtanOS Safe Mode     (Safe graphics & fail-safe kernel flags)
+#   3. Backup Snapshot       (Dynamic Btrfs @ / @snapshots bootable submenu)
+#   4. Recovery              (Systemd rescue / Vitre Recovery target)
+# ==============================================================================
+set -e
+
+prefix="/usr"
+exec_prefix="${prefix}"
+datarootdir="${prefix}/share"
+
+if [ -r "${datarootdir}/grub/grub-mkconfig_lib" ]; then
+    . "${datarootdir}/grub/grub-mkconfig_lib"
+elif [ -r "/usr/lib/grub/grub-mkconfig_lib" ]; then
+    . "/usr/lib/grub/grub-mkconfig_lib"
+fi
+
+export TEXTDOMAIN=grub
+export TEXTDOMAINDIR="${datarootdir}/locale"
+
+CLASS="--class gnu-linux --class gnu --class os"
+
+# 1. Discover installed kernels in /boot (newest version first)
+kernel_list=""
+for k in /boot/vmlinuz-* /vmlinuz-*; do
+    if [ -f "$k" ] && ! echo "$k" | grep -qE '\.(old|bak|dpkg-.*)$'; then
+        kernel_list="${kernel_list} ${k}"
+    fi
+done
+
+if [ -z "${kernel_list}" ]; then
+    exit 0
+fi
+
+# Find latest kernel
+latest_kernel=""
+if command -v version_find_latest >/dev/null 2>&1; then
+    latest_kernel="$(version_find_latest $kernel_list)"
+else
+    latest_kernel="$(printf '%s\n' $kernel_list | sort -V -r | head -n 1)"
+fi
+
+if [ -z "${latest_kernel}" ] || [ ! -e "${latest_kernel}" ]; then
+    exit 0
+fi
+
+basename="$(basename "${latest_kernel}")"
+dirname="$(dirname "${latest_kernel}")"
+version="$(echo "${basename}" | sed -e 's,^[^0-9]*-,,g')"
+
+if command -v make_system_path_relative_to_its_root >/dev/null 2>&1; then
+    rel_dirname="$(make_system_path_relative_to_its_root "${dirname}")"
+elif command -v grub-mkrelpath >/dev/null 2>&1; then
+    rel_dirname="$(grub-mkrelpath "${dirname}")"
+else
+    rel_dirname="${dirname}"
+fi
+
+# 2. Match initrd for the latest kernel
+initrd_file=""
+for cand in \
+    "initrd.img-${version}" \
+    "initrd-${version}.img" \
+    "initrd-${version}.gz" \
+    "initrd-${version}" \
+    "initramfs-${version}.img" \
+    "initrd.img" \
+    "initrd"; do
+    if [ -e "${dirname}/${cand}" ]; then
+        initrd_file="${cand}"
+        break
+    fi
+done
+
+# 3. Determine Root Device, UUID, Filesystem & Btrfs Subvolume
+BOOT_DEVICE="${GRUB_DEVICE_BOOT:-${GRUB_DEVICE}}"
+ROOT_UUID="${GRUB_DEVICE_UUID:-}"
+if [ -z "${ROOT_UUID}" ] && [ -n "${GRUB_DEVICE}" ] && command -v blkid >/dev/null 2>&1; then
+    ROOT_UUID="$(blkid -s UUID -o value "${GRUB_DEVICE}" 2>/dev/null || true)"
+fi
+
+if [ -n "${ROOT_UUID}" ]; then
+    LINUX_ROOT_DEVICE="UUID=${ROOT_UUID}"
+else
+    LINUX_ROOT_DEVICE="${GRUB_DEVICE:-/dev/sda2}"
+fi
+
+ROOT_FS="${GRUB_FS:-}"
+if [ -z "${ROOT_FS}" ] && command -v stat >/dev/null 2>&1; then
+    ROOT_FS="$(stat -f -c %T / 2>/dev/null || true)"
+fi
+
+rootsubvol=""
+if command -v make_system_path_relative_to_its_root >/dev/null 2>&1; then
+    rootsubvol="$(make_system_path_relative_to_its_root / 2>/dev/null || true)"
+elif command -v grub-mkrelpath >/dev/null 2>&1; then
+    rootsubvol="$(grub-mkrelpath / 2>/dev/null || true)"
+fi
+rootsubvol="${rootsubvol#/}"
+
+rootflags_arg=""
+if [ -n "${rootsubvol}" ]; then
+    rootflags_arg="rootflags=subvol=${rootsubvol}"
+fi
+
+DEFAULT_CMDLINE="${GRUB_CMDLINE_LINUX_DEFAULT:-quiet splash plymouth.ignore-serial-consoles plymouth.theme=artan}"
+BASE_CMDLINE="${GRUB_CMDLINE_LINUX:-}"
+
+emit_boot_prep() {
+    _indent="$1"
+    printf '%sload_video\n' "${_indent}"
+    printf '%sgfxmode $linux_gfx_mode\n' "${_indent}"
+    printf '%sinsmod gzio\n' "${_indent}"
+    if [ -n "${BOOT_DEVICE}" ] && command -v prepare_grub_to_access_device >/dev/null 2>&1; then
+        prepare_grub_to_access_device "${BOOT_DEVICE}" | sed -e "s/^/${_indent}/"
+    elif [ -n "${ROOT_UUID}" ]; then
+        printf '%sinsmod part_gpt\n' "${_indent}"
+        if [ "${ROOT_FS}" = "btrfs" ]; then
+            printf '%sinsmod btrfs\n' "${_indent}"
+        else
+            printf '%sinsmod ext2\n' "${_indent}"
+        fi
+        printf '%ssearch --no-floppy --fs-uuid --set=root %s\n' "${_indent}" "${ROOT_UUID}"
+    fi
+}
+
+# ==============================================================================
+# Entry 1: ArtanOS (Standard Boot)
+# ==============================================================================
+cat << EOF
+menuentry 'ArtanOS' --class artan ${CLASS} \$menuentry_id_option 'artanos-standard-${ROOT_UUID}' {
+EOF
+emit_boot_prep "    "
+cat << EOF
+    linux ${rel_dirname}/${basename} root=${LINUX_ROOT_DEVICE} ro ${rootflags_arg} ${BASE_CMDLINE} ${DEFAULT_CMDLINE}
+EOF
+if [ -n "${initrd_file}" ]; then
+cat << EOF
+    initrd ${rel_dirname}/${initrd_file}
+EOF
+fi
+cat << EOF
+}
+
+EOF
+
+# ==============================================================================
+# Entry 2: ArtanOS Safe Mode (Safe Graphics & Hardware Flags)
+# ==============================================================================
+SAFE_FLAGS="nomodeset noapic noapm nodma nomce nolapic nosplash vga=normal"
+cat << EOF
+menuentry 'ArtanOS Safe Mode' --class artan --class recovery ${CLASS} \$menuentry_id_option 'artanos-safemode-${ROOT_UUID}' {
+EOF
+emit_boot_prep "    "
+cat << EOF
+    linux ${rel_dirname}/${basename} root=${LINUX_ROOT_DEVICE} ro ${rootflags_arg} ${BASE_CMDLINE} ${SAFE_FLAGS}
+EOF
+if [ -n "${initrd_file}" ]; then
+cat << EOF
+    initrd ${rel_dirname}/${initrd_file}
+EOF
+fi
+cat << EOF
+}
+
+EOF
+
+# ==============================================================================
+# Entry 3: Backup Snapshot (Dynamic Btrfs @ / @snapshots Submenu)
+# ==============================================================================
+cat << EOF
+submenu 'Backup Snapshot' --class snapshot --class recovery ${CLASS} \$menuentry_id_option 'artanos-snapshots-${ROOT_UUID}' {
+    if [ -f /boot/grub/themes/artan/theme.txt ]; then
+        set theme=/boot/grub/themes/artan/theme.txt
+        export theme
+    fi
+EOF
+
+snapshot_count=0
+if [ "${ROOT_FS}" = "btrfs" ] || [ -d "/.snapshots" ] || [ -d "/@snapshots" ]; then
+    snap_candidates=""
+    for sbase in "/.snapshots" "/@snapshots"; do
+        if [ -d "${sbase}" ]; then
+            for sdir in "${sbase}"/*; do
+                if [ -d "${sdir}" ] && { [ -d "${sdir}/etc" ] || [ -d "${sdir}/boot" ] || [ -f "${sdir}/artan-snapshot.info" ]; }; then
+                    snap_candidates="${snap_candidates} ${sdir}"
+                fi
+            done
+        fi
+    done
+
+    if [ -n "${snap_candidates}" ]; then
+        sorted_snaps="$(printf '%s\n' $snap_candidates | sort -r)"
+        for sdir in $sorted_snaps; do
+            sname="$(basename "${sdir}")"
+            SNAP_LABEL=""
+            SNAP_DATE=""
+            SNAP_SUBVOL=""
+            if [ -f "${sdir}/artan-snapshot.info" ]; then
+                # Read safe key=value metadata
+                SNAP_LABEL="$(grep '^SNAP_LABEL=' "${sdir}/artan-snapshot.info" 2>/dev/null | head -n 1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)"
+                SNAP_DATE="$(grep '^SNAP_DATE=' "${sdir}/artan-snapshot.info" 2>/dev/null | head -n 1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)"
+                SNAP_SUBVOL="$(grep '^SNAP_SUBVOL=' "${sdir}/artan-snapshot.info" 2>/dev/null | head -n 1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)"
+            fi
+
+            # Resolve exact GRUB-relative subvolume path
+            s_rel=""
+            if command -v grub-mkrelpath >/dev/null 2>&1; then
+                s_rel="$(grub-mkrelpath "${sdir}" 2>/dev/null || true)"
+            fi
+            if [ -z "${s_rel}" ]; then
+                if [ -n "${SNAP_SUBVOL}" ]; then
+                    s_rel="/${SNAP_SUBVOL#/}"
+                else
+                    s_rel="/@snapshots/${sname}"
+                fi
+            fi
+            s_subvol="${s_rel#/}"
+
+            # Determine kernel and initrd inside snapshot (or fallback to /boot if separate partition)
+            s_kernel_path="${rel_dirname}/${basename}"
+            s_initrd_path="${rel_dirname}/${initrd_file}"
+            if [ -e "${sdir}/boot/${basename}" ]; then
+                s_kernel_path="${s_rel}/boot/${basename}"
+                if [ -n "${initrd_file}" ] && [ -e "${sdir}/boot/${initrd_file}" ]; then
+                    s_initrd_path="${s_rel}/boot/${initrd_file}"
+                fi
+            else
+                for sk in "${sdir}"/boot/vmlinuz-*; do
+                    if [ -f "${sk}" ]; then
+                        sk_base="$(basename "${sk}")"
+                        sk_ver="$(echo "${sk_base}" | sed -e 's,^[^0-9]*-,,g')"
+                        s_kernel_path="${s_rel}/boot/${sk_base}"
+                        if [ -f "${sdir}/boot/initrd.img-${sk_ver}" ]; then
+                            s_initrd_path="${s_rel}/boot/initrd.img-${sk_ver}"
+                        fi
+                        break
+                    fi
+                done
+            fi
+
+            # Build human-readable menu title
+            if [ -n "${SNAP_DATE}" ] && [ -n "${SNAP_LABEL}" ]; then
+                s_title="ArtanOS [${SNAP_DATE}] - ${SNAP_LABEL}"
+            elif [ -n "${SNAP_LABEL}" ]; then
+                s_title="ArtanOS Snapshot: ${SNAP_LABEL} (${sname})"
+            else
+                s_title="ArtanOS Snapshot: ${sname}"
+            fi
+            # Escape single quotes in title
+            s_title="$(echo "${s_title}" | tr "'" " ")"
+
+            cat << EOF
+    menuentry '${s_title}' --class snapshot --class artan ${CLASS} \$menuentry_id_option 'artanos-snap-${sname}-${ROOT_UUID}' {
+EOF
+            emit_boot_prep "        "
+            cat << EOF
+        linux ${s_kernel_path} root=${LINUX_ROOT_DEVICE} ro rootflags=subvol=${s_subvol} ${BASE_CMDLINE} ${DEFAULT_CMDLINE}
+EOF
+            if [ -n "${initrd_file}" ]; then
+                cat << EOF
+        initrd ${s_initrd_path}
+EOF
+            fi
+            cat << EOF
+    }
+EOF
+            snapshot_count=$((snapshot_count + 1))
+        done
+    fi
+fi
+
+if [ "${snapshot_count}" -eq 0 ]; then
+    if [ "${ROOT_FS}" = "btrfs" ]; then
+        cat << EOF
+    menuentry 'No Btrfs snapshots found in @snapshots (Run: sudo artan-snapshot create)' --class recovery {
+        true
+    }
+EOF
+    else
+        cat << EOF
+    menuentry 'Btrfs snapshots unavailable (Installed filesystem: ${ROOT_FS:-ext4})' --class recovery {
+        true
+    }
+EOF
+    fi
+fi
+
+cat << EOF
+}
+
+EOF
+
+# ==============================================================================
+# Entry 4: Recovery (Systemd Rescue / Vitre Recovery Target)
+# ==============================================================================
+cat << EOF
+menuentry 'Recovery' --class recovery ${CLASS} \$menuentry_id_option 'artanos-recovery-${ROOT_UUID}' {
+EOF
+emit_boot_prep "    "
+cat << EOF
+    linux ${rel_dirname}/${basename} root=${LINUX_ROOT_DEVICE} ro ${rootflags_arg} ${BASE_CMDLINE} systemd.unit=rescue.target nomodeset nosplash
+EOF
+if [ -n "${initrd_file}" ]; then
+cat << EOF
+    initrd ${rel_dirname}/${initrd_file}
+EOF
+fi
+cat << EOF
+}
+EOF

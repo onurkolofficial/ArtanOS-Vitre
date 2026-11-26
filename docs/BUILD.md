@@ -108,9 +108,9 @@ Generated packages in `dist/`:
 
 ---
 
-## 6. Building the Bootable Live ISO
+## 6. Building the Bootable Live ISO & Installer Architecture
 
-The ISO builder creates a complete bootable Artan OS installation image with Calamares graphical installer and preconfigured live session:
+The ISO builder creates a complete bootable Artan OS installation image featuring the native **Frosted-Vitre UI System Installer (`vitre-installer`)** and custom GRUB2 bootloader architecture:
 
 ```bash
 cd build-iso
@@ -119,10 +119,13 @@ sudo ./build.sh
 
 ### Build Stages:
 1. **Debootstrap**: Bootstraps clean Debian Trixie base system.
-2. **Package Ingestion**: Automatically injects compiled local `.deb` packages from `dist/`.
-3. **Desktop Configuration**: Sets up live user, sudo permissions, display manager autologin, and Calamares.
-4. **SquashFS Compression**: Compresses root filesystem with multi-threaded XZ compression.
-5. **Hybrid ISO Assembly**: Generates hybrid UEFI + Legacy BIOS bootable ISO (`artan-linux-<date>.iso`).
+2. **Package & Tool Ingestion**: Installs packages from `build-iso/package-list.chroot` including Btrfs/UEFI partitioning utilities (`btrfs-progs`, `dosfstools`, `parted`, `efibootmgr`, `squashfs-tools`, `rsync`) and all native Vitre applications.
+3. **Live GRUB2 & `artan.mode=install` Session Routing**:
+   - Configures the Live ISO GRUB menu with **`Install ArtanOS`** (`artan.mode=install`, default entry `0`), **`Start ArtanOS Live`**, and **`Advanced / Troubleshooting`**.
+   - When booted with `artan.mode=install`, `autostart` bypasses `vitre-shell` and launches `vitre-installer` centered over `wallpaper_3.jpg`.
+   - Embeds `/etc/grub.d/10_artan_linux` (`ArtanOS`, `ArtanOS Safe Mode`, `Backup Snapshot`, `Recovery`) and `/usr/bin/artan-snapshot` for Btrfs snapshot management on installed systems.
+4. **SquashFS Compression**: Compresses the root filesystem into `filesystem.squashfs`.
+5. **Hybrid ISO Assembly**: Generates hybrid UEFI + Legacy BIOS bootable ISO.
 
 ### Cleaning ISO Workspace:
 ```bash

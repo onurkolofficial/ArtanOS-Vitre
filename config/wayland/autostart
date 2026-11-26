@@ -19,6 +19,8 @@ if [ ! -f "$_portal_cfg_dir/vitre-portals.conf" ]; then
 default=gtk;wlr
 org.freedesktop.impl.portal.FileChooser=gtk
 org.freedesktop.impl.portal.AppChooser=gtk
+org.freedesktop.impl.portal.ScreenCast=wlr
+org.freedesktop.impl.portal.Screenshot=wlr
 EOF
 fi
 if [ ! -f "$_portal_cfg_dir/portals.conf" ]; then
@@ -101,15 +103,43 @@ if [ -n "$DISPLAY" ]; then
   fi
 fi
 
+# Detect ArtanOS Direct Install Mode from session flag or kernel cmdline (artan.mode=install)
+IS_INSTALL_MODE=0
+if [ -f /tmp/artan-force-install-mode ] || [ "$ARTAN_MODE" = "install" ]; then
+  IS_INSTALL_MODE=1
+elif [ -f /tmp/artan-force-live-mode ] || [ "$ARTAN_MODE" = "live" ]; then
+  IS_INSTALL_MODE=0
+elif grep -qw "artan.mode=install" /proc/cmdline 2>/dev/null; then
+  IS_INSTALL_MODE=1
+fi
+
 # 1. Background Wallpaper Immediate Fallback (swaybg)
 WP_IMG=""
 USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/vitre"
 if [ ! -d "$USER_CFG" ] && [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/artan" ]; then
   USER_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/artan"
 fi
+mkdir -p "$USER_CFG" 2>/dev/null || true
+
+if [ "$IS_INSTALL_MODE" -eq 1 ]; then
+  # Install mode always uses wallpaper_3.jpg for a clean, consistent installer backdrop
+  for cand in \
+    /usr/share/backgrounds/artan/wallpaper_3.jpg \
+    "$ARTAN_ROOT/wallpapers/wallpaper_3.jpg" \
+    /usr/share/backgrounds/artan/*.jpg; do
+    if [ -f "$cand" ]; then
+      WP_IMG="$cand"
+      break
+    fi
+  done
+  if [ -n "$WP_IMG" ]; then
+    echo "$WP_IMG" > "$USER_CFG/current_wallpaper" 2>/dev/null || true
+    export VITRE_INSTALLER_WALLPAPER="$WP_IMG"
+  fi
+fi
 
 # A. Check direct current_wallpaper file saved by wallpaper_service
-if [ -f "$USER_CFG/current_wallpaper" ]; then
+if [ -z "$WP_IMG" ] && [ -f "$USER_CFG/current_wallpaper" ]; then
   C_WP=$(cat "$USER_CFG/current_wallpaper" 2>/dev/null)
   if [ -f "$C_WP" ]; then
     WP_IMG="$C_WP"
@@ -156,19 +186,36 @@ fi
 [ -z "$XCURSOR_PATH" ] && export XCURSOR_PATH="${HOME}/.local/share/icons:${HOME}/.icons:/usr/share/icons"
 
 if [ -n "$WP_IMG" ] && [ -f "$WP_IMG" ] && command -v swaybg >/dev/null 2>&1; then
+  if [ "$IS_INSTALL_MODE" -eq 1 ]; then
+    pkill -x swaybg 2>/dev/null || true
+  fi
   if ! pgrep -x swaybg >/dev/null 2>&1; then
     echo "[$(date)] swaybg başlatılıyor (seçili duvar kağıdı): $WP_IMG" >> "$LOG"
     swaybg -i "$WP_IMG" -m fill >>"$LOG" 2>&1 &
   fi
 fi
 
-# 2. Prevent duplicate launches: if vitre-shell is already running, don't kill or re-launch
+# 2. Direct Install Mode Routing (artan.mode=install)
+if [ "$IS_INSTALL_MODE" -eq 1 ]; then
+  if pgrep -f "vitre_installer/main.py" >/dev/null 2>&1; then
+    echo "[$(date)] vitre-installer zaten çalışıyor, tekrar başlatılmadı." >> "$LOG"
+    exit 0
+  fi
+  echo "[$(date)] artan.mode=install algılandı: vitre-shell atlanıyor, doğrudan vitre-installer başlatılıyor..." >> "$LOG"
+  python3 "$ARTAN_ROOT/src/vitre_installer/main.py" --install-session >>"$LOG" 2>&1 &
+  INSTALLER_PID=$!
+  echo "$INSTALLER_PID" > /tmp/vitre-installer.pid
+  echo "[$(date)] vitre-installer PID: $INSTALLER_PID" >> "$LOG"
+  exit 0
+fi
+
+# 3. Prevent duplicate launches: if vitre-shell is already running, don't kill or re-launch
 if pgrep -f "vitre_shell/main.py" >/dev/null 2>&1; then
   echo "[$(date)] vitre-shell zaten çalışıyor, tekrar başlatılmadı." >> "$LOG"
   exit 0
 fi
 
-# 3. Launch ArtanOS Native Desktop Shell
+# 4. Launch ArtanOS Native Desktop Shell
 echo "[$(date)] vitre-shell python başlatılıyor ($ARTAN_ROOT/src/vitre_shell/main.py)..." >> "$LOG"
 python3 "$ARTAN_ROOT/src/vitre_shell/main.py" >>"$LOG" 2>&1 &
 SHELL_PID=$!

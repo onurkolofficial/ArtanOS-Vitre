@@ -18,11 +18,11 @@ src/vitre_ui/
 │   └── svgicons.py         # Vektörel SVG simge yükleme ve renklendirme
 │
 ├── surfaces/               # Yapısal pencereler, yerleşimler ve yüzeyler
-│   ├── layout.py           # VitreLayout, VitreRow, VitreColumn, VitreGrid, VitreStack
-│   ├── window.py           # Çerçevesiz akrilik pencere iskeleti, FrostedGlassMixin
+│   ├── layout.py           # VitreLayout (.horizontal / .vertical), VitreRow, VitreColumn, VitreGrid, VitreStack, VitreViewStack
+│   ├── window.py           # Çerçevesiz akrilik pencere iskeleti (movable, resizable, centered_on_screen), FrostedGlassMixin
 │   ├── headerbar.py        # Modern Başlık Çubuğu / Gezinti başlığı
 │   ├── tabbar.py           # Sekmeli gezinti çubuğu ve QStackedWidget taşıyıcısı
-│   ├── card.py             # Buzlu cam akrilik kart konteynerleri
+│   ├── card.py             # Buzlu cam akrilik kart konteynerleri (default, accent, warning, success, danger, subtle varyantları)
 │   ├── window_controls.py  # Evrensel pencere butonları (Küçült, Büyüt, Kapat)
 │   └── panel.py            # Masaüstü panel taşıyıcısı ve Dock desteği
 │
@@ -31,6 +31,15 @@ src/vitre_ui/
 │   ├── button.py           # VitreButton (birincil, ikincil, hayalet, tehlike, ışıltı)
 │   ├── input.py            # VitreInput, VitreSearchInput (arama kutusu)
 │   ├── text.py             # VitreText (semantik tipografi, boyut, kalınlık, sarma)
+│   ├── icon_badge.py       # VitreIcon, VitreIconBadge (vektörel SVG simge ve dairesel akrilik rozet)
+│   ├── stepper.py          # VitreStepper (sihirbaz ve çok adımlı akışlar için yatay adım göstergesi)
+│   ├── option_list.py      # VitreOptionList (kinetik kaydırmalı akrilik tekli seçim listesi)
+│   ├── log_view.py         # VitreLogView (salt-okunur monospace terminal/günlük izleyicisi)
+│   ├── allocation_bar.py   # VitreAllocationBar, VitreAllocationSegment (çok parçalı disk/bellek dağılım çubuğu)
+│   ├── timezone_band.py    # VitreWorldClockBand (24 meridyenli görsel dünya saat dilimi ve canlı saat şeridi)
+│   ├── progressbar.py      # VitreProgressBar (tema duyarlı akrilik ilerleme çubuğu)
+│   ├── table.py            # VitreTableWidget (kinetik kaydırmalı akrilik veri tablosu)
+│   ├── banner.py           # VitreBanner (uygulama içi bilgi/uyarı/tehlike şeridi)
 │   ├── checkbox.py         # VitreCheckbox (onay kutusu)
 │   ├── switch.py           # VitreSwitch (iOS tarzı akıcı açma/kapama anahtarı)
 │   ├── slider.py           # VitreSlider (özel akrilik kızak ve sürgü)

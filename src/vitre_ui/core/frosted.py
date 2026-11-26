@@ -288,6 +288,8 @@ class FrostedGlassMixin:
 
     def show_window_context_menu(self, global_pos: QPoint):
         """Right-click context menu for top-level windows with window & workspace controls."""
+        if not getattr(self, "_movable", True):
+            return
         try:
             import time
             now = time.monotonic()
@@ -412,7 +414,7 @@ class FrostedGlassMixin:
             pass
 
     def _get_resize_edge(self, pos: QPoint) -> int:
-        if self._frosted_is_maximized():
+        if not getattr(self, "_resizable", True) or self._frosted_is_maximized():
             return 0
         edge = 0
         w, h = self.width(), self.height()
@@ -713,6 +715,17 @@ class FrostedGlassMixin:
             pos = None
         if pos is not None:
             return QPoint(int(pos[0]), int(pos[1]))
+        if getattr(self, "_centered_on_screen", False) or getattr(self, "app_id", "") == "vitre-installer":
+            try:
+                from PySide6.QtWidgets import QApplication
+                scr = self.screen() or QApplication.primaryScreen()
+                if scr:
+                    sgeo = scr.geometry()
+                    cx = max(0, (sgeo.width() - self.width()) // 2)
+                    cy = max(0, (sgeo.height() - self.height()) // 2)
+                    return QPoint(cx, cy)
+            except Exception:
+                pass
         try:
             from src.vitre_shell.core.window_move import position_offset
             base = self.mapToGlobal(QPoint(0, 0))

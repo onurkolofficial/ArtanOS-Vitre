@@ -44,6 +44,12 @@ from src.vitre_ui.controls.breadcrumb import VitreBreadcrumbBar, BreadcrumbBar, 
 from src.vitre_ui.controls.avatar import VitreAvatar, UserAvatar
 from src.vitre_ui.controls.logo import VitreLogo, VitreSystemLogo, ArtanSystemLogo
 from src.vitre_ui.controls.metric_graph import VitreMetricGraph, VitreSparkline
+from src.vitre_ui.controls.icon_badge import VitreIcon, VitreIconBadge
+from src.vitre_ui.controls.stepper import VitreStepper
+from src.vitre_ui.controls.option_list import VitreOptionList
+from src.vitre_ui.controls.log_view import VitreLogView
+from src.vitre_ui.controls.allocation_bar import VitreAllocationBar, VitreAllocationSegment
+from src.vitre_ui.controls.timezone_band import VitreWorldClockBand
 
 __all__ = [
     "VitreAvatar",
@@ -94,4 +100,12 @@ __all__ = [
     "VitreLetterHeader",
     "VitreMetricGraph",
     "VitreSparkline",
+    "VitreIcon",
+    "VitreIconBadge",
+    "VitreStepper",
+    "VitreOptionList",
+    "VitreLogView",
+    "VitreAllocationBar",
+    "VitreAllocationSegment",
+    "VitreWorldClockBand",
 ]

@@ -1707,6 +1707,9 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                 elif btn.special_id == "trash":
                     btn.setText(_("Trash"))
                     btn.setToolTip(_("Trash"))
+                elif btn.special_id == "install_artanos":
+                    btn.setText(_("Install ArtanOS"))
+                    btn.setToolTip(_("Install ArtanOS"))
             elif btn.file_path and btn.file_path.suffix.lower() == ".desktop":
                 name, icon, exec_cmd = self._parse_desktop_file(btn.file_path)
                 btn.setText(name)
@@ -1825,6 +1828,44 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                 self.buttons.remove(trash_btn)
                 trash_btn.hide()
                 trash_btn.deleteLater()
+                needs_layout = True
+
+        # --- 3. Install ArtanOS (Shown only on Live ISO / USB sessions) ---
+        try:
+            from src.vitre_installer.core.engine import is_live_system
+            show_installer = is_live_system()
+        except Exception:
+            show_installer = False
+
+        inst_btn = next((b for b in self.buttons if getattr(b, "special_id", None) == "install_artanos"), None)
+        if show_installer:
+            if not inst_btn:
+                inst_btn = DesktopShortcutItem(
+                    name=_("Install ArtanOS"),
+                    icon_name="artan",
+                    exec_cmd="vitre-installer",
+                    bridge=self.bridge,
+                    theme=self.theme,
+                    layer=self,
+                    file_path=None,
+                    parent=self,
+                    is_special=True,
+                    special_id="install_artanos",
+                )
+                inst_btn.show()
+                insert_idx = sum(
+                    1 for b in self.buttons if getattr(b, "special_id", None) in ("home", "trash")
+                )
+                self.buttons.insert(insert_idx, inst_btn)
+                needs_layout = True
+            else:
+                if not inst_btn.isVisible():
+                    inst_btn.show()
+        else:
+            if inst_btn:
+                self.buttons.remove(inst_btn)
+                inst_btn.hide()
+                inst_btn.deleteLater()
                 needs_layout = True
 
         if needs_layout:

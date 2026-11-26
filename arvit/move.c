@@ -107,7 +107,7 @@ bool move_begin(struct arvit_server *server, const char *token) {
 			token ? token : "(null)");
 		return false;
 	}
-	if (view_is_desktop(view)) {
+	if (view_is_desktop(view) || view_is_installer(view)) {
 		return false;
 	}
 
@@ -158,7 +158,7 @@ bool resize_begin(struct arvit_server *server, const char *token, uint32_t edges
 			token ? token : "(null)");
 		return false;
 	}
-	if (view_is_desktop(view)) {
+	if (view_is_desktop(view) || view_is_installer(view)) {
 		return false;
 	}
 

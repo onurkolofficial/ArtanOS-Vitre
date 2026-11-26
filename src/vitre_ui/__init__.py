@@ -74,6 +74,7 @@ from src.vitre_ui.surfaces import (
     VitreColumn,
     VitreGrid,
     VitreStack,
+    VitreViewStack,
     VitreGridLayout,
     VitreStackedLayout,
     VitreDesktopSurface,
@@ -149,6 +150,14 @@ from src.vitre_ui.controls import (
     VitreBreadcrumbBar,
     BreadcrumbBar,
     PathLineEdit,
+    VitreIcon,
+    VitreIconBadge,
+    VitreStepper,
+    VitreOptionList,
+    VitreLogView,
+    VitreAllocationBar,
+    VitreAllocationSegment,
+    VitreWorldClockBand,
 )
 
 # Dialogs Subsystem
@@ -416,4 +425,15 @@ __all__ = [
 
     # Centralized Constants
     "constants",
+
+    # Wizard, Allocation & Extended Controls
+    "VitreViewStack",
+    "VitreIcon",
+    "VitreIconBadge",
+    "VitreStepper",
+    "VitreOptionList",
+    "VitreLogView",
+    "VitreAllocationBar",
+    "VitreAllocationSegment",
+    "VitreWorldClockBand",
 ]

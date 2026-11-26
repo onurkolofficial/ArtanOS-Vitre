@@ -83,6 +83,7 @@ Her uygulama kendi bağımsız Wayland istemci sürecinde çalışır:
 - `vitre_screcorder`: Ekranın üst ortasında sabit yatay akrilik ada paneli tipi ekran görüntüsü (tam ekran/alan seçimi) ve video kayıt aracı.
 - `vitre_sysman`: Canlı CPU/RAM/Disk performans grafikli görev yöneticisi.
 - `vitre_clock`: Dünya saati, kronometre, zamanlayıcı ve alarmlar.
+- `vitre_installer`: `artan.mode=install` kurulum modunda çalışan, sabit boyutlu (`880x600`), ortalanmış ve taşınamaz buzlu cam (`VitreWindow`) ArtanOS sistem kurulum sihirbazı (Btrfs `@, @home, @snapshots` / `ext4`, `unsquashfs`, `chroot`, GRUB2 `10_artan_linux` ve `artan-snapshot` entegrasyonu).
 
 ---
 
