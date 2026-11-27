@@ -342,6 +342,14 @@ bool view_is_installer(struct arvit_view *view) {
 	if (!view) {
 		return false;
 	}
+	/* The installer's full-screen wallpaper backdrop shares the process (and
+	 * therefore the "vitre-installer" app_id) with the wizard, but is titled
+	 * "Vitre Desktop" so the compositor treats it as the desktop surface.
+	 * It must not be locked like the wizard: the desktop backdrop has to be
+	 * free to go fullscreen and stay pinned to the bottom of the stack. */
+	if (view_is_desktop(view)) {
+		return false;
+	}
 	if (view->type == ARVIT_VIEW_XDG && view->xdg_toplevel) {
 		if (is_installer_identifier(view->xdg_toplevel->app_id) ||
 		    is_installer_identifier(view->xdg_toplevel->title)) {

@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from src.vitre_shell.core.blur import SharedBlurProvider
 from src.vitre_installer.core.engine import InstallerBackend, is_pure_install_mode
+from src.vitre_installer.views.backdrop import InstallerBackdrop
 from src.vitre_installer.views.confirm_dialog import InstallModeConfirmDialog
 from src.vitre_installer.window import VitreInstallerWindow
 
@@ -51,7 +52,11 @@ def prompt_reboot_to_install_mode(parent=None) -> bool:
 def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("vitre-installer")
-    app.setApplicationDisplayName("Install ArtanOS")
+    # An empty display name keeps Qt Wayland from appending " — Install ArtanOS"
+    # to every window title. The wizard's header bar already shows its own
+    # title, and the InstallerBackdrop relies on its exact "Vitre Desktop"
+    # title for arvit to treat it as the desktop surface.
+    app.setApplicationDisplayName("")
     if hasattr(app, "setDesktopFileName"):
         app.setDesktopFileName("vitre-installer")
 
@@ -71,6 +76,17 @@ def main() -> int:
     if not force_install_session and not ("--simulate" in args) and _is_vitre_shell_running():
         prompt_reboot_to_install_mode()
         return 0
+
+    # In pure Install Mode there is no vitre-shell to paint the wallpaper, so
+    # the installer draws its own full-screen backdrop instead of relying on an
+    # external swaybg (which may be missing on minimal install media).
+    backdrop = None
+    if force_install_session and not simulate_mode:
+        try:
+            backdrop = InstallerBackdrop()
+            backdrop.showFullScreen()
+        except Exception:
+            backdrop = None
 
     win = VitreInstallerWindow(simulate=simulate_mode)
     win.show()

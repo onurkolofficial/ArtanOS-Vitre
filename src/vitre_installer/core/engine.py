@@ -149,6 +149,13 @@ class InstallerBackend:
             autostart = cls._resolve_autostart_script()
             env = os.environ.copy()
             env["ARTAN_MODE"] = "live"
+            # The installer process inherited VITRE_INSTALLER_WALLPAPER (the
+            # install-mode wallpaper_3) from the install-mode autostart. If it
+            # leaks into the live session it wins over the user's wallpaper in
+            # SharedBlurProvider.get_current_wallpaper_path(), so every app
+            # window's frosted-glass backdrop reverts to the default wallpaper
+            # while the desktop itself stays correct.
+            env.pop("VITRE_INSTALLER_WALLPAPER", None)
             if autostart:
                 subprocess.Popen(["/bin/sh", str(autostart)], env=env, start_new_session=True)
             else:
@@ -157,6 +164,28 @@ class InstallerBackend:
                     if shell_py.exists():
                         subprocess.Popen(["python3", str(shell_py)], env=env, start_new_session=True)
                         break
+
+    @staticmethod
+    def _build_install_mode_transition_script(autostart: Optional[Path]) -> str:
+        """Builds the detached shell sequence that replaces the live desktop
+        with the standalone installer.
+
+        The pkill pattern is deliberately written as ``[v]itre_shell/main.py``:
+        ``pkill -f`` matches the *whole command line*, and the transition script
+        itself contains the pattern text. Without the bracket the pkill would
+        also terminate its own parent ``/bin/sh``, so the installer would never
+        be launched and the session would be left with a black screen.
+        """
+        if autostart:
+            launcher = f'/bin/sh "{autostart}"'
+        else:
+            launcher = "vitre-installer --install-session"
+        return (
+            "sleep 0.2; "
+            "pkill -f '[v]itre_shell/main.py' 2>/dev/null || true; "
+            "sleep 0.4; "
+            f"ARTAN_MODE=install {launcher} >>/tmp/vitre.log 2>&1 &"
+        )
 
     @classmethod
     def restart_session_in_install_mode(cls):
@@ -172,14 +201,7 @@ class InstallerBackend:
 
         if sys.platform.startswith("linux"):
             autostart = cls._resolve_autostart_script()
-            autostart_cmd = f'"{autostart}"' if autostart else "vitre-installer --install-session"
-            # Run detached shell sequence: terminate vitre-shell, then invoke autostart in install mode
-            transition_script = (
-                "sleep 0.2; "
-                "pkill -f 'vitre_shell/main.py' 2>/dev/null || true; "
-                "sleep 0.3; "
-                f"ARTAN_MODE=install /bin/sh {autostart_cmd} >>/tmp/vitre.log 2>&1 &"
-            )
+            transition_script = cls._build_install_mode_transition_script(autostart)
             subprocess.Popen(["/bin/sh", "-c", transition_script], start_new_session=True)
 
     @staticmethod

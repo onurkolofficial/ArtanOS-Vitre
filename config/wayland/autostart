@@ -136,6 +136,10 @@ if [ "$IS_INSTALL_MODE" -eq 1 ]; then
     echo "$WP_IMG" > "$USER_CFG/current_wallpaper" 2>/dev/null || true
     export VITRE_INSTALLER_WALLPAPER="$WP_IMG"
   fi
+else
+  # Live mode: drop any leftover install-mode wallpaper hint so the user's own
+  # wallpaper (config.json) drives both the desktop and the frosted-glass blur.
+  unset VITRE_INSTALLER_WALLPAPER 2>/dev/null || true
 fi
 
 # A. Check direct current_wallpaper file saved by wallpaper_service
