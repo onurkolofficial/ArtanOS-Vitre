@@ -389,11 +389,11 @@ class VitreButton(QPushButton, VitreElementMixin):
                 border_color = QColor(accent_q.red(), accent_q.green(), accent_q.blue(), 50 if is_dark else 38)
         elif var == "ghost":
             if self._pressed:
-                bg_color = QColor(255, 255, 255, 30) if is_dark else QColor(0, 0, 0, 25)
-                border_color = QColor(255, 255, 255, 35) if is_dark else QColor(0, 0, 0, 20)
+                bg_color = QColor(255, 255, 255, 40) if is_dark else QColor(0, 0, 0, 35)
+                border_color = QColor(255, 255, 255, 50) if is_dark else QColor(0, 0, 0, 35)
             elif self._hovered:
-                bg_color = QColor(255, 255, 255, 20) if is_dark else QColor(0, 0, 0, 15)
-                border_color = QColor(255, 255, 255, 25) if is_dark else QColor(0, 0, 0, 15)
+                bg_color = QColor(255, 255, 255, 35) if is_dark else QColor(0, 0, 0, 30)
+                border_color = QColor(255, 255, 255, 45) if is_dark else QColor(0, 0, 0, 30)
             else:
                 bg_color = QColor(0, 0, 0, 0)
                 border_color = QColor(0, 0, 0, 0)

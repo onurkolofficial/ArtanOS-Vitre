@@ -2,7 +2,7 @@
 """
 Vitre Photos - Home View (Ana Ekran)
 Landing screen displaying recent photos, quick file/folder openers, search,
-and drag-and-drop dropzone.
+and drag-and-drop dropzone. Vitre UI tasarım sistemine uygun olarak yeniden yapılandırıldı.
 """
 
 from pathlib import Path
@@ -19,62 +19,67 @@ from PySide6.QtWidgets import (
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_shell.services.cursor_service import cursor_service
+from src.vitre_ui import VitreCard, VitreButton, VitreLayout, VitreText
+from src.vitre_photos.core.recent_manager import RecentManager
+from src.vitre_photos.core.gallery_loader import SUPPORTED_EXTENSIONS
+from src.vitre_photos.core.constants import (
+    PHOTO_ACCENT,
+    PHOTO_RADIUS_MD,
+    PHOTO_RADIUS_LG,
+    PHOTO_SPACING_MD,
+    PHOTO_SPACING_LG,
+    PHOTO_SPACING_XL,
+    PHOTO_SIZE_TITLE,
+    PHOTO_SIZE_SUBTITLE,
+    PHOTO_SIZE_BODY,
+    PHOTO_SIZE_CAPTION,
+    PHOTO_WEIGHT_MEDIUM,
+    PHOTO_WEIGHT_SEMIBOLD,
+    PHOTO_THUMB_SIZE,
+    PHOTO_THUMB_CARD_SIZE,
+)
 
-from ..backend.recent_manager import RecentManager
-from ..backend.gallery_loader import SUPPORTED_EXTENSIONS
 
-
-class _RecentPhotoCard(QFrame):
+class _RecentPhotoCard(VitreCard):
     clicked = Signal(Path)
     remove_requested = Signal(Path)
 
     def __init__(self, item: Dict[str, Any], parent=None):
-        super().__init__(parent)
+        super().__init__(
+            parent=parent,
+            hoverable=False,
+            variant="default",
+            radius=PHOTO_RADIUS_MD,
+            id="homeRecentPhotoCard",
+        )
         self.item = item
         self.filepath = Path(item.get("path", ""))
-        self.setFixedSize(190, 200)
+        self.setFixedSize(PHOTO_THUMB_CARD_SIZE, 200)
         self.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
         self.setAttribute(Qt.WA_Hover, True)
-        self.setObjectName("recentPhotoCard")
 
-        self.setStyleSheet("""
-            QFrame#recentPhotoCard {
-                background: rgba(255, 255, 255, 0.035);
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 10px;
-            }
-            QFrame#recentPhotoCard:hover {
-                background: rgba(255, 255, 255, 0.07);
-                border: 1px solid rgba(255, 255, 255, 0.20);
-            }
-            QLabel {
-                background: transparent;
-            }
-        """)
-
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(8, 8, 8, 8)
-        lay.setSpacing(6)
+        self.lay = VitreLayout.vertical(
+            self, spacing=PHOTO_SPACING_MD, margins=(8, 8, 8, 8)
+        )
 
         # Thumbnail Container
         self.thumb_lbl = QLabel(self)
-        self.thumb_lbl.setFixedSize(174, 120)
+        self.thumb_lbl.setFixedSize(PHOTO_THUMB_SIZE, 120)
         self.thumb_lbl.setAlignment(Qt.AlignCenter)
-        self.thumb_lbl.setStyleSheet("""
-            background: rgba(0, 0, 0, 0.35);
-            border-radius: 6px;
-        """)
-        lay.addWidget(self.thumb_lbl)
+        self.thumb_lbl.setStyleSheet(
+            "background: rgba(0, 0, 0, 0.35); border-radius: 6px;"
+        )
+        self.lay.addWidget(self.thumb_lbl)
 
         # Title Label
-        self.title_lbl = QLabel(self.filepath.name, self)
-        self.title_lbl.setStyleSheet("color: #f1f5f9; font-weight: 600; font-size: 12px;")
+        self.title_lbl = VitreText(
+            self.filepath.name, size="body", weight=PHOTO_WEIGHT_SEMIBOLD
+        )
         self.title_lbl.setToolTip(str(self.filepath))
-        # Elide text if too long
         metrics = self.title_lbl.fontMetrics()
         elided = metrics.elidedText(self.filepath.name, Qt.ElideMiddle, 170)
         self.title_lbl.setText(elided)
-        lay.addWidget(self.title_lbl)
+        self.lay.addWidget(self.title_lbl)
 
         # Info row (Dimensions • Size)
         w = item.get("width", 0)
@@ -86,11 +91,11 @@ class _RecentPhotoCard(QFrame):
             sz_str = f"{max(1, sz_bytes // 1024)} KB"
 
         dim_str = f"{w} × {h}" if (w > 0 and h > 0) else self.filepath.suffix.upper().lstrip(".")
-        self.info_lbl = QLabel(f"{dim_str}  •  {sz_str}", self)
-        self.info_lbl.setStyleSheet("color: #94a3b8; font-size: 11px;")
-        lay.addWidget(self.info_lbl)
+        self.info_lbl = VitreText(
+            f"{dim_str}  •  {sz_str}", size="caption", weight=PHOTO_WEIGHT_MEDIUM
+        )
+        self.lay.addWidget(self.info_lbl)
 
-        # Load thumbnail asynchronously or lazily
         QTimer.singleShot(10, self._load_thumbnail)
 
     def _load_thumbnail(self):
@@ -100,7 +105,7 @@ class _RecentPhotoCard(QFrame):
             img = QImage(str(self.filepath))
             if not img.isNull():
                 scaled = img.scaled(
-                    174, 120,
+                    PHOTO_THUMB_SIZE, 120,
                     Qt.KeepAspectRatio,
                     Qt.SmoothTransformation
                 )
@@ -130,28 +135,26 @@ class HomeView(QWidget):
         self._recent_manager.recents_changed.connect(self.refresh_recents)
 
     def _init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(32, 24, 32, 24)
-        main_layout.setSpacing(20)
+        self.lay = VitreLayout.vertical(
+            self, spacing=PHOTO_SPACING_LG,
+            margins=(PHOTO_SPACING_XL, PHOTO_SPACING_LG, PHOTO_SPACING_XL, PHOTO_SPACING_LG)
+        )
 
         # -------------------------------------------------------------
         # 1. Header Hero Area
         # -------------------------------------------------------------
         header_widget = QWidget(self)
-        header_lay = QHBoxLayout(header_widget)
-        header_lay.setContentsMargins(0, 0, 0, 0)
-        header_lay.setSpacing(16)
+        header_lay = VitreLayout.horizontal(header_widget, spacing=PHOTO_SPACING_LG)
 
         # App Icon Badge
         badge = QFrame(header_widget)
         badge.setFixedSize(48, 48)
-        badge.setStyleSheet("""
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 12px;
-        """)
-        b_lay = QVBoxLayout(badge)
-        b_lay.setContentsMargins(0, 0, 0, 0)
+        badge.setStyleSheet(
+            "background: rgba(255, 255, 255, 0.08); "
+            "border: 1px solid rgba(255, 255, 255, 0.12); "
+            "border-radius: 12px;"
+        )
+        b_lay = VitreLayout.vertical(badge, spacing=0, margins=0)
         b_lay.setAlignment(Qt.AlignCenter)
         b_icon = QLabel(badge)
         b_icon.setPixmap(SvgIconHelper.pixmap("image", "#ffffff", 28))
@@ -161,140 +164,95 @@ class HomeView(QWidget):
         # Title & Subtitle
         text_vbox = QVBoxLayout()
         text_vbox.setSpacing(2)
-        self.lbl_hero_title = QLabel(_("Photos"), header_widget)
-        self.lbl_hero_title.setStyleSheet("color: #ffffff; font-size: 22px; font-weight: 800;")
+        self.lbl_hero_title = VitreText(
+            _("Photos"), size="h2", weight=PHOTO_WEIGHT_SEMIBOLD
+        )
         text_vbox.addWidget(self.lbl_hero_title)
 
-        self.lbl_hero_sub = QLabel(_("View and edit photos and images"), header_widget)
-        self.lbl_hero_sub.setStyleSheet("color: #94a3b8; font-size: 13px;")
+        self.lbl_hero_sub = VitreText(
+            _("View and edit photos and images"), size="body", weight=PHOTO_WEIGHT_MEDIUM
+        )
         text_vbox.addWidget(self.lbl_hero_sub)
         header_lay.addLayout(text_vbox)
 
         header_lay.addStretch(1)
 
         # Action Buttons
-        self.btn_open_file = QPushButton(_("Open Photo"), header_widget)
+        self.btn_open_file = VitreButton(
+            parent=header_widget, variant="secondary", size="md",
+            text=_("Open Photo"), id="homeBtnOpenPhoto"
+        )
         self.btn_open_file.setFixedHeight(38)
         self.btn_open_file.setIcon(SvgIconHelper.icon("folder", "#ffffff", 16))
         self.btn_open_file.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_open_file.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.08);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 8px;
-                color: #ffffff;
-                font-size: 13px;
-                font-weight: 600;
-                padding: 0 16px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 0.14);
-                border-color: rgba(255, 255, 255, 0.22);
-            }
-        """)
         self.btn_open_file.clicked.connect(self._on_open_file_clicked)
         header_lay.addWidget(self.btn_open_file)
 
-        self.btn_open_folder = QPushButton(_("Open Folder"), header_widget)
+        self.btn_open_folder = VitreButton(
+            parent=header_widget, variant="ghost", size="md",
+            text=_("Open Folder"), id="homeBtnOpenFolder"
+        )
         self.btn_open_folder.setFixedHeight(38)
         self.btn_open_folder.setIcon(SvgIconHelper.icon("grid", "#e2e8f0", 16))
         self.btn_open_folder.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_open_folder.setStyleSheet("""
-            QPushButton {
-                background: rgba(255, 255, 255, 0.08);
-                border: 1px solid rgba(255, 255, 255, 0.12);
-                border-radius: 8px;
-                color: #f1f5f9;
-                font-size: 13px;
-                font-weight: 600;
-                padding: 0 16px;
-            }
-            QPushButton:hover {
-                background: rgba(255, 255, 255, 0.16);
-            }
-        """)
         self.btn_open_folder.clicked.connect(self._on_open_folder_clicked)
         header_lay.addWidget(self.btn_open_folder)
 
-        main_layout.addWidget(header_widget)
+        self.lay.addWidget(header_widget)
 
         # -------------------------------------------------------------
         # 2. Search & Filter Bar
         # -------------------------------------------------------------
         filter_widget = QWidget(self)
-        filter_lay = QHBoxLayout(filter_widget)
-        filter_lay.setContentsMargins(0, 0, 0, 0)
-        filter_lay.setSpacing(12)
+        filter_lay = VitreLayout.horizontal(filter_widget, spacing=PHOTO_SPACING_MD)
 
         self.search_input = QLineEdit(filter_widget)
         self.search_input.setFixedHeight(36)
         self.search_input.setPlaceholderText(_("Search recent photos..."))
-        self.search_input.setStyleSheet("""
-            QLineEdit {
-                background: rgba(255, 255, 255, 0.04);
-                border: 1px solid rgba(255, 255, 255, 0.10);
-                border-radius: 8px;
-                color: #f8fafc;
-                font-size: 13px;
-                padding: 0 12px;
-            }
-            QLineEdit:focus {
-                border: 1px solid rgba(255, 255, 255, 0.24);
-                background: rgba(255, 255, 255, 0.07);
-            }
-        """)
+        self.search_input.setStyleSheet(
+            "QLineEdit {"
+            "background: rgba(255, 255, 255, 0.04);"
+            "border: 1px solid rgba(255, 255, 255, 0.10);"
+            "border-radius: 8px;"
+            "color: #f8fafc;"
+            "font-size: 13px;"
+            "padding: 0 12px;"
+            "}"
+            "QLineEdit:focus {"
+            "border: 1px solid rgba(255, 255, 255, 0.24);"
+            "background: rgba(255, 255, 255, 0.07);"
+            "}"
+        )
         self.search_input.textChanged.connect(self._on_search_text_changed)
         filter_lay.addWidget(self.search_input)
 
-        self.btn_clear_recents = QPushButton(_("Clear Recent"), filter_widget)
+        self.btn_clear_recents = VitreButton(
+            parent=filter_widget, variant="danger", size="sm",
+            text=_("Clear Recent"), id="homeBtnClearRecent"
+        )
         self.btn_clear_recents.setFixedHeight(36)
         self.btn_clear_recents.setCursor(cursor_service.cursor(Qt.PointingHandCursor))
-        self.btn_clear_recents.setStyleSheet("""
-            QPushButton {
-                background: transparent;
-                border: 1px solid rgba(239, 68, 68, 0.3);
-                border-radius: 8px;
-                color: #f87171;
-                font-size: 12px;
-                font-weight: 600;
-                padding: 0 12px;
-            }
-            QPushButton:hover {
-                background: rgba(239, 68, 68, 0.2);
-            }
-        """)
         self.btn_clear_recents.clicked.connect(self._recent_manager.clear_recents)
         filter_lay.addWidget(self.btn_clear_recents)
 
-        main_layout.addWidget(filter_widget)
+        self.lay.addWidget(filter_widget)
 
         # -------------------------------------------------------------
         # 3. Recent Section Header & Scroll Area
         # -------------------------------------------------------------
-        self.lbl_recent_section = QLabel(_("Recent Photos"), self)
-        self.lbl_recent_section.setStyleSheet("color: #cbd5e1; font-weight: 700; font-size: 14px;")
-        main_layout.addWidget(self.lbl_recent_section)
+        self.lbl_recent_section = VitreText(
+            _("Recent Photos"), size="subtitle", weight=PHOTO_WEIGHT_SEMIBOLD
+        )
+        self.lay.addWidget(self.lbl_recent_section)
 
         self.scroll_area = QScrollArea(self)
         self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setStyleSheet("""
-            QScrollArea {
-                background: transparent;
-                border: none;
-            }
-            QScrollBar:vertical {
-                background: rgba(15, 23, 42, 0.5);
-                width: 6px;
-                border-radius: 3px;
-            }
-            QScrollBar::handle:vertical {
-                background: rgba(255, 255, 255, 0.2);
-                border-radius: 3px;
-            }
-            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-                height: 0;
-            }
-        """)
+        self.scroll_area.setStyleSheet(
+            "QScrollArea { background: transparent; border: none; }"
+            "QScrollBar:vertical { background: rgba(15, 23, 42, 0.5); width: 6px; border-radius: 3px; }"
+            "QScrollBar::handle:vertical { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+        )
 
         self.cards_container = QWidget()
         self.cards_container.setStyleSheet("background: transparent;")
@@ -304,20 +262,20 @@ class HomeView(QWidget):
         self.grid_layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
 
         self.scroll_area.setWidget(self.cards_container)
-        main_layout.addWidget(self.scroll_area, 1)
+        self.lay.addWidget(self.scroll_area, 1)
 
         # -------------------------------------------------------------
-        # 4. Empty State Box (when no recent files)
+        # 4. Empty State Box
         # -------------------------------------------------------------
         self.empty_box = QFrame(self)
-        self.empty_box.setObjectName("emptyBox")
-        self.empty_box.setStyleSheet("""
-            QFrame#emptyBox {
-                background: rgba(255, 255, 255, 0.02);
-                border: 2px dashed rgba(255, 255, 255, 0.10);
-                border-radius: 14px;
-            }
-        """)
+        self.empty_box.setObjectName("homeEmptyBox")
+        self.empty_box.setStyleSheet(
+            "QFrame#homeEmptyBox {"
+            "background: rgba(255, 255, 255, 0.02);"
+            "border: 2px dashed rgba(255, 255, 255, 0.10);"
+            "border-radius: 14px;"
+            "}"
+        )
         empty_vbox = QVBoxLayout(self.empty_box)
         empty_vbox.setContentsMargins(40, 60, 40, 60)
         empty_vbox.setSpacing(12)
@@ -328,23 +286,24 @@ class HomeView(QWidget):
         empty_icon.setAlignment(Qt.AlignCenter)
         empty_vbox.addWidget(empty_icon)
 
-        self.lbl_empty_title = QLabel(_("No recent photos"), self.empty_box)
-        self.lbl_empty_title.setStyleSheet("color: #94a3b8; font-size: 16px; font-weight: 700;")
+        self.lbl_empty_title = VitreText(
+            _("No recent photos"), size="subtitle", weight=PHOTO_WEIGHT_SEMIBOLD
+        )
         self.lbl_empty_title.setAlignment(Qt.AlignCenter)
         empty_vbox.addWidget(self.lbl_empty_title)
 
-        self.lbl_empty_sub = QLabel(_("Drop images here or choose from above"), self.empty_box)
-        self.lbl_empty_sub.setStyleSheet("color: #64748b; font-size: 13px;")
+        self.lbl_empty_sub = VitreText(
+            _("Drop images here or choose from above"), size="body", weight=PHOTO_WEIGHT_MEDIUM
+        )
         self.lbl_empty_sub.setAlignment(Qt.AlignCenter)
         empty_vbox.addWidget(self.lbl_empty_sub)
 
-        main_layout.addWidget(self.empty_box, 1)
+        self.lay.addWidget(self.empty_box, 1)
 
         # Initial load
         self.refresh_recents()
 
     def refresh_recents(self, filter_query: str = ""):
-        # Clear existing card widgets
         while self.grid_layout.count():
             item = self.grid_layout.takeAt(0)
             if item.widget():
@@ -365,7 +324,6 @@ class HomeView(QWidget):
         self.btn_clear_recents.setEnabled(True)
         self.empty_box.setVisible(False)
 
-        # Populate grid (e.g. 4-5 columns responsive)
         cols = max(1, min(6, (self.width() - 80) // 204)) if self.width() > 200 else 4
         for i, item in enumerate(all_recents):
             card = _RecentPhotoCard(item, self.cards_container)
@@ -376,21 +334,10 @@ class HomeView(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        # Re-flow cards if needed
         self.refresh_recents()
 
     def _on_search_text_changed(self, text: str):
         self.refresh_recents(filter_query=text)
-
-    @property
-    def theme(self):
-        p = self.parent()
-        if p and hasattr(p, "theme") and p.theme:
-            return p.theme
-        w = self.window()
-        if w and hasattr(w, "theme") and w.theme:
-            return w.theme
-        return None
 
     def _on_open_file_clicked(self):
         filters = (
@@ -408,17 +355,11 @@ class HomeView(QWidget):
         try:
             from src.vitre_ui.dialogs.dialog import VitreFileDialog
             path, _filter = VitreFileDialog.getOpenFileName(
-                self,
-                title,
-                "",
-                filters
+                self, title, "", filters
             )
         except Exception:
             path, _filter = QFileDialog.getOpenFileName(
-                self,
-                title,
-                "",
-                filters
+                self, title, "", filters
             )
         if path:
             self.photo_opened.emit(Path(path))
@@ -428,17 +369,9 @@ class HomeView(QWidget):
         folder = ""
         try:
             from src.vitre_ui.dialogs.dialog import VitreFileDialog
-            folder = VitreFileDialog.getExistingDirectory(
-                self,
-                title,
-                ""
-            )
+            folder = VitreFileDialog.getExistingDirectory(self, title, "")
         except Exception:
-            folder = QFileDialog.getExistingDirectory(
-                self,
-                title,
-                ""
-            )
+            folder = QFileDialog.getExistingDirectory(self, title, "")
         if folder:
             self.folder_opened.emit(Path(folder))
 
@@ -466,3 +399,6 @@ class HomeView(QWidget):
                 self.photo_opened.emit(path)
             elif path.is_dir():
                 self.folder_opened.emit(path)
+
+
+__all__ = ["HomeView", "_RecentPhotoCard"]

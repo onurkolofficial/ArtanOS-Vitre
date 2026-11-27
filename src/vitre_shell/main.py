@@ -2348,7 +2348,7 @@ class Desktop(QWidget):
             )
             return True
         elif "photos" in clean_id or "image-viewer" in clean_id:
-            from src.vitre_photos.window import create_photos_widget
+            from src.vitre_photos.core.content_widget import create_photos_widget
             _wm_toggle(
                 wm_app_id="vitre-photos",
                 title=_("Photos"),

@@ -15,10 +15,11 @@ from PySide6.QtGui import (
 )
 
 from src.vitre_ui.core.svgicons import SvgIconHelper
-from ..backend.image_engine import MarkupItem
+from src.vitre_ui.core.element import VitreElementMixin
+from ..core.image_engine import MarkupItem
 
 
-class PhotoCanvas(QWidget):
+class PhotoCanvas(QWidget, VitreElementMixin):
     zoom_changed = Signal(float)       # Zoom level (e.g. 1.0 = 100%)
     request_next = Signal()
     request_prev = Signal()
@@ -30,8 +31,9 @@ class PhotoCanvas(QWidget):
     MODE_CROP = "crop"
     MODE_MARKUP = "markup"
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, id: Optional[str] = None):
         super().__init__(parent)
+        self.init_element(id or "photosCanvas")
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
 

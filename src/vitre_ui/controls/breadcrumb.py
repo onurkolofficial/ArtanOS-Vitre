@@ -166,13 +166,31 @@ class VitreBreadcrumbBar(QFrame, VitreElementMixin):
             if w:
                 w.deleteLater()
 
-        # Build segments list from root to current path
+        # Build segments list from the appropriate start to current path.
+        # If the current location is inside (or at) the user's home directory,
+        # begin the chain at "Home" instead of the filesystem root. This avoids
+        # showing the intermediate "/home" folder as a separate "home" pill
+        # right next to the translated "Home" pill, which looks like a
+        # duplicate "home / Home".
+        home = Path.home().resolve()
+        try:
+            current_resolved = self._current_path.resolve()
+        except Exception:
+            current_resolved = self._current_path
+
+        if current_resolved == home or home in current_resolved.parents:
+            start_segment = home
+        else:
+            start_segment = Path("/").resolve()
+
         segments = []
-        curr = self._current_path
+        curr = current_resolved
         visited = set()
         while curr and curr not in visited:
             visited.add(curr)
             segments.append(curr)
+            if curr == start_segment:
+                break
             parent = curr.parent
             if parent == curr:
                 break
