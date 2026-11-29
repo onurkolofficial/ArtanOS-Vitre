@@ -6,6 +6,8 @@ This guide describes how to build, test, package, and create bootable ISO images
 
 ## 1. System Requirements & Dependencies
 
+> Looking for end-user hardware requirements (CPU, RAM, disk, GPU)? See [System Requirements](SYSTEM_REQUIREMENTS.md). This section covers the build environment only.
+
 ### Recommended Build Environments:
 - **Debian 13 (Trixie)** (Target Distribution)
 - **Ubuntu 24.04 LTS**

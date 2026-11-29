@@ -354,7 +354,8 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 			bool first = true;
 			struct arvit_view *view;
 			wl_list_for_each(view, &server->views, link) {
-				if (!view->mapped || view_is_desktop(view) || view->is_preview) {
+				if (!view->mapped || view_is_desktop(view) || view->is_preview ||
+						view_is_night_light(view)) {
 					continue;
 				}
 				/* xdg popups are menus and tooltips, not windows:
@@ -440,6 +441,9 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 			bool first = true;
 			struct arvit_view *view;
 			wl_list_for_each(view, &server->views, link) {
+				if (view_is_night_light(view)) {
+					continue;
+				}
 				/* wlr_scene_node_coords() returns false when the node or any ancestor is
 			 * disabled, which is exactly the visibility question here.
 			 * It dereferences its out-params, so pass real ints. */

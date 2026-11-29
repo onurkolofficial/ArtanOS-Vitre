@@ -6,6 +6,8 @@ Bu kılavuz, **Artan OS** işletim sistemi ve **Vitre Masaüstü Ortamı** için
 
 ## 1. Sistem Gereksinimleri ve Bağımlılıklar
 
+> Son kullanıcı donanım gereksinimleri (CPU, RAM, disk, GPU) için [Sistem Gereksinimleri](SYSTEM_REQUIREMENTS.tr.md) belgesine bakın. Bu bölüm yalnızca derleme ortamını kapsar.
+
 ### Önerilen Geliştirme Ortamları:
 - **Debian 13 (Trixie)** (Hedef Dağıtım)
 - **Ubuntu 24.04 LTS**

@@ -149,8 +149,20 @@ class MirrorService(QObject):
 
         self._lock = threading.Lock()
         self._latest_frame_bytes: Optional[bytes] = None
+        self._capture_inflight = False
+        self._capture_inflight_lock = threading.Lock()
+        self._use_wayland_capture = False
+        self._capture_failure_logged = False
 
-        # Qt-thread capture timer
+        # Capture health tracking
+        self._capture_fail_count = 0
+        self._max_consecutive_failures = 4
+        self._capture_interval_ms = 1000   # start conservative (1 FPS idle)
+        self._min_capture_interval_ms = 100  # never faster than ~10 FPS
+        self._normal_capture_interval_ms = 33  # target ~30 FPS when healthy
+        self._last_frame_was_fallback = False
+
+        # Qt-thread capture timer (non-Wayland) or capture scheduler (Wayland)
         self._capture_timer = QTimer(self)
         self._capture_timer.timeout.connect(self._on_capture_tick)
 
@@ -214,33 +226,110 @@ class MirrorService(QObject):
                 continue
         return preferred
 
+    @staticmethod
+    def _encode_jpeg(img: QImage, quality: int = 72) -> Optional[bytes]:
+        """Encodes a QImage as JPEG bytes."""
+        if img is None or img.isNull():
+            return None
+        try:
+            buf = QBuffer()
+            buf.open(QIODevice.WriteOnly)
+            img.save(buf, "JPEG", quality)
+            data = bytes(buf.data())
+            buf.close()
+            return data or None
+        except Exception as e:
+            logger.debug(f"JPEG encoding failed: {e}")
+            return None
+
+    @staticmethod
+    def _capture_wayland_image() -> Optional[QImage]:
+        """
+        Captures the primary Wayland output via wlr-screencopy, with grim CLI fallback.
+
+        QScreen.grabWindow(0) is a no-op on Wayland clients, so the shell has to
+        ask the compositor directly for a frame. Arvit exposes
+        zwlr_screencopy_manager_v1 for this. Falls back to the `grim` CLI when
+        the compositor does not expose wlr-screencopy-unstable-v1.
+        """
+        try:
+            from src.vitre_screcorder.core.wayland_capture import (
+                capture_wayland_pixmap,
+                is_wayland_session,
+            )
+        except Exception as e:
+            logger.debug(f"Wayland capture module unavailable: {e}")
+            return None
+
+        if not is_wayland_session():
+            return None
+
+        try:
+            pm = capture_wayland_pixmap(output_index=0, overlay_cursor=False)
+            if pm is not None and not pm.isNull():
+                return pm.toImage()
+        except Exception as e:
+            logger.debug(f"Wayland capture failed: {e}")
+        return None
+
     def _capture_screen_frame(self) -> Optional[bytes]:
-        """Captures primary screen frame on Qt thread and returns JPEG bytes."""
+        """Captures the primary screen frame and returns JPEG bytes."""
+        # Wayland: grab the compositor framebuffer instead of QScreen.grabWindow(0).
+        if self._use_wayland_capture:
+            img = self._capture_wayland_image()
+            if img is not None and not img.isNull():
+                self._capture_failure_logged = False
+                self._last_frame_was_fallback = False
+                self._resolution = f"{img.width()}x{img.height()}"
+                data = self._encode_jpeg(img)
+                if data:
+                    return data
+            if not self._capture_failure_logged:
+                logger.warning(
+                    "Wayland screen capture returned no frame; "
+                    "check wlr-screencopy support in the compositor."
+                )
+                self._capture_failure_logged = True
+            self._last_frame_was_fallback = True
+            return self._generate_fallback_frame()
+
         app = QApplication.instance()
         if not app:
+            self._last_frame_was_fallback = True
             return self._generate_fallback_frame()
 
         screen = app.primaryScreen()
         if not screen:
+            self._last_frame_was_fallback = True
             return self._generate_fallback_frame()
 
         try:
             pix = screen.grabWindow(0)
             if pix.isNull():
-                return self._generate_fallback_frame()
+                # grim CLI fallback for X11 / WSLg nested compositors that lack
+                # direct Qt screen grab support.
+                try:
+                    from src.vitre_screcorder.core.wayland_capture import (
+                        capture_via_grim,
+                    )
+                    pix = capture_via_grim()
+                    if pix is None or pix.isNull():
+                        self._last_frame_was_fallback = True
+                        return self._generate_fallback_frame()
+                except Exception:
+                    self._last_frame_was_fallback = True
+                    return self._generate_fallback_frame()
 
             self._resolution = f"{pix.width()}x{pix.height()}"
-            img = pix.toImage()
-
-            buf = QBuffer()
-            buf.open(QIODevice.WriteOnly)
-            # Encode with quality 72 for balanced crisp quality & network efficiency
-            img.save(buf, "JPEG", 72)
-            data = bytes(buf.data())
-            buf.close()
-            return data
+            data = self._encode_jpeg(pix.toImage())
+            if data:
+                self._last_frame_was_fallback = False
+                return data
+            self._last_frame_was_fallback = True
+            return self._generate_fallback_frame()
         except Exception as e:
             logger.debug(f"Screen capture failed: {e}")
+            self._last_frame_was_fallback = True
             return self._generate_fallback_frame()
 
     FALLBACK_JPEG = (
@@ -283,36 +372,92 @@ class MirrorService(QObject):
             return self.FALLBACK_JPEG
 
     def _on_capture_tick(self):
-        """Timer callback running on Qt GUI thread."""
+        """Timer callback running on the Qt GUI thread."""
+        if not self._is_active:
+            return
+
+        # Decide capture interval on the GUI thread only (timer owns this thread).
+        # Back off to 1 FPS if we've had too many consecutive capture failures,
+        # otherwise run at ~30 FPS when viewers are connected, ~1 FPS when idle.
+        if self._capture_fail_count >= self._max_consecutive_failures:
+            target_interval = 1000
+        elif self._client_count > 0:
+            target_interval = max(33, self._min_capture_interval_ms)
+        else:
+            target_interval = 1000
+
+        if self._capture_timer.isActive() and self._capture_timer.interval() != target_interval:
+            self._capture_timer.setInterval(target_interval)
+        self._capture_interval_ms = target_interval
+
+        # Wayland screencopy performs socket I/O and must not block the UI
+        # thread. Run one capture at a time in a short-lived worker thread.
+        if self._use_wayland_capture:
+            with self._capture_inflight_lock:
+                if self._capture_inflight:
+                    return
+                self._capture_inflight = True
+            threading.Thread(
+                target=self._capture_worker,
+                daemon=True,
+                name="VitreMirrorCapture",
+            ).start()
+            return
+
         frame = self._capture_screen_frame()
-        if frame:
+        if frame and not getattr(self, "_last_frame_was_fallback", False):
+            self._capture_fail_count = 0
+            self._capture_interval_ms = self._normal_capture_interval_ms
             with self._lock:
                 self._latest_frame_bytes = frame
+        else:
+            self._capture_fail_count += 1
+            if self._capture_fail_count >= self._max_consecutive_failures:
+                logger.warning(
+                    f"Screen capture failed {self._capture_fail_count} times in a row; "
+                    f"backing off to 1 FPS to protect the capture backend."
+                )
+
+    def _capture_worker(self):
+        """Captures a Wayland frame off the GUI thread and publishes it."""
+        try:
+            if not self._is_active:
+                return
+            frame = self._capture_screen_frame()
+            if frame and not getattr(self, "_last_frame_was_fallback", False):
+                self._capture_fail_count = 0
+                with self._lock:
+                    self._latest_frame_bytes = frame
+            else:
+                self._capture_fail_count += 1
+                if self._capture_fail_count >= self._max_consecutive_failures:
+                    logger.warning(
+                        f"Screen capture failed {self._capture_fail_count} times in a row; "
+                        f"backing off to 1 FPS to protect the capture backend."
+                    )
+        except Exception as e:
+            self._capture_fail_count += 1
+            logger.debug(f"Mirror capture worker failed: {e}")
+        finally:
+            with self._capture_inflight_lock:
+                self._capture_inflight = False
 
     def get_latest_frame(self) -> Optional[bytes]:
+        """Returns the most recent JPEG frame without touching Qt GUI objects.
+
+        Called from HTTP handler threads; the capture worker/timer is the only
+        producer of frames.
+        """
         with self._lock:
-            if self._latest_frame_bytes:
-                return self._latest_frame_bytes
-        # If not captured yet, capture now
-        frame = self._capture_screen_frame()
-        if frame:
-            with self._lock:
-                self._latest_frame_bytes = frame
-        return frame
+            return self._latest_frame_bytes
 
     def _register_client(self):
         self._client_count += 1
-        # If viewers connect, increase capture rate to ~30 FPS
-        if self._capture_timer.isActive() and self._capture_timer.interval() > 33:
-            self._capture_timer.setInterval(33)
         self.clients_changed.emit(self._client_count)
         self._emit_mirror_changed()
 
     def _unregister_client(self):
         self._client_count = max(0, self._client_count - 1)
-        if self._client_count == 0 and self._capture_timer.isActive():
-            # Idle capture rate (1 FPS) when nobody is actively watching
-            self._capture_timer.setInterval(1000)
         self.clients_changed.emit(self._client_count)
         self._emit_mirror_changed()
 
@@ -331,6 +476,16 @@ class MirrorService(QObject):
 
         self._local_ip = self._resolve_local_ip()
         self._port = self._find_available_port(port)
+
+        try:
+            from src.vitre_screcorder.core.wayland_capture import is_wayland_session
+            self._use_wayland_capture = is_wayland_session()
+        except Exception:
+            self._use_wayland_capture = False
+
+        with self._lock:
+            self._latest_frame_bytes = None
+        self._capture_failure_logged = False
 
         try:
             server = ReusableThreadingServer(("", self._port), MirrorHTTPHandler)
@@ -378,6 +533,9 @@ class MirrorService(QObject):
 
         self._is_active = False
         self._capture_timer.stop()
+        with self._lock:
+            self._latest_frame_bytes = None
+        self._capture_failure_logged = False
 
         if self._server:
             try:

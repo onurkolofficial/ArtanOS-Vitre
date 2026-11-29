@@ -411,6 +411,9 @@ bool view_wants_ssd(struct arvit_view *view) {
 	if (!view || view->type != ARVIT_VIEW_XDG || !view->xdg_toplevel) {
 		return false;
 	}
+	if (view_is_night_light(view)) {
+		return false;
+	}
 	if (view->client_prefers_csd) {
 		return false;
 	}

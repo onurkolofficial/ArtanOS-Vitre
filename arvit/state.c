@@ -185,7 +185,7 @@ static void state_collect(struct arvit_server *server) {
 	state_app_count = 0;
 	struct arvit_view *view;
 	wl_list_for_each(view, &server->views, link) {
-		if (!view->mapped || view_is_desktop(view)) {
+		if (!view->mapped || view_is_desktop(view) || view_is_night_light(view)) {
 			continue;
 		}
 		const char *key = state_view_key(view);

@@ -393,7 +393,7 @@ class VitreSettingRow(QWidget, VitreElementMixin):
         if self._clickable and self._pressed and event.button() == Qt.LeftButton:
             self._pressed = False
             self.update()
-            if self._is_toggleable() and self._action_widget:
+            if self._is_toggleable() and self._action_widget and self._action_widget.isEnabled():
                 if hasattr(self._action_widget, "toggle"):
                     self._action_widget.toggle()
                 elif hasattr(self._action_widget, "click"):

@@ -715,6 +715,15 @@ class WindowPreviewPopup(VitreCard):
             except Exception:
                 pass
             self.move(target_pos)
+            # Night light overlay must stay above the dock preview
+            try:
+                _dsk = self.parent()
+                while _dsk is not None and not hasattr(_dsk, "night_light_overlay"):
+                    _dsk = _dsk.parent()
+                if _dsk is not None and hasattr(_dsk, "night_light_overlay") and _dsk.night_light_overlay and _dsk.night_light_overlay.isVisible():
+                    _dsk.night_light_overlay.raise_()
+            except Exception:
+                pass
             self.show()
             self.raise_()
             self.update()
@@ -728,6 +737,15 @@ class WindowPreviewPopup(VitreCard):
             curr_pos = self.pos()
             try:
                 self.setWindowOpacity(1.0)
+            except Exception:
+                pass
+            # Night light overlay must stay above the dock preview
+            try:
+                _dsk = self.parent()
+                while _dsk is not None and not hasattr(_dsk, "night_light_overlay"):
+                    _dsk = _dsk.parent()
+                if _dsk is not None and hasattr(_dsk, "night_light_overlay") and _dsk.night_light_overlay and _dsk.night_light_overlay.isVisible():
+                    _dsk.night_light_overlay.raise_()
             except Exception:
                 pass
             self.show()
@@ -758,6 +776,15 @@ class WindowPreviewPopup(VitreCard):
             self.move(start_pos)
             try:
                 self.setWindowOpacity(0.0)
+            except Exception:
+                pass
+            # Night light overlay must stay above the dock preview
+            try:
+                _dsk = self.parent()
+                while _dsk is not None and not hasattr(_dsk, "night_light_overlay"):
+                    _dsk = _dsk.parent()
+                if _dsk is not None and hasattr(_dsk, "night_light_overlay") and _dsk.night_light_overlay and _dsk.night_light_overlay.isVisible():
+                    _dsk.night_light_overlay.raise_()
             except Exception:
                 pass
             self.show()

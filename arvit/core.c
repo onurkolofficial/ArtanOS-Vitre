@@ -516,6 +516,27 @@ bool is_screcorder_hud_identifier(const char *s) {
 	return false;
 }
 
+bool is_night_light_identifier(const char *s) {
+	if (!s || !s[0]) {
+		return false;
+	}
+	if (strcasecmp(s, "vitre-night-light-overlay") == 0 ||
+	    strstr(s, "night-light-overlay") != NULL ||
+	    strstr(s, "night_light_overlay") != NULL ||
+	    strstr(s, "Night Light Overlay") != NULL) {
+		return true;
+	}
+	return false;
+}
+
+bool view_is_night_light(struct arvit_view *view) {
+	if (!view || view->type != ARVIT_VIEW_XDG || !view->xdg_toplevel) {
+		return false;
+	}
+	return is_night_light_identifier(view->xdg_toplevel->app_id) ||
+	       is_night_light_identifier(view->xdg_toplevel->title);
+}
+
 bool is_installer_identifier(const char *s) {
 	if (!s || !s[0]) {
 		return false;
@@ -633,6 +654,9 @@ bool view_is_desktop(struct arvit_view *view) {
 
 void focus_view(struct arvit_view *view, struct wlr_surface *surface) {
 	if (view == NULL || view->override_redirect || view->is_preview) {
+		return;
+	}
+	if (view_is_night_light(view)) {
 		return;
 	}
 	if (view->minimized) {
@@ -769,6 +793,9 @@ void focus_topmost(struct arvit_server *server) {
 	wl_list_for_each(view, &server->views, link) {
 		/* Skip views hidden on another workspace or minimized:
 		 * they are not on screen, so they must never take focus. */
+		if (view_is_night_light(view)) {
+			continue;
+		}
 		if (view_is_visible(view)) {
 			focus_view(view, view_surface(view));
 			return;
@@ -852,7 +879,8 @@ int shell_overlay_set(struct arvit_server *server, int mode) {
 				 * hidden. A window on another workspace is
 				 * left alone: restoring it would drag it
 				 * onto the active workspace. */
-				if (view == desktop || !view_is_visible(view)) {
+				if (view == desktop || view_is_night_light(view) ||
+						!view_is_visible(view)) {
 					continue;
 				}
 				if (n_hide < ARVIT_MAX_VIEWS) {
@@ -974,6 +1002,88 @@ static void output_frame(struct wl_listener *listener, void *data) {
 	}
 }
 
+static void output_manager_update_configuration(struct arvit_server *server) {
+	if (!server || !server->output_manager) {
+		return;
+	}
+	struct wlr_output_configuration_v1 *config =
+		wlr_output_configuration_v1_create();
+	if (!config) {
+		return;
+	}
+	struct arvit_output *output;
+	wl_list_for_each(output, &server->outputs, link) {
+		struct wlr_output_configuration_head_v1 *head =
+			wlr_output_configuration_head_v1_create(config,
+				output->wlr_output);
+		if (!head) {
+			continue;
+		}
+		struct wlr_box box = {0};
+		wlr_output_layout_get_box(server->output_layout,
+			output->wlr_output, &box);
+		head->state.x = box.x;
+		head->state.y = box.y;
+	}
+	wlr_output_manager_v1_set_configuration(server->output_manager, config);
+}
+
+static void output_manager_handle_apply(struct wl_listener *listener,
+		void *data) {
+	struct arvit_server *server = wl_container_of(listener, server,
+		output_manager_apply);
+	struct wlr_output_configuration_v1 *config = data;
+
+	size_t states_len = 0;
+	struct wlr_backend_output_state *states =
+		wlr_output_configuration_v1_build_state(config, &states_len);
+	bool ok = states &&
+		wlr_backend_test(server->backend, states, states_len);
+
+	if (ok) {
+		ok = wlr_backend_commit(server->backend, states, states_len);
+	}
+
+	if (ok) {
+		struct wlr_output_configuration_head_v1 *head;
+		wl_list_for_each(head, &config->heads, link) {
+			if (!head->state.output) {
+				continue;
+			}
+			wlr_output_layout_add(server->output_layout,
+				head->state.output, head->state.x, head->state.y);
+		}
+	}
+
+	if (ok) {
+		wlr_output_configuration_v1_send_succeeded(config);
+	} else {
+		wlr_output_configuration_v1_send_failed(config);
+	}
+	free(states);
+	output_manager_update_configuration(server);
+}
+
+static void output_manager_handle_test(struct wl_listener *listener,
+		void *data) {
+	struct arvit_server *server = wl_container_of(listener, server,
+		output_manager_test);
+	struct wlr_output_configuration_v1 *config = data;
+
+	size_t states_len = 0;
+	struct wlr_backend_output_state *states =
+		wlr_output_configuration_v1_build_state(config, &states_len);
+	bool ok = states &&
+		wlr_backend_test(server->backend, states, states_len);
+
+	if (ok) {
+		wlr_output_configuration_v1_send_succeeded(config);
+	} else {
+		wlr_output_configuration_v1_send_failed(config);
+	}
+	free(states);
+}
+
 static void output_handle_destroy(struct wl_listener *listener, void *data) {
 	struct arvit_output *output =
 		wl_container_of(listener, output, destroy);
@@ -985,6 +1095,7 @@ static void output_handle_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&output->destroy.link);
 	wl_list_remove(&output->link);
 	free(output);
+	output_manager_update_configuration(server);
 }
 
 static void server_new_output(struct wl_listener *listener, void *data) {
@@ -1034,6 +1145,7 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 		wlr_output_layout_add_auto(server->output_layout, wlr_output);
 	wlr_scene_output_layout_add_output(server->scene_layout, lo,
 		output->scene_output);
+	output_manager_update_configuration(server);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1193,6 +1305,19 @@ int main(int argc, char *argv[]) {
 	 * other screen recorders require it and abort with
 	 * "compositor doesn't support xdg-output-unstable-v1" without it. */
 	wlr_xdg_output_manager_v1_create(server.wl_display, server.output_layout);
+
+	/* Standard wlr-output-management protocol: lets wlr-randr (Settings >
+	 * Display) change mode, rotation and scale on native Wayland. */
+	server.output_manager = wlr_output_manager_v1_create(server.wl_display);
+	if (server.output_manager) {
+		server.output_manager->data = &server;
+		server.output_manager_apply.notify = output_manager_handle_apply;
+		wl_signal_add(&server.output_manager->events.apply,
+			&server.output_manager_apply);
+		server.output_manager_test.notify = output_manager_handle_test;
+		wl_signal_add(&server.output_manager->events.test,
+			&server.output_manager_test);
+	}
 	server.scene_layout =
 		wlr_scene_attach_output_layout(server.scene,
 			server.output_layout);

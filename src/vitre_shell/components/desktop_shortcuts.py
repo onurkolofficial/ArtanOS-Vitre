@@ -1397,7 +1397,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
     def _show_properties(self):
         try:
             from src.vitre_ui import VitrePropertiesDialog
-            from src.vitre_files.file_model import FileInfo
+            from src.vitre_files.core import FileInfo
             selected_btns = self.layer.selected_buttons() if self.layer and hasattr(self.layer, "selected_buttons") else []
             if len(selected_btns) > 1 and self in selected_btns:
                 items = []
@@ -1434,7 +1434,7 @@ class DesktopShortcutItem(VitreDesktopShortcut):
             dlg = VitrePropertiesDialog(info, theme=self.theme, parent=self.window())
             dlg.exec()
         except Exception as e:
-            logger.debug(f"Error opening shortcut properties: {e}")
+            logger.warning(f"Error opening shortcut properties: {e}", exc_info=True)
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Return, Qt.Key_Enter):

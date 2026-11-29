@@ -444,6 +444,9 @@ class Desktop(QWidget):
         # Launch enabled autostart applications (vitre-mail background tray, etc.)
         QTimer.singleShot(1500, self._launch_autostart_apps)
 
+        # Restore the persisted keyboard layout once the seat/compositor is ready.
+        QTimer.singleShot(0, self._restore_saved_keyboard_layout)
+
     def _launch_autostart_apps(self):
         """Launches enabled XDG autostart applications (unless disabled)."""
         try:
@@ -696,7 +699,7 @@ class Desktop(QWidget):
         elif key_path == "locale":
             QTimer.singleShot(0, lambda: self._on_language_changed(str(value)))
         elif key_path == "keyboard.layout":
-            QTimer.singleShot(0, lambda: self._apply_system_keyboard(str(value)))
+            QTimer.singleShot(0, self._restore_saved_keyboard_layout)
         elif key_path == "theme.iconTheme":
             QTimer.singleShot(0, lambda: self._on_shell_icon_theme_changed(str(value)))
         elif key_path.startswith("desktop."):
@@ -781,93 +784,34 @@ class Desktop(QWidget):
                 pass
         self.update()
 
-    def _apply_system_keyboard(self, layout_id: str) -> None:
-        """Applies the keyboard layout at the OS level (Linux xkb / setxkbmap or arvit compositor socket)."""
-        import subprocess
-        import shutil
-        import socket
-        import os
-        from pathlib import Path
+    def _apply_system_keyboard(self, layout_id: str) -> bool:
+        """Applies the keyboard layout at the OS level (Arvit Wayland or X11)."""
+        from src.vitre_shell.services.keyboard import apply_keyboard_layout, xkb_names
 
-        xkb_map = {
-            "tr-q": ("tr", ""),
-            "tr-f": ("tr", "f"),
-            "en-us": ("us", ""),
-            "de-de": ("de", ""),
-            "fa": ("ir", ""),
-            "ar": ("ara", ""),
-            "ru": ("ru", ""),
-            "fr": ("fr", ""),
-            "es": ("es", ""),
-            "ko": ("kr", "kr104"),
-            "hi": ("in", "bolnagri"),
-            "th": ("th", ""),
-            "zh": ("cn", ""),
-            "ja": ("jp", ""),
-        }
-        info = xkb_map.get(layout_id, ("us", ""))
-        xkb_layout = info[0]
-        xkb_variant = info[1]
-
-        # 1. Try setxkbmap (X11 / Xwayland)
-        if shutil.which("setxkbmap"):
-            cmd = ["setxkbmap", xkb_layout]
-            if xkb_variant:
-                cmd += ["-variant", xkb_variant]
-            try:
-                result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=5)
-                print(f"[Shell] setxkbmap: {' '.join(cmd)} -> rc={result.returncode}")
-                if result.stdout.strip():
-                    print(f"[Shell] setxkbmap stdout: {result.stdout.strip()}")
-                if result.stderr.strip():
-                    print(f"[Shell] setxkbmap stderr: {result.stderr.strip()}")
-                if result.returncode == 0:
-                    print(f"[Shell] Keyboard layout applied via setxkbmap: {layout_id} -> {xkb_layout}" + (f" variant={xkb_variant}" if xkb_variant else ""))
-                    return
-            except Exception as e:
-                print(f"[Shell] setxkbmap failed: {e}")
-
-        # 2. Try arvit compositor socket (Wayland / arvit)
-        arvit_sock = None
-        runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
-        candidates = [
-            os.path.join(runtime_dir, "arvit.sock"),
-            "/tmp/arvit.sock",
-        ]
-        for cand in candidates:
-            if Path(cand).exists():
-                arvit_sock = cand
-                break
-        if arvit_sock:
-            try:
-                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                s.settimeout(0.5)
-                s.connect(arvit_sock)
-                keymap_cmd = f"KEYMAP:{xkb_layout}"
-                if xkb_variant:
-                    keymap_cmd += f":{xkb_variant}"
-                s.sendall((keymap_cmd + "\n").encode("utf-8"))
-                buf = b""
-                while True:
-                    chunk = s.recv(4096)
-                    if not chunk:
-                        break
-                    buf += chunk
-                    if b"\n" in chunk:
-                        break
-                s.close()
-                resp = buf.decode("utf-8", errors="ignore").strip()
-                if resp == "OK":
-                    print(f"[Shell] Keyboard layout applied via arvit: {layout_id} -> {keymap_cmd}")
-                    return
-                else:
-                    print(f"[Shell] arvit replied '{resp}' for KEYMAP {layout_id}")
-            except Exception as e:
-                print(f"[Shell] arvit KEYMAP failed: {e}")
+        xkb_layout, xkb_variant = xkb_names(layout_id)
+        applied = apply_keyboard_layout(layout_id)
+        if applied:
+            print(
+                f"[Shell] Keyboard layout applied: {layout_id} -> {xkb_layout}"
+                + (f" variant={xkb_variant}" if xkb_variant else "")
+            )
         else:
-            print(f"[Shell] arvit.sock not found at {candidates}")
+            print(f"[Shell] Could not apply keyboard layout '{layout_id}'")
+        return applied
 
-        print(f"[Shell] Could not apply keyboard layout '{layout_id}': setxkbmap and arvit unavailable")
+    def _restore_saved_keyboard_layout(self, attempt: int = 0) -> None:
+        """Re-applies the persisted keyboard layout after login/desktop restart."""
+        layout_id = str(config.get("keyboard.layout", "") or "").strip()
+        if not layout_id:
+            return
+        if self._apply_system_keyboard(layout_id):
+            return
+        # Arvit may not have a keyboard on the seat during the very first ticks.
+        if attempt < 10:
+            QTimer.singleShot(
+                350,
+                lambda: self._restore_saved_keyboard_layout(attempt + 1),
+            )
 
     def set_workspace(self, ws_idx: int):
         """Switches to the requested workspace (compositor-driven)."""
@@ -2170,7 +2114,7 @@ class Desktop(QWidget):
     def open_settings_app_info(self, app_id: str):
         """Navigates to Settings > Applications > App Detail for the given app_id."""
         clean_id = (app_id or "").replace(".desktop", "").strip()
-        from src.vitre_settings.window import create_settings_widget, SettingsContentWidget, SettingsWindow
+        from src.vitre_settings import create_settings_widget, SettingsContentWidget, SettingsWindow
         from src.vitre_shell.window_manager.manager import WindowState
         from src.vitre_shell.core.event_bus import bus
 
@@ -2205,6 +2149,18 @@ class Desktop(QWidget):
                 content.open_app_detail(clean_id)
                 bus.emit("open_settings_app", clean_id)
                 return top
+
+        # Settings normally runs as its own Wayland process (a toplevel app).
+        # Re-launching it with args goes through its SingleInstanceGuard, which
+        # forwards the deep-link to the already running Settings window.
+        if self._external_windows_for("vitre-settings"):
+            try:
+                from src.vitre_shell.services.apps_manager import apps_manager
+                if apps_manager.launch(f"vitre-settings -t apps --app {clean_id}"):
+                    bus.emit("open_settings_app", clean_id)
+                    return None
+            except Exception as exc:
+                logger.debug(f"Settings deep-link IPC failed: {exc}")
 
         container = self.window_manager.open_app(
             app_id="vitre-settings",
@@ -3707,6 +3663,11 @@ class Desktop(QWidget):
         if hasattr(self, "night_light_overlay") and self.night_light_overlay and self.night_light_overlay.isVisible():
             self.night_light_overlay.raise_()
 
+    def _apply_night_light_from_ipc(self, enabled: bool, temperature: int):
+        """Applies a Night Light state sent by another Vitre app (e.g. Settings)."""
+        from src.vitre_shell.services.brightness import brightness_service
+        brightness_service.apply_night_light(enabled, temperature, persist=False)
+
     def _on_night_light_changed(self, data: dict):
         """Live reaction to night light toggle or temperature slider change."""
         if not isinstance(data, dict):
@@ -3807,6 +3768,18 @@ class Desktop(QWidget):
                 elif raw.startswith("ICON_THEME:"):
                     theme_id = raw.split(":", 1)[1].strip()
                     QTimer.singleShot(0, lambda: self._on_shell_icon_theme_changed(theme_id))
+                elif raw.startswith("NIGHTLIGHT:"):
+                    parts = raw.split(":")
+                    try:
+                        enabled = bool(int(parts[1]))
+                        temperature = int(parts[2])
+                    except (IndexError, ValueError):
+                        continue
+                    QTimer.singleShot(
+                        0,
+                        self,
+                        lambda e=enabled, t=temperature: self._apply_night_light_from_ipc(e, t),
+                    )
                 elif raw.startswith("TOGGLE_THEME"):
                     parts = raw.split(":")
                     pos = None

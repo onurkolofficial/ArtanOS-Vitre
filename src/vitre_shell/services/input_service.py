@@ -138,10 +138,10 @@ class InputService:
             if xinput_devs:
                 detected.extend(xinput_devs)
 
-        # 3. If no physical devices found (e.g. WSLg, VM, Windows host, or headless),
-        # supply realistic and cleanly structured detected devices
+        # 3. No synthetic fallback devices: an empty list means the hardware
+        # genuinely exposes no mouse/touchpad to this session.
         if not detected:
-            detected = self._get_fallback_devices()
+            logger.debug("No pointing devices detected in this session")
 
         self._devices = detected
         bus.emit("input_devices_changed", self._devices)
@@ -231,41 +231,6 @@ class InputService:
             return devs
         except Exception:
             return []
-
-    def _get_fallback_devices(self) -> List[Dict[str, Any]]:
-        """Realistic simulated device set for virtual / test environments."""
-        return [
-            {
-                "id": "mouse-usb-1",
-                "name": "Logitech G Pro X Superlight (USB)",
-                "type": "mouse",
-                "bus": "usb",
-                "connected": True,
-                "active": True,
-                "battery": 92,
-                "port": "USB Port 1 (2.4GHz Lightspeed)"
-            },
-            {
-                "id": "touchpad-built-in",
-                "name": "Synaptics Precision Touchpad (I2C / HID)",
-                "type": "touchpad",
-                "bus": "i2c/ps2",
-                "connected": True,
-                "active": self._touchpad_enabled,
-                "battery": None,
-                "port": "Dahili Arayüz (I2C-001)"
-            },
-            {
-                "id": "mouse-bt-1",
-                "name": "Logitech MX Master 3S (Bluetooth)",
-                "type": "mouse",
-                "bus": "bluetooth",
-                "connected": False,
-                "active": False,
-                "battery": 85,
-                "port": "Bluetooth LE"
-            }
-        ]
 
     # ----------------------------------------------------------------------- #
     # Setters & Configuration Application

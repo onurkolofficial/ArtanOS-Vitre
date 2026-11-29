@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Step 6 View: Installation Complete View (Restart Now or Switch to Live System)
+Step 8 View: Installation Complete View (Restart Now or Switch to Live System)
 Built 100% with Vitre UI components (VitreCard, VitreLayout.horizontal / vertical,
 VitreIconBadge, VitreText, VitreButton).
 """
@@ -21,7 +21,7 @@ from src.vitre_installer.core.models import InstallConfig
 
 
 class FinishStep(QWidget):
-    """Step 6: Final completion screen with Reboot and Live Session options."""
+    """Step 8: Final completion screen with Reboot and Live Session options."""
     reboot_requested = Signal()
     live_session_requested = Signal()
 

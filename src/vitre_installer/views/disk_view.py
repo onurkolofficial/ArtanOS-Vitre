@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Step 3 View: Disk & Partitioning (Powered by src/vitre_diskman/core)
+Step 5 View: Disk & Partitioning (Powered by src/vitre_diskman/core)
 Built 100% with Vitre UI components (VitreCard, VitreLayout.horizontal / vertical,
 VitreIcon, VitreText, VitreSelectBox, VitreButton, VitreRadioButton, VitreCheckbox,
 VitreAllocationBar, VitreTableWidget, VitreViewStack).
@@ -31,7 +31,7 @@ from src.vitre_installer.core.engine import InstallerBackend
 
 
 class DiskStep(QWidget):
-    """Step 3: Target Disk, Filesystem (Btrfs / ext4) and Partitioning Strategy."""
+    """Step 5: Target Disk, Filesystem (Btrfs / ext4) and Partitioning Strategy."""
     validity_changed = Signal(bool, str)
 
     def __init__(self, config: InstallConfig, backend: InstallerBackend, parent: Optional[QWidget] = None):

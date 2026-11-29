@@ -167,6 +167,15 @@ class TestQuickSettingsVitreUI(unittest.TestCase):
         pill.apply_palette(pal)
         self.assertFalse(pill.wifi_icon.pixmap().isNull())
 
+    def test_system_tray_header_has_no_icon(self):
+        """The System Tray flyout header shows only the title, without a tray icon."""
+        from src.vitre_shell.components.quick_settings import SystemTrayFlyout
+        from src.vitre_shell.core.i18n import _
+
+        tray = SystemTrayFlyout(DummyBridge(), self.theme)
+        self.assertFalse(hasattr(tray, "header_icon"))
+        self.assertEqual(tray.lbl_title.text(), _("System Tray"))
+
     def test_theme_change_propagation(self):
         """Verify palette changes propagate cleanly through QuickSettingsFlyout."""
         bridge = DummyBridge()

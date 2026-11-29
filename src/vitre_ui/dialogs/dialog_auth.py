@@ -1015,7 +1015,9 @@ class AppActionConfirmDialog(QDialog):
 
         try:
             from src.vitre_shell.core.config import config as shell_config
-            self._blur_enabled = bool(shell_config.get("theme.blur", True))
+            self._blur_enabled = bool(
+                shell_config.get("theme.blurEnabled", shell_config.get("theme.blur", True))
+            )
         except Exception:
             self._blur_enabled = True
 
@@ -1430,6 +1432,14 @@ class AppActionConfirmDialog(QDialog):
         self.raise_()
         self.activateWindow()
 
+    def _card_tint_color(self):
+        """Returns the acrylic card tint for the current light/dark theme."""
+        from PySide6.QtGui import QColor as _QC
+        is_light = self._tokens.get("is_light", False)
+        if is_light:
+            return _QC(255, 255, 255, 160)
+        return _QC(15, 23, 42, 235)
+
     def paintEvent(self, event):
         from PySide6.QtGui import QPainter as _QP, QColor as _QC
         from PySide6.QtCore import QRectF as _QRF
@@ -1446,7 +1456,7 @@ class AppActionConfirmDialog(QDialog):
             blur_on = True
 
         is_light = self._tokens.get("is_light", False)
-        tint = _QC(255, 255, 255, 160) if blur_on else _QC(255, 255, 255, 255)
+        tint = self._card_tint_color()
         border = _QC(0, 0, 0, 24) if is_light else _QC(255, 255, 255, 30)
 
         # 1. Paint frosted glass blurred backdrop

@@ -77,13 +77,8 @@ class SystemTrayFlyout(VitreSurface):
 
         root = VitreLayout.vertical(parent=self, spacing=6, margins=14)
 
-        # Header with SVG tray icon & title
+        # Header with title
         header_lay = VitreLayout.horizontal(spacing=8, margins=2)
-
-        self.header_icon = VitreLabel(parent=self)
-        self.header_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self.header_icon.setFixedSize(16, 16)
-        header_lay.addWidget(self.header_icon)
 
         self.lbl_title = VitreText(_("System Tray"), parent=self)
         self.lbl_title.setStyleSheet("font-weight: 700; font-size: 13.5px; background: transparent;")
@@ -178,9 +173,7 @@ class SystemTrayFlyout(VitreSurface):
 
         # Update header
         title_col = getattr(pal, "text_primary", getattr(self.theme, "text", "#ffffff"))
-        sub_col = getattr(pal, "text_secondary", "#94a3b8")
         self.lbl_title.setStyleSheet(f"font-weight: 700; font-size: 13.5px; color: {title_col}; background: transparent;")
-        self.header_icon.setPixmap(SvgIconHelper.pixmap("tray", sub_col, 16))
 
         # Update divider
         border_col = getattr(pal, "border", getattr(self.theme, "border", "rgba(255,255,255,0.08)"))

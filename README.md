@@ -16,7 +16,7 @@
 
 *Artan OS is a modern desktop operating system built on Debian GNU/Linux, featuring the pure native PySide6/Qt6 **Vitre DE** desktop environment, frosted glass acrylic aesthetics, hardware-accelerated **Arvit Wayland** compositor, modular **Vitre UI** component toolkit, standardized **VitreApplication** lifecycle backbone, Plymouth boot animation, and a unified GRUB2 bootloader.*
 
-[🇹🇷 Türkçe](README.tr.md) • [🏗️ Architecture Guide](docs/development/ARCHITECTURE.md) • [🔄 Lifecycle Guide](docs/development/APPLICATION_LIFECYCLE.md) • [💻 CLI & Commands](docs/development/CLI_COMMANDS.md) • [🧩 Widget Catalog](docs/development/WIDGET_CATALOG.md) • [🌐 Localization](docs/development/LOCALIZATION.md) • [📦 Debian Compatibility](docs/Compatibility.md) • [🚀 Getting Started](docs/development/GETTING_STARTED.md) • [📄 Licenses](/LICENSE)
+[🇹🇷 Türkçe](README.tr.md) • [🖥️ System Requirements](docs/SYSTEM_REQUIREMENTS.md) • [🏗️ Architecture Guide](docs/development/ARCHITECTURE.md) • [🔄 Lifecycle Guide](docs/development/APPLICATION_LIFECYCLE.md) • [💻 CLI & Commands](docs/development/CLI_COMMANDS.md) • [🧩 Widget Catalog](docs/development/WIDGET_CATALOG.md) • [🌐 Localization](docs/development/LOCALIZATION.md) • [📦 Debian Compatibility](docs/Compatibility.md) • [🚀 Getting Started](docs/development/GETTING_STARTED.md) • [📄 Licenses](/LICENSE)
 
 </div>
 
@@ -62,6 +62,25 @@
 - 🔒 **Vitre Greeter & Lock Screen (`vitre-greeter`, `vitre-lock`)** — Frosted glass login/lock screen with PAM authentication.
 - 💫 **Plymouth Boot Animation & Unified GRUB2** — Breathing diamond vector animation and acrylic GRUB theme.
 - 🔊 **Modern Hardware Integration** — PipeWire audio, NetworkManager, UPower battery monitoring, and BlueZ integration.
+
+---
+
+## 🖥️ System Requirements
+
+Artan OS currently targets **64-bit x86 (`amd64` / `x86_64`)** systems.
+
+| Component | Minimum | Recommended |
+| :--- | :--- | :--- |
+| **CPU** | 64-bit x86 processor, 2 logical cores | Dual-core 2.0 GHz+ (quad-core for heavy use) |
+| **RAM** | 2 GB (live session / light use) | 4 GB (8 GB for development or many apps) |
+| **Storage** | 8 GB free disk space | 20 GB+ SSD (40 GB+ with Btrfs snapshots) |
+| **Graphics** | Mesa-supported GPU with GLES2/EGL/DRM-KMS (llvmpipe fallback) | Mesa-supported Intel/AMD GPU with hardware GLES2 |
+| **Display** | 1280 × 720 | 1920 × 1080 or higher |
+| **Firmware** | UEFI (Secure Boot disabled) or Legacy BIOS | UEFI |
+
+The live ISO is approximately 1.6 GB and needs a **4 GB USB drive** (8 GB USB 3.0 recommended). Without a suitable GPU driver, Mesa **llvmpipe** software rendering can still start the desktop, but acrylic blur and animations are disabled or severely reduced.
+
+See the full guide for details on RAM, storage, GPUs, virtual machines, and hardware checks: **[System Requirements](docs/SYSTEM_REQUIREMENTS.md)**.
 
 ---
 
@@ -183,6 +202,7 @@ python3 scripts/build_deb.py
 | [🧩 Widget Catalog](docs/development/WIDGET_CATALOG.md) | Vitre UI component catalog (Windows, Buttons, Cards, Inputs, Dialogs) |
 | [🌐 Localization & i18n](docs/development/LOCALIZATION.md) | Modular `locales/` layout, gettext `_()`, runtime `retranslate_ui()`, and CLI testing |
 | [📦 Debian Compatibility](docs/Compatibility.md) | Wayland/Xwayland, Debian (.deb) packages, GTK/Qt/Electron compatibility architecture |
+| [🖥️ System Requirements](docs/SYSTEM_REQUIREMENTS.md) | Minimum and recommended CPU, RAM, storage, GPU, display, and VM requirements |
 | [🚀 Getting Started Guide](docs/development/GETTING_STARTED.md) | Step-by-step tutorial to create your first native Artan OS application |
 | [📄 License Inventory](LICENSE) | GPL-3.0 License details |
 

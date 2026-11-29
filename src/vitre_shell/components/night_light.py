@@ -23,6 +23,9 @@ class NightLightOverlay(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("nightLightOverlay")
+        # Arvit recognises this title and keeps the overlay in its top-most
+        # scene layer (above app windows, panels, flyouts and notifications).
+        self.setWindowTitle("vitre-night-light-overlay")
 
         # Top-level, click-through, stay-on-top window flags
         self.setWindowFlags(

@@ -117,6 +117,19 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	/* F3: auto-enable GPU blur for Vitre apps and blur-enabled toplevels */
 	const char *aid = view->xdg_toplevel->app_id;
 	const char *title = view->xdg_toplevel->title;
+	if (is_night_light_identifier(aid) || is_night_light_identifier(title)) {
+		/* The Night Light tint is a click-through, always-on-top overlay.
+		 * Keep it in the top-most scene tree so application windows,
+		 * panels, flyouts and notifications never cover it. */
+		if (view->server->layer_overlay && view->tree) {
+			wlr_scene_node_reparent(&view->tree->node,
+					view->server->layer_overlay);
+			wlr_scene_node_raise_to_top(&view->tree->node);
+		}
+		view->blur_enabled = false;
+		wlr_log(WLR_DEBUG, "Arvit: night light overlay mapped to layer_overlay");
+		return;
+	}
 	bool is_screcorder = is_screcorder_hud_identifier(aid) || is_screcorder_hud_identifier(title);
 	if (is_screcorder) {
 		view->is_system_dialog = true;
@@ -343,6 +356,17 @@ static void xdg_toplevel_set_title(struct wl_listener *listener,
 	struct arvit_view *view =
 		wl_container_of(listener, view, set_title);
 	(void)data;
+	if (view_is_night_light(view) && view->server->layer_overlay && view->tree) {
+		wlr_scene_node_reparent(&view->tree->node,
+				view->server->layer_overlay);
+		wlr_scene_node_raise_to_top(&view->tree->node);
+		view->blur_enabled = false;
+		if (view->server->focused_view == view) {
+			view->server->focused_view = NULL;
+			wlr_seat_keyboard_clear_focus(view->server->seat);
+			focus_topmost(view->server);
+		}
+	}
 	if (view->ssd.enabled) {
 		view_ssd_update(view);
 	}
@@ -412,10 +436,16 @@ void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {
 	view->is_preview = is_preview;
 	bool is_dialog = is_system_dialog_identifier(aid) || is_system_dialog_identifier(title);
 	view->is_system_dialog = is_dialog;
+	bool is_night_light = is_night_light_identifier(aid) || is_night_light_identifier(title);
 
-	struct wlr_scene_tree *target_parent = ((is_preview || is_dialog) && server->layer_top)
-		? server->layer_top
-		: (server->views_tree ? server->views_tree : &server->scene->tree);
+	struct wlr_scene_tree *target_parent;
+	if (is_night_light && server->layer_overlay) {
+		target_parent = server->layer_overlay;
+	} else if ((is_preview || is_dialog) && server->layer_top) {
+		target_parent = server->layer_top;
+	} else {
+		target_parent = server->views_tree ? server->views_tree : &server->scene->tree;
+	}
 
 	if (view_wants_ssd(view)) {
 		view->tree = wlr_scene_tree_create(target_parent);

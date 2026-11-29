@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Step 4 View: User Account, Hostname, Password & Autologin Configuration
+Step 6 View: User Account, Hostname, Password & Autologin Configuration
 Built 100% with Vitre UI components (VitreCard, VitreLayout.horizontal / vertical,
 VitreIcon, VitreText, VitreInput, VitreCheckbox).
 """
@@ -23,7 +23,7 @@ from src.vitre_installer.core.models import InstallConfig
 
 
 class UserStep(QWidget):
-    """Step 4: User account and computer identity setup."""
+    """Step 6: User account and computer identity setup."""
     validity_changed = Signal(bool, str)
 
     def __init__(self, config: InstallConfig, parent: Optional[QWidget] = None):

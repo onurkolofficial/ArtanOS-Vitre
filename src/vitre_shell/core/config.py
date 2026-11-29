@@ -230,6 +230,12 @@ class ConfigManager:
 
             def _collect_disk_diffs(old_d: dict, new_d: dict, target_d: dict, prefix: str = ""):
                 for k, new_v in new_d.items():
+                    # Locale changes are handled explicitly via set_language(),
+                    # not via config merge, to avoid spurious "Dil değişti"
+                    # notifications when unrelated settings (e.g. night light)
+                    # trigger config.save() + disk re-read.
+                    if k == "locale":
+                        continue
                     kp = f"{prefix}.{k}" if prefix else k
                     old_v = old_d.get(k) if isinstance(old_d, dict) else None
                     if isinstance(new_v, dict) and isinstance(old_v, dict):

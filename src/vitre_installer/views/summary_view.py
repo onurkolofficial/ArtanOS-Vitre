@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Step 5 View: Pre-Installation Summary & Real-Time Installation Progress View
+Step 7 View: Pre-Installation Summary & Real-Time Installation Progress View
 Built 100% with Vitre UI components (VitreViewStack, VitreCard, VitreLayout.horizontal / vertical,
 VitreIcon, VitreText, VitreProgressBar, VitreLogView).
 """
@@ -26,7 +26,7 @@ from src.vitre_installer.core.engine import InstallationWorker
 
 class SummaryInstallStep(QWidget):
     """
-    Step 5: Displays summary review cards before installation, and switches to
+    Step 7: Displays summary review cards before installation, and switches to
     the real-time installation progress bar + phase tracker + terminal log when
     the user clicks 'Install Now'.
     """

@@ -16,7 +16,7 @@
 
 *Artan OS; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, donanım hızlandırmalı **Arvit Wayland** bileştiricisini, modüler **Vitre UI** bileşen araç setini, standart **VitreApplication** yaşam döngüsü omurgasını, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
 
-[🇬🇧 English](README.md) • [🏗️ Mimari Kılavuzu](docs/development/ARCHITECTURE.tr.md) • [🔄 Yaşam Döngüsü Kılavuzu](docs/development/APPLICATION_LIFECYCLE.tr.md) • [💻 CLI & Komutlar](docs/development/CLI_COMMANDS.tr.md) • [🧩 Bileşen Kataloğu](docs/development/WIDGET_CATALOG.tr.md) • [🌐 Yerelleştirme](docs/development/LOCALIZATION.tr.md) • [📦 Debian Uyumluluğu](docs/Compatibility.tr.md) • [🚀 Geliştiriciye Başlangıç](docs/development/GETTING_STARTED.tr.md) • [📄 Lisanslar](/LICENSE)
+[🇬🇧 English](README.md) • [🖥️ Sistem Gereksinimleri](docs/SYSTEM_REQUIREMENTS.tr.md) • [🏗️ Mimari Kılavuzu](docs/development/ARCHITECTURE.tr.md) • [🔄 Yaşam Döngüsü Kılavuzu](docs/development/APPLICATION_LIFECYCLE.tr.md) • [💻 CLI & Komutlar](docs/development/CLI_COMMANDS.tr.md) • [🧩 Bileşen Kataloğu](docs/development/WIDGET_CATALOG.tr.md) • [🌐 Yerelleştirme](docs/development/LOCALIZATION.tr.md) • [📦 Debian Uyumluluğu](docs/Compatibility.tr.md) • [🚀 Geliştiriciye Başlangıç](docs/development/GETTING_STARTED.tr.md) • [📄 Lisanslar](/LICENSE)
 
 </div>
 
@@ -62,6 +62,25 @@
 - 🔒 **Vitre Karşılayıcı & Kilit Ekranı (`vitre-greeter`, `vitre-lock`)** — PAM kimlik doğrulama entegrasyonu sunan akrilik giriş/kilit ekranı.
 - 💫 **Plymouth Açılış Animasyonu & Birleşik GRUB2** — Nefes alan ışıltılı elmas logosu ve yarı saydam GRUB önyükleme teması.
 - 🔊 **Modern Donanım Mimarisi** — PipeWire ses, NetworkManager, UPower pil izleme ve BlueZ entegrasyonu.
+
+---
+
+## 🖥️ Sistem Gereksinimleri
+
+Artan OS şu anda **64-bit x86 (`amd64` / `x86_64`)** sistemleri hedefler.
+
+| Bileşen | En Düşük | Önerilen |
+| :--- | :--- | :--- |
+| **İşlemci** | 64-bit x86 işlemci, 2 mantıksal çekirdek | 2.0 GHz+ çift çekirdek (ağır kullanım için dört çekirdek) |
+| **RAM** | 2 GB (canlı oturum / hafif kullanım) | 4 GB (geliştirme veya çok uygulama için 8 GB) |
+| **Depolama** | 8 GB boş disk alanı | 20 GB+ SSD (Btrfs anlık görüntüleriyle 40 GB+) |
+| **Grafik** | Mesa destekli GPU, GLES2/EGL/DRM-KMS (llvmpipe geri dönüşü) | Mesa destekli Intel/AMD GPU (donanımsal GLES2) |
+| **Ekran** | 1280 × 720 | 1920 × 1080 veya üzeri |
+| **Ürün yazılımı** | UEFI (Secure Boot kapalı) veya Legacy BIOS | UEFI |
+
+Canlı ISO yaklaşık 1.6 GB'dır ve **4 GB USB bellek** gerektirir (8 GB USB 3.0 önerilir). Uygun GPU sürücüsü yoksa Mesa **llvmpipe** yazılım işleme modu masaüstünü yine de başlatabilir; ancak akrilik bulanıklık ve animasyonlar devre dışı kalır veya ciddi şekilde yavaşlar.
+
+RAM, depolama, GPU, sanal makineler ve donanım kontrolü hakkında ayrıntılar için tam kılavuza bakın: **[Sistem Gereksinimleri](docs/SYSTEM_REQUIREMENTS.tr.md)**.
 
 ---
 
@@ -183,6 +202,7 @@ python3 scripts/build_deb.py
 | [🧩 Bileşen Kataloğu](docs/development/WIDGET_CATALOG.tr.md) | Vitre UI akrilik bileşenleri (Pencereler, Butonlar, Kartlar, Input'lar, Dialog'lar) |
 | [🌐 Yerelleştirme ve Çok Dillilik](docs/development/LOCALIZATION.tr.md) | Modüler `locales/` klasörü, gettext `_()`, dinamik `retranslate_ui()` ve dil testleri |
 | [📦 Debian & Paket Uyumluluğu](docs/Compatibility.tr.md) | Wayland/Xwayland, Debian (.deb) paketleri, GTK/Qt/Electron uygulamaları uyumluluk mimarisi |
+| [🖥️ Sistem Gereksinimleri](docs/SYSTEM_REQUIREMENTS.tr.md) | En düşük ve önerilen CPU, RAM, depolama, GPU, ekran ve sanal makine gereksinimleri |
 | [🚀 Hızlı Başlangıç Rehberi](docs/development/GETTING_STARTED.tr.md) | İlk yerel Artan OS uygulamanızı adım adım geliştirme rehberi |
 | [📄 Lisans Envanteri](LICENSE) | GPL-3.0 lisans bildirimleri |
 

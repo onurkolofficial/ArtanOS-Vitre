@@ -12,7 +12,7 @@ from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
     QPushButton, QWidget, QLabel, QFrame,
-    QProgressBar, QComboBox, QSizePolicy, QApplication, QToolTip
+    QProgressBar, QComboBox, QSizePolicy, QApplication, QToolTip, QGridLayout
 )
 from PySide6.QtCore import Qt, Signal, QThread, QTimer, QRectF, QSize, QPoint
 from PySide6.QtGui import (
@@ -105,16 +105,9 @@ def get_available_drives() -> List[Dict[str, Any]]:
                 "percent": round((usage.used / max(1, usage.total)) * 100, 1),
             })
         except Exception:
-            # Fallback mock drive for sandboxed environments
-            drives.append({
-                "mount": root_path,
-                "label": f"{_('System Drive')} ({root_path})",
-                "fs_type": "ext4",
-                "total": 512 * (1024 ** 3),
-                "used": 184 * (1024 ** 3),
-                "free": 328 * (1024 ** 3),
-                "percent": 36.0,
-            })
+            # No readable local filesystem: return an empty list so the UI can
+            # show an explicit empty state instead of inventing a fake disk.
+            pass
 
     return drives
 
@@ -173,9 +166,7 @@ class StorageScannerWorker(QThread):
             used_disk = u.used
             free_disk = u.free
         except Exception:
-            total_disk = 512 * (1024 ** 3)
-            used_disk = 184 * (1024 ** 3)
-            free_disk = 328 * (1024 ** 3)
+            total_disk = used_disk = free_disk = 0
 
         home = Path.home()
 
@@ -226,27 +217,22 @@ class StorageScannerWorker(QThread):
             if cache_dir.exists():
                 app_total += self._calc_dir_size(cache_dir, max_depth=1, max_files=200)
 
-            if app_total < 1024 * 1024:
-                app_total += 45 * 1024 * 1024
-
             apps_total_bytes += app_total
-            top_apps.append({
-                "id": app.get("id", ""),
-                "name": app.get("name", "App"),
-                "icon": app.get("icon", ""),
-                "category": app.get("category_display", ""),
-                "size_bytes": app_total,
-            })
+            if app_total > 0:
+                top_apps.append({
+                    "id": app.get("id", ""),
+                    "name": app.get("name", "App"),
+                    "icon": app.get("icon", ""),
+                    "category": app.get("category_display", ""),
+                    "size_bytes": app_total,
+                })
 
         # Sort top apps descending
         top_apps.sort(key=lambda x: x["size_bytes"], reverse=True)
 
-        if apps_total_bytes <= 0:
-            apps_total_bytes = 14 * (1024 ** 3)  # ~14 GB
-
-        # 4. System Files (OS Base, /usr, /lib, kernels)
+        # 4. System Files (remaining used space that is not in user dirs/apps)
         user_known = docs_bytes + pics_bytes + vids_bytes + mus_bytes + down_bytes + cache_bytes + apps_total_bytes
-        system_bytes = max(10 * (1024 ** 3), used_disk - user_known)
+        system_bytes = max(0, used_disk - user_known)
 
         data = {
             "disk": {
@@ -393,7 +379,7 @@ class CategoryRowWidget(QWidget):
         self.theme = theme
         self.current_bytes = 0
 
-        layout = VitreLayout.horizontal(self, spacing=12, margins=(4, 6, 4, 6))
+        layout = VitreLayout.horizontal(self, spacing=8, margins=(2, 6, 2, 6))
 
         # 1. Color Indicator Dot
         self.dot = QFrame()
@@ -411,7 +397,9 @@ class CategoryRowWidget(QWidget):
         # 3. Title & Description
         title_box = VitreLayout.vertical(spacing=1)
         self.title_lbl = QLabel(title)
+        self.title_lbl.setWordWrap(True)
         self.title_lbl.setStyleSheet("font-size: 13px; font-weight: 600; background: transparent; border: none;")
+        self.title_lbl.setMinimumWidth(0)
         title_box.addWidget(self.title_lbl)
         layout.addLayout(title_box, 2)
 
@@ -421,6 +409,7 @@ class CategoryRowWidget(QWidget):
         self.prog_bar.setValue(0)
         self.prog_bar.setTextVisible(False)
         self.prog_bar.setFixedHeight(6)
+        self.prog_bar.setMinimumWidth(50)
         self.prog_bar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.prog_bar.setStyleSheet(f"""
             QProgressBar {{
@@ -439,13 +428,13 @@ class CategoryRowWidget(QWidget):
         self.size_lbl = QLabel("0 B")
         self.size_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.size_lbl.setStyleSheet("font-size: 12.5px; font-weight: 700; background: transparent; border: none;")
-        self.size_lbl.setFixedWidth(80)
+        self.size_lbl.setFixedWidth(72)
         layout.addWidget(self.size_lbl)
 
         # 6. Percentage Pill
         self.pct_pill = QLabel("0.0%")
         self.pct_pill.setAlignment(Qt.AlignCenter)
-        self.pct_pill.setFixedWidth(54)
+        self.pct_pill.setFixedWidth(46)
         layout.addWidget(self.pct_pill)
 
         # 7. Optional Action Button (e.g., Clean or Manage)
@@ -604,7 +593,7 @@ class StorageView(QWidget):
         self.refresh_storage()
 
     def _init_ui(self):
-        main_layout = VitreLayout.vertical(self, spacing=16, margins=(20, 16, 20, 24))
+        main_layout = VitreLayout.vertical(self, spacing=16, margins=(16, 16, 16, 24))
 
         tokens = get_theme_tokens(self.theme)
 
@@ -625,6 +614,7 @@ class StorageView(QWidget):
         title_box.addWidget(self.page_title)
 
         self.page_sub = QLabel(_("Manage disk space, installed applications, and file categories"))
+        self.page_sub.setWordWrap(True)
         self.page_sub.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         title_box.addWidget(self.page_sub)
         header_row.addLayout(title_box, 1)
@@ -675,10 +665,14 @@ class StorageView(QWidget):
         dt_info = VitreLayout.vertical(spacing=3)
 
         self.drive_name_lbl = QLabel(_("System Drive"))
+        self.drive_name_lbl.setWordWrap(True)
+        self.drive_name_lbl.setMinimumWidth(0)
         self.drive_name_lbl.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {tokens['text_main']}; background: transparent; border: none;")
         dt_info.addWidget(self.drive_name_lbl)
 
         self.drive_stats_lbl = QLabel("0 GB / 0 GB")
+        self.drive_stats_lbl.setWordWrap(True)
+        self.drive_stats_lbl.setMinimumWidth(0)
         self.drive_stats_lbl.setStyleSheet(f"font-size: 12px; color: {tokens['text_secondary']}; background: transparent; border: none;")
         dt_info.addWidget(self.drive_stats_lbl)
         drive_top.addLayout(dt_info, 1)
@@ -700,8 +694,11 @@ class StorageView(QWidget):
         self.storage_bar = StorageBarWidget(theme=self.theme)
         dc_layout.addWidget(self.storage_bar)
 
-        # Legend strip below the bar
-        self.legend_layout = VitreLayout.horizontal(spacing=14, margins=(4, 2, 4, 2))
+        # Legend strip below the bar (2-column grid so it fits narrow windows)
+        self.legend_layout = QGridLayout()
+        self.legend_layout.setContentsMargins(4, 2, 4, 2)
+        self.legend_layout.setHorizontalSpacing(14)
+        self.legend_layout.setVerticalSpacing(4)
         dc_layout.addLayout(self.legend_layout)
 
         self.drive_card.layout().addLayout(dc_layout)
@@ -753,11 +750,13 @@ class StorageView(QWidget):
         # -------------------------------------------------------------------
         apps_sec_row = VitreLayout.horizontal()
         self.top_apps_header = QLabel(_("Top Space-Consuming Applications"))
+        self.top_apps_header.setWordWrap(True)
+        self.top_apps_header.setMinimumWidth(0)
         self.top_apps_header.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {tokens['text_main']}; margin-top: 4px; background: transparent; border: none;")
         apps_sec_row.addWidget(self.top_apps_header)
         apps_sec_row.addStretch(1)
 
-        self.btn_all_apps = QPushButton(f"{_('Manage Applications')} →")
+        self.btn_all_apps = QPushButton(f"{_('Manage')} →")
         self.btn_all_apps.setCursor(Qt.PointingHandCursor)
         self.btn_all_apps.setFixedHeight(28)
         self.btn_all_apps.setStyleSheet("""
@@ -791,7 +790,7 @@ class StorageView(QWidget):
 
         self.maint_card = SettingCard(theme=self.theme)
 
-        self.btn_clean_all = QPushButton(_("Clear Temporary Files"))
+        self.btn_clean_all = QPushButton(_("Clear"))
         self.btn_clean_all.setIcon(SvgIconHelper.fixed_icon("trash", "#ffffff", 13))
         self.btn_clean_all.setCursor(Qt.PointingHandCursor)
         self.btn_clean_all.setFixedHeight(30)
@@ -817,10 +816,12 @@ class StorageView(QWidget):
             widget=self.btn_clean_all,
             theme=self.theme
         )
+        self.row_maint_clean.title_lbl.setWordWrap(True)
+        self.row_maint_clean.title_lbl.setMinimumWidth(0)
         self.maint_card.add_widget(self.row_maint_clean)
         self.maint_card.add_separator()
 
-        self.btn_maint_apps = QPushButton(_("Manage Applications"))
+        self.btn_maint_apps = QPushButton(_("Manage"))
         self.btn_maint_apps.setIcon(SvgIconHelper.fixed_icon("grid", "#38bdf8", 13))
         self.btn_maint_apps.setCursor(Qt.PointingHandCursor)
         self.btn_maint_apps.setFixedHeight(30)
@@ -847,6 +848,8 @@ class StorageView(QWidget):
             widget=self.btn_maint_apps,
             theme=self.theme
         )
+        self.row_maint_apps.title_lbl.setWordWrap(True)
+        self.row_maint_apps.title_lbl.setMinimumWidth(0)
         self.maint_card.add_widget(self.row_maint_apps)
 
         main_layout.addWidget(self.maint_card)
@@ -859,6 +862,7 @@ class StorageView(QWidget):
         """Scans disk devices and kicks off asynchronous deep analysis."""
         self._drives = get_available_drives()
         if not self._drives:
+            self._show_no_drive_state()
             return
 
         # Setup drive combo box if multiple
@@ -883,6 +887,36 @@ class StorageView(QWidget):
         self._worker = StorageScannerWorker(current_drive["mount"], parent=self)
         self._worker.scan_finished.connect(self._on_scan_finished)
         self._worker.start()
+
+    def _show_no_drive_state(self):
+        """Renders a truthful empty state when no readable filesystem exists."""
+        self.drive_combo.blockSignals(True)
+        self.drive_combo.clear()
+        self.drive_combo.setVisible(False)
+        self.drive_combo.blockSignals(False)
+        self.drive_name_lbl.setText(_("No storage devices detected"))
+        self.drive_stats_lbl.setText("—")
+        self.free_badge.setText("—")
+        self.storage_bar.set_data([], 1)
+        for row in self._category_rows.values():
+            row.set_values(0, 0)
+        while self.legend_layout.count():
+            item = self.legend_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        while self.top_apps_layout.count():
+            item = self.top_apps_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        tokens = get_theme_tokens(self.theme)
+        empty = QLabel(_("No storage devices detected"))
+        empty.setAlignment(Qt.AlignCenter)
+        empty.setStyleSheet(
+            f"font-size: 12px; color: {tokens['text_muted']}; padding: 16px; "
+            "background: transparent; border: none;"
+        )
+        self.top_apps_layout.addWidget(empty)
+        self._top_app_rows.clear()
 
     def _on_drive_changed(self, idx: int):
         if idx >= 0 and idx < len(self._drives):
@@ -944,7 +978,7 @@ class StorageView(QWidget):
                 item.widget().deleteLater()
 
         tokens = get_theme_tokens(self.theme)
-        for seg in segments[:5]:
+        for idx, seg in enumerate(segments[:5]):
             pill = QWidget()
             pl = VitreLayout.horizontal(pill, spacing=6, margins=(0, 0, 0, 0))
 
@@ -954,11 +988,13 @@ class StorageView(QWidget):
             pl.addWidget(dot)
 
             txt = QLabel(f"{seg['label']} ({format_bytes(seg['bytes'])})")
+            txt.setWordWrap(True)
             txt.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")
             pl.addWidget(txt)
-            self.legend_layout.addWidget(pill)
+            self.legend_layout.addWidget(pill, idx // 2, idx % 2)
 
-        self.legend_layout.addStretch(1)
+        self.legend_layout.setColumnStretch(0, 1)
+        self.legend_layout.setColumnStretch(1, 1)
 
         # Populate top apps card
         while self.top_apps_layout.count():
@@ -1080,10 +1116,10 @@ class StorageView(QWidget):
         self.btn_refresh.setText(f" {_('Refresh')}")
         self.cat_header_lbl.setText(_("Storage Breakdown"))
         self.top_apps_header.setText(_("Top Space-Consuming Applications"))
-        self.btn_all_apps.setText(f"{_('Manage Applications')} →")
+        self.btn_all_apps.setText(f"{_('Manage')} →")
         self.maint_header.setText(_("Storage Maintenance"))
-        self.btn_clean_all.setText(_("Clear Temporary Files"))
-        self.btn_maint_apps.setText(_("Manage Applications"))
+        self.btn_clean_all.setText(_("Clear"))
+        self.btn_maint_apps.setText(_("Manage"))
         self.row_maint_clean.set_title(_("Clear Temporary Files"))
         self.row_maint_clean.set_description(_("Free up storage by clearing application caches, logs, and temp files"))
         self.row_maint_apps.set_title(_("Installed Applications"))

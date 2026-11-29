@@ -547,6 +547,8 @@ class SvgIconHelper:
         "document": "documents",
         "folder-documents": "documents",
         "monitor": "display",
+        "desktop": "display",
+        "computer": "display",
         "video": "video",
         "videos": "video",
         "film": "film",

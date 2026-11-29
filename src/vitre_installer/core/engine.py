@@ -13,6 +13,7 @@ import sys
 import json
 import time
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -108,19 +109,73 @@ class InstallerBackend:
         return candidates or drives
 
     @staticmethod
-    def apply_live_keyboard_layout(layout: str, variant: str = ""):
-        """Applies the selected keyboard layout immediately in the active session."""
+    def apply_live_keyboard_layout(layout: str, variant: str = "") -> bool:
+        """
+        Applies the selected keyboard layout immediately in the active session.
+
+        Tries X11 / Xwayland via ``setxkbmap`` first and then the running arvit
+        Wayland compositor through its control socket. In pure Install Mode
+        there is usually no Xwayland, so the compositor socket is what actually
+        changes the live keyboard layout.
+        """
         if not sys.platform.startswith("linux"):
-            return
+            return False
+
+        layout = (layout or "").strip()
+        variant = (variant or "").strip()
+        if not layout:
+            return False
+
+        # Keep the environment in sync for processes started by the installer.
         os.environ["XKB_DEFAULT_LAYOUT"] = layout
         os.environ["XKB_DEFAULT_VARIANT"] = variant
-        try:
+
+        # 1. X11 / Xwayland: setxkbmap can succeed for Xwayland while the
+        #    Wayland compositor keeps its own keymap, so do not stop here.
+        applied = False
+        if shutil.which("setxkbmap"):
             cmd = ["setxkbmap", layout]
             if variant:
-                cmd.extend(["-variant", variant])
-            subprocess.run(cmd, capture_output=True, timeout=2)
+                cmd += ["-variant", variant]
+            try:
+                res = subprocess.run(cmd, capture_output=True, timeout=3, check=False)
+                applied = res.returncode == 0
+            except Exception:
+                pass
+
+        # 2. arvit Wayland compositor control socket (authoritative in Install Mode).
+        runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+        candidates = [
+            os.path.join(runtime_dir, "arvit.sock"),
+            "/tmp/arvit.sock",
+        ]
+        sock_path = next((c for c in candidates if Path(c).exists()), None)
+        if sock_path is None:
+            return applied
+
+        keymap_cmd = f"KEYMAP:{layout}"
+        if variant:
+            keymap_cmd += f":{variant}"
+
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+                sock.settimeout(0.5)
+                sock.connect(sock_path)
+                sock.sendall((keymap_cmd + "\n").encode("utf-8"))
+                response = b""
+                while True:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    response += chunk
+                    if b"\n" in chunk:
+                        break
+            if response.decode("utf-8", errors="ignore").strip().upper() == "OK":
+                return True
         except Exception:
             pass
+
+        return applied
 
     @staticmethod
     def _resolve_autostart_script() -> Optional[Path]:

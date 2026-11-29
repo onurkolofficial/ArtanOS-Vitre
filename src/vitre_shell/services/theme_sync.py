@@ -54,15 +54,10 @@ def _sync_system_theme_worker(mode: str):
         _direct_send_arvit(f"THEME:{mode}\n")
 
 
-def request_shell_theme_transition(mode: str, trigger_pos: object = None) -> bool:
-    """Sends IPC command to vitre_shell to execute full-screen theme ripple from trigger_pos."""
-    msg = f"THEME:{mode}"
-    if trigger_pos is not None and hasattr(trigger_pos, "x") and hasattr(trigger_pos, "y"):
-        try:
-            msg += f":{int(trigger_pos.x())},{int(trigger_pos.y())}"
-        except Exception:
-            pass
-    msg += "\n"
+def _send_shell_ipc(msg: str) -> bool:
+    """Sends a single command line to the running vitre-shell IPC socket."""
+    if not msg.endswith("\n"):
+        msg += "\n"
 
     runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
     paths = [
@@ -86,6 +81,22 @@ def request_shell_theme_transition(mode: str, trigger_pos: object = None) -> boo
                     pass
             continue
     return False
+
+
+def request_shell_theme_transition(mode: str, trigger_pos: object = None) -> bool:
+    """Sends IPC command to vitre_shell to execute full-screen theme ripple from trigger_pos."""
+    msg = f"THEME:{mode}"
+    if trigger_pos is not None and hasattr(trigger_pos, "x") and hasattr(trigger_pos, "y"):
+        try:
+            msg += f":{int(trigger_pos.x())},{int(trigger_pos.y())}"
+        except Exception:
+            pass
+    return _send_shell_ipc(msg)
+
+
+def request_shell_night_light(enabled: bool, temperature: int = 4500) -> bool:
+    """Applies Night Light immediately in the shell process (avoids config-poll races)."""
+    return _send_shell_ipc(f"NIGHTLIGHT:{1 if enabled else 0}:{int(temperature)}")
 
 
 def sync_system_theme(mode: str, async_exec: bool = True):
@@ -119,4 +130,4 @@ def _direct_send_arvit(msg: str) -> bool:
     return False
 
 
-__all__ = ["sync_system_theme", "request_shell_theme_transition"]
+__all__ = ["sync_system_theme", "request_shell_theme_transition", "request_shell_night_light"]

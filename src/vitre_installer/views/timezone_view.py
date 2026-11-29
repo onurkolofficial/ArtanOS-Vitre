@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Step 2 View: Timezone & Region Selection
+Step 4 View: Timezone & Region Selection
 Built 100% with Vitre UI components (VitreWorldClockBand, VitreCard,
 VitreLayout.horizontal / vertical, VitreIcon, VitreText, VitreOptionList).
 """
@@ -18,11 +18,11 @@ from src.vitre_ui import (
     VitreOptionList,
     VitreWorldClockBand,
 )
-from src.vitre_installer.core.models import InstallConfig, SUPPORTED_TIMEZONES
+from src.vitre_installer.core.models import InstallConfig, SUPPORTED_TIMEZONES, current_utc_offset
 
 
 class TimezoneStep(QWidget):
-    """Step 2: Region and Timezone configuration."""
+    """Step 4: Region and Timezone configuration."""
     validity_changed = Signal(bool, str)
 
     def __init__(self, config: InstallConfig, parent: Optional[QWidget] = None):
@@ -36,9 +36,13 @@ class TimezoneStep(QWidget):
         root = VitreLayout.vertical(self, spacing=14, margins=(24, 16, 24, 12))
 
         # 1. Visual 24-Meridian World Timezone Band
+        selected_tz = next((tz for tz in SUPPORTED_TIMEZONES if tz.tz_id == self.cfg.timezone), None)
         self.tz_band = VitreWorldClockBand(
             tz_id=self.cfg.timezone,
-            utc_offset="UTC+03:00",
+            utc_offset=current_utc_offset(
+                self.cfg.timezone,
+                selected_tz.utc_offset if selected_tz else "UTC+00:00",
+            ),
             parent=self,
             id="installer_timezone_band",
         )
@@ -117,7 +121,8 @@ class TimezoneStep(QWidget):
         cities = [tz for tz in SUPPORTED_TIMEZONES if tz.region == region]
         sel_city_row = 0
         for idx, tz in enumerate(cities):
-            self.city_list.add_option(f"{tz.city.replace('_', ' ')}  ({tz.utc_offset})", tz)
+            offset = current_utc_offset(tz.tz_id, tz.utc_offset)
+            self.city_list.add_option(f"{tz.city.replace('_', ' ')}  ({offset})", tz)
             if tz.tz_id == self.cfg.timezone or tz.city == self.cfg.city:
                 sel_city_row = idx
         if cities:
@@ -127,10 +132,11 @@ class TimezoneStep(QWidget):
         if tz is None:
             tz = self.city_list.current_data()
         if tz:
+            offset = current_utc_offset(tz.tz_id, tz.utc_offset)
             self.cfg.timezone = tz.tz_id
             self.cfg.city = tz.city
-            self.tz_band.set_timezone(tz.tz_id, tz.utc_offset)
-            self.validity_changed.emit(True, f"{_('Timezone')}: {tz.tz_id} ({tz.utc_offset})")
+            self.tz_band.set_timezone(tz.tz_id, offset)
+            self.validity_changed.emit(True, f"{_('Timezone')}: {tz.tz_id} ({offset})")
 
     def sync_from_config(self):
         for idx, reg in enumerate(self._regions):

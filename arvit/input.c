@@ -194,6 +194,9 @@ static bool view_at(struct arvit_view *view, double lx, double ly,
 	if (!view || !view->mapped) {
 		return false;
 	}
+	if (view_is_night_light(view)) {
+		return false;
+	}
 	if (view->type == ARVIT_VIEW_XDG) {
 		if (!view->xdg_toplevel || !view->xdg_toplevel->base) {
 			return false;
@@ -699,7 +702,7 @@ void server_cursor_frame(struct wl_listener *listener, void *data) {
 /* Hit-test a single view for touch coordinates. */
 static bool view_at_touch(struct arvit_view *view, double lx, double ly,
 		struct wlr_surface **surface, double *sx, double *sy) {
-	if (!view->mapped) {
+	if (!view->mapped || view_is_night_light(view)) {
 		return false;
 	}
 	if (view->type == ARVIT_VIEW_XDG) {

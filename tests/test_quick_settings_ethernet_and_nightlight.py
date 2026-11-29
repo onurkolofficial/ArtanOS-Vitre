@@ -135,6 +135,8 @@ class TestQuickSettingsEthernetAndNightLight(unittest.TestCase):
         self.assertTrue(bool(flags & Qt.WindowType.WindowStaysOnTopHint))
         self.assertTrue(bool(flags & Qt.WindowType.WindowTransparentForInput))
         self.assertTrue(overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        # Arvit uses this stable title to pin the tint above every other surface.
+        self.assertEqual(overlay.windowTitle(), "vitre-night-light-overlay")
 
         # Activating night light
         overlay.set_night_light(True, 3200)

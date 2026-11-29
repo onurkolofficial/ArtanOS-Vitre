@@ -222,72 +222,16 @@ DEFAULT_LANG_PROFILES = {
 
 
 def _apply_system_keyboard(layout_id: str) -> None:
-    """
-    Applies the keyboard layout at the OS level (Linux xkb / setxkbmap or arvit compositor socket).
-    """
-    import subprocess
-    import shutil
-    import socket
-    import os
-    from pathlib import Path
-
-    xkb_map = {
-        "tr-q": ("tr", ""),
-        "tr-f": ("tr", "f"),
-        "en-us": ("us", ""),
-        "de-de": ("de", ""),
-        "fa": ("ir", ""),
-        "ar": ("ara", ""),
-        "ru": ("ru", ""),
-        "fr": ("fr", ""),
-        "es": ("es", ""),
-        "ko": ("kr", "kr104"),
-        "hi": ("in", "bolnagri"),
-        "th": ("th", ""),
-        "zh": ("cn", ""),
-        "ja": ("jp", ""),
-    }
-    info = xkb_map.get(layout_id, ("us", ""))
-    xkb_layout = info[0]
-    xkb_variant = info[1]
-
-    # 1. Try setxkbmap (X11 / Xwayland)
-    if shutil.which("setxkbmap"):
-        cmd = ["setxkbmap", xkb_layout]
-        if xkb_variant:
-            cmd += ["-variant", xkb_variant]
-        try:
-            subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return
-        except Exception:
-            pass
-
-    # 2. Try arvit compositor socket (Wayland / arvit)
-    arvit_sock = None
-    for cand in [os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "arvit.sock"), "/tmp/arvit.sock"]:
-        if Path(cand).exists():
-            arvit_sock = cand
-            break
-    if arvit_sock:
-        try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.settimeout(0.5)
-            s.connect(arvit_sock)
-            keymap_cmd = f"KEYMAP:{xkb_layout}"
-            if xkb_variant:
-                keymap_cmd += f":{xkb_variant}"
-            s.sendall((keymap_cmd + "\n").encode("utf-8"))
-            buf = b""
-            while True:
-                chunk = s.recv(4096)
-                if not chunk:
-                    break
-                buf += chunk
-                if b"\n" in chunk:
-                    break
-            s.close()
-        except Exception:
-            pass
+    """Applies and persists the keyboard layout for the session and future logins."""
+    try:
+        from src.vitre_shell.services.keyboard import (
+            apply_keyboard_layout,
+            persist_keyboard_layout,
+        )
+        apply_keyboard_layout(layout_id)
+        persist_keyboard_layout(layout_id)
+    except Exception:
+        pass
 
 
 class LanguageView(QWidget):
@@ -302,7 +246,8 @@ class LanguageView(QWidget):
         self.theme = theme
         curr_lang = get_current_language()
         def_fmt, def_kb = DEFAULT_LANG_PROFILES.get(curr_lang, ("tr_TR", "tr-q"))
-        self.active_kb_id = def_kb
+        saved_kb = str(config.get("keyboard.layout", "") or "").strip()
+        self.active_kb_id = saved_kb or def_kb
         self.regional_format = def_fmt
         self.lang_rows = {}
         self._fmt_boxes = []
@@ -739,26 +684,6 @@ class LanguageView(QWidget):
             sock.connect("/tmp/vitre-shell.sock")
             sock.sendall(f"LANG:{lang_code}\n".encode("utf-8"))
             sock.close()
-        except Exception:
-            pass
-
-        # Apply system-wide keyboard layout via localectl (Debian standard)
-        # so newly-launched Debian applications pick up the new keymap.
-        # Currently running Wayland/X11 apps keep their old keymap until restarted.
-        try:
-            import subprocess
-            import shutil
-            if shutil.which("localectl"):
-                keymap_map = {
-                    "tr-q": "tr", "tr-f": "tr", "en-us": "us", "de-de": "de",
-                    "fa": "ir", "ar": "ara", "ru": "ru", "fr": "fr", "es": "es",
-                    "ko": "kr", "hi": "in", "th": "th", "zh": "cn", "ja": "jp",
-                }
-                km = keymap_map.get(self.active_kb_id, "us")
-                subprocess.run(
-                    ["localectl", "set-keymap", km],
-                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-                )
         except Exception:
             pass
 

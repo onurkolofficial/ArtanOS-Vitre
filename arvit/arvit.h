@@ -42,6 +42,7 @@
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
+#include <wlr/types/wlr_output_management_v1.h>
 #include <wlr/types/wlr_pointer.h>
 #include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_primary_selection_v1.h>
@@ -221,6 +222,9 @@ struct arvit_server {
 	uint32_t resize_edges;
 
 	struct wlr_output_layout *output_layout;
+	struct wlr_output_manager_v1 *output_manager;
+	struct wl_listener output_manager_apply;
+	struct wl_listener output_manager_test;
 	struct wl_list outputs;
 	struct wl_listener new_output;
 
@@ -522,6 +526,8 @@ bool is_installer_identifier(const char *s);
 bool is_preview_identifier(const char *s);
 bool is_system_dialog_identifier(const char *s);
 bool is_screcorder_hud_identifier(const char *s);
+bool is_night_light_identifier(const char *s);
+bool view_is_night_light(struct arvit_view *view);
 /* Raises (mode 1 or 2) or drops back (mode 0) the shell's desktop surface
  * above the application views. Mode 1 hides the application windows for the
  * duration, mode 2 leaves them visible. */

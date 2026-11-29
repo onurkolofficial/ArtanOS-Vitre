@@ -44,6 +44,7 @@ class BrightnessService:
             new_on = bool(value)
             if new_on != self._night_light_enabled:
                 self._night_light_enabled = new_on
+                self._sync_night_light_process()
                 bus.emit("night_light_changed", {"enabled": self._night_light_enabled, "temperature": self._night_light_temp})
         elif key_path == "display.nightLightTemp":
             try:
@@ -52,6 +53,8 @@ class BrightnessService:
                 return
             if new_temp != self._night_light_temp:
                 self._night_light_temp = new_temp
+                if self._night_light_enabled:
+                    self._sync_night_light_process()
                 bus.emit("night_light_changed", {"enabled": self._night_light_enabled, "temperature": self._night_light_temp})
         elif key_path == "display.hdr":
             new_hdr = bool(value)
@@ -160,40 +163,71 @@ class BrightnessService:
         config.set("display.hdr", self._hdr_enabled)
         bus.emit("hdr_changed", {"enabled": self._hdr_enabled, "intensity": self._hdr_intensity})
 
-    def set_night_light(self, enabled: bool, temp_k: Optional[int] = None) -> None:
-        self._night_light_enabled = bool(enabled)
-        if temp_k is not None:
-            self._night_light_temp = int(temp_k)
-        config.set("display.nightLight", self._night_light_enabled)
-        config.set("display.nightLightTemp", self._night_light_temp)
-
+    def _sync_night_light_process(self) -> None:
+        """Starts or stops the optional external gamma helper for the current state."""
         if self._night_process:
             try:
                 self._night_process.terminate()
-                self._night_process = None
             except Exception:
                 pass
+            self._night_process = None
 
         if self._night_light_enabled:
             if self._has_gammastep:
                 try:
-                    self._night_process = subprocess.Popen(["gammastep", "-O", str(self._night_light_temp)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self._night_process = subprocess.Popen(
+                        ["gammastep", "-O", str(self._night_light_temp)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                    )
+                    return
                 except Exception as e:
                     logger.debug(f"gammastep error: {e}")
-            elif self._has_wlsunset:
+            if self._has_wlsunset:
                 try:
-                    self._night_process = subprocess.Popen(["wlsunset", "-t", str(self._night_light_temp)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self._night_process = subprocess.Popen(
+                        ["wlsunset", "-t", str(self._night_light_temp)],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                    )
+                    return
                 except Exception as e:
                     logger.debug(f"wlsunset error: {e}")
-        else:
-            # Reset gamma
-            if self._has_gammastep:
-                try:
-                    subprocess.run(["gammastep", "-x"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                except Exception:
-                    pass
+            # The shell's NightLightOverlay is the primary filter on ArtanOS;
+            # gamma helpers are optional fallbacks.
+            logger.debug("Night light overlay active; no external gamma helper available.")
+            return
 
+        # Disabled: reset gamma left behind by a previously running helper.
+        if self._has_gammastep:
+            try:
+                subprocess.run(["gammastep", "-x"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.0)
+            except Exception:
+                pass
+        if self._has_wlsunset:
+            try:
+                subprocess.run(["wlsunset", "-x"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.0)
+            except Exception:
+                pass
+
+    def apply_night_light(self, enabled: bool, temp_k: Optional[int] = None, persist: bool = True) -> None:
+        """
+        Applies the Night Light state and updates the gamma helper immediately.
+
+        ``persist=False`` is used when the shell receives an IPC command after the
+        Settings process has already written the canonical configuration.
+        """
+        self._night_light_enabled = bool(enabled)
+        if temp_k is not None:
+            self._night_light_temp = int(temp_k)
+
+        if persist:
+            config.set("display.nightLight", self._night_light_enabled)
+            config.set("display.nightLightTemp", self._night_light_temp)
+
+        self._sync_night_light_process()
         bus.emit("night_light_changed", {"enabled": self._night_light_enabled, "temperature": self._night_light_temp})
+
+    def set_night_light(self, enabled: bool, temp_k: Optional[int] = None) -> None:
+        self.apply_night_light(enabled, temp_k, persist=True)
 
 
 brightness_service = BrightnessService()

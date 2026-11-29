@@ -689,7 +689,7 @@ class MouseView(QWidget):
 
             sub_text = dev.get("port") or _("Interface: {bus}", bus=dev.get('bus', 'USB').upper())
             if dev.get("battery") is not None:
-                sub_text += f" • 🔋 {_('Battery: {pct}%', pct=dev.get('battery'))}"
+                sub_text += f" • {_('Battery: {pct}%', pct=dev.get('battery'))}"
 
             sub_lbl = QLabel(sub_text)
             sub_lbl.setStyleSheet(f"font-size: 11px; color: {tokens['text_secondary']}; background: transparent; border: none;")

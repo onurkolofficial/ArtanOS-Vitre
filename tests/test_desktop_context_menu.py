@@ -167,6 +167,35 @@ class TestDesktopContextMenuAndSorting(unittest.TestCase):
         btn_texts = [b.text() for b in self.layer.buttons if b.file_path and b.file_path.name in targets]
         self.assertEqual(btn_texts, ["newest.txt", "middle.txt", "oldest.txt"])
 
+    def test_shortcut_properties_action_opens_dialog(self):
+        """Verifies that the desktop item's Properties action opens the properties dialog."""
+        from unittest.mock import patch
+
+        target = self.desktop_dir / "notes.txt"
+        target.write_text("hello", encoding="utf-8")
+        self.layer.load_desktop_items()
+
+        item = next(b for b in self.layer.buttons if b.file_path == target)
+        menu = item.create_context_menu()
+        prop_action = next(a for a in menu.actions() if a.text() == _("Properties"))
+        self.assertIsNotNone(prop_action)
+
+        opened = []
+
+        class FakePropertiesDialog:
+            def __init__(self, target, theme=None, parent=None):
+                opened.append(target)
+
+            def exec(self):
+                return 0
+
+        with patch("src.vitre_ui.VitrePropertiesDialog", FakePropertiesDialog):
+            prop_action.trigger()
+
+        self.assertEqual(len(opened), 1)
+        opened_item = opened[0]
+        self.assertEqual(getattr(opened_item, "path", opened_item), target)
+
     def test_grid_snap_on_icon_size_change(self):
         """Verifies that changing icon size executes grid snapping and avoids out-of-bounds positioning."""
         (self.desktop_dir / "item1.txt").write_text("1", encoding="utf-8")

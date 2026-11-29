@@ -369,48 +369,56 @@ class NeofetchCard(QFrame):
 
         # Update spec values
         if "os" in self.spec_labels:
-            self.spec_labels["os"].setText(info.get("os", "ArtanOS 1.0.0.202611 (Vitre DE)"))
+            self.spec_labels["os"].setText(info.get("os") or "—")
         if "developer" in self.spec_labels:
-            self.spec_labels["developer"].setText(info.get("dev_developer", "Onur KOL"))
+            self.spec_labels["developer"].setText(info.get("dev_developer") or "—")
         if "country" in self.spec_labels:
-            self.spec_labels["country"].setText(info.get("dev_country", "Turkey (Türkiye)"))  
+            self.spec_labels["country"].setText(info.get("dev_country") or "—")
         if "host" in self.spec_labels:
-            self.spec_labels["host"].setText(info.get("host", "ArtanOS Desktop PC"))
+            self.spec_labels["host"].setText(info.get("host") or "—")
         if "kernel" in self.spec_labels:
-            self.spec_labels["kernel"].setText(info.get("kernel", "6.18.33-artan-amd64"))
+            self.spec_labels["kernel"].setText(info.get("kernel") or "—")
         if "uptime" in self.spec_labels:
-            self.spec_labels["uptime"].setText(info.get("uptime", "4s 12dk"))
+            self.spec_labels["uptime"].setText(info.get("uptime") or "—")
         if "packages" in self.spec_labels:
-            self.spec_labels["packages"].setText(info.get("packages", "1420 (dpkg)"))
+            self.spec_labels["packages"].setText(info.get("packages") or "—")
         if "shell" in self.spec_labels:
-            self.spec_labels["shell"].setText(info.get("shell", "bash 5.2"))
+            self.spec_labels["shell"].setText(info.get("shell") or "—")
         if "resolution" in self.spec_labels:
-            self.spec_labels["resolution"].setText(info.get("resolution", "1920x1080"))
+            self.spec_labels["resolution"].setText(info.get("resolution") or "—")
         if "de" in self.spec_labels:
-            self.spec_labels["de"].setText(info.get("de", "Vitre Shell (Qt6 / PySide6)"))
+            self.spec_labels["de"].setText(info.get("de") or "—")
         if "wm" in self.spec_labels:
-            self.spec_labels["wm"].setText(info.get("wm", "Arvit (Artan Wayland Compositor)"))
+            self.spec_labels["wm"].setText(info.get("wm") or "—")
         if "theme" in self.spec_labels:
-            self.spec_labels["theme"].setText(info.get("theme", "Vitre Acrylic Glass"))
+            self.spec_labels["theme"].setText(info.get("theme") or "—")
         if "cpu" in self.spec_labels:
-            self.spec_labels["cpu"].setText(info.get("cpu", "Intel Core i7-13700H"))
+            self.spec_labels["cpu"].setText(info.get("cpu") or "—")
         if "gpu" in self.spec_labels:
-            self.spec_labels["gpu"].setText(info.get("gpu", "Intel Iris Xe Graphics"))
+            self.spec_labels["gpu"].setText(info.get("gpu") or "—")
 
         # Memory
-        mem_used = info.get("mem_used_mb", 2100)
-        mem_total = info.get("mem_total_mb", 16384)
-        mem_pct = info.get("mem_percent", 18)
+        mem_used = info.get("mem_used_mb", 0) or 0
+        mem_total = info.get("mem_total_mb", 0) or 0
+        mem_pct = info.get("mem_percent", 0) or 0
         if "memory" in self.spec_labels:
-            self.spec_labels["memory"].setText(f"{mem_used} MiB / {mem_total} MiB (%{mem_pct})")
+            if mem_total > 0:
+                self.spec_labels["memory"].setText(f"{mem_used} MiB / {mem_total} MiB (%{mem_pct})")
+            else:
+                self.spec_labels["memory"].setText("—")
         self.mem_bar.setValue(min(100, max(0, mem_pct)))
 
         # Disk
-        disk_tot = info.get("disk_total_gb", 512)
-        disk_free = info.get("disk_free_gb", 214)
-        disk_used = disk_tot - disk_free
+        disk_tot = info.get("disk_total_gb", 0) or 0
+        disk_free = info.get("disk_free_gb", 0) or 0
+        disk_used = max(0, disk_tot - disk_free)
         if "disk" in self.spec_labels:
-            self.spec_labels["disk"].setText(f"{disk_free} GB Boş / {disk_tot} GB ({disk_used} GB Kullanılıyor)")
+            if disk_tot > 0:
+                self.spec_labels["disk"].setText(
+                    f"{disk_free} GB {_('Free')} / {disk_tot} GB ({disk_used} GB {_('Used')})"
+                )
+            else:
+                self.spec_labels["disk"].setText("—")
 
     def _on_copy_text(self):
         """Copies plain text Neofetch output to system clipboard."""
@@ -554,16 +562,16 @@ class AboutView(QWidget):
         os_grid.setColumnStretch(3, 1)
         self.os_labels = {}
         os_raw = [
-            ("Operating System:", stats.get("os_name", "ArtanOS 1.0.0.202611 (Vitre DE)")),
-            ("Base Distribution:", stats.get("base_distro", "Debian GNU/Linux 13 (Trixie)")),
-            ("Developer:", stats.get("developer", "Onur KOL")),
-            ("Country:", stats.get("country", "Türkiye")),
-            ("Packages (dpkg):", stats.get("packages", "1420 (dpkg)")),
-            ("Desktop Shell:", stats.get("de", "Vitre Shell (Native Qt6 / PySide6)")),
-            ("Window Manager:", stats.get("wm", "Arvit (Artan Wayland Compositor)")),
-            ("Linux Kernel:", stats.get("kernel", "6.18.33-artan-amd64")),
-            ("Architecture:", f"64-bit ({stats.get('arch', 'x86_64')})"),
-            ("Uptime:", stats.get("uptime", "4s 12dk")),
+            ("Operating System:", stats.get("os_name") or "—"),
+            ("Base Distribution:", stats.get("base_distro") or "—"),
+            ("Developer:", stats.get("developer") or "—"),
+            ("Country:", stats.get("country") or "—"),
+            ("Packages (dpkg):", stats.get("packages") or "—"),
+            ("Desktop Shell:", stats.get("de") or "—"),
+            ("Window Manager:", stats.get("wm") or "—"),
+            ("Linux Kernel:", stats.get("kernel") or "—"),
+            ("Architecture:", f"64-bit ({stats.get('arch') or '—'})"),
+            ("Uptime:", stats.get("uptime") or "—"),
         ]
         for idx, (raw_key, val) in enumerate(os_raw):
             row = idx // 2
@@ -594,16 +602,27 @@ class AboutView(QWidget):
         hw_grid.setColumnStretch(1, 1)
         hw_grid.setColumnStretch(2, 0)
         hw_grid.setColumnStretch(3, 1)
-        mem_str = f"{stats.get('mem_used_mb', 2100)} MB / {stats.get('mem_total_mb', 16384)} MB (%{stats.get('mem_percent', 18)})"
-        disk_str = f"{stats.get('disk_total_gb', 512)} GB ({stats.get('disk_free_gb', 214)} GB " + _("Free") + ")"
+        mem_used_mb = stats.get("mem_used_mb", 0) or 0
+        mem_total_mb = stats.get("mem_total_mb", 0) or 0
+        mem_pct = stats.get("mem_percent", 0) or 0
+        mem_str = (
+            f"{mem_used_mb} MB / {mem_total_mb} MB (%{mem_pct})"
+            if mem_total_mb > 0 else "—"
+        )
+        disk_total_gb = stats.get("disk_total_gb", 0) or 0
+        disk_free_gb = stats.get("disk_free_gb", 0) or 0
+        disk_str = (
+            f"{disk_total_gb} GB ({disk_free_gb} GB " + _("Free") + ")"
+            if disk_total_gb > 0 else "—"
+        )
         self.hw_labels = {}
         hw_raw = [
-            ("Processor (CPU):", stats.get("cpu_model", "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)")),
-            ("Graphics Card (GPU):", stats.get("gpu_name", "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)")),
+            ("Processor (CPU):", stats.get("cpu_model") or "—"),
+            ("Graphics Card (GPU):", stats.get("gpu_name") or "—"),
             ("Memory (RAM):", mem_str),
             ("Storage Space:", disk_str),
-            ("Device Name (Hostname):", stats.get("hostname", "Onur-PC")),
-            ("Architecture:", f"64-bit ({stats.get('arch', 'x86_64')})"),
+            ("Device Name (Hostname):", stats.get("hostname") or "—"),
+            ("Architecture:", f"64-bit ({stats.get('arch') or '—'})"),
         ]
         for idx, (raw_key, val) in enumerate(hw_raw):
             row = idx // 2

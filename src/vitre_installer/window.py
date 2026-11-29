@@ -2,7 +2,7 @@
 """
 Vitre Installer - Main Frosted-Glass Wizard Window (VitreInstallerWindow)
 Built 100% with Vitre UI components (VitreWindow, VitreLayout.vertical,
-VitreStepper, VitreViewStack, VitreButton, VitreMenu, InstallerNavFooter).
+VitreViewStack, VitreButton, VitreMenu, InstallerNavFooter).
 """
 
 from typing import List, Optional
@@ -14,7 +14,6 @@ from src.vitre_ui import (
     VitreWindow,
     VitreLayout,
     VitreViewStack,
-    VitreStepper,
     VitreButton,
     VitreMenu,
 )
@@ -23,6 +22,8 @@ from src.vitre_installer.controllers.installer_controller import InstallerContro
 from src.vitre_installer.layouts.nav_footer import InstallerNavFooter
 from src.vitre_installer.views import (
     WelcomeStep,
+    LicenseStep,
+    LanguageKeyboardStep,
     TimezoneStep,
     DiskStep,
     UserStep,
@@ -79,24 +80,27 @@ class VitreInstallerWindow(VitreWindow):
     @staticmethod
     def _step_titles() -> List[str]:
         return [
-            _("1. Language"),
-            _("2. Timezone"),
-            _("3. Disk"),
-            _("4. User"),
-            _("5. Install"),
-            _("6. Finish"),
+            _("Welcome"),
+            _("License"),
+            _("Language & Keyboard"),
+            _("Date & Time"),
+            _("Disk"),
+            _("User Account"),
+            _("Installation Status"),
+            _("Finish"),
         ]
 
-    def _setup_header_extensions(self):
-        """Embeds VitreStepper in the center slot and VitreButton power menu on the right."""
-        self.stepper = VitreStepper(
-            steps=self._step_titles(),
-            active_index=0,
-            parent=self.header_bar,
-            id="installer_header_stepper",
-        )
-        self.header_bar.set_center_widget(self.stepper)
+    def _update_step_header(self, idx: int):
+        """Shows the current step number and title as a compact header breadcrumb."""
+        titles = self._step_titles()
+        total = len(titles)
+        idx = max(0, min(total - 1, idx))
+        crumb = f"{idx + 1}/{total} {titles[idx]}"
+        self.header_bar.set_subtitle(crumb)
+        self.setWindowTitle(f"{_('Install ArtanOS')} - {crumb}")
 
+    def _setup_header_extensions(self):
+        """Embeds only the power & live session menu button in the header actions."""
         self.power_btn = VitreButton(
             text="",
             icon="power",
@@ -115,9 +119,11 @@ class VitreInstallerWindow(VitreWindow):
         body.setAttribute(Qt.WA_TranslucentBackground, True)
         lay = VitreLayout.vertical(body, spacing=0, margins=0)
 
-        # Central VitreViewStack with the 6 steps
+        # Central VitreViewStack with the 8 steps
         self.stack = VitreViewStack(body, id="installer_main_stack")
-        self.step_welcome = WelcomeStep(self.cfg, self.backend, self.stack)
+        self.step_welcome = WelcomeStep(self.cfg, self.stack)
+        self.step_license = LicenseStep(self.cfg, self.stack)
+        self.step_language = LanguageKeyboardStep(self.cfg, self.backend, self.stack)
         self.step_timezone = TimezoneStep(self.cfg, self.stack)
         self.step_disk = DiskStep(self.cfg, self.backend, self.stack)
         self.step_user = UserStep(self.cfg, self.stack)
@@ -126,6 +132,8 @@ class VitreInstallerWindow(VitreWindow):
 
         self.steps = [
             self.step_welcome,
+            self.step_license,
+            self.step_language,
             self.step_timezone,
             self.step_disk,
             self.step_user,
@@ -135,8 +143,10 @@ class VitreInstallerWindow(VitreWindow):
         for s in self.steps:
             self.stack.add_page(s)
 
-        self.step_welcome.language_changed.connect(self._on_language_changed)
         self.step_welcome.validity_changed.connect(self._on_step_validity_changed)
+        self.step_license.validity_changed.connect(self._on_step_validity_changed)
+        self.step_language.language_changed.connect(self._on_language_changed)
+        self.step_language.validity_changed.connect(self._on_step_validity_changed)
         self.step_timezone.validity_changed.connect(self._on_step_validity_changed)
         self.step_disk.validity_changed.connect(self._on_step_validity_changed)
         self.step_user.validity_changed.connect(self._on_step_validity_changed)
@@ -162,27 +172,29 @@ class VitreInstallerWindow(VitreWindow):
 
     def _go_to_step(self, idx: int):
         idx = max(0, min(len(self.steps) - 1, idx))
-        if idx == 1:
+        if idx == 2:
+            self.step_language.apply_live_keyboard()
+        elif idx == 3:
             self.step_timezone.sync_from_config()
-        elif idx == 4:
+        elif idx == 6:
             self.step_summary.refresh_summary()
 
         self.stack.set_current_index(idx)
-        self.stepper.set_active_step(idx)
+        self._update_step_header(idx)
         self._refresh_nav_controls()
 
     def _refresh_nav_controls(self):
         idx = self.stack.current_index()
         is_installing = self.step_summary.is_installing()
 
-        if idx == 5:
+        if idx == 7:
             self.nav_bar.setVisible(False)
             return
 
         self.nav_bar.setVisible(True)
         self.btn_back.setEnabled(idx > 0 and not is_installing)
 
-        if idx == 4:
+        if idx == 6:
             if is_installing:
                 self.btn_next.setEnabled(False)
                 self.btn_next.setText(_("Installing..."))
@@ -198,7 +210,7 @@ class VitreInstallerWindow(VitreWindow):
             self._on_step_validity_changed(ok, msg)
 
     def _on_step_validity_changed(self, is_valid: bool, message: str):
-        if self.stack.current_index() == 4 and self.step_summary.is_installing():
+        if self.stack.current_index() == 6 and self.step_summary.is_installing():
             return
         self.btn_next.setEnabled(bool(is_valid))
         self.nav_bar.set_status(bool(is_valid), message)
@@ -210,13 +222,13 @@ class VitreInstallerWindow(VitreWindow):
 
     def _on_next_clicked(self):
         idx = self.stack.current_index()
-        if idx < 4:
+        if idx < 6:
             ok, msg = self.steps[idx].is_valid()
             if not ok:
                 self._on_step_validity_changed(False, msg)
                 return
             self._go_to_step(idx + 1)
-        elif idx == 4:
+        elif idx == 6:
             if not self.step_summary.is_installing():
                 self.step_summary.start_installation()
 
@@ -228,7 +240,7 @@ class VitreInstallerWindow(VitreWindow):
 
     def _on_install_succeeded(self, summary_msg: str):
         self.step_finish.set_completion_details(summary_msg)
-        self._go_to_step(5)
+        self._go_to_step(7)
 
     def _on_install_failed(self, err_msg: str):
         self.btn_back.setEnabled(True)
@@ -283,7 +295,7 @@ class VitreInstallerWindow(VitreWindow):
         super().retranslate_ui(*args)
         self.set_title(_("Install ArtanOS"))
         self.power_btn.setToolTip(_("Power & Live Session Menu"))
-        self.stepper.set_steps(self._step_titles(), active_index=self.stack.current_index())
+        self._update_step_header(self.stack.current_index())
         for s in self.steps:
             if hasattr(s, "retranslate_ui"):
                 s.retranslate_ui()

@@ -4,6 +4,7 @@ Vitre Installer - Data Models & Static Catalogs (Languages, Keyboards, Timezones
 """
 
 import os
+import datetime
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -63,6 +64,7 @@ SUPPORTED_KEYBOARDS: List[KeyboardLayoutOption] = [
     KeyboardLayoutOption("pl", "", "Polski (Programisty)"),
     KeyboardLayoutOption("ara", "", "العربية (Arabic)"),
     KeyboardLayoutOption("ir", "", "فارسی (Persian)"),
+    KeyboardLayoutOption("cn", "", "中文 (Pinyin)"),
     KeyboardLayoutOption("jp", "", "日本語 (OADG 109A)"),
 ]
 
@@ -99,22 +101,40 @@ SUPPORTED_TIMEZONES: List[TimezoneOption] = [
 ]
 
 
+def current_utc_offset(tz_id: str, fallback: str = "UTC+00:00") -> str:
+    """Returns the current (DST-aware) UTC offset label for a timezone ID."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        now = datetime.datetime.now(ZoneInfo(tz_id))
+        minutes = int((now.utcoffset() or datetime.timedelta()).total_seconds() // 60)
+        sign = "+" if minutes >= 0 else "-"
+        hours, mins = divmod(abs(minutes), 60)
+        return f"UTC{sign}{hours:02d}:{mins:02d}"
+    except Exception:
+        return fallback
+
+
 @dataclass
 class InstallConfig:
-    """Holds all user selections across the 6-step installation wizard."""
-    # Step 1: Welcome, Language & Keyboard
+    """Holds all user selections across the 8-step installation wizard."""
+    # Step 1: Welcome
+    # Step 2: License Agreement
+    license_accepted: bool = False
+
+    # Step 3: Language & Keyboard
     lang_code: str = "tr"
     locale: str = "tr_TR.UTF-8"
     kb_layout: str = "tr"
     kb_variant: str = ""
     kb_display: str = "Türkçe (Q - Standart)"
 
-    # Step 2: Timezone & Region
+    # Step 4: Timezone & Region
     timezone: str = "Europe/Istanbul"
     region: str = "Europe"
     city: str = "Istanbul"
 
-    # Step 3: Disk & Partitioning
+    # Step 5: Disk & Partitioning
     partition_mode: str = "auto"            # "auto" (Erase disk & install) or "manual"
     target_disk_path: str = ""              # e.g. "/dev/nvme0n1" or "/dev/sda"
     target_disk_model: str = ""             # e.g. "Samsung SSD 980 PRO 500GB"
@@ -131,7 +151,7 @@ class InstallConfig:
     manual_home_part: str = ""              # Optional "/dev/sda3"
     manual_swap_part: str = ""              # Optional "/dev/sda4"
 
-    # Step 4: User Account & Hostname
+    # Step 6: User Account & Hostname
     full_name: str = ""
     username: str = ""
     hostname: str = "artan-pc"

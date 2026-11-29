@@ -30,13 +30,13 @@ class SystemInfoService:
         if self._static_cache is not None and (now - self._static_ts) < self._STATIC_TTL_S:
             return self._static_cache
 
-        cpu_model = "Intel Core i7-13700H @ 5.00 GHz (14 Çekirdek)"
-        gpu_name = "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop (8GB)"
-        os_pretty = "ArtanOS 1.0.0.202611 (Vitre DE)"
-        base_distro = "Debian GNU/Linux 13 (Trixie)"
+        cpu_model = platform.processor() or "Unknown"
+        gpu_name = "Unknown"
+        os_pretty = platform.system() or "Unknown"
+        base_distro = "Unknown"
         developer = "Onur KOL"
         country = "Türkiye"
-        packages_str = "1420 (dpkg)"
+        packages_str = "Unknown"
 
         # Count dpkg packages if available
         if os.path.exists("/var/lib/dpkg/status"):
@@ -124,13 +124,13 @@ class SystemInfoService:
         developer = static["developer"]
         country = static["country"]
         packages_str = static["packages"]
-        cpu_usage = 12
-        mem_used_mb = 2100
-        mem_total_mb = 16384
-        mem_percent = 18
-        disk_total_gb = 512
-        disk_free_gb = 214
-        disk_percent = 58
+        cpu_usage = 0
+        mem_used_mb = 0
+        mem_total_mb = 0
+        mem_percent = 0
+        disk_total_gb = 0
+        disk_free_gb = 0
+        disk_percent = 0
 
         # Read /proc/meminfo
         if os.path.exists("/proc/meminfo"):
@@ -176,8 +176,8 @@ class SystemInfoService:
         uptime_str = f"{hours}s {minutes}dk" if hours > 0 else f"{minutes}dk {seconds}sn"
 
         return {
-            "hostname": platform.node() or "ArtanOS-Host",
-            "kernel": platform.release() or "6.18.33-artan-amd64",
+            "hostname": platform.node() or "Unknown",
+            "kernel": platform.release() or "Unknown",
             "os_name": os_pretty,
             "base_distro": base_distro,
             "developer": developer,
@@ -210,12 +210,12 @@ class SystemInfoService:
             "=================================================================",
             f"Oluşturulma Tarihi: {time.strftime('%Y-%m-%d %H:%M:%S')}",
             f"İşletim Sistemi   : {stats['os_name']}",
-            f"Taban Dağıtım     : {stats.get('base_distro', 'Debian GNU/Linux')}",
-            f"Geliştirici       : {stats.get('developer', 'Onur KOL')}",
-            f"Ülke              : {stats.get('country', 'Türkiye')}",
-            f"Paketler (dpkg)   : {stats.get('packages', '1420 (dpkg)')}",
-            f"Masaüstü Kabuğu   : {stats.get('de', 'Vitre Shell')}",
-            f"Pencere Yöneticisi: {stats.get('wm', 'Labwc')}",
+            f"Taban Dağıtım     : {stats.get('base_distro') or '—'}",
+            f"Geliştirici       : {stats.get('developer') or '—'}",
+            f"Ülke              : {stats.get('country') or '—'}",
+            f"Paketler (dpkg)   : {stats.get('packages') or 'Unknown'}",
+            f"Masaüstü Kabuğu   : {stats.get('de') or '—'}",
+            f"Pencere Yöneticisi: {stats.get('wm') or '—'}",
             f"Linux Çekirdeği   : {stats['kernel']} ({stats['arch']})",
             f"Cihaz Adı         : {stats['hostname']}",
             f"Çalışma Süresi    : {stats['uptime']}",

@@ -457,6 +457,54 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
 
         return max(self.width(), max_content_w, 260)
 
+    def _calculate_popup_geometry(self, screen_geo: QRect) -> QRect:
+        """
+        Computes a popup rectangle that always fits inside ``screen_geo``.
+
+        The list view is allowed to scroll when all options do not fit; the popup
+        itself must never extend past the top or bottom screen edge, otherwise
+        the clipped options become unreachable.
+        """
+        edge_margin = 10
+        gap = 4
+        row_height = 38
+        frame_padding = 14
+
+        global_top_left = self.mapToGlobal(QPoint(0, 0))
+        global_bottom_left = self.mapToGlobal(QPoint(0, self.height() + gap))
+
+        popup_w = self.get_optimal_popup_width()
+        popup_w = max(1, min(popup_w, screen_geo.width() - edge_margin * 2))
+
+        count = max(1, self.count())
+        content_h = count * row_height + frame_padding
+        max_h = max(1, screen_geo.height() - edge_margin * 2)
+        desired_h = min(content_h, max_h)
+
+        top_bound = screen_geo.top() + edge_margin
+        bottom_bound = screen_geo.bottom() - edge_margin
+
+        space_below = max(0, bottom_bound - global_bottom_left.y() + 1)
+        space_above = max(0, global_top_left.y() - gap - top_bound)
+
+        # Prefer opening downwards. If the popup does not fit there, open above
+        # when that side has more room; otherwise use the larger available side.
+        if space_below >= desired_h or space_below >= space_above:
+            popup_h = max(1, min(desired_h, space_below))
+            pos_y = global_bottom_left.y()
+        else:
+            popup_h = max(1, min(desired_h, space_above))
+            pos_y = global_top_left.y() - gap - popup_h
+
+        max_y = bottom_bound - popup_h + 1
+        pos_y = max(top_bound, min(pos_y, max_y))
+
+        max_x = screen_geo.right() - edge_margin - popup_w + 1
+        pos_x = max(screen_geo.left() + edge_margin,
+                    min(global_bottom_left.x(), max_x))
+
+        return QRect(pos_x, pos_y, popup_w, popup_h)
+
     def showPopup(self):
         popup = self.view().window()
         if popup and not getattr(popup, "_vitre_configured", False):
@@ -474,35 +522,17 @@ class VitreSelectBox(QComboBox, VitreElementMixin):
         if not popup:
             return
 
-        # Compute optimal geometry: directly below combobox
-        global_bottom_left = self.mapToGlobal(QPoint(0, self.height() + 4))
-        global_top_left = self.mapToGlobal(QPoint(0, 0))
-
-        # Dynamic content width: at least combobox width, at least 260px, or wider for long option texts
-        popup_w = self.get_optimal_popup_width()
-
-        # Compute popup height
-        count = max(1, self.count())
-        visible_count = min(count, self.maxVisibleItems() or 10)
-        popup_h = visible_count * 38 + 14
-
-        # Boundary check with active screen
         screen = self.screen() or QApplication.primaryScreen()
         screen_geo = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
 
-        popup_w = min(popup_w, screen_geo.width() - 20)
+        rect = self._calculate_popup_geometry(screen_geo)
+        popup.setGeometry(rect)
+        self.view().setGeometry(0, 0, rect.width(), rect.height())
 
-        if global_bottom_left.y() + popup_h > screen_geo.bottom() - 10:
-            # Not enough room below: open cleanly right above
-            pos_y = global_top_left.y() - popup_h - 4
-        else:
-            pos_y = global_bottom_left.y()
-
-        pos_x = min(global_bottom_left.x(), screen_geo.right() - popup_w - 10)
-        pos_x = max(pos_x, screen_geo.left() + 10)
-
-        popup.setGeometry(pos_x, pos_y, popup_w, popup_h)
-        self.view().setGeometry(0, 0, popup_w, popup_h)
+        # Keep the active option visible after the popup was resized to fit.
+        current = self.view().currentIndex()
+        if current.isValid():
+            self.view().scrollTo(current)
 
     def update_theme(self, theme=None):
         if theme:

@@ -423,8 +423,6 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
     # 5. Uygulama Bilgisi (App Info) -> Ayarlar > Uygulamalar > [app_id]
     def _action_app_info():
         launcher = _get_launcher()
-        if launcher and hasattr(launcher, "animate_close"):
-            launcher.animate_close()
 
         app_id_val = app.get("id", "") or app.get("exec", "") or ""
         target_id = app_id_val.replace(".desktop", "").strip()
@@ -437,6 +435,23 @@ def _show_app_launcher_menu(widget: QWidget, app: dict, theme, gpos: QPoint):
                 if hasattr(top, "open_settings_app_info"):
                     desktop = top
                     break
+
+        # Close the launcher before Settings appears. An animated close can be
+        # left running behind the new window, so use the immediate variant.
+        closed = set()
+        for cand in (launcher, getattr(desktop, "launcher", None)):
+            if cand is None or id(cand) in closed:
+                continue
+            closed.add(id(cand))
+            try:
+                if hasattr(cand, "close_immediate"):
+                    cand.close_immediate()
+                elif hasattr(cand, "animate_close"):
+                    cand.animate_close()
+                else:
+                    cand.hide()
+            except Exception:
+                pass
 
         from src.vitre_shell.core.event_bus import bus
         if desktop and hasattr(desktop, "open_settings_app_info"):

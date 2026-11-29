@@ -54,7 +54,7 @@ class NeofetchService:
         arch = platform.machine() or "x86_64"
 
         # OS
-        os_name = "ArtanOS 1.0.0.202611 (Vitre DE) x86_64"
+        os_name = f"{platform.system()} {platform.release()}".strip() or "Unknown OS"
         os_release_paths = ["/etc/os-release", "/usr/lib/os-release"]
         for p in os_release_paths:
             if os.path.exists(p):
@@ -79,13 +79,13 @@ class NeofetchService:
                 except Exception:
                     pass
         if not host_name:
-            host_name = f"{platform.system()} Desktop ({platform.node() or 'PC'})"
+            host_name = platform.node() or "Unknown"
 
         # Kernel
-        kernel = platform.release() or "6.18.33-artan-amd64"
+        kernel = platform.release() or "Unknown"
 
         # Uptime
-        uptime_str = "4 hours, 12 mins"
+        uptime_str = "Unknown"
         if os.path.exists("/proc/uptime"):
             try:
                 with open("/proc/uptime", "r") as f:
@@ -104,7 +104,7 @@ class NeofetchService:
                 pass
 
         # Packages
-        packages_str = "1420 (dpkg)"
+        packages_str = "Unknown"
         if os.path.exists("/var/lib/dpkg/status"):
             try:
                 with open("/var/lib/dpkg/status", "r", encoding="utf-8", errors="ignore") as f:
@@ -128,7 +128,7 @@ class NeofetchService:
             pass
 
         # Resolution
-        resolution = "1920x1080"
+        resolution = "—"
         try:
             from PySide6.QtGui import QGuiApplication
             app = QGuiApplication.instance()
@@ -143,12 +143,17 @@ class NeofetchService:
         # DE & WM & Theme
         de_str = "Vitre Shell (Qt6 / PySide6)"
         wm_str = "Arvit (Artan Wayland Compositor)" if os.name != "nt" else "Arvit Compositor (Windows)"
-        theme_str = "Vitre Acrylic Glass [Dark]"
-        icons_str = "Papirus-Dark / Artan"
+        try:
+            from src.vitre_shell.core.config import config as _cfg
+            _theme_mode = str(_cfg.get("theme.mode", "dark")).title()
+        except Exception:
+            _theme_mode = "Dark"
+        theme_str = f"Vitre Acrylic Glass [{_theme_mode}]"
+        icons_str = "—"
         terminal_str = "Vitre Terminal"
 
         # CPU
-        cpu_model = "Intel Core i7-13700H (14) @ 5.00GHz"
+        cpu_model = platform.processor() or "Unknown"
         if os.path.exists("/proc/cpuinfo"):
             try:
                 models = []
@@ -167,7 +172,7 @@ class NeofetchService:
             cpu_model = f"{platform.processor()} ({os.cpu_count() or 4} Cores)"
 
         # GPU
-        gpu_str = "Intel Iris Xe Graphics + NVIDIA RTX 4060 Laptop"
+        gpu_str = "Unknown"
         if shutil.which("lspci"):
             try:
                 out = subprocess.check_output(["lspci"], text=True, timeout=1.0)
@@ -183,9 +188,9 @@ class NeofetchService:
                 pass
 
         # Memory
-        mem_used_mb = 2100
-        mem_total_mb = 16384
-        mem_percent = 18
+        mem_used_mb = 0
+        mem_total_mb = 0
+        mem_percent = 0
         if os.path.exists("/proc/meminfo"):
             try:
                 meminfo = {}
@@ -194,18 +199,19 @@ class NeofetchService:
                         p = line.split(":")
                         if len(p) == 2:
                             meminfo[p[0].strip()] = int(p[1].strip().split()[0])
-                total = meminfo.get("MemTotal", 16384000) // 1024
-                avail = meminfo.get("MemAvailable", 8000000) // 1024
-                used = total - avail
-                mem_total_mb = total
-                mem_used_mb = used
-                mem_percent = int((used / max(1, total)) * 100)
+                total = meminfo.get("MemTotal", 0) // 1024
+                avail = meminfo.get("MemAvailable", total) // 1024
+                if total > 0:
+                    used = max(0, total - avail)
+                    mem_total_mb = total
+                    mem_used_mb = used
+                    mem_percent = int((used / total) * 100)
             except Exception:
                 pass
 
         # Disk
-        disk_total_gb = 512
-        disk_free_gb = 214
+        disk_total_gb = 0
+        disk_free_gb = 0
         try:
             root_usage = shutil.disk_usage(os.path.abspath(os.sep))
             disk_total_gb = root_usage.total // (1024 ** 3)

@@ -21,7 +21,7 @@ bool view_visible_on_active_workspace(struct arvit_view *view) {
 		return false;
 	}
 	/* The desktop is always present on every workspace. */
-	if (view_is_desktop(view)) {
+	if (view_is_desktop(view) || view_is_night_light(view)) {
 		return true;
 	}
 	return view->workspace == view->server->active_workspace;
@@ -43,7 +43,7 @@ bool view_set_minimized(struct arvit_view *view, bool minimized) {
 	}
 	/* The desktop hosts the panel, dock and wallpaper: it is never
 	 * minimized. */
-	if (view_is_desktop(view)) {
+	if (view_is_desktop(view) || view_is_night_light(view)) {
 		return false;
 	}
 	if (view->minimized == minimized) {
@@ -115,7 +115,7 @@ static void view_apply_visibility(struct arvit_view *view) {
 	 * embedded window â€” it is a permanent fixture of the session, not a
 	 * workspace member. Hiding it on a workspace switch would blank the
 	 * whole screen. */
-	if (view_is_desktop(view)) {
+	if (view_is_desktop(view) || view_is_night_light(view)) {
 		wlr_scene_node_set_enabled(&view->tree->node, true);
 		return;
 	}
@@ -189,7 +189,7 @@ int workspace_view_count(struct arvit_server *server, int ws) {
 			continue;
 		}
 		/* Desktop is a permanent fixture, not a workspace member. */
-		if (view_is_desktop(view)) {
+		if (view_is_desktop(view) || view_is_night_light(view)) {
 			continue;
 		}
 		if (all || view->workspace == target) {
