@@ -128,3 +128,40 @@ sudo ninja -C build install
 - **F2 (Desktop Shell & Xwayland)**: Layer-shell protocol, multi-monitor hotplug, scale detection, Xwayland fallback, session lock protocol.
 - **F3 (Visual Polish)**: GPU multi-pass Gaussian blur shaders, ease-out cubic window animations, per-surface commit frame budgeting.
 - **F4 (Hardware Optimization)**: Direct scanout for fullscreen clients, tearing protocol for low-latency gaming, HDR color profiles.
+
+---
+
+## 8. Fullscreen & Exclusive Fullscreen Policy
+
+Arvit supports two fullscreen modes that share one restore rule: a window that enters fullscreen one way and leaves the other still lands back on the geometry it had before entering.
+
+### 8.1 Fullscreen (F11, video players, slideshow)
+
+A standard fullscreen request comes from either:
+- **The client** via the `xdg-shell` `set_fullscreen` protocol (F11 in Vitre Photos / videos), or
+- **The shell** via the Arvit control socket command `FULLSCREEN:<pid>` (or `UNFULLSCREEN:<pid>` / `TOGGLE_FS:<pid>`).
+
+Both routes share `view_set_fullscreen()`:
+
+| Step | Action |
+| :--- | :--- |
+| Entry | Save windowed geometry (unless maximized); hide the SSD title-bar frame; size the view to the whole output (ignoring the work area). |
+| Exit | Restore to maximized work-area if it was maximized; otherwise restore saved geometry; re-enable the title-bar frame. |
+
+The compositor remains authoritative: the command only requests the state, and the client's own configure completes it. The surface position/fullscreen state is only confirmed via protocol once the surface is mapped (`view->mapped`), so starting an app already-fullscreen (e.g. Chrome on WSL) never triggers "configure is scheduled for an uninitialized xdg_surface".
+
+Fullscreen state is reported in `WINDOWS` JSON output as `"fullscreen":true|false`, so the Vitre Shell can hide its panels and dock while a fullscreen app owns the output.
+
+### 8.2 Exclusive (System) Fullscreen — Games
+
+Exclusive fullscreen is for games: the client takes over the entire output with no compositor chrome and no work-area restriction. It shares the same restore rule as standard fullscreen.
+
+| Command | Effect |
+| :--- | :--- |
+| `EXCLUSIVE_FULLSCREEN:<pid>` | Enter exclusive fullscreen |
+| `UNEXCLUSIVE_FULLSCREEN:<pid>` | Leave exclusive fullscreen |
+| `TOGGLE_EXCLUSIVE_FS:<pid>` | Toggle exclusive fullscreen |
+
+State is reported in `WINDOWS` JSON as `"exclusive_fullscreen":true|false`. While exclusive fullscreen is active, maximized/restore operations only record the flag — they do not resize — so exiting exclusive fullscreen returns the game to its previous windowed or maximized geometry.
+
+Both fullscreen modes deliberately ignore the shell-reported work area so they can cover panels, matching the xdg-shell contract.

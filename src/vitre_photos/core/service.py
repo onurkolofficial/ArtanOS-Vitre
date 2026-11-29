@@ -62,6 +62,8 @@ class PhotosService(QObject):
         self.gif_player.playback_state_changed.connect(self.playback_state_changed.emit)
         self.gif_player.frame_index_changed.connect(self.gif_frame_index_changed.emit)
         self.engine.history_changed.connect(self.history_changed.emit)
+        # Engine -> Service: propagate image changes (rotate, flip, straighten, etc.)
+        self.engine.image_changed.connect(self.image_changed.emit)
 
     # ------------------------------------------------------------------
     # Navigation

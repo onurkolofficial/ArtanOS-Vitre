@@ -29,6 +29,15 @@ Artan OS, masaüstünü veya uygulamaları yeniden başlatmaya gerek kalmadan 36
 +--------------------------------------------------------------------------+
 ```
 
+### Süreçler Arası Dil Değişikliği Yayılımı
+
+Her Vitre uygulaması kendi işleminde (process) çalışır. Kullanıcı **Vitre Ayarlar**'da dili değiştirdiğinde, bu değişiklik diğer çalışan uygulamalara iletilmelidir:
+
+1. **Vitre Ayarlar** kullanıcı yapılandırma dosyasına `config.set("locale", "<kod>")` yazar.
+2. Yapılandırma dosyası izleyicisi (`ConfigManager` + `QFileSystemWatcher`), config değişikliğine abone olan tüm işlemleri bilgilendirir.
+3. `VitreApplication._on_config_locale_changed()` `set_language()` çağırır ve `on_locale_changed()` → `main_window.retranslate_ui()` zincirini tetikler.
+4. Masaüstü kabuğu da bir IPC mesajı (`LANG:<kod>` Unix soketi üzerinden) ile masaüstü kısayollarını ve panelleri günceller.
+
 ---
 
 ## 2. Uygulama Dizininde `locales/` Klasör Düzeni
@@ -109,6 +118,15 @@ class BenimPencerem(VitreWindow):
         self.btn_kaydet.setToolTip(_("Belgeyi diske kaydet (Ctrl+S)"))
 ```
 
+### 4. Klavye Düzeni Desteği
+
+Vitre Ayarlar aynı zamanda sistem klavye düzenini de yönetir. Kullanıcı bir dil seçtiğinde klavye düzeni uygulanır:
+
+- Linux/X11'de: `setxkbmap` aracılığıyla
+- Wayland / arvit kompozitöründe: arvit kontrol soketine (`$XDG_RUNTIME_DIR/arvit.sock`) `KEYMAP:<düzen>:<varyant>` komutu aracılığıyla
+
+Kabuğu, `config.set("keyboard.layout", ...)` değişikliklerini dinler ve bunları canlı olarak uygular.
+
 ---
 
 ## 4. Yaşam Döngüsü Entegrasyonu (`on_locale_changed`)
@@ -125,6 +143,10 @@ class BenimUygulamam(VitreApplication):
         if self.main_window and hasattr(self.main_window, "retranslate_ui"):
             self.main_window.retranslate_ui()
 ```
+
+### Varsayılan `on_locale_changed` Davranışı
+
+Vitre UI 1.0.0'dan itibaren, temel `VitreApplication.on_locale_changed()` metodu ana pencere `retranslate_ui()` metodunu uyguluyorsa bunu otomatik olarak çağırır. Alt sınıflar yalnızca özel yeniden çeviri mantığı için bunu geçersiz kılmalıdır.
 
 ---
 
@@ -156,3 +178,40 @@ msgfmt locales/tr/LC_MESSAGES/messages.po -o locales/tr/LC_MESSAGES/messages.mo
 # Veya Vitre derleme betiğiyle:
 python scripts/compile_locales.py
 ```
+
+---
+
+## 7. CJK (Çince / Japonca / Korece) Font Desteği
+
+Artan OS, CJK komut dosyaları için Unicode yedekleme kapsamını sağlamak üzere `src/vitre_ui/core/font_helper.py`'yi paketler.
+
+### Kullanım
+
+`ensure_unicode_font_support()` işlevini uygulama başlangıcında (herhangi bir widget oluşturulmadan önce) çağırın:
+
+```python
+from src.vitre_ui.core.font_helper import ensure_unicode_font_support
+
+ensure_unicode_font_support()
+```
+
+`Vitre Ayarlar` zaten `LanguageView.__init__` içinde bu işlevi çağırıyor. Diğer uygulamalar için bunu `app.py` veya `main.py`'ye ekleyin.
+
+### Sistem Font Gereksinimleri
+
+CJK karakterlerinin doğru şekilde görüntülenebilmesi için ana sistemde CJK fontlarının yüklü olması gerekir:
+
+| Komut Dosyası | Örnek Fontlar |
+|--------------|--------------|
+| Çince (Basitleşmiş) | Noto Sans CJK SC, Microsoft YaHei, SimSun |
+| Çince (Geleneksel) | Noto Sans CJK TC, MingLiU |
+| Japonca | Noto Sans CJK JP, Meiryo, Yu Gothic, MS Gothic |
+| Korece | Noto Sans CJK KR, NanumGothic, Malgun Gothic, Gulim |
+
+Debian/Ubuntu/WSL'de:
+
+```bash
+sudo apt install fonts-noto-cjk
+```
+
+Fontları yükledikten sonra uygulamayı yeniden başlatın.

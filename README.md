@@ -16,7 +16,7 @@
 
 *Artan OS is a modern desktop operating system built on Debian GNU/Linux, featuring the pure native PySide6/Qt6 **Vitre DE** desktop environment, frosted glass acrylic aesthetics, hardware-accelerated **Arvit Wayland** compositor, modular **Vitre UI** component toolkit, standardized **VitreApplication** lifecycle backbone, Plymouth boot animation, and a unified GRUB2 bootloader.*
 
-[🇹🇷 Türkçe](README.tr.md) • [🏗️ Architecture Guide](docs/development/ARCHITECTURE.md) • [🔄 Lifecycle Guide](docs/development/APPLICATION_LIFECYCLE.md) • [💻 CLI & Commands](docs/development/CLI_COMMANDS.md) • [🧩 Widget Catalog](docs/development/WIDGET_CATALOG.md) • [🌐 Localization](docs/development/LOCALIZATION.md) • [📦 Debian Compatibility](docs/Compatibility.md) • [🚀 Getting Started](docs/development/GETTING_STARTED.md) • [📄 Licenses](LICENSE)
+[🇹🇷 Türkçe](README.tr.md) • [🏗️ Architecture Guide](docs/development/ARCHITECTURE.md) • [🔄 Lifecycle Guide](docs/development/APPLICATION_LIFECYCLE.md) • [💻 CLI & Commands](docs/development/CLI_COMMANDS.md) • [🧩 Widget Catalog](docs/development/WIDGET_CATALOG.md) • [🌐 Localization](docs/development/LOCALIZATION.md) • [📦 Debian Compatibility](docs/Compatibility.md) • [🚀 Getting Started](docs/development/GETTING_STARTED.md) • [📄 Licenses](/LICENSE)
 
 </div>
 

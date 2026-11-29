@@ -35,7 +35,6 @@ from src.vitre_ui.core.theme import VitreTheme, VitrePalette, ThemeMode
 from src.vitre_ui.core.colors import Colors
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.controls.avatar import VitreAvatar, UserAvatar
-from src.vitre_ui.controls.logo import VitreLogo, VitreSystemLogo, ArtanSystemLogo
 from src.vitre_ui.surfaces.backdrop import VitreBackdrop, VitreBackdropOverlay
 
 # Safe service bridge imports with fallback
@@ -532,10 +531,19 @@ class VitreLockScreen(VitreBackdropOverlay):
         brand_layout.setSpacing(8)
         brand_layout.setAlignment(Qt.AlignVCenter)
 
-        self.logo_icon = VitreLogo(size=22, parent=brand_box)
+        # Brand Logo — official artan-icon.png
+        self.logo_icon = QLabel(brand_box)
+        self.logo_icon.setFixedSize(24, 24)
+        self.logo_icon.setScaledContents(True)
+        _logo_path = Path(__file__).resolve().parent.parent.parent.parent / "artan-icon.png"
+        if _logo_path.exists():
+            self.logo_icon.setPixmap(QPixmap(str(_logo_path)))
+        else:
+            self.logo_icon.setText("A")
+            self.logo_icon.setStyleSheet("color: #ffffff; font-size: 16px; font-weight: 800; background: transparent;")
         brand_layout.addWidget(self.logo_icon, 0, Qt.AlignVCenter)
 
-        self.lbl_logo = QLabel("ArtanOS", brand_box)
+        self.lbl_logo = QLabel("Artan", brand_box)
         self.lbl_logo.setStyleSheet("color: #ffffff; font-size: 16px; font-weight: 800; background: transparent;")
         brand_layout.addWidget(self.lbl_logo, 0, Qt.AlignVCenter)
 

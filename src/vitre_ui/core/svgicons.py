@@ -16,6 +16,14 @@ except ImportError:
     HAS_SVG = False
 
 
+def _is_cursor_theme(theme_dir: Path) -> bool:
+    """Returns True if the theme directory is a cursor theme (has cursors/ subdir)."""
+    try:
+        return (theme_dir / "cursors").is_dir()
+    except Exception:
+        return False
+
+
 def get_installed_system_icon_themes() -> List[Dict[str, str]]:
     """
     Scans standard Linux XDG icon theme directories (/usr/share/icons, ~/.local/share/icons, etc.)
@@ -53,6 +61,9 @@ def get_installed_system_icon_themes() -> List[Dict[str, str]]:
                     continue
                 theme_file = sub / "index.theme"
                 if theme_file.exists() and theme_file.is_file():
+                    # Skip cursor themes (they have a cursors/ subdirectory)
+                    if _is_cursor_theme(sub):
+                        continue
                     seen.add(sub.name)
                     name = sub.name
                     comment = ""
@@ -323,6 +334,7 @@ class SvgIconHelper:
         "usb": '<svg viewBox="0 0 24 24"><circle cx="10" cy="7" r="1.5" fill="{fill}"/><circle cx="4" cy="20" r="2" fill="none" stroke="{stroke}" stroke-width="2"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4.7 19.3 19 5M21 3l-3 1 2 2zM9.2 6.2 5.7 9.7a2 2 0 0 0 0 2.8l3.8 3.8a2 2 0 0 0 2.8 0l3.5-3.5"/></svg>',
         "video": '<svg viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="2.5" fill="{fill}" fill-opacity="0.25" stroke="{stroke}" stroke-width="1.8"/><polygon points="15 10 21 6 21 18 15 14" fill="{fill}" fill-opacity="0.8" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8.5" cy="12" r="2.5" fill="{stroke}"/></svg>',
         "film": '<svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.18" fill="none" stroke="{stroke}" stroke-width="2"/><line x1="7" y1="2" x2="7" y2="22" stroke="{stroke}" stroke-width="2"/><line x1="17" y1="2" x2="17" y2="22" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="12" x2="22" y2="12" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="7" x2="7" y2="7" stroke="{stroke}" stroke-width="2"/><line x1="2" y1="17" x2="7" y2="17" stroke="{stroke}" stroke-width="2"/><line x1="17" y1="17" x2="22" y2="17" stroke="{stroke}" stroke-width="2"/><line x1="17" y1="7" x2="22" y2="7" stroke="{stroke}" stroke-width="2"/></svg>',
+        "filmstrip": '<svg viewBox="0 0 24 24"><rect x="1.8" y="4.2" width="20.4" height="15.6" rx="2.4" fill="{fill}" fill-opacity="0.10" stroke="{stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="4.4" y="6.1" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="8.9" y="6.1" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="13.4" y="6.1" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="17.9" y="6.1" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="4.4" y="16.2" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="8.9" y="16.2" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="13.4" y="16.2" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="17.9" y="16.2" width="1.7" height="1.7" rx="0.4" fill="{fill}" fill-opacity="0.7" stroke="none"/><rect x="4.4" y="9.0" width="3.9" height="6.0" rx="0.7" fill="{fill}" fill-opacity="0.38" stroke="none"/><rect x="10.1" y="9.0" width="3.9" height="6.0" rx="0.7" fill="{fill}" fill-opacity="0.38" stroke="none"/><rect x="15.8" y="9.0" width="3.9" height="6.0" rx="0.7" fill="{fill}" fill-opacity="0.38" stroke="none"/></svg>',
         "menu": '<svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="18" x2="21" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "list": '<svg viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="12" x2="21" y2="12" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="18" x2="21" y2="18" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="6" x2="3.01" y2="6" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="3" y1="12" x2="3.01" y2="12" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/><line x1="3" y1="18" x2="3.01" y2="18" stroke="{stroke}" stroke-width="2.5" stroke-linecap="round"/></svg>',
         "grid": '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="none" stroke="{stroke}" stroke-width="2"/></svg>',
@@ -405,6 +417,7 @@ class SvgIconHelper:
         "printer": '<svg viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect width="12" height="8" x="6" y="14" rx="1" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2"/></svg>',
         "delete": '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><line x1="14" y1="11" x2="14" y2="17" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/></svg>',
         "rotate_right": '<svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+        "rotate_left": '<svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.51 15a9 9 0 1 0 2.12-9.36L1 10"/></svg>',
         "edit": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
         "exit-fullscreen": '<svg viewBox="0 0 24 24"><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8 3v3a2 2 0 0 1-2 2H3"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 8h-3a2 2 0 0 1-2-2V3"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 16h3a2 2 0 0 1 2 2v3"/><path fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>',
         "alert_triangle": '<svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" fill="{fill}" fill-opacity="0.2" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="9" x2="12" y2="13" stroke="{stroke}" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17" r="1" fill="{stroke}"/></svg>',
@@ -444,6 +457,8 @@ class SvgIconHelper:
         "edit": "edit",
         "rotate-right": "rotate_right",
         "rotate_right": "rotate_right",
+        "rotate-left": "rotate_left",
+        "rotate_left": "rotate_left",
         "fullscreen": "maximize",
         "exit-fullscreen": "exit-fullscreen",
         "folder-open": "folder_open",
@@ -535,6 +550,11 @@ class SvgIconHelper:
         "video": "video",
         "videos": "video",
         "film": "film",
+        "filmstrip": "filmstrip",
+        "film-strip": "filmstrip",
+        "film_strip": "filmstrip",
+        "thumbnail-strip": "filmstrip",
+        "thumbnail_strip": "filmstrip",
         "list": "list",
         "menu": "menu",
         "grid": "grid",
@@ -1808,6 +1828,18 @@ class SvgIconHelper:
             p.setPen(QPen(c, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawRoundedRect(QRectF(3 * scale, 3 * scale, 18 * scale, 18 * scale), 2 * scale, 2 * scale)
             p.drawPolyline([QPointF(7 * scale, 12 * scale), QPointF(10 * scale, 15 * scale), QPointF(16 * scale, 9 * scale)])
+        elif name in ("filmstrip", "film_strip", "thumbnail_strip"):
+            p.setPen(QPen(c, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(1.8 * scale, 4.2 * scale, 20.4 * scale, 15.6 * scale), 2.4 * scale, 2.4 * scale)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QBrush(c))
+            for row_y in (6.1, 16.2):
+                for col_x in (4.4, 8.9, 13.4, 17.9):
+                    p.drawRoundedRect(QRectF(col_x * scale, row_y * scale, 1.7 * scale, 1.7 * scale), 0.4 * scale, 0.4 * scale)
+            p.setBrush(QBrush(QColor(c.red(), c.green(), c.blue(), 90)))
+            for col_x in (4.4, 10.1, 15.8):
+                p.drawRoundedRect(QRectF(col_x * scale, 9.0 * scale, 3.9 * scale, 6.0 * scale), 0.7 * scale, 0.7 * scale)
         else:
             # Universal modern squircle app tile with subtle gradient
             from PySide6.QtGui import QLinearGradient

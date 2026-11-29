@@ -25,6 +25,8 @@ class PhotoCanvas(QWidget, VitreElementMixin):
     request_prev = Signal()
     double_clicked = Signal()
     crop_applied = Signal(QRect)
+    markup_created = Signal(object)    # Emits MarkupItem when a drawing/shape is completed
+    markup_removed_at = Signal(QPointF)  # Emits image position when eraser removes a markup
 
     # Interaction modes
     MODE_VIEW = "view"
@@ -49,22 +51,34 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         # Mode
         self._mode: str = self.MODE_VIEW
 
+        # When True the canvas auto-refits the image on resize (default).
+        # Manual zoom (Ctrl++, wheel, zoom_100) switches this off so the
+        # user's chosen scale is preserved across window resizes.
+        self._fit_mode: bool = True
+
         # Floating nav arrow hover state
         self._hover_prev: bool = False
         self._hover_next: bool = False
+        # Navigation arrows visibility (kapatılabilir, örn. edit panel açıkken)
+        self._nav_arrows_visible: bool = True
 
-        # Crop tool state
+        # Crop tool state. The crop rect is stored in IMAGE pixel coordinates
+        # (relative to the pixmap) so it stays glued to the image across
+        # zoom/pan/canvas resizes; it is mapped to screen coords only when
+        # drawing and hit-testing (see _crop_screen_rect).
         self._crop_rect: QRectF = QRectF()
         self._crop_drag_handle: Optional[str] = None
         self._crop_aspect_ratio: Optional[float] = None # None=free, or w/h ratio
         self._crop_start_point: QPointF = QPointF()
 
         # Markup tool state
-        self._active_markup_tool: str = "pen"  # 'pen', 'highlighter', 'arrow', 'rect', 'circle', 'text'
+        self._active_markup_tool: str = "pen"  # 'pen', 'highlighter', 'arrow', 'rect', 'circle', 'text', 'eraser'
         self._markup_color: str = "#ef4444"
         self._markup_width: int = 4
+        self._markup_fill: str = "#ffffff"
         self._current_stroke_points: List[QPointF] = []
         self._shape_start: Optional[QPointF] = None
+        self._eraser_start: Optional[QPointF] = None
 
     # -------------------------------------------------------------
     # Public API
@@ -72,7 +86,19 @@ class PhotoCanvas(QWidget, VitreElementMixin):
 
     def set_pixmap(self, pixmap: Optional[QPixmap], keep_transform: bool = False):
         self._pixmap = pixmap
+        if self._mode == self.MODE_CROP and self._pixmap and not self._pixmap.isNull():
+            # The image may have been transformed (rotate/flip/undo) under an
+            # active crop: keep the box inside the new bounds, re-init when it
+            # no longer overlaps the image at all.
+            clamped = self._crop_rect.normalized().intersected(self._image_bounds())
+            if not clamped.isEmpty():
+                self._crop_rect = clamped
+            else:
+                self._init_crop_rect()
         if not keep_transform or self._pixmap is None:
+            self.zoom_to_fit()
+        elif self._fit_mode:
+            # In fit-to-window mode, refit each new image to the canvas.
             self.zoom_to_fit()
         else:
             self.update()
@@ -93,10 +119,16 @@ class PhotoCanvas(QWidget, VitreElementMixin):
             self._apply_aspect_ratio_to_crop()
         self.update()
 
-    def set_markup_tool(self, tool: str, color: str = "#ef4444", width: int = 4):
+    def set_markup_tool(self, tool: str, color: str = "#ef4444", width: int = 4, fill: str = "#ffffff"):
         self._active_markup_tool = tool
         self._markup_color = color
         self._markup_width = width
+        self._markup_fill = fill
+
+    def set_nav_arrows_visible(self, visible: bool):
+        """Floating navigation oklarını göster/gizle (örn. edit panel açıkken kapatılır)."""
+        self._nav_arrows_visible = bool(visible)
+        self.update()
 
     def zoom_to_fit(self):
         """Calculates optimal zoom to fit image entirely inside window."""
@@ -119,6 +151,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         scale_y = avail_h / ph
         self._zoom = min(scale_x, scale_y)
         self._pan_offset = QPointF(0, 0)
+        self._fit_mode = True
         self.zoom_changed.emit(self._zoom)
         self.update()
 
@@ -126,6 +159,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         """Sets zoom to 1:1 original pixel scale."""
         self._zoom = 1.0
         self._pan_offset = QPointF(0, 0)
+        self._fit_mode = False
         self.zoom_changed.emit(self._zoom)
         self.update()
 
@@ -136,23 +170,16 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         self._apply_zoom_at(self._zoom / 1.25, QPointF(self.width() / 2, self.height() / 2))
 
     def get_crop_image_rect(self) -> QRect:
-        """Converts canvas crop rect to original pixel coordinates on the image."""
+        """Returns the crop rect in original pixel coordinates on the image."""
         if not self._pixmap or self._pixmap.isNull() or self._crop_rect.isEmpty():
             return QRect()
-
-        img_rect = self._get_image_screen_rect()
-        if img_rect.width() <= 0 or img_rect.height() <= 0:
+        r = self._crop_rect.normalized().intersected(self._image_bounds())
+        if r.isEmpty():
             return QRect()
-
-        scale_x = self._pixmap.width() / img_rect.width()
-        scale_y = self._pixmap.height() / img_rect.height()
-
-        x = (self._crop_rect.x() - img_rect.x()) * scale_x
-        y = (self._crop_rect.y() - img_rect.y()) * scale_y
-        w = self._crop_rect.width() * scale_x
-        h = self._crop_rect.height() * scale_y
-
-        return QRect(int(x), int(y), int(w), int(h))
+        return QRect(
+            int(round(r.x())), int(round(r.y())),
+            int(round(r.width())), int(round(r.height())),
+        )
 
     # -------------------------------------------------------------
     # Geometry Helpers
@@ -166,6 +193,20 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         cx = self.width() / 2 + self._pan_offset.x()
         cy = self.height() / 2 + self._pan_offset.y()
         return QRectF(cx - sw / 2, cy - sh / 2, sw, sh)
+
+    def _image_bounds(self) -> QRectF:
+        """Full image area in image pixel coordinates."""
+        if not self._pixmap or self._pixmap.isNull():
+            return QRectF()
+        return QRectF(0, 0, self._pixmap.width(), self._pixmap.height())
+
+    def _crop_screen_rect(self) -> QRectF:
+        """Maps the crop rect (image coords) onto current screen coords."""
+        if self._crop_rect.isEmpty():
+            return QRectF()
+        tl = self._image_to_screen_coords(self._crop_rect.topLeft())
+        br = self._image_to_screen_coords(self._crop_rect.bottomRight())
+        return QRectF(tl, br).normalized()
 
     def _screen_to_image_coords(self, pt: QPointF) -> QPointF:
         r = self._get_image_screen_rect()
@@ -191,8 +232,37 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         factor = clamped / self._zoom
         self._pan_offset = (old_center - pivot) * factor + pivot - QPointF(self.width() / 2, self.height() / 2)
         self._zoom = clamped
+        self._fit_mode = False
+        self._clamp_pan_offset()
         self.zoom_changed.emit(self._zoom)
         self.update()
+
+    def _can_pan(self) -> bool:
+        """Returns True when the scaled image exceeds the viewport in at least
+        one dimension, so panning is meaningful in that direction."""
+        if not self._pixmap or self._pixmap.isNull():
+            return False
+        sw = self._pixmap.width() * self._zoom
+        sh = self._pixmap.height() * self._zoom
+        return sw > self.width() or sh > self.height()
+
+    def _clamp_pan_offset(self):
+        """Clamps the pan offset so the image never overscrolls past its own
+        edges. When the scaled image fits inside the viewport in a dimension,
+        the offset for that dimension is forced to zero (centered, no pan)."""
+        if not self._pixmap or self._pixmap.isNull():
+            self._pan_offset = QPointF(0, 0)
+            return
+        sw = self._pixmap.width() * self._zoom
+        sh = self._pixmap.height() * self._zoom
+        W = max(1, self.width())
+        H = max(1, self.height())
+
+        max_dx = max(0.0, (sw - W) / 2.0)
+        max_dy = max(0.0, (sh - H) / 2.0)
+
+        self._pan_offset.setX(min(max(self._pan_offset.x(), -max_dx), max_dx))
+        self._pan_offset.setY(min(max(self._pan_offset.y(), -max_dy), max_dy))
 
     # -------------------------------------------------------------
     # Painting
@@ -227,7 +297,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
             self._draw_active_markup_preview(painter)
 
         # Draw floating navigation arrows
-        if self._mode == self.MODE_VIEW:
+        if self._mode == self.MODE_VIEW and self._nav_arrows_visible:
             self._draw_floating_nav_arrows(painter)
 
         painter.end()
@@ -289,7 +359,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         # Dim background outside crop box
         mask_color = QColor(0, 0, 0, 160)
         full_rect = self.rect()
-        cr = self._crop_rect
+        cr = self._crop_screen_rect()
 
         painter.fillRect(QRectF(0, 0, full_rect.width(), cr.y()), mask_color)
         painter.fillRect(QRectF(0, cr.bottom(), full_rect.width(), full_rect.height() - cr.bottom()), mask_color)
@@ -367,6 +437,18 @@ class PhotoCanvas(QWidget, VitreElementMixin):
     # Mouse & Keyboard Event Handlers
     # -------------------------------------------------------------
 
+    def resizeEvent(self, event):
+        """Refits the image to the canvas when the window is resized.
+
+        Only applies when the canvas is in fit-to-window mode (the default).
+        Manual zoom (Ctrl++, wheel, zoom_100) switches fit mode off so the
+        user's chosen scale is preserved across resizes.
+        """
+        super().resizeEvent(event)
+        if self._fit_mode and self._pixmap and not self._pixmap.isNull():
+            self.zoom_to_fit()
+        self._clamp_pan_offset()
+
     def wheelEvent(self, event: QWheelEvent):
         # Zoom with wheel
         delta = event.angleDelta().y()
@@ -380,7 +462,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         pos = event.position() if hasattr(event, "position") else event.pos()
 
         # Check navigation arrow clicks
-        if self._mode == self.MODE_VIEW and event.button() == Qt.LeftButton:
+        if self._mode == self.MODE_VIEW and self._nav_arrows_visible and event.button() == Qt.LeftButton:
             btn_size = 46
             margin = 18
             left_rect = QRectF(margin, (self.height() - btn_size) / 2, btn_size, btn_size)
@@ -397,6 +479,9 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         if self._mode == self.MODE_VIEW:
             # Panning
             if event.button() in (Qt.LeftButton, Qt.MiddleButton):
+                if not self._can_pan():
+                    event.accept()
+                    return
                 self._is_panning = True
                 self._pan_start = pos
                 self.setCursor(Qt.ClosedHandCursor)
@@ -404,32 +489,37 @@ class PhotoCanvas(QWidget, VitreElementMixin):
 
         elif self._mode == self.MODE_CROP:
             if event.button() == Qt.LeftButton:
+                img_pos = self._screen_to_image_coords(pos)
                 handle = self._hit_test_crop_handle(pos)
                 if handle:
                     self._crop_drag_handle = handle
-                    self._crop_start_point = pos
-                elif self._crop_rect.contains(pos):
+                    self._crop_start_point = img_pos
+                elif self._crop_screen_rect().contains(pos):
+                    # Dragging inside the box moves it
                     self._crop_drag_handle = "move"
-                    self._crop_start_point = pos
+                    self._crop_start_point = img_pos
                 else:
-                    # New crop box
+                    # New crop box drawn from scratch
                     self._crop_drag_handle = "br"
-                    self._crop_rect = QRectF(pos, pos)
-                    self._crop_start_point = pos
+                    self._crop_rect = QRectF(img_pos, img_pos)
+                    self._crop_start_point = img_pos
                 event.accept()
 
         elif self._mode == self.MODE_MARKUP:
             if event.button() == Qt.LeftButton:
                 img_pos = self._screen_to_image_coords(pos)
-                self._shape_start = img_pos
-                self._current_stroke_points = [img_pos]
+                if self._active_markup_tool == "eraser":
+                    self._eraser_start = img_pos
+                else:
+                    self._shape_start = img_pos
+                    self._current_stroke_points = [img_pos]
                 event.accept()
 
     def mouseMoveEvent(self, event: QMouseEvent):
         pos = event.position() if hasattr(event, "position") else event.pos()
 
         # Update hover for nav buttons
-        if self._mode == self.MODE_VIEW:
+        if self._mode == self.MODE_VIEW and self._nav_arrows_visible:
             btn_size = 46
             margin = 18
             left_rect = QRectF(margin, (self.height() - btn_size) / 2, btn_size, btn_size)
@@ -446,6 +536,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
             delta = pos - self._pan_start
             self._pan_offset += delta
             self._pan_start = pos
+            self._clamp_pan_offset()
             self.update()
             event.accept()
             return
@@ -466,18 +557,29 @@ class PhotoCanvas(QWidget, VitreElementMixin):
                     self.setCursor(Qt.SizeVerCursor)
                 elif handle in ("l", "r"):
                     self.setCursor(Qt.SizeHorCursor)
-                elif self._crop_rect.contains(pos):
+                elif self._crop_screen_rect().contains(pos):
                     self.setCursor(Qt.SizeAllCursor)
                 else:
                     self.setCursor(Qt.CrossCursor)
 
         # Handle markup drawing
         elif self._mode == self.MODE_MARKUP:
-            self.setCursor(Qt.CrossCursor)
-            if event.buttons() & Qt.LeftButton:
-                img_pos = self._screen_to_image_coords(pos)
-                self._current_stroke_points.append(img_pos)
-                self.update()
+            if self._active_markup_tool == "eraser":
+                self.setCursor(Qt.CrossCursor)
+                if event.buttons() & Qt.LeftButton:
+                    img_pos = self._screen_to_image_coords(pos)
+                    if hasattr(self, "_eraser_start") and self._eraser_start is not None:
+                        delta = math.hypot(img_pos.x() - self._eraser_start.x(), img_pos.y() - self._eraser_start.y())
+                        if delta >= 4.0:
+                            self.markup_removed_at.emit(img_pos)
+                            self._eraser_start = img_pos
+                        self.update()
+            else:
+                self.setCursor(Qt.CrossCursor)
+                if event.buttons() & Qt.LeftButton:
+                    img_pos = self._screen_to_image_coords(pos)
+                    self._current_stroke_points.append(img_pos)
+                    self.update()
 
     def mouseReleaseEvent(self, event: QMouseEvent):
         if self._is_panning:
@@ -491,10 +593,13 @@ class PhotoCanvas(QWidget, VitreElementMixin):
             event.accept()
 
         if self._mode == self.MODE_MARKUP and event.button() == Qt.LeftButton:
-            if self._current_stroke_points:
-                self._commit_current_markup()
-            self._current_stroke_points = []
-            self._shape_start = None
+            if self._active_markup_tool == "eraser":
+                self._eraser_start = None
+            else:
+                if self._current_stroke_points:
+                    self._commit_current_markup()
+                self._current_stroke_points = []
+                self._shape_start = None
             self.update()
             event.accept()
 
@@ -513,31 +618,39 @@ class PhotoCanvas(QWidget, VitreElementMixin):
     # -------------------------------------------------------------
 
     def _init_crop_rect(self):
-        r = self._get_image_screen_rect()
-        if r.isEmpty():
+        img = self._image_bounds()
+        if img.isEmpty():
+            self._crop_rect = QRectF()
             return
-        # Initial crop box is 80% centered on image
-        pad_x = r.width() * 0.1
-        pad_y = r.height() * 0.1
-        self._crop_rect = QRectF(r.x() + pad_x, r.y() + pad_y, r.width() - 2 * pad_x, r.height() - 2 * pad_y)
+        # Initial crop box is 80% centered on image (image pixel coords)
+        pad_x = img.width() * 0.1
+        pad_y = img.height() * 0.1
+        self._crop_rect = QRectF(pad_x, pad_y, img.width() - 2 * pad_x, img.height() - 2 * pad_y)
         if self._crop_aspect_ratio:
             self._apply_aspect_ratio_to_crop()
 
     def _apply_aspect_ratio_to_crop(self):
         if not self._crop_aspect_ratio or self._crop_rect.isEmpty():
             return
+        img = self._image_bounds()
         ratio = self._crop_aspect_ratio
         cx = self._crop_rect.center().x()
         cy = self._crop_rect.center().y()
         w = self._crop_rect.width()
         h = w / ratio
-        if h > self._crop_rect.height():
-            h = self._crop_rect.height()
+        if h > img.height():
+            h = img.height()
             w = h * ratio
-        self._crop_rect = QRectF(cx - w / 2, cy - h / 2, w, h)
+        if w > img.width():
+            w = img.width()
+            h = w / ratio
+        # Keep centered but fully inside the image
+        x = min(max(cx - w / 2, img.left()), img.right() - w)
+        y = min(max(cy - h / 2, img.top()), img.bottom() - h)
+        self._crop_rect = QRectF(x, y, w, h)
 
     def _get_crop_handles(self) -> dict:
-        r = self._crop_rect
+        r = self._crop_screen_rect()
         s = 10.0
         return {
             "tl": QRectF(r.left() - s / 2, r.top() - s / 2, s, s),
@@ -560,24 +673,36 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         return None
 
     def _update_crop_handle_drag(self, pos: QPointF):
+        """Applies the active crop drag. `pos` is in widget (screen) coords;
+        all crop math runs in image pixel coords so the box stays glued to
+        the image regardless of zoom/pan/canvas size."""
+        if not self._pixmap or self._pixmap.isNull():
+            return
         h = self._crop_drag_handle
         r = self._crop_rect
-        img_rect = self._get_image_screen_rect()
+        img = self._image_bounds()
+        img_pos = self._screen_to_image_coords(pos)
 
         if h == "move":
-            delta = pos - self._crop_start_point
-            new_r = r.translated(delta)
-            # Bound within image screen rect
-            if new_r.left() >= img_rect.left() and new_r.right() <= img_rect.right():
-                r.moveLeft(new_r.left())
-            if new_r.top() >= img_rect.top() and new_r.bottom() <= img_rect.bottom():
-                r.moveTop(new_r.top())
-            self._crop_start_point = pos
+            delta = img_pos - self._crop_start_point
+            r.translate(delta)
+            # Clamp inside the image, edge-riding instead of rejecting
+            if r.width() <= img.width():
+                if r.left() < img.left():
+                    r.moveLeft(img.left())
+                elif r.right() > img.right():
+                    r.moveRight(img.right())
+            if r.height() <= img.height():
+                if r.top() < img.top():
+                    r.moveTop(img.top())
+                elif r.bottom() > img.bottom():
+                    r.moveBottom(img.bottom())
+            self._crop_start_point = img_pos
 
         else:
-            # Resizing by handles
-            clamped_x = max(img_rect.left(), min(img_rect.right(), pos.x()))
-            clamped_y = max(img_rect.top(), min(img_rect.bottom(), pos.y()))
+            # Resizing by handles (clamped to image bounds)
+            clamped_x = max(img.left(), min(img.right(), img_pos.x()))
+            clamped_y = max(img.top(), min(img.bottom(), img_pos.y()))
 
             if "l" in h:
                 r.setLeft(clamped_x)
@@ -601,7 +726,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
         self._crop_rect = r
 
     def _commit_current_markup(self):
-        """Builds a MarkupItem and emits or delegates to engine."""
+        """Builds a MarkupItem and emits it via markup_created signal."""
         tool = self._active_markup_tool
         if tool in ("pen", "highlighter"):
             item_type = "highlight" if tool == "highlighter" else "stroke"
@@ -610,7 +735,7 @@ class PhotoCanvas(QWidget, VitreElementMixin):
                 "color": self._markup_color,
                 "width": self._markup_width,
             })
-            self.parent()._on_markup_created(item)
+            self.markup_created.emit(item)
 
         elif tool in ("rect", "circle"):
             if self._shape_start and len(self._current_stroke_points) >= 1:
@@ -619,8 +744,9 @@ class PhotoCanvas(QWidget, VitreElementMixin):
                     "rect": r.toRect(),
                     "color": self._markup_color,
                     "width": self._markup_width,
+                    "fill": self._markup_fill,
                 })
-                self.parent()._on_markup_created(item)
+                self.markup_created.emit(item)
 
         elif tool == "arrow":
             if self._shape_start and len(self._current_stroke_points) >= 1:
@@ -630,4 +756,4 @@ class PhotoCanvas(QWidget, VitreElementMixin):
                     "color": self._markup_color,
                     "width": self._markup_width,
                 })
-                self.parent()._on_markup_created(item)
+                self.markup_created.emit(item)

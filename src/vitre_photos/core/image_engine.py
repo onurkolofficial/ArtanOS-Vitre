@@ -277,6 +277,54 @@ class ImageEngine(QObject):
         self._is_modified = True
         self._render_display_pipeline()
 
+    def remove_markup_at(self, img_pos: QPointF) -> bool:
+        """Silgi: verilen konumda en üstteki markupu siler. Başarılıysa True döner."""
+        if not self.markups:
+            return False
+        # Markupları ters sırada kontrol et (en üstteki önce)
+        for i in range(len(self.markups) - 1, -1, -1):
+            item = self.markups[i]
+            if self._markup_contains_point(item, img_pos):
+                self._save_snapshot()
+                self.markups.pop(i)
+                self._is_modified = True
+                self._render_display_pipeline()
+                return True
+        return False
+
+    def _markup_contains_point(self, item: MarkupItem, pt: QPointF) -> bool:
+        """Belirtilen noktanın markup içinde olup olmadığını kontrol eder."""
+        tol = 8.0  # tolerans piksel
+        if item.type in ("stroke", "highlight", "arrow"):
+            points = item.data.get("points", [])
+            if item.type == "arrow":
+                points = [item.data.get("start", QPointF()), item.data.get("end", QPointF())]
+            for i in range(len(points) - 1):
+                p1, p2 = points[i], points[i + 1]
+                # Nokta-cizgi mesafesi
+                dx = p2.x() - p1.x()
+                dy = p2.y() - p1.y()
+                if dx == 0 and dy == 0:
+                    dist = math.hypot(pt.x() - p1.x(), pt.y() - p1.y())
+                else:
+                    t = max(0, min(1, ((pt.x() - p1.x()) * dx + (pt.y() - p1.y()) * dy) / (dx * dx + dy * dy)))
+                    proj_x = p1.x() + t * dx
+                    proj_y = p1.y() + t * dy
+                    dist = math.hypot(pt.x() - proj_x, pt.y() - proj_y)
+                if dist <= tol:
+                    return True
+        elif item.type in ("rect", "circle"):
+            rect = item.data.get("rect", QRect())
+            r = QRectF(rect).adjusted(-tol, -tol, tol, tol)
+            if r.contains(pt):
+                return True
+        elif item.type == "text":
+            pos = item.data.get("pos", QPointF())
+            r = QRectF(pos.x() - tol, pos.y() - tol, 100 + 2 * tol, 30 + 2 * tol)
+            if r.contains(pt):
+                return True
+        return False
+
     # -------------------------------------------------------------
     # Rendering Pipeline (Fast LUT & Pixel Transform)
     # -------------------------------------------------------------

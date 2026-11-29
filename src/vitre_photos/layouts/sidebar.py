@@ -6,7 +6,7 @@ VitreCard tabanlı yan paneller. Düzenleme araçları ve görüntü bilgisi inc
 
 from pathlib import Path
 from typing import Dict, Any, Optional, List
-from PySide6.QtCore import Qt, Signal, QTimer
+from PySide6.QtCore import Qt, Signal, QTimer, QPropertyAnimation, QEasingCurve, QRect
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame, QSlider, QTabWidget, QSpinBox, QCheckBox, QScrollArea,
@@ -41,8 +41,8 @@ from src.vitre_photos.core.constants import (
 # ---------------------------------------------------------------------------
 class EditSidebar(VitreCard):
     """
-    Sekmeli düzenleme yan paneli. Kırpma, dönüşüm, renk ayarları,
-    filtreler, çizim araçları ve boyutlandırma içerir.
+    Sekmeli düzenleme yan paneli. SOLDAN açılan kepen (drawer) stili.
+    Kırpma, dönüşüm, renk ayarları, filtreler, çizim araçları ve boyutlandırma içerir.
     """
 
     crop_requested = Signal()
@@ -53,16 +53,18 @@ class EditSidebar(VitreCard):
     flip_h_requested = Signal()
     flip_v_requested = Signal()
     apply_crop_requested = Signal()
-    cancel_crop_requested = Signal()
 
     adjustment_changed = Signal(str, int)
     reset_adjustments_requested = Signal()
 
     filter_selected = Signal(str)
 
-    markup_tool_changed = Signal(str, str, int)
+    markup_tool_changed = Signal(str, str, int, str)  # tool, color, width, fill_color
 
     resize_requested = Signal(int, int, bool)
+
+    # Panel açıldığında / kapanıldığında bildirim (dışarıdan dinlenebilir)
+    visibility_changed = Signal(bool)
 
     def __init__(self, engine: ImageEngine, parent=None):
         super().__init__(
@@ -72,13 +74,18 @@ class EditSidebar(VitreCard):
             radius=PHOTO_RADIUS_MD,
             id="photosEditSidebar",
         )
-        self.setFixedWidth(310)
+        self.setFixedWidth(340)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.engine = engine
 
         self._active_markup_tool = "pen"
         self._active_color = "#ef4444"
         self._active_width = 4
+        self.fill_color = "#ffffff"
+
+        self._anim = QPropertyAnimation(self, b"geometry", self)
+        self._anim.setDuration(220)
+        self._anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
 
         self._init_ui()
 
@@ -92,6 +99,12 @@ class EditSidebar(VitreCard):
         title = VitreText(_("Editor"), size="subtitle", weight=PHOTO_WEIGHT_SEMIBOLD)
         header.addWidget(title)
         header.addStretch(1)
+        self.btn_close = VitreButton(
+            parent=self, variant="ghost", size="sm", text="✕", id="editBtnClose"
+        )
+        self.btn_close.setFixedSize(26, 26)
+        self.btn_close.clicked.connect(self.hide_panel)
+        header.addWidget(self.btn_close)
         self.lay.addLayout(header)
 
         # Tab Widget
@@ -158,11 +171,6 @@ class EditSidebar(VitreCard):
             parent=page, variant="secondary", size="md", text=_("Apply Crop"), id="editBtnApplyCrop"
         )
         self.btn_apply_crop.clicked.connect(self.apply_crop_requested.emit)
-        self.btn_cancel_crop = VitreButton(
-            parent=page, variant="ghost", size="md", text=_("Cancel"), id="editBtnCancelCrop"
-        )
-        self.btn_cancel_crop.clicked.connect(self.cancel_crop_requested.emit)
-        crop_btn_lay.addWidget(self.btn_cancel_crop)
         crop_btn_lay.addWidget(self.btn_apply_crop)
         lay.addLayout(crop_btn_lay)
 
@@ -345,6 +353,7 @@ class EditSidebar(VitreCard):
             ("arrow", _("Arrow")),
             ("rect", _("Rectangle")),
             ("circle", _("Circle")),
+            ("eraser", _("Eraser")),
         ]
 
         for i, (tid, tname) in enumerate(tools):
@@ -378,6 +387,27 @@ class EditSidebar(VitreCard):
             color_lay.addWidget(c_btn)
         lay.addLayout(color_lay)
 
+        # Fill Color (for rect / circle)
+        self.fill_color = "#ffffff"
+        lay.addWidget(VitreText(_("Fill Color:"), size="body", weight=PHOTO_WEIGHT_MEDIUM))
+        fill_lay = QHBoxLayout()
+        fill_colors = ["#ffffff", "#000000", "#ef4444", "#3b82f6", "#10b981", "#facc15", "transparent"]
+        self.fill_group = QButtonGroup(page)
+        for i, c in enumerate(fill_colors):
+            c_btn = QPushButton(page)
+            c_btn.setFixedSize(24, 24)
+            c_btn.setCheckable(True)
+            if i == 0:
+                c_btn.setChecked(True)
+            c_btn.setStyleSheet(
+                f"QPushButton {{ background: {c}; border: 2px solid rgba(255,255,255,0.2); border-radius: 12px; }} "
+                f"QPushButton:checked {{ border: 2px solid {PHOTO_ACCENT}; }}"
+            )
+            self.fill_group.addButton(c_btn, i)
+            c_btn.clicked.connect(lambda chk=False, col=c: self._on_fill_selected(col))
+            fill_lay.addWidget(c_btn)
+        lay.addLayout(fill_lay)
+
         # Stroke Width
         lay.addWidget(VitreText(_("Line Width:"), size="body", weight=PHOTO_WEIGHT_MEDIUM))
         width_lay = QHBoxLayout()
@@ -395,16 +425,20 @@ class EditSidebar(VitreCard):
 
     def _on_tool_selected(self, tool_id: str):
         self._active_markup_tool = tool_id
-        self.markup_tool_changed.emit(self._active_markup_tool, self._active_color, self._active_width)
+        self.markup_tool_changed.emit(self._active_markup_tool, self._active_color, self._active_width, self.fill_color)
 
     def _on_color_selected(self, color_hex: str):
         self._active_color = color_hex
-        self.markup_tool_changed.emit(self._active_markup_tool, self._active_color, self._active_width)
+        self.markup_tool_changed.emit(self._active_markup_tool, self._active_color, self._active_width, self.fill_color)
 
     def _on_width_changed(self, width: int):
         self._active_width = width
         self.lbl_width.setText(f"{width} px")
-        self.markup_tool_changed.emit(self._active_markup_tool, self._active_color, self._active_width)
+        self.markup_tool_changed.emit(self._active_markup_tool, self._active_color, self._active_width, self.fill_color)
+
+    def _on_fill_selected(self, fill_hex: str):
+        self.fill_color = fill_hex
+        self.markup_tool_changed.emit(self._active_markup_tool, self._active_color, self._active_width, self.fill_color)
 
     # -- Resize ----------------------------------------------------------
     def _build_resize_tab(self):
@@ -492,10 +526,63 @@ class EditSidebar(VitreCard):
         div.setStyleSheet("color: rgba(255, 255, 255, 0.1); margin: 6px 0;")
         return div
 
+    # -- Drawer (kepen) davranışı ---------------------------------------
+    def show_panel(self):
+        """SOLDAN kayarak paneli açar."""
+        if self.isVisible():
+            return
+        parent = self.parentWidget()
+        if not parent:
+            self.setVisible(True)
+            self.visibility_changed.emit(True)
+            return
+        p_w = parent.width()
+        p_h = parent.height()
+        w = self.width()
+        # Sol kenardan başla, dışarıda (eksik x)
+        start = QRect(-w, 0, w, p_h)
+        end = QRect(0, 0, w, p_h)
+        self.setGeometry(start)
+        self.setVisible(True)
+        self._anim.stop()
+        self._anim.finished.disconnect()
+        self._anim.setStartValue(start)
+        self._anim.setEndValue(end)
+        self._anim.finished.connect(lambda: self.visibility_changed.emit(True))
+        self._anim.start()
+        # Canvas alanını anında daralt (animasyon bitmeden marjları uygula)
+        self.visibility_changed.emit(True)
 
-# ---------------------------------------------------------------------------
-# Info Sidebar
-# ---------------------------------------------------------------------------
+    def hide_panel(self):
+        """SOLDAN kayarak paneli kapatır."""
+        if not self.isVisible():
+            return
+        parent = self.parentWidget()
+        if not parent:
+            self.setVisible(False)
+            self.visibility_changed.emit(False)
+            return
+        p_w = parent.width()
+        p_h = parent.height()
+        w = self.width()
+        start = QRect(self.geometry())
+        end = QRect(-w, 0, w, p_h)
+        self._anim.stop()
+        self._anim.finished.disconnect()
+        self._anim.setStartValue(start)
+        self._anim.setEndValue(end)
+        self._anim.finished.connect(lambda: self._on_anim_finished(False))
+        self._anim.start()
+
+    def _on_anim_finished(self, visible: bool):
+        self.setVisible(visible)
+        self.visibility_changed.emit(visible)
+
+    def toggle_panel(self):
+        if self.isVisible():
+            self.hide_panel()
+        else:
+            self.show_panel()
 class InfoSidebar(VitreCard):
     """
     Görüntü bilgisi ve EXIF meta veri inceleyici yan paneli.
@@ -503,6 +590,7 @@ class InfoSidebar(VitreCard):
 
     set_wallpaper_requested = Signal(Path)
     open_folder_requested = Signal(Path)
+    visibility_changed = Signal(bool)  # Panel açıldığında / kapanıldığında bildirim
 
     def __init__(self, parent=None):
         super().__init__(
@@ -515,6 +603,9 @@ class InfoSidebar(VitreCard):
         self.setFixedWidth(290)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self._current_path: Optional[Path] = None
+        self._anim = QPropertyAnimation(self, b"geometry", self)
+        self._anim.setDuration(220)
+        self._anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self._init_ui()
 
     def _init_ui(self):
@@ -655,6 +746,62 @@ class InfoSidebar(VitreCard):
             QApplication.clipboard().setText(str(self._current_path))
             self.btn_copy_path.setText(_("✓ Copied!"))
             QTimer.singleShot(1500, lambda: self.btn_copy_path.setText(_("Copy Path")))
+
+    # -- Drawer (kepen) davranışı ---------------------------------------
+    def show_panel(self):
+        """SAĞDAN kayarak paneli açar."""
+        if self.isVisible():
+            return
+        parent = self.parentWidget()
+        if not parent:
+            self.setVisible(True)
+            self.visibility_changed.emit(True)
+            return
+        p_w = parent.width()
+        p_h = parent.height()
+        w = self.width()
+        start = QRect(p_w, 0, w, p_h)
+        end = QRect(p_w - w, 0, w, p_h)
+        self.setGeometry(start)
+        self.setVisible(True)
+        self._anim.stop()
+        self._anim.finished.disconnect()
+        self._anim.setStartValue(start)
+        self._anim.setEndValue(end)
+        self._anim.finished.connect(lambda: self.visibility_changed.emit(True))
+        self._anim.start()
+        # Animasyon başlamadan hemen önce de marjları uygula
+        self.visibility_changed.emit(True)
+
+    def hide_panel(self):
+        """SAĞDAN kayarak paneli kapatır."""
+        if not self.isVisible():
+            return
+        parent = self.parentWidget()
+        if not parent:
+            self.setVisible(False)
+            self.visibility_changed.emit(False)
+            return
+        p_w = parent.width()
+        p_h = parent.height()
+        w = self.width()
+        start = QRect(self.geometry())
+        end = QRect(p_w, 0, w, p_h)
+        self._anim.stop()
+        self._anim.finished.disconnect()
+        self._anim.setStartValue(start)
+        self._anim.setEndValue(end)
+        def _on_hidden():
+            self.setVisible(False)
+            self.visibility_changed.emit(False)
+        self._anim.finished.connect(_on_hidden)
+        self._anim.start()
+
+    def toggle_panel(self):
+        if self.isVisible():
+            self.hide_panel()
+        else:
+            self.show_panel()
 
 
 __all__ = ["EditSidebar", "InfoSidebar"]

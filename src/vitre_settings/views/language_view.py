@@ -21,6 +21,7 @@ from src.vitre_shell.core.i18n import _, set_language, get_current_language
 from src.vitre_shell.services.apps_manager import apps_manager
 from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_ui.core.font_helper import ensure_unicode_font_support
+from src.vitre_ui.dialogs.alert import VitreAlert
 
 
 REGIONAL_FORMATS = {
@@ -222,10 +223,14 @@ DEFAULT_LANG_PROFILES = {
 
 def _apply_system_keyboard(layout_id: str) -> None:
     """
-    Applies the keyboard layout at the OS/X11/Wayland level if running on Linux.
+    Applies the keyboard layout at the OS level (Linux xkb / setxkbmap or arvit compositor socket).
     """
     import subprocess
     import shutil
+    import socket
+    import os
+    from pathlib import Path
+
     xkb_map = {
         "tr-q": ("tr", ""),
         "tr-f": ("tr", "f"),
@@ -242,13 +247,45 @@ def _apply_system_keyboard(layout_id: str) -> None:
         "zh": ("cn", ""),
         "ja": ("jp", ""),
     }
+    info = xkb_map.get(layout_id, ("us", ""))
+    xkb_layout = info[0]
+    xkb_variant = info[1]
+
+    # 1. Try setxkbmap (X11 / Xwayland)
     if shutil.which("setxkbmap"):
-        info = xkb_map.get(layout_id, ("us", ""))
-        cmd = ["setxkbmap", info[0]]
-        if info[1]:
-            cmd += ["-variant", info[1]]
+        cmd = ["setxkbmap", xkb_layout]
+        if xkb_variant:
+            cmd += ["-variant", xkb_variant]
         try:
             subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except Exception:
+            pass
+
+    # 2. Try arvit compositor socket (Wayland / arvit)
+    arvit_sock = None
+    for cand in [os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "arvit.sock"), "/tmp/arvit.sock"]:
+        if Path(cand).exists():
+            arvit_sock = cand
+            break
+    if arvit_sock:
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(0.5)
+            s.connect(arvit_sock)
+            keymap_cmd = f"KEYMAP:{xkb_layout}"
+            if xkb_variant:
+                keymap_cmd += f":{xkb_variant}"
+            s.sendall((keymap_cmd + "\n").encode("utf-8"))
+            buf = b""
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                if b"\n" in chunk:
+                    break
+            s.close()
         except Exception:
             pass
 
@@ -692,6 +729,48 @@ class LanguageView(QWidget):
             bus.emit("language_changed", lang_code)
             bus.emit("locale_changed", lang_code)
             bus.emit("keyboard_layout_changed", self.active_kb_id)
+        except Exception:
+            pass
+
+        # Notify shell process (desktop shortcuts, panels) via IPC socket
+        try:
+            import socket
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.connect("/tmp/vitre-shell.sock")
+            sock.sendall(f"LANG:{lang_code}\n".encode("utf-8"))
+            sock.close()
+        except Exception:
+            pass
+
+        # Apply system-wide keyboard layout via localectl (Debian standard)
+        # so newly-launched Debian applications pick up the new keymap.
+        # Currently running Wayland/X11 apps keep their old keymap until restarted.
+        try:
+            import subprocess
+            import shutil
+            if shutil.which("localectl"):
+                keymap_map = {
+                    "tr-q": "tr", "tr-f": "tr", "en-us": "us", "de-de": "de",
+                    "fa": "ir", "ar": "ara", "ru": "ru", "fr": "fr", "es": "es",
+                    "ko": "kr", "hi": "in", "th": "th", "zh": "cn", "ja": "jp",
+                }
+                km = keymap_map.get(self.active_kb_id, "us")
+                subprocess.run(
+                    ["localectl", "set-keymap", km],
+                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+        except Exception:
+            pass
+
+        # Notify user that some apps may need restart to pick up the new keymap
+        try:
+            alert = VitreAlert(
+                theme=self.theme,
+                title=_("Klavye Düzeni"),
+                message=_("Klavye düzeni değişti, bazı uygulamalar eski klavye düzenini kullanmaya devam edebilir. Yeniden başlatma önerilir."),
+                parent=self,
+            )
+            alert.show()
         except Exception:
             pass
 

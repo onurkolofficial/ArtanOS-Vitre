@@ -2330,7 +2330,7 @@ class DesktopShortcutsLayer(VitreDesktopSurface):
                             btn.exec_cmd = exec_cmd
                         if getattr(btn, "icon_name", None) != icon:
                             btn.icon_name = icon
-                            btn.update_icon()
+                        btn.update_icon()
                 continue
 
             if p.suffix.lower() == ".desktop":

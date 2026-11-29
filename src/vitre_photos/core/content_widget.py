@@ -9,8 +9,8 @@ components and themed via VitreTheme / design tokens.
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QSize, QRect, Signal, QTimer
-from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QHBoxLayout, QWidget
+from PySide6.QtCore import Qt, QSize, QRect, Signal, QTimer, QPointF
+from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QHBoxLayout, QWidget, QSizePolicy
 
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.frosted import FrostedGlassMixin
@@ -24,7 +24,9 @@ from src.vitre_photos.layouts import (
 )
 from src.vitre_photos.views.canvas import PhotoCanvas
 from src.vitre_photos.views.gif_toolbar import GifToolbar
-from .constants import PHOTO_FILMSTRIP_HEIGHT, PHOTO_SPACING_XL, PHOTO_SPACING_LG
+from .constants import PHOTO_FILMSTRIP_HEIGHT
+from ..core.image_engine import MarkupItem
+from ..core.image_engine import ImageEngine
 from .service import PhotosService
 
 
@@ -62,6 +64,10 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         else:
             self.show_home()
 
+        # Let the content widget expand to fill the hosting window so the
+        # canvas never gets clipped at the window edges.
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+
     # ------------------------------------------------------------------
     # UI Construction
     # ------------------------------------------------------------------
@@ -81,6 +87,7 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         # Page 1: Viewer Container
         self.viewer_container = QWidget(self)
         self.viewer_container.setStyleSheet("background: transparent;")
+        self.viewer_container.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         v_layout = QVBoxLayout(self.viewer_container)
         v_layout.setContentsMargins(0, 0, 0, 0)
         v_layout.setSpacing(0)
@@ -92,22 +99,25 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         # 3. Middle Area: Canvas + Sidebars
         middle_widget = QWidget(self.viewer_container)
         middle_widget.setStyleSheet("background: transparent;")
+        middle_widget.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         mid_layout = QVBoxLayout(middle_widget)  # vertical stack: canvas over filmstrip
         mid_layout.setContentsMargins(0, 0, 0, 0)
         mid_layout.setSpacing(0)
+        self.mid_layout = mid_layout  # panel marjları için saklanır
 
         # Canvas container (holds canvas + overlay gif toolbar)
-        canvas_container = QWidget(middle_widget)
-        canvas_container.setStyleSheet("background: transparent;")
-        c_layout = QVBoxLayout(canvas_container)
+        self.canvas_container = QWidget(middle_widget)
+        self.canvas_container.setStyleSheet("background: transparent;")
+        self.canvas_container.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        c_layout = QVBoxLayout(self.canvas_container)
         c_layout.setContentsMargins(0, 0, 0, 0)
         c_layout.setSpacing(0)
 
-        self.canvas = PhotoCanvas(canvas_container, id="photosCanvas")
+        self.canvas = PhotoCanvas(self.canvas_container, id="photosCanvas")
         c_layout.addWidget(self.canvas, 1)
 
         # GIF Floating Toolbar (above filmstrip area)
-        self.gif_toolbar_container = QWidget(canvas_container)
+        self.gif_toolbar_container = QWidget(self.canvas_container)
         self.gif_toolbar_container.setStyleSheet("background: transparent;")
         gt_layout = QHBoxLayout(self.gif_toolbar_container)
         gt_layout.setContentsMargins(0, 0, 0, 10)
@@ -118,16 +128,18 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         self.gif_toolbar_container.setVisible(False)
         c_layout.addWidget(self.gif_toolbar_container)
 
-        mid_layout.addWidget(canvas_container, 1)
+        mid_layout.addWidget(self.canvas_container, 1)
 
-        # Sidebars (overlaid or adjacent - kept simple: left edit, right info)
+        # Sidebars as overlays (kepen): soldan Edit, sağdan Info.
+        # Layout'a eklenmez; middle_widget'ın child'ı olarak absoluto pozisyonlandırılır.
+        self.middle_widget = middle_widget
         self.edit_sidebar = EditSidebar(self.service.engine, middle_widget)
         self.edit_sidebar.setVisible(False)
-        mid_layout.addWidget(self.edit_sidebar)
+        self.edit_sidebar.visibility_changed.connect(self._on_edit_sidebar_visibility_changed)
 
         self.info_sidebar = InfoSidebar(middle_widget)
         self.info_sidebar.setVisible(False)
-        mid_layout.addWidget(self.info_sidebar)
+        self.info_sidebar.visibility_changed.connect(self._on_info_sidebar_visibility_changed)
 
         v_layout.addWidget(middle_widget, 1)
 
@@ -136,6 +148,81 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         v_layout.addWidget(self.filmstrip)
 
         self.stack.addWidget(self.viewer_container)
+
+    # ------------------------------------------------------------------
+    # Overlay sidebar positioning
+    # ------------------------------------------------------------------
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reposition_sidebars()
+
+    def _reposition_sidebars(self):
+        """Kenar panellerini middle_widget'ın soldan/sağdan overlay olarak yerleştirir.
+        Panel açıkken canvas alanını kısaltır ve resmi yeni alana sığdırır."""
+        mw = getattr(self, "middle_widget", None)
+        if not mw:
+            return
+        mw_w = max(1, mw.width())
+        mw_h = max(1, mw.height())
+
+        edit_w = self.edit_sidebar.width() if self.edit_sidebar else 0
+        info_w = self.info_sidebar.width() if self.info_sidebar else 0
+
+        edit_visible = self.edit_sidebar.isVisible()
+        info_visible = self.info_sidebar.isVisible()
+
+        # Canvas alanı: paneller kadar kısalır (overlay olduğu için sadece genişliği daraltır)
+        canvas_x = edit_w if edit_visible else 0
+        canvas_w = max(10, mw_w - (edit_w if edit_visible else 0) - (info_w if info_visible else 0))
+        if hasattr(self, "mid_layout") and self.mid_layout:
+            left_margin = edit_w if edit_visible else 0
+            right_margin = info_w if info_visible else 0
+            self.mid_layout.setContentsMargins(left_margin, 0, right_margin, 0)
+        
+        if self.edit_sidebar:
+            if edit_visible:
+                self.edit_sidebar.setGeometry(0, 0, edit_w, mw_h)
+            self.edit_sidebar.raise_()
+
+        if self.info_sidebar:
+            if info_visible:
+                self.info_sidebar.setGeometry(mw_w - info_w, 0, info_w, mw_h)
+            self.info_sidebar.raise_()
+
+        # Panel görünürlüğü değiştiyse resmi mevcut alana sığdır
+        if (edit_visible or info_visible) and self.canvas and self.canvas._pixmap:
+            self.canvas.zoom_to_fit()
+
+    def _on_edit_sidebar_visibility_changed(self, visible: bool):
+        """Edit panel açıldığında navigasyon oklarını gizler, kapanınca gösterir.
+        Canvas alanını yeniden hesaplar ve resmi sığdırır."""
+        self._set_nav_arrows_visible(not visible)
+        self._reposition_sidebars()
+        if visible:
+            # Info panelini kapatırsa iki panel aynı anda açık kalmasın
+            if self.info_sidebar.isVisible():
+                self.info_sidebar.hide_panel()
+            # Filmstrip'i kapat (düzenleme modunda navigasyon gerekmez)
+            self.filmstrip.setVisible(False)
+        # Klavye navigasyon kilidi window'da kontrol edilir (window.py üzerinden)
+
+    def _set_nav_arrows_visible(self, visible: bool):
+        """Canvas üzerindeki floating navigation oklarının görünürlüğünü ayarlar."""
+        if hasattr(self, "canvas") and self.canvas:
+            self.canvas.set_nav_arrows_visible(visible)
+
+    def _on_info_sidebar_visibility_changed(self, visible: bool):
+        """Info panel açıldığında/kapanıldığında canvas alanını yeniden hesaplar.
+        Panel kapanınca marjlar sıfırlanır ve resmi tam genişliğe sığdırır."""
+        # Animasyon sırasında isVisible() hâlâ True olabilir; sinyal geldiğinde
+        # panel gerçekten gizlenmiş/görünür olmuş demektir.
+        if not visible:
+            # Pane gerçekten kapandı: marjları sıfırla ve resmi sığdır
+            self.mid_layout.setContentsMargins(0, 0, 0, 0)
+            if self.canvas and self.canvas._pixmap:
+                self.canvas.zoom_to_fit()
+        else:
+            self._reposition_sidebars()
 
     # ------------------------------------------------------------------
     # Signals
@@ -167,6 +254,13 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         self.toolbar.edit_toggled.connect(self._on_edit_toggled)
         self.toolbar.filmstrip_toggled.connect(self._on_filmstrip_toggled)
         self.toolbar.info_toggled.connect(self._on_info_toggled)
+        # Edit mode toolbar signals
+        self.toolbar.save_clicked.connect(self._on_save_clicked)
+        self.toolbar.save_as_clicked.connect(self._on_save_as_clicked)
+        self.toolbar.undo_clicked.connect(self._on_undo_clicked)
+        self.toolbar.redo_clicked.connect(self._on_redo_clicked)
+        self.toolbar.rotate_left_clicked.connect(lambda: self.service.rotate_90(clockwise=False))
+        self.toolbar.rotate_right_clicked.connect(lambda: self.service.rotate_90(clockwise=True))
 
         # Filmstrip
         self.filmstrip.item_selected.connect(self.service.loader.set_index)
@@ -175,6 +269,8 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         self.edit_sidebar.crop_aspect_changed.connect(
             self.canvas.set_crop_aspect_ratio
         )
+        # Tab değişikliğinde canvas modunu güncelle
+        self.edit_sidebar.tabs.currentChanged.connect(self._update_canvas_mode_for_active_tab)
         self.edit_sidebar.rotate_left_requested.connect(
             lambda: self.service.rotate_90(clockwise=False)
         )
@@ -185,8 +281,11 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         self.edit_sidebar.flip_v_requested.connect(lambda: self.service.flip(horizontal=False))
         self.edit_sidebar.straighten_changed.connect(self.service.engine.straighten)
         self.edit_sidebar.apply_crop_requested.connect(self._on_apply_crop)
-        self.edit_sidebar.cancel_crop_requested.connect(self._on_cancel_crop)
-        self.edit_sidebar.markup_tool_changed.connect(self.canvas.set_markup_tool)
+        self.edit_sidebar.markup_tool_changed.connect(
+            lambda t, c, w, f: self.canvas.set_markup_tool(t, c, w, f)
+        )
+        self.canvas.markup_created.connect(self._on_markup_created)
+        self.canvas.markup_removed_at.connect(self._on_markup_removed_at)
         self.edit_sidebar.resize_requested.connect(self.service.engine.resize_image)
 
         # Adjustments & Filters
@@ -247,12 +346,43 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         return self._is_slideshow
 
     def start_slideshow(self):
-        if not self._is_slideshow:
-            self.service.start_slideshow()
+        """Starts presentation mode: hides chrome and takes over the window.
+
+        Slideshow is the only content mode that also changes window-level
+        state, so it asks the host window for fullscreen instead of calling
+        showFullScreen() itself.
+        """
+        if self._is_slideshow:
+            return
+        self._is_slideshow = True
+        self._pre_slideshow_visibility = {
+            "filmstrip": not self.filmstrip.isHidden(),
+            "edit": self.edit_sidebar.isVisible(),
+            "info": self.info_sidebar.isVisible(),
+        }
+        self.filmstrip.setVisible(False)
+        self.edit_sidebar.hide_panel()
+        self.info_sidebar.hide_panel()
+        win = self._host_window()
+        if win is not None:
+            win.enter_fullscreen_for_slideshow()
+        self.service.start_slideshow()
 
     def stop_slideshow(self):
-        if self._is_slideshow:
-            self.service.stop_slideshow()
+        """Leaves presentation mode and restores the pre-slideshow chrome."""
+        if not self._is_slideshow:
+            return
+        self._is_slideshow = False
+        self.service.stop_slideshow()
+        saved = getattr(self, "_pre_slideshow_visibility", {})
+        self.filmstrip.setVisible(saved.get("filmstrip", True))
+        if saved.get("edit", False):
+            self.edit_sidebar.show_panel()
+        if saved.get("info", False):
+            self.info_sidebar.show_panel()
+        win = self._host_window()
+        if win is not None:
+            win.exit_fullscreen_for_slideshow()
 
     def toggle_info_sidebar(self):
         self._on_info_toggled()
@@ -269,17 +399,38 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
         self.gif_toolbar_container.setVisible(
             path.suffix.lower() == ".gif" if path else False
         )
+        # Görüntü ilk açıldığında layout oturduktan sonra alana sığdır
+        QTimer.singleShot(0, self._fit_canvas_now)
+
+    def _fit_canvas_now(self):
+        """Canvas yerleşimi tamamlandıktan sonra resmi alana sığdırır."""
+        self._reposition_sidebars()
+        if self.canvas and self.canvas._pixmap:
+            self.canvas.zoom_to_fit()
+            self.canvas.update()
 
     # ------------------------------------------------------------------
     # Editor Toggles & Handlers
     # ------------------------------------------------------------------
     def _on_edit_toggled(self, is_editing: bool):
-        self.edit_sidebar.setVisible(is_editing)
+        self.toolbar._apply_edit_toolbar_state(is_editing)
         if is_editing:
-            self.info_sidebar.setVisible(False)
+            self.edit_sidebar.show_panel()
+            self.info_sidebar.hide_panel()
+            self.filmstrip.setVisible(False)
             self._update_canvas_mode_for_active_tab()
         else:
+            self.edit_sidebar.hide_panel()
             self.canvas.set_mode(PhotoCanvas.MODE_VIEW)
+        self._reposition_sidebars()
+
+    def _on_undo_clicked(self):
+        """Geri al butonuna basıldığında çağrılır."""
+        self.service.undo()
+
+    def _on_redo_clicked(self):
+        """İleri al butonuna basıldığında çağrılır."""
+        self.service.redo()
 
     def _update_canvas_mode_for_active_tab(self):
         idx = self.edit_sidebar.tabs.currentIndex()
@@ -291,13 +442,17 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
             self.canvas.set_mode(PhotoCanvas.MODE_VIEW)
 
     def _on_info_toggled(self):
-        new_vis = self.info_sidebar.isHidden()
-        self.info_sidebar.setVisible(new_vis)
-        if new_vis:
-            self.edit_sidebar.setVisible(False)
+        if self.info_sidebar.isVisible():
+            self.info_sidebar.hide_panel()
+        else:
+            self.info_sidebar.show_panel()
+            self.edit_sidebar.hide_panel()
+            self.filmstrip.setVisible(False)
+            self.toolbar._apply_edit_toolbar_state(False)
             self.toolbar.is_edit_mode = False
-            self.toolbar.btn_edit.setText(_("Edit"))
+            self.toolbar.btn_edit.setChecked(False)
             self.canvas.set_mode(PhotoCanvas.MODE_VIEW)
+        self._reposition_sidebars()
 
     def _on_filmstrip_toggled(self):
         self.filmstrip.setVisible(self.filmstrip.isHidden())
@@ -309,8 +464,17 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
             self.canvas.set_mode(PhotoCanvas.MODE_VIEW)
             self.canvas.zoom_to_fit()
 
-    def _on_cancel_crop(self):
-        self.canvas.set_mode(PhotoCanvas.MODE_VIEW)
+    def _on_markup_created(self, item: MarkupItem):
+        """Yeni bir çizim/şekil oluşturulduğunda engine'e ekler."""
+        if not self.service.has_image:
+            return
+        self.service.engine.add_markup(item)
+
+    def _on_markup_removed_at(self, img_pos: QPointF):
+        """Silgi aracıyla bir markup silindiğinde engine'e bildirir."""
+        if not self.service.has_image:
+            return
+        self.service.engine.remove_markup_at(img_pos)
 
     # ------------------------------------------------------------------
     # File Operations
@@ -453,50 +617,36 @@ class PhotosContentWidget(FrostedGlassMixin, VitreWidget):
     # Slideshow
     # ------------------------------------------------------------------
     def _toggle_slideshow(self):
-        self._is_slideshow = not self._is_slideshow
-        parent_win = self.window()
         if self._is_slideshow:
-            if parent_win:
-                parent_win.showFullScreen()
-                if hasattr(parent_win, "titlebar"):
-                    parent_win.titlebar.setVisible(False)
-            self.filmstrip.setVisible(False)
-            self.edit_sidebar.setVisible(False)
-            self.info_sidebar.setVisible(False)
-            self.service.start_slideshow()
+            self.stop_slideshow()
         else:
-            if parent_win:
-                parent_win.showNormal()
-                if hasattr(parent_win, "titlebar"):
-                    parent_win.titlebar.setVisible(True)
-            self.filmstrip.setVisible(True)
-            self.service.stop_slideshow()
+            self.start_slideshow()
+
+    # ------------------------------------------------------------------
+    # Fullscreen
+    # ------------------------------------------------------------------
+    def _host_window(self):
+        """Returns the standalone window hosting this widget, when available.
+
+        Embedded hosts (the desktop window manager) have no fullscreen
+        capability yet, so the toolbar button stays inert there instead of
+        resizing the whole desktop surface.
+        """
+        win = self.window()
+        if win is self:
+            return None
+        if all(hasattr(win, name) for name in ("set_fullscreen", "toggle_fullscreen")):
+            return win
+        return None
+
+    def on_fullscreen_changed(self, fullscreen: bool):
+        """Hook for content UI that depends on the window's fullscreen state."""
+        self.toolbar.set_fullscreen_state(fullscreen)
 
     def _toggle_fullscreen(self):
-        parent_win = self.window()
-        if parent_win:
-            if parent_win.isFullScreen():
-                # Exit fullscreen
-                parent_win.setWindowState(Qt.WindowNoState)
-                parent_win.showNormal()
-                if hasattr(parent_win, "titlebar"):
-                    parent_win.titlebar.setVisible(True)
-                self.toolbar.btn_fullscreen.set_icon_name("maximize")
-                # Restore frosted shadow margins
-                parent_win._frosted_shadows = True
-                parent_win._frosted_apply_margin()
-                self.main_layout.setContentsMargins(
-                    PHOTO_SPACING_XL, PHOTO_SPACING_LG, PHOTO_SPACING_XL, PHOTO_SPACING_LG
-                )
-            else:
-                # Enter fullscreen
-                parent_win._frosted_shadows = False
-                parent_win._frosted_apply_margin()
-                parent_win.setWindowState(Qt.WindowFullScreen)
-                if hasattr(parent_win, "titlebar"):
-                    parent_win.titlebar.setVisible(False)
-                self.toolbar.btn_fullscreen.set_icon_name("exit-fullscreen")
-                self.main_layout.setContentsMargins(0, 0, 0, 0)
+        win = self._host_window()
+        if win is not None:
+            win.toggle_fullscreen()
 
     def retranslate_ui(self):
         self.home_view.retranslate_ui()

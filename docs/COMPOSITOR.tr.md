@@ -127,3 +127,40 @@ sudo ninja -C build install
 - **F2 (Masaüstü Kabuğu ve Xwayland)**: Layer-shell desteği, çoklu monitör tak-çıkar yönetimi, ekran ölçekleme, Xwayland köprüsü, session lock protokolü.
 - **F3 (Görsel Mükemmellik)**: Çok geçişli GPU Gauss blur gölgelendiricileri, ease-out kübik pencere animasyonları, yüzey başına kare bütçelemesi.
 - **F4 (Donanımsal Optimizasyon)**: Tam ekran istemciler için doğrudan tarama (direct scanout), düşük gecikmeli oyunlar için tearing protokolü, HDR renk profilleri.
+
+---
+
+## 8. Tam Ekran ve Özel Tam Ekran Politikası
+
+Arvit, bir pencerenin giriş yolu ile çıkış yolu farklı olsa da ayrılmadan önceki geometriye dönmesini sağlayan, paylaşılan bir restore kuralına sahip iki tam ekran modunu destekler.
+
+### 8.1 Normal Tam Ekran (F11, video oynatıcıları, slayt gösterisi)
+
+Normal tam ekran isteği iki kaynaktan gelebilir:
+- **İstemci tarafı**: `xdg-shell` `set_fullscreen` protokolü üzerinden (Vitre Photos / videolar içindeki F11), veya
+- **Kabuk tarafı**: Arvit kontrol soket komutu `FULLSCREEN:<pid>` (veya `UNFULLSCREEN:<pid>` / `TOGGLE_FS:<pid>`).
+
+Her iki rota da `view_set_fullscreen()` üzerinden yürür:
+
+| Adım | İşlem |
+| :--- | :--- |
+| Giriş | Pencere geometrisini kaydet (maksimize değilse); SSD başlık çubuğu çerçevesini gizle; görünümü iş alanı dikkate alınmadan çıktı boyutuna doğru boyutlandır. |
+| Çıkış | Maksimizeyse iş alanına geri dön; aksi halde kaydedilmiş geometriye dön; başlık çubuğu çerçevesini tekrar etkinleştir. |
+
+Kompozitör yetkili kalır: komut yalnızca durumu ister ve istemcinin kendi configure'i tamamlar. Yüzey tam konumlandırılmış olduğunda (`view->mapped`) protokol üzerinden fullscreen durumu onaylanır; böylece zaten tam ekran açılan bir uygulama (WSL'deki Chrome gibi) "configure is scheduled for an uninitialized xdg_surface" hatasını tetiklemez.
+
+Tam ekran durumu `WINDOWS` JSON çıktısında `"fullscreen":true|false` olarak raporlanır; böylece Vitre Shell tam ekran bir uygulama çıktının sahibi oldukça panelleri ve dock'u gizleyebilir.
+
+### 8.2 Özel (Sistem) Tam Ekran — Oyunlar
+
+Özel tam ekran oyunlar içindir: istemci kompozitör çerçevesi ve iş alanı kısıtlaması olmadan çıktıyı tamamına kaplar. Normal tam ekranla aynı restore kuralını paylaşır.
+
+| Komut | Etki |
+| :--- | :--- |
+| `EXCLUSIVE_FULLSCREEN:<pid>` | Özel tam ekrana geç |
+| `UNEXCLUSIVE_FULLSCREEN:<pid>` | Özel tam ekrandan çık |
+| `TOGGLE_EXCLUSIVE_FS:<pid>` | Özel tam ekranı aç/kapat |
+
+Durum `WINDOWS` JSON çıktısında `"exclusive_fullscreen":true|false` olarak raporlanır. Özel tam ekran etkinken maximize/restore işlemleri yalnızca bayrağı günceller, boyutlandırmaya girmez; böylece özel tam ekrandan çıkış pencereyi önceki windowed veya maximized geometrisine döndürür.
+
+Her iki tam ekran modu da panelleri kapatabilmek için kabuk tarafından raporlanan iş alanını dikkate almaz, xdg-shell sözleşmesine uygun olarak.

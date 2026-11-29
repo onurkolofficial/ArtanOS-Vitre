@@ -1499,6 +1499,24 @@ class StoreCatalog:
             return [a for a in self._apps.values() if a.update_available]
         return [a for a in self._apps.values() if a.category == category]
 
+    def get_apps_by_category(self, category: StoreCategory) -> List[AppItem]:
+        """Alias for get_by_category, kept for controller compatibility."""
+        return self.get_by_category(category)
+
+    def get_installed_apps(self) -> List[AppItem]:
+        return [a for a in self._apps.values() if a.is_installed]
+
+    def get_updates_available(self) -> List[AppItem]:
+        return [a for a in self._apps.values() if a.update_available]
+
+    def get_editors_choice_apps(self) -> List[AppItem]:
+        """Alias for get_editors_choice, kept for controller compatibility."""
+        return self.get_editors_choice()
+
+    def search(self, query: str) -> List[AppItem]:
+        """Alias for search_apps, kept for controller compatibility."""
+        return self.search_apps(query)
+
     def search_apps(self, query: str, category: Optional[StoreCategory] = None) -> List[AppItem]:
         q = query.strip().lower()
         if not q:
@@ -1520,3 +1538,28 @@ class StoreCatalog:
                 results.append(app)
 
         return results
+
+    def set_update_available(self, app_id: str, available: bool = True):
+        """Mark a single app as having (or not having) an update available."""
+        app = self._apps.get(app_id)
+        if app:
+            app.update_available = available
+
+    def check_for_updates(self):
+        """
+        Check which installed apps have updates available.
+
+        On Linux this would query real package repositories; on other platforms
+        it uses a safe simulation so the Updates view is functional everywhere.
+        """
+        if sys.platform.startswith("linux"):
+            # Real implementation would compare installed versions against repo versions.
+            # For now we leave update_available as detected by the caller.
+            return
+
+        # Simulation / demo mode: mark a few popular apps as having updates available.
+        # In production this would be replaced with real repository metadata.
+        for app_id in ["code", "gimp", "vlc", "firefox", "obs-studio"]:
+            app = self._apps.get(app_id)
+            if app:
+                app.update_available = True

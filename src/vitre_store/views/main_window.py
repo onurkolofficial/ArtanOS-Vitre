@@ -167,6 +167,7 @@ class StoreContentWidget(QWidget):
                 self.view_installed.refresh_list()
         elif category == StoreCategory.UPDATES:
             self.stack.setCurrentWidget(self.view_updates)
+            self.controller.check_for_updates()
             if hasattr(self.view_updates, "refresh_list"):
                 self.view_updates.refresh_list()
         else:
@@ -201,7 +202,7 @@ class StoreContentWidget(QWidget):
         if success:
             VitreAlert.information(self, _("Operation Successful"), message)
         else:
-            VitreAlert.critical(self, _("Operation Error"), message)
+            VitreAlert.warning(self, _("Operation Error"), message)
 
     def _on_catalog_reloaded(self):
         self.sidebar.update_badges()

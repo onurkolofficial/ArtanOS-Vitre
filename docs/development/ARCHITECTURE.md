@@ -117,6 +117,9 @@ src/vitre_<appname>/
 - **Locked & Centered Installer Window (`vitre-installer`)**:
   Created with `VitreWindow(..., movable=False, resizable=False, maximizable=False, show_window_controls=False, centered_on_screen=True, app_id="vitre-installer")`, the installer wizard is automatically centered on the output by the Arvit compositor (`arvit/xdg.c`, `arvit/deco.c`, `arvit/move.c`), excluded from SSD decorations, and locked against move/resize/maximize requests (`ARVIT_CURSOR_MOVE` / `ARVIT_CURSOR_RESIZE`).
 
+- **Fullscreen & Exclusive Fullscreen**:
+  Vitre applications (e.g. `vitre-photos` F11/toolbar/slideshow, `vitre-videos`) request fullscreen through `VitrePhotosWindow.set_fullscreen()` / `toggle_fullscreen()`, which delegates to the Arvit compositor via `FULLSCREEN:<pid>` / `UNFULLSCREEN:<pid>` / `TOGGLE_FS:<pid>` on the arvit control socket. Games can use exclusive fullscreen via `EXCLUSIVE_FULLSCREEN:<pid>` / `UNEXCLUSIVE_FULLSCREEN:<pid>` / `TOGGLE_EXCLUSIVE_FS:<pid>`. Both modes share one restore rule: exiting fullscreen returns the window to its pre-fullscreen geometry (maximized or saved windowed size). Fullscreen state is reported in the compositor's `WINDOWS` JSON as `"fullscreen"` / `"exclusive_fullscreen"`, allowing the Vitre Shell to hide panels and dock while a fullscreen app owns the output. See [`docs/COMPOSITOR.md`](../COMPOSITOR.md#8-fullscreen--exclusive-fullscreen-policy) for the full specification.
+
 ---
 
 ## 5. `artan.mode=install` Session Routing & `vitre_installer` Architecture

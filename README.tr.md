@@ -16,7 +16,7 @@
 
 *Artan OS; Debian GNU/Linux üzerine inşa edilmiş, saf yerel PySide6/Qt6 mimarisine sahip **Vitre DE** masaüstü ortamını, buzlu cam akrilik estetiğini, donanım hızlandırmalı **Arvit Wayland** bileştiricisini, modüler **Vitre UI** bileşen araç setini, standart **VitreApplication** yaşam döngüsü omurgasını, Plymouth açılış animasyonunu ve birleşik GRUB2 önyükleyicisini içeren modern bir masaüstü işletim sistemidir.*
 
-[🇬🇧 English](README.md) • [🏗️ Mimari Kılavuzu](docs/development/ARCHITECTURE.tr.md) • [🔄 Yaşam Döngüsü Kılavuzu](docs/development/APPLICATION_LIFECYCLE.tr.md) • [💻 CLI & Komutlar](docs/development/CLI_COMMANDS.tr.md) • [🧩 Bileşen Kataloğu](docs/development/WIDGET_CATALOG.tr.md) • [🌐 Yerelleştirme](docs/development/LOCALIZATION.tr.md) • [📦 Debian Uyumluluğu](docs/Compatibility.tr.md) • [🚀 Geliştiriciye Başlangıç](docs/development/GETTING_STARTED.tr.md) • [📄 Lisanslar](LICENSE)
+[🇬🇧 English](README.md) • [🏗️ Mimari Kılavuzu](docs/development/ARCHITECTURE.tr.md) • [🔄 Yaşam Döngüsü Kılavuzu](docs/development/APPLICATION_LIFECYCLE.tr.md) • [💻 CLI & Komutlar](docs/development/CLI_COMMANDS.tr.md) • [🧩 Bileşen Kataloğu](docs/development/WIDGET_CATALOG.tr.md) • [🌐 Yerelleştirme](docs/development/LOCALIZATION.tr.md) • [📦 Debian Uyumluluğu](docs/Compatibility.tr.md) • [🚀 Geliştiriciye Başlangıç](docs/development/GETTING_STARTED.tr.md) • [📄 Lisanslar](/LICENSE)
 
 </div>
 

@@ -52,6 +52,10 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	(void)data;
 	struct wlr_surface *surface = view_surface(view);
 	view->mapped = true;
+	/* The client's requested state is the authority: a window that was
+	 * closed while fullscreen and reopened windowed must not leave a stale
+	 * flag behind that keeps the shell's chrome hidden. */
+	view->fullscreen = view->xdg_toplevel->requested.fullscreen;
 	wlr_log(WLR_DEBUG, "Arvit: view mapped (%s)",
 		view->xdg_toplevel->app_id ?
 		view->xdg_toplevel->app_id : "?");
@@ -60,8 +64,11 @@ static void view_handle_map(struct wl_listener *listener, void *data) {
 	}
 	if (view_is_installer(view)) {
 		center_view_on_output(view);
-	} else if (view->xdg_toplevel->requested.fullscreen ||
-			view->xdg_toplevel->requested.maximized) {
+	} else if (view->xdg_toplevel->requested.fullscreen) {
+		size_view_to_output(view);
+		/* The surface is now initialized; confirm fullscreen to the client. */
+		wlr_xdg_toplevel_set_fullscreen(view->xdg_toplevel, true);
+	} else if (view->xdg_toplevel->requested.maximized) {
 		size_view_to_output(view);
 	} else if (view->xdg_toplevel->parent != NULL) {
 		/* Center child/dialog views relative to parent or screen */
@@ -366,45 +373,9 @@ static void xdg_toplevel_request_fullscreen(struct wl_listener *listener,
 	}
 	wlr_log(WLR_DEBUG, "Arvit: fullscreen request (want=%d)",
 		view->xdg_toplevel->requested.fullscreen);
-	if (view->xdg_toplevel->requested.fullscreen) {
-		/* Fullscreen deliberately ignores the work area: a
-		 * fullscreen surface covers panels, matching the
-		 * xdg-shell contract. */
-		if (view->ssd.enabled && view->ssd.tree) {
-			wlr_scene_node_set_enabled(&view->ssd.tree->node, false);
-		}
-		if (view->content_tree) {
-			wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
-		}
-		size_view_to_output(view);
-	} else {
-		if (view->ssd.enabled) {
-			if (view->ssd.tree) {
-				wlr_scene_node_set_enabled(&view->ssd.tree->node, true);
-			}
-			if (view->content_tree) {
-				wlr_scene_node_set_position(&view->content_tree->node, 0, ARVIT_SSD_TITLEBAR_H);
-			}
-		} else if (view->content_tree) {
-			wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
-		}
-		/* Returning from fullscreen must land on the geometry the
-		 * window had before, not an arbitrary client-chosen one. */
-		if (view->has_saved_geometry) {
-			view->x = view->saved_x;
-			view->y = view->saved_y;
-			if (view->tree) {
-				wlr_scene_node_set_position(&view->tree->node,
-					view->x, view->y);
-			}
-			wlr_xdg_toplevel_set_size(view->xdg_toplevel,
-				(uint32_t)view->saved_width,
-				(uint32_t)view->saved_height);
-		} else {
-			wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
-		}
-		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
-	}
+	/* The client asked; the shared helper owns the sizing, the frame
+	 * teardown and all state bookkeeping. */
+	view_set_fullscreen(view, view->xdg_toplevel->requested.fullscreen);
 }
 
 void server_new_xdg_toplevel(struct wl_listener *listener, void *data) {

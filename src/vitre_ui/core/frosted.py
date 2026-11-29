@@ -207,6 +207,10 @@ class FrostedGlassMixin:
             ws = self.windowState()
             if bool(ws & Qt.WindowState.WindowMaximized):
                 return True
+            # Fullscreen also occupies every screen edge; the shadow frame and
+            # the accent border must vanish so nothing shows around the window.
+            if bool(ws & Qt.WindowState.WindowFullScreen):
+                return True
             if bool(self.isMaximized()):
                 return True
             return bool(getattr(self, "_is_maximized", False))
@@ -275,7 +279,7 @@ class FrostedGlassMixin:
             self.setContentsMargins(m, m, m, m)
             cw = self.centralWidget()
             if cw and hasattr(cw, "setContentsMargins"):
-                inner_m = 1 if (m > 0 and not self._frosted_is_maximized()) else 0
+                inner_m = m if (m > 0 and not self._frosted_is_maximized()) else 0
                 cw.setContentsMargins(inner_m, inner_m, inner_m, inner_m)
             self.updateGeometry()
             if cw and hasattr(cw, "updateGeometry"):
@@ -954,6 +958,9 @@ class FrostedGlassMixin:
             shadow_color, shadow_blur, shadow_offset = self._frosted_shadow_params()
             if shadow_blur > 0:
                 painter.save()
+                # Gölgenin offset_y ile pencere kenarlarının dışına (özellikle
+                # alt kenarda) taşmasını engelle; marj içindeki gölgeyi koru.
+                painter.setClipRect(self.rect())
                 _paint_shadow(painter, glass_rect, float(radius),
                               shadow_color, shadow_blur, shadow_offset)
                 painter.restore()

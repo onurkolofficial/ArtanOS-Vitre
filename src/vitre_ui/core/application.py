@@ -371,8 +371,10 @@ class VitreApplication(QObject):
         """
         Invoked when the system language changes.
         Override to retranslate views or formatters.
+        Default implementation re-translates the main window if available.
         """
-        pass
+        if self.main_window and hasattr(self.main_window, "retranslate_ui"):
+            self.main_window.retranslate_ui()
 
     def on_new_instance(self, args: List[str], cwd: str) -> None:
         """
@@ -498,6 +500,24 @@ class VitreApplication(QObject):
         except Exception:
             pass
 
+        # 2b. Universal Unicode / CJK font fallback support.
+        #    Ensures Chinese, Japanese, Korean, and other complex scripts
+        #    render correctly across all Vitre applications.
+        try:
+            from src.vitre_ui.core.font_helper import ensure_unicode_font_support
+            ensure_unicode_font_support()
+        except Exception:
+            pass
+
+        # 3. Cross-process locale changes via ConfigManager file watcher.
+        #    When Settings writes config.set("locale", ...), other Vitre app
+        #    processes pick it up here and re-translate their UI live.
+        try:
+            from src.vitre_shell.core.config import config
+            config.subscribe(self._on_config_locale_changed)
+        except Exception:
+            pass
+
         # 3. Vitre Theme Subscription
         try:
             VitreTheme.subscribe(self._handle_theme_change)
@@ -526,6 +546,12 @@ class VitreApplication(QObject):
             current_lang = "auto"
         self.locale_changed.emit(current_lang)
         self.on_locale_changed(current_lang)
+
+    def _on_config_locale_changed(self, key_path: str, value: Any) -> None:
+        """Handles cross-process locale changes written to the config file (e.g. from Settings)."""
+        if key_path == "locale":
+            from src.vitre_shell.core.i18n import set_language
+            set_language(str(value))
 
     def _handle_incoming_instance(self, args: List[str], cwd: str):
         """Triggered when another process runs with same app_id."""

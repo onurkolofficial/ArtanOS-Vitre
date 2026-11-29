@@ -60,48 +60,49 @@ ALL_TABS = list(TAB_INDEX_MAP.keys())
 
 # Hierarchical Navigation Structure
 # Format: ("item" | "category", tab_id_or_cat_id, icon_name, localized_title)
+# Titles are kept in original English and translated at runtime by SettingsSidebar.retranslate_ui().
 NAV_STRUCTURE = [
     # Ana Sayfa / Home
-    ("item", TAB_HOME, "home", _("Home Page")),
+    ("item", TAB_HOME, "home", "Home Page"),
 
     # Kategori: Bağlantılar / Connections
-    ("category", "connections", "", _("Connections")),
-    ("item", TAB_NETWORK, "wifi", _("Network & Internet")),
-    ("item", TAB_BLUETOOTH, "bluetooth", _("Bluetooth")),
+    ("category", "connections", "", "Connections"),
+    ("item", TAB_NETWORK, "wifi", "Network & Internet"),
+    ("item", TAB_BLUETOOTH, "bluetooth", "Bluetooth"),
 
     # Kategori: Cihazlar / Devices
-    ("category", "devices", "", _("Devices")),
-    ("item", TAB_DISPLAY, "display", _("Display")),
-    ("item", TAB_SOUND, "volume_high", _("Sound & PipeWire")),
-    ("item", TAB_MOUSE, "mouse", _("Mouse & Touchpad")),
-    ("item", TAB_POWER, "battery", _("Power Settings")),
-    ("item", TAB_STORAGE, "storage", _("Storage")),
+    ("category", "devices", "", "Devices"),
+    ("item", TAB_DISPLAY, "display", "Display"),
+    ("item", TAB_SOUND, "volume_high", "Sound & PipeWire"),
+    ("item", TAB_MOUSE, "mouse", "Mouse & Touchpad"),
+    ("item", TAB_POWER, "battery", "Power Settings"),
+    ("item", TAB_STORAGE, "storage", "Storage"),
 
     # Kategori: Kişiselleştirme / Personalization
-    ("category", "personalization", "", _("Personalization")),
-    ("item", TAB_APPEARANCE, "palette", _("Appearance & Theme")),
-    ("item", TAB_DESKTOP, "layout", _("Desktop & Panel")),
-    ("item", TAB_PANELS, "sliders", _("Quick Settings & Notifications")),
-    ("item", TAB_ICONS, "app", _("Icons")),
+    ("category", "personalization", "", "Personalization"),
+    ("item", TAB_APPEARANCE, "palette", "Appearance & Theme"),
+    ("item", TAB_DESKTOP, "layout", "Desktop & Panel"),
+    ("item", TAB_PANELS, "sliders", "Quick Settings & Notifications"),
+    ("item", TAB_ICONS, "app", "Icons"),
 
     # Kategori: Uygulamalar / Applications
-    ("category", "applications", "", _("Applications")),
-    ("item", TAB_APPS, "grid", _("Applications")),
-    ("item", TAB_APP_NOTIFICATIONS, "bell", _("Notifications")),
-    ("item", TAB_APP_PERMISSIONS, "shield", _("Permissions")),
-    ("item", TAB_SHORTCUTS, "keyboard", _("Shortcuts")),
+    ("category", "applications", "", "Applications"),
+    ("item", TAB_APPS, "grid", "Applications"),
+    ("item", TAB_APP_NOTIFICATIONS, "bell", "Notifications"),
+    ("item", TAB_APP_PERMISSIONS, "shield", "Permissions"),
+    ("item", TAB_SHORTCUTS, "keyboard", "Shortcuts"),
 
     # Kategori: Hesap / Account
-    ("category", "account", "", _("Account")),
-    ("item", TAB_USERS, "user", _("User Accounts")),
+    ("category", "account", "", "Account"),
+    ("item", TAB_USERS, "user", "User Accounts"),
 
     # Kategori: Yerelleştirme / Localization
-    ("category", "localization", "", _("Localization")),
-    ("item", TAB_LANGUAGE, "language", _("Language & Input")),
-    ("item", TAB_DATETIME, "time", _("Date & Time")),
+    ("category", "localization", "", "Localization"),
+    ("item", TAB_LANGUAGE, "language", "Language & Input"),
+    ("item", TAB_DATETIME, "time", "Date & Time"),
 
     # Kategori: Sistem / System
-    ("category", "system", "", _("System")),
-    ("item", TAB_ABOUT, "info", _("About ArtanOS")),
+    ("category", "system", "", "System"),
+    ("item", TAB_ABOUT, "info", "About ArtanOS"),
 ]
 

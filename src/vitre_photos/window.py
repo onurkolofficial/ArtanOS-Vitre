@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import Qt, QRect
+from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QKeySequence, QShortcut
 
 from src.vitre_shell.core.i18n import _
@@ -49,8 +49,13 @@ class VitrePhotosWindow(VitreWindow, VitreElementMixin):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAcceptDrops(True)
 
-        self._is_maximized = False
-        self._normal_geometry = QRect()
+        # Fullscreen state. The window is the single source of truth: F11, the
+        # toolbar button and the slideshow all go through set_fullscreen().
+        self._is_fullscreen = False
+        self._pre_fullscreen_maximized = False
+        self._pre_fullscreen_shadows = True
+        self._pre_fullscreen_header_visible = True
+        self._slideshow_owns_fullscreen = False
 
         self._init_ui(initial_path)
         self._setup_shortcuts()
@@ -69,8 +74,8 @@ class VitrePhotosWindow(VitreWindow, VitreElementMixin):
     def _setup_shortcuts(self):
         cw = self.content_widget
         QShortcut(QKeySequence("Ctrl+O"), self, cw.prompt_open_file)
-        QShortcut(QKeySequence(Qt.Key_Left), self, cw.service.prev_image)
-        QShortcut(QKeySequence(Qt.Key_Right), self, cw.service.next_image)
+        QShortcut(QKeySequence(Qt.Key_Left), self, lambda: cw.service.prev_image() if not cw.edit_sidebar.isVisible() else None)
+        QShortcut(QKeySequence(Qt.Key_Right), self, lambda: cw.service.next_image() if not cw.edit_sidebar.isVisible() else None)
         QShortcut(QKeySequence("Ctrl+="), self, cw.canvas.zoom_in)
         QShortcut(QKeySequence("Ctrl++"), self, cw.canvas.zoom_in)
         QShortcut(QKeySequence("Ctrl+-"), self, cw.canvas.zoom_out)
@@ -161,6 +166,9 @@ class VitrePhotosWindow(VitreWindow, VitreElementMixin):
     def stop_slideshow(self):
         self.content_widget.stop_slideshow()
 
+    def _toggle_slideshow(self):
+        self.content_widget._toggle_slideshow()
+
     def toggle_info_sidebar(self):
         self.content_widget.toggle_info_sidebar()
 
@@ -184,11 +192,93 @@ class VitrePhotosWindow(VitreWindow, VitreElementMixin):
         except Exception:
             pass
 
-    def _toggle_fullscreen(self):
-        if self.isFullScreen():
-            self.showNormal()
-        else:
+    # ------------------------------------------------------------------
+    # Fullscreen
+    # ------------------------------------------------------------------
+    def is_fullscreen_active(self) -> bool:
+        """True when the window is fullscreen or has a pending request."""
+        return bool(self.isFullScreen() or self._is_fullscreen)
+
+    def toggle_fullscreen(self):
+        """Toggles fullscreen, leaving a running slideshow first."""
+        if self.is_fullscreen_active() and self.content_widget.is_slideshow_active:
+            self.content_widget.stop_slideshow()
+            return
+        self.set_fullscreen(not self.is_fullscreen_active())
+
+    def set_fullscreen(self, enabled: bool):
+        """Single entry point for fullscreen.
+
+        The pre-fullscreen state is captured here so leaving fullscreen lands
+        exactly where the window was: maximized stays maximized, normal keeps
+        its geometry, and the frosted shadow frame comes back as it was.
+        """
+        enabled = bool(enabled)
+        if enabled == self.is_fullscreen_active():
+            self._apply_fullscreen_chrome(enabled)
+            return
+
+        if enabled:
+            self._pre_fullscreen_maximized = self.isMaximized()
+            self._pre_fullscreen_shadows = bool(self._frosted_shadows)
+            self._pre_fullscreen_header_visible = not self.header_bar.isHidden()
+            # Drop the shadow frame before the state change so the first
+            # WindowStateChange repaint already has a zero margin.
+            self._frosted_shadows = False
             self.showFullScreen()
+        else:
+            self._frosted_shadows = getattr(self, "_pre_fullscreen_shadows", True)
+            if getattr(self, "_pre_fullscreen_maximized", False):
+                self.showMaximized()
+            else:
+                self.showNormal()
+
+        self._apply_fullscreen_chrome(enabled)
+
+    def _apply_fullscreen_chrome(self, enabled: bool):
+        """Applies header bar, shadow frame and content UI for the state."""
+        self._is_fullscreen = bool(enabled)
+        if enabled:
+            self._frosted_shadows = False
+        else:
+            self._frosted_shadows = getattr(self, "_pre_fullscreen_shadows", True)
+        if hasattr(self, "_frosted_apply_margin"):
+            self._frosted_apply_margin()
+
+        if getattr(self, "header_bar", None):
+            visible = (
+                getattr(self, "_pre_fullscreen_header_visible", True)
+                if not enabled else False
+            )
+            self.header_bar.setVisible(visible)
+        if getattr(self, "content_widget", None):
+            self.content_widget.on_fullscreen_changed(enabled)
+        self.update()
+
+    def enter_fullscreen_for_slideshow(self):
+        """Slideshow asks for fullscreen; only it may take the window out again."""
+        if self.is_fullscreen_active():
+            self._slideshow_owns_fullscreen = False
+        else:
+            self._slideshow_owns_fullscreen = True
+            self.set_fullscreen(True)
+
+    def exit_fullscreen_for_slideshow(self):
+        """Restores windowed mode only when the slideshow entered fullscreen."""
+        if getattr(self, "_slideshow_owns_fullscreen", False):
+            self._slideshow_owns_fullscreen = False
+            self.set_fullscreen(False)
+
+    def _toggle_fullscreen(self):
+        self.toggle_fullscreen()
+
+    def changeEvent(self, event):
+        """Keeps chrome in sync when the compositor changes fullscreen state."""
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange:
+            actual = self.isFullScreen()
+            if actual != getattr(self, "_is_fullscreen", False):
+                self._apply_fullscreen_chrome(actual)
 
     def _toggle_maximize(self):
         if self.isMaximized():
@@ -200,7 +290,7 @@ class VitrePhotosWindow(VitreWindow, VitreElementMixin):
     def _on_escape_pressed(self):
         if self.content_widget._is_slideshow:
             self.content_widget.stop_slideshow()
-        elif self.isFullScreen():
+        elif self.is_fullscreen_active():
             self._toggle_fullscreen()
         elif self.content_widget.canvas._mode == PhotoCanvas.MODE_CROP:
             self.content_widget._on_cancel_crop()

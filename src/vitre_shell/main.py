@@ -693,6 +693,12 @@ class Desktop(QWidget):
             self._force_repaint_all()
         elif key_path == "desktop.reset_trigger":
             self._reset_desktop_shortcuts()
+        elif key_path == "locale":
+            QTimer.singleShot(0, lambda: self._on_language_changed(str(value)))
+        elif key_path == "keyboard.layout":
+            QTimer.singleShot(0, lambda: self._apply_system_keyboard(str(value)))
+        elif key_path == "theme.iconTheme":
+            QTimer.singleShot(0, lambda: self._on_shell_icon_theme_changed(str(value)))
         elif key_path.startswith("desktop."):
             if hasattr(self, "shortcuts") and hasattr(self.shortcuts, "_on_config_changed"):
                 self.shortcuts._on_config_changed(key_path, value)
@@ -740,6 +746,128 @@ class Desktop(QWidget):
         except Exception:
             pass
         self._force_repaint_all()
+
+    def _on_language_changed(self, locale_code: str = None) -> None:
+        """Dil değiştiğinde masaüstü kısayollarını ve panellerini yeniden çevirir."""
+        from src.vitre_shell.core.i18n import set_language
+        set_language(locale_code or config.get("locale", "auto"))
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            self.shortcuts._on_language_changed(locale_code)
+            self.shortcuts.load_desktop_items()
+        for p in self.panels:
+            if hasattr(p, "update_theme"):
+                p.update_theme()
+        self.update()
+
+    def _on_shell_icon_theme_changed(self, theme_id: str = None) -> None:
+        """Simge teması değiştiğinde shell'deki ikonları yeniden render eder."""
+        if not theme_id:
+            return
+        try:
+            from src.vitre_ui.core.svgicons import SvgIconHelper
+            SvgIconHelper.set_theme(theme_id)
+        except Exception:
+            pass
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.emit("icon_theme_changed", theme_id)
+        except Exception:
+            pass
+        if hasattr(self, "shortcuts") and self.shortcuts:
+            try:
+                self.shortcuts._on_icon_theme_changed(theme_id)
+                self.shortcuts.load_desktop_items()
+            except Exception:
+                pass
+        self.update()
+
+    def _apply_system_keyboard(self, layout_id: str) -> None:
+        """Applies the keyboard layout at the OS level (Linux xkb / setxkbmap or arvit compositor socket)."""
+        import subprocess
+        import shutil
+        import socket
+        import os
+        from pathlib import Path
+
+        xkb_map = {
+            "tr-q": ("tr", ""),
+            "tr-f": ("tr", "f"),
+            "en-us": ("us", ""),
+            "de-de": ("de", ""),
+            "fa": ("ir", ""),
+            "ar": ("ara", ""),
+            "ru": ("ru", ""),
+            "fr": ("fr", ""),
+            "es": ("es", ""),
+            "ko": ("kr", "kr104"),
+            "hi": ("in", "bolnagri"),
+            "th": ("th", ""),
+            "zh": ("cn", ""),
+            "ja": ("jp", ""),
+        }
+        info = xkb_map.get(layout_id, ("us", ""))
+        xkb_layout = info[0]
+        xkb_variant = info[1]
+
+        # 1. Try setxkbmap (X11 / Xwayland)
+        if shutil.which("setxkbmap"):
+            cmd = ["setxkbmap", xkb_layout]
+            if xkb_variant:
+                cmd += ["-variant", xkb_variant]
+            try:
+                result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=5)
+                print(f"[Shell] setxkbmap: {' '.join(cmd)} -> rc={result.returncode}")
+                if result.stdout.strip():
+                    print(f"[Shell] setxkbmap stdout: {result.stdout.strip()}")
+                if result.stderr.strip():
+                    print(f"[Shell] setxkbmap stderr: {result.stderr.strip()}")
+                if result.returncode == 0:
+                    print(f"[Shell] Keyboard layout applied via setxkbmap: {layout_id} -> {xkb_layout}" + (f" variant={xkb_variant}" if xkb_variant else ""))
+                    return
+            except Exception as e:
+                print(f"[Shell] setxkbmap failed: {e}")
+
+        # 2. Try arvit compositor socket (Wayland / arvit)
+        arvit_sock = None
+        runtime_dir = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+        candidates = [
+            os.path.join(runtime_dir, "arvit.sock"),
+            "/tmp/arvit.sock",
+        ]
+        for cand in candidates:
+            if Path(cand).exists():
+                arvit_sock = cand
+                break
+        if arvit_sock:
+            try:
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.settimeout(0.5)
+                s.connect(arvit_sock)
+                keymap_cmd = f"KEYMAP:{xkb_layout}"
+                if xkb_variant:
+                    keymap_cmd += f":{xkb_variant}"
+                s.sendall((keymap_cmd + "\n").encode("utf-8"))
+                buf = b""
+                while True:
+                    chunk = s.recv(4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+                    if b"\n" in chunk:
+                        break
+                s.close()
+                resp = buf.decode("utf-8", errors="ignore").strip()
+                if resp == "OK":
+                    print(f"[Shell] Keyboard layout applied via arvit: {layout_id} -> {keymap_cmd}")
+                    return
+                else:
+                    print(f"[Shell] arvit replied '{resp}' for KEYMAP {layout_id}")
+            except Exception as e:
+                print(f"[Shell] arvit KEYMAP failed: {e}")
+        else:
+            print(f"[Shell] arvit.sock not found at {candidates}")
+
+        print(f"[Shell] Could not apply keyboard layout '{layout_id}': setxkbmap and arvit unavailable")
 
     def set_workspace(self, ws_idx: int):
         """Switches to the requested workspace (compositor-driven)."""
@@ -1039,6 +1167,10 @@ class Desktop(QWidget):
         except Exception:
             pass
         try:
+            self._sync_fullscreen_app_chrome()
+        except Exception:
+            pass
+        try:
             from src.vitre_shell.services.cursor_service import cursor_service
             if cursor_service.is_animating:
                 app_name = getattr(cursor_service, "_app_name", "")
@@ -1298,26 +1430,63 @@ class Desktop(QWidget):
         is_active = launcher.isVisible() or getattr(launcher, "_is_opening", False)
         return bool(is_active and getattr(launcher, "_fullscreen", False))
 
+    def _fullscreen_app_active(self) -> bool:
+        """True while the focused compositor window is fullscreen.
+
+        Only out-of-process apps can cover the whole output; embedded windows
+        live inside the shell's own surface. The compositor owns the state,
+        so this reads it from the same snapshot the dock indicators use.
+        """
+        wm = getattr(self, "window_manager", None)
+        if wm is not None and getattr(wm, "active_window", None) is not None:
+            return False
+        try:
+            from src.vitre_shell.services.external_windows import external_windows_service
+            return external_windows_service.focused_fullscreen_window() is not None
+        except Exception:
+            return False
+
+    def _shell_chrome_hidden(self) -> bool:
+        """True when the panels and dock have no business being on screen."""
+        return (self.is_fullscreen_launcher_active()
+                or bool(getattr(self, "_external_fullscreen_active", False)))
+
+    def _sync_fullscreen_app_chrome(self):
+        """Hides shell chrome while a fullscreen application owns the output.
+
+        A fullscreen window draws above the desktop surface, so the panels and
+        the dock are unreachable behind it. Taking them down keeps the OSD
+        placement and the work area honest instead of drawing widgets the user
+        cannot see. The state is re-read on every toplevel poll, which also
+        brings the chrome back when the app leaves fullscreen on its own (Esc
+        in a video player) instead of through the shell.
+        """
+        active = self._fullscreen_app_active()
+        if active == getattr(self, "_external_fullscreen_active", None):
+            return
+        self._external_fullscreen_active = active
+        self._sync_launcher_panels()
+
     def _sync_launcher_panels(self):
-        """Fullscreen launcher açıksa panelleri gizle, değilse göster (tam ekran kart)."""
-        is_fs_open = self.is_fullscreen_launcher_active()
+        """Fullscreen launcher veya tam ekran uygulama açıksa panelleri gizle."""
+        hidden = self._shell_chrome_hidden()
         changed = False
         for p in getattr(self, "panels", []):
             if p:
-                target_vis = not is_fs_open
+                target_vis = not hidden
                 if p.isVisible() != target_vis:
                     p.setVisible(target_vis)
                     changed = True
         if getattr(self, "dock", None):
             dock_enabled = self.theme.config.get("dock.enabled", True)
-            target_dock_vis = not is_fs_open and dock_enabled
+            target_dock_vis = not hidden and dock_enabled
             if self.dock.isVisible() != target_dock_vis:
                 self.dock.setVisible(target_dock_vis)
                 changed = True
         # Panel gizlendiyse veya geri geldiyse layout'u güncelle
-        if changed and not is_fs_open:
+        if changed:
             self._layout_floating_widgets()
-        elif is_fs_open:
+        if hidden:
             launcher = getattr(self, "launcher", None)
             if launcher:
                 launcher.raise_()
@@ -3289,7 +3458,7 @@ class Desktop(QWidget):
         super().dropEvent(event)
 
     def _layout_floating_widgets(self):
-        is_fs_open = self.is_fullscreen_launcher_active()
+        is_fs_open = self._shell_chrome_hidden()
         top_floating = bool(self.theme.config.get("panel.topFloating", True))
         dock_floating = bool(self.theme.config.get("panel.dockFloating", True))
         dock_width = self.theme.config.get("panel.dockWidth", "full")
@@ -3386,8 +3555,12 @@ class Desktop(QWidget):
             else:
                 self.bottom_panel.hide()
 
-        # 5. OSD: center-bottom, above the dock / bottom panel
+        # 5. OSD: center-bottom, above the dock / bottom panel. While the
+        # chrome is hidden (fullscreen launcher or a fullscreen app) there is
+        # no dock to sit above, so the OSD drops to the bottom edge.
         dock_h = self.theme.dock_height if (self.dock or self.bottom_panel) else 0
+        if is_fs_open:
+            dock_h = 0
         self.osd.move(
             (self.width() - self.osd.width()) // 2,
             self.height() - self.osd.height() - dock_h - 24,
@@ -3426,6 +3599,25 @@ class Desktop(QWidget):
                 top_m = 6 if top_floating else 0
                 top_reserve = self.theme.panel_height + top_m + 10
             self.shortcuts.set_top_reserve(top_reserve)
+
+        # 10. Stable chrome reserves for the maximized-window work area.
+        # While a fullscreen app owns the output the panels are hidden, and
+        # WindowManager.get_safe_work_area() would otherwise fall back to zero
+        # and let maximized windows grow underneath the hidden chrome.
+        # get_safe_work_area() reads the panel's inclusive bottom edge when it
+        # is visible; mirror that exact number so hiding the panel cannot
+        # change the work area by a pixel.
+        self.top_panel_height = (
+            self.top_panel.geometry().bottom() if self.top_panel else 0
+        )
+        if self.bottom_panel:
+            bot_m = 6 if dock_floating else 0
+            self.bottom_inset = self.theme.dock_height + bot_m + 6
+        elif self.dock:
+            bot_m = 10 if dock_floating else 0
+            self.bottom_inset = self.theme.dock_height + bot_m + 6
+        else:
+            self.bottom_inset = 0
 
         if is_fs_open and hasattr(self, "launcher") and self.launcher and self.launcher.isVisible():
             self.launcher.raise_()
@@ -3609,6 +3801,12 @@ class Desktop(QWidget):
                         except Exception:
                             pos = None
                     QTimer.singleShot(0, lambda m=target_mode, p=pos: self.set_theme(m, trigger_pos=p, force_animate=True))
+                elif raw.startswith("LANG:"):
+                    lang_code = raw.split(":", 1)[1].strip()
+                    QTimer.singleShot(0, lambda: self._on_language_changed(lang_code))
+                elif raw.startswith("ICON_THEME:"):
+                    theme_id = raw.split(":", 1)[1].strip()
+                    QTimer.singleShot(0, lambda: self._on_shell_icon_theme_changed(theme_id))
                 elif raw.startswith("TOGGLE_THEME"):
                     parts = raw.split(":")
                     pos = None

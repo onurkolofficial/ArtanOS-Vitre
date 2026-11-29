@@ -162,5 +162,8 @@ class StoreController(QObject):
     def update_all_apps(self):
         return self.backend.update_all()
 
+    def check_for_updates(self):
+        return self.backend.check_for_updates()
+
     def is_busy(self, app_id: str) -> bool:
         return self.backend.is_busy(app_id)

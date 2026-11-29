@@ -295,6 +295,63 @@ class TestVitreShellCodebaseHygiene(unittest.TestCase):
         finally:
             desktop.close()
 
+    def test_fullscreen_app_hides_shell_chrome(self):
+        """A focused fullscreen app hides the panels/dock and restores them.
+
+        arvit reports the state in WINDOWS; the shell mirrors it on every
+        toplevel poll. This drives the same sync entry point directly, so the
+        policy is covered without a live compositor.
+        """
+        from src.vitre_shell.main import Desktop
+        from src.vitre_shell.services.external_windows import (
+            ExternalWindowItem, external_windows_service,
+        )
+        bridge = ServiceBridge()
+        desktop = Desktop(bridge, Theme(config))
+        desktop.show()
+
+        app_win = ExternalWindowItem("0x1", "Video", app_id="mpv",
+                                     focused=True, fullscreen=True)
+        original = external_windows_service.focused_fullscreen_window
+        external_windows_service.focused_fullscreen_window = (
+            lambda max_age=None: app_win
+            if (app_win.focused and app_win.fullscreen and not app_win.minimized)
+            else None
+        )
+        try:
+            work_area = desktop.window_manager.get_safe_work_area()
+            desktop._sync_fullscreen_app_chrome()
+            self.assertTrue(desktop._external_fullscreen_active)
+            self.assertTrue(desktop._shell_chrome_hidden())
+            if desktop.top_panel:
+                self.assertFalse(desktop.top_panel.isVisible())
+            if desktop.dock:
+                self.assertFalse(desktop.dock.isVisible())
+            # Hiding the chrome must not hand the maximized windows a bigger
+            # work area: the panels are behind the fullscreen app, not gone.
+            self.assertEqual(desktop.window_manager.get_safe_work_area(), work_area)
+
+            # A background relayout must not resurrect the chrome.
+            desktop._layout_floating_widgets()
+            if desktop.top_panel:
+                self.assertFalse(desktop.top_panel.isVisible())
+            if desktop.dock:
+                self.assertFalse(desktop.dock.isVisible())
+
+            # Leaving fullscreen inside the app is picked up by the next sync.
+            app_win.fullscreen = False
+            desktop._sync_fullscreen_app_chrome()
+            self.assertFalse(desktop._external_fullscreen_active)
+            self.assertFalse(desktop._shell_chrome_hidden())
+            if desktop.top_panel:
+                self.assertTrue(desktop.top_panel.isVisible())
+            if desktop.dock:
+                self.assertTrue(desktop.dock.isVisible())
+            self.assertEqual(desktop.window_manager.get_safe_work_area(), work_area)
+        finally:
+            external_windows_service.focused_fullscreen_window = original
+            desktop.close()
+
 
 if __name__ == "__main__":
     unittest.main()

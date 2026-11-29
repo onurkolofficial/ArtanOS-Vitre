@@ -162,6 +162,15 @@ bool view_set_maximized(struct arvit_view *view, bool maximized) {
 	if (view_is_desktop(view) || view_is_installer(view)) {
 		return false;
 	}
+	/* A fullscreen view owns the whole output, so the resize half of
+	 * maximize must not run. The flag is still recorded: Qt reports
+	 * "no longer maximized" when it enters fullscreen, and that is the
+	 * state it expects to get back on exit. Exclusive fullscreen behaves
+	 * the same way for games. */
+	if (view->fullscreen || view->exclusive_fullscreen) {
+		view->maximized = maximized;
+		return true;
+	}
 	if (view->maximized == maximized) {
 		return true;
 	}
@@ -202,6 +211,189 @@ bool view_toggle_maximized(struct arvit_view *view) {
 		return false;
 	}
 	return view_set_maximized(view, !view->maximized);
+}
+
+/*
+ * Shared fullscreen entry/exit.
+ *
+ * The xdg request listener and the shell's FULLSCREEN control command both
+ * end up here. On entry the scene frame steps aside and the view is sized to
+ * the whole output (fullscreen deliberately ignores the work area, matching
+ * the xdg-shell contract). On exit the view returns to what it was: the work
+ * area if it had been maximized, otherwise the geometry saved on the way in.
+ */
+bool view_set_fullscreen(struct arvit_view *view, bool fullscreen) {
+	if (!view || !view->server) {
+		return false;
+	}
+	/* The desktop and the fixed-size installer never go fullscreen; a
+	 * preview surface is a thumbnail of another window. Xwayland windows
+	 * have no fullscreen protocol here, so refuse instead of half-applying. */
+	if (view_is_desktop(view) || view_is_installer(view) || view->is_preview) {
+		return false;
+	}
+	if (view->type != ARVIT_VIEW_XDG || !view->xdg_toplevel) {
+		return false;
+	}
+	if (view->fullscreen == fullscreen) {
+		return true;
+	}
+
+	if (fullscreen) {
+		/* Maximize already remembered the windowed geometry; keeping it
+		 * lets exit-fullscreen land back on the maximized size instead of
+		 * an arbitrary "let the client choose" configure. */
+		if (!view->maximized) {
+			view_save_geometry(view);
+		}
+		view->fullscreen = true;
+		if (view->ssd.enabled && view->ssd.tree) {
+			wlr_scene_node_set_enabled(&view->ssd.tree->node, false);
+		}
+		if (view->content_tree) {
+			wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
+		}
+		size_view_to_output(view);
+		/* Confirm fullscreen to the client via the xdg-shell protocol, but
+		 * only once the surface is initialized (mapped). Calling it during
+		 * client start-up on an uninitialized surface triggers
+		 * "configure is scheduled for an uninitialized xdg_surface" and can
+		 * crash clients such as Chrome. Shell-initiated fullscreen reaches
+		 * here only after the view is mapped, so the guard is sufficient. */
+		if (view->mapped) {
+			wlr_xdg_toplevel_set_fullscreen(view->xdg_toplevel, true);
+		}
+		wlr_log(WLR_INFO, "Arvit: fullscreen view %p", (void *)view);
+		return true;
+	}
+
+	view->fullscreen = false;
+	if (view->ssd.enabled) {
+		if (view->ssd.tree) {
+			wlr_scene_node_set_enabled(&view->ssd.tree->node, true);
+		}
+		if (view->content_tree) {
+			wlr_scene_node_set_position(&view->content_tree->node, 0,
+				ARVIT_SSD_TITLEBAR_H);
+		}
+	} else if (view->content_tree) {
+		wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
+	}
+	if (view->mapped) {
+		wlr_xdg_toplevel_set_fullscreen(view->xdg_toplevel, false);
+	}
+	if (view->maximized) {
+		size_view_to_work_area(view);
+	} else if (view->has_saved_geometry) {
+		view->x = view->saved_x;
+		view->y = view->saved_y;
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node,
+				view->x, view->y);
+		}
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel,
+			(uint32_t)view->saved_width,
+			(uint32_t)view->saved_height);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
+	} else {
+		/* Nothing remembered: let the client pick its own size. */
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
+	}
+	wlr_log(WLR_INFO, "Arvit: left fullscreen of view %p", (void *)view);
+	return true;
+}
+
+bool view_toggle_fullscreen(struct arvit_view *view) {
+	if (!view) {
+		return false;
+	}
+	return view_set_fullscreen(view, !view->fullscreen);
+}
+
+/*
+ * Shared exclusive-fullscreen entry/exit for games.
+ *
+ * Games take over the whole output with no compositor chrome and no
+ * work-area restriction. Like fullscreen, the pre-exclusive geometry is
+ * remembered so exiting lands back exactly where the game was.
+ */
+bool view_set_exclusive_fullscreen(struct arvit_view *view, bool exclusive) {
+	if (!view || !view->server) {
+		return false;
+	}
+	if (view_is_desktop(view) || view_is_installer(view) || view->is_preview) {
+		return false;
+	}
+	if (view->type != ARVIT_VIEW_XDG || !view->xdg_toplevel) {
+		return false;
+	}
+	if (view->exclusive_fullscreen == exclusive) {
+		return true;
+	}
+
+	if (exclusive) {
+		if (!view->maximized) {
+			view_save_geometry(view);
+		}
+		view->exclusive_fullscreen = true;
+		if (view->ssd.enabled && view->ssd.tree) {
+			wlr_scene_node_set_enabled(&view->ssd.tree->node, false);
+		}
+		if (view->content_tree) {
+			wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
+		}
+		if (view->mapped) {
+			wlr_xdg_toplevel_set_fullscreen(view->xdg_toplevel, true);
+		}
+		size_view_to_output(view);
+		wlr_log(WLR_INFO, "Arvit: exclusive fullscreen view %p", (void *)view);
+		return true;
+	}
+
+	view->exclusive_fullscreen = false;
+	if (view->ssd.enabled) {
+		if (view->ssd.tree) {
+			wlr_scene_node_set_enabled(&view->ssd.tree->node, true);
+		}
+		if (view->content_tree) {
+			wlr_scene_node_set_position(&view->content_tree->node, 0,
+				ARVIT_SSD_TITLEBAR_H);
+		}
+	} else if (view->content_tree) {
+		wlr_scene_node_set_position(&view->content_tree->node, 0, 0);
+	}
+	if (view->mapped) {
+		wlr_xdg_toplevel_set_fullscreen(view->xdg_toplevel, false);
+	}
+
+	if (view->maximized) {
+		size_view_to_work_area(view);
+	} else if (view->has_saved_geometry) {
+		view->x = view->saved_x;
+		view->y = view->saved_y;
+		if (view->tree) {
+			wlr_scene_node_set_position(&view->tree->node,
+				view->x, view->y);
+		}
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel,
+			(uint32_t)view->saved_width,
+			(uint32_t)view->saved_height);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
+	} else {
+		wlr_xdg_toplevel_set_size(view->xdg_toplevel, 0, 0);
+		wlr_xdg_surface_schedule_configure(view->xdg_toplevel->base);
+	}
+	wlr_log(WLR_INFO, "Arvit: left exclusive fullscreen of view %p",
+		(void *)view);
+	return true;
+}
+
+bool view_toggle_exclusive_fullscreen(struct arvit_view *view) {
+	if (!view) {
+		return false;
+	}
+	return view_set_exclusive_fullscreen(view, !view->exclusive_fullscreen);
 }
 
 float arvit_output_scale(void) {

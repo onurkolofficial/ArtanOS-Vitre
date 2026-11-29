@@ -7,6 +7,8 @@
  *
  * Protocol (line-based, max 512 bytes):
  *   CURSOR:<theme>:<size>   â€” Reload cursor theme (e.g. CURSOR:vitre_dark:28)
+ *   KEYMAP:<layout>[:variant]  â€” Set xkb keyboard layout via setxkbmap
+ *                             (e.g. KEYMAP:tr, KEYMAP:kr:kr104)
  *   PING                    â€” Responds with PONG
  *   WORKSPACE:<n>           â€” Switch active workspace
  *   WORKSPACES              â€” Active workspace + per-workspace counts
@@ -405,12 +407,14 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 					esc_app[j++] = app_id[i];
 				}
 				wlen = ctrl_appendf(out, sizeof(out), wlen,
-					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\",\"workspace\":%d,\"minimized\":%s,\"focused\":%s,\"maximized\":%s,\"blur\":%s,\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
+					"%s{\"id\":\"%p\",\"title\":\"%s\",\"app_id\":\"%s\",\"workspace\":%d,\"minimized\":%s,\"focused\":%s,\"maximized\":%s,\"fullscreen\":%s,\"blur\":%s,\"x\":%d,\"y\":%d,\"width\":%d,\"height\":%d}",
 					first ? "" : ",", (void *)view, esc_title, esc_app,
 					view->workspace,
 					view->minimized ? "true" : "false",
 					focused ? "true" : "false",
 					view->maximized ? "true" : "false",
+					view->fullscreen ? "true" : "false",
+					view->exclusive_fullscreen ? "true" : "false",
 					view->blur_enabled ? "true" : "false",
 					view->x, view->y, vw, vh);
 				first = false;
@@ -669,6 +673,85 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 				bool ok = toggle
 					? view_toggle_maximized(view)
 					: view_set_maximized(view, maximize);
+				ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
+				return;
+			}
+		}
+		ctrl_write(client_fd, "ERR\n", 4);
+		return;
+	}
+
+	/* FULLSCREEN:<id> | UNFULLSCREEN:<id> | TOGGLE_FS:<id>
+	 *
+	 * The application normally asks for fullscreen itself (F11, a video
+	 * player, a slideshow). The shell needs the same control for the cases
+	 * where it is the one deciding - the window switcher, "show desktop"
+	 * policy - and for tests. arvit remains authoritative: the command only
+	 * requests the state, and the client's own configure completes it. */
+	if (strncmp(buf, "FULLSCREEN:", 11) == 0 ||
+			strncmp(buf, "UNFULLSCREEN:", 13) == 0 ||
+			strncmp(buf, "TOGGLE_FS:", 10) == 0) {
+		const char *rest;
+		bool fullscreen_cmd;
+		bool toggle_cmd = (strncmp(buf, "TOGGLE_FS:", 10) == 0);
+		if (strncmp(buf, "UNFULLSCREEN:", 13) == 0) {
+			fullscreen_cmd = false;
+			rest = buf + 13;
+		} else if (toggle_cmd) {
+			fullscreen_cmd = true;
+			rest = buf + 10;
+		} else {
+			fullscreen_cmd = true;
+			rest = buf + 11;
+		}
+
+		void *target_ptr = NULL;
+		if (sscanf(rest, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view != target_ptr || !view->mapped) {
+					continue;
+				}
+				bool ok = toggle_cmd
+					? view_toggle_fullscreen(view)
+					: view_set_fullscreen(view, fullscreen_cmd);
+				ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
+				return;
+			}
+		}
+		ctrl_write(client_fd, "ERR\n", 4);
+		return;
+	}
+
+	/* EXCLUSIVE_FULLSCREEN:<id> | UNEXCLUSIVE_FULLSCREEN:<id> |
+	 * TOGGLE_EXCLUSIVE_FS:<id> — exclusive (system) fullscreen for games. */
+	if (strncmp(buf, "EXCLUSIVE_FULLSCREEN:", 21) == 0 ||
+			strncmp(buf, "UNEXCLUSIVE_FULLSCREEN:", 23) == 0 ||
+			strncmp(buf, "TOGGLE_EXCLUSIVE_FS:", 20) == 0) {
+		const char *rest;
+		bool exclusive_cmd;
+		bool toggle_cmd = (strncmp(buf, "TOGGLE_EXCLUSIVE_FS:", 20) == 0);
+		if (strncmp(buf, "UNEXCLUSIVE_FULLSCREEN:", 23) == 0) {
+			exclusive_cmd = false;
+			rest = buf + 23;
+		} else if (toggle_cmd) {
+			exclusive_cmd = true;
+			rest = buf + 20;
+		} else {
+			exclusive_cmd = true;
+			rest = buf + 21;
+		}
+
+		void *target_ptr = NULL;
+		if (sscanf(rest, "%p", &target_ptr) == 1 && target_ptr) {
+			struct arvit_view *view;
+			wl_list_for_each(view, &server->views, link) {
+				if ((void *)view != target_ptr || !view->mapped) {
+					continue;
+				}
+				bool ok = toggle_cmd
+					? view_toggle_exclusive_fullscreen(view)
+					: view_set_exclusive_fullscreen(view, exclusive_cmd);
 				ctrl_write(client_fd, ok ? "OK\n" : "ERR\n", ok ? 3 : 4);
 				return;
 			}
@@ -972,6 +1055,68 @@ handle_command(struct arvit_server *server, const char *cmd, int client_fd)
 		const char *mode = buf + 6;
 		bool is_dark = (strcasecmp(mode, "light") != 0);
 		arvit_set_theme_mode(server, is_dark);
+		ctrl_write(client_fd, "OK\n", 3);
+		return;
+	}
+
+	/* KEYMAP:<layout>[:variant] — set xkb keyboard layout via wlr seat keymap.
+	 * Works on pure Wayland compositors (no XWayland required). */
+	if (strncmp(buf, "KEYMAP:", 7) == 0) {
+		const char *p = buf + 7;
+		char *sep = strchr(p, ':');
+		char layout[64] = {0};
+		char variant[64] = {0};
+
+		if (sep) {
+			size_t layout_len = (size_t)(sep - p);
+			if (layout_len == 0 || layout_len >= sizeof(layout)) {
+				ctrl_write(client_fd, "ERR\n", 4);
+				return;
+			}
+			memcpy(layout, p, layout_len);
+			layout[layout_len] = '\0';
+			snprintf(variant, sizeof(variant), "%s", sep + 1);
+		} else {
+			snprintf(layout, sizeof(layout), "%s", p);
+		}
+
+		if (layout[0] == '\0') {
+			ctrl_write(client_fd, "ERR\n", 4);
+			return;
+		}
+
+		struct wlr_keyboard *keyboard = wlr_seat_get_keyboard(server->seat);
+		if (!keyboard) {
+			wlr_log(WLR_ERROR, "control: no keyboard on seat, cannot set keymap");
+			ctrl_write(client_fd, "ERR\n", 4);
+			return;
+		}
+
+		struct xkb_rule_names names = {
+			.rules = "evdev",
+			.model = "pc105",
+			.layout = layout,
+			.variant = variant[0] ? variant : NULL,
+			.options = NULL,
+		};
+
+		struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+		struct xkb_keymap *keymap = xkb_keymap_new_from_names(
+			ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
+		xkb_context_unref(ctx);
+		if (!keymap) {
+			wlr_log(WLR_ERROR, "control: failed to create keymap for %s", layout);
+			ctrl_write(client_fd, "ERR\n", 4);
+			return;
+		}
+
+		wlr_keyboard_set_keymap(keyboard, keymap);
+		xkb_keymap_unref(keymap);
+		wlr_seat_keyboard_notify_modifiers(server->seat, 0);
+		wlr_seat_set_keyboard(server->seat, keyboard);
+
+		wlr_log(WLR_INFO, "control: keyboard layout set to %s (variant=%s)",
+			layout, variant[0] ? variant : "(none)");
 		ctrl_write(client_fd, "OK\n", 3);
 		return;
 	}

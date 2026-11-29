@@ -377,15 +377,29 @@ class IconsView(QWidget):
         """Applies chosen Vitre icon theme and updates UI."""
         SvgIconHelper.set_theme(theme_id)
         self._update_selection_indicators(theme_id)
+        self._notify_shell_icon_theme(theme_id)
 
     def _on_sys_combo_changed(self, idx: int):
         target_id = self.combo_sys.itemData(idx)
         if target_id == "none":
             SvgIconHelper.set_theme("vitre-default")
             self._update_selection_indicators("vitre-default")
+            self._notify_shell_icon_theme("vitre-default")
         elif target_id:
             SvgIconHelper.set_theme(target_id)
             self._update_selection_indicators(target_id)
+            self._notify_shell_icon_theme(target_id)
+
+    def _notify_shell_icon_theme(self, theme_id: str):
+        """Notify shell process about icon theme change via IPC socket."""
+        try:
+            import socket
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.connect("/tmp/vitre-shell.sock")
+            sock.sendall(f"ICON_THEME:{theme_id}\n".encode("utf-8"))
+            sock.close()
+        except Exception:
+            pass
 
     def _on_icon_size_changed(self, idx: int):
         val = self.combo_size.itemData(idx)

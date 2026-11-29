@@ -385,6 +385,16 @@ struct arvit_view {
 	 * Without this the compositor can only reset the client to "choose a
 	 * size", which makes restore-from-maximize impossible. */
 	bool maximized;
+	/* Fullscreen may be requested by the client (F11 in the app) or by the
+	 * shell (FULLSCREEN:<id>). Both routes share view_set_fullscreen() so a
+	 * window that enters one way and leaves the other still lands back on
+	 * the geometry it had. */
+	bool fullscreen;
+	/* Exclusive (system) fullscreen for games: the client takes over the
+	 * whole output with no compositor chrome and no work-area restriction.
+	 * Like fullscreen, both the client (xdg request) and the shell
+	 * (EXCLUSIVE_FULLSCREEN:<id>) share view_set_exclusive_fullscreen(). */
+	bool exclusive_fullscreen;
 	bool has_saved_geometry;
 	int saved_x, saved_y, saved_width, saved_height;
 	struct arvit_anim anim;
@@ -478,6 +488,14 @@ void size_view_to_work_area(struct arvit_view *view);
 /* Maximizes/unmaximizes, remembering the pre-maximize geometry. */
 bool view_set_maximized(struct arvit_view *view, bool maximized);
 bool view_toggle_maximized(struct arvit_view *view);
+/* Enters/leaves fullscreen. Used by the client's own xdg request and by the
+ * shell's FULLSCREEN control command, so both paths share one restore rule. */
+bool view_set_fullscreen(struct arvit_view *view, bool fullscreen);
+bool view_toggle_fullscreen(struct arvit_view *view);
+/* Enters/leaves exclusive fullscreen (games). Same restore rule as fullscreen:
+ * the window returns to its pre-exclusive geometry on exit. */
+bool view_set_exclusive_fullscreen(struct arvit_view *view, bool exclusive);
+bool view_toggle_exclusive_fullscreen(struct arvit_view *view);
 /* Sets the usable area reported by the shell. */
 void workspace_set_work_area(struct arvit_server *server, int x, int y,
 	int width, int height);

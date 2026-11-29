@@ -76,6 +76,10 @@ class CategoryView(QWidget):
         self.scroll_area.setWidget(self.container)
         root_layout.addWidget(self.scroll_area, 1)
 
+    def set_category(self, category: StoreCategory, apps: List[AppItem]):
+        self._category = category
+        self.set_apps(apps)
+
     def set_apps(self, apps: List[AppItem]):
         self._apps = apps
 

@@ -89,6 +89,8 @@ class ExternalWindowItem:
         minimized: bool = False,
         focused: bool = False,
         maximized: bool = False,
+        fullscreen: bool = False,
+        exclusive_fullscreen: bool = False,
         x: int = 0,
         y: int = 0,
         width: int = 0,
@@ -105,6 +107,14 @@ class ExternalWindowItem:
         # either, so the shell has to read them from here.
         self.focused = bool(focused)
         self.maximized = bool(maximized)
+        # Fullscreen is a separate state from maximized: a fullscreen window
+        # covers the panels, a maximized one only the work area. The shell
+        # hides its chrome for the former, so the flag comes from arvit.
+        self.fullscreen = bool(fullscreen)
+        # Exclusive fullscreen (games): the client owns the whole output with
+        # no compositor chrome and no work-area restriction. The shell hides
+        # its chrome for this state as well.
+        self.exclusive_fullscreen = bool(exclusive_fullscreen)
         self.x = int(x or 0)
         self.y = int(y or 0)
         self.width = int(width or 0)
@@ -214,6 +224,44 @@ class ExternalWindowItem:
         self.maximized = not self.maximized
         return external_windows_service.toggle_maximize(self.win_id, backend=self.backend)
 
+    def isFullScreen(self) -> bool:
+        return bool(self.fullscreen)
+
+    def set_fullscreen(self, fullscreen: bool = True) -> bool:
+        """Asks the compositor to enter/leave fullscreen."""
+        ok = external_windows_service.set_fullscreen(
+            self.win_id, bool(fullscreen), backend=self.backend)
+        if ok:
+            self.fullscreen = bool(fullscreen)
+        return ok
+
+    def toggle_fullscreen(self) -> bool:
+        """Toggles fullscreen; arvit keeps the authoritative restore point."""
+        ok = external_windows_service.toggle_fullscreen(
+            self.win_id, backend=self.backend)
+        if ok:
+            self.fullscreen = not self.fullscreen
+        return ok
+
+    def isExclusiveFullScreen(self) -> bool:
+        return bool(self.exclusive_fullscreen)
+
+    def set_exclusive_fullscreen(self, exclusive: bool = True) -> bool:
+        """Asks the compositor to enter/leave exclusive fullscreen (games)."""
+        ok = external_windows_service.set_exclusive_fullscreen(
+            self.win_id, bool(exclusive), backend=self.backend)
+        if ok:
+            self.exclusive_fullscreen = bool(exclusive)
+        return ok
+
+    def toggle_exclusive_fullscreen(self) -> bool:
+        """Toggles exclusive fullscreen; arvit keeps the restore point."""
+        ok = external_windows_service.toggle_exclusive_fullscreen(
+            self.win_id, backend=self.backend)
+        if ok:
+            self.exclusive_fullscreen = not self.exclusive_fullscreen
+        return ok
+
     def close_window(self):
         self.close()
 
@@ -283,6 +331,20 @@ class ExternalWindowsService:
         for w in self.snapshot(max_age=max_age):
             if getattr(w, "focused", False):
                 return w
+        return None
+
+    def focused_fullscreen_window(self, max_age: Optional[float] = None):
+        """The focused window when it is fullscreen, otherwise None.
+
+        Uses the shared snapshot by default: the shell polls this alongside
+        the dock indicators, and a second socket round-trip per tick is not
+        worth it for a value that changes once per user action.
+        """
+        for w in self.snapshot(max_age=max_age):
+            if getattr(w, "focused", False):
+                fs = (getattr(w, "fullscreen", False)
+                      or getattr(w, "exclusive_fullscreen", False))
+                return w if fs and not w.minimized else None
         return None
 
     def get_windows(self, workspace: Optional[int] = None) -> List[ExternalWindowItem]:
@@ -358,6 +420,9 @@ class ExternalWindowsService:
                         minimized=bool(entry.get("minimized", False)),
                         focused=bool(entry.get("focused", False)),
                         maximized=bool(entry.get("maximized", False)),
+                        fullscreen=bool(entry.get("fullscreen", False)),
+                        exclusive_fullscreen=bool(
+                            entry.get("exclusive_fullscreen", False)),
                         x=int(entry.get("x", 0) or 0),
                         y=int(entry.get("y", 0) or 0),
                         width=int(entry.get("width", 0) or 0),
@@ -656,6 +721,56 @@ class ExternalWindowsService:
         if backend != "arvit":
             return False
         ok = self._send_arvit(f"TOGGLE_MAX:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
+
+    # --- exclusive fullscreen -------------------------------------
+    #
+    # Exclusive (system) fullscreen is for games: the client owns the whole
+    # output with no compositor chrome and no work-area restriction. arvit
+    # applies the same sizing and restore rule as fullscreen.
+
+    def set_exclusive_fullscreen(self, win_id: str, exclusive: bool = True,
+                                 backend: str = "arvit") -> bool:
+        """Enters (or leaves) exclusive fullscreen via the compositor socket."""
+        if backend != "arvit" or not win_id:
+            return False
+        command = "EXCLUSIVE_FULLSCREEN" if exclusive else "UNEXCLUSIVE_FULLSCREEN"
+        ok = self._send_arvit(f"{command}:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
+
+    def toggle_exclusive_fullscreen(self, win_id: str,
+                                    backend: str = "arvit") -> bool:
+        """Toggles exclusive fullscreen via the compositor socket."""
+        if backend != "arvit" or not win_id:
+            return False
+        ok = self._send_arvit(f"TOGGLE_EXCLUSIVE_FS:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
+
+    # --- fullscreen -----------------------------------------------
+    #
+    # Fullscreen is normally requested by the application (F11, a video
+    # player, a slideshow). The shell can request it too; arvit applies the
+    # same sizing and restore rule to both, so the window always lands back
+    # on its previous geometry.
+
+    def set_fullscreen(self, win_id: str, fullscreen: bool = True,
+                       backend: str = "arvit") -> bool:
+        """Enters (or leaves) fullscreen via the compositor socket."""
+        if backend != "arvit" or not win_id:
+            return False
+        command = "FULLSCREEN" if fullscreen else "UNFULLSCREEN"
+        ok = self._send_arvit(f"{command}:{win_id}\n") == "OK"
+        self.invalidate_snapshot()
+        return ok
+
+    def toggle_fullscreen(self, win_id: str, backend: str = "arvit") -> bool:
+        """Toggles fullscreen via the compositor socket."""
+        if backend != "arvit" or not win_id:
+            return False
+        ok = self._send_arvit(f"TOGGLE_FS:{win_id}\n") == "OK"
         self.invalidate_snapshot()
         return ok
 
