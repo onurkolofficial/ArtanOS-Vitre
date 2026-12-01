@@ -629,6 +629,10 @@ class MailListPane(QFrame):
         if self.selected_msg_id not in self.card_widgets and messages:
             self.select_first()
 
+    def refresh_list(self):
+        """Backward-compatible alias for reload_messages()."""
+        self.reload_messages()
+
     def select_first(self):
         """Auto-selects the first email in the list."""
         if self.card_widgets:

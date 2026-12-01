@@ -31,7 +31,7 @@ class VitrePhotosApp(VitreApplication):
             app_id="vitre-photos",
             app_title=_("Photos"),
             icon="image",
-            version="1.0.0.202611",
+            version="1.0.0.202612",
             single_instance=False,
             default_settings={
                 "slideshow": False,

@@ -9,7 +9,7 @@ Modular desktop environment components:
 - `window_manager/`: Window management container and compositor abstractions.
 """
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 
 from src.vitre_shell.core import (
     Theme,

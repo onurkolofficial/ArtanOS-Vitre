@@ -12,7 +12,7 @@ from src.vitre_shell.core.i18n import _
 
 APP_ID = "vitre-screcorder"
 APP_TITLE = _("Screen Recorder")
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 
 MODE_SCREENSHOT = "screenshot"
 MODE_RECORD = "record"

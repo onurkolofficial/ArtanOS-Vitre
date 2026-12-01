@@ -8,6 +8,6 @@ Demonstrates the full application lifecycle and all Vitre UI widget capabilities
 from .app import VitreDemoApp
 from .window import VitreDemoWindow
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 
 __all__ = ["VitreDemoApp", "VitreDemoWindow", "__version__"]

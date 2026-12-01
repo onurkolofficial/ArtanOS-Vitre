@@ -4,7 +4,7 @@ Vitre System Manager - Constants & Configuration
 """
 
 APP_ID = "vitre-sysman"
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 
 TAB_APPS = "apps"
 TAB_PROCESSES = "processes"

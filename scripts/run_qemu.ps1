@@ -29,7 +29,7 @@ if (-not $Vga) {
     }
 }
 
-$DistroVersion = "1.0.0.202611"
+$DistroVersion = "1.0.0.202612"
 
 # Locate ISO (argument > versioned default name > first ISO in output/)
 if (-not $IsoPath) {

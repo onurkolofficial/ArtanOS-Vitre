@@ -1,18 +1,20 @@
 # -*- coding: utf-8 -*-
 """
 Vitre Clock - World City Card Item Widget (WorldCityCard)
-Displays international city time, day/night emoji, relative difference, and removal control.
+Displays international city time, day/night indicator, relative difference, and removal control.
 """
 
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QLabel, QWidget
 
 from src.vitre_ui import (
     VitreCard, VitreButton, VitreTheme, VitrePalette,
-    VitreLayout, VitreText
+    VitreLayout
 )
+from src.vitre_ui.controls.text import VitreText
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_clock.data.models.world_city import WorldCity
 
 
@@ -33,8 +35,14 @@ class WorldCityCard(VitreCard):
         left_box = VitreLayout.vertical(spacing=2)
 
         name_row = VitreLayout.horizontal(spacing=6)
-        lbl_icon = VitreText(city.icon, parent=self)
-        lbl_icon.setStyleSheet("font-size: 14px; background: transparent;")
+        lbl_icon = QLabel(parent=self)
+        lbl_icon.setStyleSheet("background: transparent;")
+        lbl_icon.setFixedSize(18, 18)
+        pm = SvgIconHelper.pixmap(city.icon, VitreTheme.current().accent, 18)
+        if pm and not pm.isNull():
+            lbl_icon.setPixmap(pm)
+        else:
+            lbl_icon.setText(city.icon)
         name_row.addWidget(lbl_icon)
 
         self.lbl_name = VitreText(city.name, parent=self)
@@ -49,8 +57,9 @@ class WorldCityCard(VitreCard):
         # 2. Right Information: Day/Night indicator, Time, Remove Button
         right_box = VitreLayout.horizontal(spacing=8)
 
-        self.lbl_dn = VitreText("☀️", parent=self)
-        self.lbl_dn.setStyleSheet("font-size: 15px; background: transparent;")
+        self.lbl_dn = VitreText(parent=self)
+        self.lbl_dn.setStyleSheet("background: transparent;")
+        self.lbl_dn.setFixedSize(18, 18)
         right_box.addWidget(self.lbl_dn)
 
         self.lbl_time = VitreText("00:00", parent=self)
@@ -81,7 +90,9 @@ class WorldCityCard(VitreCard):
 
         h = city_time.hour
         is_day = (6 <= h < 19)
-        self.lbl_dn.setText("☀️" if is_day else "🌙")
+        pm = SvgIconHelper.pixmap("sun" if is_day else "moon", pal.accent, 18)
+        if pm and not pm.isNull():
+            self.lbl_dn.setPixmap(pm)
         self.lbl_sub.setText(f"{self.city.country}  ·  {self.city.get_diff_str()}")
 
         self.lbl_name.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {pal.text_primary}; background: transparent;")

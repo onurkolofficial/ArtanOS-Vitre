@@ -125,7 +125,7 @@ class TestDebInstallerCore(unittest.TestCase):
     def test_constants_and_enums(self):
         self.assertEqual(APP_ID, "vitre-debinstaller")
         self.assertIn("Paket", APP_TITLE)
-        self.assertEqual(APP_VERSION, "1.0.0.202611")
+        self.assertEqual(APP_VERSION, "1.0.0.202612")
         self.assertGreater(DEFAULT_WIDTH, MIN_WIDTH)
         self.assertGreater(DEFAULT_HEIGHT, MIN_HEIGHT)
 

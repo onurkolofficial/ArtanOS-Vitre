@@ -19,7 +19,7 @@ class VitreInstallerApp(VitreApplication):
         super().__init__(
             app_id="vitre-installer",
             app_title="Install ArtanOS",
-            version="1.0.0",
+            version="1.0.0.202612",
             single_instance=True,
         )
         self.simulate = simulate

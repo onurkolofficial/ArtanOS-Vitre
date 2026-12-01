@@ -136,20 +136,24 @@ class AlarmController(QObject):
             except Exception:
                 pass
 
-        # Send system notification
-        if bus:
-            try:
-                bus.emit("notification_popup", {
-                    "id": 880000 + (hash(alarm.id) % 10000),
-                    "app_name": _("Clock"),
-                    "summary": _("Alarm ringing!"),
-                    "body": f"{alarm.label}  ·  {alarm.time_str}",
-                    "icon": "alarm",
-                    "timeout_ms": 15000,
-                    "urgency": 2,
-                })
-            except Exception:
-                pass
+        # Send system notification through the shell IPC socket. A plain
+        # bus.emit() only reaches this app's own process (toplevel apps run
+        # separately from the shell), so it would never show up on screen.
+        try:
+            from src.vitre_shell.services.notifications import send_ipc_notification
+            send_ipc_notification(
+                app_name=_("Clock"),
+                summary=_("Alarm ringing!"),
+                body=f"{alarm.label}  ·  {alarm.time_str}",
+                icon="alarm",
+                timeout_ms=15000,
+                urgency=2,
+                app_id="vitre-clock",
+                desktop_entry="vitre-clock",
+                sound=False,
+            )
+        except Exception:
+            pass
 
 
 __all__ = ["AlarmController"]

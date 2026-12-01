@@ -33,7 +33,7 @@ from src.vitre_diskman.views import (
     FlashIsoDialog,
 )
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 
 __all__ = [
     "DiskDrive",

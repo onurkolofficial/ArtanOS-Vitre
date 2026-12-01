@@ -368,8 +368,12 @@ class Desktop(QWidget):
         self._config_poll_timer = QTimer(self)
         self._config_poll_timer.timeout.connect(self._poll_config_changes)
         self._config_poll_timer.start(1500)
-        bus.on("mail_notification_open", lambda d=None: self.bridge.launch_app("vitre-mail"))
+        bus.on("mail_notification_open", self._on_mail_notification_open)
         bus.on("open_app_requested", lambda aid: self.bridge.launch_app(aid) if (hasattr(self, "bridge") and self.bridge) else None)
+
+        # Notification backends: the shell owns the IPC socket and the
+        # org.freedesktop.Notifications D-Bus name. Toplevel apps only connect.
+        self._start_notification_backends()
 
         # 6. Global shortcuts
         QShortcut(QKeySequence("Meta"), self, self.toggle_launcher)
@@ -1192,7 +1196,8 @@ class Desktop(QWidget):
                     "summary": _("Workspace Switched"),
                     "body": _("Switched to Workspace {num}").format(num=ws_num),
                     "icon": "layers",
-                    "timeout_ms": 10000,
+                    "timeout_ms": 4000,
+                    "is_setting_change": True,
                 })
 
     def _on_battery_changed(self, data):
@@ -2902,6 +2907,39 @@ class Desktop(QWidget):
         new_path = data.get("path", "") if isinstance(data, dict) else ""
         if new_path:
             self._apply_wallpaper(new_path)
+
+    def _start_notification_backends(self):
+        """Starts the shell-owned notification socket and D-Bus daemon."""
+        try:
+            from src.vitre_shell.services.notifications import notification_service
+            notification_service.start_ipc_server()
+        except Exception as exc:
+            logger.debug("Notification IPC start failed: %s", exc)
+
+        try:
+            from src.vitre_shell.services.notifications import notification_service
+            from src.vitre_shell.services.notification_dbus import NotificationDBusService
+            self.notification_dbus = NotificationDBusService(notification_service, parent=self)
+            if not self.notification_dbus.start():
+                self.notification_dbus = None
+        except Exception as exc:
+            self.notification_dbus = None
+            logger.debug("Notification D-Bus start failed: %s", exc)
+
+        try:
+            from src.vitre_shell.services.event_notifications import event_notifications
+            event_notifications.start()
+        except Exception:
+            pass
+
+    def _on_mail_notification_open(self, data=None):
+        """Opens Vitre Mail, deep-linking to the clicked message when known."""
+        mail_id = ""
+        if isinstance(data, dict):
+            mail_id = str(data.get("mail_id") or "")
+        target = f'vitre-mail --open-mail "{mail_id}"' if mail_id else "vitre-mail"
+        if getattr(self, "bridge", None):
+            self.bridge.launch_app(target)
 
     def _apply_wallpaper(self, path: str):
         """Shows a wallpaper and republishes everything derived from it.

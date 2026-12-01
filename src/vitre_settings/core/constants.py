@@ -8,7 +8,7 @@ from src.vitre_shell.core.i18n import _
 
 APP_ID = "vitre-settings"
 APP_NAME = "vitre-settings"
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 APP_TITLE = _("Settings")
 
 # Tab Keys

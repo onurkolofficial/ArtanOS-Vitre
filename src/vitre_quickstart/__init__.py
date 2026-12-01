@@ -3,5 +3,5 @@
 vitre-quickstart - ArtanOS System Guide, Interactive Tour & Help Application
 """
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 

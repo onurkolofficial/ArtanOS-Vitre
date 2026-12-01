@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Optional, List, Dict, Any
 
 from PySide6.QtWidgets import (
-    QWidget, QScrollArea, QApplication, QSizePolicy, QStackedWidget
+    QWidget, QScrollArea, QApplication, QSizePolicy, QStackedWidget, QLineEdit
 )
 from PySide6.QtCore import (
-    Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, Property, QEasingCurve, QPropertyAnimation
+    Qt, QTimer, QSize, Signal, QRect, QRectF, QPoint, QEvent, Property, QEasingCurve, QPropertyAnimation
 )
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
@@ -863,12 +863,461 @@ class QuickSettingsSubPage(QWidget):
         self.apply_palette(VitreTheme.current())
 
 
+class _WifiSpinner(QWidget):
+    """Smooth rotating circular arc indicator shown while connecting to a Wi-Fi network."""
+
+    def __init__(self, size: int = 18, parent=None):
+        super().__init__(parent)
+        self._size = int(size)
+        self._angle = 0
+        self._spinning = False
+        self._accent_color = QColor("#38bdf8")
+        self._track_color = QColor(255, 255, 255, 45)
+        self.setFixedSize(self._size, self._size)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setStyleSheet("background: transparent; border: none;")
+
+        self._timer = QTimer(self)
+        self._timer.setInterval(20)
+        self._timer.timeout.connect(self._on_tick)
+
+    def _on_tick(self):
+        self._angle = (self._angle + 10) % 360
+        self.update()
+
+    def start(self):
+        if not self._spinning:
+            self._spinning = True
+            self._timer.start()
+            self.update()
+
+    def stop(self):
+        self._spinning = False
+        if self._timer.isActive():
+            self._timer.stop()
+        self.update()
+
+    def is_spinning(self) -> bool:
+        return self._spinning
+
+    def set_colors(self, accent: str, is_dark: bool = True):
+        self._accent_color = Colors.to_qcolor(accent or "#38bdf8")
+        self._track_color = QColor(255, 255, 255, 45) if is_dark else QColor(0, 0, 0, 32)
+        self.update()
+
+    def hideEvent(self, event):
+        if self._timer.isActive():
+            self._timer.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._spinning and not self._timer.isActive():
+            self._timer.start()
+
+    def closeEvent(self, event):
+        self.stop()
+        super().closeEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pad = 2.2
+        arc_rect = QRectF(pad, pad, self.width() - 2 * pad, self.height() - 2 * pad)
+
+        track_pen = QPen(self._track_color, 2.0)
+        track_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(track_pen)
+        painter.drawEllipse(arc_rect)
+
+        arc_pen = QPen(self._accent_color, 2.2)
+        arc_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(arc_pen)
+        # Qt angles are in 1/16th degrees; negative span rotates clockwise cleanly
+        start_angle = int((90 - self._angle) * 16)
+        span_angle = int(-240 * 16)
+        painter.drawArc(arc_rect, start_angle, span_angle)
+
+
+def _is_open_security(security: str) -> bool:
+    sec = str(security or "").strip().lower()
+    return sec in ("", "--", "none", "open", "açık")
+
+
+class _WifiNetworkRow(VitreCard):
+    """Interactive Wi-Fi network row supporting inline password entry, spinner, and connected feedback."""
+
+    expand_requested = Signal(str)
+    collapse_requested = Signal(str)
+    connect_submitted = Signal(str, str)
+    draft_changed = Signal(str, str)
+
+    def __init__(self, net: Dict[str, Any], theme, parent=None):
+        super().__init__(parent=parent, hoverable=True, variant="default", radius=10.0)
+        self.setObjectName("wifiRowCard")
+        self.theme = theme
+        self.ssid = str(net.get("ssid", ""))
+        self.signal = int(net.get("signal", 50))
+        self.security = str(net.get("security", "WPA2"))
+        self.band = str(net.get("band", "5 GHz"))
+        self.is_open = _is_open_security(self.security)
+        self.is_saved = bool(net.get("saved", False))
+
+        self._expanded = False
+        self._connecting = False
+        self._connected_feedback = False
+        self._error_msg = ""
+        self._pwd_visible = False
+
+        root = VitreLayout.vertical(parent=self, spacing=8, margins=(10, 8, 10, 8))
+
+        # Top header row
+        self.header_widget = QWidget(self)
+        self.header_widget.setStyleSheet("background: transparent; border: none;")
+        rl = VitreLayout.horizontal(parent=self.header_widget, spacing=8, margins=0)
+
+        self.icon = VitreLabel(parent=self.header_widget)
+        self.icon.setStyleSheet("background: transparent; border: none;")
+        self.icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        rl.addWidget(self.icon)
+
+        info_col = VitreLayout.vertical(spacing=2)
+        title_row = VitreLayout.horizontal(spacing=5, margins=0)
+        self.lbl_name = VitreText(self.ssid, parent=self.header_widget)
+        self.lbl_name.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        title_row.addWidget(self.lbl_name)
+
+        self.lock_icon = VitreLabel(parent=self.header_widget)
+        self.lock_icon.setStyleSheet("background: transparent; border: none;")
+        self.lock_icon.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        if self.is_open:
+            self.lock_icon.hide()
+        title_row.addWidget(self.lock_icon)
+        title_row.addStretch(1)
+        info_col.addLayout(title_row)
+
+        self.lbl_sub = VitreText("", parent=self.header_widget)
+        self.lbl_sub.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        info_col.addWidget(self.lbl_sub)
+        rl.addLayout(info_col, 1)
+
+        # Spinning circle animation (shown during connecting)
+        self.spinner = _WifiSpinner(size=18, parent=self.header_widget)
+        self.spinner.hide()
+        rl.addWidget(self.spinner)
+
+        self.lbl_connecting = VitreText(_("Connecting..."), parent=self.header_widget)
+        self.lbl_connecting.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.lbl_connecting.hide()
+        rl.addWidget(self.lbl_connecting)
+
+        # Connected feedback pill (shown after successful connection before moving to top card)
+        self.connected_badge = QWidget(self.header_widget)
+        self.connected_badge.setObjectName("wifiConnectedBadge")
+        self.connected_badge.setStyleSheet("background: transparent; border: none;")
+        cb_lay = VitreLayout.horizontal(parent=self.connected_badge, spacing=4, margins=(6, 2, 6, 2))
+        self.connected_check_icon = VitreLabel(parent=self.connected_badge)
+        self.connected_check_icon.setStyleSheet("background: transparent; border: none;")
+        cb_lay.addWidget(self.connected_check_icon)
+        self.lbl_connected_badge = VitreText(_("Connected"), parent=self.connected_badge)
+        cb_lay.addWidget(self.lbl_connected_badge)
+        self.connected_badge.hide()
+        rl.addWidget(self.connected_badge)
+
+        # Connect action button (collapsed state)
+        self.btn_conn = VitreButton(_("Connect"), parent=self.header_widget, variant="primary", size="sm")
+        self.btn_conn.set_radius(6.0)
+        self.btn_conn.setCursor(Qt.PointingHandCursor)
+        self.btn_conn.clicked.connect(self._on_connect_btn_clicked)
+        rl.addWidget(self.btn_conn)
+
+        root.addWidget(self.header_widget)
+
+        # Expandable inline password panel inside this network card
+        self.password_panel = QWidget(self)
+        self.password_panel.setObjectName("wifiPasswordPanel")
+        self.password_panel.setStyleSheet("QWidget#wifiPasswordPanel { background: transparent; border: none; }")
+        pwd_vbox = VitreLayout.vertical(parent=self.password_panel, spacing=6, margins=(0, 2, 0, 0))
+
+        self.txt_password = VitreInput(
+            placeholder=_("Enter password..."),
+            parent=self.password_panel,
+            theme=theme,
+            clear_button=False,
+        )
+        self.txt_password.setObjectName("wifiPasswordInput")
+        self.txt_password.setFixedHeight(32)
+        self.txt_password.set_radius(7.0)
+        self.txt_password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.txt_password.set_leading_icon("lock", size=14)
+        self._eye_action = self.txt_password.addAction(
+            SvgIconHelper.icon("eye", "#94a3b8", 15),
+            QLineEdit.ActionPosition.TrailingPosition,
+        )
+        self._eye_action.setToolTip(_("Show / Hide Password"))
+        self._eye_action.triggered.connect(self._toggle_password_visibility)
+        self.txt_password.returnPressed.connect(self._on_submit_clicked)
+        self.txt_password.textChanged.connect(self._on_password_text_changed)
+        self.txt_password.installEventFilter(self)
+        pwd_vbox.addWidget(self.txt_password)
+
+        self.lbl_error = VitreText("", parent=self.password_panel, wrap=True)
+        self.lbl_error.setWordWrap(True)
+        self.lbl_error.setStyleSheet("font-size: 11px; font-weight: 500; color: #ef4444; background: transparent; border: none;")
+        self.lbl_error.hide()
+        pwd_vbox.addWidget(self.lbl_error)
+
+        btn_row = VitreLayout.horizontal(spacing=6, margins=0)
+        btn_row.addStretch(1)
+
+        self.btn_cancel = VitreButton(_("Cancel"), parent=self.password_panel, variant="secondary", size="sm")
+        self.btn_cancel.set_radius(6.0)
+        self.btn_cancel.setCursor(Qt.PointingHandCursor)
+        self.btn_cancel.clicked.connect(self._on_cancel_clicked)
+        btn_row.addWidget(self.btn_cancel)
+
+        self.btn_submit = VitreButton(_("Connect"), parent=self.password_panel, variant="primary", size="sm")
+        self.btn_submit.set_radius(6.0)
+        self.btn_submit.setCursor(Qt.PointingHandCursor)
+        self.btn_submit.clicked.connect(self._on_submit_clicked)
+        btn_row.addWidget(self.btn_submit)
+
+        pwd_vbox.addLayout(btn_row)
+        self.password_panel.hide()
+        root.addWidget(self.password_panel)
+
+        self._refresh_visuals()
+
+    def eventFilter(self, obj, event):
+        if obj is self.txt_password and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key_Escape and not self._connecting:
+                self._on_cancel_clicked()
+                return True
+        return super().eventFilter(obj, event)
+
+    def mouseReleaseEvent(self, event):
+        if self._hoverable and self._pressed and event.button() == Qt.LeftButton:
+            pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
+            in_pwd_panel = self.password_panel.isVisible() and self.password_panel.geometry().contains(pos)
+            self._pressed = False
+            self.update()
+            if not in_pwd_panel:
+                self._on_row_clicked()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def _on_row_clicked(self):
+        if self._connecting or self._connected_feedback:
+            return
+        if self.is_open or (self.is_saved and not self._expanded and not self._error_msg):
+            self.connect_submitted.emit(self.ssid, "")
+        elif self._expanded:
+            self.collapse_requested.emit(self.ssid)
+        else:
+            self.expand_requested.emit(self.ssid)
+
+    def _on_connect_btn_clicked(self):
+        if self._connecting or self._connected_feedback:
+            return
+        if self.is_open or (self.is_saved and not self._expanded and not self._error_msg):
+            self.connect_submitted.emit(self.ssid, "")
+        else:
+            self.expand_requested.emit(self.ssid)
+
+    def _on_cancel_clicked(self):
+        if self._connecting:
+            return
+        self.txt_password.clear()
+        self.set_error("")
+        self.collapse_requested.emit(self.ssid)
+
+    def _on_submit_clicked(self):
+        if self._connecting or self._connected_feedback:
+            return
+        pwd = self.txt_password.text()
+        if not self.is_open and not pwd:
+            self.set_error(_("Password cannot be empty."))
+            self.txt_password.setFocus()
+            return
+        self.set_error("")
+        self.connect_submitted.emit(self.ssid, pwd)
+
+    def _on_password_text_changed(self, text: str):
+        if self._error_msg:
+            self.set_error("")
+        self.draft_changed.emit(self.ssid, text)
+
+    def _toggle_password_visibility(self):
+        self._pwd_visible = not self._pwd_visible
+        mode = QLineEdit.EchoMode.Normal if self._pwd_visible else QLineEdit.EchoMode.Password
+        self.txt_password.setEchoMode(mode)
+        pal = getattr(self, "_palette", None) or VitreTheme.current()
+        c_sec = getattr(pal, "text_secondary", "#94a3b8")
+        icon_name = "eye_off" if self._pwd_visible else "eye"
+        self._eye_action.setIcon(SvgIconHelper.icon(icon_name, c_sec, 15))
+
+    def set_expanded(self, expanded: bool, focus_input: bool = True, draft_text: Optional[str] = None):
+        self._expanded = bool(expanded) and not self.is_open
+        if draft_text is not None and self.txt_password.text() != draft_text:
+            self.txt_password.blockSignals(True)
+            self.txt_password.setText(draft_text)
+            self.txt_password.blockSignals(False)
+        self.password_panel.setVisible(self._expanded)
+        self._refresh_visuals()
+        if self._expanded and focus_input:
+            self.txt_password.setFocus()
+
+    def set_connecting(self, connecting: bool):
+        self._connecting = bool(connecting)
+        if connecting:
+            self._connected_feedback = False
+            self.spinner.show()
+            self.spinner.start()
+            self.lbl_connecting.show()
+        else:
+            self.spinner.stop()
+            self.spinner.hide()
+            self.lbl_connecting.hide()
+        self.txt_password.setEnabled(not self._connecting)
+        self.btn_cancel.setEnabled(not self._connecting)
+        self.btn_submit.set_loading(self._connecting)
+        self._refresh_visuals()
+
+    def set_connected_feedback(self, connected: bool):
+        self._connected_feedback = bool(connected)
+        if connected:
+            self._connecting = False
+            self._expanded = False
+            self._error_msg = ""
+            self.spinner.stop()
+            self.spinner.hide()
+            self.lbl_connecting.hide()
+            self.password_panel.hide()
+            self.lbl_error.hide()
+            self.btn_submit.set_loading(False)
+            self.connected_badge.show()
+        else:
+            self.connected_badge.hide()
+        self._refresh_visuals()
+
+    def set_error(self, message: str):
+        self._error_msg = str(message or "")
+        has_err = bool(self._error_msg)
+        self.txt_password.set_error(has_err, self._error_msg)
+        if has_err:
+            self.lbl_error.setText(self._error_msg)
+            self.lbl_error.show()
+        else:
+            self.lbl_error.clear()
+            self.lbl_error.hide()
+        self._refresh_visuals()
+
+    def update_metadata(self, net: Dict[str, Any]):
+        self.signal = int(net.get("signal", self.signal))
+        self.security = str(net.get("security", self.security))
+        self.band = str(net.get("band", self.band))
+        self.is_open = _is_open_security(self.security)
+        self.is_saved = bool(net.get("saved", self.is_saved))
+        self.lock_icon.setVisible(not self.is_open)
+        self._refresh_visuals()
+
+    def apply_palette(self, palette: VitrePalette):
+        super().apply_palette(palette)
+        if hasattr(self, "lbl_name"):
+            self._refresh_visuals()
+
+    def retranslate_ui(self):
+        self.btn_conn.setText(_("Connect"))
+        self.btn_submit.setText(_("Connect"))
+        self.btn_cancel.setText(_("Cancel"))
+        self.lbl_connecting.setText(_("Connecting..."))
+        self.lbl_connected_badge.setText(_("Connected"))
+        self.txt_password.setPlaceholderText(_("Enter password..."))
+        self._eye_action.setToolTip(_("Show / Hide Password"))
+        self._refresh_visuals()
+
+    def _refresh_visuals(self):
+        pal = getattr(self, "_palette", None) or VitreTheme.current()
+        is_dark = getattr(pal, "is_dark", True)
+        c_text = getattr(pal, "text_primary", getattr(pal, "text_main", "#ffffff"))
+        c_sec = getattr(pal, "text_secondary", "#94a3b8")
+        c_acc = getattr(pal, "accent_primary", getattr(pal, "accent", "#38bdf8"))
+        c_succ = getattr(pal, "success", "#10b981")
+        c_err = getattr(pal, "danger", "#ef4444")
+
+        sec_disp = _("Open") if self.is_open else self.security
+        self.lbl_name.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
+
+        self.spinner.set_colors(c_acc, is_dark=is_dark)
+        self.lbl_connecting.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_acc}; background: transparent; border: none;")
+        self.connected_check_icon.setPixmap(SvgIconHelper.pixmap("check_circle", c_succ, 14, fixed=True))
+        self.lbl_connected_badge.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {c_succ}; background: transparent; border: none;")
+        self.lock_icon.setPixmap(SvgIconHelper.pixmap("lock", c_sec, 11, fixed=True))
+        eye_name = "eye_off" if self._pwd_visible else "eye"
+        self._eye_action.setIcon(SvgIconHelper.icon(eye_name, c_sec, 15))
+
+        if self._connected_feedback:
+            self.set_variant("success")
+            self.icon.setPixmap(SvgIconHelper.pixmap("check_circle", c_succ, 18, fixed=True))
+            self.lbl_sub.setText(_("Connected"))
+            self.lbl_sub.setStyleSheet(f"font-size: 10.5px; font-weight: 600; color: {c_succ}; background: transparent; border: none;")
+            self.btn_conn.hide()
+            self.connected_badge.show()
+        elif self._connecting:
+            self.set_variant("accent")
+            self.icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 16, fixed=True))
+            self.lbl_sub.setText(_("Connecting..."))
+            self.lbl_sub.setStyleSheet(f"font-size: 10.5px; font-weight: 600; color: {c_acc}; background: transparent; border: none;")
+            self.btn_conn.hide()
+            self.connected_badge.hide()
+        elif self._error_msg:
+            self.set_variant("danger")
+            self.icon.setPixmap(SvgIconHelper.pixmap("wifi", c_err, 16, fixed=True))
+            self.lbl_sub.setText(f"{sec_disp} • %{self.signal} • {self.band}")
+            self.lbl_sub.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
+            self.btn_conn.setVisible(not self._expanded)
+            self.connected_badge.hide()
+        elif self._expanded:
+            self.set_variant("accent")
+            self.icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 16, fixed=True))
+            self.lbl_sub.setText(f"{sec_disp} • %{self.signal} • {self.band}")
+            self.lbl_sub.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
+            self.btn_conn.hide()
+            self.connected_badge.hide()
+        else:
+            self.set_variant("default")
+            self.icon.setPixmap(SvgIconHelper.pixmap("wifi", c_text, 16, fixed=True))
+            self.lbl_sub.setText(f"{sec_disp} • %{self.signal} • {self.band}")
+            self.lbl_sub.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
+            self.btn_conn.show()
+            self.connected_badge.hide()
+
+
 class WifiSubPage(QuickSettingsSubPage):
+    _connect_finished = Signal(str, bool, str)
+    _scan_finished = Signal()
+
     def __init__(self, bridge, theme, flyout):
         super().__init__(_("Wi-Fi"), theme, flyout, has_refresh=True)
         self.bridge = bridge
         self.flyout = flyout
         self._wifi_enabled = True
+
+        self._expanded_ssid: Optional[str] = None
+        self._password_draft: str = ""
+        self._connecting_ssid: Optional[str] = None
+        self._just_connected_ssid: Optional[str] = None
+        self._connect_error: str = ""
+        self._network_rows: Dict[str, _WifiNetworkRow] = {}
+        self._last_wifi_sig = None
+
+        self._connected_transition_timer = QTimer(self)
+        self._connected_transition_timer.setSingleShot(True)
+        self._connected_transition_timer.timeout.connect(self._on_connected_transition_done)
+
+        self._connect_finished.connect(self._on_connect_finished)
+        self._scan_finished.connect(self.refresh_data)
 
         self.toggle.toggled.connect(self._on_toggle)
         if self.btn_refresh:
@@ -911,58 +1360,32 @@ class WifiSubPage(QuickSettingsSubPage):
         self.on_layout = VitreLayout.vertical(parent=self.on_widget, spacing=10, margins=0)
 
         # Connected Wi-Fi network card
-        self.connected_card = VitreCard(parent=self.on_widget)
+        self.connected_card = VitreCard(parent=self.on_widget, variant="success", radius=10.0)
         self.connected_card.setObjectName("activeNetCard")
-        self.connected_card.setStyleSheet(f"""
-            QFrame#activeNetCard {{
-                background: rgba(255, 255, 255, 0.07);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 10px;
-                padding: 10px;
-            }}
-            QLabel {{
-                background: transparent;
-                border: none;
-            }}
-        """)
         c_layout = VitreLayout.vertical(parent=self.connected_card, spacing=6, margins=(10, 8, 10, 8))
 
-        c_header = VitreText(_("CONNECTED NETWORK"), parent=self.connected_card)
-        c_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
-        c_layout.addWidget(c_header)
+        self.c_header = VitreText(_("CONNECTED NETWORK"), parent=self.connected_card)
+        self.c_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: #10b981; letter-spacing: 0.5px; background: transparent; border: none;")
+        c_layout.addWidget(self.c_header)
 
         c_row = VitreLayout.horizontal(spacing=8)
         self.active_icon = VitreLabel(parent=self.connected_card)
         self.active_icon.setStyleSheet("background: transparent; border: none;")
-        self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 20, fixed=True))
+        self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", "#10b981", 20, fixed=True))
         c_row.addWidget(self.active_icon)
 
         text_box = VitreLayout.vertical(spacing=2)
         self.active_ssid_lbl = VitreText("", parent=self.connected_card)
         self.active_ssid_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
         self.active_sub_lbl = VitreText("", parent=self.connected_card)
-        self.active_sub_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+        self.active_sub_lbl.setStyleSheet(f"font-size: 11px; color: #10b981; font-weight: 600; background: transparent; border: none;")
         text_box.addWidget(self.active_ssid_lbl)
         text_box.addWidget(self.active_sub_lbl)
         c_row.addLayout(text_box, 1)
 
-        self.btn_disconnect = VitreButton(_("Disconnect"), parent=self.connected_card, variant="ghost")
+        self.btn_disconnect = VitreButton(_("Disconnect"), parent=self.connected_card, variant="danger", size="sm")
+        self.btn_disconnect.set_radius(6.0)
         self.btn_disconnect.setCursor(Qt.PointingHandCursor)
-        self.btn_disconnect.setStyleSheet(f"""
-            QPushButton {{
-                background: rgba(255, 255, 255, 0.08);
-                color: {c_text};
-                border: 1px solid rgba(255, 255, 255, 0.15);
-                border-radius: 6px;
-                padding: 4px 10px;
-                font-size: 11.5px;
-            }}
-            QPushButton:hover {{
-                background: rgba(239, 68, 68, 0.20);
-                border-color: rgba(239, 68, 68, 0.40);
-                color: #ef4444;
-            }}
-        """)
         self.btn_disconnect.clicked.connect(self._on_disconnect)
         c_row.addWidget(self.btn_disconnect)
 
@@ -984,20 +1407,9 @@ class WifiSubPage(QuickSettingsSubPage):
         self.content_layout.addStretch(1)
 
         # 3. Ethernet Connection Card (Positioned at the very bottom, compact spacing)
-        self.ethernet_card = VitreCard(parent=self)
+        self.ethernet_card = VitreCard(parent=self, radius=10.0)
         self.ethernet_card.setObjectName("ethernetCard")
         self.ethernet_card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        self.ethernet_card.setStyleSheet(f"""
-            QFrame#ethernetCard {{
-                background: rgba(255, 255, 255, 0.07);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 10px;
-            }}
-            QLabel {{
-                background: transparent;
-                border: none;
-            }}
-        """)
         eth_vbox = VitreLayout.vertical(parent=self.ethernet_card, spacing=2, margins=(10, 8, 10, 8))  # Metin ile ethernet bilgisi arasındaki boşluk minimuma indirildi
 
         self.eth_header = VitreText(_("WIRED CONNECTION (ETHERNET)"), parent=self.ethernet_card)
@@ -1027,12 +1439,32 @@ class WifiSubPage(QuickSettingsSubPage):
         eth_vbox.addLayout(eth_row)
         self.content_layout.addWidget(self.ethernet_card, 0)
 
+    def _active_wifi_info(self, network_service) -> tuple:
+        wifi_conn = bool(getattr(network_service, "wifi_connected", False)) or (
+            network_service.connection_type == "wifi" and bool(network_service.is_connected)
+        )
+        wifi_ssid = getattr(network_service, "wifi_ssid", "") or (
+            network_service.ssid if network_service.connection_type == "wifi" else ""
+        )
+        if wifi_ssid in ("Kapalı", "Bağlı Değil", "Bağlantı Yok", "Uçak Modu"):
+            wifi_ssid = ""
+        return wifi_conn and bool(wifi_ssid), wifi_ssid
+
+    def _clear_transient_state(self):
+        if self._connected_transition_timer.isActive():
+            self._connected_transition_timer.stop()
+        self._expanded_ssid = None
+        self._password_draft = ""
+        self._just_connected_ssid = None
+        self._connect_error = ""
+
     def refresh_data(self):
         from src.vitre_shell.services.network import network_service
-        c_text = getattr(self.theme, "text", "#ffffff")
-        c_sec = getattr(self.theme, "text_secondary", "#94a3b8")
-        c_acc = getattr(self.theme, "accent", "#38bdf8")
-        c_acc_hover = getattr(self.theme, "accent_start", c_acc)
+        pal = getattr(self, "_palette", None) or VitreTheme.current()
+        c_text = getattr(pal, "text_primary", getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff")))
+        c_sec = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
+        c_acc = getattr(pal, "accent_primary", getattr(self.theme, "accent", "#38bdf8"))
+        c_succ = getattr(pal, "success", "#10b981")
 
         # 1. Update Ethernet Card
         if network_service.has_ethernet_hw or network_service.ethernet_device:
@@ -1074,6 +1506,8 @@ class WifiSubPage(QuickSettingsSubPage):
         self.toggle.blockSignals(False)
 
         if not self._wifi_enabled:
+            self._clear_transient_state()
+            self._connecting_ssid = None
             self.off_widget.show()
             self.on_widget.hide()
             return
@@ -1081,17 +1515,46 @@ class WifiSubPage(QuickSettingsSubPage):
         self.off_widget.hide()
         self.on_widget.show()
 
-        # 3. Connected Wi-Fi Card
-        if network_service.connection_type == "wifi" and network_service.is_connected and network_service.ssid and network_service.ssid not in ("Kapalı", "Bağlı Değil", "Uçak Modu"):
+        wifi_conn, wifi_ssid = self._active_wifi_info(network_service)
+
+        # 3. Connected Wi-Fi Card (stay hidden during brief "Connected" row transition for the newly connected SSID)
+        show_top_connected = wifi_conn and (wifi_ssid != self._just_connected_ssid)
+        if show_top_connected:
             self.connected_card.show()
-            self.active_ssid_lbl.setText(network_service.ssid)
+            self.active_ssid_lbl.setText(wifi_ssid)
             self.active_sub_lbl.setText(f"{_('Connected')} • %{network_service.signal_strength}")
-            self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 20, fixed=True))
+            self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_succ, 20, fixed=True))
             self.btn_disconnect.show()
         else:
             self.connected_card.hide()
 
-        nets = list(network_service.available_networks or [])
+        # 4. Available networks list (preserve active inline password / spinner / connected feedback!)
+        raw_nets = list(network_service.available_networks or [])
+        visible_nets: List[Dict[str, Any]] = []
+        for net in raw_nets:
+            ssid = net.get("ssid", "")
+            if not ssid:
+                continue
+            if show_top_connected and ssid == wifi_ssid:
+                continue
+            visible_nets.append(net)
+
+        visible_ssids = [n.get("ssid", "") for n in visible_nets]
+        existing_ssids = list(self._network_rows.keys())
+
+        if visible_nets and visible_ssids == existing_ssids and len(existing_ssids) == self.nets_list_layout.count():
+            # Update existing rows in-place so password input focus and spinner animation are never interrupted
+            for net in visible_nets:
+                ssid = net.get("ssid", "")
+                row = self._network_rows.get(ssid)
+                if row is None:
+                    continue
+                row.update_metadata(net)
+                self._apply_row_state(row, focus_input=False)
+            return
+
+        # Rebuild list while preserving transient interaction state
+        self._network_rows.clear()
         while self.nets_list_layout.count():
             item = self.nets_list_layout.takeAt(0)
             if item.widget():
@@ -1101,72 +1564,73 @@ class WifiSubPage(QuickSettingsSubPage):
             empty_hw = VitreText(_("No Wi-Fi adapter detected."), align=Qt.AlignCenter, parent=self.nets_list_widget)
             empty_hw.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 6px 4px; background: transparent; border: none;")
             self.nets_list_layout.addWidget(empty_hw)
-        elif not nets:
+        elif not visible_nets:
             empty_nets = VitreText(_("No available Wi-Fi networks found."), align=Qt.AlignCenter, parent=self.nets_list_widget)
             empty_nets.setStyleSheet(f"color: {c_sec}; font-size: 11.5px; padding: 6px 4px; background: transparent; border: none;")
             self.nets_list_layout.addWidget(empty_nets)
 
-        for net in nets:
+        for net in visible_nets:
             ssid = net.get("ssid", "")
-            if not ssid or (network_service.is_connected and ssid == network_service.ssid):
-                continue
-            signal = net.get("signal", 50)
-            sec = net.get("security", "WPA2")
-            band = net.get("band", "5 GHz")
+            row_card = _WifiNetworkRow(net, self.theme, parent=self.nets_list_widget)
+            row_card.expand_requested.connect(self._on_row_expand)
+            row_card.collapse_requested.connect(self._on_row_collapse)
+            row_card.connect_submitted.connect(self._on_connect)
+            row_card.draft_changed.connect(self._on_draft_changed)
 
-            row_card = VitreCard(parent=self.nets_list_widget)
-            row_card.setObjectName("wifiRowCard")
-            row_card.setStyleSheet("""
-                QFrame#wifiRowCard {
-                    background: rgba(255, 255, 255, 0.04);
-                    border: 1px solid rgba(255, 255, 255, 0.08);
-                    border-radius: 8px;
-                }
-                QFrame#wifiRowCard:hover {
-                    background: rgba(255, 255, 255, 0.08);
-                    border: 1px solid rgba(255, 255, 255, 0.15);
-                }
-                QLabel {
-                    background: transparent;
-                    border: none;
-                }
-            """)
-            rl = VitreLayout.horizontal(parent=row_card, spacing=8, margins=(10, 8, 10, 8))
-
-            icon = VitreLabel(parent=row_card)
-            icon.setStyleSheet("background: transparent; border: none;")
-            icon.setPixmap(SvgIconHelper.pixmap("wifi", c_text, 16, fixed=True))
-            rl.addWidget(icon)
-
-            info_col = VitreLayout.vertical(spacing=2)
-            lbl_name = VitreText(ssid, parent=row_card)
-            lbl_name.setStyleSheet(f"font-size: 12.5px; font-weight: 600; color: {c_text}; background: transparent; border: none;")
-            lbl_sub = VitreText(f"{sec} • %{signal} • {band}", parent=row_card)
-            lbl_sub.setStyleSheet(f"font-size: 10.5px; color: {c_sec}; background: transparent; border: none;")
-            info_col.addWidget(lbl_name)
-            info_col.addWidget(lbl_sub)
-            rl.addLayout(info_col, 1)
-
-            btn_conn = VitreButton(_("Connect"), parent=row_card, variant="ghost")
-            btn_conn.setCursor(Qt.PointingHandCursor)
-            btn_conn.setStyleSheet(f"""
-                QPushButton {{
-                    background: {c_acc};
-                    color: #ffffff;
-                    border: none;
-                    border-radius: 6px;
-                    padding: 4px 10px;
-                    font-size: 11px;
-                    font-weight: 600;
-                }}
-                QPushButton:hover {{
-                    background: {c_acc_hover};
-                }}
-            """)
-            btn_conn.clicked.connect(lambda checked=False, s=ssid: self._on_connect(s))
-            rl.addWidget(btn_conn)
-
+            self._apply_row_state(row_card, focus_input=(self._expanded_ssid == ssid))
+            self._network_rows[ssid] = row_card
             self.nets_list_layout.addWidget(row_card)
+
+    def _apply_row_state(self, row: _WifiNetworkRow, focus_input: bool = False):
+        ssid = row.ssid
+        if self._just_connected_ssid == ssid:
+            row.set_connected_feedback(True)
+        elif self._connecting_ssid == ssid:
+            row.set_connected_feedback(False)
+            if self._expanded_ssid == ssid:
+                row.set_expanded(True, focus_input=False, draft_text=self._password_draft)
+            else:
+                row.set_expanded(False, focus_input=False)
+            row.set_connecting(True)
+        elif self._expanded_ssid == ssid:
+            row.set_connected_feedback(False)
+            row.set_connecting(False)
+            row.set_expanded(True, focus_input=focus_input, draft_text=self._password_draft)
+            row.set_error(self._connect_error)
+        else:
+            row.set_connected_feedback(False)
+            row.set_connecting(False)
+            row.set_expanded(False, focus_input=False)
+            row.set_error("")
+
+    def _on_row_expand(self, ssid: str):
+        if self._connecting_ssid is not None:
+            return
+        if self._expanded_ssid != ssid:
+            self._password_draft = ""
+            self._connect_error = ""
+        self._expanded_ssid = ssid
+        for row_ssid, row in self._network_rows.items():
+            self._apply_row_state(row, focus_input=(row_ssid == ssid))
+        target_row = self._network_rows.get(ssid)
+        if target_row is not None and hasattr(self, "scroll"):
+            QTimer.singleShot(0, lambda r=target_row: self.scroll.ensureWidgetVisible(r, 8, 12))
+
+    def _on_row_collapse(self, ssid: str):
+        if self._connecting_ssid is not None:
+            return
+        if self._expanded_ssid == ssid:
+            self._expanded_ssid = None
+            self._password_draft = ""
+            self._connect_error = ""
+        row = self._network_rows.get(ssid)
+        if row is not None:
+            self._apply_row_state(row, focus_input=False)
+
+    def _on_draft_changed(self, ssid: str, text: str):
+        if self._expanded_ssid == ssid:
+            self._password_draft = text
+            self._connect_error = ""
 
     def _on_eth_toggle(self, checked):
         from src.vitre_shell.services.network import network_service
@@ -1176,6 +1640,9 @@ class WifiSubPage(QuickSettingsSubPage):
     def _on_toggle(self, checked):
         from src.vitre_shell.services.network import network_service
         self._wifi_enabled = bool(checked)
+        if not self._wifi_enabled:
+            self._clear_transient_state()
+            self._connecting_ssid = None
         self.bridge.toggle_wifi(self._wifi_enabled)
         sub = _("Connecting...") if self._wifi_enabled else _("Off")
         if hasattr(self.flyout, "tile_wifi"):
@@ -1185,33 +1652,117 @@ class WifiSubPage(QuickSettingsSubPage):
     def _on_refresh(self):
         from src.vitre_shell.services.network import network_service
         if hasattr(network_service, "scan_wifi_async"):
-            network_service.scan_wifi_async(on_done=lambda _res: QTimer.singleShot(0, self.refresh_data))
+            network_service.scan_wifi_async(on_done=lambda _res: self._scan_finished.emit())
         else:
             network_service.scan_wifi()
             self.refresh_data()
 
-    def _on_connect(self, ssid):
+    def _on_connect(self, ssid: str, password: str = ""):
         from src.vitre_shell.services.network import network_service
-        network_service.connect_wifi(ssid)
+        if self._connecting_ssid is not None:
+            return
+        if self._connected_transition_timer.isActive():
+            self._connected_transition_timer.stop()
+        self._just_connected_ssid = None
+        self._connect_error = ""
+        self._connecting_ssid = ssid
+        if password:
+            self._password_draft = password
+
+        for row_ssid, row in self._network_rows.items():
+            self._apply_row_state(row, focus_input=False)
+
+        if hasattr(self.flyout, "tile_wifi"):
+            self.flyout.tile_wifi.set_active(True, _("Connecting..."))
+
+        if hasattr(network_service, "connect_wifi_async"):
+            network_service.connect_wifi_async(
+                ssid,
+                password,
+                on_done=lambda ok, err, s=ssid: self._connect_finished.emit(s, bool(ok), str(err or "")),
+            )
+        else:
+            ok = bool(network_service.connect_wifi(ssid, password))
+            err = "" if ok else getattr(network_service, "last_connect_error", "") or _("Connection failed")
+            self._on_connect_finished(ssid, ok, err)
+
+    def _on_connect_finished(self, ssid: str, ok: bool, err: str):
+        from src.vitre_shell.services.network import network_service
+        self._connecting_ssid = None
+        if ok:
+            self._expanded_ssid = None
+            self._password_draft = ""
+            self._connect_error = ""
+            self._just_connected_ssid = ssid
+            if hasattr(self.flyout, "tile_wifi"):
+                self.flyout.tile_wifi.set_active(True, ssid)
+            self.refresh_data()
+            self._connected_transition_timer.start(1100)
+        else:
+            err_msg = err or getattr(network_service, "last_connect_error", "") or _("Connection failed")
+            row = self._network_rows.get(ssid)
+            if row is not None and not row.is_open:
+                self._expanded_ssid = ssid
+            self._connect_error = err_msg
+            if hasattr(self.flyout, "tile_wifi"):
+                wifi_conn, wifi_ssid = self._active_wifi_info(network_service)
+                self.flyout.tile_wifi.set_active(
+                    self._wifi_enabled,
+                    wifi_ssid if wifi_conn else _("Disconnected"),
+                )
+            self.refresh_data()
+            target_row = self._network_rows.get(ssid)
+            if target_row is not None and not target_row.is_open:
+                target_row.txt_password.setFocus()
+                target_row.txt_password.selectAll()
+
+    def _on_connected_transition_done(self):
+        self._just_connected_ssid = None
         self.refresh_data()
 
     def _on_disconnect(self):
         from src.vitre_shell.services.network import network_service
+        self._clear_transient_state()
         network_service.disconnect_wifi()
         self.refresh_data()
 
+    def reset_transient_state(self):
+        """Collapses open password entries when leaving the Wi-Fi page (if not actively connecting)."""
+        if self._connecting_ssid is None:
+            self._clear_transient_state()
+            for row in self._network_rows.values():
+                self._apply_row_state(row, focus_input=False)
+
     def set_state(self, wifi_on: bool, ssid: str):
-        self._wifi_enabled = wifi_on
+        from src.vitre_shell.services.network import network_service
+        prev_sig = getattr(self, "_last_wifi_sig", None)
+        new_sig = (
+            bool(wifi_on),
+            str(ssid or ""),
+            len(network_service.available_networks or []),
+            bool(network_service.ethernet_enabled),
+            bool(network_service.ethernet_connected),
+        )
+        self._wifi_enabled = bool(wifi_on)
         self.toggle.blockSignals(True)
-        self.toggle.setChecked(wifi_on, animate=False)
+        self.toggle.setChecked(self._wifi_enabled, animate=False)
         self.toggle.blockSignals(False)
-        self.refresh_data()
+        if prev_sig != new_sig or not self._network_rows:
+            self._last_wifi_sig = new_sig
+            self.refresh_data()
 
     def apply_palette(self, pal: VitrePalette):
         super().apply_palette(pal)
         c_text = getattr(pal, "text_primary", getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff")))
         c_sec = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
-        c_acc = getattr(pal, "accent_primary", getattr(self.theme, "accent", "#38bdf8"))
+        c_acc = getattr(pal, "accent_primary", getattr(pal, "accent", getattr(self.theme, "accent", "#38bdf8")))
+        c_succ = getattr(pal, "success", "#10b981")
+        if hasattr(self, "c_header") and self.c_header:
+            self.c_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_succ}; letter-spacing: 0.5px; background: transparent; border: none;")
+        if hasattr(self, "connected_card") and hasattr(self.connected_card, "apply_palette"):
+            self.connected_card.apply_palette(pal)
+        if hasattr(self, "ethernet_card") and hasattr(self.ethernet_card, "apply_palette"):
+            self.ethernet_card.apply_palette(pal)
         if hasattr(self, "eth_header") and self.eth_header:
             self.eth_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_acc}; letter-spacing: 0.5px; background: transparent; border: none;")
         if hasattr(self, "eth_title_lbl") and self.eth_title_lbl:
@@ -1225,17 +1776,22 @@ class WifiSubPage(QuickSettingsSubPage):
         if hasattr(self, "off_desc") and self.off_desc:
             self.off_desc.setStyleSheet(f"font-size: 12px; color: {c_sec}; background: transparent; border: none;")
         if hasattr(self, "active_icon") and self.active_icon:
-            self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_acc, 20, fixed=True))
+            self.active_icon.setPixmap(SvgIconHelper.pixmap("wifi", c_succ, 20, fixed=True))
         if hasattr(self, "active_ssid_lbl") and self.active_ssid_lbl:
             self.active_ssid_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {c_text}; background: transparent; border: none;")
         if hasattr(self, "active_sub_lbl") and self.active_sub_lbl:
-            self.active_sub_lbl.setStyleSheet(f"font-size: 11px; color: {c_sec}; background: transparent; border: none;")
+            self.active_sub_lbl.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {c_succ}; background: transparent; border: none;")
         if hasattr(self, "avail_header") and self.avail_header:
             self.avail_header.setStyleSheet(f"font-size: 10.5px; font-weight: 700; color: {c_sec}; letter-spacing: 0.5px; margin-top: 6px; background: transparent; border: none;")
+        for row in self._network_rows.values():
+            if hasattr(row, "apply_palette"):
+                row.apply_palette(pal)
         self.refresh_data()
 
     def retranslate_ui(self):
         self.lbl_title.setText(_("Wi-Fi"))
+        if hasattr(self, "c_header") and self.c_header:
+            self.c_header.setText(_("CONNECTED NETWORK"))
         if hasattr(self, "eth_header") and self.eth_header:
             self.eth_header.setText(_("WIRED CONNECTION (ETHERNET)"))
         self.btn_back.setToolTip(_("Back"))
@@ -1245,6 +1801,9 @@ class WifiSubPage(QuickSettingsSubPage):
         self.off_desc.setText(_("Search for wireless networks and connect automatically"))
         self.avail_header.setText(_("AVAILABLE NETWORKS"))
         self.btn_disconnect.setText(_("Disconnect"))
+        for row in self._network_rows.values():
+            row.retranslate_ui()
+        self.refresh_data()
 
 
 class BluetoothSubPage(QuickSettingsSubPage):
@@ -1999,13 +2558,15 @@ class MirrorSubPage(QuickSettingsSubPage):
                     btn.setText(_("Connected"))
                     btn.setStyleSheet("background: #10b981; color: #ffffff; border-radius: 5px; padding: 3px 8px; font-size: 10.5px;")
                     try:
-                        from src.vitre_shell.core.event_bus import bus
-                        bus.emit("notification_popup", {
-                            "summary": _("Screen Mirroring"),
-                            "body": f"{n} " + _("connected to stream."),
-                            "icon": "screen_mirror",
-                            "timeout_ms": 3000
-                        })
+                        from src.vitre_shell.services.notifications import notification_service
+                        notification_service.notify(
+                            app_name="ArtanOS",
+                            summary=_("Screen Mirroring"),
+                            body=f"{n} " + _("connected to stream."),
+                            icon="screen_mirror",
+                            timeout_ms=3000,
+                            is_setting_change=False,
+                        )
                     except Exception:
                         pass
                 else:
@@ -2338,7 +2899,7 @@ class QuickSettingsFlyout(VitreSurface):
             self.stack.setCurrentWidget(self.subpage_wifi)
             from src.vitre_shell.services.network import network_service
             if hasattr(network_service, "scan_wifi_async"):
-                network_service.scan_wifi_async(on_done=lambda _res: QTimer.singleShot(0, self.subpage_wifi.refresh_data))
+                network_service.scan_wifi_async(on_done=lambda _res: self.subpage_wifi._scan_finished.emit())
         elif name in ("bt", "bluetooth"):
             self.subpage_bt.refresh_data()
             self.stack.setCurrentWidget(self.subpage_bt)
@@ -2355,6 +2916,8 @@ class QuickSettingsFlyout(VitreSurface):
             self.go_back()
 
     def go_back(self):
+        if hasattr(self, "subpage_wifi") and hasattr(self.subpage_wifi, "reset_transient_state"):
+            self.subpage_wifi.reset_transient_state()
         self.current_subpage = "main"
         self.stack.setCurrentIndex(0)
         self._ensure_bottom_anchored()
@@ -2686,6 +3249,8 @@ class QuickSettingsFlyout(VitreSurface):
         conn_type = net.get("type", "disconnected")
         connected = net.get("connected", False)
         ssid = net.get("ssid", "")
+        wifi_connected = bool(net.get("wifi_connected", False)) or (connected and conn_type == "wifi")
+        wifi_ssid = net.get("wifi_ssid", "") or (ssid if conn_type == "wifi" else "")
         has_wifi_hw = net.get("has_wifi_hw", False)
         hotspot_on = net.get("hotspot_enabled", False)
         hotspot_ssid = net.get("hotspot_ssid", "Artan-Hotspot")
@@ -2716,7 +3281,7 @@ class QuickSettingsFlyout(VitreSurface):
         is_dark = (theme_mode == "dark")
 
         sig = (
-            wifi_on, conn_type, connected, ssid, bt_on, len(bt_devices),
+            wifi_on, conn_type, connected, ssid, wifi_connected, wifi_ssid, bt_on, len(bt_devices),
             vol, muted, bright, night_on, hotspot_on, hotspot_ssid,
             airplane_on, mirror_on, power_saver_on, is_dark,
         )
@@ -2728,9 +3293,12 @@ class QuickSettingsFlyout(VitreSurface):
         self.tile_wifi.set_icon("wifi" if wifi_on else "wifi_off")
         self.tile_wifi.title_lbl.setText(_("Wi-Fi"))
         if wifi_on:
-            if connected and conn_type == "wifi" and ssid not in ("Kapalı", "Bağlı Değil", "Uçak Modu"):
-                sub = ssid
-            elif connected and conn_type == "wifi":
+            connecting_ssid = getattr(getattr(self, "subpage_wifi", None), "_connecting_ssid", None)
+            if connecting_ssid:
+                sub = _("Connecting...")
+            elif wifi_connected and wifi_ssid and wifi_ssid not in ("Kapalı", "Bağlı Değil", "Bağlantı Yok", "Uçak Modu"):
+                sub = wifi_ssid
+            elif wifi_connected:
                 sub = _("Connected")
             else:
                 sub = _("Disconnected")
@@ -2789,7 +3357,7 @@ class QuickSettingsFlyout(VitreSurface):
         self.bright_slider.blockSignals(False)
 
         if hasattr(self, "subpage_wifi"):
-            self.subpage_wifi.set_state(wifi_on, ssid)
+            self.subpage_wifi.set_state(wifi_on, wifi_ssid or ssid)
         if hasattr(self, "subpage_bt"):
             self.subpage_bt.set_state(bt_on)
         if hasattr(self, "subpage_hotspot"):

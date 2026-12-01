@@ -54,10 +54,10 @@ class MailTrayService(QObject):
                 self.storage = None
                 self._available = False
 
-        # Wire bus listener for opening mail or triggering manual check
+        # The shell window owns mail_notification_open (it knows how to launch
+        # vitre-mail with a --open-mail deep-link); only wire the manual check.
         try:
             from src.vitre_shell.core.event_bus import bus
-            bus.on("mail_notification_open", self._on_bus_open_mail)
             bus.on("check_mail_requested", lambda *a: self.check_new_mail())
         except Exception:
             pass
@@ -162,14 +162,11 @@ class MailTrayService(QObject):
                 body=body,
                 icon="mail",
                 timeout_ms=10000,
-                urgency=1
+                urgency=1,
+                mail_id=mail.id
             )
-            # Emit desktop sound
-            try:
-                from src.vitre_shell.services.audio import audio_service
-                audio_service.play_sound("notification")
-            except Exception:
-                pass
+            # The shell bridge already plays the notification sound when the
+            # popup event is delivered; playing it here caused a double beep.
         except Exception:
             pass
 

@@ -49,11 +49,7 @@ def get_relative_time_diff(offset_hours: float) -> str:
 
 
 def format_clock_date(dt: Optional[datetime] = None) -> str:
-    """Returns localized formatted date (e.g. 'Cumartesi, 24 Ekim 2026')."""
+    """Returns date in dd/mm/YYYY system format (e.g. '01/12/2026')."""
     if dt is None:
         dt = datetime.now()
-    try:
-        from src.vitre_locales import format_localized_date
-        return format_localized_date(dt, fmt="%A, %d %B %Y")
-    except Exception:
-        return dt.strftime("%A, %d %B %Y")
+    return dt.strftime("%d/%m/%Y")

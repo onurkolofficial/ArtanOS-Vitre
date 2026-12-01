@@ -29,7 +29,7 @@ class VitreDriversApp(VitreApplication):
             app_id="vitre-drivers",
             app_title=_("Driver Manager"),
             icon="driver",
-            version="1.0.0",
+            version="1.0.0.202612",
             single_instance=True,
             parent=parent,
         )

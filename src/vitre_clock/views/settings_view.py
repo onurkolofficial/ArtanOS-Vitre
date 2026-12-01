@@ -33,7 +33,7 @@ class ClockSettingsView(QWidget):
     clock_view_mode_changed = Signal(str) # "both", "analog", "digital"
 
     APP_ID = "vitre-clock"
-    APP_VERSION = "1.0.0.202611"
+    APP_VERSION = "1.0.0.202612"
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)

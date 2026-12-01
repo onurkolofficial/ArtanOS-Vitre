@@ -96,6 +96,9 @@ python3-pyside6.qtwidgets
 python3-pyside6.qtsvg
 python3-pyside6.qtopengl
 python3-pyside6.qtmultimedia
+python3-dbus
+python3-gi
+libnotify-bin
 
 # Fonts & Theming
 fonts-inter

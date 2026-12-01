@@ -36,6 +36,7 @@ from src.vitre_camera.core.constants import (
 from src.vitre_camera.layouts import (
     CameraTopBar, CameraControlsBar, ShutterButton, CameraViewfinder
 )
+from src.vitre_camera.layouts.viewfinder import HAS_VIDEO_SINK, VideoCanvasWidget
 from src.vitre_camera.dialogs import CameraSettingsDialog
 from src.vitre_ui import VitreWindow, VitreButton, VitreCard, VitreText
 
@@ -80,6 +81,40 @@ class TestCameraArchitecture(unittest.TestCase):
         view.controls_bar._set_mode(MODE_PHOTO)
         self.assertEqual(view.config.mode, MODE_PHOTO)
         self.assertTrue(view.controls_bar.btn_mode_photo.isChecked())
+
+        # The timer button must use the bundled SVG icon; emoji glyphs are
+        # missing from some system fonts and render as an empty "[]" box.
+        timer_btn = view.top_bar.btn_timer
+        self.assertNotIn("⏱", timer_btn.text())
+        self.assertFalse(timer_btn.icon().isNull())
+
+    def test_viewfinder_prefers_sink_canvas(self):
+        """The wayland-safe QVideoSink surface must be used when available."""
+        if not HAS_VIDEO_SINK:
+            self.skipTest("QVideoSink is not available")
+        view = CameraMainView()
+        self.assertIsInstance(view.viewfinder.video_widget, VideoCanvasWidget)
+        self.assertIs(view.viewfinder.video_sink, view.viewfinder.video_widget.sink)
+
+    def test_viewfinder_status_transitions(self):
+        view = CameraMainView()
+        vf = view.viewfinder
+
+        vf._on_camera_status_changed(False)
+        self.assertTrue(vf.video_widget.isHidden())
+        self.assertFalse(vf.simulated_widget.isHidden())
+
+        vf._on_camera_status_changed(True)
+        self.assertFalse(vf.video_widget.isHidden())
+        self.assertTrue(vf.simulated_widget.isHidden())
+
+    def test_camera_error_falls_back_to_simulation(self):
+        view = CameraMainView()
+        vf = view.viewfinder
+
+        vf._on_camera_error("test camera failure")
+        self.assertTrue(vf.video_widget.isHidden())
+        self.assertFalse(vf.simulated_widget.isHidden())
 
     def test_window_and_app(self):
         win = VitreCameraWindow()

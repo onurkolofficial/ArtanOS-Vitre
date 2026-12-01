@@ -29,7 +29,7 @@ class VitreStoreApp(VitreApplication):
             app_id="vitre-store",
             app_title=_("Software Store"),
             icon="store",
-            version="1.0.0",
+            version="1.0.0.202612",
             single_instance=True,
             parent=parent,
         )

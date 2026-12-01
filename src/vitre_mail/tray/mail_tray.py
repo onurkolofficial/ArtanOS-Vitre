@@ -5,8 +5,6 @@ Provides system tray icon, background sync, unread badges, and native desktop no
 """
 
 import sys
-import shutil
-import subprocess
 from typing import Optional, Dict, Any
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -190,72 +188,37 @@ class VitreMailTrayIcon(QSystemTrayIcon):
 
         notified = False
 
-        # 1. Native Vitre Shell Notification Service
+        # Vitre apps run as their own Wayland processes. Use the shell socket
+        # so the notification goes through the real queue/DND/permission path;
+        # an in-process notify() would never reach the shell UI.
         try:
-            from src.vitre_shell.services.notifications import notification_service
-            notification_service.notify(
+            from src.vitre_shell.services.notifications import send_ipc_notification
+            notified = send_ipc_notification(
                 app_name=_("Vitre Mail"),
                 summary=summary,
                 body=body,
                 icon=icon_name,
                 timeout_ms=7000,
                 urgency=1,
-                mail_id=mail.id
+                app_id="vitre-mail",
+                desktop_entry="vitre-mail",
+                mail_id=mail.id,
+                sound=True,
             )
-            notified = True
         except Exception:
-            pass
+            notified = False
 
-        # 2. Vitre Shell EventBus Notification Popup
-        try:
-            from src.vitre_shell.core.event_bus import bus
-            small_id = (hash(str(mail.id)) & 0x7FFFFFFF) or 1
-            bus.emit("notification_popup", {
-                "id": small_id,
-                "app_name": _("Vitre Mail"),
-                "summary": summary,
-                "body": body,
-                "icon": icon_name,
-                "timeout_ms": 7000,
-                "urgency": 1,
-                "mail_id": mail.id
-            })
-            notified = True
-        except Exception:
-            pass
-
-        # 3. System Tray Balloon / Desktop Toast Notification
-        try:
-            if self.isVisible():
-                self.showMessage(
-                    summary,
-                    body,
-                    QSystemTrayIcon.Information,
-                    6000
-                )
-                notified = True
-        except Exception:
-            pass
-
-        # 4. Standard Linux notify-send / gdbus fallback for external environments
+        # Fallback when the shell socket/D-Bus is unavailable.
         if not notified:
             try:
-                if shutil.which("notify-send"):
-                    subprocess.Popen([
-                        "notify-send",
-                        "-a", "Vitre Mail",
-                        "-i", "mail",
+                if self.isVisible():
+                    self.showMessage(
                         summary,
-                        body
-                    ])
-                elif shutil.which("gdbus"):
-                    subprocess.Popen([
-                        "gdbus", "call", "--session",
-                        "--dest", "org.freedesktop.Notifications",
-                        "--object-path", "/org/freedesktop/Notifications",
-                        "--method", "org.freedesktop.Notifications.Notify",
-                        "Vitre Mail", "0", "mail", summary, body, "[]", "{}", "7000"
-                    ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        body,
+                        QSystemTrayIcon.Information,
+                        6000
+                    )
+                    notified = True
             except Exception:
                 pass
 

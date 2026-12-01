@@ -140,6 +140,10 @@ class ServiceBridge(QObject):
     def clear_notifications(self):
         notification_service.clear_all()
 
+    def dismiss_notification(self, notification_id):
+        """Dismisses one notification and keeps the service queue in sync."""
+        notification_service.dismiss(notification_id)
+
     def show_notification(self, data: dict):
         """Shows a desktop notification popup."""
         if not isinstance(data, dict):
@@ -150,13 +154,18 @@ class ServiceBridge(QObject):
         icon = data.get("icon", "")
         timeout_ms = data.get("timeout_ms", 10000)
         urgency = data.get("urgency", 1)
+        reserved = {
+            "app_name", "summary", "body", "icon", "timeout_ms", "urgency",
+        }
+        extra = {k: v for k, v in data.items() if k not in reserved}
         notification_service.notify(
             app_name=app_name,
             summary=summary,
             body=body,
             icon=icon,
             timeout_ms=timeout_ms,
-            urgency=urgency
+            urgency=urgency,
+            **extra,
         )
 
     def launch_app(self, app_id_or_exec: str, as_admin: bool = False) -> bool:
@@ -200,6 +209,8 @@ class ServiceBridge(QObject):
                     "connected": network_service.is_connected,
                     "type": network_service.connection_type,
                     "ssid": network_service.ssid,
+                    "wifi_connected": getattr(network_service, "wifi_connected", False),
+                    "wifi_ssid": getattr(network_service, "wifi_ssid", ""),
                     "signal": network_service.signal_strength,
                     "wifi_enabled": network_service.wifi_enabled,
                     "has_wifi_hw": network_service.has_wifi_hw,
@@ -290,6 +301,8 @@ class ServiceBridge(QObject):
         bus.subscribe("notification_progress_update", self._on_progress_update)
         bus.subscribe("notification_dismiss", self._on_dismiss)
         bus.subscribe("osd_show", self._on_osd)
+        bus.subscribe("file_op_toggle_pause", self._on_file_op_toggle_pause)
+        bus.subscribe("file_op_cancel", self._on_file_op_cancel)
 
     def _on_event(self, *args, **kwargs):
         self.snapshot_ready.emit(self.snapshot())
@@ -297,6 +310,10 @@ class ServiceBridge(QObject):
     def _on_popup(self, notif: dict):
         self.notification_popup.emit(notif)
         try:
+            if notif.get("sound", True) is False:
+                return
+            if not config.get("notifications.soundEnabled", True):
+                return
             urgency = notif.get("urgency", 1)
             if urgency == 2:
                 self.play_sound("alert")
@@ -311,6 +328,37 @@ class ServiceBridge(QObject):
     def _on_dismiss(self, data):
         nid = data.get("id", data.get("nid", 0)) if isinstance(data, dict) else int(data)
         self.notification_dismiss.emit(nid)
+
+    def _send_file_op_command(self, action: str, op_id) -> bool:
+        """Forwards toast pause/cancel actions to the vitre-files process."""
+        import json
+        import os
+        import socket
+
+        if os.name == "nt":
+            return False
+        path = os.path.join(
+            os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "vitre-files-ops.sock"
+        )
+        if not os.path.exists(path):
+            return False
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.settimeout(0.35)
+            s.connect(path)
+            s.sendall(json.dumps({"action": action, "id": op_id}).encode("utf-8"))
+            s.close()
+            return True
+        except Exception:
+            return False
+
+    def _on_file_op_toggle_pause(self, data):
+        if isinstance(data, dict):
+            self._send_file_op_command("toggle", data.get("id"))
+
+    def _on_file_op_cancel(self, data):
+        if isinstance(data, dict):
+            self._send_file_op_command("cancel", data.get("id"))
 
     def _on_osd(self, data: dict):
         self.osd_show.emit(data)

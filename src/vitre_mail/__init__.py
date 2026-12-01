@@ -6,7 +6,7 @@ Provides 3-pane email navigation, multi-account support, acrylic/frosted styling
 and system tray integration.
 """
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 
 from .core.models import (
     Account,

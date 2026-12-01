@@ -16,6 +16,7 @@ from src.vitre_mail.core.models import (
     AccountType,
 )
 from src.vitre_mail.core.storage import MailStorage
+from src.vitre_shell.core.i18n import _
 
 
 class MailController(QObject):
@@ -187,6 +188,6 @@ class MailController(QObject):
         self.refresh_messages()
 
     def send_message(self, message: MailMessage):
-        self.storage.add_message(message)
+        self.storage.send_email(message)
         self.refresh_messages()
         self.operation_completed.emit("send", True, _("Message sent successfully."))

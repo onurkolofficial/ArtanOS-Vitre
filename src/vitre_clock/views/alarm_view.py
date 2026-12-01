@@ -81,7 +81,7 @@ class AlarmViewWidget(QWidget):
             title=_("Alarm ringing!"),
             message="",
             variant="danger",
-            icon="⏰",
+            icon="alarm",
             closable=False,
             parent=self
         )

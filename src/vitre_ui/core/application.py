@@ -225,7 +225,7 @@ class VitreApplication(QObject):
         app_id: str,
         app_title: str,
         icon: str = "app",
-        version: str = "1.0.0",
+        version: str = "1.0.0.202612",
         single_instance: bool = False,
         default_settings: Optional[Dict[str, Any]] = None,
         parent: Optional[QObject] = None

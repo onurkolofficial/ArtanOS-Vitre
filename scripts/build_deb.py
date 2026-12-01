@@ -26,7 +26,7 @@ if str(PROJECT_ROOT) not in sys.path:
 BUILD_ROOT = PROJECT_ROOT / "build" / "deb"
 DIST_DIR = PROJECT_ROOT / "dist"
 
-VERSION = "1.0.0.202611"
+VERSION = "1.0.0.202612"
 DEB_VERSION = f"{VERSION}-1"
 
 DESKTOP_DEPENDS = ", ".join(
@@ -40,6 +40,9 @@ DESKTOP_DEPENDS = ", ".join(
         "python3-pyside6.qtsvg",
         "python3-pyside6.qtopengl",
         "python3-pyside6.qtmultimedia",
+        "python3-dbus",
+        "python3-gi",
+        "libnotify-bin",
         "python3-psutil",
         "jq",
         "arvit",

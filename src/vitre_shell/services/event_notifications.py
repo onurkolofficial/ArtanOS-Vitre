@@ -6,6 +6,7 @@ Displays notifications according to the 'notifications.allEvents' configuration.
 
 import time
 import logging
+from pathlib import Path
 from typing import Any, Dict, Optional, Set
 from src.vitre_shell.core.config import config
 from src.vitre_shell.core.event_bus import bus
@@ -45,7 +46,18 @@ class EventNotificationManager:
         self._last_language: Optional[str] = config.get("locale", "tr")
         self._last_language_time: float = 0.0
 
+        # Battery / network / panel batching state
+        self._last_battery_percent: Optional[int] = None
+        self._last_charging: Optional[bool] = None
+        self._last_battery_alert: int = 0
+        self._last_airplane: Optional[bool] = None
+        self._last_hotspot: Optional[bool] = None
+        self._panel_change_seq: int = 0
+        self._last_removable_devices: Set[str] = set()
+        self._drive_timer = None
+
         self._subscribe_events()
+        self._start_drive_monitor()
 
     def _is_all_events_enabled(self) -> bool:
         return bool(config.get("notifications.allEvents", False))
@@ -53,11 +65,11 @@ class EventNotificationManager:
     def _is_in_grace_period(self) -> bool:
         return (time.time() - self._startup_time) < self._startup_grace_period
 
-    def _notify(self, summary: str, body: str = "", icon: str = "preferences-system-notifications", timeout_ms: int = 10000, urgency: int = 1, force: bool = False, is_setting_change: bool = True):
+    def _notify(self, summary: str, body: str = "", icon: str = "preferences-system-notifications", timeout_ms: int = 10000, urgency: int = 1, force: bool = False, is_setting_change: bool = True) -> bool:
         if self._is_in_grace_period():
-            return
+            return False
         if not force and not self._is_all_events_enabled():
-            return
+            return False
 
         try:
             notification_service.notify(
@@ -69,8 +81,10 @@ class EventNotificationManager:
                 urgency=urgency,
                 is_setting_change=is_setting_change
             )
+            return True
         except Exception as e:
             logger.error(f"Failed to post event notification: {e}", exc_info=True)
+            return False
 
     def _subscribe_events(self):
         # 1. Bus events
@@ -84,6 +98,73 @@ class EventNotificationManager:
 
         # 2. Config observations
         config.subscribe(self._on_config_changed)
+
+    # ----------------------------------------------------------------------- #
+    # Removable media monitor
+    # ----------------------------------------------------------------------- #
+    def start(self):
+        """Starts timers that require a QApplication (called by the shell)."""
+        self._start_drive_monitor()
+
+    def _start_drive_monitor(self):
+        if self._drive_timer is not None:
+            return
+        if not Path("/sys/block").exists():
+            return
+        try:
+            from PySide6.QtWidgets import QApplication
+            if QApplication.instance() is None:
+                return
+            from PySide6.QtCore import QTimer
+            self._drive_timer = QTimer()
+            self._drive_timer.setInterval(4000)
+            self._drive_timer.timeout.connect(self._check_removable_devices)
+            self._drive_timer.start()
+            self._last_removable_devices = self._removable_devices()
+        except Exception:
+            self._drive_timer = None
+
+    @staticmethod
+    def _removable_devices() -> Set[str]:
+        devices: Set[str] = set()
+        try:
+            for entry in Path("/sys/block").iterdir():
+                name = entry.name
+                if name.startswith(("loop", "ram", "zram", "dm-", "md", "sr")):
+                    continue
+                try:
+                    if (entry / "removable").read_text().strip() == "1":
+                        devices.add(name)
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return devices
+
+    def _check_removable_devices(self):
+        try:
+            current = self._removable_devices()
+        except Exception:
+            return
+        added = current - self._last_removable_devices
+        removed = self._last_removable_devices - current
+        self._last_removable_devices = current
+        for name in sorted(added):
+            self._notify(
+                summary=_("Removable Device Connected"),
+                body=_("'{name}' is ready to use").format(name=name),
+                icon="harddrive",
+                force=True,
+                is_setting_change=False,
+            )
+        for name in sorted(removed):
+            self._notify(
+                summary=_("Removable Device Removed"),
+                body=_("'{name}' was safely removed").format(name=name),
+                icon="harddrive",
+                force=True,
+                is_setting_change=False,
+            )
 
     # ----------------------------------------------------------------------- #
     # Event Handlers
@@ -172,6 +253,9 @@ class EventNotificationManager:
         )
 
     def _on_battery_changed(self, data: Dict[str, Any]):
+        if not isinstance(data, dict):
+            return
+
         profile = data.get("profile")
         # Power profile notification ALWAYS shown (force=True per user requirement)
         if profile and profile != self._last_power_profile:
@@ -191,6 +275,67 @@ class EventNotificationManager:
                     icon=icon_name,
                     force=True
                 )
+
+        # Charging state and low/critical battery alerts.
+        percent_raw = data.get("percentage", data.get("percent"))
+        charging = data.get("charging")
+        try:
+            percent = int(percent_raw) if percent_raw is not None else None
+        except (TypeError, ValueError):
+            percent = None
+
+        if charging is not None:
+            charging = bool(charging)
+            if self._last_charging is not None and charging != self._last_charging:
+                if charging:
+                    sent = self._notify(
+                        summary=_("Charger Connected"),
+                        body=_("Battery is charging ({percent}%)").format(
+                            percent=percent if percent is not None else "?"
+                        ),
+                        icon="battery_charging",
+                        force=True,
+                        is_setting_change=False,
+                    )
+                else:
+                    sent = self._notify(
+                        summary=_("Charger Disconnected"),
+                        body=_("Running on battery ({percent}%)").format(
+                            percent=percent if percent is not None else "?"
+                        ),
+                        icon="battery",
+                        force=True,
+                        is_setting_change=False,
+                    )
+                if sent:
+                    self._last_charging = charging
+            else:
+                self._last_charging = charging
+
+        if percent is not None:
+            if charging:
+                self._last_battery_alert = 0
+            else:
+                level = 2 if percent <= 5 else (1 if percent <= 15 else 0)
+                if level > self._last_battery_alert:
+                    if level == 2:
+                        summary = _("Critical Battery")
+                        body = _("Battery is at {percent}%. Connect the charger now.").format(percent=percent)
+                    else:
+                        summary = _("Low Battery")
+                        body = _("Battery is at {percent}%. Please connect the charger.").format(percent=percent)
+                    if self._notify(
+                        summary=summary,
+                        body=body,
+                        icon="battery",
+                        urgency=2,
+                        force=True,
+                        is_setting_change=False,
+                    ):
+                        self._last_battery_alert = level
+                elif percent > 20:
+                    self._last_battery_alert = 0
+            self._last_battery_percent = percent
 
     def _on_language_changed(self, lang_code: str):
         now = time.time()
@@ -251,6 +396,38 @@ class EventNotificationManager:
         connected = data.get("connected")
         conn_type = data.get("type")
         ssid = data.get("ssid", "")
+
+        # Airplane mode toggle
+        airplane = data.get("airplane_mode")
+        if airplane is not None:
+            airplane = bool(airplane)
+            if self._last_airplane is not None and airplane != self._last_airplane:
+                self._notify(
+                    summary=_("Airplane Mode On") if airplane else _("Airplane Mode Off"),
+                    body=_("Wireless radios disabled") if airplane else _("Wireless radios enabled"),
+                    icon="globe" if airplane else "wifi",
+                    force=True,
+                    is_setting_change=False,
+                )
+            self._last_airplane = airplane
+
+        # Hotspot toggle
+        hotspot = data.get("hotspot_enabled")
+        if hotspot is not None:
+            hotspot = bool(hotspot)
+            if self._last_hotspot is not None and hotspot != self._last_hotspot:
+                hotspot_ssid = data.get("hotspot_ssid") or ""
+                self._notify(
+                    summary=_("Hotspot Enabled") if hotspot else _("Hotspot Disabled"),
+                    body=_("Sharing connection as '{ssid}'").format(ssid=hotspot_ssid)
+                    if hotspot and hotspot_ssid else (
+                        _("Wi-Fi hotspot enabled") if hotspot else _("Wi-Fi hotspot disabled")
+                    ),
+                    icon="hotspot",
+                    force=True,
+                    is_setting_change=False,
+                )
+            self._last_hotspot = hotspot
 
         # Wi-Fi toggle event
         wifi_toggled = False
@@ -352,6 +529,25 @@ class EventNotificationManager:
         else:
             self._last_bt_connected_devices = set()
 
+    def _queue_panel_notification(self):
+        """Debounces the burst of config keys written by panel settings."""
+        self._panel_change_seq = getattr(self, "_panel_change_seq", 0) + 1
+        seq = self._panel_change_seq
+        try:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(600, lambda: self._flush_panel_notification(seq))
+        except Exception:
+            self._flush_panel_notification(seq)
+
+    def _flush_panel_notification(self, seq: int):
+        if seq != getattr(self, "_panel_change_seq", 0):
+            return
+        self._notify(
+            summary=_("Panel Settings Updated"),
+            body=_("Panel layout and visual arrangement updated"),
+            icon="sliders"
+        )
+
     def _on_config_changed(self, key_path: str, value: Any):
         # 1. Panel Mode
         if key_path == "panel.mode":
@@ -374,11 +570,7 @@ class EventNotificationManager:
             "panel.dockFloating", "panel.dockWidth", "panel.topFloating",
             "panel.panelPos", "panel.appAlign", "dock.size", "dock.position"
         ):
-            self._notify(
-                summary=_("Panel Settings Updated"),
-                body=_("Panel layout and visual arrangement updated"),
-                icon="sliders"
-            )
+            self._queue_panel_notification()
 
         # 3. Blur & Transparency Toggle
         elif key_path == "theme.blurEnabled":

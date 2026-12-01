@@ -98,6 +98,8 @@ class SimulatedCanvas(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._angle = 0.0
+        self._title = _("Simulation Mode / Camera Searching")
+        self._subtitle = _("Connect a USB/Wireless camera or click shutter to simulate captures")
         self._timer = QTimer(self)
         self._timer.setInterval(40)
         self._timer.timeout.connect(self._rotate)
@@ -106,6 +108,21 @@ class SimulatedCanvas(QWidget):
     def _rotate(self):
         self._angle = (self._angle + 2.0) % 360.0
         self.update()
+
+    def set_message(self, title: str, subtitle: str = ""):
+        """Overrides the status text, e.g. to report a camera failure."""
+        self._title = title or _("Simulation Mode / Camera Searching")
+        self._subtitle = subtitle or _(
+            "Connect a USB/Wireless camera or click shutter to simulate captures"
+        )
+        self.update()
+
+    def reset_message(self):
+        """Restores the default camera-searching status text."""
+        self.set_message(
+            _("Simulation Mode / Camera Searching"),
+            _("Connect a USB/Wireless camera or click shutter to simulate captures"),
+        )
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -142,14 +159,12 @@ class SimulatedCanvas(QWidget):
         font = QFont("Inter", 16, QFont.Bold)
         painter.setFont(font)
         painter.setPen(QColor("#f8fafc"))
-        title = _("Simulation Mode / Camera Searching")
-        painter.drawText(QRectF(0, cy + r1 + 10, w, 30), Qt.AlignCenter, title)
+        painter.drawText(QRectF(0, cy + r1 + 10, w, 30), Qt.AlignCenter, self._title)
 
         font_sub = QFont("Inter", 11)
         painter.setFont(font_sub)
         painter.setPen(QColor("#94a3b8"))
-        sub = _("Connect a USB/Wireless camera or click shutter to simulate captures")
-        painter.drawText(QRectF(0, cy + r1 + 42, w, 24), Qt.AlignCenter, sub)
+        painter.drawText(QRectF(0, cy + r1 + 42, w, 24), Qt.AlignCenter, self._subtitle)
 
 
 class VideoCanvasWidget(QWidget):
@@ -200,16 +215,23 @@ class CameraViewfinder(QWidget):
         self._stack = QStackedLayout(self)
         self._stack.setStackingMode(QStackedLayout.StackAll)
 
-        # Layer 1: Hardware Video Output (QVideoWidget or QVideoSink Canvas)
-        if HAS_VIDEO_WIDGET and QVideoWidget is not None:
+        # Layer 1: Hardware Video Output.
+        # Prefer the QVideoSink canvas: QVideoWidget wraps a native QWindow
+        # container, which is unreliable inside a frameless translucent
+        # Wayland toplevel and can end up hidden behind the window surface.
+        # The sink canvas is a plain QWidget, so it also stacks predictably
+        # below the grid/HUD overlays.
+        self.video_sink = None
+        if HAS_VIDEO_SINK and QVideoSink is not None:
+            self.video_widget = VideoCanvasWidget(self)
+            self.video_sink = self.video_widget.sink
+            self._stack.addWidget(self.video_widget)
+            self.controller.set_video_output(self.video_sink)
+        elif HAS_VIDEO_WIDGET and QVideoWidget is not None:
             self.video_widget = QVideoWidget(self)
             self.video_widget.setStyleSheet("background: #000000; border-radius: 12px;")
             self._stack.addWidget(self.video_widget)
             self.controller.set_video_output(self.video_widget)
-        elif HAS_VIDEO_SINK and QVideoSink is not None:
-            self.video_widget = VideoCanvasWidget(self)
-            self._stack.addWidget(self.video_widget)
-            self.controller.set_video_output(self.video_widget.sink)
         else:
             self.video_widget = None
 
@@ -232,9 +254,20 @@ class CameraViewfinder(QWidget):
         self._stack.addWidget(self.flash_overlay)
 
         self.controller.camera_status_changed.connect(self._on_camera_status_changed)
+        try:
+            self.controller.error_occurred.connect(self._on_camera_error)
+        except AttributeError:
+            pass
 
-        # Check initial state
-        has_cam = bool(self.controller.camera and self.controller.camera.isActive())
+        # Check the controller's current state. The controller emitted its
+        # initial status before this view existed, so this is the only way
+        # the first frame is shown correctly.
+        has_cam = False
+        try:
+            has_cam = bool(self.controller.is_camera_active())
+        except (AttributeError, RuntimeError):
+            cam = getattr(self.controller, "camera", None)
+            has_cam = bool(cam is not None and cam.isActive())
         self._on_camera_status_changed(has_cam)
 
     def _setup_hud(self):
@@ -285,12 +318,25 @@ class CameraViewfinder(QWidget):
 
     def _on_camera_status_changed(self, is_active: bool):
         if is_active and self.video_widget is not None:
+            self.simulated_widget.reset_message()
             self.simulated_widget.hide()
             self.video_widget.show()
         else:
             if self.video_widget is not None:
                 self.video_widget.hide()
             self.simulated_widget.show()
+
+    def _on_camera_error(self, message: str):
+        """Shows the underlying error instead of a silent black preview."""
+        if self.video_widget is not None:
+            self.video_widget.hide()
+        self.simulated_widget.set_message(
+            _("No camera / Simulation"),
+            str(message) if message else _(
+                "No camera hardware detected. Running in simulation mode."
+            ),
+        )
+        self.simulated_widget.show()
 
     def set_grid_enabled(self, enabled: bool):
         self.grid_overlay.setVisible(enabled)

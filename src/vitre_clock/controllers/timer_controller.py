@@ -124,20 +124,22 @@ class TimerController(QObject):
             except Exception:
                 pass
 
-        # Send notification
-        if bus:
-            try:
-                bus.emit("notification_popup", {
-                    "id": 890001,
-                    "app_name": _("Clock"),
-                    "summary": _("Timer Finished"),
-                    "body": _("Your timer has expired!"),
-                    "icon": "timer",
-                    "timeout_ms": 10000,
-                    "urgency": 2,
-                })
-            except Exception:
-                pass
+        # Send notification through the shell IPC socket (toplevel process).
+        try:
+            from src.vitre_shell.services.notifications import send_ipc_notification
+            send_ipc_notification(
+                app_name=_("Clock"),
+                summary=_("Timer Finished"),
+                body=_("Your timer has expired!"),
+                icon="timer",
+                timeout_ms=10000,
+                urgency=2,
+                app_id="vitre-clock",
+                desktop_entry="vitre-clock",
+                sound=False,
+            )
+        except Exception:
+            pass
 
     def _emit_tick(self):
         self.tick.emit(self.remaining_seconds, self.total_seconds, self.is_running, self.is_finished)

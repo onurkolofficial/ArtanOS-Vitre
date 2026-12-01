@@ -13,8 +13,10 @@ Verifies:
 - Dialogs (ComposeMailDialog, AddAccountDialog, ManageAccountsDialog)
 """
 
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt
@@ -111,6 +113,127 @@ class TestVitreMailArchitecture(unittest.TestCase):
         self.assertTrue(issubclass(ComposeMailDialog, object))
         self.assertTrue(issubclass(AddAccountDialog, object))
         self.assertTrue(issubclass(ManageAccountsDialog, object))
+
+    def _make_widget(self, tmpdir: str, with_account: bool = False):
+        storage = MailStorage(Path(tmpdir) / "mail_data.json")
+        ctrl = MailController(storage=storage)
+        widget = MailContentWidget(controller=ctrl)
+        if with_account:
+            acc = storage.add_account(Account(
+                id="", name="Test", email="test@example.com", type=AccountType.OTHER
+            ))
+            widget._on_accounts_changed()
+            return widget, storage, acc
+        return widget, storage, None
+
+    def test_empty_state_actions_open_dialogs(self):
+        """The reader pane's Add Account / Write buttons must be wired."""
+        with tempfile.TemporaryDirectory() as td:
+            widget, storage, _ = self._make_widget(td, with_account=False)
+
+            with patch("src.vitre_mail.views.main_window.AddAccountDialog") as add_cls:
+                widget.right_pane.empty_action_btn.click()
+                self.assertTrue(add_cls.called)
+
+            acc = storage.add_account(Account(
+                id="", name="Test", email="test@example.com", type=AccountType.OTHER
+            ))
+            widget._on_accounts_changed()
+            with patch("src.vitre_mail.views.main_window.ComposeMailDialog") as compose_cls:
+                widget.right_pane.empty_action_btn.click()
+                self.assertTrue(compose_cls.called)
+                self.assertIs(compose_cls.call_args.kwargs.get("default_account"), acc)
+
+    def test_reader_actions_are_not_applied_twice(self):
+        """Star/read/delete must be persisted once, not reverted or purged."""
+        with tempfile.TemporaryDirectory() as td:
+            widget, storage, acc = self._make_widget(td, with_account=True)
+            msg = storage.save_message(MailMessage(
+                id="", account_id=acc.id, folder=FolderType.INBOX,
+                sender_name="Sender", sender_email="s@example.com",
+                recipient_email="test@example.com", subject="Hello", body_text="Body",
+            ))
+            widget.middle_pane.reload_messages()
+
+            widget.middle_pane._on_card_star_clicked(msg.id)
+            self.assertTrue(storage.get_message(msg.id).is_starred)
+
+            before_read = storage.get_message(msg.id).is_read
+            widget.middle_pane._on_card_action_requested("toggle_read", msg.id)
+            self.assertNotEqual(storage.get_message(msg.id).is_read, before_read)
+
+            widget.right_pane.display_message(storage.get_message(msg.id))
+            widget.right_pane._on_star()
+            self.assertFalse(storage.get_message(msg.id).is_starred)
+
+            widget.right_pane._on_delete()
+            deleted = storage.get_message(msg.id)
+            self.assertIsNotNone(deleted)
+            self.assertEqual(deleted.folder, FolderType.TRASH)
+
+    def test_open_message_deep_link(self):
+        with tempfile.TemporaryDirectory() as td:
+            widget, storage, acc = self._make_widget(td, with_account=True)
+            msg = storage.save_message(MailMessage(
+                id="", account_id=acc.id, folder=FolderType.INBOX,
+                sender_name="Sender", sender_email="s@example.com",
+                recipient_email="test@example.com", subject="Deep", body_text="Body",
+            ))
+            self.assertTrue(widget.open_message(msg.id))
+            self.assertEqual(widget.right_pane.current_message.id, msg.id)
+
+    def test_controller_send_message(self):
+        with tempfile.TemporaryDirectory() as td:
+            storage = MailStorage(Path(td) / "mail.json")
+            acc = storage.add_account(Account(
+                id="", name="Test", email="test@example.com", type=AccountType.OTHER
+            ))
+            ctrl = MailController(storage=storage)
+            msg = MailMessage(
+                id="", account_id=acc.id, folder=FolderType.SENT,
+                sender_name=acc.name, sender_email=acc.email,
+                recipient_email="dest@example.com", subject="Sent", body_text="Body",
+            )
+            ctrl.send_message(msg)
+            self.assertIsNotNone(storage.get_message(msg.id))
+            self.assertEqual(storage.get_message(msg.id).folder, FolderType.SENT)
+
+    def test_background_sync_reloads_external_changes(self):
+        """The shell poller must see messages written by the mail window process."""
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "mail.json"
+            writer = MailStorage(path)
+            reader = MailStorage(path)
+
+            acc = writer.add_account(Account(
+                id="", name="Test", email="test@example.com", type=AccountType.OTHER
+            ))
+            msg = writer.save_message(MailMessage(
+                id="", account_id=acc.id, folder=FolderType.INBOX,
+                sender_name="Sender", sender_email="s@example.com",
+                recipient_email="test@example.com", subject="Sync", body_text="Body",
+            ))
+
+            self.assertIsNone(reader.get_message(msg.id))
+            new_messages = reader.check_for_new_messages()
+            self.assertIsNotNone(reader.get_message(msg.id))
+            self.assertEqual([m.id for m in new_messages], [msg.id])
+
+    def test_mail_notification_carries_mail_id(self):
+        from src.vitre_shell.services.mail_tray_service import MailTrayService
+        with tempfile.TemporaryDirectory() as td:
+            storage = MailStorage(Path(td) / "mail.json")
+            with patch("src.vitre_shell.services.mail_tray_service.MailStorage", return_value=storage):
+                service = MailTrayService()
+            msg = MailMessage(
+                id="msg_notify_1", account_id="acc_1", folder=FolderType.INBOX,
+                sender_name="Sender", sender_email="s@example.com",
+                recipient_email="test@example.com", subject="New mail", body_text="Body",
+            )
+            with patch("src.vitre_shell.services.notifications.notification_service.notify") as notify_mock, \
+                 patch("src.vitre_shell.services.audio.audio_service.play_sound"):
+                service.notify_new_mail(msg)
+            self.assertEqual(notify_mock.call_args.kwargs.get("mail_id"), msg.id)
 
 
 if __name__ == "__main__":

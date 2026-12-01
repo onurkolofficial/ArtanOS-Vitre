@@ -27,6 +27,7 @@ class NetworkService:
         self._ethernet_device = ""
         self._ethernet_speed = ""
         self._ethernet_ip = ""
+        self._wifi_device = ""
         self._detect_hardware()
 
         # User explicit Wi-Fi toggle preference (stored in config so periodic refresh doesn't override it)
@@ -41,6 +42,8 @@ class NetworkService:
         self._connected = False
         self._connection_type = "disconnected"  # "wifi", "ethernet", "disconnected"
         self._ssid = ""
+        self._wifi_connected = False
+        self._wifi_ssid = ""
         self._signal_strength = 0  # 0 - 100
         self._airplane_mode = bool(config.get("network.airplane_mode", False))
         self._hotspot_enabled = bool(config.get("network.hotspot_enabled", False))
@@ -48,6 +51,8 @@ class NetworkService:
         self._hotspot_password = str(config.get("network.hotspot_password", "12345678"))
         self._available_networks: List[Dict[str, Any]] = []
         self._wifi_scan_in_progress = False
+        self._wifi_connect_in_progress = False
+        self._last_connect_error = ""
 
         self.refresh()
         try:
@@ -111,6 +116,8 @@ class NetworkService:
                 # Wi-Fi check
                 if (iface / "wireless").exists() or (iface / "phy80211").exists():
                     self._has_wifi_hw = True
+                    if not self._wifi_device:
+                        self._wifi_device = iface.name
                 else:
                     self._has_ethernet_hw = True
                     if not self._ethernet_device:
@@ -198,6 +205,22 @@ class NetworkService:
         return self._ssid
 
     @property
+    def wifi_connected(self) -> bool:
+        return self._wifi_connected
+
+    @property
+    def wifi_ssid(self) -> str:
+        return self._wifi_ssid
+
+    @property
+    def wifi_connect_in_progress(self) -> bool:
+        return self._wifi_connect_in_progress
+
+    @property
+    def last_connect_error(self) -> str:
+        return self._last_connect_error
+
+    @property
     def signal_strength(self) -> int:
         return self._signal_strength
 
@@ -258,6 +281,8 @@ class NetworkService:
         active_type: Optional[str] = None
         active_name: Optional[str] = None
         is_conn = False
+        wifi_active = False
+        wifi_name = ""
 
         if self._has_nmcli:
             try:
@@ -286,16 +311,18 @@ class NetworkService:
                     if len(c_parts) >= 2:
                         c_type, c_name = c_parts[0].lower(), c_parts[1]
                         if ("ethernet" in c_type or "802-3-ethernet" in c_type) and c_name != "lo" and self._ethernet_enabled:
-                            active_type = "ethernet"
-                            active_name = "Ethernet"
+                            if active_type is None:
+                                active_type = "ethernet"
+                                active_name = "Ethernet"
                             is_conn = True
                             self._ethernet_connected = True
-                            break
                         elif ("wireless" in c_type or "wifi" in c_type or "802-11-wireless" in c_type) and self._wifi_enabled:
-                            active_type = "wifi"
-                            active_name = c_name
+                            wifi_active = True
+                            wifi_name = c_name
+                            if active_type is None:
+                                active_type = "wifi"
+                                active_name = c_name
                             is_conn = True
-                            break
             except Exception as e:
                 logger.debug(f"nmcli status error: {e}")
 
@@ -305,6 +332,9 @@ class NetworkService:
                 active_type = "ethernet"
                 active_name = "Ethernet"
                 is_conn = True
+
+        self._wifi_connected = bool(wifi_active and self._wifi_enabled)
+        self._wifi_ssid = wifi_name if self._wifi_connected else ""
 
         if active_type == "ethernet" and self._ethernet_enabled and self._ethernet_connected:
             self._connected = True
@@ -372,6 +402,8 @@ class NetworkService:
                 logger.debug(f"Failed to toggle wifi via nmcli: {e}")
 
         if not self._wifi_enabled:
+            self._wifi_connected = False
+            self._wifi_ssid = ""
             if self._connection_type == "wifi":
                 self._ssid = "Kapalı"
                 self._connected = False
@@ -443,6 +475,8 @@ class NetworkService:
             "connected": self._connected,
             "type": self._connection_type,
             "ssid": self._ssid,
+            "wifi_connected": self._wifi_connected,
+            "wifi_ssid": self._wifi_ssid,
             "signal": self._signal_strength if self._wifi_enabled else 0,
             "wifi_enabled": self._wifi_enabled,
             "has_wifi_hw": self._has_wifi_hw,
@@ -514,6 +548,26 @@ class NetworkService:
         self._emit_network_changed()
         return True
 
+    def _get_saved_wifi_ssids(self) -> set:
+        """Returns a set of saved Wi-Fi connection profile names from nmcli."""
+        saved = set()
+        if not self._has_nmcli:
+            return saved
+        try:
+            out = subprocess.check_output(
+                ["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"],
+                text=True, timeout=1.5
+            )
+            for line in out.splitlines():
+                parts = line.split(":")
+                if len(parts) >= 2 and ("wireless" in parts[1].lower() or "wifi" in parts[1].lower()):
+                    name = parts[0].strip()
+                    if name:
+                        saved.add(name)
+        except Exception:
+            pass
+        return saved
+
     def scan_wifi(self) -> List[Dict[str, Any]]:
         """Scans real Wi-Fi networks via nmcli without injecting fake demo SSIDs."""
         if not self._wifi_enabled or not self._has_wifi_hw:
@@ -522,6 +576,7 @@ class NetworkService:
 
         if self._has_nmcli:
             try:
+                saved_ssids = self._get_saved_wifi_ssids()
                 out = subprocess.check_output(
                     ["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,CHAN", "device", "wifi", "list", "--rescan", "auto"],
                     text=True, timeout=4.0
@@ -543,13 +598,17 @@ class NetworkService:
                                 "signal": signal,
                                 "security": sec,
                                 "connected": in_use,
-                                "band": band
+                                "band": band,
+                                "saved": ssid in saved_ssids,
                             }
                             if in_use:
-                                self._ssid = ssid
+                                self._wifi_connected = True
+                                self._wifi_ssid = ssid
                                 self._signal_strength = signal
                                 self._connected = True
-                                self._connection_type = "wifi"
+                                if not self._ethernet_connected:
+                                    self._ssid = ssid
+                                    self._connection_type = "wifi"
 
                 nets = list(nets_dict.values())
                 nets.sort(key=lambda x: (not x["connected"], -x["signal"]))
@@ -581,36 +640,92 @@ class NetworkService:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    @staticmethod
+    def _format_connect_error(raw_err: str) -> str:
+        from ..core.i18n import _
+        low = (raw_err or "").lower()
+        if any(tok in low for tok in ("secrets were required", "802-11-wireless-security", "psk", "password", "auth")):
+            return _("Incorrect password. Please try again.")
+        clean = (raw_err or "").strip()
+        if clean.lower().startswith("error:"):
+            clean = clean[6:].strip()
+        return clean or _("Connection failed")
+
     def connect_wifi(self, ssid: str, password: str = "") -> bool:
+        from ..core.i18n import _
+        self._last_connect_error = ""
         if self._has_nmcli:
             try:
                 cmd = ["nmcli", "device", "wifi", "connect", ssid]
                 if password:
                     cmd.extend(["password", password])
-                res = subprocess.run(cmd, capture_output=True, text=True, timeout=12.0)
+                res = subprocess.run(cmd, capture_output=True, text=True, timeout=15.0)
                 if res.returncode == 0:
+                    self._wifi_connected = True
+                    self._wifi_ssid = ssid
+                    self._connected = True
+                    if not self._ethernet_connected:
+                        self._connection_type = "wifi"
+                        self._ssid = ssid
                     self.refresh()
                     self.scan_wifi()
                     return True
                 else:
-                    logger.warning(f"Failed to connect to {ssid}: {res.stderr}")
+                    err_raw = res.stderr or res.stdout or ""
+                    self._last_connect_error = self._format_connect_error(err_raw)
+                    logger.warning(f"Failed to connect to {ssid}: {err_raw}")
                     return False
             except Exception as e:
+                self._last_connect_error = _("Connection failed")
                 logger.debug(f"connect_wifi error: {e}")
                 return False
 
+        self._last_connect_error = _("Connection failed")
         return False
 
+    def connect_wifi_async(
+        self,
+        ssid: str,
+        password: str = "",
+        on_done: Optional[Callable[[bool, str], None]] = None,
+    ) -> None:
+        """Runs connect_wifi() in a background thread so UI spinner animations stay smooth."""
+        if getattr(self, "_wifi_connect_in_progress", False):
+            return
+        self._wifi_connect_in_progress = True
+
+        def _worker():
+            ok = False
+            err = ""
+            try:
+                ok = bool(self.connect_wifi(ssid, password))
+                err = "" if ok else self._last_connect_error
+            finally:
+                self._wifi_connect_in_progress = False
+                if on_done is not None:
+                    try:
+                        on_done(ok, err)
+                    except Exception:
+                        pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def disconnect_wifi(self) -> bool:
+        wifi_dev = getattr(self, "_wifi_device", "") or "wlan0"
+        target_ssid = self._wifi_ssid or self._ssid
         if self._has_nmcli:
             try:
-                res = subprocess.run(["nmcli", "device", "disconnect", "wlan0"], capture_output=True, text=True, timeout=3.0)
-                if res.returncode != 0:
-                    subprocess.run(["nmcli", "connection", "down", self._ssid], capture_output=True, timeout=3.0)
+                res = subprocess.run(["nmcli", "device", "disconnect", wifi_dev], capture_output=True, text=True, timeout=3.0)
+                if res.returncode != 0 and target_ssid:
+                    subprocess.run(["nmcli", "connection", "down", target_ssid], capture_output=True, timeout=3.0)
+                self._wifi_connected = False
+                self._wifi_ssid = ""
                 self.refresh()
                 return True
             except Exception as e:
                 logger.debug(f"disconnect error: {e}")
+        self._wifi_connected = False
+        self._wifi_ssid = ""
         self._connected = False
         self._ssid = "Bağlı Değil"
         self.refresh()

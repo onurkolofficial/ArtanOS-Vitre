@@ -231,7 +231,7 @@ class NeofetchCard(QFrame):
         self.logo_widget = ArtanPrismLogoWidget(110)
         left_col.addWidget(self.logo_widget, 0, Qt.AlignHCenter)
 
-        self.lbl_brand_name = QLabel("ArtanOS 1.0.0.202611")
+        self.lbl_brand_name = QLabel("ArtanOS 1.0.0.202612")
         self.lbl_brand_name.setWordWrap(True)
         self.lbl_brand_name.setMinimumWidth(0)
         self.lbl_brand_name.setAlignment(Qt.AlignCenter)

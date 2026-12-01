@@ -78,7 +78,7 @@ class TestVitreArchiveArchitecture(unittest.TestCase):
 
     def test_constants(self):
         self.assertEqual(APP_ID, "vitre-archive")
-        self.assertEqual(APP_VERSION, "1.0.0.202611")
+        self.assertEqual(APP_VERSION, "1.0.0.202612")
         self.assertGreaterEqual(DEFAULT_WIDTH, 700)
         self.assertGreaterEqual(DEFAULT_HEIGHT, 440)
 

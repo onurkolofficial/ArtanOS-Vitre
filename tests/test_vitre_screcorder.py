@@ -59,7 +59,7 @@ class TestScrecorderConstants(unittest.TestCase):
     def test_application_identity(self):
         self.assertEqual(APP_ID, "vitre-screcorder")
         self.assertTrue("Screen" in APP_TITLE or "Ekran" in APP_TITLE)
-        self.assertEqual(APP_VERSION, "1.0.0.202611")
+        self.assertEqual(APP_VERSION, "1.0.0.202612")
 
     def test_directory_resolvers(self):
         s_dir = get_screenshot_dir()

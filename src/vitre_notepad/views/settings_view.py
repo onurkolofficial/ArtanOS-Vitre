@@ -37,7 +37,7 @@ class NotepadSettingsView(QWidget):
     font_size_changed = Signal(int)
 
     APP_ID = "vitre-notepad"
-    APP_VERSION = "1.0.0.202611"
+    APP_VERSION = "1.0.0.202612"
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)

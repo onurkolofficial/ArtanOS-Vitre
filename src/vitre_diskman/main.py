@@ -28,7 +28,7 @@ class VitreDiskmanApp(VitreApplication):
             app_id="vitre-diskman",
             app_title=_("Disk Manager"),
             icon="harddrive",
-            version="1.0.0",
+            version="1.0.0.202612",
             single_instance=True,
             parent=parent,
         )

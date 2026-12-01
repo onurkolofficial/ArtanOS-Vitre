@@ -119,12 +119,15 @@ class CameraTopBar(VitreCard):
         self.timer_toggled.emit(nxt)
 
     def _update_timer_label(self):
+        # Use the bundled SVG icon instead of an emoji: the system font may
+        # not contain ⏱️, which renders as an empty "[]" box.
+        self.btn_timer.set_icon_name("timer", 14)
         t = self.config.timer_seconds
         if t == 0:
-            self.btn_timer.setText("⏱️ " + _("Off"))
+            self.btn_timer.setText(_("Off"))
             self.btn_timer.setToolTip(_("Timer: Off"))
         else:
-            self.btn_timer.setText(f"⏱️ {t}s")
+            self.btn_timer.setText(f"{t}s")
             self.btn_timer.setToolTip(f"{_('Timer')}: {t}s")
 
     def _on_toggle_grid(self):

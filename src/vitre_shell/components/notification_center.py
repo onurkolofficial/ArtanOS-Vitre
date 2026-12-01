@@ -135,6 +135,34 @@ class NotificationCenterFlyout(VitreCard):
         except Exception:
             pass
 
+        try:
+            from src.vitre_shell.core.event_bus import bus
+            bus.subscribe("notification_closed", self._on_notification_closed)
+        except Exception:
+            pass
+
+    def _on_notification_closed(self, data):
+        """Removes a toast-dismissed notification from the history flyout."""
+        if not isinstance(data, dict):
+            return
+        try:
+            nid = int(data.get("id"))
+            reason = int(data.get("reason", 2))
+        except (TypeError, ValueError):
+            return
+        # Expired toasts (reason 1) stay in the notification center history;
+        # explicit user/CloseNotification dismissals remove them.
+        if reason == 1:
+            return
+        for i in range(self.list_layout.count()):
+            item = self.list_layout.itemAt(i)
+            w = item.widget() if item else None
+            if isinstance(w, NotifCardItem) and w.notif.get("id") == nid:
+                self.list_layout.removeWidget(w)
+                w.deleteLater()
+                break
+        self._check_empty()
+
     def _on_vitre_theme_changed(self, pal):
         self.update_theme()
 
@@ -269,9 +297,20 @@ class NotificationCenterFlyout(VitreCard):
         self.content_changed.emit()
 
     def _remove_card(self, card):
+        nid = card.notif.get("id") if getattr(card, "notif", None) else None
         self.list_layout.removeWidget(card)
         card.deleteLater()
         self._check_empty()
+        # Keep the service queue/history in sync with the flyout dismissal.
+        if nid is not None:
+            try:
+                if self.bridge and hasattr(self.bridge, "dismiss_notification"):
+                    self.bridge.dismiss_notification(nid)
+                else:
+                    from src.vitre_shell.services.notifications import notification_service
+                    notification_service.dismiss(nid)
+            except Exception:
+                pass
 
     def _check_empty(self):
         if self.card_count() == 0:

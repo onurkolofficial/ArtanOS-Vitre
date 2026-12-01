@@ -8,7 +8,7 @@ from src.vitre_shell.core.i18n import _
 
 APP_ID = "vitre-clock"
 APP_TITLE = _("Clock")
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 
 # Window Geometry Metrics
 DEFAULT_WIDTH = 440

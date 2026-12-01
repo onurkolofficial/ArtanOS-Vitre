@@ -56,7 +56,7 @@ class AlarmCard(VitreCard):
         # Edit button
         self.btn_edit = VitreButton(parent=self, variant="ghost", size="icon")
         self.btn_edit.setFixedSize(28, 28)
-        self.btn_edit.set_icon_name("file_plus", 14)
+        self.btn_edit.set_icon_name("edit", 14)
         self.btn_edit.setToolTip(_("Edit Alarm"))
         self.btn_edit.clicked.connect(lambda: self.edit_requested.emit(self.alarm))
         right_box.addWidget(self.btn_edit)

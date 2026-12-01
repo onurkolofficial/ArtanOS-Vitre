@@ -71,7 +71,7 @@ class TimerViewWidget(QWidget):
             title=_("Timer Finished"),
             message=_("Your timer has expired!"),
             variant="success",
-            icon="⏳",
+            icon="timer",
             closable=False,
             parent=self
         )

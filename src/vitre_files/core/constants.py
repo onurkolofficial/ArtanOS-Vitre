@@ -9,7 +9,7 @@ from enum import Enum
 
 APP_ID = "vitre-files"
 APP_TITLE = "Files"
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 
 DEFAULT_WIDTH = 1040
 DEFAULT_HEIGHT = 660

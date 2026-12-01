@@ -53,6 +53,9 @@ class MailStorage:
                     m["id"]: MailMessage.from_dict(m)
                     for m in data.get("messages", [])
                 }
+                # Persisted across processes so the shell poller and the mail
+                # window do not both notify for the same message.
+                self._notified_msg_ids.update(data.get("notified_ids", []))
                 return
             except Exception as e:
                 logger.error(f"Error loading mail data from {self.data_file}: {e}")
@@ -62,6 +65,16 @@ class MailStorage:
         self._messages = {}
         self.save()
 
+    def reload(self) -> None:
+        """Reloads accounts and messages written by another app process.
+
+        The shell's background mail service and the mail window each own a
+        MailStorage instance. Without this, the background poller keeps a
+        stale snapshot and never sees accounts or messages created by the UI.
+        """
+        if self.data_file.exists():
+            self._load()
+
     def save(self):
         """Persists current state to JSON file."""
         try:
@@ -70,6 +83,7 @@ class MailStorage:
                 "version": 1,
                 "accounts": [a.to_dict() for a in self._accounts.values()],
                 "messages": [m.to_dict() for m in self._messages.values()],
+                "notified_ids": sorted(self._notified_msg_ids),
             }
             tmp_file = self.data_file.with_suffix(".tmp")
             with open(tmp_file, "w", encoding="utf-8") as f:
@@ -263,29 +277,44 @@ class MailStorage:
 
         # Optional real SMTP sending attempt
         acc = self.get_account(msg.account_id)
-        if acc and acc.outgoing_server and acc.password:
+        recipients = [r.strip() for r in (msg.recipient_email or "").split(",") if r.strip()]
+        if acc and acc.outgoing_server and acc.password and recipients:
             try:
                 import smtplib
                 from email.mime.multipart import MIMEMultipart
                 from email.mime.text import MIMEText
 
-                smtp_obj = smtplib.SMTP(acc.outgoing_server, acc.outgoing_port, timeout=8)
-                if acc.use_ssl:
-                    smtp_obj.starttls()
+                # Port 465 is implicit TLS; 587/25 use STARTTLS.
+                if acc.use_ssl and int(acc.outgoing_port or 0) == 465:
+                    smtp_obj = smtplib.SMTP_SSL(
+                        acc.outgoing_server, acc.outgoing_port, timeout=8
+                    )
+                else:
+                    smtp_obj = smtplib.SMTP(
+                        acc.outgoing_server, acc.outgoing_port, timeout=8
+                    )
+                    if acc.use_ssl:
+                        smtp_obj.starttls()
                 smtp_obj.login(acc.email, acc.password)
 
                 mime = MIMEMultipart("alternative")
                 mime["Subject"] = msg.subject
                 mime["From"] = f"{acc.name} <{acc.email}>"
-                mime["To"] = msg.recipient_email
+                mime["To"] = ", ".join(recipients)
+                if msg.cc:
+                    mime["Cc"] = ", ".join(msg.cc)
                 if msg.body_text:
                     mime.attach(MIMEText(msg.body_text, "plain", "utf-8"))
                 if msg.body_html:
                     mime.attach(MIMEText(msg.body_html, "html", "utf-8"))
 
-                smtp_obj.sendmail(acc.email, [msg.recipient_email] + msg.cc + msg.bcc, mime.as_string())
+                smtp_obj.sendmail(
+                    acc.email,
+                    recipients + list(msg.cc or []) + list(msg.bcc or []),
+                    mime.as_string(),
+                )
                 smtp_obj.quit()
-                logger.info(f"Email sent via real SMTP to {msg.recipient_email}")
+                logger.info(f"Email sent via real SMTP to {', '.join(recipients)}")
             except Exception as e:
                 logger.warning(f"SMTP delivery failed, but message stored locally: {e}")
 
@@ -297,6 +326,9 @@ class MailStorage:
         Returns a list of newly arrived unread messages that have not been notified yet.
         """
         new_msgs: List[MailMessage] = []
+
+        # 0. Pick up changes made by another process (mail window / shell).
+        self.reload()
 
         # 1. Check real IMAP servers if configured with password
         for acc in self._accounts.values():
@@ -315,6 +347,11 @@ class MailStorage:
                 if m.id not in self._notified_msg_ids:
                     self._notified_msg_ids.add(m.id)
                     new_msgs.append(m)
+
+        if new_msgs:
+            # Persist the dedupe set so another Vitre process (mail window vs
+            # shell service) does not raise the same notification again.
+            self.save()
 
         return new_msgs
 
@@ -356,14 +393,16 @@ class MailStorage:
 
                         subj = _clean_hdr(msg_obj.get("Subject", ""))
                         sender = _clean_hdr(msg_obj.get("From", ""))
+                        from email.utils import parseaddr
+                        sender_name, sender_addr = parseaddr(sender)
                         mid = f"imap_{acc.id}_{num.decode()}"
 
                         m = MailMessage(
                             id=mid,
                             account_id=acc.id,
                             folder=FolderType.INBOX,
-                            sender_name=sender.split("<")[0].strip() or sender,
-                            sender_email=sender,
+                            sender_name=sender_name or sender_addr or sender,
+                            sender_email=sender_addr or sender,
                             recipient_email=acc.email,
                             subject=subj or _("(Konu yok)"),
                             body_text=_("Sunucudan senkronize edilen ileti."),

@@ -355,7 +355,7 @@ def main():
     parser.add_argument("--json", action="store_true", help="Output system information as JSON")
     parser.add_argument("--raw", action="store_true", help="Output plain text without ANSI color codes")
     parser.add_argument("--ascii-only", action="store_true", help="Output only the ASCII art logo")
-    parser.add_argument("--version", action="version", version="artanfetch 1.0.0 (ArtanOS 2026.09)")
+    parser.add_argument("--version", action="version", version="artanfetch 1.0.0.202612 (ArtanOS 1.0.0.202612)")
 
     args = parser.parse_args()
 

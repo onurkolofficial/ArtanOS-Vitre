@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QWidget
 from src.vitre_shell.core.i18n import _
 from src.vitre_ui.core.theme import VitreTheme, VitrePalette
 from src.vitre_ui import VitreLayout, VitreText
-from src.vitre_clock.core.time_utils import format_clock_date, get_local_utc_offset
+from src.vitre_clock.core.time_utils import format_clock_date
 
 
 class DigitalClockWidget(QWidget):
@@ -41,11 +41,6 @@ class DigitalClockWidget(QWidget):
         self.lbl_date = VitreText("", parent=self)
         self.lbl_date.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.lbl_date)
-
-        # Timezone / Location Badge
-        self.lbl_tz = VitreText("", parent=self)
-        self.lbl_tz.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.lbl_tz, 0, Qt.AlignCenter)
 
         self._palette: VitrePalette = VitreTheme.current()
         self.apply_palette(self._palette)
@@ -82,18 +77,7 @@ class DigitalClockWidget(QWidget):
                 background: transparent;
             }}
         """)
-        self.lbl_tz.setStyleSheet(f"""
-            QLabel {{
-                font-size: 11px;
-                font-weight: 600;
-                color: {accent};
-                background: rgba(56, 189, 248, 0.12);
-                border: 1px solid rgba(56, 189, 248, 0.25);
-                border-radius: 9px;
-                padding: 2px 10px;
-                margin-top: 4px;
-            }}
-        """)
+
 
     def closeEvent(self, event):
         VitreTheme.unsubscribe(self.apply_palette)
@@ -109,9 +93,7 @@ class DigitalClockWidget(QWidget):
         self.lbl_time.setText(now.strftime(fmt))
         self.lbl_date.setText(format_clock_date(now))
 
-        offset_hours = int(round(get_local_utc_offset()))
-        sign = "+" if offset_hours >= 0 else ""
-        self.lbl_tz.setText(f"{_('Local Time')} (UTC{sign}{offset_hours})")
+
 
     def retranslate_ui(self):
         self._refresh_time()

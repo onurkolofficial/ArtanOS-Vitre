@@ -510,13 +510,15 @@ class MirrorService(QObject):
 
             # Dispatch desktop notification
             try:
-                bus.emit("notification_popup", {
-                    "app_name": "ArtanOS",
-                    "summary": _("Screen Mirroring"),
-                    "body": f"{_('Broadcasting to')} {self.stream_url}",
-                    "icon": "screen_mirror",
-                    "timeout_ms": 6000
-                })
+                from src.vitre_shell.services.notifications import notification_service
+                notification_service.notify(
+                    app_name="ArtanOS",
+                    summary=_("Screen Mirroring"),
+                    body=f"{_('Broadcasting to')} {self.stream_url}",
+                    icon="screen_mirror",
+                    timeout_ms=6000,
+                    is_setting_change=False,
+                )
             except Exception:
                 pass
 
@@ -552,13 +554,15 @@ class MirrorService(QObject):
         self._emit_mirror_changed()
 
         try:
-            bus.emit("notification_popup", {
-                "app_name": "ArtanOS",
-                "summary": _("Screen Mirroring"),
-                "body": _("Screen broadcast stopped."),
-                "icon": "screen_mirror",
-                "timeout_ms": 4000
-            })
+            from src.vitre_shell.services.notifications import notification_service
+            notification_service.notify(
+                app_name="ArtanOS",
+                summary=_("Screen Mirroring"),
+                body=_("Screen broadcast stopped."),
+                icon="screen_mirror",
+                timeout_ms=4000,
+                is_setting_change=False,
+            )
         except Exception:
             pass
 

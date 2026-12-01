@@ -4,7 +4,7 @@ Provides standard gettext-based internationalization, Debian system locale detec
 plural support, and backwards-compatible translation helpers for all built-in apps.
 """
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 
 from src.vitre_locales.catalogs import CATALOG
 

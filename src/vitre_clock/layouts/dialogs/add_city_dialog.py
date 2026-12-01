@@ -7,6 +7,7 @@ Frosted acrylic dialog for searching and adding world cities to the World Clock.
 from typing import List, Optional
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QWidget, QListWidget, QListWidgetItem
 )
@@ -16,6 +17,7 @@ from src.vitre_ui import (
     VitreDialog, VitreSearchInput, VitreButton, VitreTheme, VitrePalette,
     VitreLayout
 )
+from src.vitre_ui.core.svgicons import SvgIconHelper
 from src.vitre_clock.data.models.world_city import WorldCity, POPULAR_CITIES
 
 
@@ -99,8 +101,11 @@ class AddCityDialog(VitreDialog):
             if q and q not in city.name.lower() and q not in city.country.lower():
                 continue
             sign = "+" if city.offset_hours >= 0 else ""
-            item = QListWidgetItem(f"{city.icon}  {city.name}, {city.country}  (UTC{sign}{int(city.offset_hours)})")
+            item = QListWidgetItem(f"{city.name}, {city.country}  (UTC{sign}{int(city.offset_hours)})")
             item.setData(Qt.UserRole, city)
+            pm = SvgIconHelper.pixmap(city.icon, None, 18)
+            if pm and not pm.isNull():
+                item.setIcon(QIcon(pm))
             self.list_widget.addItem(item)
 
         if self.list_widget.count() > 0:

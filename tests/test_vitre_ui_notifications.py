@@ -160,6 +160,45 @@ class TestVitreNotifications(unittest.TestCase):
         legacy_stack = NotificationStack(theme=theme)
         self.assertIsInstance(legacy_stack, VitreNotificationStack)
 
+    def test_stack_respects_max_visible(self):
+        from unittest.mock import patch
+        from src.vitre_shell.core.config import config
+
+        stack = VitreNotificationStack(theme=theme)
+        with patch.object(
+            config, "get",
+            side_effect=lambda key, default=None: 2 if key == "notifications.maxVisible" else default,
+        ):
+            stack.add({"id": 1, "summary": "A", "body": ""})
+            stack.add({"id": 2, "summary": "B", "body": ""})
+            stack.add({"id": 3, "summary": "C", "body": ""})
+        self.assertEqual(len(stack.cards), 2)
+        self.assertNotIn(1, stack.cards)
+        stack.clear()
+
+    def test_notification_click_open_target(self):
+        import tempfile
+        from unittest.mock import patch
+        from src.vitre_ui.dialogs.notification import open_notification_target
+        from src.vitre_shell.core.event_bus import bus
+
+        with tempfile.NamedTemporaryFile() as f:
+            with patch(
+                "src.vitre_ui.dialogs.notification.QDesktopServices.openUrl",
+                return_value=True,
+            ) as open_url:
+                self.assertTrue(open_notification_target({"file_path": f.name}))
+                open_url.assert_called_once()
+
+        opened = []
+        callback = opened.append
+        bus.subscribe("open_app_requested", callback)
+        try:
+            self.assertTrue(open_notification_target({"app_id": "firefox"}))
+        finally:
+            bus.unsubscribe("open_app_requested", callback)
+        self.assertEqual(opened, ["firefox"])
+
     def test_notification_theme_transitions(self):
         """
         Verify that transitioning between dark and light themes dynamically updates

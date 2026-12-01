@@ -1,9 +1,9 @@
 NAME="ArtanOS"
-PRETTY_NAME="ArtanOS 1.0.0.202611 (Vitre DE)"
+PRETTY_NAME="ArtanOS 1.0.0.202612 (Vitre DE)"
 ID=artan
 ID_LIKE=debian
-VERSION_ID="1.0.0.202611"
-VERSION="1.0.0.202611"
+VERSION_ID="1.0.0.202612"
+VERSION="1.0.0.202612"
 VERSION_CODENAME="rolling"
 HOME_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
 SUPPORT_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"

@@ -37,7 +37,7 @@ class MyApplication(VitreApplication):
             app_id="com.artan.my_app",
             app_title="My First Artan App",
             icon="app",
-            version="1.0.0.202611",
+            version="1.0.0.202612",
             single_instance=False,
             default_settings={"sidebar_visible": True}
         )

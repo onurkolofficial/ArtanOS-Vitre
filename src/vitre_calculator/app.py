@@ -31,7 +31,7 @@ class VitreCalculatorApp(VitreApplication):
             app_id="vitre-calculator",
             app_title=_("Calculator"),
             icon="calculator",
-            version="1.0.0.202611",
+            version="1.0.0.202612",
             single_instance=False,
             default_settings={
                 "mode": CalcMode.NORMAL,

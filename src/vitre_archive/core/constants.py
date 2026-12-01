@@ -9,7 +9,7 @@ from src.vitre_shell.core.i18n import _
 
 APP_ID = "vitre-archive"
 APP_TITLE = _("Archive Manager")
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 
 # Window Geometry Metrics
 DEFAULT_WIDTH = 940

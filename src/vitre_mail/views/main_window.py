@@ -132,6 +132,8 @@ class MailContentWidget(QWidget):
         self.right_pane.reply_requested.connect(self._on_reply_requested)
         self.right_pane.forward_requested.connect(self._on_forward_requested)
         self.right_pane.inline_message_sent.connect(self._on_inline_message_sent)
+        self.right_pane.compose_requested.connect(self.open_compose)
+        self.right_pane.add_account_requested.connect(self.open_add_account)
 
     def _setup_shortcuts(self):
         QShortcut(QKeySequence("Ctrl+N"), self, activated=self.open_compose)
@@ -146,14 +148,16 @@ class MailContentWidget(QWidget):
     # Navigation & Selection Handlers
     # -------------------------------------------------------------------------
 
-    def _on_account_and_folder_selected(self, account_id: str, folder_id: str):
+    def _on_account_and_folder_selected(self, account: Optional[Account], folder_id: str):
+        account_id = account.id if account else "__all__"
         self.controller.select_account_and_folder(account_id, folder_id)
-        self.middle_pane.set_account_and_folder(account_id, folder_id)
+        self.middle_pane.set_account_and_folder(account, folder_id)
         self.middle_pane.select_first()
 
-    def _on_account_changed(self, account_id: str):
+    def _on_account_changed(self, account: Optional[Account]):
+        account_id = account.id if account else "__all__"
         self.controller.select_account(account_id)
-        self.middle_pane.set_account(account_id)
+        self.middle_pane.set_account(account)
         self.middle_pane.select_first()
 
     def _on_folder_changed(self, folder_id: str):
@@ -168,32 +172,45 @@ class MailContentWidget(QWidget):
         self.left_pane.refresh_unread_counts()
 
     def _on_middle_star_toggled(self, msg_id: str):
-        self.controller.toggle_star(msg_id)
+        # The middle-pane card already persisted the new star state; toggling
+        # it again here would immediately revert it.
         if self.right_pane.current_message and self.right_pane.current_message.id == msg_id:
             msg = self.storage.get_message(msg_id)
-            self.right_pane.display_message(msg)
+            if msg:
+                self.right_pane.display_message(msg)
 
-    def _on_middle_read_toggled(self, msg_id: str):
-        self.controller.toggle_read(msg_id)
+    def _on_middle_read_toggled(self, msg_id: str, is_read: bool = True):
+        # Same as above: MailListPane already wrote the new read state.
         self.left_pane.refresh_unread_counts()
+        # Re-displaying a message marks it read, so only refresh the reader
+        # when the user actually marked it as read.
+        if is_read and self.right_pane.current_message and self.right_pane.current_message.id == msg_id:
+            msg = self.storage.get_message(msg_id)
+            if msg:
+                self.right_pane.display_message(msg)
 
     def _on_middle_message_moved(self, msg_id: str, target_folder: str):
-        self.controller.move_message(msg_id, target_folder)
+        # Moving was already done by the middle pane.
         self.left_pane.refresh_unread_counts()
 
     def _on_right_delete_requested(self, msg_id: str):
-        self.controller.delete_message(msg_id)
-        self.middle_pane.refresh_list()
+        # MailContentPane already moved/deleted the message. Calling
+        # controller.delete_message() again would permanently delete a message
+        # that was only supposed to go to Trash.
+        self.middle_pane.reload_messages()
         self.left_pane.refresh_unread_counts()
+        self.right_pane.show_empty_state()
 
     def _on_right_archive_requested(self, msg_id: str):
-        self.controller.archive_message(msg_id)
-        self.middle_pane.refresh_list()
+        # Archive/spam has already been persisted by the reader pane.
+        self.middle_pane.reload_messages()
         self.left_pane.refresh_unread_counts()
+        if self.right_pane.current_message and self.right_pane.current_message.id == msg_id:
+            self.right_pane.show_empty_state()
 
     def _on_right_star_toggled(self, msg_id: str):
-        self.controller.toggle_star(msg_id)
-        self.middle_pane.refresh_list()
+        # The reader pane already toggled the state in storage.
+        self.middle_pane.reload_messages()
 
     def _on_reply_requested(self, msg: MailMessage):
         self.open_compose(reply_to=msg, is_forward=False)
@@ -203,7 +220,7 @@ class MailContentWidget(QWidget):
 
     def _on_inline_message_sent(self, msg: MailMessage):
         self.left_pane.refresh_unread_counts()
-        self.middle_pane.refresh_list()
+        self.middle_pane.reload_messages()
 
     def _reply_current(self):
         msg = self.right_pane.current_message
@@ -225,19 +242,42 @@ class MailContentWidget(QWidget):
         if msg:
             self._on_right_archive_requested(msg.id)
 
-    def _on_account_removed(self, acc_id: str):
+    def _on_accounts_changed(self, *args):
+        """Refreshes all three panes after an account is added or removed."""
         self.left_pane.refresh_all()
-        self.middle_pane.set_account("__all__")
+        self.middle_pane.reload_messages()
+        # Do not discard an inline draft that is currently open.
+        if self.right_pane.stack.currentWidget() is not self.right_pane.compose_view:
+            self.right_pane.show_empty_state()
+
+    def _on_account_removed(self, acc_id: str):
+        self.middle_pane.set_account(None)
+        self.middle_pane.set_folder(FolderType.INBOX)
+        self._on_accounts_changed()
         self.middle_pane.select_first()
+
+    # -------------------------------------------------------------------------
+    # Navigation & Selection Handlers
+    # -------------------------------------------------------------------------
+
+    def open_message(self, msg_id: str) -> bool:
+        """Selects a message by id (used by notification deep-links)."""
+        msg = self.storage.get_message(msg_id)
+        if not msg:
+            return False
+        account = self.storage.get_account(msg.account_id)
+        self.middle_pane.set_account_and_folder(account, msg.folder)
+        self.middle_pane.select_mail(msg_id)
+        return True
 
     # -------------------------------------------------------------------------
     # Dialog Openers
     # -------------------------------------------------------------------------
 
     def open_compose(self, reply_to: Optional[MailMessage] = None, is_forward: bool = False):
-        curr_acc = None
-        if self.left_pane.current_account_id and self.left_pane.current_account_id != "__all__":
-            curr_acc = self.storage.get_account(self.left_pane.current_account_id)
+        curr_acc = getattr(self.left_pane, "selected_account", None)
+        if curr_acc is None and self.controller.current_account_id not in ("__all__", None):
+            curr_acc = self.storage.get_account(self.controller.current_account_id)
 
         dlg = ComposeMailDialog(
             self.storage,
@@ -246,12 +286,12 @@ class MailContentWidget(QWidget):
             is_forward=is_forward,
             parent=self
         )
-        dlg.mail_sent.connect(lambda msg: (self.left_pane.refresh_unread_counts(), self.middle_pane.refresh_list()))
+        dlg.mail_sent.connect(lambda msg: (self.left_pane.refresh_unread_counts(), self.middle_pane.reload_messages()))
         dlg.exec()
 
     def open_add_account(self):
         dlg = AddAccountDialog(self.storage, parent=self)
-        dlg.account_added.connect(lambda acc: self.left_pane.refresh_all())
+        dlg.account_added.connect(self._on_accounts_changed)
         dlg.exec()
 
     def open_manage_accounts(self):
@@ -262,7 +302,7 @@ class MailContentWidget(QWidget):
 
     def refresh_all(self):
         self.left_pane.refresh_all()
-        self.middle_pane.refresh_list()
+        self.middle_pane.reload_messages()
 
     def retranslate_ui(self, *args):
         if hasattr(self.left_pane, "retranslate_ui"):

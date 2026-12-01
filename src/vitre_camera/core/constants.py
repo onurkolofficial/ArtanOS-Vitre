@@ -8,7 +8,7 @@ from src.vitre_shell.core.i18n import _
 APP_ID = "vitre-camera"
 APP_NAME = "vitre-camera"
 APP_TITLE = _("Kamera")
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 
 DEFAULT_WIDTH = 840
 DEFAULT_HEIGHT = 620

@@ -12,11 +12,11 @@ from PySide6.QtWidgets import (
     QFrame, QProgressBar, QApplication, QGraphicsDropShadowEffect
 )
 from PySide6.QtCore import (
-    Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent
+    Qt, QTimer, QSize, Signal, QRect, QPoint, QEvent, QUrl
 )
 from PySide6.QtGui import (
     QPixmap, QIcon, QCursor, QPainter, QPainterPath, QColor, QFont, QFontMetrics,
-    QPen, QBrush
+    QPen, QBrush, QDesktopServices
 )
 
 from src.vitre_shell.core.i18n import _, get_language
@@ -73,6 +73,73 @@ def _resolve_notification_colors(theme=None, palette=None):
     return text_pri, text_sec, text_muted, accent, border, is_dark
 
 
+def _parse_actions(raw) -> List[tuple]:
+    """Normalizes D-Bus [key, label, ...] and dict action lists."""
+    if not raw:
+        return []
+    actions: List[tuple] = []
+    try:
+        if isinstance(raw, (list, tuple)) and all(isinstance(x, str) for x in raw):
+            for i in range(0, len(raw) - 1, 2):
+                actions.append((raw[i], raw[i + 1]))
+        else:
+            for item in raw:
+                if isinstance(item, dict):
+                    key = item.get("key") or item.get("id") or ""
+                    label = item.get("label") or item.get("title") or key
+                    if key:
+                        actions.append((str(key), str(label)))
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                    actions.append((str(item[0]), str(item[1])))
+    except Exception:
+        return []
+    return actions
+
+
+def open_notification_target(notif: dict) -> bool:
+    """Routes a notification click to its file, mail, app or action target."""
+    if not isinstance(notif, dict):
+        return False
+
+    file_path = notif.get("file_path")
+    if file_path:
+        p = Path(str(file_path))
+        if p.exists():
+            try:
+                if QDesktopServices.openUrl(QUrl.fromLocalFile(str(p.resolve()))):
+                    return True
+            except Exception:
+                pass
+
+    mail_id = notif.get("mail_id")
+    if mail_id and bus:
+        try:
+            bus.emit("mail_notification_open", notif)
+            return True
+        except Exception:
+            pass
+
+    app_id = (
+        notif.get("app_id")
+        or notif.get("desktop_entry")
+        or notif.get("desktop-entry")
+        or ""
+    )
+    if app_id and bus:
+        try:
+            bus.emit("open_app_requested", str(app_id))
+            return True
+        except Exception:
+            pass
+
+    if bus:
+        try:
+            bus.emit("notification_clicked", notif)
+        except Exception:
+            pass
+    return False
+
+
 class VitreNotificationCard(VitreSurface):
     """
     Modern frosted-glass desktop toast notification card.
@@ -91,6 +158,8 @@ class VitreNotificationCard(VitreSurface):
     def __init__(self, notif: dict, theme=None, parent: Optional[QWidget] = None, id: Optional[str] = None, **kwargs):
         super().__init__(theme=theme, radius=14.0, parent=parent, id=id or kwargs.pop("id", None))
         self.notif = notif or {}
+        # 1 = expired, 2 = dismissed by user, 3 = closed by CloseNotification.
+        self.dismiss_reason = 2
         self.setObjectName("vitreNotifCard")
         self.setFixedWidth(380)
 
@@ -237,7 +306,7 @@ class VitreNotificationCard(VitreSurface):
                     color: {text_pri};
                 }}
             """)
-            self.btn_close.clicked.connect(lambda: self.dismissed.emit(self.nid))
+            self.btn_close.clicked.connect(lambda: self._dismiss(2))
             top_row.addWidget(self.btn_close)
 
         content_layout.addLayout(top_row)
@@ -307,6 +376,39 @@ class VitreNotificationCard(VitreSurface):
             self.progress_bar = None
             self.lbl_percent = None
 
+        # Generic action buttons (D-Bus actions or app-provided actions).
+        self.actions = _parse_actions(self.notif.get("actions"))
+        self.action_buttons = []
+        if self.actions and not self.is_progress:
+            act_row = QHBoxLayout()
+            act_row.setContentsMargins(0, 4, 0, 0)
+            act_row.setSpacing(6)
+            for key, label in self.actions[:3]:
+                btn = QPushButton(label, self)
+                btn.setCursor(QCursor(Qt.PointingHandCursor))
+                btn.setStyleSheet(f"""
+                    QPushButton {{
+                        background: rgba(56, 189, 248, 0.12);
+                        color: {accent_col};
+                        border: 1px solid rgba(56, 189, 248, 0.30);
+                        border-radius: 6px;
+                        padding: 3px 10px;
+                        font-size: 11px;
+                        font-weight: 600;
+                    }}
+                    QPushButton:hover {{
+                        background: rgba(56, 189, 248, 0.24);
+                        color: {text_pri};
+                    }}
+                """)
+                btn.clicked.connect(
+                    lambda checked=False, k=key: self._invoke_action(k)
+                )
+                act_row.addWidget(btn)
+                self.action_buttons.append(btn)
+            act_row.addStretch(1)
+            content_layout.addLayout(act_row)
+
         root_layout.addLayout(content_layout, 1)
 
         # Auto-dismiss timer (default 10000ms, paused on hover)
@@ -325,7 +427,7 @@ class VitreNotificationCard(VitreSurface):
         if not self.is_progress and timeout and self.notif.get("urgency", 1) < 2:
             self._timer = QTimer(self)
             self._timer.setSingleShot(True)
-            self._timer.timeout.connect(lambda: self.dismissed.emit(self.nid))
+            self._timer.timeout.connect(lambda: self._dismiss(1))
             self._timer.start(timeout)
 
         try:
@@ -505,16 +607,41 @@ class VitreNotificationCard(VitreSurface):
             self._timer.start(3000)  # 3s grace period after hover
         super().leaveEvent(event)
 
-    def mousePressEvent(self, event):
-        if not self.is_progress:
+    def _dismiss(self, reason: int = 2):
+        self.dismiss_reason = int(reason)
+        self.dismissed.emit(self.nid)
+
+    def _invoke_action(self, action_key: str):
+        """Runs an action button and notifies D-Bus clients/listeners."""
+        if bus:
             try:
-                if bus:
-                    app_name = str(self.notif.get("app_name", "")).lower()
-                    if "mail" in app_name or "posta" in app_name:
-                        bus.emit("mail_notification_open", self.notif)
+                bus.emit("notification_action_invoked", {
+                    "id": self.nid,
+                    "action": action_key,
+                    "notif": self.notif,
+                })
             except Exception:
                 pass
-            self.dismissed.emit(self.nid)
+
+        if action_key in ("default", "0"):
+            open_notification_target(self.notif)
+        elif action_key not in ("", None):
+            # Application-defined actions are handled by whoever owns the
+            # notification; if nobody does, still fall back to the target.
+            pass
+
+        self._dismiss(2)
+
+    def mousePressEvent(self, event):
+        if not self.is_progress and event.button() == Qt.LeftButton:
+            default_action = "default" if any(
+                key in ("default", "0") for key, _label in self.actions
+            ) else ""
+            if default_action:
+                self._invoke_action(default_action)
+            else:
+                open_notification_target(self.notif)
+                self._dismiss(2)
         super().mousePressEvent(event)
 
     def retranslate_ui(self):
@@ -702,6 +829,11 @@ class VitreNotificationItem(VitreCard):
         except Exception:
             pass
 
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            open_notification_target(self.notif)
+        super().mousePressEvent(event)
+
 
 class VitreNotificationStack(QWidget, VitreElementMixin):
     """
@@ -792,7 +924,22 @@ class VitreNotificationStack(QWidget, VitreElementMixin):
                 pass
 
         if nid in self.cards:
-            self.remove(nid)
+            # Replacing an existing toast: keep the service entry (replaces_id)
+            # and only swap the card.
+            self.remove(nid, sync_service=False)
+        else:
+            # Respect notifications.maxVisible; drop the oldest toast first.
+            try:
+                from src.vitre_shell.core.config import config
+                max_visible = int(config.get("notifications.maxVisible", 4) or 4)
+            except Exception:
+                max_visible = 4
+            if max_visible > 0:
+                while len(self.cards) >= max_visible:
+                    oldest = next(iter(self.cards), None)
+                    if oldest is None:
+                        break
+                    self.remove(oldest)
 
         card = VitreNotificationCard(notif, theme=self.theme, parent=self)
         card.dismissed.connect(self.remove)
@@ -826,15 +973,24 @@ class VitreNotificationStack(QWidget, VitreElementMixin):
         else:
             self.add(notif)
 
-    def remove(self, nid):
+    def remove(self, nid, sync_service: bool = True):
         try:
             nid = int(nid) & 0x7FFFFFFF if isinstance(nid, int) else nid
         except Exception:
             pass
         card = self.cards.pop(nid, None)
         if card:
+            reason = getattr(card, "dismiss_reason", 2)
             self._card_layout.removeWidget(card)
             card.deleteLater()
+            # Keep the service's active queue/history in sync when a toast is
+            # closed or expires. notify_ui=False avoids a dismiss feedback loop.
+            if sync_service:
+                try:
+                    from src.vitre_shell.services.notifications import notification_service
+                    notification_service.dismiss(nid, reason=reason, notify_ui=False)
+                except Exception:
+                    pass
         try:
             self._update_geometry()
         except Exception:
@@ -868,10 +1024,27 @@ class VitreNotificationStack(QWidget, VitreElementMixin):
             for card in self.cards.values():
                 total_h += card.sizeHint().height() + 10
 
+            try:
+                from src.vitre_shell.core.config import config
+                position = str(config.get("notifications.position", "top-right")).lower()
+            except Exception:
+                position = "top-right"
+
             w = 380
-            x = desk.width() - w - 16
-            y = desk.height() - bottom_offset - total_h if bottom_offset > top_offset else top_offset
-            y = max(10, min(desk.height() - total_h - 10, y))
+            margin = 16
+            if "left" in position:
+                x = margin
+            elif "center" in position:
+                x = max(margin, (desk.width() - w) // 2)
+            else:
+                x = desk.width() - w - margin
+
+            if "bottom" in position:
+                y = desk.height() - bottom_offset - total_h
+            else:
+                y = top_offset
+
+            y = max(10, min(max(10, desk.height() - total_h - 10), y))
             self.setGeometry(x, y, w, total_h)
         except Exception:
             pass

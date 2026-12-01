@@ -5,6 +5,7 @@ Manages QCamera, QMediaCaptureSession, QImageCapture, QMediaRecorder,
 multi-device detection, dynamic plug/unplug, and graceful simulation fallback.
 """
 
+import logging
 import os
 import time
 from datetime import datetime
@@ -24,6 +25,8 @@ try:
     from src.vitre_shell.services.audio import audio_service
 except Exception:
     audio_service = None
+
+logger = logging.getLogger("Vitre.Camera")
 
 
 class CameraController(QObject):
@@ -59,6 +62,8 @@ class CameraController(QObject):
         self._recording_start_time: float = 0.0
         self._is_recording: bool = False
         self._last_captured_file: Optional[str] = None
+        self._video_output = None
+        self._camera_active: bool = False
 
         # Recording timer (1-second tick)
         self._rec_timer = QTimer(self)
@@ -125,36 +130,90 @@ class CameraController(QObject):
             self._apply_camera_device(target_qt_dev)
         else:
             # No hardware camera found; controller enters simulation mode gracefully
+            logger.warning("No video input devices detected; using simulation mode")
+            self._release_camera()
             self._active_device_item = None
-            self.camera = None
-            self.session.setCamera(None)
-            self.camera_status_changed.emit(False)
 
         # Initialize audio input if enabled
         self._update_audio_input()
 
+    def _release_camera(self):
+        """Stops and disconnects the current QCamera without leaking signals."""
+        camera = self.camera
+        self.camera = None
+
+        if camera is not None:
+            try:
+                camera.activeChanged.disconnect(self._on_camera_active_changed)
+                camera.errorOccurred.disconnect(self._on_camera_error)
+            except (RuntimeError, TypeError):
+                pass
+            try:
+                camera.stop()
+            except RuntimeError:
+                pass
+            camera.deleteLater()
+
+        self.session.setCamera(None)
+
+        if self._camera_active:
+            self._camera_active = False
+            self.camera_status_changed.emit(False)
+
     def _apply_camera_device(self, qt_dev: QCameraDevice):
         """Switches the camera to the specified QCameraDevice."""
-        if self.camera:
-            self.camera.stop()
-            self.camera.deleteLater()
-            self.camera = None
+        self._release_camera()
 
         try:
             self.camera = QCamera(qt_dev, self)
+            # Reflect the hardware's real state instead of assuming that a
+            # successful start() call means video is actually flowing.
+            self.camera.activeChanged.connect(self._on_camera_active_changed)
+            self.camera.errorOccurred.connect(self._on_camera_error)
             self.session.setCamera(self.camera)
             self._active_device_item = CameraDeviceItem.from_qt_device(qt_dev)
             self.config.device_id = self._active_device_item.device_id
             self.config.save()
 
             self.camera.start()
-            self.camera_status_changed.emit(True)
+            # Not every backend emits activeChanged synchronously; make sure the
+            # view model sees the current state either way.
+            if self.camera.isActive() and not self._camera_active:
+                self._camera_active = True
+                self.camera_status_changed.emit(True)
+            logger.info(
+                "Camera device selected: %s (active=%s)",
+                self._active_device_item.description,
+                self._camera_active,
+            )
             self.active_device_changed.emit(self._active_device_item.description)
         except Exception as e:
-            self.camera = None
-            self.session.setCamera(None)
-            self.camera_status_changed.emit(False)
+            logger.exception("Could not start camera device")
+            self._release_camera()
+            self._active_device_item = None
             self.error_occurred.emit(str(e))
+
+    def _on_camera_active_changed(self, active: bool):
+        """Tracks the real hardware state of the active QCamera."""
+        active = bool(active)
+        if active == self._camera_active:
+            return
+        logger.info("Camera active state changed: %s", active)
+        self._camera_active = active
+        self.camera_status_changed.emit(active)
+
+    def _on_camera_error(self, error, error_string: str):
+        """Surfaces a fatal camera failure and falls back to the simulation UI."""
+        message = error_string or str(error)
+        logger.error("Camera error: %s", message)
+        if self._camera_active:
+            self._camera_active = False
+            self.camera_status_changed.emit(False)
+        self.error_occurred.emit(message)
+
+    def is_camera_active(self) -> bool:
+        """True when the active hardware camera is running."""
+        return bool(self._camera_active)
 
     def set_camera_device(self, device_item: CameraDeviceItem):
         """Selects a different camera device by item (e.g. from Settings Dialog)."""
@@ -176,9 +235,30 @@ class CameraController(QObject):
         next_idx = (curr_idx + 1) % len(devices)
         self.set_camera_device(devices[next_idx])
 
-    def set_video_output(self, video_widget):
-        """Links the camera capture session to a QVideoWidget viewfinder."""
-        self.session.setVideoOutput(video_widget)
+    def set_video_output(self, video_output):
+        """Links the camera capture session to a preview surface.
+
+        The controller starts the camera as soon as it is constructed, while the
+        viewfinder surface is created afterwards. Re-attaching an output to an
+        already running capture session does not reconnect the preview pipeline
+        on every Qt backend, so restart the camera once the surface is known.
+        """
+        if self._video_output is video_output:
+            return
+        self._video_output = video_output
+        self.session.setVideoOutput(video_output)
+        logger.debug("Preview output attached: %s", type(video_output).__name__)
+
+        if self.camera is not None and not self._is_recording:
+            try:
+                if self.camera.isActive():
+                    self.camera.stop()
+                self.camera.start()
+                if self.camera.isActive() and not self._camera_active:
+                    self._camera_active = True
+                    self.camera_status_changed.emit(True)
+            except RuntimeError:
+                pass
 
     def _update_audio_input(self):
         """Sets up microphone audio input for video recording."""
@@ -207,12 +287,8 @@ class CameraController(QObject):
         self.devices_changed.emit()
         devices = self.get_available_devices()
         if not devices:
-            if self.camera:
-                self.camera.stop()
-                self.camera = None
-                self.session.setCamera(None)
+            self._release_camera()
             self._active_device_item = None
-            self.camera_status_changed.emit(False)
         elif self._active_device_item is None or not any(d.device_id == self._active_device_item.device_id for d in devices):
             self._init_camera()
 

@@ -30,7 +30,7 @@ from src.vitre_store.views import (
     create_store_widget,
 )
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 __app_id__ = "vitre-store"
 
 __all__ = [

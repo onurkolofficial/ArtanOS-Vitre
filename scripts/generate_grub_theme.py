@@ -603,11 +603,11 @@ submenu "Advanced / Troubleshooting" --class recovery --class os {
     system_dir.mkdir(parents=True, exist_ok=True)
 
     os_release = """NAME="ArtanOS"
-PRETTY_NAME="ArtanOS 1.0.0.202611 (Vitre DE)"
+PRETTY_NAME="ArtanOS 1.0.0.202612 (Vitre DE)"
 ID=artan
 ID_LIKE=debian
-VERSION_ID="1.0.0.202611"
-VERSION="1.0.0.202611"
+VERSION_ID="1.0.0.202612"
+VERSION="1.0.0.202612"
 VERSION_CODENAME="rolling"
 HOME_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
 SUPPORT_URL="https://github.com/onurkolofficial/ArtanOS-Vitre"
@@ -617,13 +617,13 @@ LOGO="artan"
     (system_dir / "os-release").write_text(os_release, encoding="utf-8")
 
     lsb_release = """DISTRIB_ID=ArtanOS
-DISTRIB_RELEASE=1.0.0.202611
+DISTRIB_RELEASE=1.0.0.202612
 DISTRIB_CODENAME=rolling
 DISTRIB_DESCRIPTION="ArtanOS 1.0 (Vitre Edition)"
 """
     (system_dir / "lsb-release").write_text(lsb_release, encoding="utf-8")
 
-    issue = "ArtanOS 1.0.0.202611 (Vitre DE) \\n \\l\n\n"
+    issue = "ArtanOS 1.0.0.202612 (Vitre DE) \\n \\l\n\n"
     (system_dir / "issue").write_text(issue, encoding="utf-8")
     (system_dir / "issue.net").write_text(issue, encoding="utf-8")
     (system_dir / "hostname").write_text("artan\n", encoding="utf-8")

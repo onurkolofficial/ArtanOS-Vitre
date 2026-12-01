@@ -1152,6 +1152,8 @@ class MailContentPane(QFrame):
     def display_message(self, message: Optional[MailMessage]):
         """Alias for set_message."""
         self.set_message(message)
+        if not message:
+            return
         self.date_full_lbl.setText(message.formatted_full_date())
 
         # Account badge

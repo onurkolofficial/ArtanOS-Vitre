@@ -10,7 +10,7 @@ from src.vitre_shell.core.i18n import _
 
 APP_ID = "vitre-terminal"
 APP_TITLE = _("Terminal")
-APP_VERSION = "1.0.0.202611"
+APP_VERSION = "1.0.0.202612"
 
 # Layout Metrics
 DEFAULT_WIDTH = 840

@@ -204,6 +204,38 @@ class StoreContentWidget(QWidget):
         else:
             VitreAlert.warning(self, _("Operation Error"), message)
 
+        # Also surface the result as a desktop notification, so background
+        # installs/removals are visible without the Store window in front.
+        try:
+            from src.vitre_shell.services.notifications import send_ipc_notification
+            action_key = str(action or "").lower()
+            if success:
+                if "uninstall" in action_key or "remove" in action_key:
+                    summary = _("Application Removed")
+                    icon = "trash"
+                elif "update" in action_key or "upgrade" in action_key:
+                    summary = _("Application Updated")
+                    icon = "refresh"
+                else:
+                    summary = _("Application Installed")
+                    icon = "download"
+            else:
+                summary = _("Store Operation Failed")
+                icon = "warning"
+            send_ipc_notification(
+                app_name=_("Vitre Store"),
+                summary=summary,
+                body=message or str(app_id),
+                icon=icon,
+                timeout_ms=6000,
+                urgency=1 if success else 2,
+                app_id="vitre-store",
+                desktop_entry="vitre-store",
+                sound=True,
+            )
+        except Exception:
+            pass
+
     def _on_catalog_reloaded(self):
         self.sidebar.update_badges()
         curr = self.stack.currentWidget()

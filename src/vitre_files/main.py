@@ -16,6 +16,11 @@ from src.vitre_files.app import VitreFilesApp
 
 def main() -> int:
     """Initializes and runs the Vitre Files Application."""
+    try:
+        from src.vitre_files.core.operations import start_operation_control_server
+        start_operation_control_server()
+    except Exception:
+        pass
     app = VitreFilesApp()
     return app.run()
 

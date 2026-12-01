@@ -3,11 +3,14 @@ Vitre Files - File Operations Service
 Safe filesystem mutations: copy, cut, paste, trash/delete, rename, duplicate, and opening with system defaults.
 """
 
+import json
 import os
+import socket
 import sys
 import logging
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from typing import List, Optional, Tuple, Set, Union
 
@@ -20,6 +23,17 @@ try:
     from src.vitre_shell.core.event_bus import bus
 except Exception:
     bus = None
+
+try:
+    from src.vitre_shell.services.notifications import (
+        send_ipc_notification,
+        send_ipc_progress_update,
+        send_ipc_dismiss,
+    )
+except Exception:
+    send_ipc_notification = None
+    send_ipc_progress_update = None
+    send_ipc_dismiss = None
 
 
 class FileClipboard:
@@ -433,9 +447,9 @@ class FileOperations(QObject):
                 op["is_paused"] = True
                 if "pause_event" in op:
                     op["pause_event"].clear()
-        if bus:
+        if send_ipc_progress_update:
             try:
-                bus.emit("notification_progress_update", {"id": op_id, "is_paused": True})
+                send_ipc_progress_update(op_id, {"is_paused": True})
             except Exception:
                 pass
 
@@ -447,9 +461,9 @@ class FileOperations(QObject):
                 op["is_paused"] = False
                 if "pause_event" in op:
                     op["pause_event"].set()
-        if bus:
+        if send_ipc_progress_update:
             try:
-                bus.emit("notification_progress_update", {"id": op_id, "is_paused": False})
+                send_ipc_progress_update(op_id, {"is_paused": False})
             except Exception:
                 pass
 
@@ -466,9 +480,9 @@ class FileOperations(QObject):
                         op["pause_event"].clear()
                     else:
                         op["pause_event"].set()
-        if bus:
+        if send_ipc_progress_update:
             try:
-                bus.emit("notification_progress_update", {"id": op_id, "is_paused": is_paused})
+                send_ipc_progress_update(op_id, {"is_paused": is_paused})
             except Exception:
                 pass
 
@@ -501,7 +515,7 @@ class FileOperations(QObject):
 
     @classmethod
     def _emit_progress_start(cls, op_id: int, action: str, title: str, current_file: str, target_dir: Union[Path, str]):
-        if bus:
+        if send_ipc_notification:
             try:
                 icon_map = {
                     "copy": "copy",
@@ -509,28 +523,29 @@ class FileOperations(QObject):
                     "delete": "trash",
                     "trash": "trash",
                 }
-                bus.emit("notification_popup", {
-                    "id": op_id,
-                    "app_name": "ArtanOS",
-                    "icon": icon_map.get(action, "folder"),
-                    "summary": title,
-                    "current_file": current_file,
-                    "target_path": str(target_dir) if target_dir else "",
-                    "is_progress": True,
-                    "is_paused": False,
-                    "percent": 0,
-                    "timeout_ms": 0,
-                    "urgency": 1
-                })
+                send_ipc_notification(
+                    app_name="ArtanOS",
+                    summary=title,
+                    icon=icon_map.get(action, "folder"),
+                    timeout_ms=0,
+                    urgency=1,
+                    app_id="vitre-files",
+                    desktop_entry="vitre-files",
+                    is_progress=True,
+                    is_paused=False,
+                    percent=0,
+                    current_file=current_file,
+                    target_path=str(target_dir) if target_dir else "",
+                    id=op_id,
+                )
             except Exception:
                 pass
 
     @classmethod
     def _emit_progress_update(cls, op_id: int, title: str, current_file: str, target_dir: Union[Path, str], percent: int):
-        if bus:
+        if send_ipc_progress_update:
             try:
-                bus.emit("notification_progress_update", {
-                    "id": op_id,
+                send_ipc_progress_update(op_id, {
                     "summary": title,
                     "current_file": current_file,
                     "target_path": str(target_dir) if target_dir else "",
@@ -541,56 +556,68 @@ class FileOperations(QObject):
 
     @classmethod
     def _emit_progress_cancelled(cls, op_id: int, action: str):
-        if bus:
+        if send_ipc_dismiss:
             try:
-                bus.emit("notification_dismiss", {"id": op_id})
-                bus.emit("notification_popup", {
-                    "id": op_id + 600000,
-                    "app_name": "ArtanOS",
-                    "icon": "stop",
-                    "summary": _("Operation Cancelled"),
-                    "body": _("File operation was cancelled by user"),
-                    "timeout_ms": 3500,
-                    "urgency": 1,
-                })
+                send_ipc_dismiss(op_id)
+            except Exception:
+                pass
+        if send_ipc_notification:
+            try:
+                send_ipc_notification(
+                    app_name="ArtanOS",
+                    summary=_("Operation Cancelled"),
+                    body=_("File operation was cancelled by user"),
+                    icon="stop",
+                    timeout_ms=3500,
+                    urgency=1,
+                    app_id="vitre-files",
+                    desktop_entry="vitre-files",
+                    id=op_id + 600000,
+                )
             except Exception:
                 pass
 
     @classmethod
     def _emit_progress_finish(cls, op_id: int, action: str, success: bool, count: int, target_dir: Union[Path, str]):
-        if bus:
+        # 1. Dismiss persistent progress notification
+        if send_ipc_dismiss:
             try:
-                # 1. Dismiss persistent progress notification
-                bus.emit("notification_dismiss", {"id": op_id})
-                # 2. Show success popup if succeeded
-                if success and count > 0:
-                    if action == "copy":
-                        summary = _("File Copying Successful!")
-                        body = _("{n} items copied", n=count) if count > 1 else _("1 item copied")
-                    elif action == "move":
-                        summary = _("File Moving Successful!")
-                        body = _("{n} items moved", n=count) if count > 1 else _("1 item moved")
-                    elif action == "delete":
-                        summary = _("File Deletion Successful!")
-                        body = _("{n} items deleted", n=count) if count > 1 else _("1 item deleted")
-                    elif action == "trash":
-                        summary = _("File Deletion Successful!")
-                        body = _("{n} items moved to trash", n=count) if count > 1 else _("1 item moved to trash")
-                    else:
-                        summary = _("Operation successful")
-                        body = ""
-
-                    bus.emit("notification_popup", {
-                        "id": op_id + 500000,
-                        "app_name": "ArtanOS",
-                        "icon": "check",
-                        "summary": summary,
-                        "body": body,
-                        "timeout_ms": 4000,
-                        "urgency": 1
-                    })
+                send_ipc_dismiss(op_id)
             except Exception:
                 pass
+        # 2. Show success popup if succeeded
+        if not (success and count > 0) or not send_ipc_notification:
+            return
+        if action == "copy":
+            summary = _("File Copying Successful!")
+            body = _("{n} items copied", n=count) if count > 1 else _("1 item copied")
+        elif action == "move":
+            summary = _("File Moving Successful!")
+            body = _("{n} items moved", n=count) if count > 1 else _("1 item moved")
+        elif action == "delete":
+            summary = _("File Deletion Successful!")
+            body = _("{n} items deleted", n=count) if count > 1 else _("1 item deleted")
+        elif action == "trash":
+            summary = _("File Deletion Successful!")
+            body = _("{n} items moved to trash", n=count) if count > 1 else _("1 item moved to trash")
+        else:
+            summary = _("Operation successful")
+            body = ""
+
+        try:
+            send_ipc_notification(
+                app_name="ArtanOS",
+                summary=summary,
+                body=body,
+                icon="check",
+                timeout_ms=4000,
+                urgency=1,
+                app_id="vitre-files",
+                desktop_entry="vitre-files",
+                id=op_id + 500000,
+            )
+        except Exception:
+            pass
 
     @classmethod
     def _do_copy_items(cls, sources: List[Path], dest_dir: Path) -> bool:
@@ -951,17 +978,19 @@ class FileOperations(QObject):
 
         if restored > 0:
             cls._notify_change()
-            if bus:
+            if send_ipc_notification:
                 try:
-                    bus.emit("notification_popup", {
-                        "id": 999901,
-                        "app_name": "ArtanOS",
-                        "icon": "refresh",
-                        "summary": _("Restore Successful!"),
-                        "body": _("{n} items restored", n=restored) if restored > 1 else _("1 item restored"),
-                        "timeout_ms": 3500,
-                        "urgency": 1
-                    })
+                    send_ipc_notification(
+                        app_name="ArtanOS",
+                        summary=_("Restore Successful!"),
+                        body=_("{n} items restored", n=restored) if restored > 1 else _("1 item restored"),
+                        icon="refresh",
+                        timeout_ms=3500,
+                        urgency=1,
+                        app_id="vitre-files",
+                        desktop_entry="vitre-files",
+                        id=999901,
+                    )
                 except Exception:
                     pass
         return restored
@@ -1566,3 +1595,73 @@ if bus:
         bus.on("file_op_cancel", _handle_bus_cancel)
     except Exception:
         pass
+
+
+_CONTROL_SERVER_STARTED = False
+_CONTROL_SOCKET_PATH = os.path.join(
+    os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "vitre-files-ops.sock"
+)
+
+
+def start_operation_control_server() -> bool:
+    """Listens for pause/cancel commands from the shell's notification toast.
+
+    File operations run in the vitre-files Wayland process while the toast is
+    drawn by the shell process, so in-process bus events cannot reach them.
+    """
+    global _CONTROL_SERVER_STARTED
+    if _CONTROL_SERVER_STARTED or os.name == "nt":
+        return False
+
+    try:
+        if os.path.exists(_CONTROL_SOCKET_PATH):
+            probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            probe.settimeout(0.2)
+            try:
+                probe.connect(_CONTROL_SOCKET_PATH)
+                probe.close()
+                return False
+            except Exception:
+                probe.close()
+                try:
+                    os.unlink(_CONTROL_SOCKET_PATH)
+                except Exception:
+                    pass
+
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(_CONTROL_SOCKET_PATH)
+        server.listen(8)
+        server.settimeout(1.0)
+    except Exception as exc:
+        logger.debug("File operation control socket unavailable: %s", exc)
+        return False
+
+    def _loop():
+        while True:
+            try:
+                conn, _addr = server.accept()
+                raw = conn.recv(4096)
+                conn.close()
+                if not raw:
+                    continue
+                data = json.loads(raw.decode("utf-8"))
+                op_id = data.get("id")
+                action = str(data.get("action") or "").lower()
+                if op_id is None:
+                    continue
+                if action == "pause":
+                    FileOperations.pause_op(op_id)
+                elif action == "resume":
+                    FileOperations.resume_op(op_id)
+                elif action == "toggle":
+                    FileOperations.toggle_pause_op(op_id)
+                elif action == "cancel":
+                    FileOperations.cancel_op(op_id)
+            except socket.timeout:
+                continue
+            except Exception:
+                break
+
+    threading.Thread(target=_loop, daemon=True, name="vitre-files-op-control").start()
+    _CONTROL_SERVER_STARTED = True
+    return True

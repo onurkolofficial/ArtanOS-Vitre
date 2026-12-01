@@ -4,7 +4,7 @@ Vitre Drivers (vitre-drivers) - Driver Manager Package
 ArtanOS Vitre UI Native Application
 """
 
-__version__ = "1.0.0.202611"
+__version__ = "1.0.0.202612"
 __app_id__ = "vitre-drivers"
 
 from src.vitre_drivers.views.main_window import (

@@ -43,7 +43,7 @@ class ConfigManager:
             except Exception as e:
                 print(f"[Config] Error reading default config: {e}")
         return {
-            "version": "1.0.0.202611",
+            "version": "1.0.0.202612",
             "theme": {
                 "mode": "dark",
                 "accentColor": "#3b82f6",

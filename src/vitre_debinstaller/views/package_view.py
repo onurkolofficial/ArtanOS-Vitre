@@ -39,6 +39,7 @@ class DebPackageDetailsView(QWidget):
         self.controller = controller
         self.storage = storage or deb_installer_storage
         self.package: Optional[DebPackage] = None
+        self._active_action: str = ""
         self._init_ui()
 
         if self.controller:
@@ -482,6 +483,7 @@ class DebPackageDetailsView(QWidget):
             self.controller.start_remove()
 
     def _on_operation_started(self, action: str):
+        self._active_action = str(action or "")
         self.primary_btn.setEnabled(False)
         self.remove_btn.setEnabled(False)
         self.progress_card.show()
@@ -526,6 +528,35 @@ class DebPackageDetailsView(QWidget):
             self.launch_btn.hide()
             self.log_edit.show()
             self.toggle_log_btn.setText(_("Hide Details"))
+
+        # Desktop notification so the result is visible when the window is in
+        # the background (package managers are often used while doing other work).
+        try:
+            from src.vitre_shell.services.notifications import send_ipc_notification
+            pkg_name = self.package.package_name if self.package else ""
+            version = self.package.version if self.package else ""
+            is_remove = self._active_action == InstallAction.REMOVE
+            if success:
+                summary = _("Package Removed") if is_remove else _("Package Installed")
+                body = f"{pkg_name} {version}".strip() or msg
+                icon = "trash" if is_remove else "package"
+            else:
+                summary = _("Package Operation Failed")
+                body = msg or pkg_name
+                icon = "warning"
+            send_ipc_notification(
+                app_name=_("Package Installer"),
+                summary=summary,
+                body=body,
+                icon=icon,
+                timeout_ms=6000,
+                urgency=1 if success else 2,
+                app_id="vitre-debinstaller",
+                desktop_entry="vitre-debinstaller",
+                sound=True,
+            )
+        except Exception:
+            pass
 
         self.installation_completed.emit(success, msg)
 
