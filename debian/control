@@ -1,7 +1,8 @@
 Source: vitre-desktop
 Section: x11
 Priority: optional
-Maintainer: ArtanOS Core Team <dev@artanlinux.org>
+Maintainer: ArtanOS Core Team <dev@artanos.org>
+Uploaders: Onur Kol <onurkol4161@gmail.com>
 Build-Depends: debhelper-compat (= 13), python3, dh-python
 Standards-Version: 4.6.2
 Homepage: https://github.com/onurkolofficial/ArtanOS-Vitre

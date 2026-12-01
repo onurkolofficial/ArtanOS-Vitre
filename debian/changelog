@@ -3,4 +3,4 @@ vitre-desktop (1.0.0-1) trixie; urgency=medium
   * Initial release of ArtanOS Custom Desktop Environment.
   * Modular Shell, Wallpaper Engine, Control Center, and Wayland Layer Shell support.
 
- -- ArtanOS Core Team <dev@artanlinux.org>  Thu, 20 Aug 2026 12:00:00 +0300
+ -- ArtanOS Core Team <dev@artanos.org>  Thu, 20 Aug 2026 12:00:00 +0300

@@ -137,7 +137,88 @@ sudo ./build.sh clean
 
 ---
 
-## 7. Sanallaştırma ile Test (QEMU ve VirtualBox)
+## 7. ISO GPG İmzalama ve Doğrulama
+
+Artan OS ISO imajları, **GPG (GnuPG)** ile kriptografik olarak imzalanabilir. Bu sayede son kullanıcılar, imajın Artan OS Ekibi tarafından üretildiğini ve bozulmadığını doğrulayabilir.
+
+### 7.1 GnuPG Kurulumu
+
+```bash
+sudo apt-get update && sudo apt-get install -y gnupg
+```
+
+### 7.2 GPG Anahtar Çifti Oluşturma (tek seferlik)
+
+Henüz imzalama anahtarınız yoksa:
+
+```bash
+gpg --full-generate-key
+```
+
+Önerilen seçenekler:
+- **Anahtar türü:** RSA and RSA
+- **Anahtar boyutu:** 4096
+- **Süresiz** (`0`) veya bir süre belirleyin (ör. `1y`)
+- **İsim / E-posta:** örn. `ArtanOS Core Team` / `security@artan.os`
+- **Parola:** güçlü bir parola seçin; gizli anahtarınızı korur
+
+> ⚠️ Gizli anahtarınızı (`~/.gnupg/`) şifreli, çevrimdışı bir yere yedekleyin. Anahtar kaybolursa yeni imza üretemezsiniz.
+
+### 7.3 Derlenen ISO'nun İmzalanması
+
+ISO'yu derledikten sonra (`make iso`), imzalayın:
+
+```bash
+make iso-sign GPG_EMAIL=security@artan.os
+```
+
+Bu işlem `scripts/iso-sign.sh` betiğini çalıştırır ve ISO'nun yanına bir ayrık ASCII imza dosyası üretir:
+
+```
+build-iso/output/ArtanOS-1.0.0.202612-beta-multilang-amd64.iso
+build-iso/output/ArtanOS-1.0.0.202612-beta-multilang-amd64.iso.asc
+```
+
+Anahtar kimliğini doğrudan da verebilirsiniz:
+
+```bash
+./scripts/iso-sign.sh security@artan.os
+```
+
+### 7.4 İmzanın Doğrulanması
+
+Artan OS ortak anahtarına sahip herhangi bir makinede:
+
+```bash
+# Artan OS ortak anahtarını içe aktar (bir kez)
+gpg --import ArtanOS-public-key.asc
+
+# ISO'yu imzasıyla doğrula
+make iso-verify
+```
+
+Başarılı doğrulama şu çıktıyı verir:
+
+```
+gpg: Good signature from "ArtanOS Core Team <security@artan.os>"
+```
+
+### 7.5 Dosyaların Dağıtımı
+
+Bu üç dosyayı birlikte yayınlayın:
+- `.iso` imaj dosyası
+- `.iso.asc` ayrık imza dosyası
+- `ArtanOS-public-key.asc` ortak anahtarı (veya bir anahtar sunucusuna yükleyin)
+
+Kullanıcılar şu komutla doğrulama yapabilir:
+
+```bash
+gpg --verify ArtanOS-*.iso.asc ArtanOS-*.iso
+```
+
+---
+
+## 8. Sanallaştırma ile Test (QEMU ve VirtualBox)
 
 ### QEMU ile Hızlı Test:
 ```bash

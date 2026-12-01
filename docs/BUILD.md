@@ -137,7 +137,88 @@ sudo ./build.sh clean
 
 ---
 
-## 7. Testing in Virtualization (QEMU & VirtualBox)
+## 7. ISO GPG Signing & Verification
+
+Artan OS ISO images can be cryptographically signed with **GPG (GnuPG)** so that end users can verify the image was produced by the Artan OS core team and has not been tampered with.
+
+### 7.1 Install GnuPG
+
+```bash
+sudo apt-get update && sudo apt-get install -y gnupg
+```
+
+### 7.2 Create a GPG Key Pair (one-time)
+
+If you do not already have a signing key:
+
+```bash
+gpg --full-generate-key
+```
+
+Suggested choices:
+- **Key type:** RSA and RSA
+- **Key size:** 4096
+- **Key does not expire** (`0`) or set an expiry (e.g. `1y`)
+- **Name / Email:** e.g. `ArtanOS Core Team` / `security@artan.os`
+- **Passphrase:** choose a strong passphrase; it protects your private key
+
+> ⚠️ Back up your secret key (`~/.gnupg/`) to an encrypted, offline location. Without it you cannot create new signatures.
+
+### 7.3 Sign the Built ISO
+
+After building the ISO (`make iso`), sign it:
+
+```bash
+make iso-sign GPG_EMAIL=security@artan.os
+```
+
+This runs `scripts/iso-sign.sh` and produces a detached ASCII signature alongside the ISO:
+
+```
+build-iso/output/ArtanOS-1.0.0.202612-beta-multilang-amd64.iso
+build-iso/output/ArtanOS-1.0.0.202612-beta-multilang-amd64.iso.asc
+```
+
+You may also pass the key ID directly:
+
+```bash
+./scripts/iso-sign.sh security@artan.os
+```
+
+### 7.4 Verify the Signature
+
+On any machine that has the Artan OS public key:
+
+```bash
+# Import the Artan OS public key (once)
+gpg --import ArtanOS-public-key.asc
+
+# Verify the ISO against its signature
+make iso-verify
+```
+
+A successful verification prints:
+
+```
+gpg: Good signature from "ArtanOS Core Team <security@artan.os>"
+```
+
+### 7.5 Distributing the Files
+
+Publish these three files together:
+- The `.iso` image
+- The `.iso.asc` detached signature
+- The `ArtanOS-public-key.asc` public key (or upload it to a key server)
+
+Users verify authenticity with:
+
+```bash
+gpg --verify ArtanOS-*.iso.asc ArtanOS-*.iso
+```
+
+---
+
+## 8. Testing in Virtualization (QEMU & VirtualBox)
 
 ### Quick QEMU Test:
 ```bash

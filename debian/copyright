@@ -1,14 +1,14 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: ArtanOS-Vitre
-Upstream-Contact: Onur Kol <dev@artanlinux.org>
+Upstream-Contact: Onur Kol <dev@artanos.org>
 Source: https://github.com/onurkolofficial/ArtanOS-Vitre
 
 Files: *
-Copyright: 2026 Onur Kol <dev@artanlinux.org>
+Copyright: 2026 Onur Kol <dev@artanos.org>
 License: GPL-3.0-or-later
 
 Files: arvit/*
-Copyright: 2026 Onur Kol <dev@artanlinux.org>
+Copyright: 2026 Onur Kol <dev@artanos.org>
 License: GPL-3.0-only
 
 Files: arvit/protocol/*
@@ -17,7 +17,7 @@ Copyright: 2017 Drew DeVault <sir@cmpwn.com>
 License: Expat
 
 Files: src/vitre_shell/qvitre/svgicons.py
-Copyright: 2026 Onur Kol <dev@artanlinux.org>
+Copyright: 2026 Onur Kol <dev@artanos.org>
            2013-2023 Cole Bemis and Feather Icons Contributors
            2020-2024 Lucide Icons Contributors
 License: GPL-3.0-or-later and Expat and ISC
@@ -53,12 +53,12 @@ License: Unsplash-License
 Comment: Close-up green and black abstract background.
 
 Files: wallpapers/wallpaper_7.png wallpapers/wallpaper_8.png
-Copyright: 2026 Onur Kol <dev@artanlinux.org>
+Copyright: 2026 Onur Kol <dev@artanos.org>
 License: GPL-3.0-or-later or CC0-1.0
 Comment: Original vector artwork designed by Onur Kol.
 
 Files: debian/*
-Copyright: 2026 Onur Kol <dev@artanlinux.org>
+Copyright: 2026 Onur Kol <dev@artanos.org>
 License: GPL-3.0-or-later
 
 License: GPL-3.0-or-later
