@@ -14,7 +14,6 @@ Manages:
 import sys
 import os
 import signal
-import subprocess
 import argparse
 from typing import Optional, List, Dict, Any
 
@@ -114,9 +113,13 @@ class VitreShellApp(VitreApplication):
             else:
                 self.desktop.showFullScreen()
 
-        # Terminate temporary background fallback (e.g., swaybg) once desktop surface is ready
+        # Keep the compositor-level fallback alive and pointed at the selected
+        # wallpaper.  Killing swaybg used to leave a black desktop behind any
+        # transient Shell repaint (theme switch, panel rebuild, restart).
         try:
-            subprocess.run(["pkill", "-x", "swaybg"], capture_output=True, timeout=2)
+            from src.vitre_shell.services.wallpaper_service import wallpaper_service
+            from src.vitre_shell.services.swaybg_service import sync_swaybg_wallpaper
+            sync_swaybg_wallpaper(wallpaper_service.current_wallpaper)
         except Exception:
             pass
 

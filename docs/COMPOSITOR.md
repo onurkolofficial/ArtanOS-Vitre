@@ -28,7 +28,7 @@
 ### Core Design Principles
 1. **Client-Side Decorations (CSD)**: Arvit delegates all window chrome to Vitre UI (`VitreHeaderBar` and `VitreWindowControls`). The compositor provides zero extraneous window borders.
 2. **Dedicated Layer Shell Surface Hosting**: Specialized desktop surfaces (top bar, bottom dock, application launcher, notifications, lock screen) are managed via `zwlr_layer_shell_v1` with explicit layer placement (`BACKGROUND`, `BOTTOM`, `TOP`, `OVERLAY`).
-3. **Compositor Passthrough Keybindings**: Minimal compositor keyboard interception. Only virtual console switching (`Ctrl+Alt+F1..F6`) is consumed; all client shortcuts (such as `Alt+Tab` for Vitre's switcher) pass directly to the focused client.
+3. **Compositor Passthrough Keybindings**: Minimal compositor keyboard interception. Virtual console switching (`Ctrl+Alt+F1..F6`) and the standard XF86 volume/mute/brightness keys are consumed; media keys are forwarded to the shell over `vitre-shell.sock` so they work regardless of focus. All other client shortcuts (such as `Alt+Tab` for Vitre's switcher) pass directly to the focused client.
 4. **Hardware-Accelerated Frosted Glass**: Dedicated GLES2 shader pipeline applying horizontal and vertical multi-pass Gaussian blur behind acrylic surfaces.
 5. **Dynamic Mode Tracking**: DRM connectors automatically track window resizing under hypervisors (VirtualBox, QEMU, KVM) without manual display configuration.
 

@@ -1,8 +1,9 @@
 import sys
 import unittest
+from unittest import mock
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QIcon, QPixmap, QColor, QFont, QFontMetrics, QImage
-from PySide6.QtCore import Qt, QSize, QPoint
+from PySide6.QtGui import QIcon, QPixmap, QColor, QFont, QFontMetrics, QImage, QShowEvent
+from PySide6.QtCore import Qt, QSize, QPoint, QRect
 
 from src.vitre_ui.controls.menu import VitreMenu
 from src.vitre_ui.core.theme import VitreTheme
@@ -188,6 +189,82 @@ class TestVitreMenu(unittest.TestCase):
             self.assertTrue(has_svg, f"Icon '{ic}' (resolved to '{norm}') should have an SVG in SvgIconHelper.SVGS")
             pm = SvgIconHelper.pixmap(ic, "#38bdf8", 16)
             self.assertFalse(pm.isNull(), f"Pixmap for '{ic}' must not be null")
+
+
+class TestVitreMenuScreenClamping(unittest.TestCase):
+    """Verifies VitreMenu clamps its position to stay within screen boundaries."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication(sys.argv)
+
+    def setUp(self):
+        VitreTheme.set_mode("dark")
+        self.theme = VitreTheme.current()
+        self.menu = VitreMenu(theme=self.theme, menu_width=250)
+        # Add some actions so sizeHint() returns a realistic height
+        self.menu.add_action("Option One")
+        self.menu.add_action("Option Two")
+        self.menu.add_action("Option Three")
+
+        # Mock screen: 800x600 available geometry at (0, 0)
+        self.mock_screen = mock.MagicMock()
+        self.mock_screen.availableGeometry.return_value = QRect(0, 0, 800, 600)
+
+        self._screen_at_patcher = mock.patch.object(
+            QApplication, "screenAt", return_value=self.mock_screen
+        )
+        self._primary_screen_patcher = mock.patch.object(
+            QApplication, "primaryScreen", return_value=self.mock_screen
+        )
+        self._screen_at_patcher.start()
+        self._primary_screen_patcher.start()
+
+    def tearDown(self):
+        self._screen_at_patcher.stop()
+        self._primary_screen_patcher.stop()
+        self.menu.close()
+        self.menu.deleteLater()
+
+    def test_clamp_right_edge(self):
+        """Menu positioned near right edge must be clamped to stay on screen."""
+        # Screen: 0..800 wide. Menu width: 250. Menu must not extend past x=800.
+        self.menu.move(600, 100)
+        event = QShowEvent()
+        self.menu.showEvent(event)
+        menu_right = self.menu.pos().x() + self.menu.sizeHint().width()
+        self.assertLessEqual(menu_right, 800 - 4, "Menu right edge must not exceed screen")
+
+    def test_clamp_left_edge(self):
+        """Menu positioned off the left edge must be clamped."""
+        self.menu.move(-100, 100)
+        event = QShowEvent()
+        self.menu.showEvent(event)
+        self.assertGreaterEqual(self.menu.pos().x(), 0, "Menu left edge must stay on screen")
+
+    def test_clamp_bottom_edge(self):
+        """Menu positioned near bottom edge must be clamped upward."""
+        self.menu.move(100, 500)
+        event = QShowEvent()
+        self.menu.showEvent(event)
+        menu_bottom = self.menu.pos().y() + self.menu.sizeHint().height()
+        self.assertLessEqual(menu_bottom, 600 - 4, "Menu bottom edge must not exceed screen")
+
+    def test_clamp_top_edge(self):
+        """Menu positioned off the top edge must be clamped downward."""
+        self.menu.move(100, -100)
+        event = QShowEvent()
+        self.menu.showEvent(event)
+        self.assertGreaterEqual(self.menu.pos().y(), 0, "Menu top edge must stay on screen")
+
+    def test_no_clamp_when_fully_on_screen(self):
+        """Menu fully on screen must not be repositioned horizontally (only anim offset)."""
+        self.menu.move(100, 100)
+        event = QShowEvent()
+        self.menu.showEvent(event)
+        # X should not change; Y may differ by animation offset (-6)
+        self.assertEqual(self.menu.pos().x(), 100, "Menu X should not move when already on screen")
+        self.assertGreaterEqual(self.menu.pos().y(), 0, "Menu Y should stay on screen")
 
 
 if __name__ == "__main__":

@@ -1,17 +1,41 @@
 """
 Vitre Desktop Environment - Configuration Manager
 Handles user preferences, live reloading, and default values.
+
+The Shell, Settings and the standalone apps all edit the same JSON file from
+separate processes.  Two rules keep those edits from eating each other:
+
+  * the file is replaced atomically (write a temp file, then ``os.replace``),
+    so a reader can never observe a truncated document and fall back to the
+    defaults;
+  * every read-modify-write cycle merges changes other processes wrote since
+    our last snapshot, guarded by an inter-process lock.
+
+The previous implementation keyed all of this on ``st_mtime``.  Coarse
+timestamp resolution (FAT/exFAT USB sticks round to two seconds) made two
+quick writes look identical, so one process silently saved its stale
+``wallpaper.current`` over the other's choice.
 """
 
 import json
 import os
 import copy
+import tempfile
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Callable, List
+
+try:  # POSIX only; Windows falls back to the in-process lock.
+    import fcntl
+except Exception:  # pragma: no cover - Windows
+    fcntl = None
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent.parent.parent / "config" / "vitre-default-config.json"
 USER_CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "vitre"
 USER_CONFIG_FILE = USER_CONFIG_DIR / "config.json"
+USER_CONFIG_LOCK_FILE = USER_CONFIG_DIR / "config.lock"
 
 
 class ConfigManager:
@@ -31,10 +55,74 @@ class ConfigManager:
         self._config: Dict[str, Any] = {}
         self._observers: List[Callable[[str, Any], None]] = []
         self._last_mtime: float = 0.0
+        # Last configuration we know was on disk, plus its canonical form.
+        # Content comparison is immune to coarse mtime resolution.
+        self._last_disk_config: Dict[str, Any] = {}
+        self._last_disk_json: str = ""
         self._watcher = None
         self._poll_timer = None
+        self._in_notify_diff = False
+        self._in_set = False
+        # Re-entrant in-process lock + optional OS-level lock shared by the
+        # Shell, Settings, Photos, etc.
+        self._io_lock = threading.RLock()
+        self._lock_depth = 0
+        self._lock_handle = None
         self.load()
 
+    # ------------------------------------------------------------------
+    # Serialisation helpers
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _canonical(value: Any) -> str:
+        try:
+            return json.dumps(value, sort_keys=True, ensure_ascii=False)
+        except Exception:
+            return repr(value)
+
+    @contextmanager
+    def _exclusive_io(self):
+        """Serialises read-modify-write cycles across threads and processes."""
+        with self._io_lock:
+            first = self._lock_depth == 0
+            if first:
+                self._acquire_os_lock()
+            self._lock_depth += 1
+            try:
+                yield
+            finally:
+                self._lock_depth -= 1
+                if first:
+                    self._release_os_lock()
+
+    def _acquire_os_lock(self):
+        if fcntl is None:
+            return
+        try:
+            USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            handle = open(USER_CONFIG_LOCK_FILE, "a+")
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            self._lock_handle = handle
+        except Exception:
+            self._lock_handle = None
+
+    def _release_os_lock(self):
+        handle = self._lock_handle
+        self._lock_handle = None
+        if handle is None:
+            return
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except Exception:
+            pass
+        try:
+            handle.close()
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------
+    # Defaults / loading
+    # ------------------------------------------------------------------
     def get_default_config(self) -> Dict[str, Any]:
         if DEFAULT_CONFIG_PATH.exists():
             try:
@@ -142,67 +230,120 @@ class ConfigManager:
             }
         }
 
-    def load(self) -> None:
+    def load(self) -> bool:
+        """Reads the config from disk.
+
+        Returns ``True`` when the file was read, ``False`` when it was
+        unreadable and the previous in-memory configuration was kept.  A
+        transient parse error (another process was mid-save) must never wipe
+        the user's settings back to the defaults.
+        """
         defaults = self.get_default_config()
+        user_data = None
+        read_ok = False
         if USER_CONFIG_FILE.exists():
             try:
                 self._last_mtime = USER_CONFIG_FILE.stat().st_mtime
                 with open(USER_CONFIG_FILE, "r", encoding="utf-8") as f:
                     user_data = json.load(f)
-                self._config = self._deep_merge(defaults, user_data)
+                if isinstance(user_data, dict):
+                    read_ok = True
+                else:
+                    print("[Config] User config is not a JSON object; keeping current settings")
+                    if self._config:
+                        return False
             except Exception as e:
-                print(f"[Config] Error loading user config, falling back to defaults: {e}")
-                self._config = copy.deepcopy(defaults)
+                print(f"[Config] Error loading user config: {e}")
+                if self._config:
+                    # Keep the last known-good configuration.  A later poll
+                    # will retry once the writer has finished.
+                    return False
+
+        if read_ok:
+            self._config = self._deep_merge(defaults, user_data)
         else:
             self._config = copy.deepcopy(defaults)
         self._last_disk_config = copy.deepcopy(self._config)
+        self._last_disk_json = self._canonical(self._config)
+        return True
 
     def check_for_external_changes(self) -> bool:
-        """Checks if config file was modified externally on disk, reloads and notifies observers."""
+        """Applies changes other processes wrote to the config file.
+
+        The comparison is content based, not mtime based: FAT/exFAT USB
+        sticks round timestamps to two seconds, so two quick writes used to be
+        indistinguishable and the second process silently kept stale values.
+
+        Only the keys that actually differ on disk are merged into the
+        in-memory document, so this can never wipe keys this process set but
+        has not written yet.
+        """
         self._setup_watcher()
-        if not USER_CONFIG_FILE.exists():
-            return False
-        try:
-            mtime = USER_CONFIG_FILE.stat().st_mtime
-            if mtime != self._last_mtime:
-                old_config = copy.deepcopy(self._config)
-                self.load()
-                self._in_notify_diff = True
-                try:
-                    self._notify_diff(old_config, self._config)
-                finally:
-                    self._in_notify_diff = False
-                return True
-        except Exception as e:
-            print(f"[Config] Error checking file mtime: {e}")
-        return False
+        with self._exclusive_io():
+            changed = self._merge_external_disk_changes(
+                notify=False, include_locale=True
+            )
+        # Notify outside the lock: observers may run animations, reload the
+        # wallpaper, or save again, and none of that should hold the lock.
+        self._notify_changed_entries(changed)
+        return bool(changed)
 
-    def _notify_diff(self, old_dict: dict, new_dict: dict, prefix: str = ""):
-        all_keys = sorted(
-            set(old_dict.keys()) | set(new_dict.keys()),
-            key=lambda x: (0 if x == "wallpaper" else 1, str(x)),
-        )
-        for k in all_keys:
-            key_path = f"{prefix}.{k}" if prefix else k
-            old_val = old_dict.get(k)
-            new_val = new_dict.get(k)
-            if isinstance(old_val, dict) and isinstance(new_val, dict):
-                self._notify_diff(old_val, new_val, key_path)
-            elif old_val != new_val:
-                self._notify(key_path, new_val)
-
-    def save(self) -> bool:
+    # ------------------------------------------------------------------
+    # Saving
+    # ------------------------------------------------------------------
+    def _write_config_locked(self) -> bool:
+        """Atomically writes ``self._config`` to disk (caller holds the lock)."""
         try:
             USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-            with open(USER_CONFIG_FILE, "w", encoding="utf-8") as f:
-                json.dump(self._config, f, indent=2, ensure_ascii=False)
-            if USER_CONFIG_FILE.exists():
+            fd, tmp_path = tempfile.mkstemp(
+                prefix=".config.", suffix=".tmp", dir=str(USER_CONFIG_DIR)
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(self._config, f, indent=2, ensure_ascii=False)
+                    f.flush()
+                # os.replace is atomic on POSIX and on Windows (same volume).
+                last_error = None
+                for attempt in range(6):
+                    try:
+                        os.replace(tmp_path, USER_CONFIG_FILE)
+                        last_error = None
+                        break
+                    except OSError as exc:
+                        last_error = exc
+                        time.sleep(0.02 * (attempt + 1))
+                if last_error is not None:
+                    raise last_error
+            finally:
+                try:
+                    if os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                except Exception:
+                    pass
+
+            try:
                 self._last_mtime = USER_CONFIG_FILE.stat().st_mtime
+            except Exception:
+                pass
             self._last_disk_config = copy.deepcopy(self._config)
+            self._last_disk_json = self._canonical(self._config)
             return True
         except Exception as e:
             print(f"[Config] Failed to save config: {e}")
             return False
+
+    def save(self) -> bool:
+        pending: List[tuple] = []
+        with self._exclusive_io():
+            # A direct save() (many shell components call set() + save())
+            # must not overwrite a wallpaper/theme another process just wrote.
+            if not self._in_notify_diff and not self._in_set:
+                pending = self._merge_external_disk_changes(notify=False)
+            ok = self._write_config_locked()
+        # Notify after releasing the inter-process lock: observers may run
+        # animations or wallpaper work that must not block other processes.
+        self._notify_changed_entries(pending)
+        return ok
 
     def get(self, key_path: str, default: Any = None) -> Any:
         keys = key_path.split(".")
@@ -214,64 +355,104 @@ class ConfigManager:
                 return default
         return val
 
-    def _merge_external_disk_changes(self) -> None:
-        """Merges only keys that changed on disk since our last load/save into self._config."""
-        if not USER_CONFIG_FILE.exists():
-            return
-        try:
-            disk_mtime = USER_CONFIG_FILE.stat().st_mtime
-            if disk_mtime == self._last_mtime:
-                return
-            with open(USER_CONFIG_FILE, "r", encoding="utf-8") as f:
-                user_data = json.load(f)
-            disk_full = self._deep_merge(self.get_default_config(), user_data)
-            base_disk = getattr(self, "_last_disk_config", None) or {}
-            changed_entries: List[tuple] = []
+    def _merge_external_disk_changes(
+        self, notify: bool = True, include_locale: bool = False
+    ) -> List[tuple]:
+        """Merges only keys that changed on disk since our last load/save into self._config.
 
-            def _collect_disk_diffs(old_d: dict, new_d: dict, target_d: dict, prefix: str = ""):
-                for k, new_v in new_d.items():
-                    # Locale changes are handled explicitly via set_language(),
-                    # not via config merge, to avoid spurious "Dil değişti"
-                    # notifications when unrelated settings (e.g. night light)
-                    # trigger config.save() + disk re-read.
-                    if k == "locale":
-                        continue
-                    kp = f"{prefix}.{k}" if prefix else k
-                    old_v = old_d.get(k) if isinstance(old_d, dict) else None
-                    if isinstance(new_v, dict) and isinstance(old_v, dict):
-                        if k not in target_d or not isinstance(target_d.get(k), dict):
-                            target_d[k] = {}
-                        _collect_disk_diffs(old_v, new_v, target_d[k], kp)
-                    elif old_v != new_v:
-                        target_d[k] = copy.deepcopy(new_v)
+        ``include_locale`` is used by the watcher path so a language selected
+        in Settings reaches every running Vitre app.  The read-modify-write
+        path keeps locale out of the notification diff to avoid re-emitting a
+        "language changed" event for unrelated saves; it still copies the
+        value so a later save cannot revert the user's choice.
+        """
+        if not USER_CONFIG_FILE.exists():
+            return []
+        try:
+            text = USER_CONFIG_FILE.read_text(encoding="utf-8")
+        except Exception:
+            return []
+        try:
+            user_data = json.loads(text)
+            if not isinstance(user_data, dict):
+                return []
+            disk_full = self._deep_merge(self.get_default_config(), user_data)
+        except Exception:
+            # Another process is mid-write.  Never merge a partial document.
+            return []
+
+        disk_json = self._canonical(disk_full)
+        if disk_json == self._last_disk_json:
+            return []
+
+        base_disk = getattr(self, "_last_disk_config", None) or {}
+        changed_entries: List[tuple] = []
+
+        def _collect_disk_diffs(old_d: dict, new_d: dict, target_d: dict, prefix: str = ""):
+            for k, new_v in new_d.items():
+                kp = f"{prefix}.{k}" if prefix else k
+                old_v = old_d.get(k) if isinstance(old_d, dict) else None
+                if isinstance(new_v, dict) and isinstance(old_v, dict):
+                    if k not in target_d or not isinstance(target_d.get(k), dict):
+                        target_d[k] = {}
+                    _collect_disk_diffs(old_v, new_v, target_d[k], kp)
+                elif old_v != new_v:
+                    target_d[k] = copy.deepcopy(new_v)
+                    if include_locale or k != "locale":
                         changed_entries.append((kp, new_v))
 
-            _collect_disk_diffs(base_disk, disk_full, self._config)
-            self._last_mtime = disk_mtime
-            self._last_disk_config = copy.deepcopy(disk_full)
-            for kp, val in sorted(changed_entries, key=lambda item: (0 if item[0].startswith("wallpaper.") else 1, item[0])):
-                self._notify(kp, val)
+        _collect_disk_diffs(base_disk, disk_full, self._config)
+        try:
+            self._last_mtime = USER_CONFIG_FILE.stat().st_mtime
         except Exception:
             pass
+        self._last_disk_config = copy.deepcopy(disk_full)
+        self._last_disk_json = disk_json
+        if notify and changed_entries:
+            self._notify_changed_entries(changed_entries)
+        return changed_entries
+
+    def _notify_changed_entries(self, changed_entries: List[tuple]) -> None:
+        if not changed_entries:
+            return
+        self._in_notify_diff = True
+        try:
+            for kp, val in sorted(
+                changed_entries,
+                key=lambda item: (0 if item[0].startswith("wallpaper.") else 1, item[0]),
+            ):
+                self._notify(kp, val)
+        finally:
+            self._in_notify_diff = False
 
     def set(self, key_path: str, value: Any, auto_save: bool = True) -> None:
         self._setup_watcher()
-        # Before mutating and saving to disk, merge any external changes written
-        # by other processes (e.g. wallpaper changed in Settings/Photos while
-        # Shell saves panel/shortcut state, or vice versa) so we never clobber
-        # another process's changes with stale in-memory values.
-        if auto_save and not getattr(self, "_in_notify_diff", False):
-            self._merge_external_disk_changes()
-        keys = key_path.split(".")
-        d = self._config
-        for k in keys[:-1]:
-            if k not in d or not isinstance(d[k], dict):
-                d[k] = {}
-            d = d[k]
-        d[keys[-1]] = value
-        self._notify(key_path, value)
-        if auto_save:
-            self.save()
+        pending: List[tuple] = []
+        with self._exclusive_io():
+            # Before mutating and saving to disk, merge any external changes
+            # written by other processes (e.g. wallpaper changed in
+            # Settings/Photos while Shell saves panel/shortcut state, or vice
+            # versa) so we never clobber another process's changes with stale
+            # in-memory values.
+            if auto_save and not getattr(self, "_in_notify_diff", False):
+                pending = self._merge_external_disk_changes(notify=False)
+            keys = key_path.split(".")
+            d = self._config
+            for k in keys[:-1]:
+                if k not in d or not isinstance(d[k], dict):
+                    d[k] = {}
+                d = d[k]
+            d[keys[-1]] = value
+            if auto_save:
+                self._write_config_locked()
+        # Notify outside the inter-process lock so slow observers (theme
+        # wave animation, wallpaper decoding) cannot block other processes.
+        self._notify_changed_entries(pending)
+        self._in_set = True
+        try:
+            self._notify(key_path, value)
+        finally:
+            self._in_set = False
 
     def _setup_watcher(self):
         if getattr(self, "_watcher", None) is not None:
@@ -330,4 +511,3 @@ class ConfigManager:
 
 
 config = ConfigManager()
-

@@ -212,18 +212,41 @@ class VitreMenu(QMenu, VitreElementMixin):
         except Exception:
             pass
 
-        target_pos = self.pos()
-        screen = self.screen() or QApplication.screenAt(target_pos) or QApplication.primaryScreen()
+        # Clamp menu position to screen boundaries so it never goes off-screen.
+        # Use global coordinates (mapToGlobal) because self.pos() may be
+        # parent-relative depending on how the QMenu was created/shown.
+        global_pos = self.mapToGlobal(QPoint(0, 0))
+        screen = QApplication.screenAt(global_pos) or QApplication.primaryScreen()
         if screen:
             avail = screen.availableGeometry()
             m_w = self.width() if self.width() > 0 else self._menu_width
             m_h = self.sizeHint().height() if hasattr(self, 'sizeHint') else self.height()
-            cx = max(avail.left() + 4, min(target_pos.x(), avail.right() - m_w - 4))
-            cy = max(avail.top() + 4, min(target_pos.y(), avail.bottom() - m_h - 4))
+
+            # Clamp X: keep menu within left/right screen edges.
+            # If menu is wider than the screen, pin to the left edge.
+            if m_w > avail.width():
+                cx = avail.left()
+            else:
+                cx = max(avail.left() + 4, min(global_pos.x(), avail.right() - m_w - 4))
+
+            # Clamp Y: keep menu within top/bottom screen edges.
+            # If menu is taller than the screen, pin to the top edge.
+            if m_h > avail.height():
+                cy = avail.top()
+            else:
+                cy = max(avail.top() + 4, min(global_pos.y(), avail.bottom() - m_h - 4))
+
             target_pos = QPoint(int(cx), int(cy))
             self.move(target_pos)
+        else:
+            target_pos = QPoint(int(global_pos.x()), int(global_pos.y()))
 
-        start_pos = QPoint(target_pos.x(), target_pos.y() - 6)
+        # Animation start offset: slide up slightly from final position.
+        # Ensure the start position does not go above the top screen edge.
+        start_y = target_pos.y() - 6
+        if screen:
+            start_y = max(start_y, avail.top())
+        start_pos = QPoint(target_pos.x(), start_y)
         self.move(start_pos)
         self._opacity_effect.setOpacity(0.0)
 

@@ -3082,8 +3082,11 @@ class QuickSettingsFlyout(VitreSurface):
                 desktop.blur_overlay.hide()
 
     def _toggle_mute(self):
-        self.bridge.toggle_mute(show_osd=False)
-        self._muted = not getattr(self, "_muted", False)
+        self.bridge.toggle_mute(show_osd=True)
+        # Servis kaynak gerçekliği; komut başarısız olursa is_muted geri döner.
+        from src.vitre_shell.services.audio import audio_service
+
+        self._muted = bool(audio_service.is_muted)
         self._update_volume_display()
 
     def _update_volume_display(self, val: int = None):
@@ -3092,16 +3095,11 @@ class QuickSettingsFlyout(VitreSurface):
         pal = getattr(self, "_palette", None) or VitreTheme.current()
         text_col = getattr(pal, "text_main", getattr(self.theme, "text", "#ffffff"))
         muted = getattr(self, "_muted", False)
+        vol_name = SvgIconHelper.volume_icon_name(val, muted)
         if muted or val == 0:
-            vol_name = "volume_mute"
-            self.vol_label.setText(f"%0" if val == 0 else _("Muted"))
+            self.vol_label.setText("%0" if val == 0 else _("Muted"))
             self.vol_icon.setToolTip(_("Unmute"))
-        elif val < 40:
-            vol_name = "volume_low"
-            self.vol_label.setText(f"%{val}")
-            self.vol_icon.setToolTip(_("Mute"))
         else:
-            vol_name = "volume_high"
             self.vol_label.setText(f"%{val}")
             self.vol_icon.setToolTip(_("Mute"))
         self.vol_label.setStyleSheet(f"font-weight: 600; min-width: 34px; color: {text_col}; background: transparent; border: none;")
@@ -3289,8 +3287,16 @@ class QuickSettingsFlyout(VitreSurface):
             return
         self._last_state_sig = sig
 
-        # Wi-Fi tile state: ALWAYS remains Wi-Fi button on the main flyout
-        self.tile_wifi.set_icon("wifi" if wifi_on else "wifi_off")
+        # Wi-Fi tile state: ALWAYS remains Wi-Fi button on the main flyout.
+        # Connected -> level icon (high/medium/low); enabled but not
+        # associated -> slashed wifi icon; disabled -> wifi_off.
+        if wifi_on and has_wifi_hw and wifi_connected:
+            tile_icon = SvgIconHelper.wifi_icon_name(
+                int(net.get("signal", 0) or 0), connected=True, enabled=True
+            )
+        else:
+            tile_icon = "wifi_off"
+        self.tile_wifi.set_icon(tile_icon)
         self.tile_wifi.title_lbl.setText(_("Wi-Fi"))
         if wifi_on:
             connecting_ssid = getattr(getattr(self, "subpage_wifi", None), "_connecting_ssid", None)

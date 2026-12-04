@@ -16,6 +16,7 @@ import sys
 import ctypes
 import time
 import random
+import tempfile
 from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Union, List
@@ -171,6 +172,17 @@ class SharedBlurProvider:
         cls._slice_cache.clear()
 
     @classmethod
+    def notify_cache_updated(cls) -> None:
+        """Forces the next ``get_blurred_pixmap`` to re-read the shared cache.
+
+        The fast path re-stats the cache file at most twice a second.  A window
+        that noticed the republish itself must not miss that reload (and then
+        rebuild its slices from the previous pixmap), so reset the throttle.
+        """
+        cls._last_check_time = 0.0
+        cls.invalidate_slices()
+
+    @classmethod
     def get_cache_file(cls) -> Path:
         if sys.platform != "win32":
             return SHARED_BLUR_CACHE_PATH
@@ -180,6 +192,84 @@ class SharedBlurProvider:
     def get_meta_file(cls) -> Path:
         cache_path = cls.get_cache_file()
         return cache_path.parent / (cache_path.stem + ".meta")
+
+    # ------------------------------------------------------------------
+    # Cache files are shared by every process, so they must be published
+    # atomically.  Writing the JPEG in place let a window repaint between
+    # the truncate and the final byte; the partial decode showed up as a
+    # black, broken band across the frosted background until the next
+    # intensity change rewrote the cache.
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _replace_atomic(tmp_path, final_path) -> None:
+        last_error = None
+        for attempt in range(6):
+            try:
+                os.replace(str(tmp_path), str(final_path))
+                return
+            except OSError as exc:
+                last_error = exc
+                time.sleep(0.02 * (attempt + 1))
+        if last_error is not None:
+            raise last_error
+
+    @classmethod
+    def _save_pixmap_atomic(cls, pixmap: QPixmap, path: Path) -> bool:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=path.stem + ".", suffix=".tmp", dir=str(path.parent)
+        )
+        os.close(fd)
+        try:
+            if not pixmap.save(tmp_name, "JPG", 92):
+                return False
+            try:
+                with open(tmp_name, "rb") as f:
+                    os.fsync(f.fileno())
+            except Exception:
+                pass
+            cls._replace_atomic(tmp_name, path)
+            return True
+        finally:
+            try:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+            except Exception:
+                pass
+
+    @classmethod
+    def _write_text_atomic(cls, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=path.name + ".", suffix=".tmp", dir=str(path.parent)
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except Exception:
+                    pass
+            cls._replace_atomic(tmp_name, path)
+        finally:
+            try:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _is_complete_jpeg(path: Path) -> bool:
+        """A JPEG must end with the EOI marker; a truncated file is unusable."""
+        try:
+            if path.stat().st_size < 4:
+                return False
+            with open(path, "rb") as f:
+                f.seek(-2, os.SEEK_END)
+                return f.read(2) == b"\xff\xd9"
+        except Exception:
+            return False
 
     @classmethod
     def _get_wallpaper_dirs(cls) -> List[Path]:
@@ -272,12 +362,10 @@ class SharedBlurProvider:
 
         try:
             cache_path = cls.get_cache_file()
-            cache_path.parent.mkdir(parents=True, exist_ok=True)
-            pixmap.save(str(cache_path), "JPG", 92)
-            cls._last_mtime = cache_path.stat().st_mtime
-
-            meta_file = cls.get_meta_file()
-            meta_file.write_text(f"{resolved_wp}|{intensity}", encoding="utf-8")
+            if cls._save_pixmap_atomic(pixmap, cache_path):
+                cls._last_mtime = cache_path.stat().st_mtime
+                meta_file = cls.get_meta_file()
+                cls._write_text_atomic(meta_file, f"{resolved_wp}|{intensity}")
         except Exception:
             pass
 
@@ -322,12 +410,27 @@ class SharedBlurProvider:
 
         current_intensity = cls.current_intensity()
 
-        # Fast path: in-memory cached pixmap matches the active wallpaper and intensity
+        # Fast path: in-memory cached pixmap matches the active wallpaper and
+        # intensity.  Even then, re-check the shared cache file once in a while
+        # so a republish by another process (same wallpaper + intensity, e.g.
+        # after a design change) is picked up instead of pinned forever.
         if cls._cached_pixmap and not cls._cached_pixmap.isNull():
-            if (not active_wp_str or cls._cached_wallpaper_path == active_wp_str) and (
+            matches = (not active_wp_str or cls._cached_wallpaper_path == active_wp_str) and (
                 not cls._cached_intensity or cls._cached_intensity == current_intensity
-            ):
-                return cls._cached_pixmap
+            )
+            if matches:
+                now = time.time()
+                still_fresh = True
+                if now - cls._last_check_time >= 0.5:
+                    cls._last_check_time = now
+                    try:
+                        still_fresh = (
+                            cls.get_cache_file().stat().st_mtime <= cls._last_mtime
+                        )
+                    except Exception:
+                        still_fresh = True
+                if still_fresh:
+                    return cls._cached_pixmap
 
         cache_path = cls.get_cache_file()
         meta_file = cls.get_meta_file()
@@ -341,7 +444,7 @@ class SharedBlurProvider:
                 cached_wp = parts[0] if parts else ""
                 cached_int = parts[1] if len(parts) > 1 else ""
                 if cached_wp == active_wp_str and (not current_intensity or cached_int == current_intensity):
-                    disk_valid = True
+                    disk_valid = cls._is_complete_jpeg(cache_path)
             except Exception:
                 disk_valid = False
 
@@ -355,11 +458,15 @@ class SharedBlurProvider:
             except Exception:
                 pass
 
-        if cache_path.exists():
+        if cache_path.exists() and cls._is_complete_jpeg(cache_path):
             try:
                 mtime = cache_path.stat().st_mtime
                 if cls._cached_pixmap is None or mtime > cls._last_mtime or cls._cached_wallpaper_path != active_wp_str or cls._cached_intensity != current_intensity:
-                    pm = QPixmap(str(cache_path))
+                    # QPixmap.load() keeps a file-name keyed cache, so a cache
+                    # rewritten under the same path can decode to the old
+                    # pixels.  QImage always reads the current bytes.
+                    img = QImage(str(cache_path))
+                    pm = QPixmap.fromImage(img) if not img.isNull() else QPixmap()
                     if not pm.isNull():
                         cls._cached_pixmap = pm
                         cls._cached_wallpaper_path = active_wp_str
@@ -499,7 +606,7 @@ class SharedBlurProvider:
         # slice. The key includes the source generation so a wallpaper or
         # intensity change invalidates it.
         gen = cls._generation
-        key = (lx, ly, gw, gh, screen_geo.x(), screen_geo.y(), sw, sh, gen)
+        key = (lx, ly, gw, gh, screen_geo.x(), screen_geo.y(), sw, sh, gen, pm.cacheKey())
         cached = cls._slice_cache.get(key)
         if cached is not None and not cached.isNull():
             # Refresh LRU position.

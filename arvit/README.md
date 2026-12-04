@@ -5,9 +5,12 @@ desktop shell. See `docs/COMPOSITOR.md` for the full roadmap (F1–F4).
 
 ## Design rules
 
-- **No compositor keybindings.** Only `Ctrl+Alt+F1..F6` (VT switch) is
-  consumed; everything else — including `Alt+Tab` — goes straight to the
-  focused client, so the native Vitre switcher can never be intercepted.
+- **Minimal compositor keybindings.** `Ctrl+Alt+F1..F6` (VT switch) and the
+  standard XF86 volume/mute/brightness keys are consumed; media keys are
+  forwarded to the shell over `vitre-shell.sock` so they work regardless of
+  which client has focus. Everything else — including `Alt+Tab` — goes
+  straight to the focused client, so the native Vitre switcher can never be
+  intercepted.
 - **No forced output modes.** New outputs use their preferred mode; wlroots
   tracks VirtualBox/QEMU window resizes via DRM automatically.
 - **Client-side decorations always.** Vitre draws its own window chrome.

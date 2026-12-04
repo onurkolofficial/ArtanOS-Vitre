@@ -197,34 +197,53 @@ class AudioService:
             "input_muted": self._input_muted
         })
 
+    @staticmethod
+    def _run_command(command: List[str], timeout: float = 1.0) -> bool:
+        """Runs a command and reports success by exit status (not by exception)."""
+        try:
+            result = subprocess.run(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=timeout,
+            )
+            return result.returncode == 0
+        except Exception:
+            return False
+
+    def _apply_command(self, command: List[str]) -> bool:
+        """Applies an audio command without requiring root.
+
+        ``wpctl``/``pactl``/``pamixer`` talk to the user's PipeWire or
+        PulseAudio session and must run as the session user.  The old code
+        tried ``sudo -n`` first; when no cached sudo credentials existed the
+        process returned non-zero *without raising*, so the plain command in
+        the ``except`` branch never ran and the hardware level never changed
+        even though the UI did.  Try the unprivileged command first and only
+        use non-interactive sudo as a last resort.
+        """
+        if self._run_command(command):
+            return True
+        if shutil.which("sudo"):
+            if self._run_command(["sudo", "-n"] + command):
+                return True
+        logger.debug("Audio command failed: %s", " ".join(command))
+        return False
+
     def set_volume(self, value: int, show_osd: bool = True) -> None:
         value = max(0, min(150, value))
         self._volume = value
-        # wpctl/pamixer/pactl genellikle izin gerektirir; sudo ile dene, sonra düz
         if self._wpctl_active:
-            try:
-                subprocess.run(["sudo", "-n", "wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value / 100:.2f}"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value / 100:.2f}"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to set volume via wpctl: {e}")
+            self._apply_command(
+                ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{value / 100:.2f}"]
+            )
         elif self._has_pamixer:
-            try:
-                subprocess.run(["sudo", "-n", "pamixer", "--set-volume", str(value)], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["pamixer", "--set-volume", str(value)], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to set volume via pamixer: {e}")
+            self._apply_command(["pamixer", "--set-volume", str(value)])
         elif self._has_pactl:
-            try:
-                subprocess.run(["sudo", "-n", "pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{value}%"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{value}%"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to set volume via pactl: {e}")
+            self._apply_command(
+                ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{value}%"]
+            )
 
         try:
             config.set("audio.volume", self._volume)
@@ -235,31 +254,22 @@ class AudioService:
             bus.emit("osd_show", {"type": "volume", "value": self._volume, "muted": self._muted})
 
     def toggle_mute(self, show_osd: bool = True) -> None:
-        self._muted = not self._muted
+        """Toggles the default sink mute at the system level.
+
+        The local ``_muted`` state is only flipped when the underlying
+        ``wpctl``/``pamixer``/``pactl`` command actually succeeds, so the UI
+        never shows "muted" unless the hardware level really changed.
+        """
+        ok = False
         if self._wpctl_active:
-            try:
-                subprocess.run(["sudo", "-n", "wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to toggle mute via wpctl: {e}")
+            ok = self._apply_command(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
         elif self._has_pamixer:
-            try:
-                subprocess.run(["sudo", "-n", "pamixer", "-t"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["pamixer", "-t"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to toggle mute via pamixer: {e}")
+            ok = self._apply_command(["pamixer", "-t"])
         elif self._has_pactl:
-            try:
-                subprocess.run(["sudo", "-n", "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to toggle mute via pactl: {e}")
+            ok = self._apply_command(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
+
+        if ok:
+            self._muted = not self._muted
 
         try:
             config.set("audio.muted", self._muted)
@@ -273,41 +283,21 @@ class AudioService:
         value = max(0, min(100, value))
         self._input_volume = value
         if self._wpctl_active:
-            try:
-                subprocess.run(["sudo", "-n", "wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", f"{value / 100:.2f}"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", f"{value / 100:.2f}"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to set input volume: {e}")
+            self._apply_command(
+                ["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", f"{value / 100:.2f}"]
+            )
         elif self._has_pactl:
-            try:
-                subprocess.run(["sudo", "-n", "pactl", "set-source-volume", "@DEFAULT_SOURCE@", f"{value}%"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["pactl", "set-source-volume", "@DEFAULT_SOURCE@", f"{value}%"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to set input volume via pactl: {e}")
+            self._apply_command(
+                ["pactl", "set-source-volume", "@DEFAULT_SOURCE@", f"{value}%"]
+            )
         bus.emit("audio_changed", {"input_volume": self._input_volume, "input_muted": self._input_muted})
 
     def toggle_input_mute(self) -> None:
         self._input_muted = not self._input_muted
         if self._wpctl_active:
-            try:
-                subprocess.run(["sudo", "-n", "wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to toggle input mute: {e}")
+            self._apply_command(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"])
         elif self._has_pactl:
-            try:
-                subprocess.run(["sudo", "-n", "pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"], stderr=subprocess.DEVNULL, check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"Failed to toggle input mute via pactl: {e}")
+            self._apply_command(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"])
         bus.emit("audio_changed", {"input_volume": self._input_volume, "input_muted": self._input_muted})
 
     def _parse_wpctl_section(self, section_header: str) -> List[Dict[str, Any]]:

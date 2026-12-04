@@ -67,18 +67,24 @@ class VitreSysmanApp(VitreApplication):
         return VitreSysmanWindow()
 
     def on_start(self) -> None:
-        """Configures initial tab and update interval from CLI args or persistent settings."""
+        """Configures initial tab and update interval from CLI args or persistent settings.
+
+        The app always opens on the Apps (Uygulamalar) home tab unless a
+        ``--tab`` CLI argument is explicitly provided.  The last visited tab
+        is never restored, so closing from Settings and reopening always
+        lands on the home screen.
+        """
         if not hasattr(self.main_window, "content_widget"):
             return
 
         cw = self.main_window.content_widget
 
-        # 1. Active Tab: CLI argument takes precedence over settings
+        # 1. Active Tab: CLI argument takes precedence; otherwise always Apps (home)
         target_tab = None
         if self._parsed_args and getattr(self._parsed_args, "tab", None):
             target_tab = self._parsed_args.tab
         if not target_tab:
-            target_tab = self.settings.get("active_tab", TAB_APPS)
+            target_tab = TAB_APPS  # Always home tab on launch
 
         if target_tab in ALL_TABS:
             cw.set_active_tab(target_tab)
@@ -129,10 +135,17 @@ class VitreSysmanApp(VitreApplication):
                     pass
 
     def on_save_state(self, state_dict: Dict[str, Any]) -> None:
-        """Persists active tab and telemetry sample interval."""
+        """Persists active tab and telemetry sample interval.
+
+        The persisted active tab is always Apps (Uygulamalar) so that the
+        app always reopens on the home screen, regardless of which tab was
+        last visited before closing.
+        """
         if hasattr(self.main_window, "content_widget"):
             cw = self.main_window.content_widget
-            active_tab = getattr(cw, "current_tab", TAB_APPS)
+
+            # Always persist the home (Apps) tab as the active tab
+            active_tab = TAB_APPS
             interval_sec = getattr(cw, "current_interval", DEFAULT_INTERVAL)
 
             state_dict["active_tab"] = active_tab
@@ -142,10 +155,16 @@ class VitreSysmanApp(VitreApplication):
             self.settings.set("interval_sec", interval_sec, auto_save=True)
 
     def on_restore_state(self, state_dict: Dict[str, Any]) -> None:
-        """Restores previous active tab and sample interval."""
+        """Restores previous active tab and sample interval.
+
+        The active tab is always restored to Apps (Uygulamalar) — the saved
+        tab is intentionally ignored so the app never reopens on Settings.
+        """
         if hasattr(self.main_window, "content_widget"):
             cw = self.main_window.content_widget
-            saved_tab = state_dict.get("active_tab")
+
+            # Always restore to the Apps (home) tab
+            saved_tab = TAB_APPS
             if saved_tab in ALL_TABS:
                 cw.set_active_tab(saved_tab)
 

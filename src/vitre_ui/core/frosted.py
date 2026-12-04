@@ -129,6 +129,7 @@ class FrostedGlassMixin:
             pass
 
         self._compositor_blur_active = False
+        self._frosted_cache_mtime = None
 
         self._normal_geometry = QRect()
         self._is_maximized = self._frosted_is_maximized()
@@ -811,10 +812,25 @@ class FrostedGlassMixin:
         if not getattr(self, "_compositor_blur_active", False):
             self._frosted_sync_position()
         state = self._frosted_appearance()
-        if state != self._frosted_last_blur_state:
+        # A republish of the shared cache can keep the same wallpaper +
+        # intensity (e.g. a design change), so the tuple above may not change.
+        # Track the cache file too, otherwise a window keeps sampling the old
+        # or half-written backdrop until some unrelated repaint happens.
+        cache_changed = False
+        try:
+            from src.vitre_shell.core.blur import SharedBlurProvider
+            cache_file = SharedBlurProvider.get_cache_file()
+            mtime = cache_file.stat().st_mtime if cache_file.exists() else 0.0
+            previous = getattr(self, "_frosted_cache_mtime", None)
+            self._frosted_cache_mtime = mtime
+            cache_changed = previous is not None and mtime != previous
+        except Exception:
+            cache_changed = False
+        state_changed = state != self._frosted_last_blur_state
+        if state_changed or cache_changed:
             self._frosted_last_blur_state = state
             blur_on = state[0] if state else True
-            if getattr(self, "_compositor_blur_active", False):
+            if state_changed and getattr(self, "_compositor_blur_active", False):
                 try:
                     from src.vitre_shell.core.window_move import set_compositor_blur
                     set_compositor_blur(blur_on)
@@ -825,7 +841,7 @@ class FrostedGlassMixin:
             # one before anything asks for a repaint.
             try:
                 from src.vitre_shell.core.blur import SharedBlurProvider
-                SharedBlurProvider.invalidate_slices()
+                SharedBlurProvider.notify_cache_updated()
             except Exception:
                 pass
             self._frosted_repaint(full=True)

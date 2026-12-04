@@ -1,7 +1,15 @@
 /*
- * input.c â€” Keyboard, pointer, cursor, and seat handling.
+ * input.c — Keyboard, pointer, cursor, and seat handling.
  */
 #include "arvit.h"
+
+#include <errno.h>
+#include <limits.h>
+#include <poll.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 
 /* ------------------------------------------------------------------ */
 /* Keyboard                                                           */
@@ -15,6 +23,106 @@ static void keyboard_handle_modifiers(struct wl_listener *listener,
 	wlr_seat_set_keyboard(keyboard->server->seat, keyboard->keyboard);
 	wlr_seat_keyboard_notify_modifiers(keyboard->server->seat,
 		&keyboard->keyboard->modifiers);
+}
+
+/* ------------------------------------------------------------------ */
+/* Global media keys                                                  */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Volume/brightness keys must work no matter which client has keyboard
+ * focus.  The hardware action itself (wpctl, brightnessctl, OSD) lives in
+ * the shell, so the compositor only forwards a command over the shell's
+ * existing Unix socket.
+ */
+static const char *media_key_command(xkb_keysym_t sym) {
+	switch (sym) {
+	case XKB_KEY_XF86AudioRaiseVolume:
+		return "MEDIA:volume_up\n";
+	case XKB_KEY_XF86AudioLowerVolume:
+		return "MEDIA:volume_down\n";
+	case XKB_KEY_XF86AudioMute:
+		return "MEDIA:volume_mute\n";
+	case XKB_KEY_XF86AudioMicMute:
+		return "MEDIA:mic_mute\n";
+	case XKB_KEY_XF86MonBrightnessUp:
+		return "MEDIA:brightness_up\n";
+	case XKB_KEY_XF86MonBrightnessDown:
+		return "MEDIA:brightness_down\n";
+	default:
+		return NULL;
+	}
+}
+
+static int connect_shell_socket(const char *path) {
+	int fd = socket(AF_UNIX,
+		SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+	if (fd < 0) {
+		return -1;
+	}
+
+	struct sockaddr_un addr = {0};
+	addr.sun_family = AF_UNIX;
+	snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path);
+
+	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+		if (errno != EINPROGRESS) {
+			close(fd);
+			return -1;
+		}
+		struct pollfd pfd = {
+			.fd = fd,
+			.events = POLLOUT,
+		};
+		if (poll(&pfd, 1, 10) <= 0) {
+			close(fd);
+			return -1;
+		}
+		int err = 0;
+		socklen_t len = sizeof(err);
+		if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) < 0 ||
+				err != 0) {
+			close(fd);
+			return -1;
+		}
+	}
+
+	return fd;
+}
+
+static void send_shell_command(const char *command) {
+	const char *runtime = getenv("XDG_RUNTIME_DIR");
+	char runtime_path[PATH_MAX];
+	const char *candidates[2];
+	int count = 0;
+
+	if (runtime && runtime[0]) {
+		snprintf(runtime_path, sizeof(runtime_path),
+			"%s/vitre-shell.sock", runtime);
+		candidates[count++] = runtime_path;
+	}
+	candidates[count++] = "/tmp/vitre-shell.sock";
+
+	for (int i = 0; i < count; i++) {
+		int fd = connect_shell_socket(candidates[i]);
+		if (fd < 0) {
+			continue;
+		}
+		ssize_t ignored = send(fd, command, strlen(command),
+			MSG_NOSIGNAL);
+		(void)ignored;
+		close(fd);
+		return;
+	}
+}
+
+static bool handle_media_key(xkb_keysym_t sym) {
+	const char *command = media_key_command(sym);
+	if (!command) {
+		return false;
+	}
+	send_shell_command(command);
+	return true;
 }
 
 static bool handle_keybinding(struct arvit_server *server, xkb_keysym_t sym,
@@ -48,6 +156,13 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 	const xkb_keysym_t *syms;
 	int nsyms = xkb_state_key_get_syms(keyboard->keyboard->xkb_state,
 		keycode, &syms);
+	bool media_key = false;
+	for (int i = 0; i < nsyms; i++) {
+		if (media_key_command(syms[i])) {
+			media_key = true;
+			break;
+		}
+	}
 
 	bool handled = false;
 	if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
@@ -58,12 +173,20 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 				handled = true;
 				break;
 			}
+			if (handle_media_key(syms[i])) {
+				handled = true;
+				break;
+			}
 		}
 	}
 
 	if (!handled) {
 		/* F4: keyboard events not forwarded during session lock. */
 		if (server->locked) {
+			return;
+		}
+		/* The press was consumed above; do not leak its release. */
+		if (media_key) {
 			return;
 		}
 		wlr_seat_set_keyboard(seat, keyboard->keyboard);

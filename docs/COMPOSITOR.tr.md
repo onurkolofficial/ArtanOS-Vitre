@@ -28,7 +28,7 @@
 ### Temel Tasarım İlkeleri
 1. **İstemci Tarafı Pencere Başlıkları (CSD)**: Arvit pencere kenarlıklarını tamamen Vitre UI'ya devreder (`VitreHeaderBar` ve `VitreWindowControls`). Kompozitör gereksiz dış çerçeve veya başlık çubuğu çizmez.
 2. **Özel Layer Shell Yüzey Yönetimi**: Masaüstü kabuğunun parçaları (üst panel, alt dock, uygulama başlatıcı, bildirimler, kilit ekranı) `zwlr_layer_shell_v1` protokolüyle katmanlanır (`BACKGROUND`, `BOTTOM`, `TOP`, `OVERLAY`).
-3. **Müdahalesiz Kısayol İletimi**: Kompozitör sadece konsol geçiş kısayollarını (`Ctrl+Alt+F1..F6`) tüketir; `Alt+Tab` dahil diğer tüm kısayollar doğrudan odaklanmış istemciye iletilir. Böylece Vitre'nin yerel pencere değiştiricisi engellenemez.
+3. **Sınırlı Kısayol İletimi**: Kompozitör yalnızca konsol geçiş kısayollarını (`Ctrl+Alt+F1..F6`) ve standart XF86 ses/sessiz/parlaklık tuşlarını tüketir; medya tuşları odaklanan istemciden bağımsız çalışmaları için `vitre-shell.sock` üzerinden kabuğa iletilir. `Alt+Tab` dahil diğer tüm kısayollar doğrudan odaklanmış istemciye iletilir. Böylece Vitre'nin yerel pencere değiştiricisi engellenemez.
 4. **Donanım Hızlandırmalı Akrilik Cam**: Buzlu cam görünümü için GLES2 tabanlı, yatay ve dikey ayrıştırılmış çok geçişli Gauss bulanıklık gölgelendiricisi çalışır.
 5. **Dinamik Ekran Çözünürlüğü**: Sanal makinelerde (VirtualBox, QEMU, KVM) pencere boyutu değiştikçe DRM konnektörleri çözünürlüğü otomatik günceller.
 

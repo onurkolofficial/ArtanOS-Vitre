@@ -7,7 +7,7 @@ import subprocess
 import shutil
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 from ..core.event_bus import bus
 from ..core.config import config
 
@@ -113,32 +113,67 @@ class BrightnessService:
 
         bus.emit("brightness_changed", {"brightness": self._brightness})
 
+    @staticmethod
+    def _run_command(command: List[str], timeout: float = 1.0) -> bool:
+        """Runs a command and reports success by exit status (not by exception)."""
+        try:
+            result = subprocess.run(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=timeout,
+            )
+            return result.returncode == 0
+        except Exception:
+            return False
+
+    def _apply_command(self, command: List[str]) -> bool:
+        """Applies a backlight command, preferring the unprivileged path.
+
+        ``brightnessctl`` normally works through a udev rule for the video
+        group or a setuid helper; ``sudo -n`` is only a last resort.  The old
+        code tried sudo first and, because a failed sudo returns non-zero
+        instead of raising, never reached the plain command, so the panel
+        brightness never changed while the OSD did.
+        """
+        if self._run_command(command):
+            return True
+        if shutil.which("sudo"):
+            if self._run_command(["sudo", "-n"] + command):
+                return True
+        logger.debug("Brightness command failed: %s", " ".join(command))
+        return False
+
+    def _write_sysfs_brightness(self, value: int) -> bool:
+        """Writes the backlight directly through sysfs when permitted."""
+        backlight_dir = Path("/sys/class/backlight")
+        if not backlight_dir.exists():
+            return False
+        wrote = False
+        for b in backlight_dir.iterdir():
+            try:
+                max_f = b / "max_brightness"
+                cur_f = b / "brightness"
+                if max_f.exists() and cur_f.exists():
+                    mx = int(max_f.read_text().strip())
+                    target = max(1, int((value / 100) * mx))
+                    cur_f.write_text(str(target))
+                    wrote = True
+            except Exception:
+                pass
+        return wrote
+
     def set_brightness(self, value: int, show_osd: bool = True) -> None:
         value = max(5, min(100, value))
         self._brightness = value
-        # brightnessctl genellikle root/izin gerektirir; sudo ile dene, sonra düz
+        applied = False
         if self._has_brightnessctl:
-            try:
-                subprocess.run(["sudo", "-n", "brightnessctl", "set", f"{value}%"], check=False, timeout=1.0)
-            except Exception:
-                try:
-                    subprocess.run(["brightnessctl", "set", f"{value}%"], check=False, timeout=1.0)
-                except Exception as e:
-                    logger.debug(f"brightnessctl set error: {e}")
-        else:
-            # Try sysfs direct write if permitted
-            backlight_dir = Path("/sys/class/backlight")
-            if backlight_dir.exists():
-                for b in backlight_dir.iterdir():
-                    try:
-                        max_f = b / "max_brightness"
-                        cur_f = b / "brightness"
-                        if max_f.exists() and cur_f.exists():
-                            mx = int(max_f.read_text().strip())
-                            target = max(1, int((value / 100) * mx))
-                            cur_f.write_text(str(target))
-                    except Exception:
-                        pass
+            applied = self._apply_command(["brightnessctl", "set", f"{value}%"])
+        if not applied:
+            # sysfs is a valid fallback when brightnessctl is missing or lacks
+            # permission (and it is the only option on minimal images).
+            self._write_sysfs_brightness(value)
 
         config.set("display.brightness", self._brightness)
         bus.emit("brightness_changed", {"brightness": self._brightness})

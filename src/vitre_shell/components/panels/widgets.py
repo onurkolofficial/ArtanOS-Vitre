@@ -177,6 +177,11 @@ class StatusPill(VitreCard):
         self._bt_on = False
         self._connection_type = "wifi"
         self._connected = False
+        self._wifi_connected = False
+        self._signal = 0
+        self._has_wifi_hw = True
+        self._has_ethernet_hw = True
+        self._ethernet_enabled = True
         self._vol = 65
         self._muted = False
         self._bat_present = True
@@ -399,26 +404,35 @@ class StatusPill(VitreCard):
         sec_col = getattr(pal, "text_secondary", getattr(self.theme, "text_secondary", "#94a3b8"))
 
         if getattr(self, "_airplane_mode", False):
-            self.wifi_icon.setPixmap(
-                SvgIconHelper.pixmap("airplane", text_col, 14, fixed=True)
+            wifi_name = "airplane"
+            wifi_color = text_col
+            wifi_tip = _("Airplane Mode")
+        elif (getattr(self, "_connection_type", "disconnected") == "ethernet"
+              and getattr(self, "_connected", False)):
+            wifi_name = "ethernet"
+            wifi_color = text_col
+            wifi_tip = _("Ethernet Connected")
+        elif getattr(self, "_wifi_connected", False) and getattr(self, "_wifi_on", False) \
+                and getattr(self, "_has_wifi_hw", True):
+            wifi_name = SvgIconHelper.wifi_icon_name(
+                getattr(self, "_signal", 0), connected=True, enabled=True
             )
-            self.wifi_icon.setToolTip(_("Airplane Mode"))
-        elif getattr(self, "_connection_type", "wifi") == "ethernet" and getattr(self, "_connected", False):
-            self.wifi_icon.setPixmap(
-                SvgIconHelper.pixmap("ethernet", text_col, 14, fixed=True)
-            )
-            self.wifi_icon.setToolTip(_("Ethernet Connected"))
-        elif getattr(self, "_connection_type", "wifi") == "ethernet" and not getattr(self, "_connected", False):
-            self.wifi_icon.setPixmap(
-                SvgIconHelper.pixmap("ethernet_off", sec_col, 14, fixed=True)
-            )
-            self.wifi_icon.setToolTip(_("Ethernet Disconnected"))
+            wifi_color = text_col
+            wifi_tip = f"{_('Wi-Fi')} • %{getattr(self, '_signal', 0)}"
+        elif getattr(self, "_wifi_on", False) and getattr(self, "_has_wifi_hw", True):
+            # Wi-Fi is enabled but not associated: show the slashed Wi-Fi icon.
+            wifi_name = "wifi_off"
+            wifi_color = sec_col
+            wifi_tip = _("Wi-Fi Disconnected")
         else:
-            wifi_color = text_col if self._wifi_on else sec_col
-            self.wifi_icon.setPixmap(
-                SvgIconHelper.pixmap("wifi" if self._wifi_on else "wifi_off", wifi_color, 14, fixed=True)
-            )
-            self.wifi_icon.setToolTip(_("Wi-Fi"))
+            # No active Wi-Fi association and no connected Ethernet: slashed Wi-Fi.
+            wifi_name = "wifi_off"
+            wifi_color = sec_col
+            wifi_tip = _("Wi-Fi")
+
+        self._wifi_icon_name = wifi_name
+        self.wifi_icon.setPixmap(SvgIconHelper.pixmap(wifi_name, wifi_color, 14, fixed=True))
+        self.wifi_icon.setToolTip(wifi_tip)
 
         if getattr(self, "_hotspot_on", False):
             self.hotspot_icon.setPixmap(
@@ -434,12 +448,8 @@ class StatusPill(VitreCard):
             SvgIconHelper.pixmap("bluetooth" if self._bt_on else "bluetooth_off", bt_color, 14, fixed=True)
         )
         self.bt_icon.setToolTip(_("Bluetooth"))
-        if self._muted or self._vol == 0:
-            vol_name = "volume_mute"
-        elif self._vol < 40:
-            vol_name = "volume_low"
-        else:
-            vol_name = "volume_high"
+        vol_name = SvgIconHelper.volume_icon_name(self._vol, self._muted)
+        self._vol_icon_name = vol_name
         self.vol_icon.setPixmap(SvgIconHelper.pixmap(vol_name, text_col, 14, fixed=True))
         self.bat_icon.setPixmap(SvgIconHelper.pixmap("battery", text_col, 14, fixed=True))
 
@@ -451,6 +461,14 @@ class StatusPill(VitreCard):
         # (Called on every system snapshot and bus event; in most cases values are unchanged.)
         net = state.get("network", {})
         wifi_on = net.get("wifi_enabled", True)
+        wifi_connected = net.get("wifi_connected", False)
+        try:
+            signal = int(net.get("signal", 0) or 0)
+        except (TypeError, ValueError):
+            signal = 0
+        has_wifi_hw = net.get("has_wifi_hw", True)
+        has_ethernet_hw = net.get("has_ethernet_hw", True)
+        ethernet_enabled = net.get("ethernet_enabled", True)
         airplane_mode = net.get("airplane_mode", False)
         hotspot_on = net.get("hotspot_enabled", False)
         conn_type = net.get("type", "wifi")
@@ -468,12 +486,19 @@ class StatusPill(VitreCard):
         bat_pct = bat.get("percentage", 88)
         bat_charging = bat.get("charging", False)
 
-        sig = (wifi_on, airplane_mode, hotspot_on, bt_on, muted, vol, bat_present, bat_pct, bat_charging, conn_type, connected)
+        sig = (wifi_on, wifi_connected, signal, has_wifi_hw, has_ethernet_hw,
+               ethernet_enabled, airplane_mode, hotspot_on, bt_on, muted, vol,
+               bat_present, bat_pct, bat_charging, conn_type, connected)
         if sig == getattr(self, "_last_state_sig", None):
             return
         self._last_state_sig = sig
 
         self._wifi_on = wifi_on
+        self._wifi_connected = wifi_connected
+        self._signal = signal
+        self._has_wifi_hw = has_wifi_hw
+        self._has_ethernet_hw = has_ethernet_hw
+        self._ethernet_enabled = ethernet_enabled
         self._airplane_mode = airplane_mode
         self._hotspot_on = hotspot_on
         self._bt_on = bt_on

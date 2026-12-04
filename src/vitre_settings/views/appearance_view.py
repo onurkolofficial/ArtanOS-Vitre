@@ -607,6 +607,23 @@ class AppearanceView(QWidget):
                     from PySide6.QtGui import QPixmap
                     pm = QPixmap(str(wp))
                     if not pm.isNull():
+                        # Match the Shell's cache geometry (aspect-cover +
+                        # center-crop to the screen) so both processes publish
+                        # the same image instead of fighting over the aspect
+                        # ratio of the shared cache.
+                        scr = QGuiApplication.primaryScreen()
+                        if scr is not None:
+                            geo = scr.geometry()
+                            w = max(geo.width(), 320)
+                            h = max(geo.height(), 240)
+                            scaled = pm.scaled(
+                                QSize(w, h),
+                                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                Qt.TransformationMode.SmoothTransformation,
+                            )
+                            cx = max(0, (scaled.width() - w) // 2)
+                            cy = max(0, (scaled.height() - h) // 2)
+                            pm = scaled.copy(cx, cy, w, h)
                         SharedBlurProvider.save_blurred_wallpaper(pm, intensity=chosen, wallpaper_path=str(wp.resolve()))
             except Exception:
                 pass

@@ -24,7 +24,7 @@ app = QApplication.instance() or QApplication(sys.argv)
 
 from src.vitre_sysman.app import (
     VitreSysmanApp, APP_ID, ALL_TABS, VALID_INTERVALS,
-    TAB_APPS, TAB_PROCESSES, TAB_SYSTEM, TAB_SERVICES, TAB_STARTUP
+    TAB_APPS, TAB_PROCESSES, TAB_SYSTEM, TAB_SERVICES, TAB_STARTUP, TAB_SETTINGS
 )
 from src.vitre_sysman.window import VitreSysmanWindow, SysmanContentWidget
 from src.vitre_ui import VitreWindow
@@ -79,19 +79,36 @@ class TestVitreSysmanLifecycle(unittest.TestCase):
 
         state = {}
         sysman_app.on_save_state(state)
-        self.assertEqual(state.get("active_tab"), TAB_SERVICES)
+        # App always persists the home (Apps) tab, not the last visited tab
+        self.assertEqual(state.get("active_tab"), TAB_APPS)
         self.assertEqual(state.get("interval_sec"), 3.0)
 
-        # Restore into another window
+        # Restore into another window -> always lands on Apps (home)
         win2 = VitreSysmanWindow(start_collector=False)
         sysman_app.set_main_window(win2)
         sysman_app.on_restore_state(state)
 
-        self.assertEqual(win2.content_widget.current_tab, TAB_SERVICES)
+        self.assertEqual(win2.content_widget.current_tab, TAB_APPS)
         self.assertEqual(win2.content_widget.current_interval, 3.0)
 
         win.content_widget.cleanup()
         win2.content_widget.cleanup()
+
+    def test_on_start_always_opens_apps_tab(self):
+        """on_start must always open the Apps (home) tab, ignoring saved settings."""
+        sysman_app = VitreSysmanApp()
+        # Pretend the user last closed on Settings
+        sysman_app.settings.set("active_tab", TAB_SETTINGS, auto_save=False)
+
+        win = VitreSysmanWindow(start_collector=False)
+        sysman_app.set_main_window(win)
+
+        sysman_app.on_start()
+
+        # Must be on Apps (home), not Settings
+        self.assertEqual(win.content_widget.current_tab, TAB_APPS)
+
+        win.content_widget.cleanup()
 
     def test_new_instance_ipc_forwarding(self):
         sysman_app = VitreSysmanApp()

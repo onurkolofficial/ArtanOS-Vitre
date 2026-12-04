@@ -1583,6 +1583,30 @@ class Desktop(QWidget):
     def _on_brightnessdown(self):
         self._on_monbrightnessdown()
 
+    def _handle_media_ipc(self, action: str):
+        """Runs a global media-key action forwarded by the compositor.
+
+        The compositor intercepts XF86 volume/brightness keys before they
+        reach the focused client, so these actions must not depend on the
+        shell having keyboard focus.
+        """
+        if action == "volume_up":
+            self._on_volumeup()
+        elif action == "volume_down":
+            self._on_volumedown()
+        elif action == "volume_mute":
+            self._on_volumemute()
+        elif action == "brightness_up":
+            self._on_monbrightnessup()
+        elif action == "brightness_down":
+            self._on_monbrightnessdown()
+        elif action == "mic_mute":
+            try:
+                from src.vitre_shell.services.audio import audio_service
+                audio_service.toggle_input_mute()
+            except Exception:
+                pass
+
     def toggle_tray(self):
         if self.tray_flyout.isVisible() and not getattr(self.tray_flyout.animator, "is_closing", False):
             slide = -12 if self.top_panel else 12
@@ -2840,8 +2864,7 @@ class Desktop(QWidget):
             self.quick_settings.update_state(state)
         wp = state.get("wallpaper", {}).get("current", "")
         if wp and wp != getattr(self.wallpaper, "_path", ""):
-            self.wallpaper.set_wallpaper(wp)
-            self._update_blurred_backdrop()
+            self._apply_wallpaper(wp)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -2953,6 +2976,11 @@ class Desktop(QWidget):
         self._blur_last_intensity = None
         self.wallpaper.set_wallpaper(path)
         self.wallpaper.update()
+        try:
+            from src.vitre_shell.services.swaybg_service import sync_swaybg_wallpaper
+            sync_swaybg_wallpaper(path)
+        except Exception:
+            pass
         try:
             self._update_blurred_backdrop()
         except Exception:
@@ -3828,6 +3856,9 @@ class Desktop(QWidget):
                         except Exception:
                             pos = None
                     QTimer.singleShot(0, lambda p=pos: self.toggle_theme(trigger_pos=p))
+                elif raw.startswith("MEDIA:"):
+                    action = raw.split(":", 1)[1].strip().lower()
+                    QTimer.singleShot(0, lambda a=action: self._handle_media_ipc(a))
             except (socket.timeout, OSError):
                 continue
             except Exception:
